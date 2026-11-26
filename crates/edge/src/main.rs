@@ -1,1 +1,231 @@
-fn main() {}
+mod worker;
+use anyhow::{anyhow, bail, ensure, Context, Result};
+use contracts::{Catalog, Progress, Request};
+use dispatch::{
+    policy::{Interactive, Policy, RoundRobin},
+    queue::{Action, Dispatcher},
+};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::{self, BufRead, BufReader, Write},
+    os::unix::net::UnixListener,
+    path::{Path, PathBuf},
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        Arc,
+    },
+    thread,
+    time::Instant,
+};
+use worker::{Instance, Outcome};
+
+type Reply = Sender<Value>;
+enum Event {
+    Submit(Request, Reply),
+    Cancel(String, Reply),
+    Done(Action, Outcome, f64),
+    Drain,
+}
+fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
+    let v: Value = serde_json::from_str(text)?;
+    let event = if let Some(id) = v.get("cancel").and_then(Value::as_str) {
+        Event::Cancel(id.into(), reply)
+    } else {
+        Event::Submit(serde_json::from_value(v)?, reply)
+    };
+    tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
+}
+fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) -> Sender<Action> {
+    let (tx, rx) = mpsc::channel::<Action>();
+    thread::spawn(move || {
+        let mut instance = None;
+        for a in rx {
+            let start = Instant::now();
+            let result = (|| {
+                if instance.is_none() {
+                    let p = &cat.plans[index];
+                    instance = Some(Instance::load(&cat.plugins[&p.plugin], p, &root)?);
+                }
+                instance.as_mut().context("missing instance")?.process(&a)
+            })();
+            let stop = matches!(a, Action::Unload { .. }) || result.is_err();
+            if stop {
+                drop(instance.take())
+            }
+            let out = result.unwrap_or_else(|e: anyhow::Error| Outcome::Lost(format!("{e:#}")));
+            if events
+                .send(Event::Done(a, out, start.elapsed().as_secs_f64() * 1000.0))
+                .is_err()
+                || stop
+            {
+                break;
+            }
+        }
+    });
+    tx
+}
+fn event(
+    e: Event,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Sender<Action>>,
+    draining: &mut bool,
+) {
+    match e {
+        Event::Drain => *draining = true,
+        Event::Submit(job, reply) => {
+            let id = job.id.clone();
+            match core.add(job) {
+                Ok(()) => {
+                    clients.insert(id, reply);
+                }
+                Err(e) => {
+                    let _ = reply.send(json!({"id":id,"error":e.to_string()}));
+                }
+            }
+        }
+        Event::Cancel(id, reply) => {
+            let answer = match core.cancel(&id) {
+                Ok(queued) => {
+                    if queued {
+                        if let Some(c) = clients.remove(&id) {
+                            let _ = c.send(json!({"id":id,"error":"cancelled"}));
+                        }
+                    }
+                    json!({"id":id,"cancel_requested":true})
+                }
+                Err(e) => json!({"id":id,"error":e.to_string()}),
+            };
+            let _ = reply.send(answer);
+        }
+        Event::Done(a, out, ms) => {
+            if matches!(a, Action::Unload { .. }) {
+                actors.remove(&a.plan());
+            }
+            match out {
+                Outcome::Lost(error) => {
+                    actors.remove(&a.plan());
+                    for id in core.lost(a.plan()) {
+                        if let Some(c) = clients.remove(&id) {
+                            let _ = c.send(json!({"id":id,"error":error}));
+                        }
+                    }
+                }
+                outcome => {
+                    let (progress, rejection) = match outcome {
+                        Outcome::Advanced(p) => (p, None),
+                        Outcome::Rejected(e) => (
+                            Progress {
+                                phase: "rejected".into(),
+                                tokens: 0,
+                                output: Some(Value::Null),
+                            },
+                            Some(e),
+                        ),
+                        _ => unreachable!(),
+                    };
+                    if let Some((id, mut v)) = core.complete(&a, progress, ms) {
+                        if let Some(c) = clients.remove(&id) {
+                            if let Some(e) = rejection {
+                                v = json!({"error":e});
+                            }
+                            v["id"] = json!(id);
+                            let _ = c.send(v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+fn drive(
+    catalog_path: &Path,
+    rx: Receiver<Event>,
+    tx: Sender<Event>,
+    policy: Box<dyn Policy>,
+) -> Result<()> {
+    let path = catalog_path.canonicalize()?;
+    let root = path.parent().context("catalog parent")?.to_owned();
+    let content = fs::read(&path)?;
+    let cat: Arc<Catalog> = Arc::new(serde_json::from_slice(&content)?);
+    let mut core = Dispatcher::new(serde_json::from_slice(&content)?, policy)?;
+    let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
+    let mut drain = false;
+    loop {
+        let first = rx.recv()?;
+        for ev in std::iter::once(first).chain(rx.try_iter()) {
+            event(ev, &mut core, &mut clients, &mut actors, &mut drain);
+        }
+        while let Some(a) = core.next_action() {
+            actors
+                .entry(a.plan())
+                .or_insert_with(|| actor(a.plan(), cat.clone(), root.clone(), tx.clone()))
+                .send(a)
+                .map_err(|_| anyhow!("instance actor stopped"))?;
+        }
+        if drain && core.idle() {
+            return Ok(());
+        }
+    }
+}
+fn main() -> Result<()> {
+    let args: Vec<_> = env::args().collect();
+    ensure!(
+        args.len() >= 3,
+        "edge run CATALOG | edge serve CATALOG SOCKET"
+    );
+    let (tx, rx) = mpsc::channel();
+    let events = tx.clone();
+    let policy: Box<dyn Policy> = match env::var("EDGE_POLICY").as_deref() {
+        Ok("round-robin") => Box::new(RoundRobin),
+        Ok("interactive") | Err(_) => Box::new(Interactive),
+        Ok(v) => bail!("unknown policy {v}"),
+    };
+    let mut printer = None;
+    match args[1].as_str() {
+        "run" => {
+            let (reply, answers) = mpsc::channel::<Value>();
+            printer = Some(thread::spawn(move || {
+                for v in answers {
+                    println!("{v}");
+                }
+            }));
+            thread::spawn(move || {
+                for line in io::stdin().lock().lines().map_while(Result::ok) {
+                    if let Err(e) = request(&line, &events, reply.clone()) {
+                        let _ = reply.send(json!({"error":e.to_string()}));
+                    }
+                }
+                let _ = events.send(Event::Drain);
+            });
+        }
+        "serve" => {
+            let listener = UnixListener::bind(args.get(3).context("missing Unix socket path")?)?;
+            thread::spawn(move || {
+                for conn in listener.incoming().flatten() {
+                    let events = events.clone();
+                    thread::spawn(move || -> Result<()> {
+                        let mut conn = conn;
+                        let mut line = String::new();
+                        BufReader::new(&conn).read_line(&mut line)?;
+                        let (reply, answer) = mpsc::channel();
+                        let out = match request(&line, &events, reply) {
+                            Ok(()) => answer.recv()?,
+                            Err(e) => json!({"error":e.to_string()}),
+                        };
+                        writeln!(conn, "{out}")?;
+                        Ok(())
+                    });
+                }
+            });
+        }
+        _ => bail!("expected run or serve"),
+    }
+    drive(Path::new(&args[2]), rx, tx, policy)?;
+    if let Some(h) = printer {
+        h.join().map_err(|_| anyhow!("stdout thread stopped"))?;
+    }
+    Ok(())
+}

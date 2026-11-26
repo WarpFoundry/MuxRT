@@ -1,0 +1,108 @@
+use anyhow::{anyhow, ensure, Context, Result};
+use contracts::{Plan, Plugin, Progress, ABI};
+use dispatch::queue::Action;
+use serde_json::{json, Value};
+use std::{
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdout, Command, Stdio},
+};
+
+struct Peer {
+    child: Child,
+    reader: BufReader<ChildStdout>,
+}
+impl Peer {
+    fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
+        let mut child = Command::new(&plugin.program)
+            .args(&plugin.args)
+            .envs(&plugin.env)
+            .current_dir(root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let reader = BufReader::new(child.stdout.take().context("missing worker stdout")?);
+        let mut peer = Peer { child, reader };
+        let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
+        ensure!(hello["abi"] == ABI, "worker ABI mismatch");
+        peer.call(json!({"op":"load","plan":plan}))?
+            .map_err(|s| anyhow!(s))?;
+        Ok(peer)
+    }
+    fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
+        let input = self.child.stdin.as_mut().context("worker stdin closed")?;
+        writeln!(input, "{q}")?;
+        input.flush()?;
+        let mut s = String::new();
+        ensure!(
+            self.reader.read_line(&mut s)? > 0,
+            "worker exited without reply"
+        );
+        let mut v: Value = serde_json::from_str(&s)?;
+        if let Some(error) = v["error"].as_str() {
+            return Ok(Err(error.into()));
+        }
+        ensure!(v.get("ok").is_some(), "malformed worker reply");
+        Ok(Ok(v["ok"].take()))
+    }
+}
+impl Drop for Peer {
+    fn drop(&mut self) {
+        self.child.stdin.take();
+        let _ = self.child.wait();
+    }
+}
+
+pub enum Outcome {
+    Advanced(Progress),
+    Rejected(String),
+    Lost(String),
+}
+pub struct Instance {
+    peer: Peer,
+}
+impl Instance {
+    pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
+        Ok(Self {
+            peer: Peer::start(plugin, plan, root)?,
+        })
+    }
+    pub fn process(&mut self, a: &Action) -> Result<Outcome> {
+        let p = &mut self.peer;
+        let id = match a {
+            Action::Step { id, start, .. } => {
+                if let Some(job) = start {
+                    if let Err(e) = p.call(json!({"op":"open","request":job}))? {
+                        return Ok(Outcome::Rejected(e));
+                    }
+                }
+                id
+            }
+            Action::Cancel { id, .. } => {
+                p.call(json!({"op":"cancel","id":id}))?
+                    .map_err(|s| anyhow!(s))?;
+                return Ok(Outcome::Advanced(Progress {
+                    phase: "cancel".into(),
+                    tokens: 0,
+                    output: None,
+                }));
+            }
+            Action::Unload { .. } => {
+                p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
+                return Ok(Outcome::Advanced(Progress {
+                    phase: "unload".into(),
+                    tokens: 0,
+                    output: None,
+                }));
+            }
+        };
+        match p.call(json!({"op":"tick","id":id}))? {
+            Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
+            Err(e) => {
+                p.call(json!({"op":"cancel","id":id}))?
+                    .map_err(|s| anyhow!(s))?;
+                Ok(Outcome::Rejected(e))
+            }
+        }
+    }
+}

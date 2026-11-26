@@ -1,3 +1,4 @@
+mod probe;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use contracts::{Catalog, Progress, Request};
 use dispatch::{
@@ -26,6 +27,7 @@ enum Event {
     Cancel(String, Reply),
     Done(Action, Outcome, f64),
     Drain,
+    Headroom(contracts::Memory),
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
@@ -73,6 +75,7 @@ fn event(
     draining: &mut bool,
 ) {
     match e {
+        Event::Headroom(m) => core.headroom = m,
         Event::Drain => *draining = true,
         Event::Submit(job, reply) => {
             let id = job.id.clone();
@@ -117,6 +120,7 @@ fn event(
                         Outcome::Advanced(p) => (p, None),
                         Outcome::Rejected(e) => (
                             Progress {
+                                telemetry: Default::default(),
                                 phase: "rejected".into(),
                                 tokens: 0,
                                 output: Some(Value::Null),
@@ -152,6 +156,19 @@ fn drive(
     let mut core = Dispatcher::new(serde_json::from_slice(&content)?, policy)?;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut drain = false;
+    if cat.live_probe {
+        let events = tx.clone();
+        let devices = cat.devices.clone();
+        thread::spawn(move || loop {
+            if events
+                .send(Event::Headroom(probe::available(&devices)))
+                .is_err()
+            {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_secs(1));
+        });
+    }
     loop {
         let first = if core.idle() {
             Some(rx.recv()?)

@@ -58,6 +58,7 @@ pub struct Dispatcher {
     sequence: u64,
     origin: Instant,
     measured: BTreeMap<usize, f64>,
+    pub headroom: contracts::Memory,
 }
 
 impl Dispatcher {
@@ -89,6 +90,7 @@ impl Dispatcher {
             sequence: 0,
             origin: Instant::now(),
             measured: BTreeMap::new(),
+            headroom: Default::default(),
         })
     }
     pub fn add(&mut self, job: Request) -> Result<()> {
@@ -216,7 +218,18 @@ impl Dispatcher {
                 if e.bound.is_none() {
                     required.push(&p.session_mib);
                 }
-                let shortage = ledger.shortage(&required);
+                let mut shortage = ledger.shortage(&required);
+                if e.bound.is_none() {
+                    for (device, free) in &self.headroom {
+                        let extra = required
+                            .iter()
+                            .map(|m| m.get(device).copied().unwrap_or(0))
+                            .fold(0u64, u64::saturating_add);
+                        if extra > *free && !shortage.contains(device) {
+                            shortage.push(device.clone());
+                        }
+                    }
+                }
                 if shortage.is_empty() {
                     action = Some(Action::Step {
                         plan: i,
@@ -286,7 +299,7 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"resources":progress.telemetry,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import sys
 
 
@@ -229,7 +230,10 @@ class Instance:
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if self.device == "cuda":
             self.torch.cuda.synchronize()
-        return dict(phase=phase, tokens=count, output=output)
+        telemetry={'process_peak_rss_mib':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
+                   'activation_transfer_bytes':self.graph.transfer_bytes}
+        if self.device=='cuda':telemetry['cuda_peak_allocated_mib']=self.torch.cuda.max_memory_allocated()/1048576
+        return dict(phase=phase, tokens=count, output=output,telemetry=telemetry)
 
 
 def serve():

@@ -119,6 +119,7 @@ def build(args):
     plans.sort(key=lambda p: p["compute"][0].startswith("cpu"))
     return dict(
         version=1,
+        live_probe=True,
         devices=capacity,
         plugins={
             "text": dict(

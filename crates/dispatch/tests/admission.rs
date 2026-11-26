@@ -31,6 +31,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
     d.complete(
         a,
         Progress {
+            telemetry: Default::default(),
             phase: "step".into(),
             tokens: 1,
             output: finished.then(|| json!(true)),
@@ -115,4 +116,13 @@ fn request_can_pin_plan_devices_and_expire_before_loading() {
     d.add(req).unwrap();
     assert_eq!(d.expire(), ["expired"]);
     assert!(d.next_action().is_none());
+}
+#[test]
+fn transient_external_pressure_defers_admission_and_resumes_after_release() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("held", "large", 0)).unwrap();
+    d.headroom.insert("gpu".into(), 20);
+    assert!(d.next_action().is_none());
+    d.headroom.insert("gpu".into(), 100);
+    step(&mut d, "held");
 }

@@ -93,6 +93,8 @@ pub struct Plugin {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default)]
+    pub live_probe: bool,
     pub version: u32,
     pub devices: Memory,
     pub plugins: BTreeMap<String, Plugin>,
@@ -102,6 +104,8 @@ pub struct Catalog {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Progress {
     pub phase: String,
+    #[serde(default)]
+    pub telemetry: Value,
     pub tokens: usize,
     /// Some(value) completes the request, after executor-owned state is released.
     pub output: Option<Value>,

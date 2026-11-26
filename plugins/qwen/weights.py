@@ -12,7 +12,10 @@ class Weights:
     def __init__(self, directory, device, resident_mib, adapter=None, variant=None):
         self.directory = Path(directory)
         self.device = device
-        self.free_bytes = resident_mib * 1048576
+        budgets = (
+            resident_mib if isinstance(resident_mib, dict) else {device: resident_mib}
+        )
+        self.free_bytes = {name: value * 1048576 for name, value in budgets.items()}
         self.resident = {}
         self.index = {}
         self.layers = {}
@@ -47,7 +50,7 @@ class Weights:
                 for name in f.keys():
                     self.deltas[name.removeprefix("base_model.model.")] = f.get_tensor(
                         name
-                    ).to(device)
+                    )
 
     def get(self, key):
         shard, raw = self.index[key]
@@ -58,7 +61,8 @@ class Weights:
         table = self.get("embed_tokens.weight")
         return table[torch.tensor(ids, dtype=torch.long)].to(self.device)
 
-    def block(self, number):
+    def block(self, number, device=None):
+        device = device or self.device
         if number in self.resident:
             return self.resident[number]
         values = {}
@@ -66,13 +70,16 @@ class Weights:
             if self.variant and name.startswith("mlp."):
                 continue
             key = f"layers.{number}.{name}"
-            weight = self.get(key).to(self.device)
+            weight = self.get(key).to(device)
             prefix = key.removesuffix(".weight")
             left = self.deltas.get(prefix + ".lora_A.weight")
             if left is not None:
                 right = self.deltas[prefix + ".lora_B.weight"]
                 weight = torch.addmm(
-                    weight.float(), right.float(), left.float(), alpha=self.scale
+                    weight.float(),
+                    right.to(device).float(),
+                    left.to(device).float(),
+                    alpha=self.scale,
                 ).to(weight.dtype)
             values[name] = weight
         if self.variant:
@@ -80,16 +87,16 @@ class Weights:
                 for name in f.keys():
                     if name.endswith(".scale"):
                         continue
-                    tensor = f.get_tensor(name).to(self.device)
+                    tensor = f.get_tensor(name).to(device)
                     if tensor.dtype == torch.int8:
-                        scale = f.get_tensor(name + ".scale").to(self.device)
+                        scale = f.get_tensor(name + ".scale").to(device)
                         tensor = (tensor.float() * scale[:, None]).to(
                             values["input_layernorm.weight"].dtype
                         )
                     values[name] = tensor
         size = sum(t.numel() * t.element_size() for t in values.values())
-        if size <= self.free_bytes:
-            self.free_bytes -= size
+        if size <= self.free_bytes[device]:
+            self.free_bytes[device] -= size
             self.resident[number] = values
         return values
 
@@ -102,9 +109,9 @@ class Weights:
         if key not in self.resident:
             weight = self.get(key)
             size = weight.numel() * weight.element_size()
-            if size <= self.free_bytes:
+            if size <= self.free_bytes[self.device]:
                 self.resident[key] = weight.to(self.device)
-                self.free_bytes -= size
+                self.free_bytes[self.device] -= size
             else:
                 return torch.cat(
                     [

@@ -1,4 +1,5 @@
 """Local execution instance. Each tick owns at most one chunk or decode position."""
+
 import argparse
 import json
 import os
@@ -11,141 +12,224 @@ class Instance:
     def __init__(self, plan):
         self.plan = plan
         self.sessions = {}
-        opts = plan['options']
-        accelerator = next((x for x in plan['compute'] if x.startswith('cuda:')),None)
+        opts = plan["options"]
+        accelerator = next((x for x in plan["compute"] if x.startswith("cuda:")), None)
         if accelerator:
-            os.environ['CUDA_VISIBLE_DEVICES']=accelerator.split(':',1)[1]
+            os.environ["CUDA_VISIBLE_DEVICES"] = accelerator.split(":", 1)[1]
         import torch
         from transformers import AutoTokenizer
         from model import TextGraph
-        self.torch=torch
-        torch.set_num_threads(opts.get('threads',4))
-        self.device='cuda' if accelerator else 'cpu'
-        self.graph=TextGraph(opts['weights'],opts['library'],self.device,
-                             opts['keep_mib'],opts.get('adapter'),opts.get('variant'))
-        self.tok=AutoTokenizer.from_pretrained(opts.get('tokenizer',opts['weights']),
-                                               local_files_only=True,trust_remote_code=False)
-        self.stop_ids={self.tok.eos_token_id,self.graph.config.get('eos_token_id')}
-        gen=Path(opts['weights'])/'generation_config.json'
+
+        self.torch = torch
+        torch.set_num_threads(opts.get("threads", 4))
+        self.device = "cuda" if accelerator else "cpu"
+        self.graph = TextGraph(
+            opts["weights"],
+            opts["library"],
+            self.device,
+            opts["keep_mib"],
+            opts.get("adapter"),
+            opts.get("variant"),
+            opts.get("placement"),
+        )
+        self.tok = AutoTokenizer.from_pretrained(
+            opts.get("tokenizer", opts["weights"]),
+            local_files_only=True,
+            trust_remote_code=False,
+        )
+        self.stop_ids = {self.tok.eos_token_id, self.graph.config.get("eos_token_id")}
+        gen = Path(opts["weights"]) / "generation_config.json"
         if gen.exists():
-            eos=json.loads(gen.read_text()).get('eos_token_id',[])
-            self.stop_ids.update(eos if isinstance(eos,list) else [eos])
-        self.head=None
-        if 'head' in opts:
-            self.head=torch.load(opts['head'],map_location=self.device,weights_only=True)
-            if self.head.get('option_isolation',False):
-                raise ValueError('this checkpoint requires isolated option branches')
-            if opts.get('adapter'):
-                actual=(Path(opts['weights'])/'source-revision').read_text().strip()
-                if actual!=self.head['base_revision']:
-                    raise ValueError('adapter base revision mismatch')
+            eos = json.loads(gen.read_text()).get("eos_token_id", [])
+            self.stop_ids.update(eos if isinstance(eos, list) else [eos])
+        self.head = None
+        if "head" in opts:
+            self.head = torch.load(
+                opts["head"], map_location=self.device, weights_only=True
+            )
+            if self.head.get("option_isolation", False):
+                raise ValueError("this checkpoint requires isolated option branches")
+            if opts.get("adapter"):
+                actual = (Path(opts["weights"]) / "source-revision").read_text().strip()
+                if actual != self.head["base_revision"]:
+                    raise ValueError("adapter base revision mismatch")
 
     def decision(self, data):
-        markers=['<|fim_prefix|>','<|fim_middle|>','<|box_start|>','<|box_end|>','<|fim_suffix|>']
-        state, question, begin_option, end_option, decide=self.tok.convert_tokens_to_ids(markers)
+        markers = [
+            "<|fim_prefix|>",
+            "<|fim_middle|>",
+            "<|box_start|>",
+            "<|box_end|>",
+            "<|fim_suffix|>",
+        ]
+        state, question, begin_option, end_option, decide = (
+            self.tok.convert_tokens_to_ids(markers)
+        )
+
         def encode(text):
-            escaped=re.sub(r'<\|([A-Za-z0-9_]+)\|>',r'<¦\1¦>',text)
-            return self.tok.encode(escaped,add_special_tokens=False)
-        ids=[state,*encode(data['state']),question,*encode(data['question'])]
-        ends=[]
-        if len(data['options'])<2:
-            raise ValueError('at least two options required')
-        for option in data['options']:
-            ids.extend([begin_option,*encode(option),end_option])
-            ends.append(len(ids)-1)
-        return ids+[decide],ends+[len(ids)]
+            escaped = re.sub(r"<\|([A-Za-z0-9_]+)\|>", r"<¦\1¦>", text)
+            return self.tok.encode(escaped, add_special_tokens=False)
+
+        ids = [state, *encode(data["state"]), question, *encode(data["question"])]
+        ends = []
+        if len(data["options"]) < 2:
+            raise ValueError("at least two options required")
+        for option in data["options"]:
+            ids.extend([begin_option, *encode(option), end_option])
+            ends.append(len(ids) - 1)
+        return ids + [decide], ends + [len(ids)]
 
     def open(self, req):
-        task=req['task']; data=req['input']; marks=[]
-        if task not in self.plan['tasks']:
-            raise ValueError('task not provided by this instance')
-        if task=='chat':
-            if data.get('temperature',0)!=0:
-                raise ValueError('this plan supports greedy decoding')
-            ids=self.tok.apply_chat_template(data['messages'],tools=data.get('tools'),
-                    tokenize=True,return_dict=False,add_generation_prompt=True,
-                    **data.get('chat_template_kwargs',{}))
-        elif task=='classify':
-            ids,marks=self.decision(data)
-        elif task=='next-token':
-            ids=data['input_ids']
+        task = req["task"]
+        data = req["input"]
+        marks = []
+        if task not in self.plan["tasks"]:
+            raise ValueError("task not provided by this instance")
+        if task == "chat":
+            if data.get("temperature", 0) != 0:
+                raise ValueError("this plan supports greedy decoding")
+            ids = self.tok.apply_chat_template(
+                data["messages"],
+                tools=data.get("tools"),
+                tokenize=True,
+                return_dict=False,
+                add_generation_prompt=True,
+                **data.get("chat_template_kwargs", {}),
+            )
+        elif task == "classify":
+            ids, marks = self.decision(data)
+        elif task == "next-token":
+            ids = data["input_ids"]
         else:
-            raise ValueError('unsupported task')
-        limit=data.get('max_tokens',16) if task=='chat' else 0
-        if not ids or limit<0 or len(ids)+limit>self.plan['context']:
-            raise ValueError('request exceeds context or has invalid token limits')
-        self.sessions[req['id']]=dict(task=task,ids=ids,at=0,state=None,out=[],limit=limit,
-                                      marks=marks,hidden=[],data=data,next=None)
+            raise ValueError("unsupported task")
+        limit = data.get("max_tokens", 16) if task == "chat" else 0
+        if not ids or limit < 0 or len(ids) + limit > self.plan["context"]:
+            raise ValueError("request exceeds context or has invalid token limits")
+        self.sessions[req["id"]] = dict(
+            task=task,
+            ids=ids,
+            at=0,
+            state=None,
+            out=[],
+            limit=limit,
+            marks=marks,
+            hidden=[],
+            data=data,
+            next=None,
+        )
 
-    def readout(self,s):
-        torch=self.torch; h=torch.stack(s['hidden']).float(); params=self.head['head']
-        linear=torch.nn.functional.linear
-        q=linear(h[-1],params['q.weight'].float(),params['q.bias'].float())
-        keys=linear(h[:-1],params['k.weight'].float(),params['k.bias'].float())
-        prob=(keys@q/(q.numel()**0.5*self.head['temperature'])).softmax(0)
-        return {'option_index':prob.argmax().item(),'probabilities':prob.tolist()}
+    def readout(self, s):
+        torch = self.torch
+        h = torch.stack(s["hidden"]).float()
+        params = self.head["head"]
+        linear = torch.nn.functional.linear
+        q = linear(h[-1], params["q.weight"].float(), params["q.bias"].float())
+        keys = linear(h[:-1], params["k.weight"].float(), params["k.bias"].float())
+        prob = (keys @ q / (q.numel() ** 0.5 * self.head["temperature"])).softmax(0)
+        return {"option_index": prob.argmax().item(), "probabilities": prob.tolist()}
 
     def observation(self, hidden, data):
-        lp=self.graph.weights.vocabulary(hidden).float().log_softmax(-1)
-        if 'select_ids' in data:
-            ids=self.torch.tensor(data['select_ids'],device=self.device,dtype=self.torch.long)
+        lp = self.graph.weights.vocabulary(hidden).float().log_softmax(-1)
+        if "select_ids" in data:
+            ids = self.torch.tensor(
+                data["select_ids"], device=self.device, dtype=self.torch.long
+            )
         else:
-            ids=lp.topk(data.get('k',128)).indices
-        if not 0<len(ids)<lp.numel() or ids.unique().numel()!=len(ids) or ids.min()<0 or ids.max()>=lp.numel():
-            raise ValueError('invalid top-K support')
-        output={'ids':ids.tolist(),'logp':lp[ids].tolist(),'tail_logp':lp.index_fill(0,ids,-self.torch.inf).logsumexp(0).item()}
-        if 'target_id' in data: output['target_logp']=lp[data['target_id']].item()
+            ids = lp.topk(data.get("k", 128)).indices
+        if (
+            not 0 < len(ids) < lp.numel()
+            or ids.unique().numel() != len(ids)
+            or ids.min() < 0
+            or ids.max() >= lp.numel()
+        ):
+            raise ValueError("invalid top-K support")
+        output = {
+            "ids": ids.tolist(),
+            "logp": lp[ids].tolist(),
+            "tail_logp": lp.index_fill(0, ids, -self.torch.inf).logsumexp(0).item(),
+        }
+        if "target_id" in data:
+            output["target_logp"] = lp[data["target_id"]].item()
         return output
 
     def tick(self, ident):
-        s=self.sessions[ident]
+        s = self.sessions[ident]
         with self.torch.inference_mode():
             return self.advance(s)
 
-    def advance(self,s):
-        output=None
-        if s['at']<len(s['ids']):
-            phase='prefill'; start=s['at']; chunk=s['ids'][start:start+self.plan['chunk']]
-            h,s['state']=self.graph.forward(chunk,s['state']); count=len(chunk); s['at']+=count
-            if s['task']=='classify':
-                s['hidden'].extend(h[i-start].clone() for i in s['marks'] if start<=i<s['at'])
-            if s['at']==len(s['ids']):
-                if s['task']=='classify': output=self.readout(s)
-                elif s['task']=='next-token': output=self.observation(h[-1],s['data'])
-                elif s['limit']: s['next']=self.graph.weights.vocabulary(h[-1]).argmax().item()
-                else: output={'token_ids':[],'text':''}
+    def advance(self, s):
+        output = None
+        if s["at"] < len(s["ids"]):
+            phase = "prefill"
+            start = s["at"]
+            chunk = s["ids"][start : start + self.plan["chunk"]]
+            h, s["state"] = self.graph.forward(chunk, s["state"])
+            count = len(chunk)
+            s["at"] += count
+            if s["task"] == "classify":
+                s["hidden"].extend(
+                    h[i - start].clone() for i in s["marks"] if start <= i < s["at"]
+                )
+            if s["at"] == len(s["ids"]):
+                if s["task"] == "classify":
+                    output = self.readout(s)
+                elif s["task"] == "next-token":
+                    output = self.observation(h[-1], s["data"])
+                elif s["limit"]:
+                    s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
+                else:
+                    output = {"token_ids": [], "text": ""}
         else:
-            phase='decode'; word=s['next']; count=0
+            phase = "decode"
+            word = s["next"]
+            count = 0
             if word not in self.stop_ids:
-                s['out'].append(word); count=1
-            if word in self.stop_ids or len(s['out'])>=s['limit']:
-                output={'token_ids':s['out'],'text':self.tok.decode(s['out'],skip_special_tokens=True)}
+                s["out"].append(word)
+                count = 1
+            if word in self.stop_ids or len(s["out"]) >= s["limit"]:
+                output = {
+                    "token_ids": s["out"],
+                    "text": self.tok.decode(s["out"], skip_special_tokens=True),
+                }
             else:
-                h,s['state']=self.graph.forward([word],s['state'])
-                s['next']=self.graph.weights.vocabulary(h[-1]).argmax().item()
-        if self.device=='cuda': self.torch.cuda.synchronize()
-        return dict(phase=phase,tokens=count,output=output)
+                h, s["state"] = self.graph.forward([word], s["state"])
+                s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
+        if self.device == "cuda":
+            self.torch.cuda.synchronize()
+        return dict(phase=phase, tokens=count, output=output)
+
 
 def serve():
-    worker=None
+    worker = None
     for line in sys.stdin:
-        op=None
+        op = None
         try:
-            r=json.loads(line); op=r['op']; value=None
-            if op=='hello': value={'abi':1}
-            elif op=='load': worker=Instance(r['plan'])
-            elif op=='open': worker.open(r['request'])
-            elif op=='tick':
-                value=worker.tick(r['id'])
-                if value['output'] is not None: del worker.sessions[r['id']]
-            elif op=='cancel': worker.sessions.pop(r['id'],None)
-            elif op=='unload': worker=None
-            else: raise ValueError('unknown operation')
-            response={'ok':value}
+            r = json.loads(line)
+            op = r["op"]
+            value = None
+            if op == "hello":
+                value = {"abi": 1}
+            elif op == "load":
+                worker = Instance(r["plan"])
+            elif op == "open":
+                worker.open(r["request"])
+            elif op == "tick":
+                value = worker.tick(r["id"])
+                if value["output"] is not None:
+                    del worker.sessions[r["id"]]
+            elif op == "cancel":
+                worker.sessions.pop(r["id"], None)
+            elif op == "unload":
+                worker = None
+            else:
+                raise ValueError("unknown operation")
+            response = {"ok": value}
         except Exception as err:
-            response={'error':str(err)}
-        print(json.dumps(response,ensure_ascii=False,allow_nan=False),flush=True)
-        if op=='unload':break
+            response = {"error": str(err)}
+        print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
+        if op == "unload":
+            break
 
-if __name__=='__main__':
+
+if __name__ == "__main__":
     serve()

@@ -13,9 +13,13 @@ class Instance:
         self.plan = plan
         self.sessions = {}
         opts = plan["options"]
-        compute=plan['compute']
-        if not compute or any(not d.startswith(('cpu:','cuda:')) for d in compute) or sum(d.startswith('cuda:') for d in compute)>1:
-            raise ValueError('the text plugin supports one local CUDA device and CPU')
+        compute = plan["compute"]
+        if (
+            not compute
+            or any(not d.startswith(("cpu:", "cuda:")) for d in compute)
+            or sum(d.startswith("cuda:") for d in compute) > 1
+        ):
+            raise ValueError("the text plugin supports one local CUDA device and CPU")
         accelerator = next((x for x in plan["compute"] if x.startswith("cuda:")), None)
         if accelerator:
             os.environ["CUDA_VISIBLE_DEVICES"] = accelerator.split(":", 1)[1]
@@ -232,10 +236,16 @@ class Instance:
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if self.device == "cuda":
             self.torch.cuda.synchronize()
-        telemetry={'process_peak_rss_mib':resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
-                   'activation_transfer_bytes':self.graph.transfer_bytes}
-        if self.device=='cuda':telemetry['cuda_peak_allocated_mib']=self.torch.cuda.max_memory_allocated()/1048576
-        return dict(phase=phase, tokens=count, output=output,telemetry=telemetry)
+        telemetry = {
+            "process_peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            / 1024,
+            "activation_transfer_bytes": self.graph.transfer_bytes,
+        }
+        if self.device == "cuda":
+            telemetry["cuda_peak_allocated_mib"] = (
+                self.torch.cuda.max_memory_allocated() / 1048576
+            )
+        return dict(phase=phase, tokens=count, output=output, telemetry=telemetry)
 
 
 def serve():
@@ -256,6 +266,11 @@ def serve():
                 value = worker.tick(r["id"])
                 if value["output"] is not None:
                     del worker.sessions[r["id"]]
+            elif op in ("export", "restore"):
+                import checkpoint
+
+                handler = checkpoint.export if op == "export" else checkpoint.restore
+                value = handler(worker, r["id"], r["directory"])
             elif op == "cancel":
                 worker.sessions.pop(r["id"], None)
             elif op == "unload":

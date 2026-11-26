@@ -71,6 +71,11 @@ impl Instance {
             },
         })
     }
+    pub(crate) fn transfer(&mut self, op: &str, id: &str, directory: &Path) -> Result<Value> {
+        self.peer
+            .call(json!({"op":op,"id":id,"directory":directory}))?
+            .map_err(|e| anyhow!("{e}"))
+    }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {

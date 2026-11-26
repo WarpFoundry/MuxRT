@@ -71,6 +71,18 @@ impl Executor {
             cold: false,
         })
     }
+    /// Transfer an idle session between two admitted direct executors. Commit on restore acknowledgment.
+    pub fn relocate(&mut self, id: &str, target: &mut Executor) -> Result<Value> {
+        ensure!(
+            self.plan.model == target.plan.model,
+            "different logical model"
+        );
+        let folder = tempfile::tempdir()?;
+        let written = self.instance.transfer("export", id, folder.path())?;
+        let restored = target.instance.transfer("restore", id, folder.path())?;
+        self.cancel(id)?;
+        Ok(json!({"snapshot":written,"destination":restored}))
+    }
     pub fn step(&mut self, id: &str) -> Result<Progress> {
         self.apply(Action::Step {
             plan: 0,

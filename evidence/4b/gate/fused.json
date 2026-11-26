@@ -1,0 +1,219 @@
+{
+  "score": {
+    "protocol": "prefill-fidelity-v1",
+    "k": 128,
+    "panel_sha256": "2823dd4a8856a7cae468e325fd53da625fcee45df92b99d93eb685a5bb6be362",
+    "score": 100.0,
+    "kl": 0.0,
+    "flat_kl": 0.0,
+    "agent_kl": 0.0,
+    "flat_domain_kl": {
+      "binary_qa": 0.0,
+      "classification": 0.0,
+      "code": 0.0,
+      "dialogue": 0.0,
+      "event_decision": 0.0,
+      "extraction": 0.0,
+      "grounded_qa": 0.0,
+      "knowledge": 0.0,
+      "logic_zh": 0.0,
+      "long_qa": 0.0,
+      "long_summary": 0.0,
+      "math": 0.0,
+      "reading_zh": 0.0,
+      "sql": 0.0,
+      "summary": 0.0,
+      "tool_call": 0.0,
+      "tool_result": 0.0,
+      "translation": 0.0,
+      "writing": 0.0
+    },
+    "agent_source_kl": {
+      "PC-workflow": 0.0,
+      "SGD": 0.0,
+      "SWE-Gym/OpenHands": 0.0
+    },
+    "token_nll": {
+      "flat": {
+        "tokens": 508,
+        "base_nll": 1.6744747392807562,
+        "candidate_nll": 1.6744747392807562,
+        "delta_nll": 0.0,
+        "candidate_ppl": 5.3359916260479965
+      },
+      "agent": {
+        "tokens": 132,
+        "base_nll": 0.539127562445101,
+        "candidate_nll": 0.539127562445101,
+        "delta_nll": 0.0,
+        "candidate_ppl": 1.7145104062309293
+      }
+    }
+  },
+  "setup_warm_s": 6.174814051948488,
+  "timed_wall_s": 9.36646211904008,
+  "scoring_s": 0.09779476502444595,
+  "kl_math_s": 0.003939331392757595,
+  "prefill_s": 8.910843505873345,
+  "observation_s": 0.2976087739225477,
+  "cuda_peak_mib": 8517.47216796875,
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "rows": [
+    {
+      "id": "BoolQ/boolq-train.pq/7551",
+      "prefill_s": 0.08748162700794637,
+      "observation_s": 0.00337761000264436,
+      "kl_math_s": 1.7364975064992905e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/11305",
+      "prefill_s": 0.06884606694802642,
+      "observation_s": 0.0034241890534758568,
+      "kl_math_s": 3.6880956031382084e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MBPP/763",
+      "prefill_s": 0.1470528889913112,
+      "observation_s": 0.0297539479797706,
+      "kl_math_s": 0.0003967540105804801,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-e57289d4-0811-4125-b9f4-cdfaa95ab418",
+      "prefill_s": 0.07148795889224857,
+      "observation_s": 0.00664141692686826,
+      "kl_math_s": 6.893195677548647e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/test_gate/4/wait",
+      "prefill_s": 0.1286307240370661,
+      "observation_s": 0.0067905650939792395,
+      "kl_math_s": 0.00010936695616692305,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/6168",
+      "prefill_s": 0.1597166130086407,
+      "observation_s": 0.006672765011899173,
+      "kl_math_s": 8.512195199728012e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/658",
+      "prefill_s": 0.13487675099167973,
+      "observation_s": 0.006768102990463376,
+      "kl_math_s": 9.775790385901928e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/2744",
+      "prefill_s": 0.2406728280475363,
+      "observation_s": 0.01652601594105363,
+      "kl_math_s": 0.00022847007494419813,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LogiQA-zh/95",
+      "prefill_s": 0.14025005197618157,
+      "observation_s": 0.009903394966386259,
+      "kl_math_s": 0.00010798790026456118,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/2wikimqa/0c43156b7d6bc17425a89dc6c6d48fc8c2c72ac9eba55a87",
+      "prefill_s": 0.8765055619878694,
+      "observation_s": 0.0033544880570843816,
+      "kl_math_s": 1.5733996406197548e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multi_news/6dd06d4eee78cfbf3ce2fe6413c681ad6937079daf8a7169",
+      "prefill_s": 0.38531474000774324,
+      "observation_s": 0.05280551000032574,
+      "kl_math_s": 0.0007782789180055261,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "GSM8K/gsm-train/1343",
+      "prefill_s": 0.12872475292533636,
+      "observation_s": 0.01980787399224937,
+      "kl_math_s": 0.00026998098473995924,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CMRC2018/TRAIN_3527_QUERY_2",
+      "prefill_s": 0.24952915403991938,
+      "observation_s": 0.0033772739116102457,
+      "kl_math_s": 4.746904596686363e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Spider/spider-train.pq/3389",
+      "prefill_s": 0.1075023099547252,
+      "observation_s": 0.003368563950061798,
+      "kl_math_s": 5.794689059257507e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/9130",
+      "prefill_s": 0.22793278901372105,
+      "observation_s": 0.02310038509313017,
+      "kl_math_s": 0.00032628397457301617,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/dev/3_00032",
+      "prefill_s": 0.41475075692869723,
+      "observation_s": 0.019700245000422,
+      "kl_math_s": 0.0002473959466442466,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/20_00074",
+      "prefill_s": 0.908289470942691,
+      "observation_s": 0.0033314559841528535,
+      "kl_math_s": 3.509002272039652e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/1567",
+      "prefill_s": 0.04224899609107524,
+      "observation_s": 0.0032838339684531093,
+      "kl_math_s": 2.379098441451788e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/3668",
+      "prefill_s": 0.06190696102567017,
+      "observation_s": 0.016445616027340293,
+      "kl_math_s": 0.0002045569708570838,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/docs/2@8/compact",
+      "prefill_s": 0.5420223299879581,
+      "observation_s": 0.006636580917984247,
+      "kl_math_s": 9.06139612197876e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/29_00020@17/compact",
+      "prefill_s": 0.6555495799984783,
+      "observation_s": 0.03282919304911047,
+      "kl_math_s": 0.000437689945101738,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-49395/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@16/compact",
+      "prefill_s": 3.131550593068823,
+      "observation_s": 0.019709746004082263,
+      "kl_math_s": 0.0002558630658313632,
+      "token_kl_sum": 0.0
+    }
+  ]
+}

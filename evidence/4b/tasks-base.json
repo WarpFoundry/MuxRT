@@ -1,0 +1,42 @@
+{
+  "exact_match": 1.0,
+  "closed_loop_success": 1.0,
+  "answers": [
+    {
+      "prompt": "What is 6 times 7? Reply with digits only.",
+      "expected": "42",
+      "answer": "42",
+      "correct": true
+    },
+    {
+      "prompt": "What is 13 plus 19? Reply with digits only.",
+      "expected": "32",
+      "answer": "32",
+      "correct": true
+    },
+    {
+      "prompt": "三十减八是多少？只写阿拉伯数字。",
+      "expected": "22",
+      "answer": "22",
+      "correct": true
+    }
+  ],
+  "episodes": [
+    {
+      "order": "R214",
+      "call": "<tool_call>\n<function=get_code>\n<parameter=order_id>\nR214\n</parameter>\n</function>\n</tool_call>",
+      "valid_call": true,
+      "answer": "682037",
+      "expected": "682037",
+      "success": true
+    },
+    {
+      "order": "F872",
+      "call": "<tool_call>\n<function=get_code>\n<parameter=order_id>\nF872\n</parameter>\n</function>\n</tool_call>",
+      "valid_call": true,
+      "answer": "741860",
+      "expected": "741860",
+      "success": true
+    }
+  ]
+}

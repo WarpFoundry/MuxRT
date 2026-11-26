@@ -1,0 +1,42 @@
+{
+  "exact_match": 0.0,
+  "closed_loop_success": 0.0,
+  "answers": [
+    {
+      "prompt": "What is 6 times 7? Reply with digits only.",
+      "expected": "42",
+      "answer": "42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>",
+      "correct": false
+    },
+    {
+      "prompt": "What is 13 plus 19? Reply with digits only.",
+      "expected": "32",
+      "answer": "32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>",
+      "correct": false
+    },
+    {
+      "prompt": "三十减八是多少？只写阿拉伯数字。",
+      "expected": "22",
+      "answer": "20",
+      "correct": false
+    }
+  ],
+  "episodes": [
+    {
+      "order": "R214",
+      "call": "The pickup code for order R214 is 123456.",
+      "valid_call": false,
+      "answer": null,
+      "expected": "682037",
+      "success": false
+    },
+    {
+      "order": "F872",
+      "call": "The pickup code for order F872 is 123456.",
+      "valid_call": false,
+      "answer": null,
+      "expected": "741860",
+      "success": false
+    }
+  ]
+}

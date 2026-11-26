@@ -1,0 +1,86 @@
+//! Shared types describe capabilities and work, independently of a model architecture.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+pub const ABI: u32 = 1;
+pub type Memory = BTreeMap<String, u64>;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Request {
+    pub id: String,
+    pub task: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub priority: i32,
+    #[serde(default)]
+    pub input: Value,
+    #[serde(default)]
+    pub quality: Option<Quality>,
+    #[serde(default)]
+    pub trace: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Quality {
+    pub suite: String,
+    pub score: f64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Plan {
+    pub id: String,
+    pub model: String,
+    pub tasks: Vec<String>,
+    pub plugin: String,
+    pub compute: Vec<String>,
+    /// Per physical device, in MiB. Declared by the validated deployment plan.
+    pub resident_mib: Memory,
+    pub session_mib: Memory,
+    pub work_mib: Memory,
+    pub context: usize,
+    pub chunk: usize,
+    #[serde(default)]
+    pub quality: Option<Quality>,
+    #[serde(default)]
+    pub options: Value,
+}
+
+impl Plan {
+    pub fn accepts(&self, r: &Request) -> bool {
+        r.model.as_ref().is_none_or(|m| m == &self.model)
+            && self.tasks.contains(&r.task)
+            && r.quality.as_ref().is_none_or(|min| {
+                self.quality
+                    .as_ref()
+                    .is_some_and(|q| q.suite == min.suite && q.score >= min.score)
+            })
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Plugin {
+    pub program: PathBuf,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Catalog {
+    pub version: u32,
+    pub devices: Memory,
+    pub plugins: BTreeMap<String, Plugin>,
+    pub plans: Vec<Plan>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Progress {
+    pub phase: String,
+    pub tokens: usize,
+    /// Some(value) completes the request, after executor-owned state is released.
+    pub output: Option<Value>,
+}

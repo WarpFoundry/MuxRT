@@ -35,6 +35,8 @@ pub struct Plan {
     pub model: String,
     pub tasks: Vec<String>,
     pub plugin: String,
+    #[serde(default)]
+    pub release: BTreeMap<PathBuf, Object>,
     pub compute: Vec<String>,
     /// Per physical device, in MiB. Declared by the validated deployment plan.
     pub resident_mib: Memory,
@@ -46,6 +48,14 @@ pub struct Plan {
     pub quality: Option<Quality>,
     #[serde(default)]
     pub options: Value,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Object {
+    pub sha256: String,
+    pub source: String,
+    #[serde(default)]
+    pub executable: bool,
 }
 
 impl Plan {

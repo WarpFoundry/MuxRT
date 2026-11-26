@@ -64,7 +64,10 @@ pub struct Instance {
 impl Instance {
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
         Ok(Self {
-            peer: Peer::start(plugin, plan, root)?,
+            peer: {
+                let (program, installed) = crate::install::materialize(plugin, plan, root)?;
+                Peer::start(&program, &installed, root)?
+            },
         })
     }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {

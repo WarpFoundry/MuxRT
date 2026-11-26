@@ -1,3 +1,4 @@
+mod install;
 mod worker;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use contracts::{Catalog, Progress, Request};

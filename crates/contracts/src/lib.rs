@@ -43,6 +43,9 @@ pub struct Plan {
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
+    /// Maximum compatible requests per terminal batch, by task. Work memory must cover the full batch.
+    #[serde(default)]
+    pub batch: BTreeMap<String, usize>,
     pub compute: Vec<String>,
     /// Per physical device, in MiB. Declared by the validated deployment plan.
     pub resident_mib: Memory,

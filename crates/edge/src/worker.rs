@@ -54,6 +54,7 @@ impl Drop for Peer {
 }
 
 pub enum Outcome {
+    Batch(Vec<Result<Progress, String>>),
     Advanced(Progress),
     Rejected(String),
     Lost(String),
@@ -73,6 +74,27 @@ impl Instance {
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
+            Action::Batch { jobs, .. } => {
+                let raw = p
+                    .call(json!({"op":"batch","requests":jobs}))?
+                    .map_err(|e| anyhow!("{e}"))?;
+                let replies = raw
+                    .as_array()
+                    .context("expected one reply per batch member")?;
+                ensure!(jobs.len() == replies.len(), "invalid batch length");
+                let mut items = Vec::with_capacity(jobs.len());
+                for (job, reply) in jobs.iter().zip(replies) {
+                    ensure!(reply["id"] == job.id, "mismatched batch member");
+                    if let Some(e) = reply["error"].as_str() {
+                        items.push(Err(e.into()))
+                    } else {
+                        let p: Progress = serde_json::from_value(reply["ok"].clone())?;
+                        ensure!(p.output.is_some(), "batch work must be terminal");
+                        items.push(Ok(p))
+                    }
+                }
+                return Ok(Outcome::Batch(items));
+            }
             Action::Step { id, start, .. } => {
                 if let Some(job) = start {
                     if let Err(e) = p.call(json!({"op":"open","request":job}))? {

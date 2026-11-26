@@ -56,6 +56,7 @@ impl Executor {
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
         match self.instance.process(&action)? {
+            Outcome::Batch(_) => Err(anyhow!("unexpected batch for a direct single request")),
             Outcome::Advanced(progress) => Ok(progress),
             Outcome::Rejected(e) | Outcome::Lost(e) => Err(anyhow!("{e}")),
         }

@@ -5,6 +5,20 @@ import math
 from pathlib import Path
 import sys
 
+
+def project(rows, weights):
+    output = []
+    for v in rows:
+        projection = [sum(w * x for w, x in zip(row, v)) for row in weights]
+        norm = math.sqrt(sum(x * x for x in projection))
+        output.append([x / norm if norm else 0 for x in projection])
+    return {
+        "phase": "embedding",
+        "tokens": len(rows),
+        "output": {"vectors": output},
+    }
+
+
 sessions = {}
 for line in sys.stdin:
     op = None
@@ -32,16 +46,19 @@ for line in sys.stdin:
             sessions[r["id"]] = rows
         elif op == "tick":
             rows = sessions.pop(request["id"])
-            output = []
-            for v in rows:
-                projection = [sum(w * x for w, x in zip(row, v)) for row in weights]
-                norm = math.sqrt(sum(x * x for x in projection))
-                output.append([x / norm if norm else 0 for x in projection])
-            result = {
-                "phase": "embedding",
-                "tokens": len(rows),
-                "output": {"vectors": output},
-            }
+            result = project(rows, weights)
+        elif op == "batch":
+            result = []
+            for job in request["requests"]:
+                try:
+                    rows = job["input"]["vectors"]
+                    if not rows or any(len(v) != len(weights[0]) for v in rows):
+                        raise ValueError("invalid vector size")
+                    value = project(rows, weights)
+                    value["telemetry"] = {"batch_requests": len(request["requests"])}
+                    result.append({"id": job["id"], "ok": value})
+                except (KeyError, ValueError, TypeError) as e:
+                    result.append({"id": job["id"], "error": str(e)})
         elif op == "cancel":
             sessions.pop(request["id"], None)
         elif op != "unload":

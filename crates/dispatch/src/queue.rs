@@ -27,6 +27,11 @@ struct Resident {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    Batch {
+        plan: usize,
+        jobs: Vec<Request>,
+        cold: bool,
+    },
     Step {
         plan: usize,
         id: String,
@@ -44,7 +49,10 @@ pub enum Action {
 impl Action {
     pub fn plan(&self) -> usize {
         match self {
-            Self::Step { plan, .. } | Self::Cancel { plan, .. } | Self::Unload { plan } => *plan,
+            Self::Batch { plan, .. }
+            | Self::Step { plan, .. }
+            | Self::Cancel { plan, .. }
+            | Self::Unload { plan } => *plan,
         }
     }
 }
@@ -269,6 +277,7 @@ impl Dispatcher {
         let a = action?;
         let r = self.residents.entry(a.plan()).or_default();
         match &a {
+            Action::Batch { .. } => unreachable!(),
             Action::Unload { .. } => r.unloading = true,
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
                 self.entries.get_mut(id)?.bound = Some(*plan);
@@ -277,6 +286,95 @@ impl Dispatcher {
             }
         }
         Some(a)
+    }
+    pub fn coalesce(&mut self, action: Action) -> Action {
+        let Action::Step {
+            plan,
+            start: Some(first),
+            cold,
+            ..
+        } = &action
+        else {
+            return action;
+        };
+        let p = &self.catalog.plans[*plan];
+        let max = p.batch.get(&first.task).copied().unwrap_or(1);
+        if max < 2 {
+            return action;
+        }
+        let mut jobs = vec![first.clone()];
+        let mut waiting: Vec<_> = self
+            .entries
+            .values()
+            .filter(|e| {
+                e.bound.is_none()
+                    && !e.cancelled
+                    && p.accepts(&e.job)
+                    && e.job.task == first.task
+                    && e.job.priority == first.priority
+            })
+            .collect();
+        waiting.sort_by_key(|e| e.ticket);
+        let mut ledger = self.ledger();
+        for entry in waiting.into_iter().take(max - 1) {
+            if !ledger.shortage(&[&p.session_mib]).is_empty() {
+                break;
+            }
+            ledger.charge(&p.session_mib);
+            jobs.push(entry.job.clone());
+        }
+        if jobs.len() == 1 {
+            return action;
+        }
+        for job in &jobs[1..] {
+            self.entries.get_mut(&job.id).unwrap().bound = Some(*plan)
+        }
+        Action::Batch {
+            plan: *plan,
+            jobs,
+            cold: *cold,
+        }
+    }
+    pub fn finish_batch(
+        &mut self,
+        action: &Action,
+        items: Vec<Result<Progress, String>>,
+        ms: f64,
+    ) -> Vec<(String, Value)> {
+        let Action::Batch { plan, jobs, cold } = action else {
+            return Vec::new();
+        };
+        let mut replies = Vec::new();
+        for (job, item) in jobs.iter().zip(items) {
+            self.residents.get_mut(plan).unwrap().busy = Some(job.id.clone());
+            let step = Action::Step {
+                plan: *plan,
+                id: job.id.clone(),
+                start: None,
+                cold: *cold,
+            };
+            let (progress, error) = match item {
+                Ok(p) => (p, None),
+                Err(e) => (
+                    Progress {
+                        phase: "rejected".into(),
+                        tokens: 0,
+                        telemetry: Value::Null,
+                        output: Some(Value::Null),
+                    },
+                    Some(e),
+                ),
+            };
+            if let Some((id, mut answer)) = self.complete(&step, progress, ms) {
+                if let Some(e) = error {
+                    if answer.get("error").is_none() {
+                        answer = json!({"error":e})
+                    }
+                }
+                replies.push((id, answer));
+            }
+        }
+        replies
     }
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         let plan = a.plan();

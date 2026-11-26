@@ -107,6 +107,14 @@ fn event(
                 actors.remove(&a.plan());
             }
             match out {
+                Outcome::Batch(items) => {
+                    for (id, mut v) in core.finish_batch(&a, items, ms) {
+                        if let Some(reply) = clients.remove(&id) {
+                            v["id"] = json!(id);
+                            let _ = reply.send(v);
+                        }
+                    }
+                }
                 Outcome::Lost(error) => {
                     actors.remove(&a.plan());
                     for id in core.lost(a.plan()) {
@@ -188,6 +196,7 @@ fn drive(
             }
         }
         while let Some(a) = core.next_action() {
+            let a = core.coalesce(a);
             actors
                 .entry(a.plan())
                 .or_insert_with(|| actor(a.plan(), cat.clone(), root.clone(), tx.clone()))

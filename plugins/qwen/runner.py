@@ -20,6 +20,10 @@ class Instance:
             or sum(d.startswith("cuda:") for d in compute) > 1
         ):
             raise ValueError("the text plugin supports one local CUDA device and CPU")
+        placement = opts.get("placement", [])
+        available = {d.split(":", 1)[0] for d in compute}
+        if not set(placement) <= available:
+            raise ValueError("placement uses an undeclared compute device")
         accelerator = next((x for x in plan["compute"] if x.startswith("cuda:")), None)
         if accelerator:
             os.environ["CUDA_VISIBLE_DEVICES"] = accelerator.split(":", 1)[1]

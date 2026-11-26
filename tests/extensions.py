@@ -60,10 +60,14 @@ def run(path, device, options):
                 weights=str(path),
                 library=str(root / "build/edge_native.so"),
                 keep_mib=2200,
-                **{},
             )
             | options,
-            compute=[device + ":0"],
+            compute=[device + ":0"]
+            + (
+                ["cpu:0"]
+                if device != "cpu" and "cpu" in options.get("placement", [])
+                else []
+            ),
             tasks=["chat"],
             chunk=16,
             context=256,

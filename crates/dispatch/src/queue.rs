@@ -14,6 +14,7 @@ struct Entry {
     bound: Option<usize>,
     cancelled: bool,
     submitted: Instant,
+    first_dispatch_ms: Option<f64>,
     working_ms: f64,
     history: Vec<Value>,
 }
@@ -125,6 +126,7 @@ impl Dispatcher {
                 bound: None,
                 cancelled: false,
                 submitted: Instant::now(),
+                first_dispatch_ms: None,
                 working_ms: 0.0,
                 history: Vec::new(),
             },
@@ -280,7 +282,10 @@ impl Dispatcher {
             Action::Batch { .. } => unreachable!(),
             Action::Unload { .. } => r.unloading = true,
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
-                self.entries.get_mut(id)?.bound = Some(*plan);
+                let e = self.entries.get_mut(id)?;
+                e.first_dispatch_ms
+                    .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
+                e.bound = Some(*plan);
                 r.busy = Some(id.clone());
                 r.dispatched_us = self.origin.elapsed().as_micros();
             }
@@ -316,7 +321,24 @@ impl Dispatcher {
             .collect();
         waiting.sort_by_key(|e| e.ticket);
         let mut ledger = self.ledger();
-        for entry in waiting.into_iter().take(max - 1) {
+        for (additional, entry) in waiting.into_iter().take(max - 1).enumerate() {
+            if self.headroom.iter().any(|(dev, free)| {
+                let resident = if *cold {
+                    p.resident_mib.get(dev).copied().unwrap_or(0)
+                } else {
+                    0
+                };
+                let work = p.work_mib.get(dev).copied().unwrap_or(0);
+                let sessions = p
+                    .session_mib
+                    .get(dev)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_mul(additional as u64 + 2);
+                resident.saturating_add(work).saturating_add(sessions) > *free
+            }) {
+                break;
+            }
             if !ledger.shortage(&[&p.session_mib]).is_empty() {
                 break;
             }
@@ -327,7 +349,9 @@ impl Dispatcher {
             return action;
         }
         for job in &jobs[1..] {
-            self.entries.get_mut(&job.id).unwrap().bound = Some(*plan)
+            let entry = self.entries.get_mut(&job.id).unwrap();
+            entry.first_dispatch_ms = Some(entry.submitted.elapsed().as_secs_f64() * 1000.);
+            entry.bound = Some(*plan);
         }
         Action::Batch {
             plan: *plan,
@@ -414,7 +438,7 @@ impl Dispatcher {
             } else {
                 json!({"ok":progress.output,
                 "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
-                "work_ms":e.working_ms,"trace":e.history})
+                "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms,"trace":e.history})
             };
             return Some((id, result));
         }

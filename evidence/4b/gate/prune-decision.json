@@ -1,0 +1,12 @@
+{
+  "accepted": false,
+  "score": 38.89125545642951,
+  "prefill_ratio": 0.9251165274769553,
+  "target_score": 95.0,
+  "max_prefill_ratio": 1.2,
+  "teacher_sha256": "744c476d22ce87730aa0ae5f06a99480ef92eccd7bc661158a7616f9330da713",
+  "plan_quality": {
+    "suite": "2823dd4a8856a7cae468e325fd53da625fcee45df92b99d93eb685a5bb6be362",
+    "score": 38.89125545642951
+  }
+}

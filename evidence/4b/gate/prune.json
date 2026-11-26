@@ -1,0 +1,222 @@
+{
+  "score": {
+    "protocol": "prefill-fidelity-v1",
+    "k": 128,
+    "panel_sha256": "2823dd4a8856a7cae468e325fd53da625fcee45df92b99d93eb685a5bb6be362",
+    "score": 38.89125545642951,
+    "kl": 0.9444007560985154,
+    "flat_kl": 1.0385164197675516,
+    "agent_kl": 0.8502850924294791,
+    "flat_domain_kl": {
+      "binary_qa": 0.36372055494514083,
+      "classification": 3.8400385168954685,
+      "code": 0.3750564823166259,
+      "dialogue": 0.6846375022466532,
+      "event_decision": 0.3710442767116886,
+      "extraction": 1.0279020424355882,
+      "grounded_qa": 1.4586439123331651,
+      "knowledge": 0.40315724372847067,
+      "logic_zh": 0.4842083690016838,
+      "long_qa": 0.023947649837801333,
+      "long_summary": 1.0225476855543612,
+      "math": 0.37393245548991777,
+      "reading_zh": 0.9155324504131398,
+      "sql": 1.3562241569792897,
+      "summary": 0.9930930726078276,
+      "tool_call": 0.5936413278034121,
+      "tool_result": 1.7382878703693705,
+      "translation": 2.498715195402701,
+      "writing": 1.2074812105111725
+    },
+    "agent_source_kl": {
+      "PC-workflow": 1.458257310832192,
+      "SGD": 0.6268099622117937,
+      "SWE-Gym/OpenHands": 0.4657880042444518
+    },
+    "token_nll": {
+      "flat": {
+        "tokens": 508,
+        "base_nll": 1.6744747392807562,
+        "candidate_nll": 2.204124629824969,
+        "delta_nll": 0.5296498905442126,
+        "candidate_ppl": 9.062315214284272
+      },
+      "agent": {
+        "tokens": 132,
+        "base_nll": 0.539127562445101,
+        "candidate_nll": 1.1704998270402818,
+        "delta_nll": 0.6313722645951808,
+        "candidate_ppl": 3.2236034801103792
+      }
+    }
+  },
+  "panel_and_teacher_read_s": 0.021890454925596714,
+  "eval_wall_s": 15.780777203966863,
+  "setup_warm_s": 6.57109763904009,
+  "timed_wall_s": 9.18778929603286,
+  "scoring_s": 0.0858781470451504,
+  "kl_math_s": 0.004127716762013733,
+  "prefill_s": 8.74633283924777,
+  "observation_s": 0.2972360569983721,
+  "cuda_peak_mib": 7963.42529296875,
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "rows": [
+    {
+      "id": "BoolQ/boolq-train.pq/7551",
+      "prefill_s": 0.07854798308108002,
+      "observation_s": 0.0035410489654168487,
+      "kl_math_s": 5.413196049630642e-05,
+      "token_kl_sum": 0.36372055494514083
+    },
+    {
+      "id": "Dolly15k/11305",
+      "prefill_s": 0.07185472303535789,
+      "observation_s": 0.0034205630654469132,
+      "kl_math_s": 3.9452919736504555e-05,
+      "token_kl_sum": 15.360154067581876
+    },
+    {
+      "id": "MBPP/763",
+      "prefill_s": 0.1449563610367477,
+      "observation_s": 0.029787624953314662,
+      "kl_math_s": 0.00040873000398278236,
+      "token_kl_sum": 25.12878431521395
+    },
+    {
+      "id": "Taskmaster-2/dlg-e57289d4-0811-4125-b9f4-cdfaa95ab418",
+      "prefill_s": 0.06996700097806752,
+      "observation_s": 0.006653117015957832,
+      "kl_math_s": 7.122696842998266e-05,
+      "token_kl_sum": 6.846375022466532
+    },
+    {
+      "id": "PC-events/test_gate/4/wait",
+      "prefill_s": 0.12388588197063655,
+      "observation_s": 0.006668459041975439,
+      "kl_math_s": 9.512098040431738e-05,
+      "token_kl_sum": 5.19461987396364
+    },
+    {
+      "id": "Dolly15k/6168",
+      "prefill_s": 0.15685407200362533,
+      "observation_s": 0.006676050019450486,
+      "kl_math_s": 9.2692906036973e-05,
+      "token_kl_sum": 13.362726551662648
+    },
+    {
+      "id": "Dolly15k/658",
+      "prefill_s": 0.13160343701019883,
+      "observation_s": 0.006685681990347803,
+      "kl_math_s": 0.00010469602420926094,
+      "token_kl_sum": 21.879658684997477
+    },
+    {
+      "id": "MMLU-Pro/2744",
+      "prefill_s": 0.237182823009789,
+      "observation_s": 0.01649132394231856,
+      "kl_math_s": 0.00021963997278362513,
+      "token_kl_sum": 15.319975261681886
+    },
+    {
+      "id": "LogiQA-zh/95",
+      "prefill_s": 0.1369174929568544,
+      "observation_s": 0.009875162038952112,
+      "kl_math_s": 0.00011556397657841444,
+      "token_kl_sum": 8.71575064203031
+    },
+    {
+      "id": "LongBench/2wikimqa/0c43156b7d6bc17425a89dc6c6d48fc8c2c72ac9eba55a87",
+      "prefill_s": 0.861543205101043,
+      "observation_s": 0.0033524580067023635,
+      "kl_math_s": 1.5589059330523014e-05,
+      "token_kl_sum": 0.023947649837801333
+    },
+    {
+      "id": "LongBench/multi_news/6dd06d4eee78cfbf3ce2fe6413c681ad6937079daf8a7169",
+      "prefill_s": 0.37601346406154335,
+      "observation_s": 0.05252223601564765,
+      "kl_math_s": 0.0008362520020455122,
+      "token_kl_sum": 130.88610375095826
+    },
+    {
+      "id": "GSM8K/gsm-train/1343",
+      "prefill_s": 0.1254366779467091,
+      "observation_s": 0.01986818399745971,
+      "kl_math_s": 0.00031282100826501846,
+      "token_kl_sum": 17.948757863516054
+    },
+    {
+      "id": "CMRC2018/TRAIN_3527_QUERY_2",
+      "prefill_s": 0.24448407092131674,
+      "observation_s": 0.0033306690165773034,
+      "kl_math_s": 4.680303391069174e-05,
+      "token_kl_sum": 5.4931947024788395
+    },
+    {
+      "id": "Spider/spider-train.pq/3389",
+      "prefill_s": 0.10360289399977773,
+      "observation_s": 0.0033902450231835246,
+      "kl_math_s": 5.938299000263214e-05,
+      "token_kl_sum": 10.849793255834317
+    },
+    {
+      "id": "Dolly15k/9130",
+      "prefill_s": 0.22226471605245024,
+      "observation_s": 0.0230041939066723,
+      "kl_math_s": 0.00033494795206934214,
+      "token_kl_sum": 54.62011899343053
+    },
+    {
+      "id": "SGD/dev/3_00032",
+      "prefill_s": 0.4083931869827211,
+      "observation_s": 0.019700224976986647,
+      "kl_math_s": 0.0002480909461155534,
+      "token_kl_sum": 24.932935767743302
+    },
+    {
+      "id": "SGD/train/20_00074",
+      "prefill_s": 0.8917549289762974,
+      "observation_s": 0.0033694800222292542,
+      "kl_math_s": 3.739004023373127e-05,
+      "token_kl_sum": 6.953151481477482
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/1567",
+      "prefill_s": 0.03954500600229949,
+      "observation_s": 0.0032998500391840935,
+      "kl_math_s": 2.3257918655872345e-05,
+      "token_kl_sum": 4.997430390805402
+    },
+    {
+      "id": "Dolly15k/3668",
+      "prefill_s": 0.05918417207431048,
+      "observation_s": 0.016434986027888954,
+      "kl_math_s": 0.00022865307983011007,
+      "token_kl_sum": 41.05436115737987
+    },
+    {
+      "id": "PC-workflow/docs/2@8/compact",
+      "prefill_s": 0.5325313999783248,
+      "observation_s": 0.0066902938997372985,
+      "kl_math_s": 0.00010837300214916468,
+      "token_kl_sum": 21.873859662482875
+    },
+    {
+      "id": "SGD/train/29_00020@17/compact",
+      "prefill_s": 0.6441067119594663,
+      "observation_s": 0.0327775290934369,
+      "kl_math_s": 0.000425511971116066,
+      "token_kl_sum": 46.38393720367274
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-49395/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@16/compact",
+      "prefill_s": 3.0857026301091537,
+      "observation_s": 0.01969667593948543,
+      "kl_math_s": 0.0002493880456313491,
+      "token_kl_sum": 20.028884182511423
+    }
+  ],
+  "teacher_sha256": "744c476d22ce87730aa0ae5f06a99480ef92eccd7bc661158a7616f9330da713"
+}

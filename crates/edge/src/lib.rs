@@ -1,0 +1,87 @@
+//! Native SDK for single-application execution and a machine-wide scheduler service.
+mod install;
+pub mod worker;
+use anyhow::{anyhow, ensure, Result};
+pub use contracts::{Catalog, Plan, Progress, Request};
+use dispatch::queue::Action;
+use serde_json::{json, Value};
+use std::{
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixStream,
+    path::{Path, PathBuf},
+};
+use worker::{Instance, Outcome};
+
+pub struct Client(pub PathBuf);
+impl Client {
+    fn exchange(&self, value: Value) -> Result<Value> {
+        let mut conn = UnixStream::connect(&self.0)?;
+        writeln!(conn, "{value}")?;
+        let mut line = String::new();
+        BufReader::new(conn).read_line(&mut line)?;
+        let reply: Value = serde_json::from_str(&line)?;
+        if let Some(error) = reply["error"].as_str() {
+            return Err(anyhow!("{error}"));
+        }
+        Ok(reply)
+    }
+    pub fn submit(&self, request: &Request) -> Result<Value> {
+        self.exchange(serde_json::to_value(request)?)
+    }
+    pub fn cancel(&self, id: &str) -> Result<Value> {
+        self.exchange(json!({"cancel":id}))
+    }
+}
+
+pub struct Executor {
+    instance: Instance,
+    plan: Plan,
+}
+impl Executor {
+    pub fn load(catalog: &Catalog, id: &str, catalog_root: &Path) -> Result<Self> {
+        let plan = catalog
+            .plans
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| anyhow!("unknown plan"))?;
+        let plugin = catalog
+            .plugins
+            .get(&plan.plugin)
+            .ok_or_else(|| anyhow!("missing plugin"))?;
+        ensure!(catalog.version == contracts::ABI, "incompatible catalog");
+        Ok(Self {
+            instance: Instance::load(plugin, plan, catalog_root)?,
+            plan: plan.clone(),
+        })
+    }
+    fn apply(&mut self, action: Action) -> Result<Progress> {
+        match self.instance.process(&action)? {
+            Outcome::Advanced(progress) => Ok(progress),
+            Outcome::Rejected(e) | Outcome::Lost(e) => Err(anyhow!("{e}")),
+        }
+    }
+    pub fn start(&mut self, request: Request) -> Result<Progress> {
+        ensure!(self.plan.accepts(&request), "plan cannot serve request");
+        self.apply(Action::Step {
+            plan: 0,
+            id: request.id.clone(),
+            start: Some(request),
+            cold: false,
+        })
+    }
+    pub fn step(&mut self, id: &str) -> Result<Progress> {
+        self.apply(Action::Step {
+            plan: 0,
+            id: id.into(),
+            start: None,
+            cold: false,
+        })
+    }
+    pub fn cancel(&mut self, id: &str) -> Result<()> {
+        self.apply(Action::Cancel {
+            plan: 0,
+            id: id.into(),
+        })?;
+        Ok(())
+    }
+}

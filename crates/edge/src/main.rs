@@ -1,11 +1,10 @@
-mod install;
-mod worker;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use contracts::{Catalog, Progress, Request};
 use dispatch::{
     policy::{Interactive, Policy, RoundRobin},
     queue::{Action, Dispatcher},
 };
+use edge::worker::{Instance, Outcome};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -20,7 +19,6 @@ use std::{
     thread,
     time::Instant,
 };
-use worker::{Instance, Outcome};
 
 type Reply = Sender<Value>;
 enum Event {

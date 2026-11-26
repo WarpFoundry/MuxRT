@@ -80,6 +80,7 @@ class Instance:
         return ids + [decide], ends + [len(ids)]
 
     def open(self, req):
+        if req['id'] in self.sessions: raise ValueError('duplicate live session')
         task = req["task"]
         data = req["input"]
         marks = []

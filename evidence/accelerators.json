@@ -1,0 +1,14 @@
+[
+  {
+    "node": "/dev/accel/accel0",
+    "pci": "0000:00:0b.0",
+    "driver": "intel_vpu",
+    "vendor": "0x8086",
+    "device": "0xad1d",
+    "npu_busy_time_us": "0",
+    "npu_memory_utilization": "68722688",
+    "npu_current_frequency_mhz": "733",
+    "npu_max_frequency_mhz": "1600",
+    "open": "EACCES"
+  }
+]

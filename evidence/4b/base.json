@@ -1,0 +1,905 @@
+{
+  "score": {
+    "protocol": "prefill-fidelity-v1",
+    "k": 128,
+    "panel_sha256": "94673909af2b35f4fba3d7c39e65191cc45ac51fa6b689525df348f85921095b",
+    "score": 100.0,
+    "kl": 0.0,
+    "flat_kl": 0.0,
+    "agent_kl": 0.0,
+    "flat_domain_kl": {
+      "binary_qa": 0.0,
+      "classification": 0.0,
+      "code": 0.0,
+      "dialogue": 0.0,
+      "event_decision": 0.0,
+      "extraction": 0.0,
+      "grounded_qa": 0.0,
+      "knowledge": 0.0,
+      "logic_zh": 0.0,
+      "long_qa": 0.0,
+      "long_summary": 0.0,
+      "math": 0.0,
+      "reading_zh": 0.0,
+      "sql": 0.0,
+      "summary": 0.0,
+      "tool_call": 0.0,
+      "tool_result": 0.0,
+      "translation": 0.0,
+      "writing": 0.0
+    },
+    "agent_source_kl": {
+      "PC-workflow": 0.0,
+      "SGD": 0.0,
+      "SWE-Gym/OpenHands": 0.0
+    },
+    "token_nll": {
+      "flat": {
+        "tokens": 3551,
+        "base_nll": 1.7214562343292086,
+        "candidate_nll": 1.7214562343292086,
+        "delta_nll": 0.0,
+        "candidate_ppl": 5.59266677054047
+      },
+      "agent": {
+        "tokens": 1198,
+        "base_nll": 0.7065888970005997,
+        "candidate_nll": 0.7065888970005997,
+        "delta_nll": 0.0,
+        "candidate_ppl": 2.027064924898555
+      }
+    }
+  },
+  "setup_warm_s": 8.959876565029845,
+  "timed_wall_s": 128.36008626502007,
+  "scoring_s": 0.4212370009627193,
+  "kl_math_s": 0.027255004039034247,
+  "prefill_s": 124.7974041866837,
+  "observation_s": 2.2230723056709394,
+  "cuda_peak_mib": 9240.54052734375,
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "rows": [
+    {
+      "id": "LongBench/multifieldqa_en/8e79ff617e6cfd373020194ce4cb84531a6aec6ab7e6cfc2",
+      "prefill_s": 1.6571468469919637,
+      "observation_s": 0.006842917064204812,
+      "kl_math_s": 8.715700823813677e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MBPP/416",
+      "prefill_s": 0.1655174409970641,
+      "observation_s": 0.03729704499710351,
+      "kl_math_s": 0.0004775900160893798,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/10087",
+      "prefill_s": 0.08128337003290653,
+      "observation_s": 0.006805018987506628,
+      "kl_math_s": 6.42240047454834e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/permission/1/save",
+      "prefill_s": 0.14865236799232662,
+      "observation_s": 0.006846767035312951,
+      "kl_math_s": 8.362799417227507e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "GSM8K/gsm-test/7",
+      "prefill_s": 0.24212095607072115,
+      "observation_s": 0.09781819791533053,
+      "kl_math_s": 0.0008578880224376917,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "BoolQ/boolq-train.pq/840",
+      "prefill_s": 0.15018188301473856,
+      "observation_s": 0.0034132349537685513,
+      "kl_math_s": 1.431501004844904e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/4852",
+      "prefill_s": 0.4437431209953502,
+      "observation_s": 0.01018419407773763,
+      "kl_math_s": 0.00012986198998987675,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MBPP/503",
+      "prefill_s": 0.16484241595026106,
+      "observation_s": 0.016861426061950624,
+      "kl_math_s": 0.000191122991964221,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-d1fb409e-98b2-4681-942f-b18278d5fd7a",
+      "prefill_s": 0.11271302599925548,
+      "observation_s": 0.010152362985536456,
+      "kl_math_s": 0.00012181408237665892,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/11326",
+      "prefill_s": 0.08827523305080831,
+      "observation_s": 0.020199749968014657,
+      "kl_math_s": 0.00023829902056604624,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/dev/3_00032",
+      "prefill_s": 0.4458480509929359,
+      "observation_s": 0.020277228904888034,
+      "kl_math_s": 0.0002469159662723541,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "GSM8K/gsm-train/7444",
+      "prefill_s": 0.14476312894839793,
+      "observation_s": 0.026966640958562493,
+      "kl_math_s": 0.00035095401108264923,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/vcsum/a6e2e2307372d399cca0feff7d7eeba9457d52c718d8f731",
+      "prefill_s": 0.9132213920820504,
+      "observation_s": 0.04364962608087808,
+      "kl_math_s": 0.0005407709395512938,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "GSM8K/gsm-train/1343",
+      "prefill_s": 0.312869063927792,
+      "observation_s": 0.020273028989322484,
+      "kl_math_s": 0.000276540988124907,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/vcsum/59efd9377dc22d34a16950f273e83b2cfef83fabc0061510",
+      "prefill_s": 5.662532936083153,
+      "observation_s": 0.020292154047638178,
+      "kl_math_s": 0.0002485959557816386,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-e52c1460-d7e1-4dc6-9015-68a731c0701b",
+      "prefill_s": 0.08612176100723445,
+      "observation_s": 0.0067983659682795405,
+      "kl_math_s": 7.46420118957758e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "GSM8K/gsm-test/1279",
+      "prefill_s": 0.20783036097418517,
+      "observation_s": 0.0470587300369516,
+      "kl_math_s": 0.0005925389705225825,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/8649",
+      "prefill_s": 0.5139172399649397,
+      "observation_s": 0.023619325016625226,
+      "kl_math_s": 0.00028808601200580597,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CMRC2018/TRAIN_1618_QUERY_2",
+      "prefill_s": 0.47274115309119225,
+      "observation_s": 0.003370322985574603,
+      "kl_math_s": 2.611801028251648e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "QMSum/qms-train/26/1",
+      "prefill_s": 4.987862891983241,
+      "observation_s": 0.016898222034797072,
+      "kl_math_s": 0.000203313073143363,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/117",
+      "prefill_s": 0.03722878498956561,
+      "observation_s": 0.0034352520015090704,
+      "kl_math_s": 4.131405148655176e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Spider/spider-train.pq/3389",
+      "prefill_s": 0.11645545298233628,
+      "observation_s": 0.003441164968535304,
+      "kl_math_s": 5.3353956900537014e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multifieldqa_zh/4cbd1a7cc8c9577b9c6c7e174f9aa6000b1ac26d0443bc27",
+      "prefill_s": 6.280162745038979,
+      "observation_s": 0.0076419280376285315,
+      "kl_math_s": 6.018101703375578e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/vcsum/7873d5d876674492f82b8e51bd3f3db6901e297f23032eb3",
+      "prefill_s": 2.1856042880099267,
+      "observation_s": 0.016959201078861952,
+      "kl_math_s": 0.0002003039699047804,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CMRC2018/TRAIN_3527_QUERY_2",
+      "prefill_s": 0.26958159694913775,
+      "observation_s": 0.003567668958567083,
+      "kl_math_s": 4.701002035290003e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/test_gate/4/wait",
+      "prefill_s": 0.13212553993798792,
+      "observation_s": 0.006878201966173947,
+      "kl_math_s": 9.044900070875883e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LogiQA-zh/435",
+      "prefill_s": 0.18037525797262788,
+      "observation_s": 0.010146601940505207,
+      "kl_math_s": 0.00011213298421353102,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/20_00074",
+      "prefill_s": 0.9867862750543281,
+      "observation_s": 0.003398298053070903,
+      "kl_math_s": 3.2714917324483395e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/3668",
+      "prefill_s": 0.0631113980198279,
+      "observation_s": 0.016858885996043682,
+      "kl_math_s": 0.00019451905973255634,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/10096",
+      "prefill_s": 0.3360942500876263,
+      "observation_s": 0.04386013594921678,
+      "kl_math_s": 0.0005618409486487508,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CrossWOZ/12018",
+      "prefill_s": 0.07985869899857789,
+      "observation_s": 0.010132326977327466,
+      "kl_math_s": 0.00010735297109931707,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CrossWOZ/11451",
+      "prefill_s": 0.23890101991128176,
+      "observation_s": 0.013826734968461096,
+      "kl_math_s": 0.0001430930569767952,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-e57289d4-0811-4125-b9f4-cdfaa95ab418",
+      "prefill_s": 0.0789938559755683,
+      "observation_s": 0.00672994798514992,
+      "kl_math_s": 6.164400838315487e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/6168",
+      "prefill_s": 0.17460367106832564,
+      "observation_s": 0.006816801964305341,
+      "kl_math_s": 8.057302329689264e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/14_00116",
+      "prefill_s": 0.6894966820254922,
+      "observation_s": 0.03375959396362305,
+      "kl_math_s": 0.0004379620077088475,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "BoolQ/boolq-train.pq/4662",
+      "prefill_s": 0.09114885004237294,
+      "observation_s": 0.0034206899581477046,
+      "kl_math_s": 1.4334917068481445e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/2wikimqa/0c43156b7d6bc17425a89dc6c6d48fc8c2c72ac9eba55a87",
+      "prefill_s": 0.9358481169911101,
+      "observation_s": 0.003441201988607645,
+      "kl_math_s": 1.5506986528635025e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MBPP/763",
+      "prefill_s": 0.15309422998689115,
+      "observation_s": 0.030450243037194014,
+      "kl_math_s": 0.0003725419519469142,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LogiQA-zh/442",
+      "prefill_s": 0.2135550039820373,
+      "observation_s": 0.0068452919367700815,
+      "kl_math_s": 8.288701064884663e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/6212",
+      "prefill_s": 0.15047928399872035,
+      "observation_s": 0.027079729945398867,
+      "kl_math_s": 0.00037243100814521313,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/2744",
+      "prefill_s": 0.2626072890125215,
+      "observation_s": 0.017049433081410825,
+      "kl_math_s": 0.0002251609694212675,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multifieldqa_zh/610644f1cf82301f44686b2103ed5bdcf6fcc108ab371f1a",
+      "prefill_s": 2.506462033954449,
+      "observation_s": 0.03396192693617195,
+      "kl_math_s": 0.00045570707879960537,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multifieldqa_en/ddfed65e5495d0257b22a9537993c3453d8590cc94b8e0d6",
+      "prefill_s": 8.977455994929187,
+      "observation_s": 0.02854066190775484,
+      "kl_math_s": 0.00033447693567723036,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multi_news/738ade32e754ab2eccf64f3c9e3db0c5bad904c1934b53f4",
+      "prefill_s": 2.090078665059991,
+      "observation_s": 0.060797792044468224,
+      "kl_math_s": 0.0007900700438767672,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/13264",
+      "prefill_s": 0.16884362092241645,
+      "observation_s": 0.057578540057875216,
+      "kl_math_s": 0.0007594620110467076,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multifieldqa_zh/18a34cee09c942c9b68e04f91bce2c3c35f6c1398a93592e",
+      "prefill_s": 6.856425623991527,
+      "observation_s": 0.0034309820039197803,
+      "kl_math_s": 4.2535015381872654e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/7363",
+      "prefill_s": 0.301094466005452,
+      "observation_s": 0.010122286970727146,
+      "kl_math_s": 0.00011725595686584711,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/duplicate/4/notify",
+      "prefill_s": 0.1430090059293434,
+      "observation_s": 0.006835099076852202,
+      "kl_math_s": 8.6985994130373e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/dev/9_00015",
+      "prefill_s": 0.5344912249129266,
+      "observation_s": 0.016940891044214368,
+      "kl_math_s": 0.00022698601242154837,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/7146",
+      "prefill_s": 0.2641907319193706,
+      "observation_s": 0.010335798026062548,
+      "kl_math_s": 0.00014635093975812197,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Spider/spider-validation.pq/934",
+      "prefill_s": 0.25998056097887456,
+      "observation_s": 0.020340705988928676,
+      "kl_math_s": 0.00026286300271749496,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/3675",
+      "prefill_s": 0.3250284499954432,
+      "observation_s": 0.04732565302401781,
+      "kl_math_s": 0.0006306649884209037,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CMRC2018/DEV_248_QUERY_0",
+      "prefill_s": 0.3000326929613948,
+      "observation_s": 0.00343416805844754,
+      "kl_math_s": 5.2660005167126656e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MBPP/270",
+      "prefill_s": 0.17162270401604474,
+      "observation_s": 0.027024502982385457,
+      "kl_math_s": 0.0003311079926788807,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/11672",
+      "prefill_s": 0.16794971097260714,
+      "observation_s": 0.01813050697091967,
+      "kl_math_s": 0.00019037595484405756,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "BoolQ/boolq-train.pq/7551",
+      "prefill_s": 0.07646920497063547,
+      "observation_s": 0.0034120839554816484,
+      "kl_math_s": 1.4871940948069096e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/9130",
+      "prefill_s": 0.24110092094633728,
+      "observation_s": 0.023682308034040034,
+      "kl_math_s": 0.00030960305593907833,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/timeout/5/retry",
+      "prefill_s": 0.14611900295130908,
+      "observation_s": 0.006824590032920241,
+      "kl_math_s": 8.4933009929955e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multifieldqa_en/5a18017502d827b72fc74d91f13f6f14193b4964c3420e47",
+      "prefill_s": 5.963288222090341,
+      "observation_s": 0.006816016044467688,
+      "kl_math_s": 6.788107566535473e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/12394",
+      "prefill_s": 0.45971589896362275,
+      "observation_s": 0.023831609054468572,
+      "kl_math_s": 0.000327432993799448,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-validation.pq/1188",
+      "prefill_s": 0.055311718955636024,
+      "observation_s": 0.006798796937800944,
+      "kl_math_s": 6.722693797200918e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "BoolQ/boolq-train.pq/7492",
+      "prefill_s": 0.11560287792235613,
+      "observation_s": 0.0036605430068448186,
+      "kl_math_s": 2.401205711066723e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CrossWOZ/11905",
+      "prefill_s": 0.2113996510161087,
+      "observation_s": 0.006774115958251059,
+      "kl_math_s": 6.135995499789715e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-validation.pq/1716",
+      "prefill_s": 0.0685632829554379,
+      "observation_s": 0.010191277950070798,
+      "kl_math_s": 0.0001303959870710969,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "QMSum/qms-train/34/4",
+      "prefill_s": 11.045333165093325,
+      "observation_s": 0.030425089062191546,
+      "kl_math_s": 0.00039043102879077196,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LogiQA-zh/37",
+      "prefill_s": 0.15210754901636392,
+      "observation_s": 0.0034309879411011934,
+      "kl_math_s": 4.31770458817482e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/11305",
+      "prefill_s": 0.036970773013308644,
+      "observation_s": 0.0033977190032601357,
+      "kl_math_s": 3.2890005968511105e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-validation.pq/582",
+      "prefill_s": 0.052615370019339025,
+      "observation_s": 0.0034409689251333475,
+      "kl_math_s": 4.701490979641676e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/8637",
+      "prefill_s": 0.2123667070409283,
+      "observation_s": 0.027072102995589375,
+      "kl_math_s": 0.00034941895864903927,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/11321",
+      "prefill_s": 0.14882131293416023,
+      "observation_s": 0.0405638919910416,
+      "kl_math_s": 0.0005215099081397057,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/1133",
+      "prefill_s": 0.08617775293532759,
+      "observation_s": 0.030468743992969394,
+      "kl_math_s": 0.00039593596011400223,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-validation.pq/398",
+      "prefill_s": 0.06748521991539747,
+      "observation_s": 0.013576457044109702,
+      "kl_math_s": 0.00015993695706129074,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CMRC2018/TRAIN_1242_QUERY_0",
+      "prefill_s": 0.30075711908284575,
+      "observation_s": 0.0034266069997102022,
+      "kl_math_s": 1.4845980331301689e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CrossWOZ/7810",
+      "prefill_s": 0.30562840099446476,
+      "observation_s": 0.0034648010041564703,
+      "kl_math_s": 5.8879959397017956e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-events/signoff/0/schedule",
+      "prefill_s": 0.14167817204724997,
+      "observation_s": 0.006819610949605703,
+      "kl_math_s": 8.782802615314722e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "CrossWOZ/9462",
+      "prefill_s": 0.1277725180843845,
+      "observation_s": 0.010138459969311953,
+      "kl_math_s": 0.00011990300845354795,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/4737",
+      "prefill_s": 0.5069679180160165,
+      "observation_s": 0.0101306940196082,
+      "kl_math_s": 0.00011712010018527508,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "MMLU-Pro/4882",
+      "prefill_s": 0.49961441999766976,
+      "observation_s": 0.006792597007006407,
+      "kl_math_s": 6.95990165695548e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Spider/spider-train.pq/4596",
+      "prefill_s": 0.23757125798147172,
+      "observation_s": 0.023688787943683565,
+      "kl_math_s": 0.00028970802668482065,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/1567",
+      "prefill_s": 0.03435376600828022,
+      "observation_s": 0.00336086202878505,
+      "kl_math_s": 2.2861058823764324e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/13907",
+      "prefill_s": 0.21667328698094934,
+      "observation_s": 0.010161455953493714,
+      "kl_math_s": 0.00012899504508823156,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "BoolQ/boolq-train.pq/1014",
+      "prefill_s": 0.12977823102846742,
+      "observation_s": 0.003451606957241893,
+      "kl_math_s": 1.6550999134778976e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/81_00092",
+      "prefill_s": 1.2479065370280296,
+      "observation_s": 0.01012543705292046,
+      "kl_math_s": 0.00011523091234266758,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/13260",
+      "prefill_s": 0.2434436910552904,
+      "observation_s": 0.05060770595446229,
+      "kl_math_s": 0.0006104619242250919,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-f4317364-aa7f-46d6-ae7d-287ef3250d85",
+      "prefill_s": 0.24323505104985088,
+      "observation_s": 0.0068238870007917285,
+      "kl_math_s": 9.304902050644159e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Taskmaster-2/dlg-482ff5f9-b4a7-4d61-9e10-f3398d0a5f36",
+      "prefill_s": 0.2397839359473437,
+      "observation_s": 0.006816443987190723,
+      "kl_math_s": 8.933001663535833e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LogiQA-zh/95",
+      "prefill_s": 0.1465739490231499,
+      "observation_s": 0.010097631951794028,
+      "kl_math_s": 0.0001061710063368082,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/104",
+      "prefill_s": 0.3496932900743559,
+      "observation_s": 0.02022371196653694,
+      "kl_math_s": 0.00022342009469866753,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Spider/spider-train.pq/6717",
+      "prefill_s": 0.12320776598062366,
+      "observation_s": 0.0034137259935960174,
+      "kl_math_s": 4.163896664977074e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/7819",
+      "prefill_s": 0.12758436892181635,
+      "observation_s": 0.04045332700479776,
+      "kl_math_s": 0.0005118469707667828,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/1096",
+      "prefill_s": 0.09408784506376833,
+      "observation_s": 0.017011265037581325,
+      "kl_math_s": 0.00022696901578456163,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "LongBench/multi_news/6dd06d4eee78cfbf3ce2fe6413c681ad6937079daf8a7169",
+      "prefill_s": 0.40937427897006273,
+      "observation_s": 0.054036075016483665,
+      "kl_math_s": 0.0007299759890884161,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/10367",
+      "prefill_s": 0.1796833029948175,
+      "observation_s": 0.00683017005212605,
+      "kl_math_s": 9.241106454282999e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "HumanEval+/HumanEval/106",
+      "prefill_s": 0.2634574850089848,
+      "observation_s": 0.05391024600248784,
+      "kl_math_s": 0.0006785070290789008,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OPUS-100/trans-test.pq/693",
+      "prefill_s": 0.03734350891318172,
+      "observation_s": 0.003435238031670451,
+      "kl_math_s": 4.726892802864313e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "Dolly15k/658",
+      "prefill_s": 0.14283541101031005,
+      "observation_s": 0.006811383995227516,
+      "kl_math_s": 9.03239706531167e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/test/25_00006@13/full",
+      "prefill_s": 1.4288486449513584,
+      "observation_s": 0.016963857924565673,
+      "kl_math_s": 0.00023187801707535982,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/test/25_00006@13/compact",
+      "prefill_s": 1.0697546930750832,
+      "observation_s": 0.01696335303131491,
+      "kl_math_s": 0.00022821500897407532,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/85_00071@35/full",
+      "prefill_s": 5.115086119971238,
+      "observation_s": 0.040385526954196393,
+      "kl_math_s": 0.0005007459549233317,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/85_00071@35/compact",
+      "prefill_s": 2.3386008080560714,
+      "observation_s": 0.040460159070789814,
+      "kl_math_s": 0.0005148790078237653,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/29_00020@17/full",
+      "prefill_s": 1.3398828339995816,
+      "observation_s": 0.0336499500554055,
+      "kl_math_s": 0.00040829600766301155,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/29_00020@17/compact",
+      "prefill_s": 0.7051114110508934,
+      "observation_s": 0.033760224003344774,
+      "kl_math_s": 0.00042385898996144533,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/docs/1@10/full",
+      "prefill_s": 0.6825810540467501,
+      "observation_s": 0.006833247956819832,
+      "kl_math_s": 9.085808414965868e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/docs/1@10/compact",
+      "prefill_s": 0.623473766958341,
+      "observation_s": 0.006830798927694559,
+      "kl_math_s": 9.00650629773736e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/media/4@12/full",
+      "prefill_s": 0.6589083429425955,
+      "observation_s": 0.006795118097215891,
+      "kl_math_s": 8.30040080472827e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/media/4@12/compact",
+      "prefill_s": 0.5933442319510505,
+      "observation_s": 0.006899156025610864,
+      "kl_math_s": 8.719204925000668e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-57116/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@29/full",
+      "prefill_s": 6.742344663012773,
+      "observation_s": 0.07752270996570587,
+      "kl_math_s": 0.0010041139321401715,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-57116/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@29/compact",
+      "prefill_s": 3.925753736984916,
+      "observation_s": 0.07746961305383593,
+      "kl_math_s": 0.0010301280999556184,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/release/9@12/full",
+      "prefill_s": 0.8355753959622234,
+      "observation_s": 0.023713808972388506,
+      "kl_math_s": 0.000293352990411222,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/release/9@12/compact",
+      "prefill_s": 0.7897615090478212,
+      "observation_s": 0.023635369958356023,
+      "kl_math_s": 0.0002796259941533208,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-49395/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@16/full",
+      "prefill_s": 7.672710714978166,
+      "observation_s": 0.02044163492973894,
+      "kl_math_s": 0.0002488750033080578,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "OpenHands/pandas-dev__pandas-49395/gpt-4o-2024-08-06_maxiter_50_N_v2.1-no-hint-train-t1-run_1@16/compact",
+      "prefill_s": 3.3643164590466768,
+      "observation_s": 0.020241532009094954,
+      "kl_math_s": 0.00025108898989856243,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/108_00023@17/full",
+      "prefill_s": 1.3193723349831998,
+      "observation_s": 0.010122742038220167,
+      "kl_math_s": 0.0001035250024870038,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/108_00023@17/compact",
+      "prefill_s": 1.147543892962858,
+      "observation_s": 0.010149955051019788,
+      "kl_math_s": 0.000104328035376966,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/docs/2@8/full",
+      "prefill_s": 0.59578643203713,
+      "observation_s": 0.006823842064477503,
+      "kl_math_s": 8.719600737094879e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/docs/2@8/compact",
+      "prefill_s": 0.5721438789041713,
+      "observation_s": 0.006831667968071997,
+      "kl_math_s": 9.581702761352062e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/23_00119@23/full",
+      "prefill_s": 1.54703207698185,
+      "observation_s": 0.0034458559239283204,
+      "kl_math_s": 4.025094676762819e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "SGD/train/23_00119@23/compact",
+      "prefill_s": 1.0763926079962403,
+      "observation_s": 0.003411186975426972,
+      "kl_math_s": 4.1767023503780365e-05,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/batch/0@10/full",
+      "prefill_s": 0.7551448260201141,
+      "observation_s": 0.023567929049022496,
+      "kl_math_s": 0.0002741010393947363,
+      "token_kl_sum": 0.0
+    },
+    {
+      "id": "PC-workflow/batch/0@10/compact",
+      "prefill_s": 0.6845171910244972,
+      "observation_s": 0.023590622935444117,
+      "kl_math_s": 0.0002817279892042279,
+      "token_kl_sum": 0.0
+    }
+  ]
+}

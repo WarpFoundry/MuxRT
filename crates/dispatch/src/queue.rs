@@ -67,6 +67,7 @@ pub struct Dispatcher {
     sequence: u64,
     origin: Instant,
     measured: BTreeMap<usize, f64>,
+    lifecycle: BTreeMap<usize, Value>,
     pub headroom: contracts::Memory,
 }
 
@@ -94,6 +95,7 @@ impl Dispatcher {
             sequence: 0,
             origin: Instant::now(),
             measured: BTreeMap::new(),
+            lifecycle: BTreeMap::new(),
             headroom: Default::default(),
         })
     }
@@ -405,10 +407,15 @@ impl Dispatcher {
         }
         replies
     }
+    pub fn loaded(&mut self, index: usize, ms: f64) {
+        self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);
+    }
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         let plan = a.plan();
         self.tick += 1;
         if let Action::Unload { .. } = a {
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_unload"] =
+                json!({"ms":ms,"released_reservation_mib":self.catalog.plans[plan].resident_mib});
             self.residents.remove(&plan);
             return None;
         }
@@ -445,6 +452,15 @@ impl Dispatcher {
                 "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
                 "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms,"trace":e.history})
             };
+            let mut result = result;
+            if e.job.trace {
+                let history = self
+                    .lifecycle
+                    .iter()
+                    .map(|(i, v)| (self.catalog.plans[*i].id.clone(), v.clone()))
+                    .collect::<BTreeMap<_, _>>();
+                result["instance_lifecycle"] = json!(history);
+            }
             return Some((id, result));
         }
         None

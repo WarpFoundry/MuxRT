@@ -1,0 +1,131 @@
+[
+  {
+    "elapsed_ms": 35.286179000000004,
+    "first_dispatch_ms": 0.010793,
+    "id": "0",
+    "instance_lifecycle": {
+      "linear-v1-cpu": {
+        "last_load_ms": 35.090042000000004
+      }
+    },
+    "ok": {
+      "vectors": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "plan": "linear-v1-cpu",
+    "trace": [
+      {
+        "dispatch_us": 54,
+        "finish_us": 35325,
+        "ms": 35.185137,
+        "phase": "embedding",
+        "resources": null,
+        "tokens": 2,
+        "turn": 1
+      }
+    ],
+    "work_ms": 35.185137
+  },
+  {
+    "elapsed_ms": 39.723899,
+    "first_dispatch_ms": 6.403651,
+    "id": "1",
+    "instance_lifecycle": {
+      "linear-alt": {
+        "last_load_ms": 33.079673
+      },
+      "linear-v1-cpu": {
+        "last_load_ms": 35.090042000000004,
+        "last_unload": {
+          "ms": 6.318112,
+          "released_reservation_mib": {
+            "cpu:0": 24
+          }
+        }
+      }
+    },
+    "ok": {
+      "vectors": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "plan": "linear-alt",
+    "trace": [
+      {
+        "dispatch_us": 42184,
+        "finish_us": 75500,
+        "ms": 33.155068,
+        "phase": "embedding",
+        "resources": null,
+        "tokens": 2,
+        "turn": 3
+      }
+    ],
+    "work_ms": 33.155068
+  },
+  {
+    "elapsed_ms": 33.262445,
+    "first_dispatch_ms": 2.5255780000000003,
+    "id": "2",
+    "instance_lifecycle": {
+      "linear-alt": {
+        "last_load_ms": 33.079673,
+        "last_unload": {
+          "ms": 2.502743,
+          "released_reservation_mib": {
+            "cpu:0": 24
+          }
+        }
+      },
+      "linear-v1-cpu": {
+        "last_load_ms": 30.503394999999998,
+        "last_unload": {
+          "ms": 6.318112,
+          "released_reservation_mib": {
+            "cpu:0": 24
+          }
+        }
+      }
+    },
+    "ok": {
+      "vectors": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ]
+    },
+    "plan": "linear-v1-cpu",
+    "trace": [
+      {
+        "dispatch_us": 78279,
+        "finish_us": 109010,
+        "ms": 30.586736,
+        "phase": "embedding",
+        "resources": null,
+        "tokens": 2,
+        "turn": 5
+      }
+    ],
+    "work_ms": 30.586736
+  }
+]

@@ -25,7 +25,7 @@ type Reply = Sender<Value>;
 enum Event {
     Submit(Request, Reply),
     Cancel(String, Reply),
-    Done(Action, Outcome, f64),
+    Done(Action, Outcome, f64, Option<f64>),
     Drain,
     Headroom(contracts::Memory),
 }
@@ -44,10 +44,12 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
         let mut instance = None;
         for a in rx {
             let start = Instant::now();
+            let mut load_ms = None;
             let result = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
                     instance = Some(Instance::load(&cat.plugins[&p.plugin], p, &root)?);
+                    load_ms = Some(start.elapsed().as_secs_f64() * 1000.);
                 }
                 instance.as_mut().context("missing instance")?.process(&a)
             })();
@@ -57,7 +59,12 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
             }
             let out = result.unwrap_or_else(|e: anyhow::Error| Outcome::Lost(format!("{e:#}")));
             if events
-                .send(Event::Done(a, out, start.elapsed().as_secs_f64() * 1000.0))
+                .send(Event::Done(
+                    a,
+                    out,
+                    start.elapsed().as_secs_f64() * 1000.0,
+                    load_ms,
+                ))
                 .is_err()
                 || stop
             {
@@ -102,7 +109,10 @@ fn event(
             };
             let _ = reply.send(answer);
         }
-        Event::Done(a, out, ms) => {
+        Event::Done(a, out, ms, load_ms) => {
+            if let Some(cost) = load_ms {
+                core.loaded(a.plan(), cost)
+            }
             if matches!(a, Action::Unload { .. }) {
                 actors.remove(&a.plan());
             }

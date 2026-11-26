@@ -86,7 +86,13 @@ std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache&
     auto [update,state]=full?attention(x,w,past,shape,cos,sin,eps):delta(x,w,past,shape,eps);
     auto residual=input+update;
     auto norm=rms(residual,w.at("post_attention_layernorm.weight"),eps,true);
-    auto activation=at::silu(project(norm,w,"mlp.gate_proj"))*project(norm,w,"mlp.up_proj");
+    Tensor activation;
+    if (w.contains("mlp.gate_up_proj.weight")) {
+        auto parts = project(norm, w, "mlp.gate_up_proj").chunk(2, -1);
+        activation = at::silu(parts[0]) * parts[1];
+    } else {
+        activation = at::silu(project(norm,w,"mlp.gate_proj")) * project(norm,w,"mlp.up_proj");
+    }
     return {residual+project(activation,w,"mlp.down_proj"),state};
 }
 } // namespace

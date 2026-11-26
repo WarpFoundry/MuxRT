@@ -1,4 +1,5 @@
 """Read named checkpoint tensors lazily. Only the text tower is materialized."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from safetensors import safe_open
 
 
 class Weights:
-    def __init__(self, directory, device, resident_mib, adapter=None):
+    def __init__(self, directory, device, resident_mib, adapter=None, variant=None):
         self.directory = Path(directory)
         self.device = device
         self.free_bytes = resident_mib * 1048576
@@ -22,6 +23,13 @@ class Weights:
                     if name.startswith("layers."):
                         _, number, role = name.split(".", 2)
                         self.layers.setdefault(int(number), []).append(role)
+        self.variant = Path(variant) if variant else None
+        if self.variant:
+            if adapter: raise ValueError('variant and unfused LoRA cannot share an MLP')
+            meta = json.loads((self.variant/'variant.json').read_text())
+            index = self.directory/'model.safetensors.index.json'
+            if meta['layers']!=len(self.layers) or meta['index_sha256']!=hashlib.sha256(index.read_bytes()).hexdigest():
+                raise ValueError('incompatible variant index')
         self.adapter = Path(adapter) if adapter else None
         self.deltas = {}
         if adapter:
@@ -45,6 +53,8 @@ class Weights:
             return self.resident[number]
         values = {}
         for name in self.layers[number]:
+            if self.variant and name.startswith('mlp.'):
+                continue
             key = f"layers.{number}.{name}"
             weight = self.get(key).to(self.device)
             prefix = key.removesuffix(".weight")
@@ -53,6 +63,10 @@ class Weights:
                 right = self.deltas[prefix + ".lora_B.weight"]
                 weight = torch.addmm(weight.float(), right.float(), left.float(), alpha=self.scale).to(weight.dtype)
             values[name] = weight
+        if self.variant:
+            with safe_open(self.variant/f'{number}.safetensors',framework='pt') as f:
+                for name in f.keys():
+                    values[name]=f.get_tensor(name).to(self.device)
         size = sum(t.numel() * t.element_size() for t in values.values())
         if size <= self.free_bytes:
             self.free_bytes -= size

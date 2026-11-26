@@ -6,14 +6,14 @@ from weights import Weights
 
 
 class TextGraph:
-    def __init__(self, directory, library, device, resident_mib, adapter=None):
+    def __init__(self, directory, library, device, resident_mib, adapter=None, variant=None):
         torch.ops.load_library(str(Path(library).resolve()))
         config = json.loads((Path(directory)/'config.json').read_text())
         self.config = c = config.get('text_config',config)
         if c['model_type'] != 'qwen3_5_text':
             raise ValueError('unsupported text architecture')
         self.device=device
-        self.weights = Weights(directory, device, resident_mib, adapter)
+        self.weights = Weights(directory, device, resident_mib, adapter, variant)
         self.types=c['layer_types']
         if set(self.weights.layers) != set(range(len(self.types))):
             raise ValueError('checkpoint layers do not match the model configuration')

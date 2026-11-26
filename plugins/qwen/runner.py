@@ -22,7 +22,7 @@ class Instance:
         torch.set_num_threads(opts.get('threads',4))
         self.device='cuda' if accelerator else 'cpu'
         self.graph=TextGraph(opts['weights'],opts['library'],self.device,
-                             opts['keep_mib'],opts.get('adapter'))
+                             opts['keep_mib'],opts.get('adapter'),opts.get('variant'))
         self.tok=AutoTokenizer.from_pretrained(opts.get('tokenizer',opts['weights']),
                                                local_files_only=True,trust_remote_code=False)
         self.stop_ids={self.tok.eos_token_id,self.graph.config.get('eos_token_id')}
@@ -129,6 +129,7 @@ class Instance:
 def serve():
     worker=None
     for line in sys.stdin:
+        op=None
         try:
             r=json.loads(line); op=r['op']; value=None
             if op=='hello': value={'abi':1}

@@ -249,6 +249,12 @@ class Instance:
             telemetry["cuda_peak_allocated_mib"] = (
                 self.torch.cuda.max_memory_allocated() / 1048576
             )
+        graphs = self.graph.weights.graphs
+        if graphs:
+            telemetry.update(
+                cuda_graph_replays=graphs.replays,
+                cuda_graph_capture_ms=graphs.capture_ms,
+            )
         return dict(phase=phase, tokens=count, output=output, telemetry=telemetry)
 
 

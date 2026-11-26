@@ -1,5 +1,6 @@
 """Instance-local CUDA graphs for the resident vocabulary projection."""
 
+from time import perf_counter
 import torch
 
 
@@ -10,6 +11,7 @@ class ProjectionGraphs:
             raise ValueError("graph buckets must be positive")
         self.entries = {}
         self.replays = 0
+        self.capture_ms = 0.0
 
     def project(self, hidden, weight):
         matrix = hidden.reshape(-1, hidden.shape[-1])
@@ -18,6 +20,7 @@ class ProjectionGraphs:
             return torch.nn.functional.linear(hidden, weight)
         key = (weight.device, weight.data_ptr(), weight.dtype, bucket)
         if key not in self.entries:
+            began = perf_counter()
             static = weight.new_zeros((bucket, weight.shape[1]))
             stream = torch.cuda.Stream(device=weight.device)
             stream.wait_stream(torch.cuda.current_stream(weight.device))
@@ -28,6 +31,7 @@ class ProjectionGraphs:
             graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graph, stream=stream):
                 out = torch.nn.functional.linear(static, weight)
+            self.capture_ms += (perf_counter() - began) * 1000
             self.entries[key] = (weight, static, out, graph)
         _, static, out, graph = self.entries[key]
         static[: len(matrix)].copy_(matrix)

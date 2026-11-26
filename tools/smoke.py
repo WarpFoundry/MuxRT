@@ -1,4 +1,4 @@
-import json, sys, time, traceback
+import json, sys, time, resource
 from pathlib import Path
 import argparse
 
@@ -18,7 +18,7 @@ for path in args.models:
     name = path.name
     try:
         path = path.resolve()
-        is_kev = name.startswith("kev")
+        is_kev = (path / "head.pt").is_file()
         weights = (
             path
             if not (path / "adapter_config.json").exists()
@@ -68,8 +68,11 @@ for path in args.models:
         worker.open(dict(id="a", task=task, input=data))
         t = time.monotonic()
         phases = []
+        seconds = []
         while True:
+            tick = time.monotonic()
             row = worker.tick("a")
+            seconds.append(time.monotonic() - tick)
             phases.append(row["phase"])
             if row["output"] is not None:
                 break
@@ -78,6 +81,10 @@ for path in args.models:
             setup_s=setup,
             infer_s=time.monotonic() - t,
             phases=phases,
+            step_seconds=seconds,
+            process_peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            / 1024,
+            cuda_reserved_peak_mib=torch.cuda.max_memory_reserved() / 1048576,
             output=row["output"],
             peak_cuda_mib=torch.cuda.max_memory_allocated() / 1048576,
         )

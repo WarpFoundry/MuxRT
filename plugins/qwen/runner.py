@@ -246,7 +246,55 @@ class Instance:
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if self.device == "cuda":
             self.torch.cuda.synchronize()
+        return dict(
+            phase=phase, tokens=count, output=output, telemetry=self.telemetry(s)
+        )
+
+    def ready(self, s):
+        return (
+            self.plan.get("decode_batch", 0) > 1
+            and s["task"] == "chat"
+            and s["at"] == len(s["ids"])
+            and s["next"] is not None
+            and s["next"] not in self.stop_ids
+            and len(s["out"]) + 1 < s["limit"]
+            and self.verifier is None
+            and self.graph.memory is None
+        )
+
+    def tick_batch(self, ids):
+        sessions = [self.sessions[ident] for ident in ids]
+        if (
+            len(ids) > self.plan.get("decode_batch", 0)
+            or len(set(ids)) != len(ids)
+            or not all(self.ready(s) for s in sessions)
+        ):
+            raise ValueError("ineligible decode batch")
+        tokens = [s["next"] for s in sessions]
+        next_ids, states = self.graph.decode_many(
+            tokens, [s["state"] for s in sessions]
+        )
+        replies = []
+        for ident, s, word, following, state in zip(
+            ids, sessions, tokens, next_ids, states
+        ):
+            s["out"].append(word)
+            s.update(state=state, next=following)
+            metrics = self.telemetry(s)
+            metrics["batch_requests"] = len(ids)
+            replies.append(
+                dict(
+                    id=ident,
+                    ok=dict(
+                        phase="decode_batch", tokens=1, output=None, telemetry=metrics
+                    ),
+                )
+            )
+        return replies
+
+    def telemetry(self, s):
         telemetry = {
+            "decode_batch_ready": self.ready(s),
             "process_peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
             / 1024,
             "activation_transfer_bytes": self.graph.transfer_bytes,
@@ -261,7 +309,7 @@ class Instance:
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )
-        return dict(phase=phase, tokens=count, output=output, telemetry=telemetry)
+        return telemetry
 
 
 def serve():
@@ -278,6 +326,8 @@ def serve():
                 worker = Instance(r["plan"])
             elif op == "open":
                 worker.open(r["request"])
+            elif op == "tick_batch":
+                value = worker.tick_batch(r["ids"])
             elif op == "tick":
                 value = worker.tick(r["id"])
                 if value["output"] is not None:

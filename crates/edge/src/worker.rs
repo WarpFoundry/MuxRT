@@ -107,10 +107,13 @@ impl Instance {
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
-            Action::Batch { jobs, .. } => {
-                let raw = p
-                    .call(json!({"op":"batch","requests":jobs}))?
-                    .map_err(|e| anyhow!("{e}"))?;
+            Action::Batch { jobs, resume, .. } => {
+                let command = if *resume {
+                    json!({"op":"tick_batch","ids":jobs.iter().map(|j|&j.id).collect::<Vec<_>>()})
+                } else {
+                    json!({"op":"batch","requests":jobs})
+                };
+                let raw = p.call(command)?.map_err(|e| anyhow!("{e}"))?;
                 let replies = raw
                     .as_array()
                     .context("expected one reply per batch member")?;
@@ -122,7 +125,7 @@ impl Instance {
                         items.push(Err(e.into()))
                     } else {
                         let p: Progress = serde_json::from_value(reply["ok"].clone())?;
-                        ensure!(p.output.is_some(), "batch work must be terminal");
+                        ensure!(*resume || p.output.is_some(), "batch work must be terminal");
                         items.push(Ok(p))
                     }
                 }

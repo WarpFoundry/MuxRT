@@ -47,6 +47,8 @@ pub struct Plan {
     #[serde(default)]
     pub batch: BTreeMap<String, usize>,
     #[serde(default)]
+    pub decode_batch: usize,
+    #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,
     /// Per physical device, in MiB. Declared by the validated deployment plan.

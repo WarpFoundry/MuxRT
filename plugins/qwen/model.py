@@ -115,3 +115,50 @@ class TextGraph:
             h * torch.rsqrt(h.square().mean(-1, keepdim=True) + self.eps) * self.gain
         ).to(x.dtype)
         return norm, (offset + len(ids), updated, history)
+
+    @torch.inference_mode()
+    def decode_many(self, tokens, states):
+        # Each attention/recurrence uses its private history. The MLP and
+        # vocabulary projection see one matrix containing all the live rows.
+        x = self.weights.lookup(tokens)
+        positions = torch.tensor([state[0] for state in states], device=self.device)
+        angles = torch.outer(positions.float(), self.frequencies).unsqueeze(1)
+        cos, sin = angles.cos().to(x.dtype), angles.sin().to(x.dtype)
+        cells = [[] for _ in states]
+        phases = {self.device: (cos, sin)}
+        for i, kind in enumerate(self.types):
+            device = self.placement[i]
+            if device != x.device.type:
+                self.transfer_bytes += x.numel() * x.element_size()
+                x = x.to(device)
+            if device not in phases:
+                phases[device] = (cos.to(device), sin.to(device))
+            local_cos, local_sin = phases[device]
+            w = self.weights.block(i, device)
+            residuals = []
+            norms = []
+            for j, state in enumerate(states):
+                residual, norm, cell = torch.ops.edge_native.prepare(
+                    x[j : j + 1],
+                    w,
+                    state[1][i],
+                    self.shape,
+                    local_cos[j : j + 1],
+                    local_sin[j : j + 1],
+                    self.eps,
+                    kind == "full_attention",
+                )
+                residuals.append(residual)
+                norms.append(norm)
+                cells[j].append(cell)
+            kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
+            x = torch.cat(residuals) + kernel(torch.cat(norms), w)
+        if x.device.type != self.device:
+            self.transfer_bytes += x.numel() * x.element_size()
+            x = x.to(self.device)
+        h = x.float()
+        h = (
+            h * torch.rsqrt(h.square().mean(-1, keepdim=True) + self.eps) * self.gain
+        ).to(x.dtype)
+        next_ids = self.weights.vocabulary(h).argmax(-1).tolist()
+        return next_ids, [(s[0] + 1, c, s[2]) for s, c in zip(states, cells)]

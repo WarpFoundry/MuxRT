@@ -13,6 +13,7 @@ struct Entry {
     ticket: u64,
     bound: Option<usize>,
     cancelled: bool,
+    batch_ready: bool,
     submitted: Instant,
     first_dispatch_ms: Option<f64>,
     working_ms: f64,
@@ -31,6 +32,7 @@ pub enum Action {
     Batch {
         plan: usize,
         jobs: Vec<Request>,
+        resume: bool,
         cold: bool,
     },
     Step {
@@ -126,6 +128,7 @@ impl Dispatcher {
                 ticket: self.sequence,
                 bound: None,
                 cancelled: false,
+                batch_ready: false,
                 submitted: Instant::now(),
                 first_dispatch_ms: None,
                 working_ms: 0.0,
@@ -300,6 +303,43 @@ impl Dispatcher {
         Some(a)
     }
     pub fn coalesce(&mut self, action: Action) -> Action {
+        if let Action::Step {
+            plan,
+            id,
+            start: None,
+            ..
+        } = &action
+        {
+            let first = &self.entries[id];
+            let limit = self.catalog.plans[*plan].decode_batch;
+            if limit < 2 || !first.batch_ready {
+                return action;
+            }
+            let mut peers: Vec<_> = self
+                .entries
+                .values()
+                .filter(|e| {
+                    e.job.id != *id
+                        && e.batch_ready
+                        && e.bound == Some(*plan)
+                        && !e.cancelled
+                        && e.job.priority == first.job.priority
+                        && e.job.task == first.job.task
+                })
+                .collect();
+            peers.sort_by_key(|e| e.ticket);
+            let mut jobs = vec![first.job.clone()];
+            jobs.extend(peers.into_iter().take(limit - 1).map(|e| e.job.clone()));
+            if jobs.len() > 1 {
+                return Action::Batch {
+                    plan: *plan,
+                    jobs,
+                    resume: true,
+                    cold: false,
+                };
+            }
+            return action;
+        }
         let Action::Step {
             plan,
             start: Some(first),
@@ -363,6 +403,7 @@ impl Dispatcher {
         Action::Batch {
             plan: *plan,
             jobs,
+            resume: false,
             cold: *cold,
         }
     }
@@ -372,7 +413,10 @@ impl Dispatcher {
         items: Vec<Result<Progress, String>>,
         ms: f64,
     ) -> Vec<(String, Value)> {
-        let Action::Batch { plan, jobs, cold } = action else {
+        let Action::Batch {
+            plan, jobs, cold, ..
+        } = action
+        else {
             return Vec::new();
         };
         let mut replies = Vec::new();
@@ -428,6 +472,9 @@ impl Dispatcher {
         }
         let e = self.entries.get_mut(&id)?;
         e.working_ms += ms;
+        e.batch_ready = progress.telemetry["decode_batch_ready"]
+            .as_bool()
+            .unwrap_or(false);
         self.sequence += 1;
         e.ticket = self.sequence;
         e.since = self.tick;

@@ -118,6 +118,9 @@ def build(args):
                     **extra,
                 ),
             )
+            if not dec and args.decode_batch > 1:
+                p["decode_batch"] = args.decode_batch
+                p["work_mib"][device] *= args.decode_batch
             if dec:
                 p["options"]["head"] = str(d / "head.pt")
             plans.append(p)
@@ -172,6 +175,12 @@ if __name__ == "__main__":
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"
     )
     p.add_argument("--chunk", type=int, default=32)
+    p.add_argument(
+        "--decode-batch",
+        type=int,
+        default=1,
+        help="max simultaneous greedy decode rows; reserve work memory for the batch",
+    )
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
     print(json.dumps(build(a), ensure_ascii=False, indent=2))

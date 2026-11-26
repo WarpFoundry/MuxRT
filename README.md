@@ -1,3 +1,77 @@
-# Edge Runtime
+# Edge Runtime v0.1.0
 
-面向多 Agent、多模型共用一台端侧设备的模块化推理系统。全局调度与模型执行可独立使用，接口及验收目标见 [需求与总架构](docs/requirements.md)。本仓库从独立的根提交开始。
+这是面向 Linux PC 的模块化推理项目。Rust 调度器接受多个应用和 Agent 的请求，决定由哪个模型实例在什么设备上执行、等待、复用或换出。执行器绑定一个模型版本和一份执行计划，逐步推进会话，在安全点交还设备。单应用也可以通过 Rust SDK 直接驱动执行器。
+
+Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分层、派发和生命周期均在本仓库实现。张量计算调用 ATen / PyTorch 通用算子，权重读取使用 safetensors，分词与对话模板使用 Transformers 的本地 tokenizer。此版本的文本插件使用 Python 进程装载 C++ 算子及权重，因此部署该插件还需要 Python 和张量库。
+
+- [详细需求与总架构图](docs/requirements.md)
+- [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
+- [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
+
+## 先运行一个 CPU 示例
+
+在项目根目录执行。此例需要 Linux、Rust/Cargo 和 Python 3。锁文件在 Rust 1.88.0 上通过构建。
+
+```bash
+cargo build --release --locked
+cargo test --workspace --locked
+target/release/edge run examples/linear/catalog.json < examples/linear/requests.jsonl
+python3 tests/batch.py
+python3 tests/registry.py
+```
+
+示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/edge serve CATALOG /tmp/edge.sock` 启动 Unix socket 服务。Rust 应用使用 `edge::Client::submit/cancel`，单应用使用 `edge::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `EDGE_POLICY=round-robin` 可切换策略。
+
+## 运行本地语言或决策模型
+
+本机实测环境为 Python 3.12、PyTorch 2.8.0+cu128、Transformers 5.5.4、safetensors 0.8.0、C++17。CPU 和 CUDA 使用同一套前向。GPU 探测使用 nvidia-smi。将下例的模型目录换成本机路径。
+
+```bash
+export MODEL=/absolute/path/to/Qwen3.5-4B
+mkdir -p runs
+python tools/build_native.py
+python tools/catalog.py "$MODEL" --context 2048 --chunk 32 > runs/catalog.json
+echo '{"id":"q1","model":"Qwen3.5-4B","task":"chat","priority":5,"trace":true,"input":{"messages":[{"role":"user","content":"六乘七是多少？只写数字。"}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8}}' | target/release/edge run runs/catalog.json
+```
+
+`tools/catalog.py` 接受多个目录。传 `--gpu-layers N` 可以额外生成最后 N 层在 GPU 的计划。指定 `request.plan` 可复现一份计划，省略 `model` 可按任务能力路由。服务支持相对时限 `deadline_ms`、物理设备列表 `devices` 以及 `quality={"suite":"面板指纹","score":最低分}`。每次只在可暂停边界重新派发，清单中的常驻、会话和工作峰值均以 MiB 计。部署其他上下文长度或批量时，需要相应校准资源预算。
+
+Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训练时的 Base。运行 `python tools/adapter_base.py /path/to/kev-4b /path/to/bases` 可按决策头指定修订下载并核对分片。随后向 catalog 命令传入适配器目录及 `--bases /path/to/bases`。分类请求的 `input` 使用 `state`、`question`、`options`，应答给出从零起算的 `option_index` 和概率。
+
+生成请求以原生 `messages` 和顶层工具表 `input.tools` 提交。插件自动应用该模型的 chat template。部署方也可用 `--chat-template FILE` 注册替代模板。历史的 assistant 调用、tool 返回和可见摘要应保留原始角色及字段。
+
+## 插件与分发
+
+| 入口 | 接口和状态 |
+|---|---|
+| `crates/contracts`、`crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
+| `crates/edge` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
+| `native/block.cpp`、`plugins/qwen` | 自研混合注意力与递归前向、按层驻留与传输、每会话的状态、语言／决策头 |
+| `plugins/drafts` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
+| `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
+| `plugins/memory` | 可选 n-gram 记忆。模型须提供 `edge-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
+| `tools/variant.py`、`fidelity.py`、`iterate.py` | 离线候选生成、固定教师观测、每轮测量与验收判定 |
+
+worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
+
+`tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `EDGE_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
+
+## 用于每次剪枝、量化的测评
+
+独立数据仓库 prefill-bank-v2 包含 47,042 条普通参考输出、1,534 条 Agent 轨迹和 21,304 个决策位置。以下假设两个项目相邻，先用目标部署模板渲染一次。每次更换 tokenizer、模板或模板参数，都要重新渲染并建立对应的教师分布。
+
+```bash
+export BANK="$(realpath ../prefill-bank-v2)"
+mkdir -p runs/panel
+python "$BANK/render.py" --tokenizer "$MODEL" --template-kwargs '{"enable_thinking":false}' --output runs/panel/flat.jsonl
+python "$BANK/agentic/replay.py" --tokenizer "$MODEL" --panel "$BANK/agentic/quick.json" --template-kwargs '{"enable_thinking":false}' --output runs/panel/agent.jsonl
+python tools/select_gate.py runs/panel/flat.jsonl runs/panel/agent.jsonl runs/gate
+python tools/fidelity.py "$MODEL" "$BANK" runs/gate/flat.jsonl runs/gate/agent.jsonl runs/teacher
+python tools/iterate.py "$MODEL" "$BANK" runs/gate/flat.jsonl runs/gate/agent.jsonl runs/teacher/teacher.jsonl.gz runs/teacher/report.json runs/int8 --int8 --min-score 95 --max-prefill-ratio 1.2
+```
+
+快筛默认按输入长度从每个普通领域和 Agent 来源各取一条，当前共 22 条。`--paired` 保留所选 Agent 决策的不同历史视图。完整 quick 为 96 条普通输入和 24 个 Agent 输入，另外有 confirmation、holdout 和 long 面板。每个候选共用同一教师缓存。上例的 95 分和耗时比 1.2 是演示门槛，调用方应设定自己的质量与性能目标。
+
+在每个目标 token 前一位置读取教师的 Top-128 个 ID，再从候选完整词表读取这些 ID 的概率，其余词合为第 129 桶。逐位置计算 `KL(P教师 || Q候选) = Σ p × ln(p/q)`。普通题按题目、领域聚合；Agent 按历史视图、事件、episode、来源聚合。两组 KL 各占 50%，保真度为 **100 × exp(−综合 KL)**。参考答案 PPL 用参考 token 的平均负对数概率取指数。纯 KL 算术、概率提取、协议校验评分、模型前向和墙钟时间分别保存。基于同一模型教师的 100 分是自比较基准。自由生成答案正确率及 Agent 闭环成功率由 `tools/task_eval.py` 另记。
+
+候选可独立使用 `--keep 0.875`、`--int8` 或两者组合。生成器同步裁剪 gate/up 行和 down 列，量化按输出行保存 INT8 与 scale，当前在载入时解量化为 BF16 计算。通过门槛后，`tools/register.py CATALOG PLAN CANDIDATE OBJECTS URL NEW_CATALOG` 将候选、质量标签和证据注册成新版本。只安装推理组件的设备无需携带测评题库或离线工具。

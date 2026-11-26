@@ -45,6 +45,10 @@ pub struct Plan {
     pub context: usize,
     pub chunk: usize,
     #[serde(default)]
+    pub load_ms: u64,
+    #[serde(default)]
+    pub step_ms: u64,
+    #[serde(default)]
     pub quality: Option<Quality>,
     #[serde(default)]
     pub options: Value,

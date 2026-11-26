@@ -19,6 +19,7 @@ struct Entry {
 }
 #[derive(Default)]
 struct Resident {
+    dispatched_us: u128,
     busy: Option<String>,
     unloading: bool,
     last: u64,
@@ -55,6 +56,8 @@ pub struct Dispatcher {
     residents: BTreeMap<usize, Resident>,
     tick: u64,
     sequence: u64,
+    origin: Instant,
+    measured: BTreeMap<usize, f64>,
 }
 
 impl Dispatcher {
@@ -84,6 +87,8 @@ impl Dispatcher {
             residents: BTreeMap::new(),
             tick: 0,
             sequence: 0,
+            origin: Instant::now(),
+            measured: BTreeMap::new(),
         })
     }
     pub fn add(&mut self, job: Request) -> Result<()> {
@@ -166,8 +171,13 @@ impl Dispatcher {
                 .enumerate()
                 .filter(|(i, p)| p.accepts(&e.job) && e.bound.is_none_or(|owner| owner == *i))
                 .collect();
-            candidates
-                .sort_by_key(|(i, p)| self.policy.plan_cost(p, self.residents.contains_key(i)));
+            candidates.sort_by_key(|(i, p)| {
+                self.policy.plan_cost(
+                    p,
+                    self.residents.contains_key(i),
+                    self.measured.get(i).copied(),
+                )
+            });
             let mut possible_eviction = None;
             for (i, p) in candidates {
                 if p.compute.iter().any(|d| busy.contains(d)) {
@@ -232,6 +242,7 @@ impl Dispatcher {
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
                 self.entries.get_mut(id)?.bound = Some(*plan);
                 r.busy = Some(id.clone());
+                r.dispatched_us = self.origin.elapsed().as_micros();
             }
         }
         Some(a)
@@ -246,6 +257,10 @@ impl Dispatcher {
         let resident = self.residents.get_mut(&plan)?;
         let id = resident.busy.take()?;
         resident.last = self.tick;
+        if matches!(a, Action::Step { cold: false, .. }) && progress.phase != "rejected" {
+            let previous = self.measured.entry(plan).or_insert(ms);
+            *previous = 0.8 * *previous + 0.2 * ms;
+        }
         let e = self.entries.get_mut(&id)?;
         e.working_ms += ms;
         self.sequence += 1;
@@ -253,7 +268,7 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms}),
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();

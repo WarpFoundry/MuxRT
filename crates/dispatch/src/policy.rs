@@ -3,19 +3,16 @@ use contracts::{Plan, Request};
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
-    fn plan_cost(&self, plan: &Plan, warm: bool) -> u64;
+    fn plan_cost(&self, plan: &Plan, warm: bool, measured_ms: Option<f64>) -> u64;
 }
 pub struct Interactive;
 impl Policy for Interactive {
     fn rank(&self, r: &Request, waited: u64) -> i64 {
         i64::from(r.priority.clamp(-32, 32)) * 8 + (waited / 4).min(i64::MAX as u64) as i64
     }
-    fn plan_cost(&self, p: &Plan, warm: bool) -> u64 {
-        if warm {
-            0
-        } else {
-            1 + p.resident_mib.values().sum::<u64>()
-        }
+    fn plan_cost(&self, p: &Plan, warm: bool, measured_ms: Option<f64>) -> u64 {
+        let step_ms = measured_ms.unwrap_or(p.step_ms as f64) as u64;
+        step_ms.saturating_add(if warm { 0 } else { p.load_ms })
     }
 }
 pub struct RoundRobin;
@@ -23,7 +20,7 @@ impl Policy for RoundRobin {
     fn rank(&self, _: &Request, waited: u64) -> i64 {
         waited.min(i64::MAX as u64) as i64
     }
-    fn plan_cost(&self, _: &Plan, warm: bool) -> u64 {
+    fn plan_cost(&self, _: &Plan, warm: bool, _measured_ms: Option<f64>) -> u64 {
         u64::from(!warm)
     }
 }

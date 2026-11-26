@@ -49,7 +49,7 @@ def build(args):
             p=dict(id=d.name+'@'+device.split(':')[0]+'-'+device.split(':',1)[1],
                    model=d.name,tasks=['classify'] if dec else ['chat','next-token'],plugin='text',
                    compute=[device],resident_mib=reserve,session_mib={device:512 if big else 160},
-                   work_mib={device:2048 if big else 700},context=args.context,chunk=args.chunk,
+                   work_mib={device:2048 if big else 700},load_ms=1000,step_ms=500 if cpu else 50,context=args.context,chunk=args.chunk,
                    options=dict(weights=str(base),tokenizer=str(d),library=str(ROOT/'build/edge_native.so'),
                                 keep_mib=keep,threads=args.threads,**extra))
             if dec:p['options']['head']=str(d/'head.pt')

@@ -270,7 +270,9 @@ impl Dispatcher {
                                         > 0
                                 })
                         })
-                        .min_by_key(|(_, r)| r.last)
+                        .min_by_key(|(j, r)| {
+                            self.policy.eviction_key(&self.catalog.plans[**j], r.last)
+                        })
                         .map(|(&k, _)| k);
                 }
             }

@@ -148,3 +148,14 @@ fn npu_and_tpu_are_explicit_protocol_targets_and_require_matching_features() {
         step(&mut d, "test");
     }
 }
+#[test]
+fn retirement_policy_can_favor_expensive_to_reload_instances() {
+    let mut expensive: contracts::Plan = serde_json::from_value(plan("warm", "gpu", 10)).unwrap();
+    expensive.load_ms = 5000;
+    expensive.step_ms = 100;
+    let mut cheap = expensive.clone();
+    cheap.load_ms = 10;
+    use dispatch::policy::Policy;
+    assert!(Interactive.eviction_key(&expensive, 1) > Interactive.eviction_key(&cheap, 4));
+    assert!(RoundRobin.eviction_key(&expensive, 1) < RoundRobin.eviction_key(&cheap, 4));
+}

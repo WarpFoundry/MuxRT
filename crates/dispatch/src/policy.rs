@@ -3,10 +3,20 @@ use contracts::{Plan, Request};
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
+    /// Lower keys select earlier eviction among idle instances that actually relieve pressure.
+    fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
+        (last_used, 0)
+    }
     fn plan_cost(&self, plan: &Plan, warm: bool, measured_ms: Option<f64>) -> u64;
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn eviction_key(&self, plan: &Plan, last_used: u64) -> (u64, u64) {
+        (
+            last_used.saturating_add(plan.load_ms / plan.step_ms.max(1)),
+            last_used,
+        )
+    }
     fn rank(&self, r: &Request, waited: u64) -> i64 {
         i64::from(r.priority.clamp(-32, 32)) * 8 + (waited / 4).min(i64::MAX as u64) as i64
     }

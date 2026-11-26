@@ -91,7 +91,10 @@ def build(args):
             )
             reserve = {device: keep + 512}
             if not cpu:
-                reserve["cpu:0"] = 768
+                # Include the host-side tensor library, mappings, and shard staging in GPU plans.
+                reserve["cpu:0"] = (
+                    4608 if big else (2560 if text["hidden_size"] <= 1024 else 3328)
+                )
             p = dict(
                 id=d.name + "@" + device.split(":")[0] + "-" + device.split(":", 1)[1],
                 model=d.name,
@@ -134,7 +137,7 @@ def build(args):
                 )
                 mixed["resident_mib"] = {
                     device: gpu_cache + 512,
-                    "cpu:0": cpu_cache + 768,
+                    "cpu:0": cpu_cache + reserve["cpu:0"],
                 }
                 mixed["session_mib"]["cpu:0"] = mixed["session_mib"][device]
                 mixed["work_mib"]["cpu:0"] = mixed["work_mib"][device]

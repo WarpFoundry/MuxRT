@@ -1,0 +1,110 @@
+{
+  "setup_s": 3.4816066441126168,
+  "first_request": {
+    "run": 0,
+    "render_s": 0.08156230405438691,
+    "wall_s": 6.460094946087338,
+    "phases_s": {
+      "prefill": 6.094286138075404,
+      "decode": 0.28423855430446565
+    },
+    "output": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "text": "red blue green gold red blue green gold red blue green gold"
+    }
+  },
+  "warm": [
+    {
+      "run": 1,
+      "render_s": 0.00035571097396314144,
+      "wall_s": 0.32409249094780535,
+      "phases_s": {
+        "prefill": 0.0489248480880633,
+        "decode": 0.2748063289327547
+      },
+      "output": {
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ],
+        "text": "red blue green gold red blue green gold red blue green gold"
+      }
+    },
+    {
+      "run": 2,
+      "render_s": 0.00030266493558883667,
+      "wall_s": 0.323568400926888,
+      "phases_s": {
+        "prefill": 0.04869216901715845,
+        "decode": 0.2745690169977024
+      },
+      "output": {
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ],
+        "text": "red blue green gold red blue green gold red blue green gold"
+      }
+    },
+    {
+      "run": 3,
+      "render_s": 0.0003429859643802047,
+      "wall_s": 0.3230307949706912,
+      "phases_s": {
+        "prefill": 0.04870805703103542,
+        "decode": 0.2739753237692639
+      },
+      "output": {
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ],
+        "text": "red blue green gold red blue green gold red blue green gold"
+      }
+    }
+  ],
+  "gpu_peak_mib": 8170.6171875
+}

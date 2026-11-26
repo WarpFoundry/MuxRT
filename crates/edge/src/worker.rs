@@ -5,12 +5,16 @@ use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
-    process::{Child, ChildStdout, Command, Stdio},
+    process::{Child, Command, Stdio},
+    sync::mpsc::{self, Receiver},
+    thread,
+    time::{Duration, Instant},
 };
 
 struct Peer {
     child: Child,
-    reader: BufReader<ChildStdout>,
+    lines: Receiver<std::io::Result<String>>,
+    timeout: Duration,
 }
 impl Peer {
     fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
@@ -22,7 +26,25 @@ impl Peer {
             .stdout(Stdio::piped())
             .spawn()?;
         let reader = BufReader::new(child.stdout.take().context("missing worker stdout")?);
-        let mut peer = Peer { child, reader };
+        let (send, lines) = mpsc::sync_channel(1);
+        thread::spawn(move || {
+            for line in reader.lines() {
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let timeout = Duration::from_millis(
+            plan.options["worker_timeout_ms"]
+                .as_u64()
+                .unwrap_or(300_000)
+                .max(1),
+        );
+        let mut peer = Peer {
+            child,
+            lines,
+            timeout,
+        };
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         peer.call(json!({"op":"load","plan":plan}))?
@@ -33,11 +55,10 @@ impl Peer {
         let input = self.child.stdin.as_mut().context("worker stdin closed")?;
         writeln!(input, "{q}")?;
         input.flush()?;
-        let mut s = String::new();
-        ensure!(
-            self.reader.read_line(&mut s)? > 0,
-            "worker exited without reply"
-        );
+        let s = self
+            .lines
+            .recv_timeout(self.timeout)
+            .context("worker exited or timed out waiting for reply")??;
         let mut v: Value = serde_json::from_str(&s)?;
         if let Some(error) = v["error"].as_str() {
             return Ok(Err(error.into()));
@@ -49,6 +70,13 @@ impl Peer {
 impl Drop for Peer {
     fn drop(&mut self) {
         self.child.stdin.take();
+        let until = Instant::now() + Duration::from_millis(500);
+        while self.child.try_wait().ok().flatten().is_none() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+        }
         let _ = self.child.wait();
     }
 }

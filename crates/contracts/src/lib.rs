@@ -16,6 +16,12 @@ pub struct Request {
     #[serde(default)]
     pub priority: i32,
     #[serde(default)]
+    pub deadline_ms: Option<u64>,
+    #[serde(default)]
+    pub plan: Option<String>,
+    #[serde(default)]
+    pub devices: Vec<String>,
+    #[serde(default)]
     pub input: Value,
     #[serde(default)]
     pub quality: Option<Quality>,
@@ -65,6 +71,8 @@ pub struct Object {
 impl Plan {
     pub fn accepts(&self, r: &Request) -> bool {
         r.model.as_ref().is_none_or(|m| m == &self.model)
+            && r.plan.as_ref().is_none_or(|id| id == &self.id)
+            && (r.devices.is_empty() || self.compute.iter().all(|id| r.devices.contains(id)))
             && self.tasks.contains(&r.task)
             && r.quality.as_ref().is_none_or(|min| {
                 self.quality

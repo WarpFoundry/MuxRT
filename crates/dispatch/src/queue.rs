@@ -147,6 +147,24 @@ impl Dispatcher {
         }
         l
     }
+    /// Expire waiting requests immediately and bound sessions at their next safe point.
+    pub fn expire(&mut self) -> Vec<String> {
+        let mut waiting = Vec::new();
+        self.entries.retain(|id, e| {
+            if e.job
+                .deadline_ms
+                .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
+            {
+                e.cancelled = true;
+                if e.bound.is_none() {
+                    waiting.push(id.clone());
+                    return false;
+                }
+            }
+            true
+        });
+        waiting
+    }
     pub fn next_action(&mut self) -> Option<Action> {
         let mut order: Vec<_> = self.entries.values().collect();
         order.sort_by_key(|e| {
@@ -274,7 +292,13 @@ impl Dispatcher {
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
         if released {
             let e = self.entries.remove(&id)?;
-            let result = if e.cancelled {
+            let result = if e
+                .job
+                .deadline_ms
+                .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
+            {
+                json!({"error":"deadline exceeded"})
+            } else if e.cancelled {
                 json!({"error":"cancelled"})
             } else {
                 json!({"ok":progress.output,

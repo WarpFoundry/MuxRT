@@ -153,9 +153,22 @@ fn drive(
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut drain = false;
     loop {
-        let first = rx.recv()?;
-        for ev in std::iter::once(first).chain(rx.try_iter()) {
+        let first = if core.idle() {
+            Some(rx.recv()?)
+        } else {
+            match rx.recv_timeout(std::time::Duration::from_millis(25)) {
+                Ok(ev) => Some(ev),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(e) => return Err(e.into()),
+            }
+        };
+        for ev in first.into_iter().chain(rx.try_iter()) {
             event(ev, &mut core, &mut clients, &mut actors, &mut drain);
+        }
+        for id in core.expire() {
+            if let Some(reply) = clients.remove(&id) {
+                let _ = reply.send(json!({"id":id,"error":"deadline exceeded"}));
+            }
         }
         while let Some(a) = core.next_action() {
             actors

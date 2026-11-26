@@ -100,3 +100,19 @@ fn alternative_policy_changes_order_without_changing_the_executor() {
         step(&mut d, first);
     }
 }
+
+#[test]
+fn request_can_pin_plan_devices_and_expire_before_loading() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    let mut req = job("expired", "large", 0);
+    req.devices = vec!["cpu".into()];
+    assert!(d.add(req.clone()).is_err());
+    req.devices = vec!["gpu".into()];
+    req.plan = Some("wrong".into());
+    assert!(d.add(req.clone()).is_err());
+    req.plan = Some("large".into());
+    req.deadline_ms = Some(0);
+    d.add(req).unwrap();
+    assert_eq!(d.expire(), ["expired"]);
+    assert!(d.next_action().is_none());
+}

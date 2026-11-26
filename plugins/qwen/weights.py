@@ -8,6 +8,14 @@ import torch
 from safetensors import safe_open
 
 
+def source_hashes(directory):
+    result = {}
+    for shard in sorted(Path(directory).glob("*.safetensors")):
+        with shard.open("rb") as f:
+            result[shard.name] = hashlib.file_digest(f, "sha256").hexdigest()
+    return result
+
+
 class Weights:
     def __init__(self, directory, device, resident_mib, adapter=None, variant=None):
         self.directory = Path(directory)
@@ -33,6 +41,10 @@ class Weights:
             if adapter:
                 raise ValueError("variant and unfused LoRA cannot share an MLP")
             meta = json.loads((self.variant / "variant.json").read_text())
+            if "base_sha256" in meta and meta["base_sha256"] != source_hashes(
+                self.directory
+            ):
+                raise ValueError("variant was built for different checkpoint contents")
             index = self.directory / "model.safetensors.index.json"
             if (
                 meta["layers"] != len(self.layers)

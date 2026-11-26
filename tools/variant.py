@@ -13,7 +13,7 @@ from safetensors.torch import save_file
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins/qwen"))
-from weights import Weights
+from weights import Weights, source_hashes
 
 
 def build(base, destination, transform, recipe):
@@ -35,6 +35,7 @@ def build(base, destination, transform, recipe):
         index = Path(base) / "model.safetensors.index.json"
         meta = dict(
             recipe=recipe,
+            base_sha256=source_hashes(base),
             layers=len(weights.layers),
             index_sha256=hashlib.sha256(index.read_bytes()).hexdigest(),
         )

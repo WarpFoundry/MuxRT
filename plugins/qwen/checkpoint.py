@@ -36,8 +36,12 @@ def identity(worker):
                     or p.name == "source-revision"
                 )
             )
+    if opts.get("mlp_operator"):
+        files.add(Path(opts["mlp_operator"]["path"]).resolve())
     entries = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in sorted(files)]
-    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps([entries, opts.get("mlp_operator")]).encode()
+    ).hexdigest()
 
 
 def export(worker, ident, destination):

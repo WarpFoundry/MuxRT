@@ -39,6 +39,8 @@ class Instance:
             opts.get("variant"),
             opts.get("placement"),
         )
+        if opts.get("mlp_operator"):
+            self.graph.register_mlp(opts["mlp_operator"])
         if opts.get("engram"):
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "memory"))
             from engram import Engram

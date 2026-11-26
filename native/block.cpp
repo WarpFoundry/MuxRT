@@ -79,13 +79,19 @@ std::tuple<Tensor, Cache> delta(const Tensor& x,const Weights& w,const Cache& pa
             {window.slice(-1,window.size(-1)-tail).contiguous(),memory}};
 }
 
-std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache& past,
+std::tuple<Tensor,Tensor,Cache> prepare(const Tensor& input,const Weights& w,const Cache& past,
                                at::IntArrayRef shape,const Tensor& cos,const Tensor& sin,
                                double eps,bool full) {
     auto x=rms(input,w.at("input_layernorm.weight"),eps,true);
     auto [update,state]=full?attention(x,w,past,shape,cos,sin,eps):delta(x,w,past,shape,eps);
     auto residual=input+update;
     auto norm=rms(residual,w.at("post_attention_layernorm.weight"),eps,true);
+    return {residual,norm,state};
+}
+std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache& past,
+                               at::IntArrayRef shape,const Tensor& cos,const Tensor& sin,
+                               double eps,bool full) {
+    auto [residual,norm,state] = prepare(input,w,past,shape,cos,sin,eps,full);
     Tensor activation;
     if (w.contains("mlp.gate_up_proj.weight")) {
         auto parts = project(norm, w, "mlp.gate_up_proj").chunk(2, -1);
@@ -97,5 +103,6 @@ std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache&
 }
 } // namespace
 TORCH_LIBRARY(edge_native, m) {
+    m.def("prepare(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor, Tensor[])", prepare);
     m.def("block(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor[])", block);
 }

@@ -1,5 +1,6 @@
 """The in-tree text execution graph. External dependencies are tensor and file primitives."""
 
+import importlib.util
 import json
 from pathlib import Path
 import torch
@@ -30,6 +31,7 @@ class TextGraph:
             self.weights.free_bytes
         ):
             raise ValueError("layer placement and physical device budgets disagree")
+        self.mlp_kernels = {}
         self.memory = None
         self.transfer_bytes = 0
         if set(self.weights.layers) != set(range(len(self.types))):
@@ -54,6 +56,18 @@ class TextGraph:
             -torch.arange(0, width, 2, device=device).float() / width
         )
 
+    def register_mlp(self, config):
+        spec = importlib.util.spec_from_file_location(
+            "edge_mlp_operator", config["path"]
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        layers = config.get("layers", range(len(self.types)))
+        for i in layers:
+            if not 0 <= i < len(self.types):
+                raise ValueError("invalid operator layer")
+            self.mlp_kernels[i] = module.forward
+
     @torch.inference_mode()
     def forward(self, ids, state=None):
         offset, old = state[:2] if state is not None else (0, [[] for _ in self.types])
@@ -77,7 +91,7 @@ class TextGraph:
                 phases[target] = tuple(value.to(target) for value in (cos, sin))
             local_cos, local_sin = phases[target]
             weights = self.weights.block(i, target)
-            x, cell = torch.ops.edge_native.block(
+            args = (
                 x,
                 weights,
                 old[i],
@@ -87,6 +101,11 @@ class TextGraph:
                 self.eps,
                 kind == "full_attention",
             )
+            if i in self.mlp_kernels:
+                residual, norm, cell = torch.ops.edge_native.prepare(*args)
+                x = residual + self.mlp_kernels[i](norm, weights)
+            else:
+                x, cell = torch.ops.edge_native.block(*args)
             updated.append(cell)
         if x.device.type != self.device:
             self.transfer_bytes += x.numel() * x.element_size()

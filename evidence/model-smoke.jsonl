@@ -1,0 +1,4 @@
+{"model": "Qwen3.5-0.8B", "setup_s": 3.487411737907678, "infer_s": 2.0643143280176446, "phases": ["prefill", "decode", "decode", "decode"], "output": {"token_ids": [19, 17], "text": "42"}, "peak_cuda_mib": 1500.0498046875}
+{"model": "Qwen3.5-4B", "setup_s": 1.0025077179307118, "infer_s": 6.927473880001344, "phases": ["prefill", "decode", "decode", "decode"], "output": {"token_ids": [19, 17], "text": "42"}, "peak_cuda_mib": 8234.03125}
+{"model": "kev-27b", "setup_s": 0.9799384619109333, "infer_s": 39.867086938000284, "phases": ["prefill"], "output": {"option_index": 0, "probabilities": [0.9985283613204956, 0.0014716428704559803]}, "peak_cuda_mib": 11067.84375}
+{"model": "Qwen3.8-27B", "setup_s": 1.0823074259096757, "infer_s": 135.8001559340628, "phases": ["prefill", "decode", "decode", "decode"], "output": {"token_ids": [19, 17], "text": "42"}, "peak_cuda_mib": 11207.67333984375}

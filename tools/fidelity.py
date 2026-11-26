@@ -119,6 +119,7 @@ def main():
     scoring = importlib.util.module_from_spec(score_spec)
     score_spec.loader.exec_module(scoring)
     args.out.mkdir(parents=True, exist_ok=False)
+    inputs_start = perf_counter()
     references = {r["id"]: r for r in load(args.teacher)} if args.teacher else {}
     rows = load(args.flat) + load(args.agent)
     all_start = perf_counter()
@@ -152,6 +153,8 @@ def main():
         d["candidate_ppl"] = math.exp(d["candidate_nll"])
     report = dict(
         score=score,
+        panel_and_teacher_read_s=all_start - inputs_start,
+        eval_wall_s=perf_counter() - inputs_start,
         setup_warm_s=ready - all_start,
         timed_wall_s=perf_counter() - ready,
         scoring_s=score_s,
@@ -164,6 +167,9 @@ def main():
         cuda=torch.version.cuda,
         rows=times,
     )
+    teacher_path = args.teacher or (args.out / "teacher.jsonl.gz")
+    with teacher_path.open("rb") as f:
+        report["teacher_sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
     (args.out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     if args.teacher:
         (args.out / "teacher.jsonl.gz").unlink()

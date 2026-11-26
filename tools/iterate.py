@@ -63,6 +63,8 @@ def main():
         score = result["score"]["score"]
         with a.teacher.open("rb") as stream:
             teacher_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+        if baseline.get("teacher_sha256", teacher_hash) != teacher_hash:
+            raise ValueError("teacher cache does not match the measured baseline")
         decision = dict(
             accepted=score >= a.min_score and ratio <= a.max_prefill_ratio,
             score=score,

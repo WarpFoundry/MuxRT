@@ -49,7 +49,7 @@ def fused(values):
     }
 
 
-def prune_int8(values, fraction):
+def prune(values, fraction):
     gate, up, down = (values[k] for k in ("gate", "up", "down"))
     n = max(1, int(gate.shape[0] * fraction))
     # Every selected channel is shared by gate, up and the corresponding down column.
@@ -59,7 +59,10 @@ def prune_int8(values, fraction):
         * down.float().square().mean(0)
     )
     indices = importance.topk(n).indices.sort().values
-    packed = fused(dict(gate=gate[indices], up=up[indices], down=down[:, indices]))
+    return dict(gate=gate[indices], up=up[indices], down=down[:, indices])
+
+
+def quantize(packed):
     out = {}
     for role, weight in packed.items():
         w = weight.float()
@@ -74,19 +77,30 @@ if __name__ == "__main__":
     p.add_argument("base", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--int8-keep", type=float, metavar="FRACTION")
+    p.add_argument("--keep", type=float, default=1.0, help="MLP channel fraction")
+    p.add_argument("--int8", action="store_true", help="quantize packed MLP rows")
     a = p.parse_args()
-    if a.int8_keep is None:
-        build(a.base, a.out, fused, {"layout": "gate-up-packed", "dtype": "bf16"})
-    else:
-        if not 0 < a.int8_keep <= 1:
-            p.error("retained fraction must be in (0,1]")
-        build(
-            a.base,
-            a.out,
-            lambda w: prune_int8(w, a.int8_keep),
-            {
-                "layout": "gate-up-packed",
-                "dtype": "int8-per-row",
-                "retained_fraction": a.int8_keep,
-            },
-        )
+    if a.int8_keep is not None:
+        if a.keep != 1.0 or a.int8:
+            p.error("use either --int8-keep or --keep/--int8")
+        a.keep = a.int8_keep
+        a.int8 = True
+    if not 0 < a.keep <= 1:
+        p.error("retained fraction must be in (0,1]")
+
+    def transform(values):
+        if a.keep < 1:
+            values = prune(values, a.keep)
+        packed = fused(values)
+        return quantize(packed) if a.int8 else packed
+
+    build(
+        a.base,
+        a.out,
+        transform,
+        dict(
+            layout="gate-up-packed",
+            dtype="int8-per-row" if a.int8 else "bf16",
+            retained_fraction=a.keep,
+        ),
+    )

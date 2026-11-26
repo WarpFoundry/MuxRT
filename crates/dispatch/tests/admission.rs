@@ -1,0 +1,102 @@
+use contracts::{Catalog, Progress, Request};
+use dispatch::{
+    policy::{Interactive, RoundRobin},
+    queue::{Action, Dispatcher},
+};
+use serde_json::{json, Value};
+
+fn plan(id: &str, device: &str, memory: u64) -> Value {
+    json!({"id":id,"model":id,"tasks":["test"],"plugin":"p","compute":[device],
+        "resident_mib":{device:memory},"session_mib":{device:5},"work_mib":{device:5},
+        "context":64,"chunk":4})
+}
+fn catalog() -> Catalog {
+    serde_json::from_value(json!({"version":1,"devices":{"gpu":100,"cpu":100},
+        "plugins":{"p":{"program":"unused"}},
+        "plans":[plan("large","gpu",80),plan("other","gpu",70),plan("small","cpu",50)]}))
+    .unwrap()
+}
+fn job(id: &str, model: &str, priority: i32) -> Request {
+    serde_json::from_value(
+        json!({"id":id,"model":model,"task":"test","priority":priority,"trace":true}),
+    )
+    .unwrap()
+}
+fn step(d: &mut Dispatcher, id: &str) -> Action {
+    let a = d.next_action().unwrap();
+    assert!(matches!(&a,Action::Step{id:i,..} if i==id));
+    a
+}
+fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
+    d.complete(
+        a,
+        Progress {
+            phase: "step".into(),
+            tokens: 1,
+            output: finished.then(|| json!(true)),
+        },
+        1.,
+    );
+}
+#[test]
+fn separate_devices_run_concurrently_and_same_device_waits_for_boundary() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("background", "large", 0)).unwrap();
+    let long = step(&mut d, "background");
+    d.add(job("foreground", "large", 4)).unwrap();
+    d.add(job("classify", "small", 0)).unwrap();
+    let other = step(&mut d, "classify");
+    assert!(d.next_action().is_none());
+    done(&mut d, &long, false);
+    let short = step(&mut d, "foreground");
+    done(&mut d, &short, true);
+    let resumed = step(&mut d, "background");
+    assert!(matches!(
+        resumed,
+        Action::Step {
+            start: None,
+            cold: false,
+            ..
+        }
+    ));
+    done(&mut d, &other, true);
+    done(&mut d, &resumed, true);
+    assert!(d.idle());
+}
+#[test]
+fn eviction_requires_ack_and_cancellation_retains_active_reservation() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("a", "large", 0)).unwrap();
+    let a = step(&mut d, "a");
+    d.add(job("b", "other", 2)).unwrap();
+    assert!(!d.cancel("a").unwrap());
+    assert!(d.next_action().is_none());
+    done(&mut d, &a, false);
+    let cancel = d.next_action().unwrap();
+    assert!(matches!(cancel, Action::Cancel { .. }));
+    assert!(d.next_action().is_none());
+    done(&mut d, &cancel, false);
+    let evict = d.next_action().unwrap();
+    assert!(matches!(evict, Action::Unload { .. }));
+    assert!(d.next_action().is_none());
+    done(&mut d, &evict, false);
+    let b = step(&mut d, "b");
+    done(&mut d, &b, true);
+}
+#[test]
+fn alternative_policy_changes_order_without_changing_the_executor() {
+    for (mut d, first) in [
+        (
+            Dispatcher::new(catalog(), Box::new(Interactive)).unwrap(),
+            "second",
+        ),
+        (
+            Dispatcher::new(catalog(), Box::new(RoundRobin)).unwrap(),
+            "first",
+        ),
+    ] {
+        d.add(job("first", "large", 0)).unwrap();
+        d.add(job("second", "large", 2)).unwrap();
+        step(&mut d, first);
+    }
+}

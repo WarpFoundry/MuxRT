@@ -32,6 +32,11 @@ class Instance:
             opts.get("variant"),
             opts.get("placement"),
         )
+        if opts.get("engram"):
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "memory"))
+            from engram import Engram
+
+            self.graph.memory = Engram(opts["engram"], self.graph.placement)
         if opts.get("cuda_graph_buckets"):
             if self.device != "cuda":
                 raise ValueError("CUDA graph plan requires CUDA")

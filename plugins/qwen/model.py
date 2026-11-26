@@ -30,6 +30,7 @@ class TextGraph:
             self.weights.free_bytes
         ):
             raise ValueError("layer placement and physical device budgets disagree")
+        self.memory = None
         self.transfer_bytes = 0
         if set(self.weights.layers) != set(range(len(self.types))):
             raise ValueError("checkpoint layers do not match the model configuration")
@@ -55,7 +56,10 @@ class TextGraph:
 
     @torch.inference_mode()
     def forward(self, ids, state=None):
-        offset, old = state if state is not None else (0, [[] for _ in self.types])
+        offset, old = state[:2] if state is not None else (0, [[] for _ in self.types])
+        tickets, history = ({}, [])
+        if self.memory:
+            tickets, history = self.memory.prepare(ids, state[2] if state else [])
         x = self.weights.lookup(ids)
         pos = torch.arange(offset, offset + len(ids), device=self.device)
         angles = torch.outer(pos.float(), self.frequencies).unsqueeze(1)
@@ -67,6 +71,8 @@ class TextGraph:
             if x.device.type != target:
                 self.transfer_bytes += x.numel() * x.element_size()
                 x = x.to(target)
+            if i in tickets:
+                x = self.memory.apply(i, x, tickets[i])
             if target not in phases:
                 phases[target] = tuple(value.to(target) for value in (cos, sin))
             local_cos, local_sin = phases[target]
@@ -89,4 +95,4 @@ class TextGraph:
         norm = (
             h * torch.rsqrt(h.square().mean(-1, keepdim=True) + self.eps) * self.gain
         ).to(x.dtype)
-        return norm, (offset + len(ids), updated)
+        return norm, (offset + len(ids), updated, history)

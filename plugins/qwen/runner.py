@@ -32,6 +32,13 @@ class Instance:
             opts.get("variant"),
             opts.get("placement"),
         )
+        if opts.get("cuda_graph_buckets"):
+            if self.device != "cuda":
+                raise ValueError("CUDA graph plan requires CUDA")
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "devices"))
+            from cuda_graph import ProjectionGraphs
+
+            self.graph.weights.graphs = ProjectionGraphs(opts["cuda_graph_buckets"])
         self.tok = AutoTokenizer.from_pretrained(
             opts.get("tokenizer", opts["weights"]),
             local_files_only=True,

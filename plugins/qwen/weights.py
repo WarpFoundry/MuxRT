@@ -17,6 +17,7 @@ class Weights:
         )
         self.free_bytes = {name: value * 1048576 for name, value in budgets.items()}
         self.resident = {}
+        self.graphs = None
         self.index = {}
         self.layers = {}
         for shard in sorted(self.directory.glob("*.safetensors")):
@@ -120,4 +121,6 @@ class Weights:
                     ],
                     dim=-1,
                 )
+        if self.graphs is not None:
+            return self.graphs.project(hidden, self.resident[key])
         return torch.nn.functional.linear(hidden, self.resident[key])

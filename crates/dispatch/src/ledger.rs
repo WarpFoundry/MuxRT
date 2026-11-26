@@ -1,0 +1,53 @@
+use contracts::Memory;
+
+/// Derive usage from the current owners each scheduling turn. A reservation stays
+/// charged during loading, running and unloading, until the executor acknowledges it.
+pub struct Ledger<'a> {
+    capacity: &'a Memory,
+    used: Memory,
+}
+
+impl<'a> Ledger<'a> {
+    pub fn new(capacity: &'a Memory) -> Self {
+        Self {
+            capacity,
+            used: Memory::new(),
+        }
+    }
+    pub fn charge(&mut self, amount: &Memory) {
+        for (id, mib) in amount {
+            let total = self.used.entry(id.clone()).or_default();
+            *total = total.saturating_add(*mib);
+        }
+    }
+    pub fn shortage(&self, additions: &[&Memory]) -> Vec<String> {
+        let mut projected = self.used.clone();
+        for amount in additions {
+            for (id, mib) in *amount {
+                let total = projected.entry(id.clone()).or_default();
+                *total = total.saturating_add(*mib);
+            }
+        }
+        projected
+            .into_iter()
+            .filter_map(|(id, used)| {
+                (self.capacity.get(&id).is_none_or(|limit| used > *limit)).then_some(id)
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn co_resident_gpu_instances_share_one_budget() {
+        let mem = |n| Memory::from([("gpu0".into(), n)]);
+        let capacity = mem(300);
+        let mut ledger = Ledger::new(&capacity);
+        ledger.charge(&mem(120));
+        ledger.charge(&mem(100));
+        assert!(ledger.shortage(&[&mem(64), &mem(16)]).is_empty());
+        assert_eq!(ledger.shortage(&[&mem(81)]), ["gpu0"]);
+    }
+}

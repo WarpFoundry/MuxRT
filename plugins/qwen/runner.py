@@ -42,6 +42,11 @@ class Instance:
         if gen.exists():
             eos = json.loads(gen.read_text()).get("eos_token_id", [])
             self.stop_ids.update(eos if isinstance(eos, list) else [eos])
+        self.verifier = None
+        if opts.get("draft"):
+            from drafting import Verifier
+
+            self.verifier = Verifier(opts["draft"])
         self.head = None
         if "head" in opts:
             self.head = torch.load(
@@ -80,7 +85,8 @@ class Instance:
         return ids + [decide], ends + [len(ids)]
 
     def open(self, req):
-        if req['id'] in self.sessions: raise ValueError('duplicate live session')
+        if req["id"] in self.sessions:
+            raise ValueError("duplicate live session")
         task = req["task"]
         data = req["input"]
         marks = []
@@ -193,8 +199,22 @@ class Instance:
                     "text": self.tok.decode(s["out"], skip_special_tokens=True),
                 }
             else:
-                h, s["state"] = self.graph.forward([word], s["state"])
-                s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
+                extra, verified = (
+                    self.verifier.advance(self, s, word)
+                    if self.verifier
+                    else (0, False)
+                )
+                count += extra
+                if verified:
+                    phase = "verify"
+                    if len(s["out"]) == s["limit"]:
+                        output = {
+                            "token_ids": s["out"],
+                            "text": self.tok.decode(s["out"], skip_special_tokens=True),
+                        }
+                else:
+                    h, s["state"] = self.graph.forward([word], s["state"])
+                    s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if self.device == "cuda":
             self.torch.cuda.synchronize()
         return dict(phase=phase, tokens=count, output=output)

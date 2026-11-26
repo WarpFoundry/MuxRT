@@ -38,17 +38,33 @@ def devices():
 
 def build(args):
     capacity = devices()
-    features={'cpu:0':[platform.machine(),'cpu']}
-    if len(capacity)>1:
-        probe=subprocess.run(['nvidia-smi','--query-gpu=uuid,compute_cap,driver_version','--format=csv,noheader'],capture_output=True,text=True)
-        for id,cc,driver in csv.reader(probe.stdout.splitlines()) if probe.returncode==0 else []:
-            features['cuda:'+id.strip()]=['cuda','sm_'+cc.strip().replace('.',''),'driver_'+driver.strip()]
+    features = {"cpu:0": [platform.machine(), "cpu"]}
+    if len(capacity) > 1:
+        probe = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=uuid,compute_cap,driver_version",
+                "--format=csv,noheader",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        for id, cc, driver in (
+            csv.reader(probe.stdout.splitlines()) if probe.returncode == 0 else []
+        ):
+            features["cuda:" + id.strip()] = [
+                "cuda",
+                "sm_" + cc.strip().replace(".", ""),
+                "driver_" + driver.strip(),
+            ]
     plans = []
     for folder in args.models:
         d = folder.resolve()
         dec = (d / "head.pt").is_file()
         base = d
         extra = {}
+        if getattr(args, "chat_template", None):
+            extra["chat_template"] = str(args.chat_template.resolve())
         if (d / "adapter_config.json").is_file():
             name = json.loads((d / "adapter_config.json").read_text())[
                 "base_model_name_or_path"
@@ -81,7 +97,7 @@ def build(args):
                 model=d.name,
                 tasks=["classify"] if dec else ["chat", "next-token"],
                 plugin="text",
-                requires={device:features.get(device,[])},
+                requires={device: features.get(device, [])},
                 compute=[device],
                 resident_mib=reserve,
                 session_mib={device: 512 if big else 160},
@@ -143,6 +159,11 @@ if __name__ == "__main__":
     p.add_argument("models", type=Path, nargs="+")
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--bases", type=Path)
+    p.add_argument(
+        "--chat-template",
+        type=Path,
+        help="optional deployment template, applied to messages and tools by the model tokenizer",
+    )
     p.add_argument("--context", type=int, default=512)
     p.add_argument(
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"

@@ -56,6 +56,10 @@ class Instance:
             local_files_only=True,
             trust_remote_code=False,
         )
+        if opts.get("chat_template"):
+            self.tok.chat_template = Path(opts["chat_template"]).read_text(
+                encoding="utf-8"
+            )
         self.stop_ids = {self.tok.eos_token_id, self.graph.config.get("eos_token_id")}
         gen = Path(opts["weights"]) / "generation_config.json"
         if gen.exists():

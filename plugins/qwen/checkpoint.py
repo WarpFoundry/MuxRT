@@ -17,6 +17,7 @@ def identity(worker):
         "adapter",
         "head",
         "tokenizer",
+        "chat_template",
         "engram",
         "library",
     ):

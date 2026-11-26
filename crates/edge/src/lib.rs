@@ -44,6 +44,7 @@ impl Executor {
             .iter()
             .find(|p| p.id == id)
             .ok_or_else(|| anyhow!("unknown plan"))?;
+        ensure!(plan.compatible(catalog), "incompatible device or ABI");
         let plugin = catalog
             .plugins
             .get(&plan.plugin)

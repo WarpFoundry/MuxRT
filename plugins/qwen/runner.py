@@ -1,6 +1,5 @@
 """Local execution instance. Each tick owns at most one chunk or decode position."""
 
-import argparse
 import json
 import os
 from pathlib import Path
@@ -14,6 +13,9 @@ class Instance:
         self.plan = plan
         self.sessions = {}
         opts = plan["options"]
+        compute=plan['compute']
+        if not compute or any(not d.startswith(('cpu:','cuda:')) for d in compute) or sum(d.startswith('cuda:') for d in compute)>1:
+            raise ValueError('the text plugin supports one local CUDA device and CPU')
         accelerator = next((x for x in plan["compute"] if x.startswith("cuda:")), None)
         if accelerator:
             os.environ["CUDA_VISIBLE_DEVICES"] = accelerator.split(":", 1)[1]

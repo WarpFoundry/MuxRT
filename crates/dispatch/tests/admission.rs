@@ -126,3 +126,25 @@ fn transient_external_pressure_defers_admission_and_resumes_after_release() {
     d.headroom.insert("gpu".into(), 100);
     step(&mut d, "held");
 }
+#[test]
+fn npu_and_tpu_are_explicit_protocol_targets_and_require_matching_features() {
+    for device in ["npu:test", "tpu:test"] {
+        let mut cat = catalog();
+        cat.devices.insert(device.into(), 200);
+        cat.features
+            .insert(device.into(), vec!["test-abi-42".into()]);
+        let mut p = plan("accelerated", device, 10);
+        p["requires"] = json!({device:["test-abi-42"]});
+        cat.plans.push(serde_json::from_value(p.clone()).unwrap());
+        p["id"] = json!("incompatible");
+        p["requires"] = json!({device:["wrong-abi"]});
+        cat.plans.push(serde_json::from_value(p).unwrap());
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut j = job("test", "accelerated", 0);
+        j.plan = Some("incompatible".into());
+        assert!(d.add(j.clone()).is_err());
+        j.plan = Some("accelerated".into());
+        d.add(j).unwrap();
+        step(&mut d, "test");
+    }
+}

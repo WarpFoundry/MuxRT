@@ -5,6 +5,7 @@ import copy
 import csv
 import json
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,11 @@ def devices():
 
 def build(args):
     capacity = devices()
+    features={'cpu:0':[platform.machine(),'cpu']}
+    if len(capacity)>1:
+        probe=subprocess.run(['nvidia-smi','--query-gpu=uuid,compute_cap,driver_version','--format=csv,noheader'],capture_output=True,text=True)
+        for id,cc,driver in csv.reader(probe.stdout.splitlines()) if probe.returncode==0 else []:
+            features['cuda:'+id.strip()]=['cuda','sm_'+cc.strip().replace('.',''),'driver_'+driver.strip()]
     plans = []
     for folder in args.models:
         d = folder.resolve()
@@ -75,6 +81,7 @@ def build(args):
                 model=d.name,
                 tasks=["classify"] if dec else ["chat", "next-token"],
                 plugin="text",
+                requires={device:features.get(device,[])},
                 compute=[device],
                 resident_mib=reserve,
                 session_mib={device: 512 if big else 160},
@@ -121,6 +128,7 @@ def build(args):
         version=1,
         live_probe=True,
         devices=capacity,
+        features=features,
         plugins={
             "text": dict(
                 program=args.python, args=[str(ROOT / "plugins/qwen/runner.py")]

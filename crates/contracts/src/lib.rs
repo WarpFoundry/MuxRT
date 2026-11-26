@@ -46,6 +46,8 @@ pub struct Plan {
     /// Maximum compatible requests per terminal batch, by task. Work memory must cover the full batch.
     #[serde(default)]
     pub batch: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,
     /// Per physical device, in MiB. Declared by the validated deployment plan.
     pub resident_mib: Memory,
@@ -72,6 +74,17 @@ pub struct Object {
 }
 
 impl Plan {
+    pub fn compatible(&self, catalog: &Catalog) -> bool {
+        self.compute
+            .iter()
+            .all(|dev| catalog.devices.contains_key(dev))
+            && self.requires.iter().all(|(dev, tags)| {
+                catalog
+                    .features
+                    .get(dev)
+                    .is_some_and(|have| tags.iter().all(|t| have.contains(t)))
+            })
+    }
     pub fn accepts(&self, r: &Request) -> bool {
         r.model.as_ref().is_none_or(|m| m == &self.model)
             && r.plan.as_ref().is_none_or(|id| id == &self.id)
@@ -100,6 +113,8 @@ pub struct Catalog {
     pub live_probe: bool,
     pub version: u32,
     pub devices: Memory,
+    #[serde(default)]
+    pub features: BTreeMap<String, Vec<String>>,
     pub plugins: BTreeMap<String, Plugin>,
     pub plans: Vec<Plan>,
 }

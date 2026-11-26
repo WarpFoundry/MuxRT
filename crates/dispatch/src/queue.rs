@@ -84,11 +84,6 @@ impl Dispatcher {
                 "invalid plan {}",
                 p.id
             );
-            ensure!(
-                p.compute.iter().all(|d| catalog.devices.contains_key(d)),
-                "unknown compute device in {}",
-                p.id
-            );
         }
         Ok(Self {
             catalog,
@@ -110,10 +105,14 @@ impl Dispatcher {
         );
         let empty = Ledger::new(&self.catalog.devices);
         ensure!(
-            self.catalog.plans.iter().any(|p| p.accepts(&job)
-                && empty
-                    .shortage(&[&p.resident_mib, &p.session_mib, &p.work_mib])
-                    .is_empty()),
+            self.catalog
+                .plans
+                .iter()
+                .any(|p| p.compatible(&self.catalog)
+                    && p.accepts(&job)
+                    && empty
+                        .shortage(&[&p.resident_mib, &p.session_mib, &p.work_mib])
+                        .is_empty()),
             "no compatible plan fits physical device capacity"
         );
         self.sequence += 1;
@@ -199,7 +198,11 @@ impl Dispatcher {
                 .plans
                 .iter()
                 .enumerate()
-                .filter(|(i, p)| p.accepts(&e.job) && e.bound.is_none_or(|owner| owner == *i))
+                .filter(|(i, p)| {
+                    p.compatible(&self.catalog)
+                        && p.accepts(&e.job)
+                        && e.bound.is_none_or(|owner| owner == *i)
+                })
                 .collect();
             candidates.sort_by_key(|(i, p)| {
                 self.policy.plan_cost(

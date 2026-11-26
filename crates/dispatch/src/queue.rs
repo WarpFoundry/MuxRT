@@ -1,0 +1,290 @@
+use crate::{ledger::Ledger, policy::Policy};
+use anyhow::{bail, ensure, Result};
+use contracts::{Catalog, Progress, Request, ABI};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
+
+struct Entry {
+    job: Request,
+    since: u64,
+    ticket: u64,
+    bound: Option<usize>,
+    cancelled: bool,
+    submitted: Instant,
+    working_ms: f64,
+    history: Vec<Value>,
+}
+#[derive(Default)]
+struct Resident {
+    busy: Option<String>,
+    unloading: bool,
+    last: u64,
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    Step {
+        plan: usize,
+        id: String,
+        start: Option<Request>,
+        cold: bool,
+    },
+    Cancel {
+        plan: usize,
+        id: String,
+    },
+    Unload {
+        plan: usize,
+    },
+}
+impl Action {
+    pub fn plan(&self) -> usize {
+        match self {
+            Self::Step { plan, .. } | Self::Cancel { plan, .. } | Self::Unload { plan } => *plan,
+        }
+    }
+}
+
+pub struct Dispatcher {
+    pub catalog: Catalog,
+    policy: Box<dyn Policy>,
+    entries: BTreeMap<String, Entry>,
+    residents: BTreeMap<usize, Resident>,
+    tick: u64,
+    sequence: u64,
+}
+
+impl Dispatcher {
+    pub fn new(catalog: Catalog, policy: Box<dyn Policy>) -> Result<Self> {
+        ensure!(catalog.version == ABI, "incompatible catalog");
+        let mut ids = BTreeSet::new();
+        for p in &catalog.plans {
+            ensure!(
+                ids.insert(&p.id)
+                    && catalog.plugins.contains_key(&p.plugin)
+                    && p.context > 0
+                    && p.chunk > 0
+                    && !p.compute.is_empty(),
+                "invalid plan {}",
+                p.id
+            );
+            ensure!(
+                p.compute.iter().all(|d| catalog.devices.contains_key(d)),
+                "unknown compute device in {}",
+                p.id
+            );
+        }
+        Ok(Self {
+            catalog,
+            policy,
+            entries: BTreeMap::new(),
+            residents: BTreeMap::new(),
+            tick: 0,
+            sequence: 0,
+        })
+    }
+    pub fn add(&mut self, job: Request) -> Result<()> {
+        ensure!(
+            !self.entries.contains_key(&job.id),
+            "duplicate live request {}",
+            job.id
+        );
+        let empty = Ledger::new(&self.catalog.devices);
+        ensure!(
+            self.catalog.plans.iter().any(|p| p.accepts(&job)
+                && empty
+                    .shortage(&[&p.resident_mib, &p.session_mib, &p.work_mib])
+                    .is_empty()),
+            "no compatible plan fits physical device capacity"
+        );
+        self.sequence += 1;
+        self.entries.insert(
+            job.id.clone(),
+            Entry {
+                job,
+                since: self.tick,
+                ticket: self.sequence,
+                bound: None,
+                cancelled: false,
+                submitted: Instant::now(),
+                working_ms: 0.0,
+                history: Vec::new(),
+            },
+        );
+        Ok(())
+    }
+    /// A bound request remains charged until its instance acknowledges cancellation.
+    pub fn cancel(&mut self, id: &str) -> Result<bool> {
+        let Some(e) = self.entries.get_mut(id) else {
+            bail!("unknown live request {id}")
+        };
+        if e.bound.is_none() {
+            self.entries.remove(id);
+            return Ok(true);
+        }
+        e.cancelled = true;
+        Ok(false)
+    }
+    fn ledger(&self) -> Ledger<'_> {
+        let mut l = Ledger::new(&self.catalog.devices);
+        for (&i, r) in &self.residents {
+            let p = &self.catalog.plans[i];
+            l.charge(&p.resident_mib);
+            if r.busy.is_some() {
+                l.charge(&p.work_mib);
+            }
+        }
+        for i in self.entries.values().filter_map(|e| e.bound) {
+            l.charge(&self.catalog.plans[i].session_mib);
+        }
+        l
+    }
+    pub fn next_action(&mut self) -> Option<Action> {
+        let mut order: Vec<_> = self.entries.values().collect();
+        order.sort_by_key(|e| {
+            (
+                std::cmp::Reverse(self.policy.rank(&e.job, self.tick - e.since)),
+                e.ticket,
+            )
+        });
+        let busy: BTreeSet<_> = self
+            .residents
+            .iter()
+            .filter(|(_, r)| r.busy.is_some() || r.unloading)
+            .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
+            .collect();
+        let ledger = self.ledger();
+        let mut action = None;
+        'requests: for e in order {
+            let mut candidates: Vec<_> = self
+                .catalog
+                .plans
+                .iter()
+                .enumerate()
+                .filter(|(i, p)| p.accepts(&e.job) && e.bound.is_none_or(|owner| owner == *i))
+                .collect();
+            candidates
+                .sort_by_key(|(i, p)| self.policy.plan_cost(p, self.residents.contains_key(i)));
+            let mut possible_eviction = None;
+            for (i, p) in candidates {
+                if p.compute.iter().any(|d| busy.contains(d)) {
+                    continue;
+                }
+                if e.cancelled {
+                    action = Some(Action::Cancel {
+                        plan: i,
+                        id: e.job.id.clone(),
+                    });
+                    break 'requests;
+                }
+                let cold = !self.residents.contains_key(&i);
+                let mut required = vec![&p.work_mib];
+                if cold {
+                    required.push(&p.resident_mib);
+                }
+                if e.bound.is_none() {
+                    required.push(&p.session_mib);
+                }
+                let shortage = ledger.shortage(&required);
+                if shortage.is_empty() {
+                    action = Some(Action::Step {
+                        plan: i,
+                        id: e.job.id.clone(),
+                        start: e.bound.is_none().then(|| e.job.clone()),
+                        cold,
+                    });
+                    break 'requests;
+                }
+                if possible_eviction.is_none() {
+                    possible_eviction = self
+                        .residents
+                        .iter()
+                        .filter(|(k, r)| {
+                            **k != i
+                                && r.busy.is_none()
+                                && !r.unloading
+                                && !self.entries.values().any(|j| j.bound == Some(**k))
+                                && shortage.iter().any(|d| {
+                                    self.catalog.plans[**k]
+                                        .resident_mib
+                                        .get(d)
+                                        .copied()
+                                        .unwrap_or(0)
+                                        > 0
+                                })
+                        })
+                        .min_by_key(|(_, r)| r.last)
+                        .map(|(&k, _)| k);
+                }
+            }
+            if let Some(i) = possible_eviction {
+                action = Some(Action::Unload { plan: i });
+                break;
+            }
+        }
+        let a = action?;
+        let r = self.residents.entry(a.plan()).or_default();
+        match &a {
+            Action::Unload { .. } => r.unloading = true,
+            Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
+                self.entries.get_mut(id)?.bound = Some(*plan);
+                r.busy = Some(id.clone());
+            }
+        }
+        Some(a)
+    }
+    pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
+        let plan = a.plan();
+        self.tick += 1;
+        if let Action::Unload { .. } = a {
+            self.residents.remove(&plan);
+            return None;
+        }
+        let resident = self.residents.get_mut(&plan)?;
+        let id = resident.busy.take()?;
+        resident.last = self.tick;
+        let e = self.entries.get_mut(&id)?;
+        e.working_ms += ms;
+        self.sequence += 1;
+        e.ticket = self.sequence;
+        e.since = self.tick;
+        if e.job.trace {
+            e.history.push(
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms}),
+            );
+        }
+        let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
+        if released {
+            let e = self.entries.remove(&id)?;
+            let result = if e.cancelled {
+                json!({"error":"cancelled"})
+            } else {
+                json!({"ok":progress.output,
+                "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
+                "work_ms":e.working_ms,"trace":e.history})
+            };
+            return Some((id, result));
+        }
+        None
+    }
+    /// Called only after the instance process exits and its resources are released.
+    pub fn lost(&mut self, plan: usize) -> Vec<String> {
+        self.residents.remove(&plan);
+        let ids: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.bound == Some(plan))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &ids {
+            self.entries.remove(id);
+        }
+        ids
+    }
+    pub fn idle(&self) -> bool {
+        self.entries.is_empty()
+    }
+}

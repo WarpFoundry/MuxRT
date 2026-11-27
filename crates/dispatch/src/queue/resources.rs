@@ -4,6 +4,7 @@ enum Owner<'a> {
     Resident(usize),
     Workspace(usize),
     Host(usize, &'a str),
+    Backup(usize, &'a str),
     Session(usize, &'a str),
     Transfer(&'a str, &'a relocation::Reservation),
 }
@@ -21,6 +22,9 @@ impl Dispatcher {
             }
         }
         for (id, e) in &self.entries {
+            if let Some(h) = e.protection.as_ref().and_then(|p| p.saved.as_ref()) {
+                visit(Owner::Backup(h.plan, id), &h.charge);
+            }
             if let Some(h) = &e.parked {
                 visit(Owner::Host(h.plan, id), &h.charge);
             }
@@ -43,6 +47,7 @@ impl Dispatcher {
         self.charges(|owner,amount| {
             ledger.charge(amount);
             let mut row=match owner {
+                Owner::Backup(i,id)=>json!({"kind":"stream_checkpoint","plan":plans[i].id,"request":id}),
                 Owner::Host(i,id)=>json!({"kind":"host_checkpoint","plan":plans[i].id,"request":id}),
                 Owner::Transfer(id,grant)=>json!({"kind":"transfer","request":id,"source":plans[grant.source].id,"target":plans[grant.target].id,"peak_host_staging_ops":grant.staging_peak}),
                 Owner::Resident(i)=>{

@@ -26,17 +26,19 @@ pub struct Restore {
     pub plan: usize,
     pub id: String,
     pub checkpoint: HostCheckpoint,
+    pub boundary: Option<(u64, Arc<[u8]>)>,
     pub growth: Memory,
     pub(super) workspace: Memory,
 }
 
 pub(super) struct Parked {
     pub plan: usize,
-    checkpoint: HostCheckpoint,
+    pub(super) checkpoint: HostCheckpoint,
+    pub(super) boundary: Option<(u64, Arc<[u8]>)>,
     pub charge: Memory,
     pub saved_at: Instant,
     pub retried: bool,
-    cache_debt: Memory,
+    pub(super) cache_debt: Memory,
 }
 
 fn add_host(m: &mut Memory, n: u64) {
@@ -60,6 +62,7 @@ impl Parked {
             plan: self.plan,
             id: id.into(),
             checkpoint: self.checkpoint.clone(),
+            boundary: self.boundary.clone(),
             workspace,
             growth,
         }
@@ -288,6 +291,7 @@ impl Dispatcher {
             e.parked = Some(Parked {
                 plan: p.plan,
                 checkpoint: image,
+                boundary: None,
                 charge: Memory::from([("cpu:0".into(), bytes.div_ceil(1 << 20))]),
                 saved_at: now,
                 retried: false,

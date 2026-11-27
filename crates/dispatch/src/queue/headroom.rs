@@ -660,6 +660,9 @@ impl Dispatcher {
             }
         }
         for entry in self.entries.values() {
+            if let Some(saved) = entry.protection.as_ref().and_then(|p| p.saved.as_ref()) {
+                reserve(&saved.charge, Some(saved.saved_at), 0);
+            }
             if let Some(parked) = &entry.parked {
                 reserve(&parked.charge, Some(parked.saved_at), 0);
             }

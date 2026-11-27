@@ -58,6 +58,9 @@ pub struct Request {
     pub priority: i32,
     #[serde(default)]
     pub deadline_ms: Option<u64>,
+    /// Optional byte allowance per serialized input-boundary checkpoint in the shared service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_checkpoint_bytes: Option<std::num::NonZeroU64>,
     #[serde(default)]
     pub plan: Option<String>,
     /// Select the same artifact revision across all eligible device plans.

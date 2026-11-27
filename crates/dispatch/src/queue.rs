@@ -12,6 +12,8 @@ pub use relocation::PressureMove;
 mod resources;
 mod restart;
 mod staging;
+mod stream_checkpoint;
+pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary};
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -94,6 +96,7 @@ struct Entry {
     input_wait: bool,
     next_input: u64,
     last_boundary_next_sequence: Option<u64>,
+    protection: Option<Box<stream_checkpoint::Protection>>,
     pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
     optional_cache_growth: Option<(String, u64)>,
@@ -663,6 +666,7 @@ impl Dispatcher {
         self.entries.insert(
             job.id.clone(),
             Entry {
+                protection: job.stream_checkpoint_bytes.map(|_| Box::default()),
                 job: Arc::new(job),
                 route_wait: None,
                 since: self.tick,
@@ -733,7 +737,7 @@ impl Dispatcher {
         let order: Vec<_> = self
             .entries
             .values()
-            .filter(|e| !e.input_wait || e.cancelled)
+            .filter(|e| e.cancelled || (!e.input_wait && !e.awaiting_capture()))
             .collect();
         let mut runnable = BTreeMap::new();
         for entry in &order {
@@ -1951,6 +1955,11 @@ impl Dispatcher {
             .input_boundary
             .filter(|_| !released && !e.cancelled)
         {
+            if let Some(protection) = &mut e.protection {
+                protection.pending = Some(Arc::new(boundary.update));
+                e.batch_group = None;
+                return None;
+            }
             e.input_wait = true;
             e.last_boundary_next_sequence = Some(e.next_input);
             e.batch_group = None;
@@ -2022,6 +2031,11 @@ impl Dispatcher {
             event["status"] = json!("failed");
             event["error"] = json!(reason);
             event["elapsed_ms"] = json!(ms);
+        }
+        if self.catalog.plans[plan].compatible(&self.catalog) {
+            for e in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
+                e.recover_saved_boundary(plan);
+            }
         }
         // A cold worker can die before acknowledging restore. The host still owns the image.
         for e in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {

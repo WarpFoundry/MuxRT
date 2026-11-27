@@ -1,3 +1,4 @@
+use dispatch::queue::{BoundaryCapture, BoundaryWork, SavedBoundary};
 mod probe;
 mod relocation;
 use anyhow::{anyhow, bail, ensure, Context, Result};
@@ -40,6 +41,7 @@ enum Event {
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
     Prepared(usize, Result<(), String>, f64),
+    Captured(BoundaryCapture, Result<SavedBoundary, String>),
     Done(Action, Outcome, f64, Option<Startup>, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
@@ -82,6 +84,7 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
 enum ActorCommand {
+    Capture(BoundaryCapture),
     Run(Action, Option<dispatch::queue::StepBudget>),
     Retire(String),
 }
@@ -97,7 +100,7 @@ fn actor(
     journal: Journal,
 ) -> Actor {
     let (tx, rx) = mpsc::channel::<ActorCommand>();
-    let slot = Arc::new(Mutex::new(None));
+    let slot = Arc::new(Mutex::new(None::<Instance>));
     let worker = slot.clone();
     thread::spawn(move || {
         for command in rx {
@@ -105,6 +108,27 @@ fn actor(
             let start = Instant::now();
             let (a, budget) = match command {
                 ActorCommand::Run(a, budget) => (a, budget),
+                ActorCommand::Capture(task) => {
+                    let result = instance
+                        .as_mut()
+                        .context("missing checkpoint worker")
+                        .and_then(|worker| worker.capture_service_boundary(&task));
+                    match result {
+                        Ok(saved) => {
+                            let _ = events.send(Event::Captured(task, saved));
+                        }
+                        Err(error) => {
+                            drop(instance.take());
+                            let _ = events.send(Event::DeviceRetired(
+                                index,
+                                format!("{error:#}"),
+                                start.elapsed().as_secs_f64() * 1000.,
+                            ));
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 ActorCommand::Retire(reason) => {
                     drop(instance.take());
                     let _ = events.send(Event::DeviceRetired(
@@ -382,6 +406,11 @@ fn event(
                 );
             }
         }
+        Event::Captured(task, saved) => {
+            if let Some((id, response)) = core.finish_boundary_capture(task, saved) {
+                deliver(journal, clients, &id, response);
+            }
+        }
         Event::Drain => *draining = true,
         Event::Submit(job, reply, acknowledge) => {
             let id = job.id.clone();
@@ -493,7 +522,11 @@ fn event(
                         );
                     }
                 }
-                Outcome::Lost(error) => retire(journal, core, clients, actors, a.plan(), error, ms),
+                Outcome::Lost(error) => {
+                    let plan = a.plan();
+                    core.keep_stream_input(a);
+                    retire(journal, core, clients, actors, plan, error, ms);
+                }
                 outcome => {
                     let settled = match outcome {
                         Outcome::Advanced(p) => core.complete(&a, p, ms),
@@ -504,6 +537,9 @@ fn event(
                         }
                         _ => unreachable!(),
                     };
+                    if settled.is_none() {
+                        core.keep_stream_input(a);
+                    }
                     if let Some((id, v)) = settled {
                         deliver(journal, clients, &id, v);
                     }
@@ -650,6 +686,17 @@ fn drive(
         }
         for (index, reason) in core.begin_device_retirements() {
             actors[&index].commands.send(ActorCommand::Retire(reason))?;
+        }
+        while let Some(work) = core.next_boundary_work() {
+            match work {
+                BoundaryWork::Capture(task) => {
+                    actors[&task.plan]
+                        .commands
+                        .send(ActorCommand::Capture(task))
+                        .map_err(|_| anyhow!("checkpoint actor stopped"))?;
+                }
+                BoundaryWork::Reply(id, response) => deliver(&journal, &mut clients, &id, response),
+            }
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {

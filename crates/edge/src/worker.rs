@@ -314,6 +314,36 @@ impl Instance {
         )
     }
 
+    /// The directory lives only for this export; transfer ownership of the verified image to the scheduler.
+    pub fn capture_service_boundary(
+        &mut self,
+        task: &dispatch::queue::BoundaryCapture,
+    ) -> Result<Result<dispatch::queue::SavedBoundary, String>> {
+        let dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(e) => return Ok(Err(e.to_string())),
+        };
+        let expected = json!({"next_sequence":task.sequence, "partial":task.partial.as_ref()});
+        let command = json!({"op":"export","id":task.id,"directory":dir.path(),"staging_bytes":task.bytes,
+                             "expected_boundary":expected});
+        if let Err(reason) = self.peer.call(command)? {
+            return Ok(Err(reason));
+        }
+        let saved = (|| -> Result<_> {
+            let image = host_state::HostCheckpoint::capture(dir.path(), task.bytes)?;
+            let partial = serde_json::to_vec(task.partial.as_ref())?;
+            ensure!(
+                partial.len() as u64 <= task.bytes,
+                "published output exceeds checkpoint allowance"
+            );
+            Ok(dispatch::queue::SavedBoundary {
+                image,
+                partial: partial.into(),
+            })
+        })();
+        Ok(saved.map_err(|e| e.to_string()))
+    }
+
     pub(crate) fn boundary_snapshot(
         &mut self,
         op: &str,
@@ -493,6 +523,29 @@ impl Instance {
                         ))))
                     }
                 };
+                if let Some((seq, wire)) = &task.boundary {
+                    let partial: Value = serde_json::from_slice(wire)?;
+                    if self.load_report()["verified_input_snapshot"] != true {
+                        return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
+                            "destination does not support verified input checkpoints".into(),
+                        )));
+                    }
+                    let mut metadata = ReplyMetadata::default();
+                    return Ok(
+                        match self.peer.call_reported(
+                            json!({"op":"restore","id":task.id,
+                        "directory":dir.path(),"staging_bytes":task.checkpoint.bytes(),
+                        "expected_boundary":{"next_sequence":seq,"partial":partial}}),
+                            &mut metadata,
+                        )? {
+                            Ok(report) => Outcome::Restored(report),
+                            Err(reason) => match metadata.session_owner {
+                                Some(owner) => Outcome::SessionBusy { owner, reason },
+                                None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
+                            },
+                        },
+                    );
+                }
                 let mut metadata = ReplyMetadata::default();
                 return Ok(
                     match self.snapshot_reported(

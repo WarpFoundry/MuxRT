@@ -318,7 +318,7 @@ public:
         for (auto [tensor, port] : outputs) std::memcpy(port->data, tensor->buffer, port->bytes);
     }
 
-    Json infer(const Json& inputs) {
+    Json submit_tensors(const Json& inputs) {
         size_t bound = 0;
         for (const auto& t : tensors) {
             if (!t.input) continue;
@@ -336,6 +336,14 @@ public:
         const auto start = Clock::now();
         execute();
         const auto us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
+        rusage usage{};
+        getrusage(RUSAGE_SELF, &usage);
+        return {{"worker_pid",getpid()},{"worker_peak_rss_kib",usage.ru_maxrss},
+                {"completed_submissions",++submitted},{"submit_and_wait_us",us},{"queue_ordinal",ordinal}};
+    }
+
+    Json infer(const Json& inputs) {
+        auto telemetry = submit_tensors(inputs);
         Json output = Json::object();
         for (const auto& t : tensors) {
             if (t.input) continue;
@@ -343,10 +351,8 @@ public:
             // Keep the existing FP32 result shape for older clients.
             if (std::string(t.type.name) != "fp32") output[t.name]["dtype"] = t.type.name;
         }
-        rusage usage{};
-        getrusage(RUSAGE_SELF, &usage);
         return {{"phase","npu_graph"},{"work",{{"unit","graphs"},{"count",1}}},{"output",{{"tensors",output}}},
-                {"telemetry",{{"worker_pid",getpid()},{"worker_peak_rss_kib",usage.ru_maxrss},{"completed_submissions",++submitted},{"submit_and_wait_us",us},{"queue_ordinal",ordinal}}}};
+                {"telemetry",std::move(telemetry)}};
     }
 };
 
@@ -392,6 +398,9 @@ static void serve() {
                 auto mib = plan.at("resident_mib").value("cpu:0", uint64_t{0});
                 result = next->load(plan.at("options"), std::min<uint64_t>(mib, UINT64_MAX >> 20) << 20);
                 graph = std::move(next);
+            } else if (op == "warmup") {
+                if (!graph) throw runtime_error("graph not loaded");
+                result = graph->submit_tensors(req.at("config").at("tensors"));
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");
                 auto& job = req.at("request");

@@ -1,0 +1,17 @@
+{
+  "revision": "c73bc10535c68093ac645abe1ba9470a66010cef79751a4930bdcd36f38a3adb",
+  "device": "npu:0000:00:0b.0",
+  "warmup_busy_delta_us": 1080,
+  "warmup": {
+    "completed_submissions": 1,
+    "queue_ordinal": 0,
+    "submit_and_wait_us": 2244,
+    "worker_peak_rss_kib": 28680,
+    "worker_pid": 1331823
+  },
+  "first_request_submissions": 2,
+  "label": 3,
+  "max_abs_error": 0.05233001708984375,
+  "invalid_warmup": "warmup failed: input shape mismatch: Input3",
+  "sdk_matches_service": true
+}

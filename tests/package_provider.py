@@ -30,11 +30,12 @@ def trial():
         package = {
             "abi": 1,
             "files": [],
-            "tasks": ["classify"],
+            "tasks": ["classify", "features"],
             "quality": {"suite": "fixture", "score": 0.9},
             "targets": {
                 "linux-host": common | {"input_equals": {"/mode": "score"}},
-                "fixture": common | {"provider_options": {}, "quality": None},
+                "fixture": common
+                | {"provider_options": {}, "quality": None, "tasks": ["classify"]},
             },
         }
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
@@ -51,6 +52,8 @@ def trial():
         )
         plans = {p["compute"][0]: p for p in result["plans"]}
         assert set(plans) == {"cpu:0", "test:1"}
+        assert plans["cpu:0"]["tasks"] == ["classify", "features"]
+        assert plans["test:1"]["tasks"] == ["classify"]
         assert plans["cpu:0"]["input_equals"] == {"/mode": "score"}
         assert "input_equals" not in plans["test:1"]
         assert plans["test:1"]["options"]["queue"] == "test:1"

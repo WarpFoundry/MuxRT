@@ -74,6 +74,9 @@ def describe_targets(folder, args, queues, root, binders):
         target = spec["targets"].get(queue["provider"])
         if target is None or not queue["ready"]:
             continue
+        tasks = target.get("tasks", spec["tasks"])
+        if not isinstance(tasks, list) or not tasks or any(task not in spec["tasks"] for task in tasks):
+            raise ValueError(f"{model}: target tasks must be a nonempty subset of package tasks")
         tags = target.get("requires", [])
         if not set(tags) <= set(queue.get("features", [])):
             continue
@@ -114,7 +117,7 @@ def describe_targets(folder, args, queues, root, binders):
             "id": f"{model}@{revision}@{device}",
             "model": model,
             "plugin": worker,
-            "tasks": spec["tasks"],
+            "tasks": tasks,
             "compute": [device],
             "requires": {device: tags},
             "release": release,
@@ -149,7 +152,7 @@ def describe_targets(folder, args, queues, root, binders):
             if field in target:
                 limits = target[field]
                 for task, width in limits.items():
-                    if task not in spec["tasks"] or type(width) is not int or width < 1:
+                    if task not in tasks or type(width) is not int or width < 1:
                         raise ValueError(f"{model}: invalid {field} width for {task}")
                 plan[field] = limits
         for field in ("step_ms", "load_ms"):

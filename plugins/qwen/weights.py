@@ -4,6 +4,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from time import perf_counter
 
 import torch
 from safetensors import safe_open
@@ -32,6 +33,10 @@ class Weights:
         self.storage = WeightResidency({name: value * 1048576 for name, value in budgets.items()})
         self.transfers = Transfers()
         self.graphs = None
+        self.dequantized_bytes = 0
+        self.quantized_source_bytes = 0
+        self.dequant_ms = 0.
+        self.dequant_events = []
         self.catalog = TensorIndex(directory,variant)
         self.index = self.catalog.tensors
         self.layers = self.catalog.layers
@@ -77,7 +82,19 @@ class Weights:
                 scale = self.transfers.move(self.get(key + ".scale"), device, "weights")
                 activation = self.layers[number]["input_layernorm.weight"].dtype
                 target_dtype = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32}[activation]
+                self.quantized_source_bytes += weight.numel() + scale.numel()*scale.element_size()
+                if weight.is_cuda:
+                    begin, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+                    begin.record()
+                else:
+                    start = perf_counter()
                 weight = (weight.float() * scale[:, None]).to(target_dtype)
+                if weight.is_cuda:
+                    end.record()
+                    self.dequant_events.append((begin,end))
+                else:
+                    self.dequant_ms += (perf_counter()-start)*1000
+                self.dequantized_bytes += weight.numel()*weight.element_size()
             prefix = key.removesuffix(".weight")
             left = self.deltas.get(prefix + ".lora_A.weight")
             if left is not None:
@@ -91,6 +108,17 @@ class Weights:
             values[name] = weight
         self.storage.retain(device, number, values)
         return values
+
+    def dequant_report(self):
+        pending = []
+        for begin,end in self.dequant_events:
+            if end.query():
+                self.dequant_ms += begin.elapsed_time(end)
+            else:
+                pending.append((begin,end))
+        self.dequant_events = pending
+        return dict(source_bytes=self.quantized_source_bytes, materialized_bytes=self.dequantized_bytes,
+                    kernel_ms=self.dequant_ms)
 
     def vocabulary(self, hidden):
         key = (

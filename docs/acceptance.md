@@ -286,6 +286,8 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 接口设计参考 Triton Python backend 对实例初始化、执行和设备 ID 的分工。本项目沿用自己的进程协议、制品校验、分域准入和步间调度。[上游实例接口](https://github.com/triton-inference-server/python_backend/blob/r25.06/README.md#initialize) · [DDIM 论文](https://arxiv.org/abs/2010.02502)
 
+复测时，移除全部内置模型描述器，精简安装只保留目录工具、通用执行驱动与设备插件。CLI、独立 SDK 和共享服务对同一个压缩包的输出逐项相同。另以工作进程协议测试普通字典状态在单步完成、合批逐行结束及恢复后取消时的引用释放。有显式清理钩子的状态只调用一次。复测脚本分别为 `tests/packaged_models.py` 和 `tests/package_state.py`。[精简安装及数值结果](../evidence/small-gpu/model-package-batches.json)
+
 ### 通用模型包合批及单行阶段预算
 
 四个会话加载同一个物理剪枝、3 bit 打包的 GPU 去噪器，各运行三个时间步。为同一块 RTX 5060 Ti 设置三档调度预算，记录每次实际派发的批宽、时间步和各域工作区。包在每次推进后报告下一步的兼容键，四行时由同一次 GPU 矩阵计算推进四个独立 latent。

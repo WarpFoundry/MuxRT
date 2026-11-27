@@ -281,9 +281,11 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 可出借的池在同一条域记录中增加 `revocable_mib`，填写模型允许收回的整 MiB 数。调度器同时按 `floor((quota − allocated) / 1048576)` 限制这个值。出现竞争时，在实例安全点调用 `revoke_pool(domain, mib) -> int`。模型原子降低上限并返回实际撤回量，已分配的缓存、权重、图和活动会话继续保留。执行器随回执提供更新后的绝对额度及底层字节数，调度器据此减少常驻承诺；设备观测余量沿用采样器读数。部分确认可以继续处理剩余缺额，拒绝或不一致的回执保留原账，随后沿用既有回收与卸载路径。
 
-多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。宿主先预留资源，再调用 `grow_cache(domain, mib)`；模型在收到授额后增加上限并继续执行。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](evidence/package-pool-lending.json) · [SDK 示例](crates/edge/examples/cache_budget.rs)
+多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](evidence/package-pool-lending.json) · [SDK 示例](crates/edge/examples/cache_budget.rs)
 
 `resources` 的 resident 所有者行展示上述两个数和 `sampled_allocated`。后者表示已由后续设备采样覆盖、可从预留额度中抵扣的底层字节数。对一次无重叠采样，调度器从观测余量扣除 `ceil((quota − sampled_allocated) / 1048576)` MiB；采样与工作重叠时保守扣除池的全部额度。设备报告的是整卡余量，包保留自己的张量和算子实现。[两种模型竞争同一显存域的回放](evidence/small-gpu/pool-commitments.json)
+
+包的每个设备目标可用正整数 `max_sessions` 限制共享调度器在该计划上同时绑定的会话数。新请求、首次合批与迁入目标共用这一上限。等待输入的会话继续占用名额，取消或完成后释放。省略该字段时，计划按各物理域额度准入。独立 SDK 由宿主管理并发。
 
 包的每个设备目标可以按任务选择两种合批方式。省略配置时，调度器逐个调用原来的入口。
 

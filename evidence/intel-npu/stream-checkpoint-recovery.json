@@ -1,0 +1,114 @@
+{
+  "cuda-to-npu": {
+    "source": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "target": [
+      "npu:0000:00:0b.0"
+    ],
+    "partial_outputs": [
+      {
+        "completed_noise_steps": 1
+      },
+      {
+        "completed_noise_steps": 2
+      }
+    ],
+    "next_sequences": [
+      0,
+      1
+    ],
+    "saved_bytes": [
+      279,
+      279
+    ],
+    "source_reaped": true,
+    "replayed_chunk": 1,
+    "service": {
+      "in_flight": {
+        "error": "worker closed its reply channel during tick",
+        "error_kind": "worker_failure",
+        "id": "active",
+        "last_boundary_next_sequence": 1,
+        "plan": "latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "unconfirmed_input_sequence": 1
+      },
+      "between_inputs": {
+        "error": "stream lost its worker on latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: worker closed its reply channel during tick",
+        "error_kind": "worker_failure",
+        "id": "waiting",
+        "last_boundary_next_sequence": 0,
+        "plan": "latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      },
+      "peer_matches_control": true
+    },
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.9337158203125,
+        0.5156097412109375
+      ]
+    },
+    "max_abs_error": {
+      "source": 0.00018209218978881836,
+      "target": 0.001434326171875
+    }
+  },
+  "npu-to-cuda": {
+    "source": [
+      "npu:0000:00:0b.0"
+    ],
+    "target": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "partial_outputs": [
+      {
+        "completed_noise_steps": 1
+      },
+      {
+        "completed_noise_steps": 2
+      }
+    ],
+    "next_sequences": [
+      0,
+      1
+    ],
+    "saved_bytes": [
+      279,
+      279
+    ],
+    "source_reaped": true,
+    "replayed_chunk": 1,
+    "service": {
+      "in_flight": {
+        "error": "worker closed its reply channel during tick",
+        "error_kind": "worker_failure",
+        "id": "active",
+        "last_boundary_next_sequence": 1,
+        "plan": "latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@npu:0000:00:0b.0",
+        "unconfirmed_input_sequence": 1
+      },
+      "between_inputs": {
+        "error": "stream lost its worker on latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@npu:0000:00:0b.0: worker closed its reply channel during tick",
+        "error_kind": "worker_failure",
+        "id": "waiting",
+        "last_boundary_next_sequence": 0,
+        "plan": "latent-denoiser@84c690152dcc7e0506b2326c4bdb09b1bac9143b90aa3af1bc7e280de0e061fd@npu:0000:00:0b.0"
+      },
+      "peer_matches_control": true
+    },
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.9348161816596985,
+        0.5155389308929443
+      ]
+    },
+    "max_abs_error": {
+      "source": 0.00033396482467651367,
+      "target": 0.000918269157409668
+    }
+  }
+}

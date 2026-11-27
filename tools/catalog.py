@@ -17,6 +17,15 @@ def devices():
     return discover(ROOT)[0]
 
 
+def adapter_paths(overrides, packaged):
+    yield from overrides
+    if not packaged:
+        registry = ROOT / "tools/catalog_adapters/registry.json"
+        if registry.is_file():
+            for filename in json.loads(registry.read_text()):
+                yield registry.parent / filename
+
+
 def build(args):
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
                                                  getattr(args,"disable_device_plugin",[]))
@@ -30,16 +39,14 @@ def build(args):
     gpu_only = getattr(args, "gpu_only", False)
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
-    builtins = ROOT / "tools/catalog_adapters"
-    overrides = [load_module(path).describe for path in getattr(args, "catalog_adapter", [])]
-    legacy = [load_module(builtins / name).describe for name in ("small_gpu.py", "qwen.py")]
+    overrides = getattr(args, "catalog_adapter", [])
     plans, plugins = [], {}
     for folder in args.models:
         choices = []
         backend_errors = []
         packaged = (folder / model_package.ENTRY).is_file()
-        for describe in overrides + ([] if packaged else legacy):
-            matched = describe(folder.resolve(), args, capacity, features, ROOT)
+        for path in adapter_paths(overrides, packaged):
+            matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:
                 choices.append(matched)
                 break

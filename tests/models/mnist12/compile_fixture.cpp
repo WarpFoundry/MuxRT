@@ -49,8 +49,8 @@ struct Compiler {
 };
 
 int main(int argc, char** argv) try {
-    if (argc != 4) {
-        std::cerr << "compile_fixture MODEL.xml MODEL.bin OUTPUT.blob\n";
+    if (argc != 4 && argc != 5) {
+        std::cerr << "compile_fixture MODEL.xml MODEL.bin OUTPUT.blob [COMPILER_FLAGS]\n";
         return 2;
     }
     Compiler ctx;
@@ -64,7 +64,7 @@ int main(int argc, char** argv) try {
     append_value(ir, uint32_t{2});
     append_file(ir, argv[1]);
     append_file(ir, argv[2]);
-    const std::string flags = R"(--inputs_precisions="Input3:FP32" --inputs_layouts="Input3:NCHW" --outputs_precisions="Plus214_Output_0:FP32" --outputs_layouts="Plus214_Output_0:NC" --config NPU_PLATFORM="3720")";
+    const std::string flags = argc == 5 ? argv[4] : R"(--inputs_precisions="Input3:FP32" --inputs_layouts="Input3:NCHW" --outputs_precisions="Plus214_Output_0:FP32" --outputs_layouts="Plus214_Output_0:NC" --config NPU_PLATFORM="3720")";
     vcl_executable_desc_t desc{ir.data(), ir.size(), flags.c_str(), flags.size() + 1};
     ctx.check(vclExecutableCreate(ctx.compiler, desc, &ctx.executable));
     uint64_t size = 0;

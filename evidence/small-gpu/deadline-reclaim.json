@@ -1,0 +1,106 @@
+{
+  "baseline": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 2204,
+    "audio_deadline_ms": 5000,
+    "diffusion_deadline_ms": null,
+    "donors": {
+      "whisper-tiny": {
+        "requested_mib": 4,
+        "confirmed_mib": 4
+      }
+    },
+    "elapsed_audio_ms": 105.332751,
+    "partial": "And so my fellow Americans",
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "tokens_equal": true,
+    "latent": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  },
+  "timed": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 2204,
+    "audio_deadline_ms": 5000,
+    "diffusion_deadline_ms": null,
+    "donors": {
+      "packed-lookup": {
+        "requested_mib": 2,
+        "confirmed_mib": 2
+      },
+      "dense-lookup": {
+        "requested_mib": 2,
+        "confirmed_mib": 2
+      }
+    },
+    "elapsed_audio_ms": 100.923647,
+    "partial": "And so my fellow Americans",
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "tokens_equal": true,
+    "latent": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  },
+  "untimed": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 2204,
+    "audio_deadline_ms": null,
+    "diffusion_deadline_ms": null,
+    "donors": {
+      "whisper-tiny": {
+        "requested_mib": 4,
+        "confirmed_mib": 4
+      }
+    },
+    "elapsed_audio_ms": 167.391018,
+    "partial": "And so my fellow Americans",
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "tokens_equal": true,
+    "latent": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  },
+  "earlier_borrower": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 2204,
+    "audio_deadline_ms": 5000,
+    "diffusion_deadline_ms": 1000,
+    "donors": {
+      "whisper-tiny": {
+        "requested_mib": 4,
+        "confirmed_mib": 4
+      }
+    },
+    "elapsed_audio_ms": 102.624225,
+    "partial": "And so my fellow Americans",
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "tokens_equal": true,
+    "latent": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  }
+}

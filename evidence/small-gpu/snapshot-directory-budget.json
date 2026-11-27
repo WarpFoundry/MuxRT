@@ -1,0 +1,499 @@
+{
+  "before_revision": "696478a",
+  "verified_revision": "c4aee9753de13b7917bc69c93f03317198589742",
+  "qwen_before": {
+    "variant": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "checkpoint_bytes": 19690177,
+    "tensor_bytes": 19685376,
+    "metadata_bytes": 4801,
+    "trials": {
+      "tensors_only": {
+        "limit": 19685376,
+        "exported": true,
+        "staged_tensors": true,
+        "restored": true,
+        "opened_tensor_file": true
+      },
+      "short_one": {
+        "limit": 19690176,
+        "exported": true,
+        "staged_tensors": true,
+        "restored": true,
+        "opened_tensor_file": true
+      },
+      "exact": {
+        "limit": 19690177,
+        "exported": true,
+        "staged_tensors": true,
+        "restored": true,
+        "opened_tensor_file": true
+      }
+    },
+    "native_writer_restored": true,
+    "reference": {
+      "ids": [
+        23,
+        42
+      ],
+      "logp": [
+        -8.34672737121582,
+        -10.28422737121582
+      ],
+      "tail_logp": -0.00027108192443847656
+    }
+  },
+  "qwen_after": {
+    "variant": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "checkpoint_bytes": 19690177,
+    "tensor_bytes": 19685376,
+    "metadata_bytes": 4801,
+    "trials": {
+      "tensors_only": {
+        "limit": 19685376,
+        "exported": false,
+        "staged_tensors": false,
+        "restored": false,
+        "opened_tensor_file": false
+      },
+      "short_one": {
+        "limit": 19690176,
+        "exported": false,
+        "staged_tensors": false,
+        "restored": false,
+        "opened_tensor_file": false
+      },
+      "exact": {
+        "limit": 19690177,
+        "exported": true,
+        "staged_tensors": true,
+        "restored": true,
+        "opened_tensor_file": true
+      }
+    },
+    "native_writer_restored": true,
+    "reference": {
+      "ids": [
+        23,
+        42
+      ],
+      "logp": [
+        -8.34672737121582,
+        -10.28422737121582
+      ],
+      "tail_logp": -0.00027108192443847656
+    }
+  },
+  "external_worker": {
+    "previous": {
+      "allowance_bytes": 1048576,
+      "serialized_bytes": 1048577,
+      "target_was_called": true,
+      "first_reply": {
+        "destination": null,
+        "id": "live",
+        "snapshot": {
+          "bytes": 1
+        },
+        "source_release": null,
+        "target": "target"
+      }
+    },
+    "current": {
+      "allowance_bytes": 1048576,
+      "serialized_bytes": 1048577,
+      "target_was_called": false,
+      "first_reply": {
+        "error": "serialized checkpoint exceeds host quota (allowance 1048576 bytes)",
+        "id": "live"
+      },
+      "exact_retry": {
+        "destination": null,
+        "id": "live",
+        "serialized_bytes": 1048576,
+        "snapshot": {
+          "bytes": 1
+        },
+        "source_release": null,
+        "target": "target"
+      }
+    }
+  },
+  "formats": {
+    "dense-Qwen3.5-0.8B": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "ids": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "logp": [
+          -6.648614883422852,
+          -8.086114883422852,
+          -8.273614883422852,
+          -8.648614883422852,
+          -8.023614883422852,
+          -8.586114883422852,
+          -8.336114883422852,
+          -8.148614883422852
+        ],
+        "tail_logp": -0.003081798553466797
+      }
+    },
+    "dense-kev-0.8b": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02423813007771969,
+          0.9757618308067322
+        ]
+      }
+    },
+    "paged-Qwen3.5-0.8B": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "ids": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "logp": [
+          -6.59672737121582,
+          -8.03422737121582,
+          -8.22172737121582,
+          -8.59672737121582,
+          -7.97172737121582,
+          -8.53422737121582,
+          -8.34672737121582,
+          -8.15922737121582
+        ],
+        "tail_logp": -0.003212451934814453
+      }
+    },
+    "paged-kev-0.8b": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.023951910436153412,
+          0.9760480523109436
+        ]
+      }
+    },
+    "int8": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "1a19106b5148a30125e5a7babc76962b0dec3ec87445b60d3144fb72d0369397",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "ids": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "logp": [
+          -6.615777969360352,
+          -7.990777969360352,
+          -8.178277969360352,
+          -8.553277969360352,
+          -7.928277969360352,
+          -8.553277969360352,
+          -8.303277969360352,
+          -8.178277969360352
+        ],
+        "tail_logp": -0.003238201141357422
+      }
+    },
+    "mixed": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "cpu:0"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "ids": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "logp": [
+          -6.625246524810791,
+          -8.062746047973633,
+          -8.250246047973633,
+          -8.625246047973633,
+          -8.000246047973633,
+          -8.562746047973633,
+          -8.312746047973633,
+          -8.125246047973633
+        ],
+        "tail_logp": -0.0031549930572509766
+      }
+    },
+    "tight": {
+      "device": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+      "restored_equals_uninterrupted": true,
+      "output": {
+        "ids": [
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "logp": [
+          -6.59672737121582,
+          -8.03422737121582,
+          -8.22172737121582,
+          -8.59672737121582,
+          -7.97172737121582,
+          -8.53422737121582,
+          -8.34672737121582,
+          -8.15922737121582
+        ],
+        "tail_logp": -0.003212451934814453
+      }
+    }
+  },
+  "service_text": {
+    "model": "Qwen3.5-0.8B",
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "compared_tokens": 64,
+    "identical_token_ids": true,
+    "final_plan": "text-b",
+    "admission_error": "insufficient transfer capacity [\"cpu:0\"]",
+    "staging_error": "checkpoint_export needs 19898843 bytes in cpu, allowance 0",
+    "transfers": [
+      {
+        "dispatch_us": 11243997,
+        "finish_us": 11245031,
+        "ms": 0.756105,
+        "phase": "relocate",
+        "resources": {
+          "peak_host_staging_ops": 1,
+          "reserved_mib": {
+            "cpu:0": 0,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5760
+          },
+          "restored": false,
+          "source": "text-a",
+          "target": "text-b",
+          "waiting_request": null
+        },
+        "tokens": 0,
+        "turn": 67
+      },
+      {
+        "dispatch_us": 11330503,
+        "finish_us": 11358110,
+        "ms": 27.306272999999997,
+        "phase": "relocate",
+        "resources": {
+          "peak_host_staging_ops": 1,
+          "reserved_mib": {
+            "cpu:0": 64,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5760
+          },
+          "restored": true,
+          "serialized_bytes": 19911136,
+          "source": "text-a",
+          "target": "text-b",
+          "waiting_request": null
+        },
+        "tokens": 0,
+        "turn": 68
+      }
+    ],
+    "worker_reports": {
+      "destination": {
+        "placement": {
+          "destination_bytes": {
+            "cuda": 19931136
+          },
+          "pooled_destination_bytes": {
+            "cuda": 393216
+          },
+          "private_destination_bytes": {
+            "cuda": 19537920
+          },
+          "source_storage_bytes": {
+            "cpu": 19906560
+          }
+        },
+        "resident_pool_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+            "allocated": 393216,
+            "quota": 134217728,
+            "revocable_mib": 127
+          }
+        },
+        "restore_ms": 7.0661299978382885,
+        "session_allocated_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+        },
+        "shared_session_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+        }
+      },
+      "id": "moving",
+      "serialized_bytes": 19911136,
+      "snapshot": {
+        "bytes": 19911136,
+        "export_ms": 15.544715002761222,
+        "placement": {
+          "destination_bytes": {
+            "cpu": 19906560
+          },
+          "source_storage_bytes": {
+            "cuda:0": 19931136
+          }
+        }
+      },
+      "source_release": {
+        "resident_pool_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+            "allocated": 1179648,
+            "quota": 134217728,
+            "revocable_mib": 126
+          }
+        },
+        "shared_session_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+        }
+      },
+      "target": "text-b"
+    }
+  },
+  "sdk_cuda_ddim": {
+    "equal": true,
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "staging_refusal": "checkpoint needs 10 bytes in cpu, allowance 0",
+    "transfer": {
+      "destination": {
+        "bytes": 249,
+        "payload_bytes": 10
+      },
+      "serialized_bytes": 249,
+      "snapshot": {
+        "bytes": 249,
+        "payload_bytes": 10
+      },
+      "source_release": null
+    }
+  },
+  "dual_device_ddim": {
+    "npu-to-cuda": {
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8655831217765808,
+          -0.27568870782852173
+        ]
+      },
+      "max_abs_error": 0.0002604405712077762,
+      "step_devices": [
+        "npu",
+        "cuda",
+        "cuda"
+      ],
+      "transfer": {
+        "destination": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "id": "held",
+        "serialized_bytes": 277,
+        "snapshot": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "source_release": null,
+        "target": "latent-denoiser@cc36791d7164263112d40d6c83eaf26d8849c835eb79f16c5776626a3714492b@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      }
+    },
+    "cuda-to-npu": {
+      "output": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "max_abs_error": 0.0005830805133769656,
+      "step_devices": [
+        "cuda",
+        "npu",
+        "npu"
+      ],
+      "transfer": {
+        "destination": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "id": "held",
+        "serialized_bytes": 277,
+        "snapshot": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "source_release": null,
+        "target": "latent-denoiser@cc36791d7164263112d40d6c83eaf26d8849c835eb79f16c5776626a3714492b@npu:0000:00:0b.0"
+      }
+    }
+  }
+}

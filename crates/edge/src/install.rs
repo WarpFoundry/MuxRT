@@ -1,6 +1,7 @@
 //! Catalogs are trusted deployment inputs; contents are verified before publication.
 use anyhow::{ensure, Context, Result};
 use contracts::{Object, Plan, Plugin};
+use rustix::fs::{flock, FlockOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -10,7 +11,7 @@ use std::{
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
 };
-use tempfile::NamedTempFile;
+use tempfile::Builder;
 
 fn hash(mut r: impl Read) -> Result<String> {
     let mut digest = Sha256::new();
@@ -26,15 +27,38 @@ fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
         "bad object hash"
     );
-    let name = objects.join(format!(
+    let key = format!(
         "{}-{}",
         item.sha256,
         if item.executable { "x" } else { "r" }
-    ));
+    );
+    let name = objects.join(&key);
     if name.is_file() {
         return Ok(name);
     }
-    let mut stage = NamedTempFile::new_in(objects)?;
+    let transfers = objects.join(".transfers");
+    fs::create_dir_all(&transfers)?;
+    // Keep a stable lock inode across failures, retries and concurrent releases.
+    let owner = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(transfers.join(format!("{key}.lock")))?;
+    flock(&owner, FlockOperation::LockExclusive)?;
+    if name.is_file() {
+        return Ok(name);
+    }
+    // A killed installer can leave one partial file. Unlink it under the lock
+    // so a surviving old file descriptor cannot change the next attempt.
+    match fs::remove_file(transfers.join(format!("{key}.part"))) {
+        Ok(()) => (),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    let mut stage = Builder::new()
+        .prefix(&key)
+        .suffix(".part")
+        .rand_bytes(0)
+        .tempfile_in(&transfers)?;
     if item.source.starts_with("https://") || item.source.starts_with("http://") {
         let status = Command::new("curl")
             .args([
@@ -117,16 +141,20 @@ pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin,
     fs::create_dir_all(&objects)?;
     let release = cache.join(hash(serde_json::to_vec(&plan.release)?.as_slice())?);
     if !release.is_dir() {
-        let stage = tempfile::tempdir_in(&cache)?;
+        let mut installed = Vec::with_capacity(plan.release.len());
         for (path, obj) in &plan.release {
             ensure!(
                 !path.as_os_str().is_empty()
                     && path.components().all(|c| matches!(c, Component::Normal(_))),
                 "invalid artifact path"
             );
+            installed.push((path, fetch(root, &objects, obj)?));
+        }
+        let stage = tempfile::tempdir_in(&cache)?;
+        for (path, object) in installed {
             let dest = stage.path().join(path);
             fs::create_dir_all(dest.parent().context("missing parent")?)?;
-            fs::hard_link(fetch(root, &objects, obj)?, dest)?;
+            fs::hard_link(object, dest)?;
         }
         if let Err(e) = fs::rename(stage.path(), &release) {
             if !release.is_dir() {

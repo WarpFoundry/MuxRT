@@ -431,3 +431,16 @@ g++ -std=c++17 -I"$NPU_INCLUDE" tests/models/mnist12/compile_fixture.cpp -L"$NPU
 LD_LIBRARY_PATH="$NPU_LIB" "$OUT/compile_fixture" "$OUT/pair.xml" "$OUT/pair.bin" "$OUT/pair.blob"
 python3 tests/npu_profiles.py "$FIXTURE" "$OUT/pair.blob" "$OUT/result.json"
 ```
+
+### 流式 ASR 的私有状态和跨模型显存准入
+
+在 RTX 5060 Ti 上，Whisper Tiny 的流式会话声明 32 MiB 显存和 16 MiB 主存。等待第一段语音时，已确认的私有音频和 KV 存储均为零。回放 11 秒 JFK 录音，分别在 4、8、11 秒触发转写。每次编码后，交叉注意力 KV 持有 18,432,000 字节显存；解码过程中，自注意力 KV 随输出增长，本次最高合计 18,751,488 字节。预览完成返回监听时，GPU 私有 KV 报告回到零。主存报告包含保留的 PCM 字节。最终 token 序列和一次性转写相同，文本与固定参考相同。[设备采样与语音结果](../evidence/small-gpu/private-session-asr.json)
+
+在同一块卡上先预热 BGE 和 Whisper，再开启一个等待输入的 ASR 会话。BGE 的下一请求需要 32 MiB 会话额度和 256 MiB 工作区。为隔离准入算法，将 CUDA 可用显存探针固定为 304 MiB，两个模型均执行真实 GPU 前向。
+
+| 会话记账方式 | 探针返回 | 服务可再授予 | BGE 完成时的语音会话 |
+|---|---:|---:|---|
+| 旧计划，按首次确认处理 | 304 MiB | 304 MiB | 仍在等音频 |
+| 声明延迟分配的私有域 | 304 MiB | 272 MiB | 确认取消后 BGE 才执行 |
+
+两次 BGE 输出均与该实例的预热参考逐项一致。304 MiB 是注入的调度输入。语音回放独立使用正常探针；会话报告只计算已确认私有的张量和音频存储，进程分配器保留空间由设备余量反映。Rust 回归另覆盖采样与增长交错、轮次内缩小、批量执行时其他会话的稳定存储、迁移换主以及主存恢复后重新确认。复现时使用包含这两个模型的新目录清单和上述参考音频。[准入记录](../evidence/small-gpu/private-session-pressure.json) · [准入回放](../tests/session_headroom.py) · [语音回放](../tests/audio_input.py)

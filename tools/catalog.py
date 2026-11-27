@@ -57,6 +57,9 @@ def build(args):
                 "sm_" + cc.strip().replace(".", ""),
                 "driver_" + driver.strip(),
             ]
+    gpu_only = getattr(args, "gpu_only", False)
+    if gpu_only and not any(d.startswith("cuda:") for d in capacity):
+        raise ValueError("--gpu-only requires a detected CUDA GPU")
     plans = []
     for folder in args.models:
         d = folder.resolve()
@@ -82,6 +85,8 @@ def build(args):
         big = text["hidden_size"] >= 5000
         for device in capacity:
             cpu = device.startswith("cpu:")
+            if gpu_only and cpu:
+                continue
             # Published capacity budgets are conservative deployment estimates, in MiB.
             # CPU mapped weights can be reclaimed. Bound the resident working set.
             keep = (
@@ -171,7 +176,9 @@ if __name__ == "__main__":
         help="optional deployment template, applied to messages and tools by the model tokenizer",
     )
     p.add_argument("--context", type=int, default=512)
-    p.add_argument(
+    placement = p.add_mutually_exclusive_group()
+    placement.add_argument("--gpu-only", action="store_true", help="emit only CUDA compute plans; retain host memory accounting")
+    placement.add_argument(
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"
     )
     p.add_argument("--chunk", type=int, default=32)

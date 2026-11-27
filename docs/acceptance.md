@@ -783,3 +783,18 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 同一个服务在两个设备计划均未装载时接受 SDK 后续写入的缓存。旧版在本地可用时仍下载一个额外配置。新版在已安装版本和跨来源共享对象两种情况下均直接使用本地计划。将缺失制品的预计传输时间分别设为 2 ms 和 200 ms，服务分别选择远端和本地。这两个数是用于验证策略的配置值。固定远端的请求等待下载时，另一个自动请求能使用本地计划先完成；即使 SDK 在该请求入队之后才写入缓存也能完成。将远端配置设为 HTTP 503 后，本地路径仍返回与 SDK 一致的输出，固定远端的请求返回制品错误。相同回放通过宿主 CPU 和 Intel NPU，两者均对照独立计算结果。每次 NPU 自动请求均提交原生图，设备忙碌计数增加。[真机记录](../evidence/intel-npu/cache-routing.json) · [回放](../tests/cache_routing.py)
 
 独立参考了 Hugging Face Hub 对版本目录、可共享文件对象的区分，以及只读本地查询的语义。本项目按引擎自己的制品清单和已安装目录做探测，安装、调度和策略均使用仓库中的实现。[Hub 缓存说明](https://huggingface.co/docs/huggingface_hub/en/guides/manage-cache)
+
+## 工作进程在两条命令之间退出
+
+在 RTX 5060 Ti 上启动两个独立的去噪模型进程。为服务配置 1536 MiB 主存预算，各实例预留 768 MiB，一个实例保留两条等待输入的会话，另一个保留一条。第三个计划的请求已被服务接受，正在等额度。测试只向自己创建的服务子进程发送 SIGKILL。
+
+| 可观测结果 | 基线 `be89d93` | 实现 `4651077` |
+|---|---|---|
+| 故障实例和额度 | 1.5 秒观测结束时仍显示 ready，账本保留该实例 | 服务确认子进程退出并回收，在无新客户端命令时推进原队列 |
+| 已排队的第三个模型 | 仍在等待 | 无需重提，输出与控制请求逐项相等 |
+| 其余会话 | 基线到等待观测结束为止 | 健康进程原地继续，输出与控制请求一致；故障会话下一次追加取得退出信号与计划名，复用另一条会话的 ID 可正常重启 |
+| 全部会话结束后再次终止驻留实例 | 未测 | 无新命令时也能回收，健康实例仍可执行 |
+
+主存数字是调度预算。程序同时核对了操作系统的子进程状态、服务账本和实际 GPU 输出。宿主进程隔离、Qwen 在执行中退出时 Whisper 流继续运行、GPU 会话迁移和 Intel NPU 命令超时均另外回放通过。[GPU 对照记录](../evidence/small-gpu/idle-worker-exit.json) · [回放脚本](../tests/idle_worker_exit.py)
+
+参考了 vLLM v0.10.2 的 `MultiprocExecutor.start_worker_monitor`。它用工作进程的退出通知监控一个并行执行组。本项目以独立的模型实例为故障边界，复用调度循环，在获取该子进程的退出状态后结算其账本。[vLLM 源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/executor/multiproc_executor.py#L121-L146)

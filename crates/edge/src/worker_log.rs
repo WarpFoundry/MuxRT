@@ -33,9 +33,6 @@ impl WorkerLog {
         reply: &anyhow::Result<Result<Value, String>>,
         since: Instant,
     ) {
-        if !self.journal.enabled() {
-            return;
-        }
         // snapshot_command is public. A caller-supplied operation name is not a log field.
         let op = match q["op"].as_str() {
             Some(

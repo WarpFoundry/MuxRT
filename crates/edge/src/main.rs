@@ -132,7 +132,46 @@ fn actor(
     Actor { commands: tx, slot }
 }
 
+fn deliver(
+    journal: &Journal,
+    clients: &mut BTreeMap<String, Reply>,
+    id: &str,
+    mut response: Value,
+) {
+    let status = if response["await_input"] == true {
+        "await_input"
+    } else if response.get("next_sequence").is_some() {
+        "input_rejected"
+    } else if response.get("error").is_none() {
+        "completed"
+    } else {
+        response["error_kind"].as_str().unwrap_or("failed")
+    };
+    let level = if matches!(status, "worker_failure" | "failed" | "input_rejected") {
+        Level::Error
+    } else {
+        Level::Info
+    };
+    journal.record(level, "request_result", || {
+        let mut fields = json!({"request_id":id, "status":status});
+        for key in ["elapsed_ms", "first_dispatch_ms", "work_ms"] {
+            if let Some(time) = response[key].as_f64() {
+                fields[key] = json!(time);
+            }
+        }
+        if let Some(plan) = response["plan"].as_str() {
+            fields["plan"] = json!(plan);
+        }
+        fields
+    });
+    if let Some(reply) = clients.remove(id) {
+        response["id"] = json!(id);
+        let _ = reply.send(response);
+    }
+}
+
 fn retire(
+    journal: &Journal,
     core: &mut Dispatcher,
     clients: &mut BTreeMap<String, Reply>,
     actors: &mut BTreeMap<usize, Actor>,
@@ -141,15 +180,21 @@ fn retire(
     ms: f64,
 ) {
     actors.remove(&plan);
+    journal.record(
+        Level::Error,
+        "instance_fault",
+        || json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms}),
+    );
     for id in core.lost(plan, &error, ms) {
-        if let Some(reply) = clients.remove(&id) {
-            let _ = reply.send(json!({"id":id,"error":error,"error_kind":"worker_failure"}));
-        }
+        deliver(
+            journal,
+            clients,
+            &id,
+            json!({"error":error,"error_kind":"worker_failure"}),
+        );
     }
     for (id, reason) in core.take_unroutable() {
-        if let Some(reply) = clients.remove(&id) {
-            let _ = reply.send(json!({"id":id,"error":reason}));
-        }
+        deliver(journal, clients, &id, json!({"error":reason}));
     }
 }
 
@@ -201,7 +246,7 @@ fn event(
             let id = done.request.id;
             core.finish_relocation(&id, done.result.is_ok(), done.ms);
             if let Some((plan, error)) = done.fault {
-                retire(core, clients, actors, plan, error, done.ms);
+                retire(journal, core, clients, actors, plan, error, done.ms);
             }
             let answer = done
                 .result
@@ -243,11 +288,12 @@ fn event(
             let answer = match core.cancel(&id) {
                 Ok(queued) => {
                     if queued {
-                        if let Some(c) = clients.remove(&id) {
-                            let _ = c.send(
-                                json!({"id":id,"error":"cancelled","error_kind":"cancelled"}),
-                            );
-                        }
+                        deliver(
+                            journal,
+                            clients,
+                            &id,
+                            json!({"error":"cancelled","error_kind":"cancelled"}),
+                        );
                     }
                     json!({"id":id,"cancel_requested":true})
                 }
@@ -281,35 +327,30 @@ fn event(
                 }
                 Outcome::Ready(report) => core.ready(a.plan(), report),
                 Outcome::Batch(items) => {
-                    for (id, mut v) in core.finish_batch(&a, items, ms) {
-                        if let Some(reply) = clients.remove(&id) {
-                            v["id"] = json!(id);
-                            let _ = reply.send(v);
-                        }
+                    for (id, v) in core.finish_batch(&a, items, ms) {
+                        deliver(journal, clients, &id, v);
                     }
                 }
                 Outcome::InputRejected(error) => {
                     core.input_rejected(&a);
                     if let Action::Input { id, chunk, .. } = a {
-                        if let Some(reply) = clients.remove(&id) {
-                            let _ = reply.send(
-                                json!({"id":id,"error":error,"next_sequence":chunk.sequence}),
-                            );
-                        }
+                        deliver(
+                            journal,
+                            clients,
+                            &id,
+                            json!({"error":error,"next_sequence":chunk.sequence}),
+                        );
                     }
                 }
-                Outcome::Lost(error) => retire(core, clients, actors, a.plan(), error, ms),
+                Outcome::Lost(error) => retire(journal, core, clients, actors, a.plan(), error, ms),
                 outcome => {
                     let settled = match outcome {
                         Outcome::Advanced(p) => core.complete(&a, p, ms),
                         Outcome::Rejected(error) => core.rejected(&a, error, ms),
                         _ => unreachable!(),
                     };
-                    if let Some((id, mut v)) = settled {
-                        if let Some(c) = clients.remove(&id) {
-                            v["id"] = json!(id);
-                            let _ = c.send(v);
-                        }
+                    if let Some((id, v)) = settled {
+                        deliver(journal, clients, &id, v);
                     }
                 }
             }
@@ -372,20 +413,20 @@ fn drive(
             core.close_input_on_eof();
         }
         for id in core.expire() {
-            journal.record(
-                Level::Info,
-                "deadline_exceeded",
-                || json!({"request_id":id}),
+            deliver(
+                &journal,
+                &mut clients,
+                &id,
+                json!({"error":"deadline exceeded","error_kind":"deadline"}),
             );
-            if let Some(reply) = clients.remove(&id) {
-                let _ = reply
-                    .send(json!({"id":id,"error":"deadline exceeded","error_kind":"deadline"}));
-            }
         }
         for id in core.drop_cancelled_checkpoints() {
-            if let Some(reply) = clients.remove(&id) {
-                let _ = reply.send(json!({"id":id,"error":"cancelled","error_kind":"cancelled"}));
-            }
+            deliver(
+                &journal,
+                &mut clients,
+                &id,
+                json!({"error":"cancelled","error_kind":"cancelled"}),
+            );
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {

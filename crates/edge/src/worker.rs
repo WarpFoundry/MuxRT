@@ -77,6 +77,9 @@ impl Peer {
         Ok(peer)
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
+        if !self.log.journal.enabled() {
+            return self.exchange(&q);
+        }
         let since = Instant::now();
         let reply = self.exchange(&q);
         self.log.command(self.child.id(), &q, &reply, since);

@@ -214,6 +214,17 @@ def page_capacity_error(costs, pool_mib):
     return None
 
 
+def max_input_positions(costs, context, page_width, pool_mib):
+    """Necessary bound for a committed prompt when the full pool is available."""
+    capacity = context
+    for row in costs.values():
+        group_bytes = row["page_bytes_per_block"]
+        if group_bytes:
+            groups = pool_mib * 1048576 // group_bytes
+            capacity = min(capacity, groups * page_width)
+    return capacity
+
+
 def schema_id(layers):
     schema = []
     for layer in layers:

@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 
-from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, page_capacity_error, schema_id, resolve_storage
+from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, max_input_positions, page_capacity_error, schema_id, resolve_storage
 
 
 def describe(d, args, capacity, features, root):
@@ -152,6 +152,9 @@ def describe(d, args, capacity, features, root):
         if reason := page_capacity_error(costs, plan["options"].get("kv_pool_mib", 0)):
             rejected[plan["id"]] = reason
             continue
+        if "next-token" in plan["tasks"]:
+            limit = max_input_positions(costs, plan["context"], page_width, plan["options"].get("kv_pool_mib", 0))
+            plan["input_max_items"] = {"next-token": {"/input_ids": limit}}
         for domain, amount in costs.items():
             required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
             plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)

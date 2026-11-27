@@ -130,7 +130,14 @@ class ProjectionGraphs:
         bucket = next((n for n in self.buckets if n >= len(matrix)), None)
         if bucket is None:
             return torch.nn.functional.linear(hidden, weight)
-        key = (weight.device, weight.data_ptr(), weight.dtype, bucket)
+        key = (
+            weight.device,
+            weight.data_ptr(),
+            weight.dtype,
+            weight.shape,
+            weight.stride(),
+            bucket,
+        )
         if key not in self.entries:
             if bucket in self.disabled:
                 return torch.nn.functional.linear(hidden, weight)

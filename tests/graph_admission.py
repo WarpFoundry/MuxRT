@@ -53,6 +53,13 @@ def independent_buckets():
     )
     for output, expected in saved:
         torch.testing.assert_close(output, expected, rtol=0, atol=0)
+    views = ProjectionGraphs([1])
+    for weight in (weights, weights[:128], weights[:256:2]):
+        x = weight.new_ones((1, weight.shape[1]))
+        torch.testing.assert_close(
+            views.project(x, weight), linear(x, weight), rtol=0, atol=0
+        )
+    assert len(views.entries) == 3 and len(views.pinned_weight_storages()) == 1
     limited = ProjectionGraphs([1])
     x = weights.new_full((1, 32), 3)
     with patch.object(
@@ -63,7 +70,12 @@ def independent_buckets():
         capture.assert_called_once()
     assert limited.disabled == {1}
     return dict(
-        before=before, first_trim=one, last_trim=two, verified_outputs=len(saved)
+        before=before,
+        first_trim=one,
+        last_trim=two,
+        verified_outputs=len(saved),
+        shared_storage_views_verified=len(views.entries),
+        injected_oom_used_eager=True,
     )
 
 

@@ -1,0 +1,42 @@
+{
+  "before": {
+    "device": "npu:0000:00:0b.0",
+    "affected_model_status": "completed",
+    "worker_timeout_ms": 400,
+    "input_payload_bytes": 1048576,
+    "simulated_read_pause_ms": 1600,
+    "queued_classification_ms": 1607.59,
+    "busy_delta_us": 944,
+    "classifier_worker_reused": true,
+    "classifier_scores_match": true,
+    "stalled_worker_reaped": false,
+    "remaining_owners": [
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "resident"
+      ],
+      [
+        "stalled",
+        "resident"
+      ]
+    ]
+  },
+  "after": {
+    "device": "npu:0000:00:0b.0",
+    "affected_model_status": "worker timed out during open after 400 ms",
+    "worker_timeout_ms": 400,
+    "input_payload_bytes": 1048576,
+    "simulated_read_pause_ms": 1600,
+    "queued_classification_ms": 404.92,
+    "busy_delta_us": 1062,
+    "classifier_worker_reused": true,
+    "classifier_scores_match": true,
+    "stalled_worker_reaped": true,
+    "remaining_owners": [
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "resident"
+      ]
+    ]
+  }
+}

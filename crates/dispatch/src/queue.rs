@@ -992,7 +992,11 @@ impl Dispatcher {
             self.admit_restore(r);
             return Some(a);
         }
-        if let Action::Consolidate(m) = &a {
+        if let Action::Consolidate(m) = &mut a {
+            if let Some(report) = m.targets.take() {
+                self.lifecycle.entry(m.source).or_insert_with(|| json!({}))
+                    ["last_replica_choice"] = report;
+            }
             self.hold_relocation(
                 &m.id,
                 m.source,

@@ -205,6 +205,14 @@ pub struct PressureMove {
     pub staging_mib: u64,
     pub waiting: String,
     pub(super) reservation: Memory,
+    pub(super) targets: Option<Value>,
+}
+
+struct Replica {
+    plan: usize,
+    reservation: Memory,
+    warm_key: u64,
+    group_ms: Option<f64>,
 }
 
 fn transfer_budget(src: &Plan, dst: &Plan, staging_mib: u64) -> Option<Memory> {
@@ -261,6 +269,7 @@ impl Dispatcher {
                 .values()
                 .copied()
                 .fold(0u64, u64::saturating_add);
+            let mut replicas = Vec::new();
             for (&target, other) in &self.residents {
                 let dst = &self.catalog.plans[target];
                 if source == target
@@ -315,23 +324,64 @@ impl Dispatcher {
                 if !fits(&projection, &free, required) {
                     continue;
                 }
-                let cost = (
-                    staging_mib.saturating_mul(rows.len() as u64),
-                    self.retirement_key(source, resident.last),
-                    self.policy.plan_cost(dst, true, None),
-                );
-                if best.is_none_or(|old| cost < old) {
-                    best = Some(cost);
-                    choice = Some(PressureMove {
-                        source,
-                        target,
-                        id: first.job.id.clone(),
-                        staging_mib,
-                        waiting: waiting.job.id.clone(),
-                        reservation: amount,
-                    });
-                }
+                let times = self.transfer_times.get(&(source, target));
+                let group_ms = times.and_then(|samples| {
+                    rows.iter()
+                        .map(|e| samples.estimate(&e.transfer_stage(), 1))
+                        .sum::<Option<f64>>()
+                });
+                replicas.push(Replica {
+                    plan: target,
+                    reservation: amount,
+                    warm_key: self.policy.plan_cost(dst, true, None),
+                    group_ms,
+                });
             }
+            let Some(default) = replicas
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, r)| r.warm_key)
+                .map(|(index, _)| index)
+            else {
+                continue;
+            };
+            // Preserve donor selection and the cold-sample fallback. Unknown timings are never zero.
+            let cost = (
+                staging_mib.saturating_mul(rows.len() as u64),
+                self.retirement_key(source, resident.last),
+                replicas[default].warm_key,
+            );
+            if best.is_some_and(|old| old <= cost) {
+                continue;
+            }
+            let selected = if replicas[default].group_ms.is_some() {
+                replicas
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, r)| {
+                        Some((self.policy.replica_key(r.warm_key, r.group_ms?), i))
+                    })
+                    .min()
+                    .map_or(default, |(_, i)| i)
+            } else {
+                default
+            };
+            let targets = (waiting.job.trace && replicas.len() > 1).then(|| {
+                let estimates: BTreeMap<_, _> = replicas.iter().map(|r| (&self.catalog.plans[r.plan].id, r.group_ms)).collect();
+                json!({"waiting_request":waiting.job.id,"sessions":rows.len(),"default":self.catalog.plans[replicas[default].plan].id,
+                    "selected":self.catalog.plans[replicas[selected].plan].id,"group_transfer_ms":estimates})
+            });
+            let replica = replicas.swap_remove(selected);
+            best = Some(cost);
+            choice = Some(PressureMove {
+                source,
+                target: replica.plan,
+                id: first.job.id.clone(),
+                staging_mib,
+                waiting: waiting.job.id.clone(),
+                reservation: replica.reservation,
+                targets,
+            });
         }
         choice
     }

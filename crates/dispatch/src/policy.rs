@@ -36,6 +36,10 @@ pub trait Policy: Send {
     fn prefer_host_checkpoint(&self, _waiting: &Request, _cost: &PlacementCost) -> bool {
         false
     }
+    /// Rank feasible warm replicas with comparable whole-group transfer estimates.
+    fn replica_key(&self, warm_key: u64, _transfer_ms: f64) -> (u64, u64) {
+        (warm_key, 0)
+    }
     /// Lower keys select earlier eviction among idle instances that actually relieve pressure.
     fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
         (last_used, 0)
@@ -92,6 +96,9 @@ impl Policy for Interactive {
     }
     fn batch_window_ms(&self, slice: Option<f64>, until_deadline: Option<f64>) -> Option<f64> {
         slice.into_iter().chain(until_deadline).reduce(f64::min)
+    }
+    fn replica_key(&self, warm_key: u64, transfer_ms: f64) -> (u64, u64) {
+        ((transfer_ms * 1000.).round() as u64, warm_key)
     }
     fn eviction_key(&self, plan: &Plan, last_used: u64) -> (u64, u64) {
         self.retirement_key(plan, last_used, None)

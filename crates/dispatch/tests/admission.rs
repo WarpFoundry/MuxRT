@@ -2079,3 +2079,79 @@ fn placement_cost_protects_deadline_slack_and_preserves_policy_choice() {
     cost.park_release_ms = 1000.;
     assert!(!Interactive.prefer_host_checkpoint(&fg, &cost));
 }
+
+#[test]
+fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
+    fn hold(d: &mut Dispatcher, id: &str, phase: &str, pin: Option<&str>) {
+        let mut request = job(id, "source", 0);
+        request.plan = pin.map(str::to_owned);
+        d.add(request).unwrap();
+        let action = step(d, id);
+        assert_eq!(d.catalog.plans[action.plan()].id, pin.unwrap_or("source"));
+        let boundary = json!({"phase":"listen", "next_phase":phase, "input_boundary":{}});
+        d.complete(&action, serde_json::from_value(boundary).unwrap(), 1.);
+    }
+    for (second_remote_sample, limited_slots, expected) in [
+        (false, false, "local"),
+        (true, false, "remote"),
+        (true, true, "local"),
+    ] {
+        let source = plan("source", "gpu", 30);
+        let mut local = plan("local", "gpu", 30);
+        local["model"] = json!("source");
+        local["step_ms"] = json!(30);
+        let mut remote = plan("remote", "npu", 30);
+        remote["model"] = json!("source");
+        remote["step_ms"] = json!(60);
+        let fg = plan("voice", "gpu", 35);
+        let cat = serde_json::from_value(json!({"version":1,"devices":{"gpu":105,"npu":100,"cpu:0":100},
+            "plugins":{"p":{"program":"unused"}},"plans":[source,local,remote,fg],"prewarm":["source","local","remote"]})).unwrap();
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for i in 0..3 {
+            assert!(matches!(d.next_action(),Some(Action::Prewarm{plan}) if plan==i));
+            d.loaded(i, 1., json!({"snapshot_group":"same"}));
+            d.ready(i, Value::Null);
+        }
+        for (target, phase, ms) in [
+            ("local", "alpha", 1.),
+            ("local", "beta", 90.),
+            ("remote", "alpha", 10.),
+            ("remote", "beta", 12.),
+        ] {
+            if !second_remote_sample && target == "remote" && phase == "beta" {
+                continue;
+            }
+            hold(&mut d, "sample", phase, None);
+            assert!(d.reserve_relocation("sample", target, 5).unwrap().is_some());
+            d.finish_relocation("sample", true, ms);
+            assert!(!d.cancel("sample").unwrap());
+            let cancel = d.next_action().unwrap();
+            assert!(matches!(cancel, Action::Cancel { .. }));
+            done(&mut d, &cancel, false);
+        }
+        hold(&mut d, "a", "alpha", None);
+        hold(&mut d, "b", "beta", None);
+        hold(&mut d, "pinned-local", "alpha", Some("local"));
+        hold(&mut d, "pinned-remote", "alpha", Some("remote"));
+        if limited_slots {
+            d.catalog.plans[2].max_sessions = std::num::NonZeroUsize::new(2);
+        }
+        d.add(job("priority", "voice", 8)).unwrap();
+        let Some(Action::Consolidate(m)) = d.next_action() else {
+            panic!("expected migration")
+        };
+        assert_eq!(d.catalog.plans[m.target].id, expected);
+        let instances = d.instances();
+        let report = &instances["instances"]["source"]["lifecycle"]["last_replica_choice"];
+        if limited_slots {
+            assert!(report.is_null()); // Only the local replica has room for both rows.
+            continue;
+        }
+        assert_eq!(report["sessions"], 2);
+        assert_eq!(report["group_transfer_ms"]["local"], 91.);
+        assert_eq!(
+            report["group_transfer_ms"]["remote"].as_f64(),
+            second_remote_sample.then_some(22.)
+        );
+    }
+}

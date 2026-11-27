@@ -1,0 +1,158 @@
+{
+  "previous": {
+    "selected": "local",
+    "restore_delay_ms": {
+      "local": 600,
+      "npu": 0
+    },
+    "route": null,
+    "foreground_dispatch_ms": 874.2979389999999,
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "npu_busy_delta_us_during_resume": 0,
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "max_abs_error": 9.133110545622714e-08
+  },
+  "unmodified_import": {
+    "selected": "npu",
+    "restore_delay_ms": {
+      "local": 0,
+      "npu": 0
+    },
+    "route": {
+      "default": "local",
+      "group_transfer_ms": {
+        "local": 0.994052,
+        "npu": 0.586458
+      },
+      "selected": "npu",
+      "sessions": 1,
+      "waiting_request": "foreground"
+    },
+    "foreground_dispatch_ms": 266.29829900000004,
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "npu:0000:00:0b.0",
+      "npu:0000:00:0b.0"
+    ],
+    "npu_busy_delta_us_during_resume": 1586,
+    "resumed_output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "max_abs_error": 0.0005830805133769656
+  },
+  "slow_local": {
+    "selected": "npu",
+    "restore_delay_ms": {
+      "local": 600,
+      "npu": 0
+    },
+    "route": {
+      "default": "local",
+      "group_transfer_ms": {
+        "local": 602.079192,
+        "npu": 1.372295
+      },
+      "selected": "npu",
+      "sessions": 1,
+      "waiting_request": "foreground"
+    },
+    "foreground_dispatch_ms": 274.069145,
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "npu:0000:00:0b.0",
+      "npu:0000:00:0b.0"
+    ],
+    "npu_busy_delta_us_during_resume": 1556,
+    "resumed_output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "max_abs_error": 0.0005830805133769656
+  },
+  "slow_npu": {
+    "selected": "local",
+    "restore_delay_ms": {
+      "local": 0,
+      "npu": 600
+    },
+    "route": {
+      "default": "local",
+      "group_transfer_ms": {
+        "local": 0.866602,
+        "npu": 600.9909369999999
+      },
+      "selected": "local",
+      "sessions": 1,
+      "waiting_request": "foreground"
+    },
+    "foreground_dispatch_ms": 282.282529,
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "npu_busy_delta_us_during_resume": 0,
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "max_abs_error": 9.133110545622714e-08
+  },
+  "unknown_default": {
+    "selected": "local",
+    "restore_delay_ms": {
+      "local": 600,
+      "npu": 0
+    },
+    "route": {
+      "default": "local",
+      "group_transfer_ms": {
+        "local": null,
+        "npu": 0.6613739999999999
+      },
+      "selected": "local",
+      "sessions": 1,
+      "waiting_request": "foreground"
+    },
+    "foreground_dispatch_ms": 875.263584,
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "npu_busy_delta_us_during_resume": 0,
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "max_abs_error": 9.133110545622714e-08
+  }
+}

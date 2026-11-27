@@ -17,6 +17,8 @@ def route(service, handle, error_response):
         try:
             body = {}
             if request.method == "POST":
+                if request.content_type != "application/json":
+                    raise APIError(415, "Content-Type must be application/json")
                 try:
                     body = await request.json()
                 except (ValueError, UnicodeError):
@@ -27,20 +29,37 @@ def route(service, handle, error_response):
             return web.json_response(result)
         except APIError as exc:
             return web.json_response(error_response(exc), status=exc.status)
-        except (ConnectionError, FileNotFoundError, PermissionError, json.JSONDecodeError, OSError):
+        except (KeyError, IndexError):
+            exc = APIError(502, "model result is missing a field required by this protocol")
+            return web.json_response(error_response(exc), status=exc.status)
+        except (json.JSONDecodeError, OSError):
             exc = APIError(503, "local inference service unavailable")
             return web.json_response(error_response(exc), status=503)
     return dispatch
 
 
-def application(socket, adapters):
+def application(socket, external=(), enabled=None):
     app = web.Application(client_max_size=16 * 1024 * 1024)
     service = Service(socket)
-    for entry in adapters:
+    entries = {p.parent.name: p for p in sorted((ROOT/"plugins/http").glob("*/adapter.py"))}
+    replacements = {}
+    for entry in external:
         plugin = load_module(entry)
-        if plugin.HTTP_ABI != 1:
-            raise ValueError(f"unsupported HTTP adapter ABI: {entry}")
+        if plugin.PLUGIN_ID in replacements:
+            raise ValueError(f"duplicate external HTTP adapter: {plugin.PLUGIN_ID}")
+        replacements[plugin.PLUGIN_ID] = entry
+    entries.update(replacements)
+    registered = {}
+    for protocol in dict.fromkeys(entries if enabled is None else enabled):
+        if protocol not in entries:
+            raise ValueError(f"unknown HTTP protocol: {protocol}")
+        plugin = load_module(entries[protocol])
+        if plugin.HTTP_ABI != 1 or plugin.PLUGIN_ID != protocol:
+            raise ValueError(f"invalid HTTP adapter identity or ABI: {entries[protocol]}")
         for method, path, handler in plugin.routes:
+            if (method,path) in registered:
+                raise ValueError(f"{protocol} and {registered[method,path]} both define {method} {path}")
+            registered[method,path] = protocol
             app.router.add_route(method, path, route(service, handler, plugin.error_response))
     return app
 
@@ -49,10 +68,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("socket", type=Path)
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--protocol", choices=["openai", "anthropic", "native"], action="append")
+    parser.add_argument("--protocol", action="append", help="enable this built-in or external protocol ID (repeatable)")
     parser.add_argument("--adapter", type=Path, action="append", default=[], help="trusted protocol adapter entry file")
     args = parser.parse_args()
-    builtin = args.protocol if args.protocol is not None else ["openai", "anthropic", "native"]
-    adapters = [ROOT/"plugins/http"/protocol/"adapter.py" for protocol in builtin]
-    web.run_app(application(args.socket, adapters + args.adapter), host="127.0.0.1", port=args.port,
+    web.run_app(application(args.socket, args.adapter, args.protocol), host="127.0.0.1", port=args.port,
                 handler_cancellation=True, access_log=None)

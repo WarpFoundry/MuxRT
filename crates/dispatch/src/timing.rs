@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 pub(crate) enum Point {
     Open,
     Compatible(String),
+    Input { end: bool, phase: Option<String> },
     Phase(Option<String>),
 }
 

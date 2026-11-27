@@ -46,6 +46,15 @@ impl Entry {
             point,
         }
     }
+    fn input_stage(&self, chunk: &InputChunk) -> Stage {
+        Stage {
+            task: self.job.task.clone(),
+            point: Point::Input {
+                end: chunk.end,
+                phase: self.next_phase.clone(),
+            },
+        }
+    }
     fn remaining_ms(&self, now: Instant) -> Option<f64> {
         self.job.deadline_ms.map(|ms| {
             (ms as f64 - now.duration_since(self.submitted).as_secs_f64() * 1000.).max(0.)
@@ -79,6 +88,7 @@ struct Resident {
     dispatched_us: u128,
     dispatch_width: usize,
     estimate_ms: Option<f64>,
+    stage: Option<Stage>,
     batch_window_ms: Option<f64>,
     first_ack: Option<Instant>,
     busy: Option<String>,
@@ -412,7 +422,10 @@ impl Dispatcher {
                         && e.bound.is_none_or(|owner| owner == *i)
                 })
                 .collect();
-            let stage = e.stage(e.bound.is_none());
+            let stage = e
+                .pending_input
+                .as_ref()
+                .map_or_else(|| e.stage(e.bound.is_none()), |chunk| e.input_stage(chunk));
             candidates.sort_by_key(|(i, p)| {
                 self.policy.plan_cost(
                     p,
@@ -643,10 +656,17 @@ impl Dispatcher {
                     .into_owned()
                 };
                 r.dispatch_width = 1;
-                r.estimate_ms = self
-                    .measured
-                    .get(plan)
-                    .and_then(|profile| profile.estimate(&e.stage(e.bound.is_none()), 1));
+                r.stage = match &a {
+                    Action::Input { chunk, .. } => Some(e.input_stage(chunk)),
+                    Action::Step {
+                        start, cold: false, ..
+                    } => Some(e.stage(start.is_some())),
+                    _ => None,
+                };
+                r.estimate_ms = r
+                    .stage
+                    .as_ref()
+                    .and_then(|stage| self.measured.get(plan)?.estimate(stage, 1));
                 r.batch_window_ms = None;
                 e.bound = Some(*plan);
                 r.busy = Some(id.clone());
@@ -870,17 +890,13 @@ impl Dispatcher {
         Some((id, answer))
     }
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
-        if let Action::Step {
-            cold: false,
-            plan,
-            start,
-            id,
-        } = a
+        if matches!(a, Action::Step { cold: false, .. } | Action::Input { .. })
+            && Self::advanced(&progress)
         {
-            if Self::advanced(&progress) {
-                let stage = self.entries.get(id)?.stage(start.is_some());
+            let index = a.plan();
+            if let Some(stage) = self.residents.get_mut(&index)?.stage.take() {
                 self.measured
-                    .entry(*plan)
+                    .entry(index)
                     .or_default()
                     .observe(stage, 1, ms);
             }

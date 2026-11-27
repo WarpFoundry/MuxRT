@@ -717,3 +717,35 @@ fn queued_sessions_can_reroute_after_worker_loss() {
     assert_eq!(denied[0].0, "queued-pinned");
     assert_eq!(step(&mut d, "flexible").plan(), 1);
 }
+
+#[test]
+fn incremental_input_has_its_own_cost_and_end_boundary() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("stream", "large", 0)).unwrap();
+    let open = step(&mut d, "stream");
+    let wait = || serde_json::from_value(json!({"phase":"observe","input_boundary":{}})).unwrap();
+    d.complete(&open, wait(), 5.);
+    for (seq, end) in [(0, false), (1, false), (2, true)] {
+        d.append_input(
+            "stream",
+            contracts::InputChunk {
+                sequence: seq,
+                end,
+                data: Value::Null,
+            },
+        )
+        .unwrap();
+        let action = d.next_action().unwrap();
+        assert!(matches!(action, Action::Input { .. }));
+        if end {
+            let result = serde_json::from_value(json!({"phase":"finish","output":1})).unwrap();
+            let (_, reply) = d.complete(&action, result, 17.).unwrap();
+            let trace = reply["trace"].as_array().unwrap();
+            assert_eq!(trace[1]["estimated_step_ms"], Value::Null);
+            assert_eq!(trace[2]["estimated_step_ms"], 9.);
+            assert_eq!(trace[3]["estimated_step_ms"], Value::Null);
+        } else {
+            d.complete(&action, wait(), 9.);
+        }
+    }
+}

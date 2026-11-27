@@ -8,6 +8,24 @@ from pathlib import Path
 from urllib.parse import quote
 
 ENTRY = "edge_model.py"
+MANIFEST = "edge_model.json"
+
+
+def package_file(folder):
+    # An explicit deployment manifest takes precedence over an embedded declaration.
+    for name in (MANIFEST, ENTRY):
+        if (folder / name).is_file():
+            return name
+    return None
+
+
+def manifest_entry(spec):
+    module, sep, factory = spec.get("entrypoint", "").partition(":")
+    if not sep or not factory.isidentifier() or not all(
+        part.isidentifier() for part in module.split(".")
+    ):
+        raise ValueError("entrypoint must name a Python module and factory as module:function")
+    return module, factory
 
 
 def definition(source):
@@ -22,9 +40,9 @@ def definition(source):
     raise ValueError(f"{ENTRY} must declare an EDGE_MODEL dictionary literal")
 
 
-def artifacts(folder, filenames, source):
+def artifacts(folder, declaration, filenames, source):
     objects = {}
-    for name in [ENTRY, *filenames]:
+    for name in [declaration, *filenames]:
         path = Path(name)
         if (
             not path.parts
@@ -35,7 +53,7 @@ def artifacts(folder, filenames, source):
         ):
             raise ValueError(f"invalid package file {name!r}")
         item = folder / path
-        if name == ENTRY:
+        if name == declaration:
             digest = hashlib.sha256(source).hexdigest()
         else:
             with item.open("rb") as stream:
@@ -94,6 +112,7 @@ def build_target(
     candidate,
     profile,
     target,
+    declaration,
 ):
     tasks = target.get("tasks", spec["tasks"])
     if (
@@ -109,7 +128,7 @@ def build_target(
         needed = target["files"]
         if not isinstance(needed, list) or any(name not in release for name in needed):
             raise ValueError("target files must be a subset of the package release")
-        release = {name: release[name] for name in [ENTRY, *needed]}
+        release = {name: release[name] for name in [declaration, *needed]}
     input_equals = dict(target.get("input_equals", {}))
     optional = target.get("input_optional", [])
     if not isinstance(optional, list) or not set(optional) <= input_equals.keys():
@@ -148,7 +167,13 @@ def build_target(
             "args": [str(root / "plugins/runtime/package_worker.py")],
             "env": queue.get("worker_env", {}),
         }
-        options = dict(options, entry=f"@release/{ENTRY}")
+        options = dict(options, entry=f"@release/{declaration}")
+        if declaration == MANIFEST:
+            module, factory = manifest_entry(spec)
+            path = module.replace(".", "/")
+            if not any(name in release for name in (path + ".py", path + "/__init__.py")):
+                raise ValueError(f"entrypoint module {module} is missing from target files")
+            options.update(package_module=module, package_factory=factory)
     plan = {
         "id": f"{model}@{revision}@{candidate}",
         "model": model,
@@ -227,11 +252,19 @@ def build_target(
 
 
 def describe_targets(folder, args, queues, root, binders):
-    source = (folder / ENTRY).read_bytes()
-    spec = definition(source)
+    declaration = package_file(folder)
+    if declaration is None:
+        raise ValueError(f"missing model package declaration in {folder}")
+    source = (folder / declaration).read_bytes()
+    if declaration == MANIFEST:
+        spec = json.loads(source)
+        if spec["abi"] != 1:
+            raise ValueError("unsupported model manifest ABI")
+    else:
+        spec = definition(source)
     if not spec["tasks"] or not spec["targets"]:
         raise ValueError("model package must declare tasks and deployment targets")
-    release, revision = artifacts(folder, spec["files"], source)
+    release, revision = artifacts(folder, declaration, spec["files"], source)
     model = spec.get("model", folder.name)
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
@@ -260,6 +293,7 @@ def describe_targets(folder, args, queues, root, binders):
                     candidate,
                     profile,
                     config,
+                    declaration,
                 )
             except Exception as error:
                 rejected[candidate] = str(error)

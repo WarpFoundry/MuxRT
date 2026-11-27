@@ -1,8 +1,10 @@
 """Bridge an installed model package to the existing cooperative worker protocol."""
 
+import importlib
 import os
 import sys
 from pathlib import Path
+from types import ModuleType
 
 from task_worker import forward_result, serve
 
@@ -48,7 +50,16 @@ def load(plan):
     }
     if provider := plan["options"].get("package_context"):
         context["provider"] = load_module(provider).load_context(plan)
-    model = load_module(entry).load_model(context)
+    if module := plan["options"].get("package_module"):
+        # One installed release per worker. Give the package its own import namespace.
+        namespace = ModuleType(f"_edge_release_{entry.parent.name}")
+        namespace.__path__ = [str(entry.parent)]
+        sys.modules[namespace.__name__] = namespace
+        implementation = importlib.import_module(f"{namespace.__name__}.{module}")
+        factory = getattr(implementation, plan["options"]["package_factory"])
+    else:
+        factory = load_module(entry).load_model
+    model = factory(context)
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
     )

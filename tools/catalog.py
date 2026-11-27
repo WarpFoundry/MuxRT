@@ -47,7 +47,7 @@ def build(args):
         choices = []
         backend_errors = []
         package_targets = ()
-        packaged = (folder / model_package.ENTRY).is_file()
+        packaged = model_package.package_file(folder) is not None
         for path in adapter_paths(overrides, packaged):
             matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:

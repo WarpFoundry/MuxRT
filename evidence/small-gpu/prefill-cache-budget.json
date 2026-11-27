@@ -1,0 +1,335 @@
+{
+  "native": {
+    "full_pool_reference": {
+      "steps": [
+        {
+          "phase": "prefill",
+          "tokens": 241,
+          "pool_mib": 32
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5516304969787598
+        ],
+        "tail_logp": -0.23813271522521973
+      }
+    },
+    "already_granted": {
+      "steps": [
+        {
+          "phase": "prefill",
+          "tokens": 80,
+          "pool_mib": 1
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 161,
+          "pool_mib": 3
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5688894987106323
+        ],
+        "tail_logp": -0.23354291915893555
+      },
+      "max_abs_logp_delta": 0.01725900173187256
+    },
+    "minimum": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 80,
+          "pool_mib": 1
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 161,
+          "pool_mib": 3
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5688894987106323
+        ],
+        "tail_logp": -0.23354291915893555
+      },
+      "max_abs_logp_delta": 0.01725900173187256
+    },
+    "preferred": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 241,
+          "pool_mib": 3
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5516304969787598
+        ],
+        "tail_logp": -0.23813271522521973
+      },
+      "max_abs_logp_delta": 0.0
+    },
+    "before_already_granted": {
+      "error": "cache growth for cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b exceeds standalone device budget by 2 MiB"
+    },
+    "before_minimum": {
+      "error": "cache growth for cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b exceeds standalone device budget by 2 MiB"
+    },
+    "shared_gpu": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 160,
+          "pool_mib": 2
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 81,
+          "pool_mib": 3
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5645414590835571
+        ],
+        "tail_logp": -0.23468947410583496
+      },
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "device_budget_mib": 2959,
+      "max_abs_logp_delta": 0.012910962104797363,
+      "peer_output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "peer_state_during_prefill": "session",
+      "requester_trim": {
+        "confirmed_mib": 35,
+        "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "ms": 0.9968170000000001,
+        "remaining_mib": 1679,
+        "report": {
+          "allocator_returned_bytes": 46137344,
+          "confirmed_prefix_bytes": 0,
+          "evicted_prefix_entries": 0,
+          "kv_budget_bytes": 2097152,
+          "page_released_mib": 0,
+          "prefix_budget_bytes": 0,
+          "released_mib": 35,
+          "removed_page_bytes": 0,
+          "removed_prefix_bytes": 0,
+          "removed_weight_bytes": 36705280,
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 1966080,
+              "quota": 2097152,
+              "revocable_mib": 0
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        }
+      }
+    },
+    "before_requester_trim": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 160,
+          "pool_mib": 2
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 81,
+          "pool_mib": 3
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5645414590835571
+        ],
+        "tail_logp": -0.23468947410583496
+      },
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "device_budget_mib": 2959,
+      "max_abs_logp_delta": 0.012910962104797363,
+      "peer_output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "peer_state_during_prefill": "host_checkpoint",
+      "requester_trim": null
+    }
+  },
+  "int8-token-head": {
+    "full_pool_reference": {
+      "steps": [
+        {
+          "phase": "prefill",
+          "tokens": 241,
+          "pool_mib": 32
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5400943756103516
+        ],
+        "tail_logp": -0.2412571907043457
+      }
+    },
+    "already_granted": {
+      "steps": [
+        {
+          "phase": "prefill",
+          "tokens": 160,
+          "pool_mib": 1
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 81,
+          "pool_mib": 2
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5413479804992676
+        ],
+        "tail_logp": -0.24091553688049316
+      },
+      "max_abs_logp_delta": 0.0012536048889160156
+    },
+    "minimum": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 160,
+          "pool_mib": 1
+        },
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 81,
+          "pool_mib": 2
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5413479804992676
+        ],
+        "tail_logp": -0.24091553688049316
+      },
+      "max_abs_logp_delta": 0.0012536048889160156
+    },
+    "preferred": {
+      "steps": [
+        {
+          "phase": "wait",
+          "minimum_mib": 1
+        },
+        {
+          "phase": "prefill",
+          "tokens": 241,
+          "pool_mib": 2
+        }
+      ],
+      "output": {
+        "ids": [
+          198
+        ],
+        "logp": [
+          -1.5400943756103516
+        ],
+        "tail_logp": -0.2412571907043457
+      },
+      "max_abs_logp_delta": 0.0
+    },
+    "before_already_granted": {
+      "error": "cache growth for cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b exceeds standalone device budget by 1 MiB"
+    },
+    "before_minimum": {
+      "error": "cache growth for cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b exceeds standalone device budget by 1 MiB"
+    }
+  }
+}

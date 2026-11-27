@@ -155,10 +155,14 @@ fn deliver(
     };
     journal.record(level, "request_result", || {
         let mut fields = json!({"request_id":id, "status":status});
-        for key in ["elapsed_ms", "first_dispatch_ms", "work_ms"] {
+        for key in ["elapsed_ms", "first_dispatch_ms", "work_ms", "overdue_ms"] {
             if let Some(time) = response[key].as_f64() {
                 fields[key] = json!(time);
             }
+        }
+        if let Some(limit) = response["deadline_ms"].as_u64() {
+            fields["deadline_ms"] = json!(limit);
+            fields["release_state"] = response["release_state"].clone();
         }
         if let Some(plan) = response["plan"].as_str() {
             fields["plan"] = json!(plan);
@@ -361,7 +365,9 @@ fn event(
                     }
                 }
                 Outcome::InputRejected(error) => {
-                    core.input_rejected(&a);
+                    if !core.retry_rejected_input(&a, ms) {
+                        return;
+                    }
                     if let Action::Input { id, chunk, .. } = a {
                         deliver(
                             journal,
@@ -444,7 +450,9 @@ fn drive(
         let first = if core.idle() {
             Some(rx.recv()?)
         } else {
-            match rx.recv_timeout(std::time::Duration::from_millis(25)) {
+            let poll = std::time::Duration::from_millis(25);
+            let wait = core.next_deadline_in().map_or(poll, |left| left.min(poll));
+            match rx.recv_timeout(wait) {
                 Ok(ev) => Some(ev),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
                 Err(e) => return Err(e.into()),
@@ -464,13 +472,8 @@ fn drive(
         if drain {
             core.close_input_on_eof();
         }
-        for id in core.expire() {
-            deliver(
-                &journal,
-                &mut clients,
-                &id,
-                json!({"error":"deadline exceeded","error_kind":"deadline"}),
-            );
+        for (id, result) in core.expire_replies() {
+            deliver(&journal, &mut clients, &id, result);
         }
         for id in core.drop_cancelled_checkpoints() {
             deliver(
@@ -507,6 +510,11 @@ fn drive(
                 .commands
                 .send(a)
                 .map_err(|_| anyhow!("instance actor stopped"))?;
+        }
+        if journal.enabled() {
+            for risk in core.take_deadline_risks() {
+                journal.record(Level::Info, "deadline_at_risk", || risk);
+            }
         }
         if drain && core.idle() {
             journal.flush();

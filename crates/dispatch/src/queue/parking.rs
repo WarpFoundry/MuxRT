@@ -249,6 +249,7 @@ impl Dispatcher {
             *r.cache_debt.get_mut(d).unwrap() -= n;
             r.reserve_growth(d, *n);
         }
+        r.stage = None;
         r.busy = Some(task.id.clone());
         r.workspace = task.workspace.clone();
         r.dispatched_us = self.origin.elapsed().as_micros();

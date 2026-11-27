@@ -294,20 +294,22 @@ impl Dispatcher {
         }
         self.lifecycle.entry(*plan).or_insert_with(|| json!({}))["last_resident_decline"] =
             json!({"domain":domain,"object":object,"returned_reservation_mib":mib});
+        let e = self.entries.get_mut(id).unwrap();
+        e.in_step = false;
         if start.is_some() {
-            let e = self.entries.get_mut(id).unwrap();
-            e.bound = None;
-            e.first_dispatch_ms = None;
-            if e.cancelled {
-                let expired = e.remaining_ms(Instant::now()) == Some(0.);
-                self.entries.remove(id);
+            let now = Instant::now();
+            let expired = e.remaining_ms(now) == Some(0.);
+            if e.cancelled || expired {
                 let error = if expired {
-                    json!({"error":"deadline exceeded","error_kind":"deadline"})
+                    e.deadline_error(&self.catalog, now)
                 } else {
                     json!({"error":"cancelled","error_kind":"cancelled"})
                 };
+                self.entries.remove(id);
                 return Some((id.clone(), error));
             }
+            e.bound = None;
+            e.first_dispatch_ms = None;
         }
         None
     }

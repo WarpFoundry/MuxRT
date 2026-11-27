@@ -121,7 +121,7 @@ impl Dispatcher {
                 .map(|p| p.started)
                 .min()
         };
-        json!({"domains":domains,"owners":owners,"compute_devices":self.catalog.compute_devices,"device_probe_errors":self.catalog.device_probe_errors,
+        json!({"domains":domains,"owners":owners,"deadlines":self.deadline_report(),"compute_devices":self.catalog.compute_devices,"device_probe_errors":self.catalog.device_probe_errors,
             "probe_age_ms":oldest.map(|t| t.elapsed().as_millis())})
     }
 }

@@ -1,6 +1,23 @@
 //! Forecast only work the plan can describe, up to the next safe point or a declared tail.
 use super::*;
 
+struct Forecast {
+    plan: usize,
+    busy_ms: Option<f64>,
+    point_ms: Option<f64>,
+    horizon_ms: Option<f64>,
+}
+
+impl Forecast {
+    // A warm turn can already occupy the whole budget even if the queued model has no timing yet.
+    fn known_ms(&self) -> f64 {
+        self.horizon_ms
+            .or(self.point_ms)
+            .or(self.busy_ms)
+            .unwrap_or(0.)
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct RouteWait {
     started: Instant,
@@ -25,6 +42,37 @@ impl RouteWait {
 }
 
 impl Entry {
+    fn deadline_state(&self) -> &'static str {
+        if self.parked.is_some() {
+            "checkpoint"
+        } else if self.in_step {
+            "in_flight"
+        } else if self.input_wait {
+            "await_input"
+        } else if self.bound.is_some() {
+            "bound"
+        } else {
+            "queued"
+        }
+    }
+
+    pub(super) fn deadline_error(&self, catalog: &Catalog, now: Instant) -> Value {
+        let elapsed = now.duration_since(self.submitted).as_secs_f64() * 1000.;
+        let limit = self
+            .job
+            .deadline_ms
+            .expect("expired request has a deadline");
+        let plan = self.bound.or_else(|| self.parked.as_ref().map(|h| h.plan));
+        let mut reply = json!({"error":"deadline exceeded","error_kind":"deadline",
+            "release_state":self.deadline_state(),"deadline_ms":limit,"elapsed_ms":elapsed,
+            "overdue_ms":(elapsed - limit as f64).max(0.),"first_dispatch_ms":self.first_dispatch_ms,
+            "work_ms":self.working_ms,"plan":plan.map(|i| &catalog.plans[i].id)});
+        if self.job.trace {
+            reply["trace"] = json!(self.history);
+        }
+        reply
+    }
+
     pub(super) fn next_stage(&self) -> Stage {
         self.pending_input.as_ref().map_or_else(
             || self.stage(self.bound.is_none()),
@@ -34,6 +82,163 @@ impl Entry {
 }
 
 impl Dispatcher {
+    /// Bound requests retain their reservations until the worker acknowledges a safe point.
+    pub fn expire_replies(&mut self) -> Vec<(String, Value)> {
+        let now = Instant::now();
+        let mut replies = Vec::new();
+        self.entries.retain(|id, e| {
+            if e.remaining_ms(now) == Some(0.) {
+                e.cancelled = true;
+                if e.bound.is_none() {
+                    replies.push((id.clone(), e.deadline_error(&self.catalog, now)));
+                    return false;
+                }
+            }
+            true
+        });
+        replies
+    }
+
+    pub fn next_deadline_in(&self) -> Option<std::time::Duration> {
+        let now = Instant::now();
+        self.entries
+            .values()
+            .filter(|e| !e.cancelled)
+            .filter_map(|e| {
+                let limit = std::time::Duration::from_millis(e.job.deadline_ms?);
+                Some(limit.saturating_sub(now.duration_since(e.submitted)))
+            })
+            .min()
+    }
+
+    pub fn expire(&mut self) -> Vec<String> {
+        self.expire_replies()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Earliest estimated release of all compute queues used by this plan.
+    fn busy_ms(&self, plan: &Plan, now_us: u128) -> Option<f64> {
+        let mut wait = 0.0f64;
+        for (&owner, active) in &self.residents {
+            let p = &self.catalog.plans[owner];
+            if !(active.maintenance || active.busy.is_some())
+                || !p.compute.iter().any(|d| plan.compute.contains(d))
+            {
+                continue;
+            }
+            if active.maintenance || active.first_ack.is_none() || active.stage.is_none() {
+                return None;
+            }
+            let estimate = active.estimate_ms.or_else(|| {
+                (p.step_ms > 0).then_some(p.step_ms as f64 * active.dispatch_width as f64)
+            })?;
+            let remaining = estimate - now_us.saturating_sub(active.dispatched_us) as f64 / 1000.;
+            if remaining <= 0. {
+                return None;
+            }
+            wait = wait.max(remaining);
+        }
+        Some(wait)
+    }
+
+    // Optimistic forecast to the next safe point or a package-declared tail. Future queue turns and memory recovery
+    // are not predictable from a plan. An unknown route cannot establish an all-routes miss.
+    fn forecast(&self, e: &Entry, now_us: u128) -> Option<Forecast> {
+        if e.cancelled || e.input_wait || e.parked.is_some() {
+            return None;
+        }
+        let stage = e.next_stage();
+        self.catalog
+            .plans
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| self.candidate(e, *i, p))
+            .map(|(i, p)| {
+                let busy_ms = self.busy_ms(p, now_us);
+                let (point_ms, horizon_ms) = if e.in_step {
+                    let later = e.remaining_steps.map_or(0, |n| n.get() - 1);
+                    let tail = if later == 0 {
+                        Some(0.)
+                    } else {
+                        self.step_cost(i, &stage).map(|ms| ms * later as f64)
+                    };
+                    (busy_ms, busy_ms.zip(tail).map(|(busy, tail)| busy + tail))
+                } else if !self.residents.contains_key(&i)
+                    && p.load_ms == 0
+                    && self.last_load_ms(i).is_none()
+                {
+                    (None, None)
+                } else if let Some((busy, (turn, horizon))) = busy_ms.zip(self.costs(e, i, &stage))
+                {
+                    (Some(busy + turn), Some(busy + horizon))
+                } else {
+                    (None, None)
+                };
+                Forecast {
+                    plan: i,
+                    busy_ms,
+                    point_ms,
+                    horizon_ms,
+                }
+            })
+            .min_by(|a, b| a.known_ms().total_cmp(&b.known_ms()))
+    }
+
+    fn deadline_row(&self, e: &Entry, left: f64, forecast: Option<&Forecast>) -> Value {
+        let status = match forecast {
+            _ if left == 0. => "expired",
+            Some(f) if f.known_ms() > left => "at_risk",
+            Some(f) if f.horizon_ms.is_some() => "within_estimate",
+            _ => "unknown",
+        };
+        json!({"request":e.job.id,"state":e.deadline_state(),"status":status,
+            "deadline_ms":e.job.deadline_ms,"remaining_ms":left,"remaining_steps":e.remaining_steps,
+            "plan":forecast.map(|f| &self.catalog.plans[f.plan].id),
+            "estimated_busy_ms":forecast.and_then(|f| f.busy_ms),
+            "estimated_next_point_ms":forecast.and_then(|f| f.point_ms),
+            "estimated_horizon_ms":forecast.and_then(|f| f.horizon_ms)})
+    }
+
+    pub(super) fn deadline_report(&self) -> Vec<Value> {
+        let now = Instant::now();
+        let now_us = now.duration_since(self.origin).as_micros();
+        self.entries
+            .values()
+            .filter_map(|e| {
+                let left = e.remaining_ms(now)?;
+                Some(self.deadline_row(e, left, self.forecast(e, now_us).as_ref()))
+            })
+            .collect()
+    }
+
+    /// Report the first predicted miss during each request's lifetime to an optional observer.
+    pub fn take_deadline_risks(&mut self) -> Vec<Value> {
+        let now = Instant::now();
+        let now_us = now.duration_since(self.origin).as_micros();
+        let risks: Vec<_> = self
+            .entries
+            .iter()
+            .filter_map(|(id, e)| {
+                let left = e.remaining_ms(now)?;
+                if e.risk_reported || left <= 0. {
+                    return None;
+                }
+                let forecast = self.forecast(e, now_us)?;
+                (forecast.known_ms() > left)
+                    .then(|| (id.clone(), self.deadline_row(e, left, Some(&forecast))))
+            })
+            .collect();
+        risks
+            .into_iter()
+            .map(|(id, row)| {
+                self.entries.get_mut(&id).unwrap().risk_reported = true;
+                row
+            })
+            .collect()
+    }
+
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         p.compatible(&self.catalog)
             && p.accepts(&entry.job)
@@ -244,29 +449,7 @@ impl Dispatcher {
                 {
                     return None;
                 }
-                let mut busy_ms = 0.0f64;
-                for (&owner, active) in &self.residents {
-                    let owner_plan = &self.catalog.plans[owner];
-                    if !(active.maintenance || active.busy.is_some())
-                        || !owner_plan.compute.iter().any(|d| p.compute.contains(d))
-                    {
-                        continue;
-                    }
-                    // Maintenance, cold starts and overrun dispatches have no predictable release here.
-                    if active.maintenance || active.first_ack.is_none() || active.stage.is_none() {
-                        return None;
-                    }
-                    let estimate = active.estimate_ms.or_else(|| {
-                        (owner_plan.step_ms > 0)
-                            .then_some(owner_plan.step_ms as f64 * active.dispatch_width as f64)
-                    })?;
-                    let remaining =
-                        estimate - now_us.saturating_sub(active.dispatched_us) as f64 / 1000.;
-                    if remaining <= 0. {
-                        return None;
-                    }
-                    busy_ms = busy_ms.max(remaining);
-                }
+                let busy_ms = self.busy_ms(p, now_us)?;
                 let warm_ms = self.step_cost(i, stage)?;
                 (busy_ms > 0. && busy_ms + warm_ms <= left).then_some(RouteWait {
                     started: now,

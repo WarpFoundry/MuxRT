@@ -1957,3 +1957,103 @@ fn named_resident_loans_share_neither_cache_debt_nor_deadline_slack() {
         }
     }
 }
+
+#[test]
+fn deadline_snapshot_distinguishes_warm_batch_members_and_unknown_cold_stages() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 10);
+    cat.plans[0].batch.insert("test".into(), 2);
+    cat.plans[0].step_ms = 25;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut warm = job("warm", "large", 0);
+    warm.deadline_ms = Some(10000);
+    d.add(warm).unwrap();
+    assert_eq!(d.resources()["deadlines"][0]["status"], "unknown");
+    let cold = step(&mut d, "warm");
+    assert_eq!(d.resources()["deadlines"][0]["status"], "unknown");
+    done(&mut d, &cold, true);
+
+    for id in ["a", "b", "c"] {
+        let mut j = job(id, "large", 0);
+        j.deadline_ms = Some(10000);
+        d.add(j).unwrap();
+    }
+    let a = step(&mut d, "a");
+    let batch = d.coalesce(a);
+    assert!(matches!(&batch, Action::Batch { jobs, .. } if jobs.len() == 2));
+    let rows = d.resources()["deadlines"].as_array().unwrap().clone();
+    for r in &rows[..2] {
+        assert_eq!(r["state"], "in_flight");
+        assert_eq!(r["status"], "within_estimate");
+        assert_eq!(
+            r["estimated_next_point_ms"],
+            rows[0]["estimated_next_point_ms"]
+        );
+    }
+    assert_eq!(rows[2]["state"], "queued");
+    assert!(
+        rows[2]["estimated_next_point_ms"].as_f64().unwrap()
+            > rows[0]["estimated_next_point_ms"].as_f64().unwrap()
+    );
+}
+
+#[test]
+fn deadline_snapshot_includes_plugin_declared_tail() {
+    let mut cat = catalog();
+    cat.plans[0].step_ms = 400;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut j = job("iterative", "large", 0);
+    j.deadline_ms = Some(1000);
+    d.add(j).unwrap();
+    let first = step(&mut d, "iterative");
+    let p = serde_json::from_value(json!({"phase":"one", "remaining_steps":4, "next_phase":"two"}))
+        .unwrap();
+    assert!(d.complete(&first, p, 1.).is_none());
+    let row = &d.resources()["deadlines"][0];
+    assert_eq!(row["state"], "bound");
+    assert_eq!(row["estimated_next_point_ms"], 400.);
+    assert_eq!(row["estimated_horizon_ms"], 1600.);
+    assert_eq!(row["status"], "at_risk");
+}
+
+#[test]
+fn late_input_boundary_and_late_retry_wait_for_cancellation_reply() {
+    for rejected in [false, true] {
+        let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+        let mut j = job("stream", "large", 0);
+        j.deadline_ms = Some(40);
+        d.add(j).unwrap();
+        let open = step(&mut d, "stream");
+        let boundary = || {
+            serde_json::from_value(json!({"phase":"update","input_boundary":{"update":1}})).unwrap()
+        };
+        if rejected {
+            assert!(d.complete(&open, boundary(), 1.).unwrap().1["await_input"] == true);
+            d.append_input(
+                "stream",
+                serde_json::from_value(json!({"sequence":0,"data":null})).unwrap(),
+            )
+            .unwrap();
+            let input = d.next_action().unwrap();
+            std::thread::sleep(d.next_deadline_in().unwrap());
+            assert!(!d.retry_rejected_input(&input, 2.));
+        } else {
+            std::thread::sleep(d.next_deadline_in().unwrap());
+            assert!(d.complete(&open, boundary(), 3.).is_none());
+        }
+        assert!(d.next_deadline_in().is_none());
+        let cancel = d.next_action().unwrap();
+        assert!(matches!(&cancel, Action::Cancel { .. }));
+        let result = d
+            .complete(
+                &cancel,
+                serde_json::from_value(json!({"phase":"cancel"})).unwrap(),
+                1.,
+            )
+            .unwrap()
+            .1;
+        assert_eq!(result["error_kind"], "deadline");
+        assert_eq!(result["work_ms"], 4.);
+        assert!(d.idle());
+    }
+}

@@ -37,6 +37,8 @@ struct Entry {
     first_ack: Option<Instant>,
     session_backing: BTreeMap<String, headroom::SessionBacking>,
     cancelled: bool,
+    in_step: bool,
+    risk_reported: bool,
     failure: Option<String>,
     batch_key: Option<String>,
     input_wait: bool,
@@ -481,6 +483,8 @@ impl Dispatcher {
                 first_ack: None,
                 session_backing: BTreeMap::new(),
                 cancelled: false,
+                in_step: false,
+                risk_reported: false,
                 failure: None,
                 batch_key: None,
                 input_wait: false,
@@ -523,12 +527,21 @@ impl Dispatcher {
         Ok(())
     }
     pub fn input_rejected(&mut self, action: &Action) {
+        self.retry_rejected_input(action, 0.);
+    }
+    /// Only send a retryable input error while the session can still accept a correction.
+    pub fn retry_rejected_input(&mut self, action: &Action, ms: f64) -> bool {
         if let Action::Input { plan, id, chunk } = action {
             self.residents.get_mut(plan).unwrap().busy = None;
             let e = self.entries.get_mut(id).unwrap();
+            e.in_step = false;
             e.next_input = chunk.sequence;
-            e.input_wait = true;
+            e.working_ms += ms;
+            e.cancelled |= e.remaining_ms(Instant::now()) == Some(0.);
+            e.input_wait = !e.cancelled;
+            return e.input_wait;
         }
+        false
     }
     pub fn close_input_on_eof(&mut self) {
         for e in self.entries.values_mut().filter(|e| e.input_wait) {
@@ -546,24 +559,6 @@ impl Dispatcher {
         }
         e.cancelled = true;
         Ok(false)
-    }
-    /// Expire waiting requests immediately and bound sessions at their next safe point.
-    pub fn expire(&mut self) -> Vec<String> {
-        let mut waiting = Vec::new();
-        self.entries.retain(|id, e| {
-            if e.job
-                .deadline_ms
-                .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
-            {
-                e.cancelled = true;
-                if e.bound.is_none() {
-                    waiting.push(id.clone());
-                    return false;
-                }
-            }
-            true
-        });
-        waiting
     }
     pub fn next_action(&mut self) -> Option<Action> {
         let order: Vec<_> = self
@@ -1003,6 +998,7 @@ impl Dispatcher {
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
+                e.in_step = true;
                 e.begin_session_step();
                 match &a {
                     Action::RenewAndStep {
@@ -1198,6 +1194,7 @@ impl Dispatcher {
             .into_owned();
         for job in &jobs[1..] {
             let e = self.entries.get_mut(&job.id).unwrap();
+            e.in_step = true;
             e.begin_session_step();
             if !resume {
                 e.first_dispatch_ms = Some(e.submitted.elapsed().as_secs_f64() * 1000.);
@@ -1431,7 +1428,11 @@ impl Dispatcher {
         }
         resident.first_ack.get_or_insert_with(Instant::now);
         let e = self.entries.get_mut(&id)?;
-        e.first_ack.get_or_insert_with(Instant::now);
+        e.in_step = false;
+        let now = Instant::now();
+        e.first_ack.get_or_insert(now);
+        let deadline_expired = e.remaining_ms(now) == Some(0.);
+        e.cancelled |= deadline_expired;
         e.report_session_backing(&self.catalog.plans[plan], &progress.telemetry);
         e.cache_wait = progress.telemetry["cache_wait_domain"]
             .as_str()
@@ -1505,12 +1506,8 @@ impl Dispatcher {
             for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
                 peer.cache_wait = None;
             }
-            let result = if e
-                .job
-                .deadline_ms
-                .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
-            {
-                json!({"error":"deadline exceeded","error_kind":"deadline"})
+            let result = if deadline_expired {
+                e.deadline_error(&self.catalog, now)
             } else if let Some(reason) = e.failure {
                 json!({"error":reason})
             } else if e.cancelled {

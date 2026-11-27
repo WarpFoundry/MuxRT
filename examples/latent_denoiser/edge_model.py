@@ -8,7 +8,7 @@ import torch
 EDGE_MODEL = {
     "abi": 1,
     "model": "latent-denoiser",
-    "tasks": ["sample-latent"],
+    "tasks": ["sample-latent", "guided-latent"],
     "files": ["weights.bin"],
     "targets": {
         "cuda": {
@@ -50,17 +50,27 @@ def read_weights(path):
 
 
 class State:
-    def __init__(self, noise):
+    def __init__(self, noise, guided=False):
         if len(noise) != 2:
             raise ValueError("expected two latent coordinates")
         self.x = torch.tensor(noise, dtype=torch.float32, device="cuda").reshape(2)
         self.index = 0
+        self.guided = guided
+
+    def append(self, chunk):
+        shift = self.x.new_tensor(chunk["data"]["offset"]).reshape(2)
+        self.x.add_(shift)
+        if chunk["end"]:
+            self.guided = False
 
     def close(self):
         self.x = None
 
 
 class Sampler:
+    checkpoint_format = "ddim-xy-f32-v1"
+    payload = struct.Struct("<B?2f")
+
     def __init__(self, weights):
         self.weights = weights
         self.load_report = {
@@ -69,7 +79,21 @@ class Sampler:
         }
 
     def open(self, task, data):
-        return State(data["noise"])
+        return State(data["noise"], task == "guided-latent")
+
+    def checkpoint_size(self, state):
+        return self.payload.size
+
+    def write_checkpoint(self, state, stream):
+        stream.write(self.payload.pack(state.index, state.guided, *state.x.tolist()))
+
+    def read_checkpoint(self, task, stream):
+        index, guided, x, y = self.payload.unpack(stream.read(self.payload.size))
+        if not 0 < index < len(ALPHAS) - 1 or (guided and task != "guided-latent"):
+            raise ValueError("invalid denoising checkpoint")
+        state = State([x, y], guided)
+        state.index = index
+        return state
 
     def step(self, state):
         return self.advance([state])[0]
@@ -107,7 +131,12 @@ class Sampler:
                 }
             else:
                 result["next_phase"] = "denoise"
-                result["batch_key"] = f"noise-step-{state.index}"
+                if state.guided:
+                    result["input_boundary"] = {
+                        "update": {"completed_noise_steps": state.index}
+                    }
+                else:
+                    result["batch_key"] = f"noise-step-{state.index}"
             results.append(result)
         return results
 

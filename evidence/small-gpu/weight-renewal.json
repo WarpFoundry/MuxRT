@@ -1,0 +1,1513 @@
+{
+  "before": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "device_budget_mib": 2962,
+    "peer_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "rows": [
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5645414590835571
+          ],
+          "tail_logp": -0.23468947410583496
+        },
+        "transfer": 1505839808,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 321,
+        "output": {
+          "ids": [
+            83
+          ],
+          "logp": [
+            -3.5973291397094727
+          ],
+          "tail_logp": -0.027779102325439453
+        },
+        "transfer": 513802240,
+        "retained": 994132672,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 4194304,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 401,
+        "output": {
+          "ids": [
+            279
+          ],
+          "logp": [
+            -2.3060302734375
+          ],
+          "tail_logp": -0.10497832298278809
+        },
+        "transfer": 517996544,
+        "retained": 993084096,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 5242880,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 481,
+        "output": {
+          "ids": [
+            303
+          ],
+          "logp": [
+            -3.433387279510498
+          ],
+          "tail_logp": -0.03280973434448242
+        },
+        "transfer": 522190848,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {},
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {}
+      }
+    ]
+  },
+  "after": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "device_budget_mib": 2962,
+    "peer_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "rows": [
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5645414590835571
+          ],
+          "tail_logp": -0.23468947410583496
+        },
+        "transfer": 1505839808,
+        "retained": 995181248,
+        "demand": null,
+        "grant": null,
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 71.24202100385446
+        },
+        "grant": null,
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 71.50050899508642
+        },
+        "grant": null,
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 71.96429999748943
+        },
+        "grant": null,
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 508559360,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 508559360,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 69.84995899983915
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 70.68902799801435
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 73.98975599789992
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 184.880443,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 508559360,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "released",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 508559360,
+        "retained": 996229824,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1715,
+        "outstanding": {}
+      },
+      {
+        "stage": "multi-held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": null,
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 3145728,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "multi-held",
+        "length": 321,
+        "output": {
+          "ids": [
+            83
+          ],
+          "logp": [
+            -3.5973291397094727
+          ],
+          "tail_logp": -0.027779102325439453
+        },
+        "transfer": 513802240,
+        "retained": 994132672,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 71.05480400059605
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.23.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 4194304,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.23.self_attn.k_proj.weight": 1,
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "multi-held",
+        "length": 401,
+        "output": {
+          "ids": [
+            279
+          ],
+          "logp": [
+            -2.3060302734375
+          ],
+          "tail_logp": -0.10497832298278809
+        },
+        "transfer": 517996544,
+        "retained": 993084096,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 72.48269300180255
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.v_proj.weight": 1
+        },
+        "page_budget": 5242880,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.19.self_attn.v_proj.weight": 1,
+          "weight/layers.23.self_attn.k_proj.weight": 1,
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "multi-held",
+        "length": 481,
+        "output": {
+          "ids": [
+            303
+          ],
+          "logp": [
+            -3.433387279510498
+          ],
+          "tail_logp": -0.03280973434448242
+        },
+        "transfer": 522190848,
+        "retained": 992035520,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 73.96543800132349
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1,
+          "weight/layers.19.self_attn.v_proj.weight": 1,
+          "weight/layers.23.self_attn.k_proj.weight": 1,
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "multi-held",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 992035520,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.v_proj.weight",
+          "setup_ms": 70.89445499877911
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 192.148729,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1714,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1,
+          "weight/layers.19.self_attn.v_proj.weight": 1,
+          "weight/layers.23.self_attn.k_proj.weight": 1,
+          "weight/layers.23.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 512753664,
+        "retained": 993084096,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.23.self_attn.k_proj.weight",
+          "setup_ms": 71.66114299616311
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.41323,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1715,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1,
+          "weight/layers.19.self_attn.v_proj.weight": 1,
+          "weight/layers.23.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 511705088,
+        "retained": 994132672,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.v_proj.weight",
+          "setup_ms": 91.4374010026222
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 190.52224800000002,
+          "granted_mib": 1,
+          "object": "weight/layers.23.self_attn.k_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1716,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1,
+          "weight/layers.19.self_attn.v_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 510656512,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 92.12877300160471
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 95.33591999934288
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 90.25038599793334
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 92.35465899837436
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 102.05823599972064
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      },
+      {
+        "stage": "partial",
+        "length": 241,
+        "output": {
+          "ids": [
+            198
+          ],
+          "logp": [
+            -1.5516304969787598
+          ],
+          "tail_logp": -0.23813271522521973
+        },
+        "transfer": 509607936,
+        "retained": 995181248,
+        "demand": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "object": "weight/layers.19.self_attn.k_proj.weight",
+          "setup_ms": 89.90817100129789
+        },
+        "grant": {
+          "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "grant_and_step_ms": 189.445118,
+          "granted_mib": 1,
+          "object": "weight/layers.19.self_attn.v_proj.weight"
+        },
+        "trim": 1,
+        "loans": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        },
+        "page_budget": 6291456,
+        "charged_mib": 1717,
+        "outstanding": {
+          "weight/layers.19.self_attn.k_proj.weight": 1
+        }
+      }
+    ]
+  }
+}

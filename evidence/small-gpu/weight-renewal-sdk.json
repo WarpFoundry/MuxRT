@@ -1,0 +1,126 @@
+{
+  "granted_mib": 1,
+  "object": "weight/layers.23.self_attn.v_proj.weight",
+  "ordinary": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1015.0107421875,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 0,
+    "kv_pages": {
+      "allocated_bytes": 786432,
+      "budget_bytes": 33554432,
+      "live_bytes": 393216,
+      "page_reuses": 36,
+      "tail_copies": 24,
+      "unreferenced_bytes": 393216
+    },
+    "process_peak_rss_mib": 2071.9921875,
+    "reclaimable_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 949
+    },
+    "reclaimable_prefix_bytes": 0,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 949
+    },
+    "resident_pool_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "allocated": 786432,
+        "quota": 33554432,
+        "revocable_mib": 31
+      }
+    },
+    "retained_weight_bytes": {
+      "cuda": 995181248
+    },
+    "session_allocated_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+    },
+    "shared_session_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 161792,
+        "weights": 1505839808
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 1506001600
+      }
+    }
+  },
+  "output_equal": true,
+  "overgrant_and_duplicate_rejected": true,
+  "resumed": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1015.0107421875,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 0,
+    "kv_pages": {
+      "allocated_bytes": 786432,
+      "budget_bytes": 33554432,
+      "live_bytes": 786432,
+      "page_reuses": 60,
+      "tail_copies": 36,
+      "unreferenced_bytes": 0
+    },
+    "process_peak_rss_mib": 2350.5390625,
+    "reclaimable_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "reclaimable_prefix_bytes": 0,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "resident_pool_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "allocated": 1835008,
+        "quota": 34603008,
+        "revocable_mib": 31
+      }
+    },
+    "retained_weight_bytes": {
+      "cuda": 996229824
+    },
+    "session_allocated_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+    },
+    "shared_session_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 225280,
+        "weights": 2015447744
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 2015673024
+      }
+    }
+  },
+  "trim": {
+    "allocator_returned_bytes": 37748736,
+    "confirmed_prefix_bytes": 0,
+    "evicted_prefix_entries": 0,
+    "kv_budget_bytes": 33554432,
+    "page_released_mib": 0,
+    "prefix_budget_bytes": 0,
+    "released_mib": 1,
+    "released_objects_mib": {
+      "weight/layers.23.self_attn.v_proj.weight": 1
+    },
+    "removed_page_bytes": 0,
+    "removed_prefix_bytes": 0,
+    "removed_weight_bytes": 1048576,
+    "resident_pool_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "allocated": 786432,
+        "quota": 33554432,
+        "revocable_mib": 31
+      }
+    },
+    "segment_weight_bytes": 0,
+    "shared_session_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+    }
+  }
+}

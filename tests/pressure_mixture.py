@@ -276,7 +276,7 @@ class Pressure:
         self.threads.shutdown()
 
 
-def trial(catalog, wav, clips, mode, capacity_catalog=None):
+def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/edge"):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         config = json.loads(catalog.read_text())
@@ -286,7 +286,7 @@ def trial(catalog, wav, clips, mode, capacity_catalog=None):
         manifest = folder / "catalog.json"
         manifest.write_text(json.dumps(config))
         result = replay(
-            manifest, wav, clips, "interactive", ROOT / "target/release/edge", pressure
+            manifest, wav, clips, "interactive", engine.resolve(), pressure
         )
         arrivals = sorted(
             (kind, r["scheduled_ms"])
@@ -307,10 +307,11 @@ if __name__ == "__main__":
     parser.add_argument("--clips", type=int, default=6)
     parser.add_argument("--mode", choices=["fixed", "dynamic"], required=True)
     parser.add_argument("--capacity-catalog", type=Path, help="derive identical whole-machine limits from a reference catalog")
+    parser.add_argument("--engine", type=Path, default=ROOT / "target/release/edge")
     args = parser.parse_args()
     args.output.write_text(
         json.dumps(
-            trial(args.catalog, args.wav, args.clips, args.mode, args.capacity_catalog),
+            trial(args.catalog, args.wav, args.clips, args.mode, args.capacity_catalog, args.engine),
             ensure_ascii=False,
             indent=2,
         )

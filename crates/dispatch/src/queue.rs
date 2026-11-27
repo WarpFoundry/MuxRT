@@ -246,6 +246,12 @@ pub enum Action {
         domain: String,
         mib: u64,
     },
+    GrowAndStep {
+        plan: usize,
+        id: String,
+        domain: String,
+        mib: u64,
+    },
     GrowCache {
         plan: usize,
         domain: String,
@@ -278,6 +284,7 @@ impl Action {
             | Self::Input { plan, .. }
             | Self::Cancel { plan, .. }
             | Self::RevokePool { plan, .. }
+            | Self::GrowAndStep { plan, .. }
             | Self::GrowCache { plan, .. }
             | Self::TrimMemory { plan, .. }
             | Self::TrimWeights { plan, .. }
@@ -615,7 +622,8 @@ impl Dispatcher {
                         break 'requests;
                     }
                     if let Some((domain, &mib)) = growth.first_key_value() {
-                        action = Some(Action::GrowCache {
+                        action = Some(Action::GrowAndStep {
+                            id: e.job.id.clone(),
                             plan: i,
                             domain: domain.clone(),
                             mib,
@@ -858,9 +866,13 @@ impl Dispatcher {
                 r.maintenance = true;
             }
             Action::Step { plan, id, .. }
+            | Action::GrowAndStep { plan, id, .. }
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
+                if let Action::GrowAndStep { domain, mib, .. } = &a {
+                    r.reserve_growth(domain, *mib);
+                }
                 if let Some(reason) = growth_failure {
                     e.failure = Some(reason);
                 }
@@ -1152,13 +1164,21 @@ impl Dispatcher {
         } else {
             resident.forget_pool_backing();
         }
-        if let Action::GrowCache { domain, mib, .. } = a {
+        if let Action::GrowAndStep { domain, mib, .. } | Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;
             r.recent_growth.get_mut(domain)?.last_ack = Some(Instant::now());
             r.maintenance = false;
-            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_cache_grant"] = json!({"domain":domain,"granted_mib":mib,"remaining_debt_mib":r.cache_debt[domain],"ms":ms});
-            return None;
+            let mut grant = json!({"domain":domain,"granted_mib":mib,"remaining_debt_mib":r.cache_debt[domain]});
+            if matches!(a, Action::GrowCache { .. }) {
+                grant["ms"] = json!(ms);
+            } else {
+                grant["grant_and_step_ms"] = json!(ms);
+            }
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_cache_grant"] = grant;
+            if matches!(a, Action::GrowCache { .. }) {
+                return None;
+            }
         }
         if let Action::TrimMemory { domain, .. } | Action::TrimWeights { domain, .. } = a {
             let r = self.residents.get_mut(&plan)?;

@@ -361,18 +361,19 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
             let grant = d.next_action().unwrap();
             assert!(matches!(
                 grant,
-                Action::GrowCache {
+                Action::GrowAndStep {
                     plan: 0,
                     mib: 15,
                     ..
                 }
             ));
             assert!(d.next_action().is_none());
-            d.complete(&grant, report("grow_cache", json!({"granted_mib":15})), 1.);
-            let resume = step(&mut d, "gen");
+            d.add(job("rival", "other", 8)).unwrap();
+            assert!(d.next_action().is_none());
+            assert!(d.cancel("rival").unwrap());
             let (_, result) = d
                 .complete(
-                    &resume,
+                    &grant,
                     Progress {
                         output: Some(json!(true)),
                         ..report("decode", json!({}))

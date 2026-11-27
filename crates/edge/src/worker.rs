@@ -239,6 +239,25 @@ impl Instance {
                 // Every image is in supervisor memory. The actor reaps this worker before acknowledgment.
                 return Ok(Outcome::Parked(images));
             }
+            Action::GrowAndStep {
+                plan,
+                id,
+                domain,
+                mib,
+            } => {
+                // The actor owns this device turn through the waiting session's next safe point.
+                self.process(&Action::GrowCache {
+                    plan: *plan,
+                    domain: domain.clone(),
+                    mib: *mib,
+                })?;
+                return self.process(&Action::Step {
+                    plan: *plan,
+                    id: id.clone(),
+                    start: None,
+                    cold: false,
+                });
+            }
             Action::Restore(task) => {
                 for (domain, mib) in &task.growth {
                     self.process(&Action::GrowCache {

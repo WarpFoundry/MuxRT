@@ -31,7 +31,7 @@
 | NPU 发现与访问 | 本机 Core Ultra 7 265K，PCI `0000:00:0b.0`、`8086:ad1d`，驱动 `intel_vpu`，节点 `/dev/accel/accel0`。临时节点 ACL 下实际取得图扩展 1.14；撤权后重新打开返回 `EACCES`。 | 实机访问与恢复均已验证 |
 | 插件注册、禁用与共享域准入 | 仓库外协议插件给同一递归模型追加第二份计划，经 SDK 与服务实际执行协议样例；探测失败的兄弟插件单独报告。Rust 调度回归验证两个计算队列共用主存，容量为 109 / 110 MiB 时，同一负载分别等待 / 并行。运行在 CPU 上的协议样例单独记录。[证据](../evidence/device-plugins.json) | 插件与调度协议已验证 |
 | 纯 NPU 模型推理 | MNIST-12 的 SDK 与共享服务输出一致，10 项分值的最大绝对误差为 0.05233。 | 固定形状 FP32 I/O 通过。[数值与驱动证据](../evidence/intel-npu/gpu-npu.json) |
-| 同机跨设备调度 | GPU 生成期间执行 16 次 NPU 分类；核对无指派时匹配 NPU、固定设备、主存不足排队、取消及双向进程故障隔离。 | 两设备两模型已通过；同一模型在两种后端间择优仍待回放。[准入记录](../evidence/intel-npu/admission.json) |
+| 同机跨设备调度 | GPU 生成期间执行 16 次 NPU 分类；核对无指派时匹配 NPU、固定设备、主存不足排队、取消及双向进程故障隔离。 | 两设备两模型并发以及同一版本按显存额度、质量条件择设备均已验证。[并发准入](../evidence/intel-npu/admission.json) · [同版本择设备](../evidence/intel-npu/same-model-routing.json) |
 
 ## 2026-11-27 补充需求的验收状态
 
@@ -312,3 +312,16 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | SDK 暂存预算为零，或服务指定另一权重版本 | SDK 在模型写入前拒绝导出，增加额度后同一会话完成迁移。服务在复制前拒绝跨版本迁移，原会话可完成推理 |
 
 显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 tests/package_checkpoint_codec.py` 可单测额度、长短写和损坏的快照标识；运行 `python3 tests/package_checkpoints.py PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../evidence/small-gpu/package-checkpoints.json) · [回放脚本](../tests/package_checkpoints.py) · [状态封装](../plugins/runtime/session_checkpoint.py)
+
+### 同一模型版本在 GPU 和 NPU 间路由
+
+同一份模型包声明两段前向路径。RTX 5060 Ti 使用从官方 MNIST-12 ONNX 提取的权重，在 CUDA 上执行两段卷积、池化和分类头；Intel AI Boost 使用此前由同一 ONNX 生成并校验摘要的原生图。通过 SDK 分别运行官方输入，均预测数字 3。10 个分类分值相对官方参考的最大绝对误差分别为 `2.29e-5` 和 `0.05233`。测试检查了制品摘要和实际 NPU 忙碌计数。
+
+| 共享服务场景 | 预期及实测 |
+|---|---|
+| 请求固定原始包版本，允许两台设备 | GPU 实例已预热，服务先选 GPU。同一 GPU 上的去噪会话进入输入边界后，可授予显存由 417 MiB 减至 32 MiB，低于分类请求的 65 MiB，服务直接选择 NPU。NPU 忙碌计数增加 958 µs，原 GPU 会话继续完成 |
+| 同名模型有两个版本 | 修改分类头的版本只在 GPU 上有兼容计划，预测数字 0；指定该版本和 NPU 被拒绝。原版本继续返回 3。模型清单接口返回两个版本。SDK 指定错误的请求版本也被拒绝 |
+| 固定数值要求 | 外部测试记录官方单输入的 10 个分值中绝对误差在 `1e-3` 内的比例，GPU 为 10/10，NPU 为 0/10。要求 1.0 时服务选择 GPU；再指定 NPU 则拒绝。该比例仅验证按设备质量记录路由 |
+| NPU 编译目标不兼容 | 更换包声明中的 PCI ID 后，目录保留 GPU 计划并单列 NPU 原因。共存的旧式独立清单不能绕过包目标的限制 |
+
+回放将显存账本上限设为 801 MiB，NPU 冷启动估时设为 5000 ms，以固定无压力时的设备偏好。两个数均为实验输入。此次路由发生在新请求准入时；进行中的 GPU↔NPU 会话迁移仍待验证。令测试解释器可导入 ONNX、NumPy，并按 README 配置 NPU 驱动路径，运行 `python3 tests/package_device_routing.py MNIST_FIXTURE CUDA_PYTHON RESULT_JSON`。[回放脚本](../tests/package_device_routing.py) · [原始记录](../evidence/intel-npu/same-model-routing.json) · [包内声明](../tests/models/mnist12/edge_model.py)

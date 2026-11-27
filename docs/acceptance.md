@@ -115,4 +115,17 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 
 在 RTX 5060 Ti 上为调度器设定 4,644 MiB GPU 预算。先用 Qwen3.5-0.8B 生成可复用快照，再让它执行 48 token 的后台生成。前台 Kev-0.8B 请求到达时还缺 32 MiB。执行器在安全点逐出两个快照，减少 39,075,840 字节的活动分配，降低同等数量的前缀预算，CUDA 分配器归还 64 MiB。调度器按上述三者的下界计整 MiB，确认 37 MiB。此次回收的权重为 0 字节。Kev 选中 Marie，后台生成在原实例续跑，48 个 token 与独立执行逐个一致。[服务回放](../tests/weight_trim.py) · [回放结果](../evidence/small-gpu/prefix-trim.json)
 
-该行为通过 `python tests/weight_trim.py GPU_CATALOG RESULT --prefix` 复现，清单需包含上面两个 GPU 计划。旧插件仍可单独上报权重。前缀回收目前限于单 GPU 文本实例，持有中的会话状态和留在页池中的物理 KV 页继续计入实例占用。跨实例物理页池缩放及归还额度后的再扩容仍待实现。
+该行为通过 `python tests/weight_trim.py GPU_CATALOG RESULT --prefix` 复现，清单需包含上面两个 GPU 计划。旧插件仍可单独上报权重。前缀回收目前限于单 GPU 文本实例，持有中的会话状态和留在页池中的物理 KV 页继续计入实例占用。跨实例物理 KV 页池缩放及重新授额的实测见下文。
+
+### 物理 KV 页池的弹性额度
+
+本轮按 vLLM 的引用释放边界、MLC 的一步 prefill 工作量和 MNN 的分配器归还机制核对设计。调度器在 `GrowCache` 发出前把额度记入设备账本，执行器确认后才开始下一步。计划的 `resident_mib` 已含初始额度；`cache_growth_mib` 表示还可申请的容量。单 GPU 文本执行器在冷启动时读取实际 K/V 投影的形状和元素大小，按下一步的 token 数、已占用页和尾页写时复制估计增量。线性注意力的递归状态计入其他会话占用。[固定上游源码与适用条件](development-plan.md#按问题选参考实现)
+
+| RTX 5060 Ti 回放 | 观察结果 |
+|---|---|
+| 共享服务，Qwen 后台生成、Kev 前台决策 | 整机 GPU 预算 4,449 MiB。前台缺 3 MiB 时，Qwen 的页池额度从 8 MiB 降到 5 MiB。仅空闲物理页被释放，权重保持驻留。Kev 选中 Marie。后台生成随后按需恢复额度，48 个 token 与独立执行完全一致。 |
+| 共享服务，冷启动和持续增长 | Qwen 的初始 KV 额度为 0，上限为 512 MiB。运行 610 token 的 next-token 请求共取得 8 MiB。仅给整机多留 1 MiB 时，缓存继续增长所需的容量来自同一实例可重载的权重。两次输出的三个指定词元 log 概率与剩余概率桶均与足额路径完全一致。首步连 1 MiB 都不能授予、实例也没有可回收对象时，请求返回具体的容量缺口。 |
+| 连续解码，两个不同提示 | 两个 208 token 会话单独可走一步，合批超出 5 MiB 的页池。执行器拆批，未提交 token；单步推进和授额后恢复两行合批，各自 8 个输出 token 与独立生成相同。另用原始上限即为 5 MiB 的计划验证了两条 201 token 输入拆批后均可完成。 |
+| 直连 SDK，宿主管理 | 在同一会话安全点连续两次调用 `step` 均返回零 token 的额度申请。宿主完成授额后继续执行。超过计划上限的授额请求被拒绝，原会话仍可继续。 |
+
+[原始报告](../evidence/small-gpu/elastic-cache.json)收录服务轨迹、设备字节、SDK 与合批结果。使用 [README 的冷启动命令](../README.md#启用分页-kv-与前缀复用)复现。双模型场景运行 `python tests/weight_trim.py GPU_CATALOG RESULT --pages`。SDK 与合批示例使用单 GPU、8 token 页宽、12 token 分块、8 MiB 固定初始池、768 token 上下文的 Qwen3.5-0.8B 清单，分别运行 `cargo run --release --example cache_budget -- CATALOG`、`python tests/paged_batch_pressure.py CATALOG RESULT`。调度单元测试覆盖等待授额时取消和可用量恢复。真机数据来自短回放，长期多模型负载的 P95 与混合放置的弹性授额仍待验证。

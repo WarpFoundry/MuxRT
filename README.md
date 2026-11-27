@@ -53,6 +53,16 @@ python tests/paged_model.py runs/paged.json runs/paged-result.json
 
 `--kv-pool-mib` 限制该实例分配的物理 KV 页。全注意力按页表读写 KV，线性注意力保存递归状态。若要跨请求复用，生成清单时另加 `--prefix-cache-mib 104 --prefix-share-scope local`，可信调用方在 `input.prefix_share_scope` 传相同值。该标签表达部署方的共享约定，调用方身份由接入层确认。索引限于单一实例，保留预算按快照引用的唯一底层张量计算。它与页池预算有重叠，静态准入保守预留两项额度。请求的 trace 可查看 `prefix_hit_tokens`、`prefix_snapshot_bytes` 和 `kv_pages`。此路径当前支持生成与 next-token 的前缀恢复。[分页实测](docs/acceptance.md#rtx-5060-ti-上的分页与前缀复用)
 
+单 GPU 部署可用 `--kv-initial-mib` 单独设置启动时授予的 KV 额度。`--kv-pool-mib` 是该实例可申请的上限。例如下例允许从 0 开始，按下一步的实际层形状、数据类型和尾页占用申请容量。省略初始额度时沿用原先的整池预留行为。
+
+```bash
+python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 12 \
+    --kv-page-tokens 8 --kv-pool-mib 512 --kv-initial-mib 0 > runs/elastic.json
+python tests/cache_start.py runs/elastic.json runs/elastic-result.json
+```
+
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](crates/edge/examples/cache_budget.rs) · [同卡调度与合批记录](evidence/small-gpu/elastic-cache.json)
+
 ## 在同一 GPU 运行中文嵌入与语音转写
 
 用安装了 PyTorch、safetensors 和 Transformers 的 Python 生成清单，执行器会用同一 Python 启动插件。BGE 和 Whisper 的模型前向在本项目的任务插件中实现。分词、声学特征提取和张量算子使用基础库。

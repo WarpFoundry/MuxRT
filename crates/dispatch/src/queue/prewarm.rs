@@ -67,6 +67,7 @@ impl Dispatcher {
 
     pub fn ready(&mut self, index: usize, report: Value) {
         let resident = self.residents.get_mut(&index).unwrap();
+        resident.report_pools(&report);
         resident.prewarming = false;
         resident.maintenance = false;
         resident.first_ack = Some(Instant::now());

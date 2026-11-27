@@ -92,7 +92,7 @@ impl Executor {
         match self.instance.process(&action)? {
             Outcome::Parked(_)
             | Outcome::ParkRejected(_)
-            | Outcome::Restored
+            | Outcome::Restored(_)
             | Outcome::Batch(_)
             | Outcome::Ready(_) => Err(anyhow!("unexpected worker reply to direct request")),
             Outcome::Advanced(progress) => Ok(progress),

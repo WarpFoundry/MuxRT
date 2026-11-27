@@ -48,7 +48,14 @@ impl Dispatcher {
             let mut row=match owner {
                 Owner::Host(i,id)=>json!({"kind":"host_checkpoint","plan":plans[i].id,"request":id}),
                 Owner::Transfer(id,src,dst)=>json!({"kind":"transfer","request":id,"source":plans[src].id,"target":plans[dst].id}),
-                Owner::Resident(i)=>json!({"kind":"resident","plan":plans[i].id}),
+                Owner::Resident(i)=>{
+                    let mut owner = json!({"kind":"resident","plan":plans[i].id});
+                    for (d, pool) in &self.residents[&i].pools {
+                        owner["resident_pool_bytes"][d] = json!({"quota":pool.quota,"allocated":pool.allocated,
+                            "sampled_allocated":pool.sampled_allocated});
+                    }
+                    owner
+                },
                 Owner::Workspace(i)=>json!({"kind":"workspace","plan":plans[i].id}),
                 Owner::Session(i,id)=>json!({"kind":"session","plan":plans[i].id,"request":id}),
             };

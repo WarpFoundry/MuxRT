@@ -91,42 +91,51 @@ impl Dispatcher {
         })
     }
 
+    // A newer probe can settle an in-flight allocation, but never an unused pool promise.
+    pub(super) fn headroom_after_pool_commitments(&self) -> Memory {
+        let mut free = self.headroom.clone();
+        for resident in self.residents.values() {
+            for (domain, pool) in &resident.pools {
+                if let Some(left) = free.get_mut(domain) {
+                    *left = left.saturating_sub((pool.quota - pool.allocated).div_ceil(MIB));
+                }
+            }
+        }
+        free
+    }
+
     /// Each physical domain may have been sampled at a different point in a cold load.
     pub(super) fn available_for_grants(&self) -> Memory {
         let mut free = self.headroom.clone();
         if free.is_empty() {
             return free;
         }
-        let mut reserve =
-            |amount: &Memory,
-             ack: Option<Instant>,
-             recent: Option<&BTreeMap<String, GrowthCharge>>| {
-                for (domain, mib) in amount {
-                    if let Some(left) = free.get_mut(domain) {
-                        let started = self
-                            .domain_probes
-                            .get(domain)
-                            .map_or(self.probe_started, |sample| sample.started);
-                        let unreflected = if ack.is_none_or(|t| t >= started) {
-                            *mib
-                        } else {
-                            recent
-                                .and_then(|growth| growth.get(domain))
-                                .map_or(0, |g| g.mib.min(*mib))
-                        };
-                        *left = left.saturating_sub(unreflected);
-                    }
+        let mut reserve = |amount: &Memory, ack: Option<Instant>, resident: Option<&Resident>| {
+            for (domain, mib) in amount {
+                if let Some(left) = free.get_mut(domain) {
+                    let started = self
+                        .domain_probes
+                        .get(domain)
+                        .map_or(self.probe_started, |sample| sample.started);
+                    let unreflected = if ack.is_none_or(|t| t >= started) {
+                        *mib
+                    } else {
+                        resident
+                            .map_or(0, |r| match r.pools.get(domain) {
+                                Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
+                                None => r.recent_growth.get(domain).map_or(0, |g| g.mib),
+                            })
+                            .min(*mib)
+                    };
+                    *left = left.saturating_sub(unreflected);
                 }
-            };
+            }
+        };
         for grant in self.relocations.values() {
             reserve(&grant.amount, None, None);
         }
         for resident in self.residents.values() {
-            reserve(
-                &resident.charged,
-                resident.first_ack,
-                Some(&resident.recent_growth),
-            );
+            reserve(&resident.charged, resident.first_ack, Some(resident));
             if resident.busy.is_some() || resident.prewarming || resident.parking {
                 reserve(&resident.workspace, None, None);
             }

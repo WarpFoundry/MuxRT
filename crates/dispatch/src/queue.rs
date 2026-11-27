@@ -91,6 +91,15 @@ struct GrowthCharge {
     last_ack: Option<Instant>,
 }
 
+const MIB: u64 = 1 << 20;
+
+struct ResidentPool {
+    quota: u64,
+    allocated: u64,
+    sampled_allocated: u64,
+    acknowledged: Instant,
+}
+
 #[derive(Default)]
 struct Resident {
     load_report: Value,
@@ -107,6 +116,7 @@ struct Resident {
     charged: Memory,
     reclaimable: Memory,
     recent_growth: BTreeMap<String, GrowthCharge>,
+    pools: BTreeMap<String, ResidentPool>,
     trim_memory: bool,
     cache_debt: Memory,
     workspace: Memory,
@@ -114,14 +124,67 @@ struct Resident {
 }
 
 impl Resident {
+    fn report_pools(&mut self, report: &Value) {
+        let now = Instant::now();
+        for pool in self.pools.values_mut() {
+            pool.acknowledged = now;
+        }
+        let Some(domains) = report["resident_pool_bytes"].as_object() else {
+            return;
+        };
+        for (domain, pool) in domains {
+            let (Some(quota), Some(allocated), Some(limit)) = (
+                pool["quota"].as_u64(),
+                pool["allocated"].as_u64(),
+                self.charged.get(domain),
+            ) else {
+                continue;
+            };
+            if allocated > quota || quota.div_ceil(MIB) > *limit {
+                continue;
+            }
+            let state = self.pools.entry(domain.clone()).or_insert(ResidentPool {
+                quota,
+                allocated,
+                sampled_allocated: 0,
+                acknowledged: now,
+            });
+            state.quota = quota;
+            state.allocated = allocated;
+            state.sampled_allocated = state.sampled_allocated.min(allocated);
+        }
+    }
+
+    fn forget_pool_backing(&mut self) {
+        for pool in self.pools.values_mut() {
+            pool.allocated = 0;
+            pool.sampled_allocated = 0;
+        }
+    }
+
     fn reserve_growth(&mut self, domain: &str, mib: u64) {
         *self.charged.entry(domain.to_owned()).or_default() += mib;
+        if let Some(pool) = self.pools.get_mut(domain) {
+            pool.quota = pool.quota.saturating_add(mib.saturating_mul(MIB));
+        }
         let growth = self.recent_growth.entry(domain.to_owned()).or_default();
         growth.mib = growth.mib.saturating_add(mib);
         growth.last_ack = None;
     }
 
     fn clear_observed_growth(&mut self, domain: &str, sampled: Instant) {
+        if let Some(pool) = self.pools.get_mut(domain) {
+            // A probe overlapping an operation can observe a transient dip in backing.
+            pool.sampled_allocated = if pool.acknowledged < sampled
+                && self.busy.is_none()
+                && !self.maintenance
+                && !self.prewarming
+            {
+                pool.allocated
+            } else {
+                0
+            };
+        }
         if self
             .recent_growth
             .get(domain)
@@ -403,6 +466,7 @@ impl Dispatcher {
             .collect();
         let ledger = self.ledger();
         let available = self.available_for_grants();
+        let eventual = self.headroom_after_pool_commitments();
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;
@@ -493,7 +557,7 @@ impl Dispatcher {
                         .iter()
                         .map(|m| m.get(device).copied().unwrap_or(0))
                         .fold(0u64, u64::saturating_add);
-                    if extra > *free && extra <= self.headroom[device] {
+                    if extra > *free && extra <= eventual[device] {
                         waiting_for_grant = true;
                     } else if extra > *free && !shortage.contains(device) {
                         shortage.push(device.clone());
@@ -936,7 +1000,9 @@ impl Dispatcher {
         replies
     }
     pub fn loaded(&mut self, index: usize, ms: f64, report: Value) {
-        self.residents.get_mut(&index).unwrap().load_report = report;
+        let resident = self.residents.get_mut(&index).unwrap();
+        resident.report_pools(&report);
+        resident.load_report = report;
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);
     }
     fn advanced(p: &Progress) -> bool {
@@ -992,6 +1058,12 @@ impl Dispatcher {
         success: bool,
     ) -> Option<(String, Value)> {
         let plan = a.plan();
+        let resident = self.residents.get_mut(&plan)?;
+        if success {
+            resident.report_pools(&progress.telemetry);
+        } else {
+            resident.forget_pool_backing();
+        }
         if let Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;

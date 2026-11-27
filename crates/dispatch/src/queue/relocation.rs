@@ -100,7 +100,23 @@ impl Dispatcher {
     }
 
     pub fn finish_relocation(&mut self, id: &str, restored: bool, ms: f64) {
+        self.finish_relocation_with_report(id, restored, ms, &Value::Null);
+    }
+
+    pub fn finish_relocation_with_report(
+        &mut self,
+        id: &str,
+        restored: bool,
+        ms: f64,
+        report: &Value,
+    ) {
         let grant = self.relocations.remove(id).expect("active transfer");
+        let target = self.residents.get_mut(&grant.target).unwrap();
+        if restored {
+            target.report_pools(report);
+        } else {
+            target.forget_pool_backing();
+        }
         for i in [grant.source, grant.target] {
             self.residents.get_mut(&i).unwrap().maintenance = false;
         }

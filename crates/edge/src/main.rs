@@ -252,7 +252,14 @@ fn event(
             journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
                 || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms}));
             let id = done.request.id;
-            core.finish_relocation(&id, done.result.is_ok(), done.ms);
+            core.finish_relocation_with_report(
+                &id,
+                success,
+                done.ms,
+                done.result
+                    .as_ref()
+                    .map_or(&Value::Null, |r| &r["destination"]),
+            );
             if let Some((plan, error)) = done.fault {
                 retire(journal, core, clients, actors, plan, error, done.ms);
             }
@@ -328,9 +335,9 @@ fn event(
                         core.park_rejected(&p, &error);
                     }
                 }
-                Outcome::Restored => {
+                Outcome::Restored(report) => {
                     if let Action::Restore(t) = a {
-                        core.restored(&t, ms);
+                        core.restored_with_report(&t, ms, &report);
                     }
                 }
                 Outcome::Ready(report) => core.ready(a.plan(), report),

@@ -135,7 +135,7 @@ impl Drop for Peer {
 pub enum Outcome {
     Parked(Vec<host_state::HostCheckpoint>),
     ParkRejected(String),
-    Restored,
+    Restored(Value),
     Ready(Value),
     Batch(Vec<Result<Progress, String>>),
     Advanced(Progress),
@@ -267,7 +267,7 @@ impl Instance {
                         dir.path(),
                         Some(task.checkpoint.bytes()),
                     )? {
-                        Ok(_) => Outcome::Restored,
+                        Ok(report) => Outcome::Restored(report),
                         Err(reason) => Outcome::Rejected(reason),
                     },
                 );
@@ -315,7 +315,8 @@ impl Instance {
                 id
             }
             Action::Cancel { id, .. } => {
-                p.call(json!({"op":"cancel","id":id}))?
+                let report = p
+                    .call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
                     remaining_steps: None,
@@ -323,7 +324,7 @@ impl Instance {
                     work: None,
                     input_boundary: None,
                     next_phase: None,
-                    telemetry: Default::default(),
+                    telemetry: report,
                     phase: "cancel".into(),
                     tokens: 0,
                     output: None,
@@ -400,7 +401,8 @@ impl Instance {
         match p.call(json!({"op":"tick","id":id}))? {
             Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
             Err(e) => {
-                p.call(json!({"op":"cancel","id":id}))?
+                let report = p
+                    .call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 Ok(Outcome::Rejected(e))
             }

@@ -1234,3 +1234,45 @@ fn independent_samples_preserve_each_domains_inflight_grants() {
     assert_eq!(d.resources()["domains"]["cpu"]["grantable_mib"], 65);
     step(&mut d, "next");
 }
+
+#[test]
+fn lazy_pool_only_credits_backing_after_a_settled_sample() {
+    use std::time::Instant;
+    let mib = 1 << 20;
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 30);
+    cat.plans[1].resident_mib.insert("gpu".into(), 10);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let sample = |d: &mut Dispatcher, time| d.observe_headroom(time, [("gpu".into(), 38)].into());
+    let free = |d: &Dispatcher| {
+        d.resources()["domains"]["gpu"]["grantable_mib"]
+            .as_u64()
+            .unwrap()
+    };
+    let report = |n| json!({"resident_pool_bytes":{"gpu":{"quota": 24*mib,"allocated":n}}});
+    d.add(job("owner", "large", 0)).unwrap();
+    let open = step(&mut d, "owner");
+    d.loaded(0, 1., report(0));
+    done(&mut d, &open, false);
+    sample(&mut d, Instant::now());
+    assert_eq!(free(&d), 14);
+    let advance = step(&mut d, "owner");
+    let overlapped = Instant::now();
+    let result = |n| {
+        serde_json::from_value(json!({"phase":"update","tokens":1,"telemetry":report(n)})).unwrap()
+    };
+    d.complete(&advance, result(8 * mib - 1), 1.);
+    sample(&mut d, overlapped);
+    assert_eq!(free(&d), 14);
+    sample(&mut d, Instant::now());
+    assert_eq!(free(&d), 21);
+    let advance = step(&mut d, "owner");
+    d.complete(&advance, result(mib), 1.);
+    assert_eq!(free(&d), 15);
+    d.add(job("peer", "other", 8)).unwrap();
+    let a = d.next_action().unwrap();
+    assert!(matches!(&a, Action::Step { id, .. } if id == "owner"));
+    d.complete(&a, result(9 * mib), 1.);
+    sample(&mut d, Instant::now());
+    step(&mut d, "peer");
+}

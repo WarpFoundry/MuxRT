@@ -254,7 +254,12 @@ impl Dispatcher {
     }
 
     pub fn restored(&mut self, t: &Restore, ms: f64) {
+        self.restored_with_report(t, ms, &Value::Null);
+    }
+
+    pub fn restored_with_report(&mut self, t: &Restore, ms: f64, report: &Value) {
         let r = self.residents.get_mut(&t.plan).unwrap();
+        r.report_pools(report);
         r.busy = None;
         r.last = self.tick;
         let now = Instant::now();

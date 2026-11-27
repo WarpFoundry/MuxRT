@@ -1,0 +1,53 @@
+{
+  "compute": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "device_budget_mib": 776,
+  "concurrent_workspace_mib": 8,
+  "baseline": [
+    {
+      "activation_mib": 2,
+      "reserved_mib": 32,
+      "finished_with_peer_resident": false,
+      "waiting_next_work_mib": null,
+      "sdk_matches": true,
+      "output": {
+        "samples": 524288,
+        "value": 7.0
+      }
+    },
+    {
+      "activation_mib": 9,
+      "reserved_mib": 32,
+      "finished_with_peer_resident": false,
+      "waiting_next_work_mib": null,
+      "sdk_matches": true,
+      "output": {
+        "samples": 2359296,
+        "value": 7.0
+      }
+    }
+  ],
+  "current": [
+    {
+      "activation_mib": 2,
+      "reserved_mib": 2,
+      "finished_with_peer_resident": true,
+      "waiting_next_work_mib": null,
+      "sdk_matches": true,
+      "output": {
+        "samples": 524288,
+        "value": 7.0
+      }
+    },
+    {
+      "activation_mib": 9,
+      "reserved_mib": 9,
+      "finished_with_peer_resident": false,
+      "waiting_next_work_mib": 9,
+      "sdk_matches": true,
+      "output": {
+        "samples": 2359296,
+        "value": 7.0
+      }
+    }
+  ]
+}

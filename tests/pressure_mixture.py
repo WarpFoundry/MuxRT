@@ -30,7 +30,8 @@ def single_session_shares(catalog):
 
 
 class Pressure:
-    def __init__(self, folder, catalog, fixed, capacity_catalog=None):
+    def __init__(self, folder, catalog, fixed, capacity_catalog=None, deadline_burst=1):
+        self.deadline_burst = deadline_burst
         self.clock = folder / "start"
         self.logs = folder / "logs"
         self.env = {
@@ -81,31 +82,26 @@ class Pressure:
         self.cancels = self.threads.submit(self.cancel_requests, begin, duration)
 
     def timed_decisions(self, begin, duration, decision, expected):
-        outcomes = []
-        for index, at in enumerate(range(4, int(duration), 11)):
-            if self.stopped.wait(max(0, begin + at - time.monotonic())):
-                break
+        def issue(ident, at):
             start = time.monotonic()
-            reply = call(
-                self.sock, dict(decision, id=f"deadline-{index}", deadline_ms=250)
-            )
-            expired = (
-                reply.get("error_kind") == "deadline"
-                or reply.get("error") == "deadline exceeded"
-            )
+            reply = call(self.sock, dict(decision, id=ident, deadline_ms=250))
+            expired = reply.get("error_kind") == "deadline" or reply.get("error") == "deadline exceeded"
             assert expired or reply.get("ok") == expected, reply
-            outcomes.append(
-                {
-                    "scheduled_s": at,
-                    "submitted_s": start - begin,
-                    "expired": expired,
+            return {"id": ident, "scheduled_s": at, "submitted_s": start - begin, "expired": expired,
                     "release_state": reply.get("release_state", "completed"),
-                    "first_dispatch_ms": reply.get("first_dispatch_ms"),
-                    "work_ms": reply.get("work_ms"),
+                    "first_dispatch_ms": reply.get("first_dispatch_ms"), "work_ms": reply.get("work_ms"),
                     "phases": [step["phase"] for step in reply.get("trace", [])],
-                    "elapsed_ms": (time.monotonic() - start) * 1000,
-                }
-            )
+                    "elapsed_ms": (time.monotonic() - start) * 1000}
+
+        outcomes = []
+        with ThreadPoolExecutor(self.deadline_burst) as clients:
+            for index, at in enumerate(range(4, int(duration), 11)):
+                if self.stopped.wait(max(0, begin + at - time.monotonic())):
+                    break
+                ids = [f"deadline-{index}"] if self.deadline_burst == 1 else [
+                    f"deadline-{index}-{n}" for n in range(self.deadline_burst)]
+                pending = [clients.submit(issue, ident, at) for ident in ids]
+                outcomes.extend(f.result() for f in pending)
         return outcomes
 
     def group_pss_kib(self):
@@ -276,13 +272,13 @@ class Pressure:
         self.threads.shutdown()
 
 
-def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/edge"):
+def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/edge", deadline_burst=1):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         config = json.loads(catalog.read_text())
         # The comparison varies session admission only. Both modes can trim their own resident pools.
         baseline = json.loads(capacity_catalog.read_text()) if capacity_catalog else None
-        pressure = Pressure(folder, config, mode == "fixed", baseline)
+        pressure = Pressure(folder, config, mode == "fixed", baseline, deadline_burst)
         manifest = folder / "catalog.json"
         manifest.write_text(json.dumps(config))
         result = replay(
@@ -308,10 +304,13 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["fixed", "dynamic"], required=True)
     parser.add_argument("--capacity-catalog", type=Path, help="derive identical whole-machine limits from a reference catalog")
     parser.add_argument("--engine", type=Path, default=ROOT / "target/release/edge")
+    parser.add_argument("--deadline-burst", type=int, default=1, help="simultaneous timed decisions per arrival")
     args = parser.parse_args()
+    if args.deadline_burst < 1:
+        parser.error("--deadline-burst must be positive")
     args.output.write_text(
         json.dumps(
-            trial(args.catalog, args.wav, args.clips, args.mode, args.capacity_catalog, args.engine),
+            trial(args.catalog, args.wav, args.clips, args.mode, args.capacity_catalog, args.engine, args.deadline_burst),
             ensure_ascii=False,
             indent=2,
         )

@@ -138,12 +138,26 @@ pub struct Plan {
     pub chunk: usize,
     #[serde(default)]
     pub load_ms: u64,
+    /// Estimated acquisition time for a release requiring network access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch_ms: Option<u64>,
     #[serde(default)]
     pub step_ms: u64,
     #[serde(default)]
     pub quality: Option<Quality>,
     #[serde(default)]
     pub options: Value,
+}
+
+/// Installation inputs visible on disk. A local source is still verified at installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseAvailability {
+    Unmanaged,
+    Installed,
+    Local,
+    Download,
+    Unavailable,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

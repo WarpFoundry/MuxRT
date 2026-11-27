@@ -1,6 +1,6 @@
 //! Catalogs are trusted deployment inputs; contents are verified before publication.
 use anyhow::{ensure, Context, Result};
-use contracts::{Object, Plan, Plugin};
+use contracts::{Object, Plan, Plugin, ReleaseAvailability};
 use rustix::fs::{flock, FlockOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -69,7 +69,7 @@ fn download(url: &str, stage: &mut fs::File) -> Result<String> {
     Ok(digest)
 }
 
-fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
+fn object_key(item: &Object) -> Result<String> {
     ensure!(
         item.sha256.len() == 64
             && item
@@ -78,11 +78,19 @@ fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
         "bad object hash"
     );
-    let key = format!(
+    Ok(format!(
         "{}-{}",
         item.sha256,
         if item.executable { "x" } else { "r" }
-    );
+    ))
+}
+
+fn remote(source: &str) -> bool {
+    source.starts_with("https://") || source.starts_with("http://")
+}
+
+fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
+    let key = object_key(item)?;
     let name = objects.join(&key);
     if name.is_file() {
         return Ok(name);
@@ -110,7 +118,7 @@ fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
         .suffix(".part")
         .rand_bytes(0)
         .tempfile_in(&transfers)?;
-    let digest = if item.source.starts_with("https://") || item.source.starts_with("http://") {
+    let digest = if remote(&item.source) {
         download(&item.source, stage.as_file_mut())?
     } else {
         copy_digest(
@@ -171,6 +179,54 @@ fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
         Sha256::digest(serde_json::to_vec(&plan.release)?)
     ));
     Ok((cache, release))
+}
+
+/// Read-only description of cache paths. Sampling opens no model or network connection.
+pub struct ReleaseProbe {
+    directory: PathBuf,
+    files: Vec<(Option<PathBuf>, Option<PathBuf>)>,
+}
+
+impl ReleaseProbe {
+    pub fn new(plan: &Plan, root: &Path) -> Result<Self> {
+        let (cache, directory) = release_paths(plan, root)?;
+        let objects = cache.join("objects");
+        let files = plan
+            .release
+            .values()
+            .map(|item| {
+                (
+                    object_key(item).ok().map(|key| objects.join(key)),
+                    (!remote(&item.source)).then(|| root.join(&item.source)),
+                )
+            })
+            .collect();
+        Ok(Self { directory, files })
+    }
+
+    pub fn sample(&self) -> ReleaseAvailability {
+        use ReleaseAvailability::*;
+        if self.files.is_empty() {
+            return Unmanaged;
+        }
+        if self.directory.is_dir() {
+            return Installed;
+        }
+        let mut status = Local;
+        for (object, source) in &self.files {
+            let Some(object) = object else {
+                return Unavailable;
+            };
+            if !object.is_file() {
+                match source {
+                    Some(path) if !path.is_file() => return Unavailable,
+                    None => status = Download,
+                    _ => (),
+                }
+            }
+        }
+        status
+    }
 }
 
 /// Install and verify the files of a plan without starting its worker.

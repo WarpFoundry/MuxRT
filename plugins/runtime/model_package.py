@@ -259,10 +259,10 @@ def build_target(
         if type(timeout) is not int or not 0 < timeout < 1 << 64:
             raise ValueError(f"{model}: worker_timeout_ms must be a positive uint64")
         plan["options"]["worker_timeout_ms"] = timeout
-    for field in ("step_ms", "load_ms"):
+    for field in ("step_ms", "load_ms", "fetch_ms"):
         if field in target:
             value = target[field]
-            if type(value) is not int or value < 0:
+            if type(value) is not int or not 0 <= value < 1 << 64:
                 raise ValueError(f"{model}: invalid {field} estimate")
             plan[field] = value
     quality = target.get("quality", spec.get("quality"))

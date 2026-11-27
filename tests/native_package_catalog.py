@@ -22,7 +22,7 @@ def trial():
             "targets": {
                 "linux-host": [
                     dict(target, profile="python"),
-                    dict(target, profile="native", native_worker="program", worker_timeout_ms=850),
+                    dict(target, profile="native", native_worker="program", worker_timeout_ms=850, fetch_ms=35),
                     dict(target, profile="bad-timeout", worker_timeout_ms=0),
                     dict(
                         target,
@@ -62,6 +62,7 @@ def trial():
         plans = {p["profile"]: p for p in result["plans"]}
         assert set(plans) == {"python", "native"}, result
         native = plans["native"]
+        assert native["fetch_ms"] == 35 and "fetch_ms" not in plans["python"]
         assert native["options"]["worker_timeout_ms"] == 850
         assert "worker_timeout_ms" not in plans["python"]["options"]
         assert native["options"]["revision"] == plans["python"]["options"]["revision"]

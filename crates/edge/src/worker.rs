@@ -163,14 +163,19 @@ impl Instance {
                     output: None,
                 }));
             }
-            Action::TrimWeights { domain, mib, .. } => {
-                let report = match p.call(json!({"op":"trim_weights","domain":domain,"mib":mib}))? {
+            Action::TrimWeights { domain, mib, .. } | Action::TrimMemory { domain, mib, .. } => {
+                let op = if matches!(a, Action::TrimMemory { .. }) {
+                    "trim_memory"
+                } else {
+                    "trim_weights"
+                };
+                let report = match p.call(json!({"op":op,"domain":domain,"mib":mib}))? {
                     Ok(report) => report,
                     Err(error) => json!({"error":error}),
                 };
                 return Ok(Outcome::Advanced(Progress {
                     next_phase: None,
-                    phase: "trim_weights".into(),
+                    phase: op.into(),
                     tokens: 0,
                     output: None,
                     telemetry: report,

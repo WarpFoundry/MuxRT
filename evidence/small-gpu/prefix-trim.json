@@ -1,0 +1,149 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "budget_mib": 4644,
+  "deficit_mib": 32,
+  "background_tokens": [
+    1114,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414
+  ],
+  "matches_independent": true,
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "trim": {
+    "confirmed_mib": 37,
+    "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "ms": 1.816482,
+    "remaining_mib": 1907,
+    "report": {
+      "allocator_returned_bytes": 67108864,
+      "confirmed_prefix_bytes": 39075840,
+      "evicted_prefix_entries": 2,
+      "prefix_budget_bytes": 170639360,
+      "released_mib": 37,
+      "removed_prefix_bytes": 39075840,
+      "removed_weight_bytes": 0
+    }
+  },
+  "first_turn": 68,
+  "decision_turn": 76,
+  "last_turn": 125,
+  "before": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1203.46533203125,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 0,
+    "kv_pages": {
+      "allocated_bytes": 3735552,
+      "budget_bytes": 33554432,
+      "live_bytes": 3637248,
+      "page_reuses": 282,
+      "tail_copies": 306,
+      "unreferenced_bytes": 98304
+    },
+    "process_peak_rss_mib": 2404.53515625,
+    "reclaimable_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1116
+    },
+    "reclaimable_prefix_bytes": 174170112,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "retained_weight_bytes": {
+      "cuda": 996229824
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 548864,
+        "weights": 25915640512
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 25916189376
+      }
+    }
+  },
+  "after": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1204.15283203125,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 0,
+    "kv_pages": {
+      "allocated_bytes": 3735552,
+      "budget_bytes": 33554432,
+      "live_bytes": 3538944,
+      "page_reuses": 648,
+      "tail_copies": 576,
+      "unreferenced_bytes": 196608
+    },
+    "process_peak_rss_mib": 2405.09375,
+    "reclaimable_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1078
+    },
+    "reclaimable_prefix_bytes": 134995968,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "retained_weight_bytes": {
+      "cuda": 996229824
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 811008,
+        "weights": 50326489792
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 50327300800
+      }
+    }
+  }
+}

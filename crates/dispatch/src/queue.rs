@@ -44,6 +44,7 @@ struct Resident {
     maintenance: bool,
     charged: Memory,
     reclaimable: Memory,
+    trim_memory: bool,
     workspace: Memory,
     last: u64,
 }
@@ -66,6 +67,11 @@ pub enum Action {
         plan: usize,
         id: String,
     },
+    TrimMemory {
+        plan: usize,
+        domain: String,
+        mib: u64,
+    },
     TrimWeights {
         plan: usize,
         domain: String,
@@ -81,6 +87,7 @@ impl Action {
             Self::Batch { plan, .. }
             | Self::Step { plan, .. }
             | Self::Cancel { plan, .. }
+            | Self::TrimMemory { plan, .. }
             | Self::TrimWeights { plan, .. }
             | Self::Unload { plan } => *plan,
         }
@@ -349,7 +356,7 @@ impl Dispatcher {
                             .max(extra.saturating_sub(
                                 available.get(domain).copied().unwrap_or(u64::MAX),
                             ));
-                    if let Some((&owner, _)) = self
+                    if let Some((&owner, donor)) = self
                         .residents
                         .iter()
                         .filter(|(owner, r)| {
@@ -365,10 +372,18 @@ impl Dispatcher {
                         })
                         .min_by_key(|(_, r)| r.last)
                     {
-                        trim = Some(Action::TrimWeights {
-                            plan: owner,
-                            domain: domain.clone(),
-                            mib: missing,
+                        trim = Some(if donor.trim_memory {
+                            Action::TrimMemory {
+                                plan: owner,
+                                domain: domain.clone(),
+                                mib: missing,
+                            }
+                        } else {
+                            Action::TrimWeights {
+                                plan: owner,
+                                domain: domain.clone(),
+                                mib: missing,
+                            }
                         });
                     }
                 }
@@ -407,7 +422,9 @@ impl Dispatcher {
         });
         match &a {
             Action::Batch { .. } => unreachable!(),
-            Action::TrimWeights { .. } | Action::Unload { .. } => r.maintenance = true,
+            Action::TrimMemory { .. } | Action::TrimWeights { .. } | Action::Unload { .. } => {
+                r.maintenance = true
+            }
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
                 e.first_dispatch_ms
@@ -574,7 +591,7 @@ impl Dispatcher {
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         let plan = a.plan();
         self.tick += 1;
-        if let Action::TrimWeights { domain, .. } = a {
+        if let Action::TrimMemory { domain, .. } | Action::TrimWeights { domain, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             let confirmed = progress.telemetry["released_mib"]
                 .as_u64()
@@ -584,7 +601,12 @@ impl Dispatcher {
             *charge = charge.saturating_sub(confirmed);
             r.reclaimable.remove(domain);
             r.maintenance = false;
-            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_weight_trim"] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":charge,"report":progress.telemetry});
+            let label = if r.trim_memory {
+                "last_memory_trim"
+            } else {
+                "last_weight_trim"
+            };
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":charge,"report":progress.telemetry});
             return None;
         }
         if let Action::Unload { .. } = a {
@@ -596,7 +618,11 @@ impl Dispatcher {
         let resident = self.residents.get_mut(&plan)?;
         let id = resident.busy.take()?;
         resident.last = self.tick;
-        if let Some(values) = progress.telemetry["reclaimable_weight_mib"].as_object() {
+        let total = progress.telemetry["reclaimable_mib"].as_object();
+        if let Some(values) =
+            total.or_else(|| progress.telemetry["reclaimable_weight_mib"].as_object())
+        {
+            resident.trim_memory = total.is_some();
             resident.reclaimable = values
                 .iter()
                 .filter_map(|(domain, size)| {

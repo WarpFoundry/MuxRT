@@ -10,7 +10,7 @@ import time
 from service import ROOT, call, chat
 
 
-def run(catalog, graphs=False):
+def run(catalog, graphs=False, prefix=False):
     config = json.loads(catalog.read_text())
     plans = {p["model"]: p for p in config["plans"]}
     source = plans["Qwen3.5-0.8B"]
@@ -20,9 +20,12 @@ def run(catalog, graphs=False):
     if graphs:
         source["options"].update(keep_mib=2200, cuda_graph_buckets=[1])
         source["resident_mib"][device] = 2712
-    # Leave a 96 MiB deficit while the first session is live.
+    deficit = 32 if prefix else 96
+    if prefix:
+        source["options"].update(kv_page_tokens=8, kv_pool_mib=32, prefix_cache_mib=200, prefix_share_scope="test")
+        source["resident_mib"][device] += 232
     cap = sum(target[k][device] for k in ("resident_mib", "session_mib", "work_mib"))
-    cap += source["resident_mib"][device] + source["session_mib"][device] - 96
+    cap += source["resident_mib"][device] + source["session_mib"][device] - deficit
     config["devices"][device] = cap
     prompt = "Copy these words exactly: " + "red blue green gold " * 16
     background = chat("background", prompt, 48)
@@ -39,6 +42,10 @@ def run(catalog, graphs=False):
                 if sock.exists() or server.poll() is not None:
                     break
                 time.sleep(0.01)
+            if prefix:
+                seed = call(sock, dict(id="seed", model=source["model"], task="next-token",
+                                       input=dict(input_ids=list(range(40, 180)), k=4, prefix_share_scope="test")))
+                assert "ok" in seed, seed
             reference = call(sock, dict(background, id="alone"))
             assert "ok" in reference, reference
             with ThreadPoolExecutor(1) as clients:
@@ -52,20 +59,26 @@ def run(catalog, graphs=False):
     assert resumed["ok"] == reference["ok"]
     assert front["ok"]["option_index"] == 1
     life = front["instance_lifecycle"][source["id"]]
-    trim = life["last_weight_trim"]
+    trim = life["last_memory_trim" if prefix else "last_weight_trim"]
     assert "last_unload" not in life and trim["confirmed_mib"] > 0, life
     assert trim["report"]["allocator_returned_bytes"] >= trim["confirmed_mib"] * 1048576
     assert resumed["trace"][0]["turn"] < front["trace"][0]["turn"] < resumed["trace"][-1]["turn"]
     before = reference["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
     after = resumed["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
-    assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
+    if prefix:
+        report = trim["report"]
+        assert report["confirmed_prefix_bytes"] > 0 and report["evicted_prefix_entries"] > 0, trim
+        assert report["confirmed_prefix_bytes"] <= 200 * 1048576 - report["prefix_budget_bytes"]
+        assert report["confirmed_prefix_bytes"] + before - after >= trim["confirmed_mib"] * 1048576
+    else:
+        assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
     if graphs:
         initial = reference["trace"][-1]["resources"]
         final = resumed["trace"][-1]["resources"]
         assert final["graph_pinned_weight_bytes"] == initial["graph_pinned_weight_bytes"] > 0
         assert final["cuda_graph_replays"] > initial["cuda_graph_replays"]
         assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
-    return dict(device=device, budget_mib=cap, deficit_mib=96, background_tokens=resumed["ok"]["token_ids"],
+    return dict(device=device, budget_mib=cap, deficit_mib=deficit, background_tokens=resumed["ok"]["token_ids"],
                 matches_independent=True, decision=front["ok"], trim=trim,
                 first_turn=resumed["trace"][0]["turn"], decision_turn=front["trace"][0]["turn"],
                 last_turn=resumed["trace"][-1]["turn"],
@@ -77,5 +90,6 @@ if __name__ == "__main__":
     p.add_argument("catalog", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--graphs", action="store_true")
+    p.add_argument("--prefix", action="store_true")
     args = p.parse_args()
-    args.output.write_text(json.dumps(run(args.catalog, args.graphs), indent=2)+"\n")
+    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix), indent=2)+"\n")

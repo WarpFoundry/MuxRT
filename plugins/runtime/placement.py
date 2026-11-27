@@ -122,3 +122,31 @@ class Transfers:
 
     def report(self):
         return dict(bytes_by_role=dict(self.bytes_by_role), bytes_by_route=dict(self.bytes_by_route))
+
+
+def trim_cuda_memory(prefixes, weights, protected, mib):
+    """Shrink retained state at a safe point and report capacity returned to the device."""
+    target = mib * 1048576
+    cuda = torch.cuda
+    cuda.synchronize()
+    reserved = cuda.memory_reserved()
+    allocated = cuda.memory_allocated()
+    old_budget = prefixes.budget
+    entries = len(prefixes.lru)
+    while allocated - cuda.memory_allocated() < target and prefixes.evict_one():
+        pass
+    removed = max(0, allocated - cuda.memory_allocated())
+    # Retire headroom permanently. Pool pages still owned by the instance are
+    # charged separately and cannot contribute to removed (allocated) bytes.
+    prefixes.budget = max(old_budget - removed, prefixes.used)
+    cuda.empty_cache()
+    returned = max(0, reserved - cuda.memory_reserved())
+    prefix_credit = min(old_budget - prefixes.budget, removed, returned)
+    removed_weights = 0
+    if prefix_credit < target:
+        removed_weights = weights.shrink("cuda", target - prefix_credit, protected)
+        cuda.empty_cache()
+    returned = max(0, reserved - cuda.memory_reserved())
+    return dict(evicted_prefix_entries=entries-len(prefixes.lru), prefix_budget_bytes=prefixes.budget,
+                removed_prefix_bytes=removed, confirmed_prefix_bytes=prefix_credit, removed_weight_bytes=removed_weights,
+                allocator_returned_bytes=returned, released_mib=min(prefix_credit + removed_weights, returned, max(0, allocated - cuda.memory_allocated())) // 1048576)

@@ -225,52 +225,56 @@ fn workers_on_distinct_devices_cannot_spend_the_same_host_headroom() {
 
 #[test]
 fn trim_requires_ack_and_only_credits_confirmed_release() {
-    for confirmed in [0, 10, 30] {
-        let mut cat = catalog();
-        cat.plans[1].resident_mib.insert("gpu".into(), 35);
-        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
-        d.add(job("generating", "large", 0)).unwrap();
-        let first = step(&mut d, "generating");
-        d.complete(
-            &first,
-            Progress {
-                phase: "prefill".into(),
-                next_phase: None,
-                tokens: 1,
-                output: None,
-                telemetry: json!({"reclaimable_weight_mib":{"gpu":40}}),
-            },
-            1.,
-        );
-        d.add(job("short", "other", 8)).unwrap();
-        let trim = d.next_action().unwrap();
-        assert!(matches!(
-            &trim,
-            Action::TrimWeights {
-                plan: 0,
-                mib: 30,
-                ..
-            }
-        ));
-        assert!(d.next_action().is_none());
-        d.complete(
-            &trim,
-            Progress {
-                phase: "trim_weights".into(),
-                next_phase: None,
-                tokens: 0,
-                output: None,
-                telemetry: json!({"released_mib":confirmed}),
-            },
-            1.,
-        );
-        step(
-            &mut d,
-            if confirmed == 30 {
-                "short"
-            } else {
-                "generating"
-            },
-        );
+    for field in ["reclaimable_weight_mib", "reclaimable_mib"] {
+        for confirmed in [0, 10, 30] {
+            let mut cat = catalog();
+            cat.plans[1].resident_mib.insert("gpu".into(), 35);
+            let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+            d.add(job("generating", "large", 0)).unwrap();
+            let first = step(&mut d, "generating");
+            d.complete(
+                &first,
+                Progress {
+                    phase: "prefill".into(),
+                    next_phase: None,
+                    tokens: 1,
+                    output: None,
+                    telemetry: json!({(field):{"gpu":40}}),
+                },
+                1.,
+            );
+            d.add(job("short", "other", 8)).unwrap();
+            let trim = d.next_action().unwrap();
+            let expected = match &trim {
+                Action::TrimWeights {
+                    plan: 0, mib: 30, ..
+                } => "reclaimable_weight_mib",
+                Action::TrimMemory {
+                    plan: 0, mib: 30, ..
+                } => "reclaimable_mib",
+                _ => panic!("unexpected action {trim:?}"),
+            };
+            assert_eq!(field, expected);
+            assert!(d.next_action().is_none());
+            d.complete(
+                &trim,
+                Progress {
+                    phase: "trim_weights".into(),
+                    next_phase: None,
+                    tokens: 0,
+                    output: None,
+                    telemetry: json!({"released_mib":confirmed}),
+                },
+                1.,
+            );
+            step(
+                &mut d,
+                if confirmed == 30 {
+                    "short"
+                } else {
+                    "generating"
+                },
+            );
+        }
     }
 }

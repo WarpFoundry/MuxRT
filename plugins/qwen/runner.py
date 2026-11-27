@@ -47,12 +47,14 @@ class Instance:
             opts.get("kv_pool_mib", 0),
         )
         self.prefixes = None
+        self.elastic_prefix = False
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):
                 raise ValueError("prefix reuse requires paged KV and an explicit plan sharing scope")
             self.prefixes = PrefixCache(opts["prefix_cache_mib"] * 1048576)
             self.graph.pages.evict_prefix = self.prefixes.evict_one
+            self.elastic_prefix = set(self.graph.placement) == {"cuda"}
         if opts.get("mlp_operator"):
             self.graph.register_mlp(opts["mlp_operator"])
         if opts.get("engram"):
@@ -332,6 +334,23 @@ class Instance:
         return dict(removed_weight_bytes=owned, allocator_returned_bytes=returned,
                     released_mib=min(owned, returned) // 1048576)
 
+    def reclaimable_prefix_bytes(self):
+        from runtime.placement import storages
+
+        # A conservative lower bound excludes the entire page pool and all live
+        # recurrent tensors, including ones no snapshot actually references.
+        if not self.prefixes.used:
+            return 0
+        live = storages(t for session in self.sessions.values() if session["state"] is not None
+                        for t in self.graph.state_tensors(session["state"], include_pages=False))
+        return max(0, self.prefixes.used - self.graph.pages.allocated - sum(live.values()))
+
+    def trim_memory(self, domain, mib):
+        if not self.elastic_prefix or domain != self.accelerator or mib <= 0:
+            raise ValueError("memory release unavailable for this domain")
+        from runtime.placement import trim_cuda_memory
+        return trim_cuda_memory(self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib)
+
     def telemetry(self, s):
         telemetry = {
             "decode_batch_ready": self.ready(s),
@@ -350,6 +369,10 @@ class Instance:
             storage = self.graph.weights.storage
             reclaimable = storage.reclaimable("cuda", self.pinned_weights())
             telemetry["reclaimable_weight_mib"] = {self.accelerator: reclaimable // 1048576}
+            if self.elastic_prefix:
+                prefix_bytes = self.reclaimable_prefix_bytes()
+                telemetry["reclaimable_prefix_bytes"] = prefix_bytes
+                telemetry["reclaimable_mib"] = {self.accelerator: (reclaimable + prefix_bytes) // 1048576}
             telemetry["graph_pinned_weight_bytes"] = storage.bytes_by_device["cuda"] - reclaimable
             telemetry["cuda_peak_allocated_mib"] = (
                 self.torch.cuda.max_memory_allocated() / 1048576
@@ -377,6 +400,8 @@ def serve():
                 worker = Instance(r["plan"])
             elif op == "open":
                 worker.open(r["request"])
+            elif op == "trim_memory":
+                value = worker.trim_memory(r["domain"], r["mib"])
             elif op == "trim_weights":
                 value = worker.trim_weights(r["domain"], r["mib"])
             elif op == "tick_batch":

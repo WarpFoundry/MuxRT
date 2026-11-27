@@ -512,3 +512,23 @@ g++ -std=c++17 -I"$NPU_INCLUDE" tests/models/mnist12/compile_fixture.cpp -L"$NPU
 LD_LIBRARY_PATH="$NPU_LIB" "$BUILD_PYTHON" tests/models/npu_denoiser/build_fixture.py "$OUT/package" "$OUT/compile_fixture"
 EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/npu_model_steps.py "$OUT/package" "$MODEL_PYTHON" "$OUT/result.json"
 ```
+
+## 整数图端口的类型路由与主存额度
+
+在 Intel Arrow Lake NPU 上，将不同元素类型的固定图注册为同一版本、同一任务的具名计划。七个小图均以 `[1, 8]` 为输入形状。服务仅凭调用输入选择正确计划，客户端无需提交计划 ID。SDK 直接装载指定计划时同样检查输入。整数图的 JSON 输入和输出全程按整数处理。测试覆盖 8、16、32 位有符号及无符号共六种整数类型，包括 −2,147,483,648、16,777,217 和 4,294,967,295。独立 SDK、共享服务、包内缓冲区调用均与整数参考排列逐元素一致，硬件忙碌计数均有增长。原有 FP32 请求省略类型时仍选中 FP32 图。
+
+量化查表示例以 INT32 索引读取 8 个 INT8 表项。返回的有符号字节直接作为第二张图的输入，组合输出与独立查表和排列完全一致。边界测试覆盖错误符号、越界、浮点数、布尔值、错误类型以及显式空值。冷态不匹配请求未触发模型装载。设备插件只对接编译图的端口类型，权重编码和量化比例由制品及模型包解释。[真机数据](../evidence/intel-npu/integer-ports.json) · [回放程序](../tests/npu_integer_ports.py)
+
+| 输入、输出均为 256 × 1024 | 图文件 | 两个绑定端口 | 图文件与端口合计 |
+|---|---:|---:|---:|
+| INT8 | 24,424 B | 524,288 B | 548,712 B |
+| INT32 | 25,048 B | 2,097,152 B | 2,122,200 B |
+
+测试用 1 MiB 常驻额度检验下界。INT8 通过并完成 262,144 个元素的真机排列。对同形状 INT32，单图目标与包内调用目标都在生成目录时给出额度不足的原因。提高额度后 INT32 全部元素验证通过。手动缩减已分发计划的额度或篡改其端口类型，装载阶段都会拒绝。表中合计仅覆盖图文件和端口。实际部署的常驻额度还要容纳驱动、进程、编译图的执行资源和模型代码。
+
+复现沿用上一节的设备驱动和离线编译器。运行整数测试的解释器只需 Python 标准库。
+
+```sh
+LD_LIBRARY_PATH="$NPU_LIB" "$BUILD_PYTHON" tests/models/npu_integer/build_fixture.py "$OUT/integer-package" "$OUT/compile_fixture"
+EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/npu_integer_ports.py "$OUT/integer-package" "$OUT/integer-ports.json"
+```

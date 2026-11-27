@@ -65,7 +65,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 示例队列与宿主共享已注册的主存。只有提供独立物理内存池的插件才在 `domains` 中发布该域的容量（MiB）。不可用的设备报告 `ready=False` 及 `reason`。可选的 `plans(model_dir, options, ready_queues, repo_root)` 返回工作进程映射和模型计划列表，或以 `None` 表示不支持该模型。这些计划可以和既有架构适配器产生的计划并存。使用 `--device QUEUE` 限定生成的计划，服务和 SDK 使用同一份清单。旧版清单沿用原来的计算设备与内存域对应关系。
 
-模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。第四项可选，填写设备制品要求的 `input_equals` 字典。目录工具将其与模型目标声明的条件合并，同一位置的值冲突时报告该设备候选无法绑定。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
+模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。第四项可选，填写设备制品要求的 `input_equals` 字典。第五项是其中允许省略的字段路径列表；模型包和设备都声明约束时，仅在双方都允许时接受缺省。目录工具将其与模型目标声明的条件合并，同一位置的值冲突时报告该设备候选无法绑定。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
 
 设备插件也可返回 `(None, None, options)`，沿用通用模型包工作进程和用户选择的 Python 解释器。`options["package_context"]` 指向该设备插件的入口文件，其中的 `load_context(plan)` 在当前模型进程中构造运行资源，并通过 `context["provider"]` 交给包的 `load_model`。这让厂商图提交和包内控制流可以独立演进。
 
@@ -79,7 +79,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
 
-模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状、连续 FP32 张量，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape` 和按该布局展平的 `values`。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](evidence/intel-npu/intel-npu.json)
+模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状的连续张量，端口类型支持 `fp32`、`int8`、`uint8`、`int16`、`uint16`、`int32` 与 `uint32`，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape`、`dtype` 和按该布局展平的 `values`。原有 FP32 输入允许省略 `dtype`。整数请求须声明类型，元素须为该类型范围内的 JSON 整数。返回的整数张量带有 `dtype`，可直接用作同类型图的输入。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](evidence/intel-npu/intel-npu.json)
 
 本机验证制品位于项目旁的 `../../work/npu-sdk/mnist-12`，原始 ONNX 模型和官方输入输出保存在该目录。以下命令从仓库根目录执行，需要当前运行账户具有设备权限。测试读取官方样本时使用 Python 的 `onnx` 包。本机隔离的测试依赖位于 `$fixture/test-python`。
 
@@ -97,7 +97,7 @@ PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture
 
 多步模型可以在 Intel NPU 目标的 `provider_options.graphs` 中按名称登记多张图。每项沿用单图的 `blob`、`ports`、`pci_ids` 和 `min_graph_version`，对应图文件列入该目标的制品。目录生成器按设备校验每张图。应用传给模型的输入由包定义；内部图端口属于模型实现。
 
-在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持连续的本机 FP32 缓冲区，输出是该次调用独有的平坦 `array("f")`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
+在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持与端口类型一致的连续本机字节序缓冲区。输出是该次调用独有的平坦 Python `array`，FP32 使用 `f`，8、16、32 位有符号整数依次使用 `b/h/i`，无符号使用 `B/H/I`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
 
 每张图加载一次，活跃会话共用已加载的图并各自持有输出。在共享主存域 `cpu:0` 为图文件、已绑定的设备可见端口、驱动和包自身开销预留常驻额度；每个会话的中间结果按会话预算计。插件会在创建设备图之前核对图文件和端口的字节数下界，可从 `context["provider"]["storage"]` 读取这两项。驱动分配和进程 RSS 另行观测。[三步去噪包](tests/models/npu_denoiser/sampler.py) · [同版本 GPU 与 NPU 的迁移记录](evidence/intel-npu/cooperative-denoiser.json)
 
@@ -310,6 +310,8 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 同一版本可以在不同设备上提供不同的任务和输入形状。设备目标的 `tasks` 可以取包级任务列表的非空子集，省略时继承全部任务。例如图像模型在 GPU 上提供分类和特征提取，编译到 NPU 的图只提供分类。
 
 `input_equals` 是设备计划对**初始请求**的约束。例如 `{"/tensors/Input3/shape": [1, 1, 28, 28]}` 要求该字段存在且值相等。键是相对 `request.input` 的 JSON Pointer，多个条件要同时满足，显式 `null` 区别于字段缺失。Intel NPU 插件根据原生图清单生成各输入端口的形状条件，加载时继续核对驱动报告的真实端口，执行时检查元素个数。其他模型可选自己的字段。共享服务先筛选任务、输入、版本和设备，再比较可用预算和执行成本。独立 SDK 对显式加载的计划在 `start` 时检查。已开始的会话向另一计划迁移时，SDK 核对目标任务及原始输入已经匹配的条件，只保留同模型、同版本目录中声明且命中的值。另一个目录新增的条件需要重新发起请求以供核对。[指针语法](https://www.rfc-editor.org/rfc/rfc6901) · [双设备回放](evidence/intel-npu/input-routing.json)
+
+计划可在 `input_optional` 中列出 `input_equals` 里允许省略的路径。省略时沿用模型自己的缺省行为，显式传入的值仍须严格匹配，JSON `null` 也作为显式值处理。目录查询、请求准入、选择同形状的不同设备计划和 SDK 的会话迁移使用这套规则。NPU 单图插件用它兼容省略类型的 FP32 请求；由包内代码调用的图仍可自行定义面向应用的输入。[整数端口与同形状路由回放](evidence/intel-npu/integer-ports.json)
 
 包的每个设备目标可用正整数 `max_sessions` 限制共享调度器在该计划上同时绑定的会话数。新请求、首次合批与迁入目标共用这一上限。等待输入的会话继续占用名额，取消或完成后释放。省略该字段时，计划按各物理域额度准入。独立 SDK 由宿主管理并发。对支持多行步进合批的计划，交互策略还会比较当前就绪会话数与包声明的批宽。相同任务和优先级的就绪会话在所有兼容计划上都够一批时，已有计算优先于再开普通会话；等不到可派发工作时仍尝试新请求。显式时限请求沿用正常优先级，正在等追加输入的会话不参与就绪计数。
 

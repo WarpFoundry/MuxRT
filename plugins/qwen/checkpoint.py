@@ -1,5 +1,6 @@
 """Local session migration at completed execution boundaries using safetensors and JSON."""
 
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -50,13 +51,20 @@ def export(worker, ident, destination, staging_bytes=None):
     session = worker.sessions[ident]
     meta = {k: v for k, v in session.items() if k not in ("state", "hidden")}
     tensors = {}
+    paged = {}
     state = session["state"]
     if state is not None:
         at, blocks, history = state
+        counts = []
         for i, block in enumerate(blocks):
+            if worker.graph.paged_layer(i):
+                paged[i] = block
+                counts.append(2)
+                continue
+            counts.append(len(block))
             for j, t in enumerate(block):
                 tensors[f"b.{i}.{j}"] = t
-        meta["cache"] = [at, [len(b) for b in blocks], history]
+        meta["cache"] = [at, counts, history]
     for i, t in enumerate(session["hidden"]):
         tensors[f"h.{i}"] = t
     data = dict(
@@ -66,10 +74,24 @@ def export(worker, ident, destination, staging_bytes=None):
         session=meta,
         hidden=len(session["hidden"]),
     )
+    page_payload = 0
+    page_storage = Counter()
+    for table in paged.values():
+        _, heads, _, dim = table.pages[0].tensor.shape
+        page_payload += 2 * heads * table.length * dim * table.pages[0].tensor.element_size()
+        for page in table.pages:
+            page_storage[str(page.tensor.device)] += page.tensor.untyped_storage().nbytes()
+    payload = page_payload + sum(t.numel() * t.element_size() for t in tensors.values())
+    if staging_bytes is not None and payload > staging_bytes:
+        raise ValueError(f"checkpoint_export needs {payload} bytes in cpu, allowance {staging_bytes}")
     staged, placement = worker.graph.transfers.place_group(
-        tensors, dict.fromkeys(tensors, "cpu"), "checkpoint_export",
-        {} if staging_bytes is None else {"cpu": staging_bytes},
+        tensors, dict.fromkeys(tensors, "cpu"), "checkpoint_export", {}
     )
+    for i, table in paged.items():
+        for j, tensor in enumerate(worker.graph.pages.export(table, worker.graph.transfers)):
+            staged[f"b.{i}.{j}"] = tensor
+    placement["destination_bytes"]["cpu"] = payload
+    placement["source_storage_bytes"] = dict(Counter(placement["source_storage_bytes"]) + page_storage)
     save_file(staged, folder / "state.safetensors")
     (folder / "state.json").write_text(json.dumps(data))
     return dict(
@@ -114,10 +136,42 @@ def restore(worker, ident, source, staging_bytes=None):
     domains = {"cpu": "cpu:0", "cuda": worker.accelerator}
     quota = worker.plan.get("session_mib", {})
     limits = {device: quota.get(domain, 0) * 1048576 for device, domain in domains.items()} if "session_mib" in worker.plan else {}
-    placed, placement = worker.graph.transfers.place_group(tensors, targets, "checkpoint_restore", limits)
-    state = None if cache is None else (
-        at, [[placed[f"b.{i}.{j}"] for j in range(n)] for i, n in enumerate(counts)], history
+    page_layers = {}
+    required = Counter()
+    for key, device in targets.items():
+        required[device] += tensors[key].numel() * tensors[key].element_size()
+    if cache is not None:
+        for i, count in enumerate(counts):
+            if not worker.graph.paged_layer(i):
+                continue
+            keys = [f"b.{i}.{j}" for j in range(count)]
+            if count != 2 or any(tensors[key].shape != (worker.graph.shape[1], at, worker.graph.shape[2]) for key in keys):
+                raise ValueError("invalid full-attention checkpoint shape")
+            k, v = (tensors[key] for key in keys)
+            device = worker.graph.placement[i]
+            width = worker.graph.pages.width
+            padding = (-at) % width
+            required[device] += padding * k.shape[0] * k.shape[2] * (k.element_size()+v.element_size())
+            page_layers[i] = (k, v)
+            for key in keys:
+                del targets[key]
+    for device, size in required.items():
+        if device in limits and size > limits[device]:
+            raise ValueError(f"checkpoint_restore needs {size} bytes in {device}, allowance {limits[device]}")
+    placed, placement = worker.graph.transfers.place_group(
+        {key: tensors[key] for key in targets}, targets, "checkpoint_restore", limits
     )
+    placement["source_storage_bytes"] = {"cpu": payload}
+    placement["destination_bytes"] = dict(required)
+    state = None
+    if cache is not None:
+        blocks = []
+        for i, count in enumerate(counts):
+            if i in page_layers:
+                blocks.append(worker.graph.pages.restore(*page_layers[i], worker.graph.placement[i], worker.graph.transfers))
+            else:
+                blocks.append([placed[f"b.{i}.{j}"] for j in range(count)])
+        state = at, blocks, history
     s.update(state=state, hidden=[placed[f"h.{i}"] for i in range(data["hidden"])])
     if worker.device == "cuda":
         worker.torch.cuda.synchronize()

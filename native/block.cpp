@@ -25,22 +25,46 @@ Tensor rotate(const Tensor& t, const Tensor& cos, const Tensor& sin) {
     return at::cat({a*cos-b*sin, a*sin+b*cos, t.slice(-1,2*width)}, -1);
 }
 
-std::tuple<Tensor, Cache> attention(const Tensor& x, const Weights& w, const Cache& past,
-                                    at::IntArrayRef shape, const Tensor& cos, const Tensor& sin,
-                                    double eps) {
+struct AttentionInputs {
+    Tensor q, k, v, gate;
+};
+AttentionInputs attention_inputs(const Tensor& x, const Weights& w, at::IntArrayRef shape,
+                                 const Tensor& cos, const Tensor& sin, double eps) {
     const auto n=x.size(0), h=shape[0], k_heads=shape[1], d=shape[2];
     auto both=project(x,w,"self_attn.q_proj").reshape({n,h,2*d}).split(d,-1);
     auto q=rotate(rms(both[0],w.at("self_attn.q_norm.weight"),eps,true),cos,sin).transpose(0,1);
     auto k=project(x,w,"self_attn.k_proj").reshape({n,k_heads,d});
     k=rotate(rms(k,w.at("self_attn.k_norm.weight"),eps,true),cos,sin).transpose(0,1);
     auto v=project(x,w,"self_attn.v_proj").reshape({n,k_heads,d}).transpose(0,1);
+    return {q,k,v,both[1]};
+}
+
+std::tuple<Tensor,Tensor,Tensor,Tensor> paged_inputs(const Tensor& input, const Weights& w,
+        at::IntArrayRef shape, const Tensor& cos, const Tensor& sin, double eps) {
+    auto x = rms(input, w.at("input_layernorm.weight"), eps, true);
+    auto [q,k,v,gate] = attention_inputs(x,w,shape,cos,sin,eps);
+    return {q,k,v,gate};
+}
+
+std::tuple<Tensor,Tensor> paged_output(const Tensor& input, const Weights& w,
+                                       const Tensor& mixed, const Tensor& gate, double eps) {
+    auto gated = mixed.transpose(0,1) * gate.sigmoid();
+    auto residual = input + project(gated.reshape({input.size(0),-1}),w,"self_attn.o_proj");
+    return {residual, rms(residual,w.at("post_attention_layernorm.weight"),eps,true)};
+}
+
+std::tuple<Tensor, Cache> attention(const Tensor& x, const Weights& w, const Cache& past,
+                                    at::IntArrayRef shape, const Tensor& cos, const Tensor& sin,
+                                    double eps) {
+    const auto n=x.size(0), h=shape[0], k_heads=shape[1], d=shape[2];
+    auto [q,k,v,gate] = attention_inputs(x,w,shape,cos,sin,eps);
     const auto offset=past.empty()?0:past[0].size(1);
     if (!past.empty()) { k=at::cat({past[0],k},1); v=at::cat({past[1],v},1); }
     auto kk=k.repeat_interleave(h/k_heads,0), vv=v.repeat_interleave(h/k_heads,0);
     auto scores=at::matmul(q,kk.transpose(-2,-1)).to(at::kFloat)/std::sqrt(double(d));
     auto future=at::ones({n,k.size(1)},x.options().dtype(at::kBool)).triu(offset+1);
     auto probabilities=at::softmax(scores.masked_fill(future,-INFINITY),-1).to(v.scalar_type());
-    auto mixed=at::matmul(probabilities,vv).transpose(0,1)*both[1].sigmoid();
+    auto mixed=at::matmul(probabilities,vv).transpose(0,1)*gate.sigmoid();
     return {project(mixed.reshape({n,-1}),w,"self_attn.o_proj"), {k,v}};
 }
 Tensor unit(const Tensor& x) {
@@ -107,6 +131,8 @@ std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache&
 }
 } // namespace
 TORCH_LIBRARY(edge_native, m) {
+    m.def("paged_inputs(Tensor input, Dict(str, Tensor) weights, int[] shape, Tensor cos, Tensor sin, float eps) -> (Tensor, Tensor, Tensor, Tensor)", paged_inputs);
+    m.def("paged_output(Tensor input, Dict(str, Tensor) weights, Tensor mixed, Tensor gate, float eps) -> (Tensor, Tensor)", paged_output);
     m.def("mlp(Tensor norm, Dict(str, Tensor) weights) -> Tensor",mlp);
     m.def("prepare(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor, Tensor[])", prepare);
     m.def("block(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor[])", block);

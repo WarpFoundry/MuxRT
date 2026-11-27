@@ -146,6 +146,13 @@ def build(args):
                     **extra,
                 ),
             )
+            width = getattr(args, "kv_page_tokens", 0)
+            if width and not cpu:
+                pool = args.kv_pool_mib
+                if pool <= 0:
+                    raise ValueError("KV page pool must have a positive budget")
+                p["resident_mib"][device] += pool
+                p["options"].update(kv_page_tokens=width, kv_pool_mib=pool)
             if not dec and args.decode_batch > 1:
                 p["decode_batch"] = args.decode_batch
                 p["work_mib"][device] *= args.decode_batch
@@ -167,7 +174,7 @@ def build(args):
                     keep_mib={"cpu": cpu_cache, "cuda": gpu_cache},
                 )
                 mixed["resident_mib"] = {
-                    device: gpu_cache + 512,
+                    device: gpu_cache + 512 + p["options"].get("kv_pool_mib", 0),
                     "cpu:0": cpu_cache + reserve["cpu:0"],
                 }
                 mixed["session_mib"]["cpu:0"] = mixed["session_mib"][device]
@@ -200,6 +207,8 @@ if __name__ == "__main__":
     placement.add_argument(
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"
     )
+    p.add_argument("--kv-page-tokens", type=int, choices=(8, 16, 32, 64), help="enable paged CUDA full attention")
+    p.add_argument("--kv-pool-mib", type=int, default=32, help="per-instance physical KV page budget")
     p.add_argument("--chunk", type=int, default=32)
     p.add_argument(
         "--decode-batch",

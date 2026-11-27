@@ -17,6 +17,8 @@ class TextGraph:
         adapter=None,
         variant=None,
         placement=None,
+        kv_page_tokens=0,
+        kv_pool_mib=0,
     ):
         torch.ops.load_library(str(Path(library).resolve()))
         config = json.loads((Path(directory) / "config.json").read_text())
@@ -33,6 +35,15 @@ class TextGraph:
             raise ValueError("layer placement and physical device budgets disagree")
         self.mlp_kernels = {}
         self.memory = None
+        self.pages = None
+        if kv_page_tokens:
+            from runtime.kv_pages import KVPagePool, PageTable
+            from devices.paged_attention import attend
+            if device != "cuda":
+                raise ValueError("paged attention requires a CUDA plan")
+            self.pages = KVPagePool(kv_page_tokens, kv_pool_mib * 1048576)
+            self.empty_table = PageTable((), 0)
+            self.attend = attend
         self.transfers = self.weights.transfers
         if set(self.weights.layers) != set(range(len(self.types))):
             raise ValueError("checkpoint layers do not match the model configuration")
@@ -72,6 +83,19 @@ class TextGraph:
                 raise ValueError("invalid operator layer")
             self.mlp_kernels[i] = module.forward
 
+    def paged_layer(self, layer):
+        return self.pages is not None and self.placement[layer] == "cuda" and self.types[layer] == "full_attention"
+
+    def prepare_paged(self, x, w, past, cos, sin, offset):
+        table = past or self.empty_table
+        if table.length != offset:
+            raise ValueError("KV page table disagrees with the committed position")
+        q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.shape, cos, sin, self.eps)
+        table = self.pages.append(table, k, v)
+        mixed = self.attend(q, table, self.pages)
+        residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
+        return residual, norm, table
+
     @torch.inference_mode()
     def forward(self, ids, state=None):
         offset, old = state[:2] if state is not None else (0, [[] for _ in self.types])
@@ -104,7 +128,11 @@ class TextGraph:
                 self.eps,
                 kind == "full_attention",
             )
-            if i in self.mlp_kernels:
+            if self.paged_layer(i):
+                residual, norm, cell = self.prepare_paged(x, weights, old[i], local_cos, local_sin, offset)
+                kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
+                x = residual + kernel(norm, weights)
+            elif i in self.mlp_kernels:
                 residual, norm, cell = torch.ops.edge_native.prepare(*args)
                 x = residual + self.mlp_kernels[i](norm, weights)
             else:
@@ -139,16 +167,12 @@ class TextGraph:
             residuals = []
             norms = []
             for j, state in enumerate(states):
-                residual, norm, cell = torch.ops.edge_native.prepare(
-                    x[j : j + 1],
-                    w,
-                    state[1][i],
-                    self.shape,
-                    local_cos[j : j + 1],
-                    local_sin[j : j + 1],
-                    self.eps,
-                    kind == "full_attention",
-                )
+                row, rot_cos, rot_sin = x[j:j+1], local_cos[j:j+1], local_sin[j:j+1]
+                if self.paged_layer(i):
+                    residual, norm, cell = self.prepare_paged(row, w, state[1][i], rot_cos, rot_sin, state[0])
+                else:
+                    residual, norm, cell = torch.ops.edge_native.prepare(
+                        row, w, state[1][i], self.shape, rot_cos, rot_sin, self.eps, kind == "full_attention")
                 residuals.append(residual)
                 norms.append(norm)
                 cells[j].append(cell)

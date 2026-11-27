@@ -35,20 +35,21 @@ class KVPagePool:
         heads, _, dim = template.shape
         device = torch.device(device) if device is not None else template.device
         shape = (2, heads, self.width, dim)
-        for i in range(len(self.retired) - 1, -1, -1):
-            tensor, event = self.retired[i]
-            if tensor.shape == shape and tensor.device == device and tensor.dtype == template.dtype:
-                self.retired.pop(i)
-                if event is not None:
-                    torch.cuda.current_stream(tensor.device).wait_event(event)
-                self.reuses += 1
-                return Page(self, tensor)
-        if self.retired:
-            del tensor
         size = 2 * heads * self.width * dim * template.element_size()
-        if self.allocated + size > self.budget:
-            self.trim()
-        if self.allocated + size > self.budget:
+        while True:
+            for i in range(len(self.retired) - 1, -1, -1):
+                tensor, event = self.retired[i]
+                if tensor.shape == shape and tensor.device == device and tensor.dtype == template.dtype:
+                    self.retired.pop(i)
+                    if event is not None:
+                        torch.cuda.current_stream(tensor.device).wait_event(event)
+                    self.reuses += 1
+                    return Page(self, tensor)
+                del tensor
+            if self.allocated + size > self.budget:
+                self.trim()
+            if self.allocated + size <= self.budget:
+                break
             raise MemoryError("KV page pool exhausted")
         tensor = template.new_empty(shape, device=device)
         self.allocated += size
@@ -102,6 +103,37 @@ class KVPagePool:
         finally:
             self.record(read + written, stream)
         return PageTable(tuple(pages), past.length + pos)
+
+    def restore(self, key, value, device, transfers):
+        pages = []
+        stream = torch.cuda.current_stream(device)
+        try:
+            for start in range(0, key.shape[1], self.width):
+                page = self.acquire(key, stream.device)
+                pages.append(page)
+                end = min(start + self.width, key.shape[1])
+                for plane, tensor in enumerate((key, value)):
+                    transfers.copy_into(page.tensor[plane, :, :end-start], tensor[:, start:end], "checkpoint_restore")
+        finally:
+            self.record(pages, stream)
+        return PageTable(tuple(pages), key.shape[1])
+
+    def export(self, table, transfers):
+        # Store only valid tokens in the portable, contiguous checkpoint layout.
+        first = table.pages[0].tensor
+        _, heads, _, dim = first.shape
+        result = [torch.empty((heads, table.length, dim), dtype=first.dtype) for _ in range(2)]
+        stream = torch.cuda.current_stream(first.device)
+        self.wait(table.pages, stream)
+        try:
+            for idx, page in enumerate(table.pages):
+                start = idx * self.width
+                end = min(start + self.width, table.length)
+                for plane, dest in enumerate(result):
+                    transfers.copy_into(dest[:, start:end], page.tensor[plane, :, :end-start], "checkpoint_export")
+        finally:
+            self.record(table.pages, stream)
+        return result
 
     def metrics(self):
         idle = sum(t.numel() * t.element_size() for t, _ in self.retired)

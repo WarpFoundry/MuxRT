@@ -43,6 +43,8 @@ class Instance:
             opts.get("adapter"),
             opts.get("variant"),
             opts.get("placement"),
+            opts.get("kv_page_tokens", 0),
+            opts.get("kv_pool_mib", 0),
         )
         if opts.get("mlp_operator"):
             self.graph.register_mlp(opts["mlp_operator"])
@@ -318,6 +320,8 @@ class Instance:
             "retained_weight_bytes": dict(self.graph.weights.storage.bytes_by_device),
             "transfers": self.graph.transfers.report(),
         }
+        if self.graph.pages is not None:
+            telemetry["kv_pages"] = self.graph.pages.metrics()
         if self.device == "cuda":
             storage = self.graph.weights.storage
             reclaimable = storage.reclaimable("cuda", self.pinned_weights())

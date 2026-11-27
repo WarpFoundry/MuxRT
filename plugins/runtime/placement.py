@@ -92,11 +92,18 @@ class Transfers:
             placed = tensor.to(device, copy=True, memory_format=torch.contiguous_format)
         else:
             placed = tensor.to(device, non_blocking=False)
+        self._count(tensor, placed, role)
+        return placed
+
+    def copy_into(self, destination, tensor, role):
+        destination.copy_(tensor, non_blocking=False)
+        self._count(tensor, destination, role)
+
+    def _count(self, tensor, placed, role):
         if placed.device != tensor.device:
             size = tensor.numel() * tensor.element_size()
             self.bytes_by_route[f"{tensor.device}->{placed.device}"] += size
             self.bytes_by_role[role] += size
-        return placed
 
     def place_group(self, tensors, targets, role, limits):
         """Check every destination before copying. Publish the group only after all copies succeed."""

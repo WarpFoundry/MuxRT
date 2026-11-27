@@ -97,6 +97,7 @@ struct ResidentPool {
     quota: u64,
     allocated: u64,
     sampled_allocated: u64,
+    revocable_mib: u64,
     acknowledged: Instant,
 }
 
@@ -147,16 +148,22 @@ impl Resident {
                 quota,
                 allocated,
                 sampled_allocated: 0,
+                revocable_mib: 0,
                 acknowledged: now,
             });
             state.quota = quota;
             state.allocated = allocated;
+            state.revocable_mib = pool["revocable_mib"]
+                .as_u64()
+                .unwrap_or(0)
+                .min((quota - allocated) / MIB);
             state.sampled_allocated = state.sampled_allocated.min(allocated);
         }
     }
 
     fn forget_pool_backing(&mut self) {
         for pool in self.pools.values_mut() {
+            pool.revocable_mib = 0;
             pool.allocated = 0;
             pool.sampled_allocated = 0;
         }
@@ -233,6 +240,11 @@ pub enum Action {
         plan: usize,
         id: String,
     },
+    RevokePool {
+        plan: usize,
+        domain: String,
+        mib: u64,
+    },
     GrowCache {
         plan: usize,
         domain: String,
@@ -264,6 +276,7 @@ impl Action {
             | Self::Step { plan, .. }
             | Self::Input { plan, .. }
             | Self::Cancel { plan, .. }
+            | Self::RevokePool { plan, .. }
             | Self::GrowCache { plan, .. }
             | Self::TrimMemory { plan, .. }
             | Self::TrimWeights { plan, .. }
@@ -599,8 +612,10 @@ impl Dispatcher {
                 {
                     continue;
                 }
-                if trim.is_none() && shortage.len() == 1 {
-                    let domain = &shortage[0];
+                for domain in &shortage {
+                    if trim.is_some() {
+                        break;
+                    }
                     let extra = required.iter().fold(0u64, |total, amount| {
                         total.saturating_add(amount.get(domain).copied().unwrap_or(0))
                     });
@@ -610,19 +625,38 @@ impl Dispatcher {
                             .max(extra.saturating_sub(
                                 available.get(domain).copied().unwrap_or(u64::MAX),
                             ));
-                    if let Some((&owner, donor)) = self
-                        .residents
-                        .iter()
-                        .filter(|(owner, r)| {
-                            **owner != i
-                                && !r.maintenance
-                                && r.busy.is_none()
-                                && r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
+                    let donors = self.residents.iter().filter(|(owner, r)| {
+                        **owner != i
+                            && !r.maintenance
+                            && r.busy.is_none()
+                            && self.catalog.plans[**owner]
+                                .compute
+                                .iter()
+                                .all(|d| !busy.contains(d))
+                    });
+                    // Reassign unused quota before discarding any backing storage or weights.
+                    if let Some((owner, amount, _)) = donors
+                        .clone()
+                        .filter_map(|(&owner, r)| {
+                            let amount = missing.min(r.pools.get(domain)?.revocable_mib);
+                            (amount > 0).then_some((owner, amount, r.last))
+                        })
+                        .max_by_key(|(_, amount, last)| (*amount, std::cmp::Reverse(*last)))
+                    {
+                        trim = Some(Action::RevokePool {
+                            plan: owner,
+                            domain: domain.clone(),
+                            mib: amount,
+                        });
+                        break;
+                    }
+                    if shortage.len() != 1 {
+                        continue;
+                    }
+                    if let Some((&owner, donor)) = donors
+                        .filter(|(_, r)| {
+                            r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
                                 && r.charged.get(domain).copied().unwrap_or(0) >= missing
-                                && self.catalog.plans[**owner]
-                                    .compute
-                                    .iter()
-                                    .all(|d| !busy.contains(d))
                         })
                         .min_by_key(|(_, r)| r.last)
                     {
@@ -777,9 +811,10 @@ impl Dispatcher {
                 r.reserve_growth(domain, *mib);
                 r.maintenance = true;
             }
-            Action::TrimMemory { .. } | Action::TrimWeights { .. } | Action::Unload { .. } => {
-                r.maintenance = true
-            }
+            Action::RevokePool { .. }
+            | Action::TrimMemory { .. }
+            | Action::TrimWeights { .. }
+            | Action::Unload { .. } => r.maintenance = true,
             Action::Step { plan, id, .. }
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
@@ -1059,6 +1094,13 @@ impl Dispatcher {
     ) -> Option<(String, Value)> {
         let plan = a.plan();
         let resident = self.residents.get_mut(&plan)?;
+        if let Action::RevokePool { domain, mib, .. } = a {
+            let confirmed = resident.confirm_revocation(domain, *mib, &progress.telemetry);
+            resident.maintenance = false;
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_pool_revocation"] = json!({"domain":domain,"requested_mib":mib,"revoked_mib":confirmed,"ms":ms,
+                       "report":progress.telemetry});
+            return None;
+        }
         if success {
             resident.report_pools(&progress.telemetry);
         } else {

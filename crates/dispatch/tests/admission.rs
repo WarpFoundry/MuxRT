@@ -1276,3 +1276,71 @@ fn lazy_pool_only_credits_backing_after_a_settled_sample() {
     sample(&mut d, Instant::now());
     step(&mut d, "peer");
 }
+
+#[test]
+fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
+    let mib = 1 << 20;
+    let pool = |quota, allocated| json!({"gpu":{"quota":quota*mib,"allocated":allocated*mib,"revocable_mib":20}});
+    let progress = |telemetry: Value| {
+        serde_json::from_value(json!({"phase":"revoke_pool","tokens":0,"telemetry":telemetry}))
+            .unwrap()
+    };
+    for response in [
+        json!({"revoked_mib":3, "resident_pool_bytes":pool(21,4)}),
+        json!({"revoked_mib":8, "resident_pool_bytes":pool(17,4)}),
+        json!({"revoked_mib":8, "resident_pool_bytes":pool(16,3)}),
+        json!({"revoked_mib":9, "resident_pool_bytes":pool(15,4)}),
+        json!({"error":"pool is pinned"}),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 40);
+        cat.plans[1].resident_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("owner", "large", 0)).unwrap();
+        let first = step(&mut d, "owner");
+        d.loaded(0, 1., json!({"resident_pool_bytes": pool(24,4)}));
+        done(&mut d, &first, true);
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 32)].into());
+        d.add(job("waiting", "other", 2)).unwrap();
+        let offer = d.next_action().unwrap();
+        assert!(matches!(
+            offer,
+            Action::RevokePool {
+                plan: 0,
+                mib: 8,
+                ..
+            }
+        ));
+        let snapshot = d.resources();
+        assert_eq!(snapshot["domains"]["gpu"]["grantable_mib"], 12);
+        assert_eq!(snapshot["domains"]["gpu"]["reserved_mib"], 40);
+        assert!(d.next_action().is_none());
+        let partial = response["revoked_mib"] == 3;
+        d.complete(&offer, progress(response), 1.);
+        let snapshot = d.resources();
+        assert_eq!(snapshot["domains"]["gpu"]["observed_free_mib"], 32);
+        if partial {
+            assert_eq!(snapshot["domains"]["gpu"]["grantable_mib"], 15);
+            assert_eq!(snapshot["domains"]["gpu"]["reserved_mib"], 37);
+            let rest = d.next_action().unwrap();
+            assert!(matches!(
+                rest,
+                Action::RevokePool {
+                    plan: 0,
+                    mib: 5,
+                    ..
+                }
+            ));
+            d.complete(
+                &rest,
+                progress(json!({"revoked_mib":5,"resident_pool_bytes":pool(16,4)})),
+                1.,
+            );
+            step(&mut d, "waiting");
+        } else {
+            assert_eq!(snapshot["domains"]["gpu"]["grantable_mib"], 12);
+            assert_eq!(snapshot["domains"]["gpu"]["reserved_mib"], 40);
+            assert!(matches!(d.next_action(), Some(Action::Unload { plan: 0 })));
+        }
+    }
+}

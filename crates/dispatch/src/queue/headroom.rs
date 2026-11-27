@@ -7,6 +7,35 @@ pub(super) struct DomainProbe {
     pub result: Option<Result<(), String>>,
 }
 
+impl Resident {
+    pub(super) fn confirm_revocation(
+        &mut self,
+        domain: &str,
+        requested: u64,
+        report: &Value,
+    ) -> u64 {
+        let Some(pool) = self.pools.get_mut(domain) else {
+            return 0;
+        };
+        let row = &report["resident_pool_bytes"][domain];
+        let amount = report["revoked_mib"].as_u64().unwrap_or(0);
+        // No credits on rejection or a reply inconsistent with the last absolute quota.
+        if amount == 0
+            || amount > requested
+            || amount > pool.revocable_mib
+            || row["quota"].as_u64() != Some(pool.quota - amount * MIB)
+            || row["allocated"].as_u64() != Some(pool.allocated)
+        {
+            pool.revocable_mib = 0;
+            return 0;
+        }
+        self.report_pools(report);
+        *self.charged.get_mut(domain).expect("pool domain") -= amount;
+        *self.cache_debt.entry(domain.to_owned()).or_default() += amount;
+        amount
+    }
+}
+
 impl Dispatcher {
     /// Arm provider probes before admitting work. Embedded callers opt in explicitly.
     pub fn begin_memory_probes(&mut self) -> Result<()> {

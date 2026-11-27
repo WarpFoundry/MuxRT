@@ -53,6 +53,7 @@ impl Dispatcher {
                     for (d, pool) in &self.residents[&i].pools {
                         owner["resident_pool_bytes"][d] = json!({"quota":pool.quota,"allocated":pool.allocated,
                             "sampled_allocated":pool.sampled_allocated});
+                        if pool.revocable_mib > 0 { owner["resident_pool_bytes"][d]["revocable_mib"] = json!(pool.revocable_mib); }
                     }
                     owner
                 },

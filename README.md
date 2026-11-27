@@ -436,6 +436,8 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 同一包可同时提供 CUDA 前向和 Intel NPU 原生图。NPU 目标的 `provider_options` 声明 `blob`、`pci_ids`、`min_graph_version` 和 `ports`；图文件列入包的 `files`。各目标可填写 `load_ms` 与 `step_ms` 作为首次观测前的估时，也可提供该设备路径的 `quality` 记录。目标省略 `quality` 时继承包级记录，显式填 `null` 表示该目标没有记录。请求同时指定版本、质量门槛和设备时，计划须全部满足才可准入。[双设备包示例](tests/models/mnist12/edge_model.py) · [固定版本路由实测](evidence/intel-npu/same-model-routing.json)
 
+**工作进程命令超时。** 模型包可在各设备目标设置 `worker_timeout_ms`（正整数），目录生成器将它写入对应计划的 `options.worker_timeout_ms`。默认值为 300000 毫秒。每次命令从开始写入请求到收到一行完整回复共用一次计时，适用于模型装载、预热、推理和快照传输命令。超时后执行器结束并回收该工作进程，共享服务结算该实例的请求与资源，直连 SDK 调用方可重新装载实例。模型通过协议主动返回输入错误时，工作进程可以继续服务。业务请求的端到端时限另由调度器管理。[同一 NPU 队列上的故障回放](evidence/intel-npu/worker-timeout.json)
+
 **Intel NPU 的独立请求合批。** 当模型提供方确认样本相互独立，且输入和输出的首维都表示样本时，可在同一设备目标声明 `batch: {"任务名": 2}`。主图接受单样本，`provider_options.batch_graphs["2"]` 填入双样本图的完整设备描述。每种宽度的图均列入制品文件。所有图的端口名称、方向、类型和后续维度必须对应。宽度上限为 N 时提供 2 至 N 的每张图。调用方继续按单样本形状提交，调度器依据队列和各宽度的 `batch_work_mib` 选择本次宽度。同一实例同时装载这些图，`resident_mib` 需覆盖全部图及端口。图之间共享输入或依赖跨样本统计量的模型可使用模型包自定义批处理。已有整批张量接口也可继续按独立计划部署。[可运行的测试包与调用示例](tests/npu_batch.py)
 
 下例在已安装本项目 release 二进制及 CUDA 版 PyTorch 的 Python 环境中运行双文件去噪器。SDK 示例可用同一份清单和清单内的计划 ID 运行。

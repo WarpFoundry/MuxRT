@@ -110,7 +110,7 @@ target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JS
 JSONL
 ```
 
-`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，状态的 `close()` 释放资源。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](tests/external_architecture.py)
+`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](tests/external_architecture.py)
 
 支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。
 
@@ -275,7 +275,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 目标与预算 | `targets` 以设备插件 ID 为键，可声明所需能力。分别填写 `resident_mib`、`session_mib`、`work_mib`，可额外填写冷启动的 `load_work_mib`。以物理域计费；CUDA 独显可用 `$device` 代表所选卡，主存用 `cpu:0` |
 | 装载 | `load_model(context)` 接收已安装的包目录 `root`、物理计算设备 ID `device`、内容版本 `revision` 和计划 `plan`。自行读取权重和配置，构造能够在该设备执行的模型。CUDA 工作进程只暴露所分配的 GPU |
 | 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
-| 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，状态提供 `close()`。每步交回阶段、工作单位及数量；最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
+| 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，`state` 可以是字典、张量或自定义对象。结束或取消时驱动释放会话引用，有 `close()` 时调用一次。每步交回阶段、工作单位及数量，最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
 
 使用按需分配的常驻池时，包可在模型对象或单次前向函数上提供 `resident_pool_bytes()`。它按物理内存域返回绝对字节数，例如 `{"cpu:0":{"quota":8388608,"allocated":1048576}}`。`quota` 是已计入该实例常驻预算的总池额度，`allocated` 是池实际持有的底层存储，包含仍占内存的空闲块。多个池按域合计，共享引用的底层存储只计一次。普通固定内存模型可省略这个方法。设备插件也可在装载和步骤遥测中提供相同字段。池容量的增加需经过资源准入。
 

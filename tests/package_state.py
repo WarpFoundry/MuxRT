@@ -1,0 +1,98 @@
+"""Exercise arbitrary model-owned states and explicit cleanup over the worker protocol."""
+
+import io
+import json
+import sys
+import unittest
+import weakref
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
+from runtime.task_worker import serve
+
+
+class Payload:
+    pass
+
+
+class Owned(dict):
+    def close(self):
+        self["closed"].append(self["id"])
+
+
+class Model:
+    group = "test"
+    protocol = "test"
+
+    def __init__(self):
+        self.live = weakref.WeakValueDictionary()
+        self.closed = []
+
+    def open(self, task, data):
+        key = data["id"]
+        value = Payload()
+        self.live[key] = value
+        state = {"id": key, "payload": value, "closed": self.closed}
+        return Owned(state) if data.get("close") else state
+
+    def step(self, state):
+        return {"phase": "done", "output": state["id"]}
+
+    def step_batch(self, states):
+        return [{"ok": self.step(states[0])}, {"error": "bad row"}]
+
+    def restore(self, ident, directory, bound):
+        return "task", self.open("task", {"id": ident}), 0, None, {}
+
+    def resident_pool_bytes(self):
+        return {}
+
+
+class StateTest(unittest.TestCase):
+    def test_release_on_all_paths(self):
+        model = Model()
+
+        def commands():
+            def cmd(op, **args):
+                return json.dumps(dict(op=op, **args)) + "\n"
+
+            yield cmd("load", plan={})
+            for key in ("plain", "owned"):
+                yield cmd(
+                    "open",
+                    request={
+                        "task": "t",
+                        "id": key,
+                        "input": {"id": key, "close": key == "owned"},
+                    },
+                )
+            yield cmd("tick_batch", ids=["plain", "owned"])
+            self.assertFalse(model.live)
+            self.assertEqual(model.closed, ["owned"])
+            yield cmd("restore", id="restored", directory="unused")
+            self.assertIn("restored", model.live)
+            yield cmd("cancel", id="restored")
+            self.assertFalse(model.live)
+            yield cmd("cancel", id="restored")
+            yield cmd(
+                "open", request={"task": "t", "id": "dict", "input": {"id": "dict"}}
+            )
+            yield cmd("tick", id="dict")
+            self.assertFalse(model.live)
+            yield cmd("unload")
+
+        out = io.StringIO()
+        with patch.object(sys, "stdin", commands()):
+            serve(
+                lambda plan: model,
+                output=out,
+                checkpoint_factory=lambda plan, model: model,
+            )
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertTrue(all("ok" in row for row in replies), replies)
+        self.assertEqual(replies[-2]["ok"]["output"], "dict")
+
+
+if __name__ == "__main__":
+    unittest.main()

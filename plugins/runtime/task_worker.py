@@ -21,6 +21,12 @@ class ActiveSession:
         self.sequence = sequence
         self.boundary = boundary
 
+    def release(self):
+        state, self.state = self.state, None
+        close = getattr(state, "close", None)
+        if close is not None:
+            close()
+
     def append(self, chunk):
         if self.boundary is None or chunk["sequence"] != self.sequence:
             raise ValueError(f"expected input sequence {self.sequence} at an input boundary")
@@ -45,7 +51,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
     def release(ident):
         session = sessions.pop(ident, None)
         if session is not None:
-            session.state.close()
+            session.release()
 
     for line in sys.stdin:
         op = None
@@ -121,6 +127,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         raise ValueError("duplicate session")
                     task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
+                    del state  # The session owns the restored payload between commands.
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":

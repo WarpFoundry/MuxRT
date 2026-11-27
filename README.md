@@ -4,7 +4,7 @@
 
 Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分层、派发和生命周期均在本仓库实现。张量计算调用 ATen / PyTorch 通用算子，权重读取使用 safetensors，分词与对话模板使用 Transformers 的本地 tokenizer。此版本的文本插件使用 Python 进程装载 C++ 算子及权重，因此部署该插件还需要 Python 和张量库。
 
-- [详细需求与总架构图](docs/requirements.md)
+- [固定产品需求与总架构图](docs/requirements.md) 涵盖生成、ASR、决策、embedding 和多种量化变体，定义整机调度与自研执行器的边界。
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 

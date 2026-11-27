@@ -2674,3 +2674,83 @@ fn reclaim_preserves_deadline_sensitive_work_when_another_donor_can_lend() {
         step(&mut d, "foreground");
     }
 }
+
+#[test]
+fn late_stream_input_observes_release_of_bound_and_parked_sessions() {
+    for location in ["resident", "checkpoint", "worker_exit", "new_id"] {
+        let mut config = catalog();
+        config.devices.insert("cpu:0".into(), 20);
+        let mut d = Dispatcher::new(config, Box::new(Interactive)).unwrap();
+        let mut mic = job("mic", "large", 0);
+        mic.deadline_ms = Some(150);
+        d.add(mic).unwrap();
+        let open = step(&mut d, "mic");
+        d.loaded(open.plan(), 1., json!({"host_checkpoint":"directory-v1"}));
+        let boundary =
+            serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+        assert!(d.complete(&open, boundary, 1.).unwrap().1["await_input"] == true);
+        if location == "checkpoint" {
+            d.add(job("foreground", "other", 8)).unwrap();
+            let Some(Action::Park(park)) = d.next_action() else {
+                panic!("expected park")
+            };
+            d.parked(&park, vec![test_image()], 1.);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(155));
+        let chunk = || contracts::InputChunk {
+            sequence: 0,
+            end: true,
+            data: json!(1),
+        };
+        let late = |d: &mut Dispatcher| {
+            d.append_input("mic", chunk())
+                .unwrap_err()
+                .downcast::<dispatch::queue::StreamDeadline>()
+                .unwrap()
+                .response
+        };
+        let state = if location == "checkpoint" {
+            "checkpoint"
+        } else {
+            "await_input"
+        };
+        let pending = late(&mut d);
+        assert_eq!(pending["release_state"], state);
+        assert_eq!(pending["release_pending"], true);
+        assert_eq!(pending["plan"], "large");
+        if location == "checkpoint" {
+            assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 1);
+            assert_eq!(d.expire_replies()[0].1["release_state"], state);
+            assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
+        } else {
+            assert!(d.expire_replies().is_empty());
+            let cancel = d.next_action().unwrap();
+            assert!(matches!(&cancel, Action::Cancel { id, .. } if id=="mic"));
+            assert_eq!(late(&mut d)["release_pending"], true);
+            assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 85);
+            if location == "worker_exit" {
+                assert_eq!(d.lost(cancel.plan(), "worker stopped", 2.), ["mic"]);
+            } else {
+                done(&mut d, &cancel, false);
+            }
+        }
+        if location == "new_id" {
+            d.add(job("mic", "small", 0)).unwrap();
+            assert!(d
+                .append_input("mic", chunk())
+                .unwrap_err()
+                .to_string()
+                .contains("not waiting"));
+        } else {
+            let released = late(&mut d);
+            assert_eq!(released["release_pending"], false);
+            assert_eq!(released["error_kind"], "deadline");
+            assert!(released.get("trace").is_none());
+            assert!(d
+                .append_input("mic", chunk())
+                .unwrap_err()
+                .to_string()
+                .contains("unknown session"));
+        }
+    }
+}

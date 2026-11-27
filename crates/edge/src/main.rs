@@ -409,7 +409,11 @@ fn event(
                 clients.insert(id, reply);
             }
             Err(e) => {
-                let mut response = json!({"id":id,"error":e.to_string()});
+                let mut response = e
+                    .downcast_ref::<dispatch::queue::StreamDeadline>()
+                    .map(|expiry| expiry.response.clone())
+                    .unwrap_or_else(|| json!({"error":e.to_string()}));
+                response["id"] = json!(id);
                 if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
                     response["error_kind"] = json!("worker_failure");
                     response["plan"] = json!(loss.plan);

@@ -60,6 +60,19 @@ async def trial():
                         "id":first["id"], "chunk":{"sequence":0, "end":True, "data":{"value":17}}})
                     assert (await final.json())["ok"] == {"value":17}
 
+                ident = "late-input"
+                opened = await client.post("/edge/v1/infer", json=dict(
+                    model="interactive", task="chat", input={}, id=ident, deadline_ms=200))
+                assert (await opened.json())["await_input"]
+                async with asyncio.timeout(5):
+                    while any(o.get("request") == ident for o in call(sock, {"resources": True})["owners"]):
+                        await asyncio.sleep(0.01)
+                late = await client.post("/edge/v1/input", json={
+                    "id": ident, "chunk": {"sequence": 0, "end": True, "data": {"value": 17}}})
+                receipt = await late.json()
+                assert late.status == 504 and receipt["error_kind"] == "deadline", receipt
+                assert receipt["id"] == ident and receipt["release_pending"] is False
+
 
 if __name__ == "__main__":
     asyncio.run(trial())

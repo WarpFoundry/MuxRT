@@ -1,8 +1,9 @@
 mod artifacts;
 mod deadlines;
-pub use deadlines::StepBudget;
+pub use deadlines::{StepBudget, StreamDeadline};
 mod headroom;
 mod health;
+mod inputs;
 mod parking;
 mod prewarm;
 pub use parking::{Park, Restore};
@@ -17,7 +18,7 @@ use crate::{
 };
 use anyhow::{bail, ensure, Result};
 use contracts::{Catalog, InputChunk, Memory, Plan, Progress, ReleaseAvailability, Request, ABI};
-pub use restart::StreamLoss;
+pub use inputs::StreamLoss;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -410,7 +411,7 @@ pub struct Dispatcher {
     pub catalog: Catalog,
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
-    stream_losses: VecDeque<(String, StreamLoss)>,
+    stream_receipts: inputs::StreamReceipts,
     pending_warm: VecDeque<usize>,
     prepared: BTreeSet<usize>,
     preparing: BTreeMap<usize, Instant>,
@@ -491,7 +492,7 @@ impl Dispatcher {
             catalog,
             policy,
             entries: BTreeMap::new(),
-            stream_losses: VecDeque::new(),
+            stream_receipts: Default::default(),
             residents: BTreeMap::new(),
             invalidated: BTreeMap::new(),
             queue_probe_state: BTreeMap::new(),
@@ -541,7 +542,7 @@ impl Dispatcher {
             job.id
         );
         self.check_routes(&job, &BTreeSet::new())?;
-        self.take_stream_loss(&job.id);
+        self.stream_receipts.take(&job.id);
         self.sequence += 1;
         self.entries.insert(
             job.id.clone(),
@@ -577,51 +578,6 @@ impl Dispatcher {
             },
         );
         Ok(())
-    }
-    pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<()> {
-        if let Some(loss) = self.take_stream_loss(id) {
-            return Err(loss.into());
-        }
-        let e = self
-            .entries
-            .get_mut(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown session {id}"))?;
-        ensure!(
-            e.input_wait && !e.cancelled,
-            "session is not waiting for input"
-        );
-        ensure!(
-            chunk.sequence == e.next_input,
-            "expected input sequence {}",
-            e.next_input
-        );
-        e.next_input += 1;
-        e.pending_input = Some(chunk);
-        e.input_wait = false;
-        e.since = self.tick;
-        Ok(())
-    }
-    pub fn input_rejected(&mut self, action: &Action) {
-        self.retry_rejected_input(action, 0.);
-    }
-    /// Only send a retryable input error while the session can still accept a correction.
-    pub fn retry_rejected_input(&mut self, action: &Action, ms: f64) -> bool {
-        if let Action::Input { plan, id, chunk } = action {
-            self.residents.get_mut(plan).unwrap().busy = None;
-            let e = self.entries.get_mut(id).unwrap();
-            e.in_step = false;
-            e.next_input = chunk.sequence;
-            e.working_ms += ms;
-            e.cancelled |= e.remaining_ms(Instant::now()) == Some(0.);
-            e.input_wait = !e.cancelled;
-            return e.input_wait;
-        }
-        false
-    }
-    pub fn close_input_on_eof(&mut self) {
-        for e in self.entries.values_mut().filter(|e| e.input_wait) {
-            e.cancelled = true;
-        }
     }
     /// A bound request remains charged until its instance acknowledges cancellation.
     pub fn cancel(&mut self, id: &str) -> Result<bool> {
@@ -1711,6 +1667,10 @@ impl Dispatcher {
                 peer.cache_wait = None;
             }
             let result = if deadline_expired {
+                if e.input_wait {
+                    self.stream_receipts
+                        .remember(&id, e.stream_deadline(&self.catalog, now, false));
+                }
                 e.deadline_error(&self.catalog, now)
             } else if let Some(reason) = e.failure {
                 json!({"error":reason})
@@ -1768,12 +1728,20 @@ impl Dispatcher {
             .map(|(id, _)| id.clone())
             .collect();
         for id in &ids {
-            if self
-                .entries
-                .remove(id)
-                .is_some_and(|e| e.input_wait && !e.cancelled)
-            {
-                self.remember_stream_loss(id, plan, reason);
+            if let Some(e) = self.entries.remove(id).filter(|e| e.input_wait) {
+                let now = Instant::now();
+                if e.remaining_ms(now) == Some(0.) {
+                    self.stream_receipts
+                        .remember(id, e.stream_deadline(&self.catalog, now, false));
+                } else if !e.cancelled {
+                    self.stream_receipts.remember(
+                        id,
+                        StreamLoss {
+                            plan: self.catalog.plans[plan].id.clone(),
+                            reason: reason.to_owned(),
+                        },
+                    );
+                }
             }
         }
         ids

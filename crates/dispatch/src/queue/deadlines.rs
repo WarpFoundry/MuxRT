@@ -67,6 +67,20 @@ impl RouteWait {
     }
 }
 
+/// Compact deadline result for a caller appending after an input boundary.
+#[derive(Debug)]
+pub struct StreamDeadline {
+    pub response: Value,
+}
+
+impl std::fmt::Display for StreamDeadline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("deadline exceeded")
+    }
+}
+
+impl std::error::Error for StreamDeadline {}
+
 impl Entry {
     fn deadline_state(&self) -> &'static str {
         if self.parked.is_some() {
@@ -82,17 +96,32 @@ impl Entry {
         }
     }
 
-    pub(super) fn deadline_error(&self, catalog: &Catalog, now: Instant) -> Value {
+    fn deadline_summary(&self, catalog: &Catalog, now: Instant) -> Value {
         let elapsed = now.duration_since(self.submitted).as_secs_f64() * 1000.;
         let limit = self
             .job
             .deadline_ms
             .expect("expired request has a deadline");
         let plan = self.bound.or_else(|| self.parked.as_ref().map(|h| h.plan));
-        let mut reply = json!({"error":"deadline exceeded","error_kind":"deadline",
+        json!({"error":"deadline exceeded","error_kind":"deadline",
             "release_state":self.deadline_state(),"deadline_ms":limit,"elapsed_ms":elapsed,
             "overdue_ms":(elapsed - limit as f64).max(0.),"first_dispatch_ms":self.first_dispatch_ms,
-            "work_ms":self.working_ms,"plan":plan.map(|i| &catalog.plans[i].id)});
+            "work_ms":self.working_ms,"plan":plan.map(|i| &catalog.plans[i].id)})
+    }
+
+    pub(super) fn stream_deadline(
+        &self,
+        catalog: &Catalog,
+        now: Instant,
+        pending: bool,
+    ) -> StreamDeadline {
+        let mut response = self.deadline_summary(catalog, now);
+        response["release_pending"] = json!(pending);
+        StreamDeadline { response }
+    }
+
+    pub(super) fn deadline_error(&self, catalog: &Catalog, now: Instant) -> Value {
+        let mut reply = self.deadline_summary(catalog, now);
         if self.job.trace {
             reply["trace"] = json!(self.history);
         }
@@ -116,6 +145,10 @@ impl Dispatcher {
             if e.remaining_ms(now) == Some(0.) {
                 e.cancelled = true;
                 if e.bound.is_none() {
+                    if e.input_wait {
+                        self.stream_receipts
+                            .remember(id, e.stream_deadline(&self.catalog, now, false));
+                    }
                     replies.push((id.clone(), e.deadline_error(&self.catalog, now)));
                     return false;
                 }

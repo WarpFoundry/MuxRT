@@ -1,6 +1,7 @@
 """Read-only named weights with a bounded streaming window on a CUDA executor."""
 
 from collections.abc import Mapping
+from time import perf_counter
 
 from runtime.weight_renewal import MIB, WeightRenewal
 
@@ -57,9 +58,22 @@ class CheckpointWeights(Mapping):
         for key in fixed:
             self._retain(key)
             self.pinned.update(self.storage.groups["cuda", key][1])
-        for key, size in sizes.items():
-            if size <= max_stream_tensor and size <= self.storage.remaining["cuda"]:
-                self._retain(key)
+        self.rebuild_ms = 0.0
+        self.rebuilt_bytes = 0
+        # Time one pass across the streamable portion, including model-specific
+        # conversion and transfer. Fixed weights and CUDA context setup are excluded.
+        if len(fixed) < len(sizes):
+            torch.cuda.synchronize()
+            allocated = self.storage.bytes_by_device["cuda"]
+            started = perf_counter()
+            for key, size in sizes.items():
+                if size <= max_stream_tensor and size <= self.storage.remaining["cuda"]:
+                    self._retain(key)
+            loaded = self.storage.bytes_by_device["cuda"] - allocated
+            if loaded:
+                torch.cuda.synchronize()
+                self.rebuild_ms = (perf_counter() - started) * 1000
+                self.rebuilt_bytes = loaded
 
     def _load(self, key):
         tensor = self.materialize(key)
@@ -109,7 +123,15 @@ class CheckpointWeights(Mapping):
     def renew_resident(self, domain, name, mib):
         if domain != self.domain or not name.startswith("weight/"):
             return False
-        return self.renewal.renew(name.removeprefix("weight/"), mib, self.materialize)
+        allocated = self.storage.bytes_by_device["cuda"]
+        started = perf_counter()
+        if not self.renewal.renew(name.removeprefix("weight/"), mib, self.materialize):
+            return False
+        # Renewal synchronizes before publishing. Include a successful live reconstruction
+        # in the same byte-weighted estimate without adding fences to ordinary lookups.
+        self.rebuild_ms += (perf_counter() - started) * 1000
+        self.rebuilt_bytes += self.storage.bytes_by_device["cuda"] - allocated
+        return True
 
     def resident_pool_bytes(self):
         allocated = self.storage.bytes_by_device["cuda"]
@@ -123,6 +145,10 @@ class CheckpointWeights(Mapping):
     def resident_demand(self):
         reclaimable = self.storage.reclaimable("cuda", self.pinned)
         result = dict(reclaimable_mib={self.domain: reclaimable // MIB})
+        if self.rebuilt_bytes and reclaimable >= MIB:
+            result["reclaim_reload_ms_per_mib"] = {
+                self.domain: self.rebuild_ms * MIB / self.rebuilt_bytes
+            }
         if demand := self.renewal.demand():
             result["optional_resident_object"] = dict(domain=self.domain, **demand)
         return result

@@ -458,11 +458,11 @@ impl Instance {
                     json!({"op":"batch","requests":jobs})
                 };
                 let mut report = ReplyMetadata::default();
-                let raw = p
+                let mut raw = p
                     .call_reported(command, &mut report)?
                     .map_err(|e| anyhow!("{e}"))?;
                 let replies = raw
-                    .as_array()
+                    .as_array_mut()
                     .context("expected one reply per batch member")?;
                 ensure!(jobs.len() == replies.len(), "invalid batch length");
                 let mut items = Vec::with_capacity(jobs.len());
@@ -475,7 +475,7 @@ impl Instance {
                             RequestFailure::InvalidRequest(e.into())
                         }))
                     } else {
-                        let p: Progress = serde_json::from_value(reply["ok"].clone())?;
+                        let p: Progress = serde_json::from_value(reply["ok"].take())?;
                         ensure!(*resume || p.output.is_some(), "batch work must be terminal");
                         items.push(Ok(p))
                     }

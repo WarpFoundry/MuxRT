@@ -1881,9 +1881,12 @@ impl Dispatcher {
             } else if e.cancelled {
                 json!({"error":"cancelled","error_kind":"cancelled"})
             } else {
-                json!({"ok":progress.output,
-                "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
-                "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms,"trace":e.history})
+                let mut reply = json!({"plan":self.catalog.plans[plan].id,
+                    "elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
+                    "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms});
+                reply["ok"] = progress.output.unwrap_or(Value::Null);
+                reply["trace"] = Value::Array(e.history);
+                reply
             };
             if outcome == RowResult::Advanced && result.get("ok").is_some() {
                 self.failures.remove(&plan);

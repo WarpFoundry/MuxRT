@@ -647,6 +647,25 @@ fn dispatch_reuses_the_submitted_input_for_open_and_resumed_batch() {
 }
 
 #[test]
+fn completed_request_transfers_the_output_buffer_to_the_caller() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("image", "large", 0)).unwrap();
+    let action = step(&mut d, "image");
+    let mut progress: Progress =
+        serde_json::from_value(json!({"phase":"render","output":[2,5,8]})).unwrap();
+    let buffer = progress
+        .output
+        .as_mut()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .as_ptr();
+    let (_, reply) = d.complete(&action, progress, 1.).unwrap();
+    assert_eq!(reply["ok"].as_array().unwrap().as_ptr(), buffer);
+    assert_eq!(reply["trace"][0]["phase"], "render");
+}
+
+#[test]
 fn terminal_batch_reserves_each_session_and_the_chosen_width() {
     let mut cat = catalog();
     let p = &mut cat.plans[0];

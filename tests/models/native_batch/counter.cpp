@@ -2,8 +2,10 @@
 
 class Counter final : public edge::Session {
 public:
+    inline static int live = 0;
     int value;
-    explicit Counter(int initial) : value(initial) {}
+    explicit Counter(int initial) : value(initial) { ++live; }
+    ~Counter() override { --live; }
     edge::Json step() override {
         return {{"phase","count"},{"output",++value}};
     }
@@ -12,6 +14,9 @@ public:
 
 class Counters final : public edge::Model, public edge::RequestBatch, public edge::StepBatch {
 public:
+    edge::Json resident_pool_bytes() const override {
+        return {{"cpu:0", {{"allocated",static_cast<size_t>(Counter::live)*sizeof(int)},{"quota",4096}}}};
+    }
     std::unique_ptr<edge::Session> open(std::string, edge::Json initial) override {
         return std::make_unique<Counter>(initial.get<int>());
     }

@@ -1,5 +1,5 @@
 {
-  "revision": "aa53e9b75ffdc334ca5322d6affa82aff5264679b28deb29b77f070ee459ff5d",
+  "revision": "d4346dea36f46ad0fe86a9c602fa870e3267df7363d3599f69f35baf6c2f4d46",
   "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
   "limits": {
     "1": {
@@ -68,5 +68,7 @@
     "shared_gemm_calls": 4,
     "short_completed_before_long": true,
     "request_owners_after": 0
-  }
+  },
+  "pool_bytes_after_all_rejected": 16,
+  "baseline_pool_bytes_after_all_rejected": 0
 }

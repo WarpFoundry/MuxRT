@@ -119,6 +119,7 @@ impl Executor {
             | Outcome::ParkRejected(_)
             | Outcome::Restored(_)
             | Outcome::Batch(_)
+            | Outcome::ReportedBatch(_, _)
             | Outcome::Ready(_) => Err(anyhow!("unexpected worker reply to direct request")),
             Outcome::Advanced(progress) => {
                 match &action {

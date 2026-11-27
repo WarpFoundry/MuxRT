@@ -150,7 +150,7 @@ def trial(binary, previous):
                         outputs = [call(sock, job(plan, x))["ok"] for x in inputs]
                         assert outputs == [expected(i, x) for x in inputs]
                         state = call(sock, {"instances": True})["instances"][plan["id"]]
-                        assert state["warmup_report"] == {"zero_projection": [0, 0]}
+                        assert state["warmup_report"]["zero_projection"] == [0, 0]
                         details = state["load_report"]
                         exe = Path(f"/proc/{details['worker_pid']}/exe").resolve(
                             strict=True

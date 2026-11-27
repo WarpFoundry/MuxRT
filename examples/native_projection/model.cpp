@@ -34,6 +34,7 @@ struct Blas {
 class Projection final : public edge::ForwardModel, public edge::RequestBatch, public edge::StepBatch {
     Blas blas;
     Buffer weights, input, output;
+    std::string device;
     int width;
     uint64_t gemm_calls = 0;
     std::vector<size_t> columns;
@@ -122,7 +123,7 @@ class Projection final : public edge::ForwardModel, public edge::RequestBatch, p
         }
     };
 public:
-    explicit Projection(const std::filesystem::path& root) {
+    Projection(const std::filesystem::path& root, std::string device) : device(std::move(device)) {
         std::ifstream file(root / "weights.json");
         edge::Json spec = edge::Json::parse(file);
         width = spec.at("input_width").get<int>();
@@ -165,6 +166,11 @@ public:
             return static_cast<Readings&>(*sessions[i]).commit(score);
         });
     }
+    edge::Json resident_pool_bytes() const override {
+        // Persistent scalar input/output buffers. Batched X and Y use the granted workspace.
+        const size_t bytes = (columns.size() + 2) * sizeof(float);
+        return {{device, {{"quota", bytes}, {"allocated", bytes}}}};
+    }
     edge::Json load_report() const override {
         int ordinal;
         check(cudaGetDevice(&ordinal));
@@ -179,8 +185,8 @@ public:
         return project(input.get<std::vector<float>>());
     }
 };
-std::unique_ptr<edge::ForwardModel> load(const std::filesystem::path& root, const edge::Json&) {
-    return std::make_unique<Projection>(root);
+std::unique_ptr<edge::ForwardModel> load(const std::filesystem::path& root, const edge::Json& plan) {
+    return std::make_unique<Projection>(root, plan.at("compute").at(0).get<std::string>());
 }
 }
 int main() { return edge::serve_forward(load); }

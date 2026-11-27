@@ -1264,6 +1264,16 @@ impl Dispatcher {
         items: Vec<Result<Progress, String>>,
         ms: f64,
     ) -> Vec<(String, Value)> {
+        self.finish_batch_with_report(action, items, ms, None)
+    }
+
+    pub fn finish_batch_with_report(
+        &mut self,
+        action: &Action,
+        items: Vec<Result<Progress, String>>,
+        ms: f64,
+        report: Option<&Value>,
+    ) -> Vec<(String, Value)> {
         let Action::Batch {
             plan,
             jobs,
@@ -1285,6 +1295,7 @@ impl Dispatcher {
                 .observe(stage, jobs.len(), ms);
         }
         self.tick += 1;
+        let any_rejected = items.iter().any(Result::is_err);
         let mut replies = Vec::new();
         for (job, item) in jobs.iter().zip(items) {
             self.residents.get_mut(plan).unwrap().busy = Some(job.id.clone());
@@ -1301,6 +1312,15 @@ impl Dispatcher {
             if let Some((id, answer)) = result {
                 replies.push((id, answer));
             }
+        }
+        // Row-local observations cannot confirm backing after a sibling fails.
+        // Only an instance-wide sample taken after the whole batch can restore the credit.
+        let resident = self.residents.get_mut(plan).unwrap();
+        if any_rejected {
+            resident.forget_pool_backing();
+        }
+        if let Some(report) = report {
+            resident.report_pools(report);
         }
         replies
     }

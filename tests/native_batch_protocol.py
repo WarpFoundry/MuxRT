@@ -67,7 +67,12 @@ def trial(include):
                 )
                 for k, n in [("waiting", 1), ("bad", 0), ("done", 4), ("peer", 20)]:
                     start(k, n)
-                rows = cmd("tick_batch", ids=["bad", "waiting", "done"])["ok"]
+                mixed = cmd("tick_batch", ids=["bad", "waiting", "done"])
+                assert (
+                    mixed["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"]
+                    == 8
+                )
+                rows = mixed["ok"]
                 assert [r["id"] for r in rows] == ["bad", "waiting", "done"]
                 assert (
                     rows[0]["error"] == "row failed"
@@ -90,7 +95,14 @@ def trial(include):
                 ]:
                     start("a", 2)
                     start("b", flag)
-                    rows = cmd("tick_batch", ids=["a", "b"])["ok"]
+                    failed = cmd("tick_batch", ids=["a", "b"])
+                    assert (
+                        failed["batch_report"]["resident_pool_bytes"]["cpu:0"][
+                            "allocated"
+                        ]
+                        == 4
+                    )
+                    rows = failed["ok"]
                     assert rows == [{"id": i, "error": error} for i in ["a", "b"]]
                     for name in ["a", "b"]:
                         assert "unknown session" in cmd("tick", id=name)["error"]

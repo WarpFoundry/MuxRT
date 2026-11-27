@@ -32,6 +32,7 @@ public:
     virtual ~Model() = default;
     virtual std::unique_ptr<Session> open(std::string task, Json input) = 0;
     virtual Json load_report() const { return nullptr; }
+    virtual Json resident_pool_bytes() const { return nullptr; }
     virtual Json warmup(const Json&) { throw std::runtime_error("model has no warmup hook"); }
 };
 
@@ -220,7 +221,18 @@ int serve_model(Factory load_model) {
             } else {
                 throw std::runtime_error("unsupported forward worker operation: " + op);
             }
-            reply = Json{{"ok", std::move(result)}}.dump();
+            Json envelope;
+            const bool batch = op == "batch" || op == "tick_batch";
+            if (model && (batch || op == "load" || op == "warmup" || op == "cancel" || op == "tick")) {
+                auto pools = model->resident_pool_bytes();
+                if (!pools.is_null()) {
+                    if (batch) envelope["batch_report"]["resident_pool_bytes"] = std::move(pools);
+                    else if (op == "tick") result["telemetry"]["resident_pool_bytes"] = std::move(pools);
+                    else result["resident_pool_bytes"] = std::move(pools);
+                }
+            }
+            envelope["ok"] = std::move(result);
+            reply = envelope.dump();
         } catch (const std::exception& e) {
             reply = Json{{"error", e.what()}}.dump(-1, ' ', false, Json::error_handler_t::replace);
         }

@@ -52,7 +52,10 @@ class Model:
         return "task", self.open("task", {"id": ident}), 0, None, {}
 
     def resident_pool_bytes(self):
-        return {}
+        return {"cpu:0": {"quota": 128, "allocated": len(self.live)}}
+
+    def predict_batch(self, task, inputs):
+        return [{"error": "bad input"} for _ in inputs]
 
 
 class StateTest(unittest.TestCase):
@@ -73,6 +76,9 @@ class StateTest(unittest.TestCase):
                         "input": {"id": key, "close": key == "owned"},
                     },
                 )
+            yield cmd(
+                "batch", requests=[{"id": "other", "task": "test", "input": None}]
+            )
             yield cmd("tick_batch", ids=["plain", "owned"])
             self.assertFalse(model.live)
             self.assertEqual(model.closed, ["owned"])
@@ -103,6 +109,12 @@ class StateTest(unittest.TestCase):
             )
         replies = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertTrue(all("ok" in row for row in replies), replies)
+        batch_reports = [
+            r["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"]
+            for r in replies
+            if "batch_report" in r
+        ]
+        self.assertEqual(batch_reports, [2, 0])
         self.assertEqual(replies[-4]["ok"]["output"], "dict")
         self.assertEqual(replies[-2]["ok"]["output"], "q")
 

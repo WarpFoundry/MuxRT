@@ -78,15 +78,22 @@ impl Peer {
         Ok(peer)
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
+        self.call_reported(q, &mut None)
+    }
+    fn call_reported(
+        &mut self,
+        q: Value,
+        report: &mut Option<Value>,
+    ) -> Result<Result<Value, String>> {
         if !self.log.journal.enabled() {
-            return self.exchange(&q);
+            return self.exchange(&q, report);
         }
         let since = Instant::now();
-        let reply = self.exchange(&q);
+        let reply = self.exchange(&q, report);
         self.log.command(self.child.id(), &q, &reply, since);
         reply
     }
-    fn exchange(&mut self, q: &Value) -> Result<Result<Value, String>> {
+    fn exchange(&mut self, q: &Value, report: &mut Option<Value>) -> Result<Result<Value, String>> {
         let input = self.child.stdin.as_mut().context("worker stdin closed")?;
         writeln!(input, "{q}")?;
         input.flush()?;
@@ -111,6 +118,10 @@ impl Peer {
             return Ok(Err(error.into()));
         }
         ensure!(v.get("ok").is_some(), "malformed worker reply");
+        *report = v
+            .get_mut("batch_report")
+            .filter(|r| r.is_object())
+            .map(Value::take);
         Ok(Ok(v["ok"].take()))
     }
 }
@@ -139,6 +150,7 @@ pub enum Outcome {
     Restored(Value),
     Ready(Value),
     Batch(Vec<Result<Progress, String>>),
+    ReportedBatch(Vec<Result<Progress, String>>, Value),
     Advanced(Progress),
     Rejected(String),
     InputRejected(String),
@@ -338,7 +350,10 @@ impl Instance {
                 } else {
                     json!({"op":"batch","requests":jobs})
                 };
-                let raw = p.call(command)?.map_err(|e| anyhow!("{e}"))?;
+                let mut report = None;
+                let raw = p
+                    .call_reported(command, &mut report)?
+                    .map_err(|e| anyhow!("{e}"))?;
                 let replies = raw
                     .as_array()
                     .context("expected one reply per batch member")?;
@@ -354,7 +369,10 @@ impl Instance {
                         items.push(Ok(p))
                     }
                 }
-                return Ok(Outcome::Batch(items));
+                return Ok(match report {
+                    Some(report) => Outcome::ReportedBatch(items, report),
+                    None => Outcome::Batch(items),
+                });
             }
             Action::Step { id, start, .. } => {
                 if let Some(job) = start {

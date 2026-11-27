@@ -3,10 +3,13 @@
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -28,7 +31,48 @@ def request(tag, task, x):
     return dict(id=tag, model="packed-projection", task=task, input=x, trace=True)
 
 
-def run(folder, binary, previous):
+def rejected_batch_pool(sock, plan, device, vector):
+    # Queue two invalid rows while this test's own worker is executing the lead
+    # request. Admission acknowledgements make group membership independent of timing.
+    assert call(sock, request("init", "project", vector))["ok"] == project(vector)
+    pid = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"][
+        "worker_pid"
+    ]
+    assert Path(f"/proc/{pid}/exe").resolve(strict=True).name == "project"
+    with ExitStack() as clients:
+
+        def submit(tag, data):
+            conn = clients.enter_context(socket.socket(socket.AF_UNIX))
+            conn.settimeout(15)
+            conn.connect(str(sock))
+            conn.sendall(
+                (json.dumps({"submit": request(tag, "project", data)}) + "\n").encode()
+            )
+            stream = clients.enter_context(conn.makefile())
+            assert json.loads(stream.readline())["accepted"]
+            return stream
+
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            lead = submit("lead", vector)
+            until = time.monotonic() + 5
+            while not any(
+                o.get("request") == "lead"
+                for o in call(sock, {"resources": True})["owners"]
+            ):
+                assert time.monotonic() < until
+            errors = [submit(tag, []) for tag in ("bad-a", "bad-b")]
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        assert json.loads(lead.readline())["ok"] == project(vector)
+        for stream in errors:
+            assert json.loads(stream.readline())["error"] == "input width mismatch"
+    owners = call(sock, {"resources": True})["owners"]
+    assert len(owners) == 1 and owners[0]["kind"] == "resident"
+    return owners[0]["resident_pool_bytes"][device]["allocated"]
+
+
+def run(folder, binary, previous, previous_service):
     shutil.copytree(ROOT / "examples/native_projection", folder / "model")
     program = folder / "model/bin/project"
     program.parent.mkdir()
@@ -181,6 +225,14 @@ def run(folder, binary, previous):
             short_completed_before_long=True,
             request_owners_after=0,
         )
+        allocated = rejected_batch_pool(sock, plan, device, vectors[0])
+        assert allocated == 16
+        record["pool_bytes_after_all_rejected"] = allocated
+    if previous_service:
+        with serve(folder, config, env, binary=previous_service.resolve()) as sock:
+            allocated = rejected_batch_pool(sock, plan, device, vectors[0])
+            assert allocated == 0
+            record["baseline_pool_bytes_after_all_rejected"] = allocated
     return record
 
 
@@ -189,7 +241,10 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--previous-worker", type=Path)
+    parser.add_argument("--previous-service", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        report = run(Path(tmp), args.binary, args.previous_worker)
+        report = run(
+            Path(tmp), args.binary, args.previous_worker, args.previous_service
+        )
     args.output.write_text(json.dumps(report, indent=2) + "\n")

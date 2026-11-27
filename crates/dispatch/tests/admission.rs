@@ -2155,3 +2155,58 @@ fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
         );
     }
 }
+
+#[test]
+fn a_failed_batch_row_invalidates_pool_credit_regardless_of_its_position() {
+    for failed_first in [false, true] {
+        let mut cat = catalog();
+        cat.plans[0].batch.insert("test".into(), 2);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for id in ["a", "b"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        let first = step(&mut d, "a");
+        let batch = d.coalesce(first);
+        let success = Ok(serde_json::from_value(json!({"phase":"done","output":42,"telemetry":{
+            "resident_pool_bytes":{"gpu":{"quota":4194304,"allocated":1048576,"revocable_mib":3}}
+        }})).unwrap());
+        let failure = Err("bad row".to_string());
+        let rows = if failed_first {
+            vec![failure, success]
+        } else {
+            vec![success, failure]
+        };
+        assert_eq!(d.finish_batch(&batch, rows, 1.).len(), 2);
+        let resources = d.resources();
+        let owner = &resources["owners"][0]["resident_pool_bytes"]["gpu"];
+        assert_eq!(owner["allocated"], 0);
+        assert!(owner.get("revocable_mib").is_none());
+    }
+}
+
+#[test]
+fn a_post_batch_sample_can_restore_credit_even_if_every_row_failed() {
+    let mut cat = catalog();
+    cat.plans[0].batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for id in ["a", "b"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let first = step(&mut d, "a");
+    let batch = d.coalesce(first);
+    let report = json!({"resident_pool_bytes":{"gpu":{"quota":4194304,"allocated":1048576,"revocable_mib":3}}});
+    let replies = d.finish_batch_with_report(
+        &batch,
+        vec![Err("a".into()), Err("b".into())],
+        1.,
+        Some(&report),
+    );
+    assert_eq!(replies.len(), 2);
+    let resources = d.resources();
+    let owners = resources["owners"].as_array().unwrap();
+    assert_eq!(owners.len(), 1);
+    let pool = &owners[0]["resident_pool_bytes"]["gpu"];
+    assert_eq!(pool["allocated"], 1048576);
+    assert_eq!(pool["revocable_mib"], 3);
+    assert_eq!(pool["sampled_allocated"], 0);
+}

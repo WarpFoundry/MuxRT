@@ -154,6 +154,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 for row in rows:
                     row.setdefault("telemetry", {}).update(feedback)
             reply = {"ok": result}
+            if op in ("batch", "tick_batch") and read_pools:
+                reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
         except Exception as exc:
             reply = {"error": str(exc)}
         print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=output, flush=True)

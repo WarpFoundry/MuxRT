@@ -374,6 +374,11 @@ fn event(
                     }
                 }
                 Outcome::Ready(report) => core.ready(a.plan(), report),
+                Outcome::ReportedBatch(items, report) => {
+                    for (id, v) in core.finish_batch_with_report(&a, items, ms, Some(&report)) {
+                        deliver(journal, clients, &id, v);
+                    }
+                }
                 Outcome::Batch(items) => {
                     for (id, v) in core.finish_batch(&a, items, ms) {
                         deliver(journal, clients, &id, v);

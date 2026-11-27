@@ -251,3 +251,20 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 新版，96 | 换出并恢复 | 16.29 s | 0.79 s | 4.28 s |
 
 短请求避免了一次快照和冷恢复；前台在本次回放中多等待约 0.36 秒才获得派发。长请求的换出耗时 0.67 秒，恢复耗时 2.69 秒。各次生成的 token 和决策结果均与相同条件下的独立执行一致。可通过 `python3 tests/drain_cost.py CATALOG RESULT --baseline PREVIOUS_EDGE` 复现。每次是否等待都在安全点重新判断；估时只用于排序，实例额度仍在卸载确认后归还。[原始时间线与输出](../evidence/small-gpu/drain-cost.json) · [回放脚本](../tests/drain_cost.py)
+
+### 本机 HTTP、模型模板与断线取消
+
+用官方 Python 客户端 OpenAI 3.60.0、Anthropic 2.14.0 和 aiohttp 3.14.5 在 RTX 5060 Ti 上回放，网关与直接访问 Unix socket 的客户端共用一个 Rust 服务。启动后通过 HTTP 列出四个模型，同一时刻查询实例状态，四者均未加载。
+
+| 任务 | 本机核对结果 |
+|---|---|
+| Qwen3.5-0.8B 多轮生成 | 两种客户端和原生请求返回相同文本。模板后的输入为 44 token，生成上限命中时交付 12 token；另一次自然结束时两个客户端分别报告 `stop` 和 `end_turn`。 |
+| Qwen 工具历史 | OpenAI 历史函数调用与 Anthropic 的 tool_use、tool_result 块转为相同的角色序列。两边均计入 67 个输入 token，交付的 8 个 token 对应同一段回复，与规范化消息的原生执行相符。 |
+| BGE 嵌入 | 三条输入共 62 个有效 token，浮点数组及 base64 结果解码为 float32 后，全部 3 × 512 项与原生结果相同。 |
+| Whisper Tiny | 官方客户端上传 11 秒 WAV 得到参考转写；原生 HTTP 追加输入在 64000 个样本处产生预览，176000 个样本的最终文本及 token 与整段推理相同。错误偏移可使用原序号更正。 |
+| Kev 决策 | 通过 HTTP 原生任务调用决策头，选项索引和两项概率与 Unix socket 结果一致。 |
+| 取消与隔离 | 显式取消处于输入边界的音频会话。在确认服务已经持有另一个生成会话后断开 HTTP 连接，资源查询在 10.6 ms 后观测到会话额度释放。随后原服务正常完成同一多轮生成。 |
+
+另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../evidence/small-gpu/http-access.json) · [复现与支持范围](../README.md#离线-sdk-与本机-http)
+
+回放命令为 `python tests/http_api.py CATALOG JFK_WAV RESULT_JSON`，测试环境需要上述两个官方客户端、aiohttp 和本项目 release 可执行文件。测试以实际调度服务产生的会话额度为断线观测依据，单次时延只代表这次回放。

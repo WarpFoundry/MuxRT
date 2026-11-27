@@ -1,0 +1,123 @@
+{
+  "clients": {
+    "openai": "3.60.0",
+    "anthropic": "2.14.0",
+    "aiohttp": "3.14.5"
+  },
+  "models": [
+    "Qwen3.5-0.8B",
+    "bge-small-zh-v1.5",
+    "kev-0.8b",
+    "whisper-tiny"
+  ],
+  "cold_discovery": true,
+  "early_stop": {
+    "text": "42",
+    "openai_reason": "stop",
+    "anthropic_reason": "end_turn"
+  },
+  "tool_history": {
+    "both_match": true,
+    "finish_reason": "length",
+    "text": "The lookup returned **Hefei**.",
+    "token_ids": [
+      760,
+      18054,
+      5743,
+      2972,
+      39,
+      797,
+      19363,
+      159034
+    ],
+    "usage": {
+      "input_tokens": 67,
+      "output_tokens": 8
+    }
+  },
+  "chat": {
+    "same_text": true,
+    "finish_reason": "length",
+    "text": "The code you mentioned is **violet**.\n\nIt is",
+    "token_ids": [
+      760,
+      1970,
+      488,
+      9444,
+      369,
+      2972,
+      85,
+      29899,
+      159034,
+      271,
+      2064,
+      369
+    ],
+    "usage": {
+      "input_tokens": 44,
+      "output_tokens": 12
+    }
+  },
+  "embedding": {
+    "shape": [
+      3,
+      512
+    ],
+    "float_and_base64_match": true,
+    "input_tokens": 62
+  },
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "asr": {
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "partial": {
+      "accepted_samples": 64000,
+      "text": "And so my fellow Americans ask",
+      "transcribed_samples": 64000
+    },
+    "final": {
+      "audio_samples": 176000,
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "matches_whole_audio": true,
+    "openai_wav_matches": true,
+    "retry_sequence": 0
+  },
+  "cancellation": {
+    "explicit": true,
+    "disconnected_active_jobs": 1,
+    "disconnect_to_released_ms": 10.580490998108871,
+    "healthy_request_completed": true
+  }
+}

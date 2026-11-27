@@ -1,21 +1,23 @@
 """Two-dimensional DDIM sampler with a timestep-conditioned noise predictor, for ABI regression."""
+
 import math
 import struct
 
 import torch
-
 
 EDGE_MODEL = {
     "abi": 1,
     "model": "latent-denoiser",
     "tasks": ["sample-latent"],
     "files": ["weights.bin"],
-    "targets": {"cuda": {
-        "requires": ["cuda"],
-        "resident_mib": {"$device": 384, "cpu:0": 768},
-        "session_mib": {"$device": 1},
-        "work_mib": {"$device": 32},
-    }},
+    "targets": {
+        "cuda": {
+            "requires": ["cuda"],
+            "resident_mib": {"$device": 384, "cpu:0": 768},
+            "session_mib": {"$device": 1},
+            "work_mib": {"$device": 32},
+        }
+    },
 }
 
 # Cumulative signal power, ordered from a noisy sample towards the clean estimate.
@@ -53,14 +55,17 @@ class State:
 class Sampler:
     def __init__(self, weights):
         self.weights = weights
-        self.load_report = dict(device=str(weights.device), hidden_channels=weights.shape[0])
+        self.load_report = {
+            "device": str(weights.device),
+            "hidden_channels": weights.shape[0],
+        }
 
     def open(self, task, data):
         return State(data["noise"])
 
     def step(self, state):
         index = state.index
-        alpha, following = ALPHAS[index:index+2]
+        alpha, following = ALPHAS[index : index + 2]
         w, x = self.weights, state.x
         hidden = torch.tanh(w[:, :2] @ x + w[:, 2] * (1 - alpha) + w[:, 3])
         eps = w[:, 4:].T @ hidden
@@ -68,10 +73,13 @@ class Sampler:
         state.x = math.sqrt(following) * clean + math.sqrt(1 - following) * eps
         state.index += 1
         torch.cuda.current_stream().synchronize()
-        result = dict(phase="denoise", work=dict(unit="noise_steps", count=1))
+        result = {"phase": "denoise", "work": {"unit": "noise_steps", "count": 1}}
         if state.index == len(ALPHAS) - 1:
-            result["output"] = dict(latent=state.x.tolist(), device=str(state.x.device),
-                                    hidden_channels=w.shape[0])
+            result["output"] = {
+                "latent": state.x.tolist(),
+                "device": str(state.x.device),
+                "hidden_channels": w.shape[0],
+            }
         return result
 
 

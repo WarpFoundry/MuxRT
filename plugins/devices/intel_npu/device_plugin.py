@@ -25,7 +25,7 @@ def probe():
     for row in inventory():
         if row["driver"] != "intel_vpu":
             continue
-        queue = dict(ready=False, memory_domains=["cpu:0"], features=["npu", "intel_vpu"],
+        queue = dict(ready=False, worker_env=command["env"], memory_domains=["cpu:0"], features=["npu", "intel_vpu"],
                      pci_id=row["vendor"] + ":" + row["device"])
         compute["npu:" + row["pci"]] = queue
         if row["open"] != "ok":
@@ -70,14 +70,31 @@ def input_shapes(ports):
     }
 
 
-def bind_package(queue, target, release):
-    spec = target["provider_options"]
+def package_graph(spec, queue, release):
     name = spec["blob"]
     if name not in release:
         raise ValueError(f"graph {name} must be declared in package files")
+    return graph_options(spec, queue, minimum_version(spec), f"@release/{name}", release[name]["sha256"])
+
+
+def bind_package(queue, target, release):
+    spec = target["provider_options"]
+    if "graphs" in spec:
+        graphs = spec["graphs"]
+        if not isinstance(graphs, dict) or not graphs or "blob" in spec:
+            raise ValueError("expected a nonempty map of model-callable graphs")
+        library = Path(os.environ.get("EDGE_INTEL_NPU_GRAPH_LIBRARY", ROOT / "build/edge_npu.so")).resolve()
+        if not library.is_file():
+            raise ValueError(f"missing model-callable graph library: {library}")
+        options = {
+            "package_context": str(Path(__file__).with_name("graph_context.py")),
+            "library": str(library),
+            "graphs": {key: package_graph(graph, queue, release) for key, graph in graphs.items()},
+        }
+        return None, None, options
     if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
         raise ValueError("native graph worker accepts a single request per dispatch")
-    options = graph_options(spec, queue, minimum_version(spec), f"@release/{name}", release[name]["sha256"])
+    options = package_graph(spec, queue, release)
     return PLUGIN_ID, worker(), options, input_shapes(options["ports"])
 
 

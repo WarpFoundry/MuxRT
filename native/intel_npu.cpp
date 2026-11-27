@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -108,6 +109,13 @@ struct Tensor {
     bool input;
     size_t count;
     void* buffer{};
+};
+
+// Named flat buffers are borrowed only for this synchronous submission.
+struct GraphBuffer {
+    const char* name;
+    void* data;
+    size_t bytes;
 };
 
 class Graph {
@@ -226,6 +234,22 @@ public:
         return {{"device",device.name},{"queue_ordinal",ordinal},{"sha256",hex},{"ports",ports}};
     }
 
+    void run_buffers(const GraphBuffer* buffers, size_t count) {
+        if (count != tensors.size()) throw runtime_error("incorrect number of graph buffers");
+        std::vector<std::pair<const Tensor*, const GraphBuffer*>> outputs;
+        for (const auto& t : tensors) {
+            const auto* port = std::find_if(buffers, buffers + count, [&](const GraphBuffer& b) {
+                return b.name && t.name == b.name;
+            });
+            if (port == buffers + count || !port->data || port->bytes != t.count * sizeof(float))
+                throw runtime_error("invalid buffer for " + t.name);
+            if (t.input) std::memcpy(t.buffer, port->data, port->bytes);
+            else outputs.emplace_back(&t, port);
+        }
+        execute();
+        for (auto [tensor, port] : outputs) std::memcpy(port->data, tensor->buffer, port->bytes);
+    }
+
     Json infer(const Json& inputs) {
         size_t bound = 0;
         for (const auto& t : tensors) {
@@ -258,6 +282,28 @@ public:
     }
 };
 
+#ifdef EDGE_GRAPH_LIBRARY
+// Error text is owned by the calling thread and valid until its next graph operation.
+static thread_local std::string last_error;
+
+extern "C" const char* edge_graph_open(const char* bdf, const char* options, Graph** out) {
+    try {
+        auto graph = std::make_unique<Graph>(discover(bdf));
+        graph->load(Json::parse(options));
+        *out = graph.release();
+        return nullptr;
+    } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
+}
+
+extern "C" const char* edge_graph_run(Graph* graph, const GraphBuffer* buffers, size_t count) {
+    try {
+        graph->run_buffers(buffers, count);
+        return nullptr;
+    } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
+}
+
+extern "C" void edge_graph_close(Graph* graph) { delete graph; }
+#else
 static void serve() {
     std::unique_ptr<Graph> graph;
     std::map<std::string, Json> sessions;
@@ -305,3 +351,4 @@ int main(int argc, char** argv) {
         else throw runtime_error("usage: edge_npu [--probe PCI_BDF]");
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
+#endif

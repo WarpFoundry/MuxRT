@@ -1,0 +1,170 @@
+{
+  "parking": {
+    "overlapping": {
+      "park": {
+        "ms": 341.102079,
+        "peak": 2,
+        "checkpoint_bytes": 268
+      },
+      "restore": {
+        "ms": 763.2514209999999,
+        "peak": 2,
+        "checkpoint_bytes": 268
+      }
+    },
+    "solo": {
+      "park": {
+        "ms": 268.944992,
+        "peak": 1,
+        "checkpoint_bytes": 267
+      },
+      "restore": {
+        "ms": 798.431411,
+        "peak": 1,
+        "checkpoint_bytes": 267
+      }
+    }
+  },
+  "devices": {
+    "cuda": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "npu": [
+      "npu:0000:00:0b.0"
+    ]
+  },
+  "reference": {
+    "cuda": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "npu": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    }
+  },
+  "checks": {
+    "held-cuda": {
+      "plan": "cuda-to",
+      "peak": 2,
+      "move_ms": 7.885681,
+      "restored": true,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "peer-npu": {
+      "plan": "npu-to",
+      "peak": 2,
+      "move_ms": 1.889871,
+      "restored": true,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ],
+      "npu_busy_us": 1957
+    },
+    "held-npu": {
+      "plan": "npu-to",
+      "peak": 2,
+      "move_ms": 6.030208,
+      "restored": true,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ],
+      "npu_busy_us": 1525
+    },
+    "peer-cuda": {
+      "plan": "cuda-from",
+      "peak": 2,
+      "move_ms": 0.290324,
+      "restored": false,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "solo-cuda": {
+      "plan": "cuda-to",
+      "peak": 1,
+      "move_ms": 1.1254520000000001,
+      "restored": true,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "solo-npu": {
+      "plan": "npu-to",
+      "peak": 1,
+      "move_ms": 0.7274579999999999,
+      "restored": true,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ],
+      "npu_busy_us": 1112
+    }
+  },
+  "routing": {
+    "baseline": {
+      "solo_ms": {
+        "replica-a": 182.067244,
+        "replica-b": 1.953864
+      },
+      "overlap_ms": {
+        "replica-a": 2.468461,
+        "replica-b": 221.98262699999998
+      },
+      "gpu_limit_mib": 1250,
+      "forecast": {
+        "default": "replica-a",
+        "group_transfer_ms": {
+          "replica-a": 146.1474874,
+          "replica-b": 45.959616600000004
+        },
+        "selected": "replica-b",
+        "sessions": 1,
+        "waiting_request": "priority"
+      },
+      "chosen_move_ms": 222.54136599999998,
+      "foreground_elapsed_ms": 1311.329944,
+      "foreground_and_restored_outputs_verified": true
+    },
+    "current": {
+      "solo_ms": {
+        "replica-a": 181.976701,
+        "replica-b": 1.600503
+      },
+      "overlap_ms": {
+        "replica-a": 1.395754,
+        "replica-b": 221.690847
+      },
+      "gpu_limit_mib": 1250,
+      "forecast": {
+        "default": "replica-a",
+        "group_transfer_ms": {
+          "replica-a": 1.395754,
+          "replica-b": 221.690847
+        },
+        "selected": "replica-a",
+        "sessions": 1,
+        "staging_load": "overlapping",
+        "waiting_request": "priority"
+      },
+      "chosen_move_ms": 1.258702,
+      "foreground_elapsed_ms": 1092.7338929999999,
+      "foreground_and_restored_outputs_verified": true
+    }
+  }
+}

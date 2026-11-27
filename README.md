@@ -259,6 +259,29 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 执行插件在已知同一阶段可自行跑到结束时，可在 `Progress` 中返回 `next_phase` 和正整数 `remaining_steps`。后者是剩余执行步数上界。Qwen 普通贪心生成在最后一块 prefill 完成后报告这一提示。交互策略仅在拟整组换出时比较成本，使用同计划、任务及阶段兼容键的实测单请求耗时，估算整组跑完的时间。若前台已等时间加上该估时仍在可避免的冷装载时间以内，调度器允许后台继续推进，并在下个安全点重算。前台带显式时限、后台等待输入或授额、任一会话缺少上界或成本样本时，继续按原有换出条件处理。`instances` 查询中的 `lifecycle.last_drain` 记录最近一次实际放行后台步骤时的依据。[等待与换出对照](evidence/small-gpu/drain-cost.json)
 
+## 通用模型包
+
+把模型实现放进 `edge_model.py`，在同一目录放对应权重。入口文件中的 `EDGE_MODEL` 是可静态读取的字典，声明 ABI、任务、随包文件及各目标设备的内存预算。目录生成器读取声明、计算文件摘要，从设备插件返回的队列选择目标。代码在获准启动的实例进程中执行。多个模型可以有相同任务名，调用方可固定计划或按模型与设备路由。调度器无需登记新架构或量化方法。
+
+| 包作者提供的内容 | 调用约定 |
+|---|---|
+| 代码与权重 | `files` 列出相对包目录的权重分片、辅助模块、配置或算子库。入口文件自动纳入版本。辅助 Python 文件支持相对导入。系统解释器、算子库及驱动按部署环境提供 |
+| 目标与预算 | `targets` 以设备插件 ID 为键，可声明所需能力。分别填写 `resident_mib`、`session_mib`、`work_mib`，可额外填写冷启动的 `load_work_mib`。以物理域计费；CUDA 独显可用 `$device` 代表所选卡，主存用 `cpu:0` |
+| 装载 | `load_model(context)` 接收已安装的包目录 `root`、物理计算设备 ID `device`、内容版本 `revision` 和计划 `plan`。自行读取权重和配置，构造能够在该设备执行的模型。CUDA 工作进程只暴露所分配的 GPU |
+| 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
+| 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，状态提供 `close()`。每步交回阶段、工作单位及数量；最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
+
+同一模型的不同剪枝结构或打包格式可保留同一逻辑模型名，包内代码负责权重校验、实际计算以及格式需要的转换。内容版本覆盖入口和全部声明文件；文件不变时搬动目录可生成相同计划 ID，更换代码或权重则产生新 ID。需要固定版本时提交 `plan` 字段。初次部署会读取文件计算摘要，并在首次装载时校验和安装，各请求复用已安装的版本。
+
+下例在已安装本项目 release 二进制及 CUDA 版 PyTorch 的 Python 环境中运行双文件去噪器。SDK 示例可用同一份清单和清单内的计划 ID 运行。
+
+```sh
+python tools/catalog.py examples/latent_denoiser --gpu-only > /tmp/edge-denoiser.json
+echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":true}' | target/release/edge run /tmp/edge-denoiser.json
+```
+
+示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](examples/latent_denoiser/edge_model.py) · [GPU 验收数据](evidence/small-gpu/model-packages.json)
+
 ## 运行日志
 
 SDK 直连和共享服务可将运行事件写入同一目录。启动进程前设置 `EDGE_LOG_DIR` 即启用，省略时关闭。请求 ID 会原样记录，调用方宜使用独立编号。一次请求在流式会话的各步沿用同一 ID。工作进程事件还包含模型、计划 ID、计划内容的 SHA-256、计划绑定的计算设备、监管进程与工作进程 PID，以及协议往返耗时。计划摘要标识清单内容，本地路径引用的权重若需按内容校验，应使用带摘要的制品清单。

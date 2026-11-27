@@ -272,3 +272,16 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 ### SDK 与共享服务的运行日志
 
 在 RTX 5060 Ti 上运行 Qwen3.5-0.8B 和 BGE-small-zh-v1.5。SDK 关闭日志、启用日志、日志目标不可写及共享服务的嵌入输出逐项一致。定向终止生成实例后，服务记录请求故障与进程回收；原 BGE 进程继续完成后续请求。服务本次写入 29 条，按配置采样略过 4 条，队列丢弃和写入失败均为 0。单独的磁盘错误、队列满和双写入者轮转由 Rust 测试覆盖。参考 llama.cpp 的后台日志线程，本实现让推理线程在队列满时计数并继续。复现命令为 `python3 tests/runtime_journal.py CATALOG RESULT_JSON`。[上游日志线程](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/common/log.cpp#L312-L341) · [回放数据](../evidence/small-gpu/runtime-journal.json)
+
+### 外部模型代码与权重组成的通用模型包
+
+在 RTX 5060 Ti 上，从仓库外两个目录发现同一逻辑模型的两个变体。每个目录只放入口代码和权重，测试未指定专用目录适配器。模型实现使用二维 latent、带时间条件的噪声预测器和三步确定性 DDIM 更新。控制面未导入模型代码，包内通过 PyTorch 算子计算。单次前向入口另用宿主机上的标量评分函数校验，结果为 42。
+
+| 去噪模型变体 | GPU 三步输出相对独立双精度计算的最大绝对误差 | 直连与服务 |
+|---|---:|---|
+| 4 通道、FP32 权重 | 8.08 × 10⁻⁸ 以内 | 输出逐项相同 |
+| 物理保留 2 通道、3 bit 权重在装载时展开 | 9.14 × 10⁻⁸ 以内 | 输出逐项相同 |
+
+两个会话在同一 GPU 实例执行去噪，各占用三个调度轮次，顺序为 1、3、5 和 2、4、6。两个不同的初始 latent 各自得到参考结果。修改入口代码或权重会改变计划 ID；将同一份包移到其他路径可保持 ID。构建目录后替换源权重会在全新缓存的首次装载时被拒绝；已安装的版本在源目录移除后仍能由 SDK 装载。这是小型扩散数值回归，测试模型承担装载、状态和前向。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-packages.json) · [回放脚本](../tests/packaged_models.py)
+
+接口设计参考 Triton Python backend 对实例初始化、执行和设备 ID 的分工。本项目沿用自己的进程协议、制品校验、分域准入和步间调度。[上游实例接口](https://github.com/triton-inference-server/python_backend/blob/r25.06/README.md#initialize) · [DDIM 论文](https://arxiv.org/abs/2010.02502)

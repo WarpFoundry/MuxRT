@@ -41,6 +41,18 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 
 生成请求以原生 `messages` 和顶层工具表 `input.tools` 提交。插件自动应用该模型的 chat template。部署方也可用 `--chat-template FILE` 注册替代模板。历史的 assistant 调用、tool 返回和可见摘要应保留原始角色及字段。
 
+## 启用分页 KV 与前缀复用
+
+重建本项目原生算子后，用带 Triton 的 CUDA PyTorch 环境运行。下面从单个 Qwen3.5-0.8B GPU 部署生成分页计划，回归程序自动构造同权重、同分块的连续布局对照。
+
+```bash
+python tools/build_native.py
+python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
+python tests/paged_model.py runs/paged.json runs/paged-result.json
+```
+
+`--kv-pool-mib` 限制该实例分配的物理 KV 页。全注意力按页表读写 KV，线性注意力保存递归状态。若要跨请求复用，生成清单时另加 `--prefix-cache-mib 104 --prefix-share-scope local`，可信调用方在 `input.prefix_share_scope` 传相同值。该标签表达部署方的共享约定，调用方身份由接入层确认。索引限于单一实例，保留预算按快照引用的唯一底层张量计算。它与页池预算有重叠，静态准入保守预留两项额度。请求的 trace 可查看 `prefix_hit_tokens`、`prefix_snapshot_bytes` 和 `kv_pages`。此路径当前支持生成与 next-token 的前缀恢复。[分页实测](docs/acceptance.md#rtx-5060-ti-上的分页与前缀复用)
+
 ## 在同一 GPU 运行中文嵌入与语音转写
 
 用安装了 PyTorch、safetensors 和 Transformers 的 Python 生成清单，执行器会用同一 Python 启动插件。BGE 和 Whisper 的模型前向在本项目的任务插件中实现。分词、声学特征提取和张量算子使用基础库。

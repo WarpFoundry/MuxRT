@@ -1,0 +1,317 @@
+{
+  "branch": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "hit_tokens": 48,
+    "branch_tokens": 59,
+    "paged_prefill_steps": 1,
+    "private_prefill_steps": 5,
+    "max_logp_error": 0.06662559509277344,
+    "selected_ids": [
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "paged_logp": [
+      -5.915024757385254,
+      -6.915024757385254,
+      -6.852524757385254,
+      -7.790024757385254,
+      -7.040024757385254,
+      -7.915024757385254,
+      -7.415024757385254,
+      -8.040024757385254
+    ],
+    "continuous_logp": [
+      -5.981650352478027,
+      -6.919150352478027,
+      -6.856650352478027,
+      -7.794150352478027,
+      -7.044150352478027,
+      -7.919150352478027,
+      -7.419150352478027,
+      -8.044150352478027
+    ],
+    "shared_equals_private": true,
+    "greedy": {
+      "text": "42",
+      "token_ids": [
+        19,
+        17
+      ]
+    },
+    "final_resources": {
+      "activation_transfer_bytes": 0,
+      "cuda_peak_allocated_mib": 1103.51123046875,
+      "decode_batch_ready": false,
+      "graph_pinned_weight_bytes": 0,
+      "kv_pages": {
+        "allocated_bytes": 1179648,
+        "budget_bytes": 33554432,
+        "live_bytes": 1179648,
+        "page_reuses": 6,
+        "tail_copies": 18,
+        "unreferenced_bytes": 0
+      },
+      "prefix_entries": 5,
+      "prefix_evictions": 0,
+      "prefix_hit_tokens": 48,
+      "prefix_snapshot_bytes": 98672640,
+      "process_peak_rss_mib": 2350.81640625,
+      "reclaimable_weight_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+      },
+      "retained_weight_bytes": {
+        "cuda": 996229824
+      },
+      "transfers": {
+        "bytes_by_role": {
+          "embedding_rows": 151552,
+          "weights": 2013350592
+        },
+        "bytes_by_route": {
+          "cpu->cuda:0": 2013502144
+        }
+      }
+    }
+  },
+  "dense_to_paged": {
+    "equal": true,
+    "output": {
+      "text": "42",
+      "token_ids": [
+        19,
+        17
+      ]
+    },
+    "staging_refusal": "checkpoint_export needs 19685376 bytes in cpu, allowance 0",
+    "transfer": {
+      "destination": {
+        "placement": {
+          "destination_bytes": {
+            "cuda": 19734528
+          },
+          "source_storage_bytes": {
+            "cpu": 19685376
+          }
+        },
+        "restore_ms": 6.208161999893491
+      },
+      "snapshot": {
+        "bytes": 19689844,
+        "export_ms": 14.631488000304673,
+        "placement": {
+          "destination_bytes": {
+            "cpu": 19685376
+          },
+          "source_storage_bytes": {
+            "cuda:0": 19685376
+          }
+        }
+      }
+    }
+  },
+  "paged_to_dense": {
+    "equal": true,
+    "output": {
+      "text": "42",
+      "token_ids": [
+        19,
+        17
+      ]
+    },
+    "staging_refusal": "checkpoint_export needs 19685376 bytes in cpu, allowance 0",
+    "transfer": {
+      "destination": {
+        "placement": {
+          "destination_bytes": {
+            "cuda": 19685376
+          },
+          "source_storage_bytes": {
+            "cpu": 19685376
+          }
+        },
+        "restore_ms": 5.500373999893782
+      },
+      "snapshot": {
+        "bytes": 19689844,
+        "export_ms": 15.658196000003954,
+        "placement": {
+          "destination_bytes": {
+            "cpu": 19685376
+          },
+          "source_storage_bytes": {
+            "cuda:0": 19734528
+          }
+        }
+      }
+    }
+  },
+  "concurrent_decode": {
+    "0": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        2,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "1": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        2,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+      ]
+    },
+    "2": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+      ]
+    }
+  }
+}

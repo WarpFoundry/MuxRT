@@ -1,0 +1,34 @@
+[
+  {
+    "recipe": {
+      "layout": "gate-up-packed",
+      "dtype": "int8-per-row",
+      "retained_fraction": 1.0
+    },
+    "parameter": "layers.0.mlp.down_proj.weight",
+    "effective_shape": [
+      2560,
+      9216
+    ],
+    "reload_bytes": 23603200,
+    "materialized_bytes": 47185920,
+    "retained_peers": 12,
+    "restored_exactly": true
+  },
+  {
+    "recipe": {
+      "layout": "gate-up-packed",
+      "dtype": "bf16",
+      "retained_fraction": 0.875
+    },
+    "parameter": "layers.0.mlp.down_proj.weight",
+    "effective_shape": [
+      2560,
+      8064
+    ],
+    "reload_bytes": 41287680,
+    "materialized_bytes": 41287680,
+    "retained_peers": 12,
+    "restored_exactly": true
+  }
+]

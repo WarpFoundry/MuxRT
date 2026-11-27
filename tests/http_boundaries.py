@@ -1,0 +1,65 @@
+"""Check who owns a model session after a package asks for another input."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from package_checkpoints import serve
+from service import ROOT, call
+
+sys.path.insert(0, str(ROOT / "tools"))
+from http_api import application
+
+MODEL = """EDGE_MODEL = {"abi":1,"model":"interactive","tasks":["chat"],"files":[],
+"targets":{"linux-host":{"resident_mib":{"cpu:0":32},"session_mib":{"cpu:0":1},"work_mib":{}}}}
+class State:
+    value = None
+    def append(self, chunk):
+        self.value = chunk["data"]["value"]
+class Model:
+    def open(self, task, data):
+        return State()
+    def step(self, state):
+        if state.value is None:
+            return {"phase":"observe","input_boundary":{"update":{"need":"value"}}}
+        return {"phase":"observe","output":{"value":state.value}}
+def load_model(context):
+    return Model()
+"""
+
+
+async def trial():
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / "edge_model.py").write_text(MODEL)
+        config = json.loads(subprocess.check_output([
+            sys.executable, ROOT / "tools/catalog.py", folder, "--python", sys.executable
+        ]))
+        body = {"model": "interactive", "messages": [{"role":"user", "content":"start"}], "max_tokens": 1}
+        with serve(folder, config, dict(os.environ, EDGE_CACHE=str(folder / "cache"))) as sock:
+            async with TestClient(TestServer(application(sock))) as client:
+                for route in ["/v1/chat/completions", "/v1/messages"]:
+                    response = await client.post(route, json=body)
+                    error = (await response.json())["error"]
+                    assert response.status == 422 and "additional input" in error["message"], (response.status, error)
+                    assert error["type"] == "invalid_request_error"
+                    assert not any(owner.get("request") for owner in call(sock, {"resources": True})["owners"])
+                for options in [{}, {"id": "client-owned"}]:
+                    response = await client.post("/edge/v1/infer", json=dict(
+                        model="interactive", task="chat", input={}, **options))
+                    first = await response.json()
+                    assert first.get("partial") == {"need":"value"} and first["next_sequence"] == 0, first
+                    if options:
+                        assert first["id"] == options["id"]
+                    final = await client.post("/edge/v1/input", json={
+                        "id":first["id"], "chunk":{"sequence":0, "end":True, "data":{"value":17}}})
+                    assert (await final.json())["ok"] == {"value":17}
+
+
+if __name__ == "__main__":
+    asyncio.run(trial())

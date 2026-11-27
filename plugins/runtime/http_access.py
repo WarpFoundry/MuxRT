@@ -111,4 +111,8 @@ class Service:
 
     async def infer(self, model, task, data):
         reply = await self.submit(dict(model=model, task=task, input=data))
+        if reply.get("await_input"):
+            # One-shot protocol adapters own this generated ID and have no input channel.
+            await asyncio.shield(self.command({"cancel": reply["id"]}))
+            raise APIError(422, "model requested additional input on a single-input endpoint")
         return reply["id"], reply["ok"]

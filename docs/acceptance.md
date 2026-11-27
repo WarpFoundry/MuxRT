@@ -363,3 +363,38 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 撤回后 Qwen 进程保持就绪，原装载记录保持一致。393 MiB 条件下每次后续推理都实际取回 1 MiB。两种执行方式的 Qwen 选定词 log 概率及尾部概率逐项相同。所有去噪结果与包外参考的最大绝对误差小于 10⁻⁶。复现命令为 `python3 tests/pool_commitments.py QWEN_MODEL CUDA_PYTHON OUTPUT --baseline EDGE_AT_e53c1c6 --repeat 3`。[逐次时间与核算数据](../evidence/small-gpu/pool-revocation.json)
 
 独立的仓库外模型包在主存池中实际保留 1048577 字节，打开会话并等待追加输入。39 MiB 的调度预算下，收回 14 MiB 让第二个模型完成；原会话仍持有完整存储和部分结果。追加输入触发 18 MiB 授额，其中 14 MiB 为本次撤回量，4 MiB 为原先计划的增长空间。会话最终输出 42，对端请求输出 14，期间原实例持续驻留。Rust 回归另验证部分回执、拒绝、绝对额度或底层字节不一致时的准入行为。[模型包回放](../tests/package_pool_lending.py) · [状态记录](../evidence/package-pool-lending.json)
+
+### 同一台 GPU 上四类模型的持续到达和跨域压力
+
+RTX 5060 Ti 上预热 Whisper-tiny、Kev-0.8B、BGE-small-zh 和 Qwen3.5-0.8B。两次串行回放使用同一引擎二进制、参考输出、音频、请求到达轨迹和整机逻辑预算（主存 7200 MiB、显存 7256 MiB）。固定组把每个计划限制为一个活动会话，动态组使用共享预算和就绪批宽偏好。模型和算子在真实 GPU 上运行。压力由采样包装器注入，每个 11 秒周期的第 3 至 6 秒将可见显存余量限制至 1024 MiB，第 7 至 9 秒将可见主存余量限制至 12 MiB。
+
+88 秒到达窗口内，两组各接收 59 次生成、126 次常规决策、80 次嵌入及 8 段流式语音，另加 8 次取消和 8 个带 250 ms 时限的决策。常规请求均与该变体的预热输出一致，语音最终 token 与独立转写一致。末次快照只余常驻实例。每组回放一次。
+
+| 指标 | 固定单会话 | 共享预算 |
+|---|---:|---:|
+| 常规请求和语音全部完成时刻（自轨迹起点起） | 252.04 s | 164.74 s |
+| 到达窗口内模型已生成的 token | 940 | 1314 |
+| 常规决策 / 嵌入的端到端 P95，自预定到达起计算 | 123 / 1137 ms | 368 / 1423 ms |
+| 生成端到端 P95 | 162.33 s | 79.17 s |
+| 语音首个非空转写最大延迟 / 末帧至最终转写最大延迟 | 4.154 / 0.223 s | 4.163 / 0.894 s |
+| 最慢语音的执行实时率（执行耗时 / 音频时长） | 0.024 | 0.075 |
+| 限时决策过期数 | 3 / 8 | 2 / 8 |
+| 取消时已占会话数 / 取消至终止最大耗时 | 0 / 8，1.1 ms 以内 | 8 / 8，84.3 ms 以内 |
+| 账本显存峰值 / 整卡实测显存峰值 | 6012 / 3567 MiB | 6940 / 3651 MiB |
+| 服务进程组 PSS 峰值 | 4946 MiB | 4947 MiB |
+| 账本快照数 / PSS 采样数 | 2185 / 219 | 1432 / 144 |
+
+共享预算组完成整条轨迹更快，生成的 P95 下降，常规决策、嵌入及语音最终转写延迟上升。两组均在到达窗口内撤回一次 92 MiB 闲置池额度，均未卸载模型。共享组峰值含 5 个生成会话，取消请求具有更高优先级。该次生成实际批宽最高为 2。账本记录承诺，整卡采样包含桌面等其他进程，主存 PSS 取服务及同进程组工作进程。[固定组](../evidence/small-gpu/sustained-fixed.json) · [共享组](../evidence/small-gpu/sustained-dynamic.json)
+
+早期版本曾在一秒内发出 4440 次授额、4439 次撤额，模型没有推进。共享调度器现为授额及等待会话的下一步共同预留资源。另一轮在持续到达时同时绑定了 35 个生成会话。经过约 574 秒只完成 12 个常规生成请求，该轮手动终止。交互策略现优先推进已经够一批的同优先级会话。两份中止记录用于复现问题。[额度活锁](../evidence/small-gpu/sustained-pool-livelock.json) · [会话积压](../evidence/small-gpu/sustained-before-ready-width.json)
+
+复现时填写本机的模型解释器和底座目录，使用 `evidence/small-gpu/reference.json` 指定摘要的 JFK 音频。
+
+```sh
+python3 tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} \
+    --bases "$BASES" --python "$MODEL_PYTHON" --gpu-only --context 512 --chunk 32 \
+    --decode-batch 4 --kv-page-tokens 8 --kv-pool-mib 128 > /tmp/four-models.json
+for mode in dynamic fixed; do
+    python3 tests/pressure_mixture.py /tmp/four-models.json "$JFK_WAV" "/tmp/sustained-$mode.json" --mode "$mode" --clips 8 || exit 1
+done
+```

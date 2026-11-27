@@ -76,7 +76,8 @@ def build(args):
                 plugins[name] = worker
             plans.extend(candidates)
         if len(plans)==start:
-            raise ValueError(f"no eligible deployment for {folder}")
+            detail = "; " + ", ".join(backend_errors) if backend_errors else ""
+            raise ValueError(f"no eligible deployment for {folder} on selected ready devices{detail}")
     if len({p["id"] for p in plans}) != len(plans):
         raise ValueError("duplicate plan ID")
     plans.sort(key=lambda p: p["compute"][0].startswith("cpu"))

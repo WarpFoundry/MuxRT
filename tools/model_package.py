@@ -70,6 +70,4 @@ def describe(folder, args, queues, root):
         if "quality" in spec:
             plan["quality"] = spec["quality"]
         plans.append(plan)
-    if not plans:
-        raise ValueError(f"{model}: no ready device matches package targets {list(spec['targets'])}")
     return workers, plans

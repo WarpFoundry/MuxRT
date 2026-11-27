@@ -73,6 +73,7 @@ class Instance:
             if not self.elastic_cache or not 0 < allowance * 1048576 <= pool.maximum:
                 raise ValueError("initial CUDA cache quota exceeds the plan ceiling")
             pool.budget = pool.maximum - allowance * 1048576
+        self.load_report.update(self.pool_report())
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):
@@ -265,7 +266,7 @@ class Instance:
             debt_after = (pool.maximum - pool.budget) // 1048576 - growth
             return dict(phase="cache_wait", tokens=0, output=None,
                         telemetry=dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
-                                       requested_cache_mib=growth))
+                                       requested_cache_mib=growth, **self.pool_report()))
 
     def tick(self, ident):
         s = self.sessions[ident]
@@ -426,6 +427,14 @@ class Instance:
         from runtime.placement import trim_cuda_memory
         return trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib, keep_page_quota)
 
+    def pool_report(self):
+        if not self.elastic_cache:
+            return {}
+        pool = self.graph.pages
+        return {"resident_pool_bytes": {
+            self.accelerator: {"quota": pool.budget, "allocated": pool.allocated}
+        }}
+
     def telemetry(self, s):
         telemetry = {
             "decode_batch_ready": self.ready(s),
@@ -460,6 +469,7 @@ class Instance:
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )
+        telemetry.update(self.pool_report())
         return telemetry
 
 
@@ -482,9 +492,10 @@ def serve():
                 if r["domain"] != worker.accelerator or not worker.elastic_cache:
                     raise ValueError("KV grant unavailable for this domain")
                 worker.graph.pages.grow(r["mib"])
-                value = {"granted_mib": r["mib"]}
+                value = {"granted_mib": r["mib"], **worker.pool_report()}
             elif op == "trim_memory":
                 value = worker.trim_memory(r["domain"], r["mib"], r.get("keep_page_quota", False))
+                value.update(worker.pool_report())
             elif op == "trim_weights":
                 value = worker.trim_weights(r["domain"], r["mib"])
             elif op == "tick_batch":
@@ -498,8 +509,11 @@ def serve():
 
                 handler = checkpoint.export if op == "export" else checkpoint.restore
                 value = handler(worker, r["id"], r["directory"], r.get("staging_bytes"))
+                if op == "restore":
+                    value.update(worker.pool_report())
             elif op == "cancel":
                 worker.sessions.pop(r["id"], None)
+                value = worker.pool_report()
             elif op == "unload":
                 worker = None
             else:

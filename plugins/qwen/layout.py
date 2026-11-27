@@ -204,6 +204,23 @@ def memory_plan(layers, placement, context, page_width):
     return budgets
 
 
+def paged_session_mib(layers, state_bytes, context, chunk, hidden_size, *, decision):
+    """Bound device storage held between ticks of a pure CUDA paged text session."""
+    # A convolution tail can retain the source window's storage if the native slice
+    # is already contiguous. Include the largest input chunk for each such view.
+    for layer in layers:
+        for state in layer["states"]:
+            if state["role"] == "conv_history":
+                channels = state["shape"][-2]
+                window_bytes = channels * min(context, chunk) * ELEMENT_BYTES[state["dtype"]]
+                state_bytes += window_bytes
+    if decision:
+        # Each marked position keeps a clone for the decision head until readout.
+        # Every marker occupies an input position. FP32 bounds all supported activations.
+        state_bytes += context * hidden_size * 4
+    return (state_bytes + 1048575) // 1048576
+
+
 def page_capacity_error(costs, pool_mib):
     maximum = pool_mib * 1048576
     for domain, row in costs.items():

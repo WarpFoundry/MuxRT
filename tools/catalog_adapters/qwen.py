@@ -3,7 +3,16 @@ import copy
 import hashlib
 import json
 
-from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, max_input_positions, page_capacity_error, schema_id, resolve_storage
+from qwen.layout import (
+    TensorIndex,
+    describe as describe_layers,
+    max_input_positions,
+    memory_plan,
+    page_capacity_error,
+    paged_session_mib,
+    resolve_storage,
+    schema_id,
+)
 
 
 def describe(d, args, capacity, features, root):
@@ -156,8 +165,14 @@ def describe(d, args, capacity, features, root):
             limit = max_input_positions(costs, plan["context"], page_width, plan["options"].get("kv_pool_mib", 0))
             plan["input_max_items"] = {"next-token": {"/input_ids": limit}}
         for domain, amount in costs.items():
-            required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
-            plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)
+            if page_width and plan["compute"] == [domain] and domain.startswith("cuda:"):
+                plan["session_mib"][domain] = paged_session_mib(
+                    effective, amount["session_state_bytes"], plan["context"],
+                    plan["chunk"], text["hidden_size"], decision=dec,
+                )
+            else:
+                required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
+                plan["session_mib"][domain] = max(plan["session_mib"].get(domain, 0), required_mib)
         plan["lazy_session_domains"] = list(plan["session_mib"])
         eligible.append(plan)
     workers = {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}

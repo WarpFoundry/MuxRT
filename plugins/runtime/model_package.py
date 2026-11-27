@@ -1,4 +1,5 @@
 """Construct device plans from a model's declarative ABI, without importing its code."""
+
 import ast
 import hashlib
 import json
@@ -9,7 +10,9 @@ ENTRY = "edge_model.py"
 
 def definition(source):
     for node in ast.parse(source, filename=ENTRY).body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "EDGE_MODEL" for t in node.targets):
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "EDGE_MODEL" for t in node.targets
+        ):
             spec = ast.literal_eval(node.value)
             if spec["abi"] != 1:
                 raise ValueError("unsupported EDGE_MODEL ABI")
@@ -21,7 +24,13 @@ def artifacts(folder, filenames, source):
     objects = {}
     for name in [ENTRY, *filenames]:
         path = Path(name)
-        if not path.parts or path.is_absolute() or ".." in path.parts or str(path) != name or name in objects:
+        if (
+            not path.parts
+            or path.is_absolute()
+            or ".." in path.parts
+            or str(path) != name
+            or name in objects
+        ):
             raise ValueError(f"invalid package file {name!r}")
         item = folder / path
         if name == ENTRY:
@@ -29,10 +38,12 @@ def artifacts(folder, filenames, source):
         else:
             with item.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        objects[name] = dict(source=str(item), sha256=digest)
+        objects[name] = {"source": str(item), "sha256": digest}
     # Content identity survives moving an identical package to another directory.
     hashes = {name: item["sha256"] for name, item in objects.items()}
-    revision = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    revision = hashlib.sha256(
+        json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
     return objects, revision
 
 
@@ -52,18 +63,33 @@ def describe(folder, args, queues, root):
         if not set(tags) <= set(queue["features"]):
             continue
         worker = f"edge-model-v1@{device}"
-        workers[worker] = dict(program=args.python, args=[str(root / "plugins/runtime/package_worker.py")],
-                               env=queue.get("worker_env", {}))
-        plan = dict(id=f"{model}@{revision}@{device}", model=model, plugin=worker, tasks=spec["tasks"],
-                    compute=[device], requires={device: tags}, release=release,
-                    options=dict(entry=f"@release/{ENTRY}", revision=revision))
+        workers[worker] = {
+            "program": args.python,
+            "args": [str(root / "plugins/runtime/package_worker.py")],
+            "env": queue.get("worker_env", {}),
+        }
+        plan = {
+            "id": f"{model}@{revision}@{device}",
+            "model": model,
+            "plugin": worker,
+            "tasks": spec["tasks"],
+            "compute": [device],
+            "requires": {device: tags},
+            "release": release,
+            "options": {"entry": f"@release/{ENTRY}", "revision": revision},
+        }
         for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
             if field == "load_work_mib" and field not in target:
                 continue
             amounts = {}
             for domain, mib in target[field].items():
                 domain = device if domain == "$device" else domain
-                if domain not in queue["memory_domains"] or type(mib) is not int or mib < 0 or domain in amounts:
+                if (
+                    domain not in queue["memory_domains"]
+                    or type(mib) is not int
+                    or mib < 0
+                    or domain in amounts
+                ):
                     raise ValueError(f"{model}: invalid {field} for {domain}")
                 amounts[domain] = mib
             plan[field] = amounts

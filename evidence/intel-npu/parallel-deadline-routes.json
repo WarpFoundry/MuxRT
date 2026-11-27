@@ -1,0 +1,63 @@
+{
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "worker_delay_ms": {
+    "cuda": 100,
+    "npu": 130
+  },
+  "deadline_ms": 1000,
+  "before": {
+    "turns": [
+      {
+        "id": "older",
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "max_abs_error": 9.133110545622714e-08,
+        "dispatch_us": 1589753,
+        "finish_us": 1691603,
+        "elapsed_ms": 104.26790700000001
+      },
+      {
+        "id": "urgent",
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "max_abs_error": 9.133110545622714e-08,
+        "dispatch_us": 1691700,
+        "finish_us": 1794787,
+        "elapsed_ms": 206.95667
+      }
+    ],
+    "overlap_us": 0,
+    "npu_busy_delta_us": 0
+  },
+  "after": {
+    "turns": [
+      {
+        "id": "older",
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "max_abs_error": 0.0005830805133769656,
+        "dispatch_us": 1487178,
+        "finish_us": 1620841,
+        "elapsed_ms": 135.46061
+      },
+      {
+        "id": "urgent",
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "max_abs_error": 9.133110545622714e-08,
+        "dispatch_us": 1487190,
+        "finish_us": 1588970,
+        "elapsed_ms": 103.204053
+      }
+    ],
+    "overlap_us": 101780,
+    "npu_busy_delta_us": 2181
+  }
+}

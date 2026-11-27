@@ -1225,3 +1225,14 @@ RTX 5060 Ti 的受控回放在同一安全点放行一个先到的普通请求�
 | 4 · 旧版 | 9 / 12 | 136.70 ms | 876 | 66.22 s |
 
 混合负载的旧版调度器为 `2657cd7`，新版使用 `f20565d` 的派发逻辑。队列快照字段另在 `a4a0368` 加入。此次对照覆盖同卡突发，历史上单个限时决策也会受到在途语音工作和显存余量影响。使用 `tests/pressure_mixture.py CATALOG JFK_WAV OUTPUT --mode dynamic --clips 4 --deadline-burst 3 --capacity-catalog ORIGINAL_CATALOG` 可复现到达轨迹。[旧版第一轮](../evidence/small-gpu/serial-deadlines/burst-before.json) · [新版第一轮](../evidence/small-gpu/serial-deadlines/burst-after.json) · [新版第二轮](../evidence/small-gpu/serial-deadlines/burst-after-2.json) · [旧版第二轮](../evidence/small-gpu/serial-deadlines/burst-before-2.json)
+
+### 同一个扩散包在 GPU 与 NPU 上竞争限时请求
+
+两个请求使用相同的三步 DDIM 采样代码、权重版本和噪声输入。普通请求先到，允许使用两台已预热设备。随后到达的限时请求固定使用 GPU，时限为 1,000 ms。测试在工作进程里额外等待 100 ms（GPU）或 130 ms（NPU），并在同一调度边界放行两个请求。重叠按引擎派发至收到完成回执的时间区间计算，包含上述等待。NPU 驱动忙碌计数另行读取。
+
+| 调度版本 | 普通请求设备及响应 | 限时请求设备及响应 | 两请求在途重叠 | NPU 忙碌时间增量 |
+|---|---|---|---:|---:|
+| `f9925c8` | GPU，104.27 ms | GPU，206.96 ms | 0 ms | 0 ms |
+| `61e6448` | NPU，135.46 ms | GPU，103.20 ms | 101.78 ms | 2.18 ms |
+
+交互策略在首次派发时比较两个请求到达下一安全点的预计时间，并检查候选设备的内存和会话余量。独立设备足够快时，两台设备可以同时接单。单元回归还覆盖候选设备过慢、成本相同、余量不足、冷实例、限时请求也有替代设备、优先级较低的情形。GPU 和 NPU 的最终 latent 对独立参考的最大绝对误差分别为 9.14 × 10⁻⁸ 以内和 0.000584 以内。[回放脚本](../tests/parallel_deadline_routes.py) · [硬件结果](../evidence/intel-npu/parallel-deadline-routes.json)

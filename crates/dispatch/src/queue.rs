@@ -996,7 +996,7 @@ impl Dispatcher {
         };
         let (id, mut answer) = self.complete_row(a, p, ms, false)?;
         if answer.get("error").is_none() {
-            answer = json!({"error": error});
+            answer = json!({"error": error,"error_kind":"invalid_request"});
         }
         Some((id, answer))
     }
@@ -1130,11 +1130,11 @@ impl Dispatcher {
                 .deadline_ms
                 .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
             {
-                json!({"error":"deadline exceeded"})
+                json!({"error":"deadline exceeded","error_kind":"deadline"})
             } else if let Some(reason) = e.failure {
                 json!({"error":reason})
             } else if e.cancelled {
-                json!({"error":"cancelled"})
+                json!({"error":"cancelled","error_kind":"cancelled"})
             } else {
                 json!({"ok":progress.output,
                 "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,

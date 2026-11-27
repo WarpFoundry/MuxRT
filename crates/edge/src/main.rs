@@ -24,11 +24,12 @@ use std::{
 
 type Reply = Sender<Value>;
 enum Event {
+    Models(Reply),
     Instances(Reply),
     Resources(Reply),
     Relocate(relocation::Move),
     Moved(relocation::Finished),
-    Submit(Request, Reply),
+    Submit(Request, Reply, bool),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
     Done(Action, Outcome, f64, Option<(f64, Value)>),
@@ -37,7 +38,9 @@ enum Event {
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
-    let event = if v["instances"] == true {
+    let event = if v["models"] == true {
+        Event::Models(reply)
+    } else if v["instances"] == true {
         Event::Instances(reply)
     } else if v["resources"] == true {
         Event::Resources(reply)
@@ -57,7 +60,11 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
             reply,
         )
     } else {
-        Event::Submit(serde_json::from_value(v)?, reply)
+        if let Some(job) = v.get("submit") {
+            Event::Submit(serde_json::from_value(job.clone())?, reply, true)
+        } else {
+            Event::Submit(serde_json::from_value(v)?, reply, false)
+        }
     };
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
@@ -121,7 +128,7 @@ fn retire(
     actors.remove(&plan);
     for id in core.lost(plan, &error, ms) {
         if let Some(reply) = clients.remove(&id) {
-            let _ = reply.send(json!({"id":id,"error":error}));
+            let _ = reply.send(json!({"id":id,"error":error,"error_kind":"worker_failure"}));
         }
     }
     for (id, reason) in core.take_unroutable() {
@@ -143,6 +150,18 @@ fn event(
         Event::Headroom(start, m) => core.observe_headroom(start, m),
         Event::Resources(reply) => {
             let _ = reply.send(core.resources());
+        }
+        Event::Models(reply) => {
+            let mut models = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+            for plan in core
+                .catalog
+                .plans
+                .iter()
+                .filter(|p| p.compatible(&core.catalog))
+            {
+                models.entry(&plan.model).or_default().extend(&plan.tasks);
+            }
+            let _ = reply.send(json!({"models":models}));
         }
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());
@@ -170,10 +189,13 @@ fn event(
             }
         }
         Event::Drain => *draining = true,
-        Event::Submit(job, reply) => {
+        Event::Submit(job, reply, acknowledge) => {
             let id = job.id.clone();
             match core.add(job) {
                 Ok(()) => {
+                    if acknowledge {
+                        let _ = reply.send(json!({"id":id,"accepted":true}));
+                    }
                     clients.insert(id, reply);
                 }
                 Err(e) => {
@@ -194,7 +216,9 @@ fn event(
                 Ok(queued) => {
                     if queued {
                         if let Some(c) = clients.remove(&id) {
-                            let _ = c.send(json!({"id":id,"error":"cancelled"}));
+                            let _ = c.send(
+                                json!({"id":id,"error":"cancelled","error_kind":"cancelled"}),
+                            );
                         }
                     }
                     json!({"id":id,"cancel_requested":true})
@@ -319,12 +343,13 @@ fn drive(
         }
         for id in core.expire() {
             if let Some(reply) = clients.remove(&id) {
-                let _ = reply.send(json!({"id":id,"error":"deadline exceeded"}));
+                let _ = reply
+                    .send(json!({"id":id,"error":"deadline exceeded","error_kind":"deadline"}));
             }
         }
         for id in core.drop_cancelled_checkpoints() {
             if let Some(reply) = clients.remove(&id) {
-                let _ = reply.send(json!({"id":id,"error":"cancelled"}));
+                let _ = reply.send(json!({"id":id,"error":"cancelled","error_kind":"cancelled"}));
             }
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
@@ -397,7 +422,13 @@ fn main() -> Result<()> {
                             Ok(()) => answer.recv()?,
                             Err(e) => json!({"error":e.to_string()}),
                         };
-                        writeln!(conn, "{out}")?;
+                        if out["accepted"] == true {
+                            // The submitter can cancel its own admitted request before inference ends.
+                            writeln!(conn, "{out}")?;
+                            writeln!(conn, "{}", answer.recv()?)?;
+                        } else {
+                            writeln!(conn, "{out}")?;
+                        }
                         Ok(())
                     });
                 }

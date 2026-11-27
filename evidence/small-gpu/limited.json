@@ -1,0 +1,104 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "budget_mib": 2572,
+  "decision": {
+    "elapsed_ms": 3860.351451,
+    "first_dispatch_ms": 772.870728,
+    "id": "decision",
+    "instance_lifecycle": {
+      "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 2684.420106,
+        "last_unload": {
+          "ms": 541.854131,
+          "released_reservation_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        }
+      },
+      "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 2549.142539,
+        "last_unload": {
+          "ms": 490.779866,
+          "released_reservation_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        }
+      }
+    },
+    "ok": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "trace": [
+      {
+        "dispatch_us": 15335322,
+        "finish_us": 18389910,
+        "ms": 3054.3468279999997,
+        "phase": "prefill",
+        "resources": {
+          "activation_transfer_bytes": 0,
+          "cuda_peak_allocated_mib": 1034.21435546875,
+          "decode_batch_ready": false,
+          "process_peak_rss_mib": 1790.84375
+        },
+        "tokens": 12,
+        "turn": 74
+      },
+      {
+        "dispatch_us": 18389921,
+        "finish_us": 18422796,
+        "ms": 32.743486000000004,
+        "phase": "prefill",
+        "resources": {
+          "activation_transfer_bytes": 0,
+          "cuda_peak_allocated_mib": 1034.21435546875,
+          "decode_batch_ready": false,
+          "process_peak_rss_mib": 1824.921875
+        },
+        "tokens": 9,
+        "turn": 75
+      }
+    ],
+    "work_ms": 3087.0903139999996
+  },
+  "cancelled": {
+    "error": "cancelled",
+    "id": "background",
+    "instance_lifecycle": {
+      "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 2684.420106,
+        "last_unload": {
+          "ms": 510.831978,
+          "released_reservation_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        }
+      },
+      "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 2598.71491,
+        "last_unload": {
+          "ms": 490.779866,
+          "released_reservation_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        }
+      }
+    }
+  },
+  "release": {
+    "ms": 541.854131,
+    "released_reservation_mib": {
+      "cpu:0": 2560,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+    }
+  },
+  "matches_isolated": true
+}

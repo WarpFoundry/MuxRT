@@ -61,3 +61,13 @@
 ```bash
 HF_HUB_OFFLINE=1 python tests/reference_small_models.py ~/models /path/to/jfk.wav /tmp/reference.json
 ```
+
+自研服务用 Qwen 0.8B 和 Kev 0.8B 在同一块 RTX 5060 Ti 上回放。正常预算下，前台决策在后台生成的两步之间完成，生成续跑结果与独占参考逐 token 一致。受限预算取两份计划各自单独运行所需额度的较大值 2572 MiB。两实例的常驻承诺之和超过此值；后台取消后，服务卸载生成实例、归还其 1712 MiB 显存承诺并完成前台决策。归还值来自调度账本。两次决策耗时均为单次端到端观测，受限场景包含等待和模型换入。[同卡交错轨迹](../evidence/small-gpu/coexist.json) · [受限额度轨迹](../evidence/small-gpu/limited.json)
+
+复现时使用装有张量依赖的 Python、匹配 Kev 修订的 Base，以及 README 中的本地构建。两个回放依次执行。
+
+```bash
+python tools/catalog.py ~/models/Qwen3.5-0.8B ~/models/kev-0.8b --bases /path/to/bases --gpu-only --chunk 12 > /tmp/small-gpu.json
+python tests/gpu_replay.py /tmp/small-gpu.json /tmp/coexist.json
+python tests/gpu_replay.py /tmp/small-gpu.json /tmp/limited.json --limited
+```

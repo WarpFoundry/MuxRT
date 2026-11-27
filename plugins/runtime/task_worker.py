@@ -8,6 +8,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.extension import load_module
 
 
+def forward_result(output):
+    if output is None:
+        raise ValueError("predict must return a JSON result")
+    return {"phase": "forward", "work": {"unit": "calls", "count": 1}, "output": output}
+
+
 class ActiveSession:
     def __init__(self, state):
         self.state = state
@@ -67,6 +73,15 @@ def serve(load, *, output=None):
                 except Exception:
                     release(ident)
                     raise
+            elif op == "batch":
+                jobs = req["requests"]
+                rows = backend.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
+                result = []
+                for job, row in zip(jobs, rows, strict=True):
+                    if "error" in row:
+                        result.append({"id": job["id"], "error": row["error"]})
+                    else:
+                        result.append({"id": job["id"], "ok": forward_result(row["ok"])})
             elif op == "tick_batch":
                 ids = req["ids"]
                 states = [sessions[i] for i in ids]

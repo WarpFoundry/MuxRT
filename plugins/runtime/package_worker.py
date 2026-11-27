@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from task_worker import serve
+from task_worker import forward_result, serve
 
 from runtime.extension import load_module
 
@@ -21,19 +21,13 @@ class Invocation:
 class SingleForward:
     def __init__(self, predict):
         self.predict = predict
+        self.predict_batch = getattr(predict, "predict_batch", None)
 
     def open(self, task, data):
         return Invocation(task, data)
 
     def step(self, invocation):
-        output = self.predict(invocation.task, invocation.data)
-        if output is None:
-            raise ValueError("predict must return a JSON result")
-        return {
-            "phase": "forward",
-            "work": {"unit": "calls", "count": 1},
-            "output": output,
-        }
+        return forward_result(self.predict(invocation.task, invocation.data))
 
 
 def load(plan):
@@ -45,15 +39,21 @@ def load(plan):
         "plan": plan,
     }
     model = load_module(entry).load_model(context)
-    if callable(getattr(model, "open", None)) and callable(
+    cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
-    ):
-        return model
-    if callable(model):
-        return SingleForward(model)
-    raise TypeError(
-        "load_model must return predict(task, input) or an object with open and step"
     )
+    if not cooperative:
+        if not callable(model):
+            raise TypeError(
+                "load_model must return predict(task, input) or an object with open and step"
+            )
+        model = SingleForward(model)
+    for field, method in (("batch", "predict_batch"), ("step_batch", "step_batch")):
+        if any(width > 1 for width in plan.get(field, {}).values()) and not callable(
+            getattr(model, method, None)
+        ):
+            raise TypeError(f"package declares {field} but does not implement {method}")
+    return model
 
 
 if __name__ == "__main__":

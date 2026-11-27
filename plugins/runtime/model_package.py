@@ -78,21 +78,34 @@ def describe(folder, args, queues, root):
             "release": release,
             "options": {"entry": f"@release/{ENTRY}", "revision": revision},
         }
-        for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
-            if field == "load_work_mib" and field not in target:
-                continue
+
+        def budget(declared):
             amounts = {}
-            for domain, mib in target[field].items():
+            for domain, mib in declared.items():
                 domain = device if domain == "$device" else domain
                 if (
                     domain not in queue["memory_domains"]
+                    or domain in amounts
                     or type(mib) is not int
                     or mib < 0
-                    or domain in amounts
                 ):
-                    raise ValueError(f"{model}: invalid {field} for {domain}")
+                    raise ValueError(f"{model}: invalid MiB budget for {domain}")
                 amounts[domain] = mib
-            plan[field] = amounts
+            return amounts
+
+        for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
+            if field == "load_work_mib" and field not in target:
+                continue
+            plan[field] = budget(target[field])
+        if "batch_work_mib" in target:
+            plan["batch_work_mib"] = [budget(row) for row in target["batch_work_mib"]]
+        for field in ("batch", "step_batch"):
+            if field in target:
+                limits = target[field]
+                for task, width in limits.items():
+                    if task not in spec["tasks"] or type(width) is not int or width < 1:
+                        raise ValueError(f"{model}: invalid {field} width for {task}")
+                plan[field] = limits
         if "quality" in spec:
             plan["quality"] = spec["quality"]
         plans.append(plan)

@@ -289,7 +289,7 @@ impl Executor {
     pub fn relocate(&mut self, id: &str, target: &mut Executor) -> Result<Value> {
         self.relocate_with_staging_limit(id, target, None)
     }
-    /// Bound the payload of the host staging tensors used for a migration.
+    /// Bound the serialized session directory, including tensor and model metadata.
     pub fn relocate_with_staging_limit(
         &mut self,
         id: &str,

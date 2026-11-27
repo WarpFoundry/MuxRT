@@ -300,13 +300,19 @@ impl Instance {
         directory: &Path,
         staging_bytes: Option<u64>,
     ) -> Result<Result<Value, String>> {
-        self.snapshot_reported(
+        let reply = self.snapshot_reported(
             op,
             id,
             directory,
             staging_bytes,
             &mut ReplyMetadata::default(),
-        )
+        )?;
+        if let ("export", Ok(_), Some(limit)) = (op, &reply, staging_bytes) {
+            if let Err(error) = host_state::serialized_bytes(directory, limit) {
+                return Ok(Err(error.to_string()));
+            }
+        }
+        Ok(reply)
     }
 
     fn snapshot_reported(
@@ -363,9 +369,13 @@ impl Instance {
                         Ok(dir) => dir,
                         Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),
                     };
-                    if let Err(reason) =
-                        self.snapshot_command("export", id, dir.path(), Some(limit))?
-                    {
+                    if let Err(reason) = self.snapshot_reported(
+                        "export",
+                        id,
+                        dir.path(),
+                        Some(limit),
+                        &mut ReplyMetadata::default(),
+                    )? {
                         return Ok(Outcome::ParkRejected(reason));
                     }
                     match host_state::HostCheckpoint::capture(dir.path(), limit) {

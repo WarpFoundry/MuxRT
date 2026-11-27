@@ -76,10 +76,13 @@ def replay(catalog, wav):
             assert call(sock, open_voice("offset"))["await_input"]
             rejected = call(sock, piece("offset", 0, 100, pcm[:20], True))
             assert "audio offset" in rejected["error"]
+            assert rejected["next_sequence"] == 0
+            retry = call(sock, piece("offset", 0, 0, pcm, True))
+            assert retry["ok"]["token_ids"] == control["token_ids"]
             assert call(sock, dict(speech, id="healthy"))["ok"] == control
             return dict(audio_sha256=ref["asr"]["audio_sha256"], device=reply["plan"], audio_samples=len(pcm)//2,
                         partials=partials, final=reply["ok"], matches_one_shot_tokens=True,
-                        sequence_error=bad_seq["error"], offset_error=rejected["error"],
+                        offset_retry_matches=True, sequence_error=bad_seq["error"], offset_error=rejected["error"],
                         embedding_turn=peer["trace"][0]["turn"], boundary_turns=boundaries,
                         encoded_samples=[t["work"]["count"] for t in trace if t["phase"]=="asr_encode"])
         finally:

@@ -20,13 +20,9 @@ class Session:
         self.weights = weights
         self.state = initial
         self.count = 0
-        self.sequence = 0
         self.pending = None
 
     def append(self, chunk):
-        if chunk["sequence"] != self.sequence or self.pending is not None:
-            raise ValueError("unexpected observation sequence")
-        self.sequence += 1
         self.pending = chunk
 
     def close(self):

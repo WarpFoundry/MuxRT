@@ -223,6 +223,14 @@ impl Dispatcher {
         e.since = self.tick;
         Ok(())
     }
+    pub fn input_rejected(&mut self, action: &Action) {
+        if let Action::Input { plan, id, chunk } = action {
+            self.residents.get_mut(plan).unwrap().busy = None;
+            let e = self.entries.get_mut(id).unwrap();
+            e.next_input = chunk.sequence;
+            e.input_wait = true;
+        }
+    }
     pub fn close_input_on_eof(&mut self) {
         for e in self.entries.values_mut().filter(|e| e.input_wait) {
             e.cancelled = true;

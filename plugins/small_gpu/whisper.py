@@ -136,15 +136,12 @@ class AudioStream:
             raise ValueError("preview_interval_ms must be a positive integer")
         self.interval_samples = interval * 16
         self.pcm = bytearray()
-        self.sequence = 0
         self.preview_samples = 0
         self.preview = None
         self.last = False
         self.decoder = None
 
     def append(self, chunk):
-        if self.decoder is not None or self.last or chunk["sequence"] != self.sequence:
-            raise ValueError(f"expected input sequence {self.sequence} at an input boundary")
         data = chunk["data"]
         audio = base64.b64decode(data["pcm_s16le"], validate=True)
         if data["start_sample"] != len(self.pcm) // 2:
@@ -154,7 +151,6 @@ class AudioStream:
         if not audio and (not chunk["end"] or not self.pcm):
             raise ValueError("empty audio only closes an existing utterance")
         self.pcm.extend(audio)
-        self.sequence += 1
         self.last = chunk["end"]
         samples = len(self.pcm) // 2
         if samples > self.preview_samples and (self.last or samples - self.preview_samples >= self.interval_samples):

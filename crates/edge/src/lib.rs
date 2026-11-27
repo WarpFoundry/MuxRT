@@ -62,7 +62,9 @@ impl Executor {
         match self.instance.process(&action)? {
             Outcome::Batch(_) => Err(anyhow!("unexpected batch for a direct single request")),
             Outcome::Advanced(progress) => Ok(progress),
-            Outcome::Rejected(e) | Outcome::Lost(e) => Err(anyhow!("{e}")),
+            Outcome::Rejected(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
+                Err(anyhow!("{e}"))
+            }
         }
     }
     pub fn start(&mut self, request: Request) -> Result<Progress> {

@@ -88,6 +88,7 @@ pub enum Outcome {
     Batch(Vec<Result<Progress, String>>),
     Advanced(Progress),
     Rejected(String),
+    InputRejected(String),
     Lost(String),
 }
 pub struct Instance {
@@ -154,9 +155,7 @@ impl Instance {
             }
             Action::Input { id, chunk, .. } => {
                 if let Err(e) = p.call(json!({"op":"input","id":id,"chunk":chunk}))? {
-                    p.call(json!({"op":"cancel","id":id}))?
-                        .map_err(|s| anyhow!(s))?;
-                    return Ok(Outcome::Rejected(e));
+                    return Ok(Outcome::InputRejected(e));
                 }
                 id
             }

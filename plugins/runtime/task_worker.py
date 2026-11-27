@@ -13,6 +13,27 @@ def load_module(path):
     return module
 
 
+class ActiveSession:
+    def __init__(self, state):
+        self.state = state
+        self.sequence = 0
+        self.boundary = None
+
+    def append(self, chunk):
+        if self.boundary is None or chunk["sequence"] != self.sequence:
+            raise ValueError(f"expected input sequence {self.sequence} at an input boundary")
+        self.state.append(chunk)
+        self.sequence += 1
+        self.boundary = None
+
+    def step(self, backend):
+        if self.boundary is not None:
+            return dict(phase="input_wait", input_boundary=self.boundary)
+        result = backend.step(self.state)
+        self.boundary = result.get("input_boundary")
+        return result
+
+
 def serve(load):
     sessions = {}
     backend = None
@@ -20,7 +41,7 @@ def serve(load):
     def release(ident):
         session = sessions.pop(ident, None)
         if session is not None:
-            session.close()
+            session.state.close()
 
     for line in sys.stdin:
         op = None
@@ -36,13 +57,13 @@ def serve(load):
                 job = req["request"]
                 if job["id"] in sessions:
                     raise ValueError("duplicate session")
-                sessions[job["id"]] = backend.open(job["task"], job["input"])
+                sessions[job["id"]] = ActiveSession(backend.open(job["task"], job["input"]))
             elif op == "input":
                 sessions[req["id"]].append(req["chunk"])
             elif op == "tick":
                 ident = req["id"]
                 try:
-                    result = backend.step(sessions[ident])
+                    result = sessions[ident].step(backend)
                     if result.get("output") is not None:
                         release(ident)
                 except Exception:

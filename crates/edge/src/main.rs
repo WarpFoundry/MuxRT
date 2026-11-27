@@ -140,6 +140,16 @@ fn event(
                         }
                     }
                 }
+                Outcome::InputRejected(error) => {
+                    core.input_rejected(&a);
+                    if let Action::Input { id, chunk, .. } = a {
+                        if let Some(reply) = clients.remove(&id) {
+                            let _ = reply.send(
+                                json!({"id":id,"error":error,"next_sequence":chunk.sequence}),
+                            );
+                        }
+                    }
+                }
                 Outcome::Lost(error) => {
                     actors.remove(&a.plan());
                     for id in core.lost(a.plan()) {

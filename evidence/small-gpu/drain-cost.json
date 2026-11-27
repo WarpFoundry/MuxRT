@@ -1,0 +1,258 @@
+{
+  "previous_short": {
+    "limit": 6,
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "token_ids": [
+      8160,
+      513,
+      279,
+      5656,
+      314,
+      279
+    ],
+    "matches_standalone": true,
+    "decision_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "park_and_restore": [
+      {
+        "dispatch_us": 3774008,
+        "finish_us": 4331216,
+        "ms": 557.039226,
+        "phase": "park",
+        "resources": {
+          "checkpoint_bytes": 19812799,
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 320,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+          },
+          "waiting_request": "decision"
+        },
+        "tokens": 0,
+        "turn": 8
+      },
+      {
+        "dispatch_us": 7799248,
+        "finish_us": 10452296,
+        "ms": 2652.96812,
+        "phase": "restore",
+        "resources": {
+          "cache_grant_mib": {},
+          "checkpoint_bytes": 19812799,
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        },
+        "tokens": 0,
+        "turn": 11
+      }
+    ],
+    "last_drain": null,
+    "measured_load_ms": 2616.630798,
+    "foreground_first_dispatch_ms": 635.730494,
+    "foreground_elapsed_ms": 3622.233201,
+    "background_elapsed_ms": 7730.179258,
+    "foreground_finish_us": 7317786,
+    "background_finish_us": 11414621
+  },
+  "short": {
+    "limit": 6,
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "token_ids": [
+      8160,
+      513,
+      279,
+      5656,
+      314,
+      279
+    ],
+    "matches_standalone": true,
+    "decision_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "park_and_restore": [],
+    "last_drain": {
+      "already_waited_ms": 493.337826,
+      "estimate_ms": 78.20700059990601,
+      "reload_ms": 2535.5386380000004,
+      "sessions": [
+        "generation"
+      ],
+      "waiting_request": "decision"
+    },
+    "measured_load_ms": 2535.5386380000004,
+    "foreground_first_dispatch_ms": 999.6324199999999,
+    "foreground_elapsed_ms": 3999.17788,
+    "background_elapsed_ms": 504.706373,
+    "foreground_finish_us": 7648966,
+    "background_finish_us": 4143799
+  },
+  "long": {
+    "limit": 96,
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "token_ids": [
+      8160,
+      513,
+      279,
+      5656,
+      314,
+      279,
+      1814,
+      9711,
+      303,
+      80425,
+      1906,
+      25,
+      271,
+      16,
+      13,
+      220,
+      2972,
+      2033,
+      6636,
+      667,
+      332,
+      198,
+      17,
+      13,
+      220,
+      2972,
+      92118,
+      332,
+      198,
+      18,
+      13,
+      220,
+      2972,
+      46435,
+      332,
+      198,
+      19,
+      13,
+      220,
+      2972,
+      32,
+      81887,
+      332,
+      198,
+      20,
+      13,
+      220,
+      2972,
+      21002,
+      86168,
+      332,
+      198,
+      21,
+      13,
+      220,
+      2972,
+      234390,
+      20175,
+      332,
+      198,
+      22,
+      13,
+      220,
+      2972,
+      64931,
+      332,
+      198,
+      23,
+      13,
+      220,
+      2972,
+      34740,
+      332,
+      198,
+      24,
+      13,
+      220,
+      2972,
+      1106,
+      448,
+      332,
+      198,
+      16,
+      15,
+      13,
+      2972,
+      21591,
+      332,
+      198,
+      16,
+      16,
+      13,
+      2972,
+      5935,
+      2762,
+      667
+    ],
+    "matches_standalone": true,
+    "decision_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "park_and_restore": [
+      {
+        "dispatch_us": 11148824,
+        "finish_us": 11822830,
+        "ms": 673.761756,
+        "phase": "park",
+        "resources": {
+          "checkpoint_bytes": 19812801,
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 320,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+          },
+          "waiting_request": "decision"
+        },
+        "tokens": 0,
+        "turn": 98
+      },
+      {
+        "dispatch_us": 15928378,
+        "finish_us": 18615092,
+        "ms": 2686.458901,
+        "phase": "restore",
+        "resources": {
+          "cache_grant_mib": {},
+          "checkpoint_bytes": 19812801,
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        },
+        "tokens": 0,
+        "turn": 101
+      }
+    ],
+    "last_drain": null,
+    "measured_load_ms": 2565.4020480000004,
+    "foreground_first_dispatch_ms": 789.919089,
+    "foreground_elapsed_ms": 4276.266739000001,
+    "background_elapsed_ms": 16294.447189999999,
+    "foreground_finish_us": 15309290,
+    "background_finish_us": 27316144
+  }
+}

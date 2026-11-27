@@ -66,13 +66,16 @@ import os
 print("model import diagnostic", flush=True)
 def load_model(context):
     n = int((context["root"] / "coefficients").read_text())
+    buffer = bytearray()
     def predict(task, x):
+        buffer.append(1)
         os.write(1, b"model native diagnostic" + bytes([10]))
         return {"score": n * x["x"]}
     def predict_batch(task, inputs):
         return [{"ok": {"score": n*x["x"], "width": len(inputs)}} if "x" in x
                 else {"error":"missing x in batch"} for x in inputs]
     predict.predict_batch = predict_batch
+    predict.resident_pool_bytes = lambda: {"cpu:0": {"quota": 1048576, "allocated": len(buffer)}}
     return predict
 """)
 
@@ -177,13 +180,22 @@ def load_model(context):
         )
         sdk_binary = install / "stream_input"
         shutil.copy2(ROOT / "target/release/examples/stream_input", sdk_binary)
-        minimal_sdk = json.loads(subprocess.check_output(
-            [sdk_binary, minimal_catalog, minimal_plan["id"]],
-            input=json.dumps(job) + "\n", text=True, cwd=install,
-            env=env | {"EDGE_CACHE": str(root / "minimal-sdk-cache")}, timeout=120,
-        ))
-        with serve(install, minimal_config, env | {"EDGE_CACHE": str(root / "minimal-service-cache")},
-                   binary=binary) as minimal_sock:
+        minimal_sdk = json.loads(
+            subprocess.check_output(
+                [sdk_binary, minimal_catalog, minimal_plan["id"]],
+                input=json.dumps(job) + "\n",
+                text=True,
+                cwd=install,
+                env=env | {"EDGE_CACHE": str(root / "minimal-sdk-cache")},
+                timeout=120,
+            )
+        )
+        with serve(
+            install,
+            minimal_config,
+            env | {"EDGE_CACHE": str(root / "minimal-service-cache")},
+            binary=binary,
+        ) as minimal_sock:
             minimal_service = call(minimal_sock, job)
         assert minimal_sdk["ok"] == minimal_service["ok"] == minimal_result["ok"]
         sock = root / "edge.sock"
@@ -233,6 +245,15 @@ def load_model(context):
             assert call(sock, {"id": "plain", "task": "score", "input": {"x": 6}})[
                 "ok"
             ] == {"score": 42}
+
+            owners = call(sock, {"resources": True})["owners"]
+            score_owner = next(
+                r
+                for r in owners
+                if r["kind"] == "resident" and r["plan"] == plans["one-call"]["id"]
+            )
+            score_pool = score_owner["resident_pool_bytes"]["cpu:0"]
+            assert (score_pool["allocated"], score_pool["quota"]) == (1, 1048576)
 
             def run_jobs(catalog_path, jobs):
                 stream = "".join(json.dumps(j) + "\n" for j in jobs)

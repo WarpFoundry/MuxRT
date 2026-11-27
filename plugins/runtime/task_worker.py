@@ -40,6 +40,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
     sessions = {}
     backend = None
     checkpoint = None
+    read_pools = None
 
     def release(ident):
         session = sessions.pop(ident, None)
@@ -56,6 +57,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 result = {"abi": 1, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "load":
                 backend = load(req["plan"])
+                read_pools = getattr(backend, "resident_pool_bytes", None)
                 result = getattr(backend, "load_report", None)
                 if checkpoint_factory is not None:
                     checkpoint = checkpoint_factory(req["plan"], backend)
@@ -122,6 +124,16 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 backend = None
             else:
                 raise ValueError(f"unknown worker operation {op}")
+            if read_pools is not None:
+                if op in ("load", "warmup", "restore", "cancel"):
+                    result = dict(result or {}, resident_pool_bytes=read_pools())
+                elif op == "tick":
+                    result.setdefault("telemetry", {})["resident_pool_bytes"] = read_pools()
+                elif op in ("batch", "tick_batch"):
+                    pools = read_pools()
+                    for row in result:
+                        if "ok" in row:
+                            row["ok"].setdefault("telemetry", {})["resident_pool_bytes"] = pools
             reply = {"ok": result}
         except Exception as exc:
             reply = {"error": str(exc)}

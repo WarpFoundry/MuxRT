@@ -7,7 +7,7 @@ from torch.nn import functional as F
 EDGE_MODEL = {
     "abi": 1,
     "model": "mnist-12",
-    "tasks": ["classify-image"],
+    "tasks": ["classify-image", "image-features"],
     "files": ["weights.npz", "mnist.blob"],
     "targets": {
         "cuda": {
@@ -18,6 +18,7 @@ EDGE_MODEL = {
             "work_mib": {"$device": 64},
         },
         "intel-npu": {
+            "tasks": ["classify-image"],
             # Controlled routing replay keeps a cold NPU more costly than the warm GPU.
             "load_ms": 5000,
             "requires": ["native-graph-v1"],
@@ -65,6 +66,8 @@ def load_model(context):
         ]:
             x = F.conv2d(x, weights[kernel], padding=2)
             x = F.max_pool2d((x + weights[bias]).relu(), pool)
+        if task == "image-features":
+            return {"features": x.flatten(1).tolist()}
         scores = (
             x.flatten(1) @ weights["Parameter193"].reshape(-1, 10)
             + weights["Parameter194"]

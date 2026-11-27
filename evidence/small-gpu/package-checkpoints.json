@@ -7,7 +7,7 @@
       "cpu:0": 1,
       "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 65
     },
-    "move_ms": 1.9361199999999998,
+    "move_ms": 1.704936,
     "fixed_and_moved_equal_reference": true,
     "distinct_worker_registrations": true
   },
@@ -43,6 +43,10 @@
       }
     }
   },
+  "sdk_refused_input_preserved_source": {
+    "equal": true,
+    "input_refusal": "destination input constraint at /noise/0 was not matched at admission"
+  },
   "host_images": [
     {
       "kind": "host_checkpoint",
@@ -62,9 +66,9 @@
     }
   ],
   "serialized_bytes": 277,
-  "park_finished_us": 1161882,
-  "foreground_started_us": 1161908,
-  "restore_started_us": 2334975,
+  "park_finished_us": 1246256,
+  "foreground_started_us": 1246290,
+  "restore_started_us": 2413942,
   "cancelled_image_released": true,
   "retried_sequence": 1,
   "restored_equals_reference": true,

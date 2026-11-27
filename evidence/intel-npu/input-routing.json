@@ -1,6 +1,6 @@
 {
   "model": "mnist-12",
-  "revision": "815b360d2738f87efcfba53797c6259685406d292b0ea9da6f46cc105dae6c2a",
+  "revision": "707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864",
   "onnx_sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
   "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
   "input_sha256": "d44b08082c3ded89e081f699a9d604239818c805ee8b5d03cd80f338e641c720",
@@ -52,20 +52,20 @@
       "max_abs": 0.05233001708984375,
       "atol": 0.1,
       "rtol": 0.02,
-      "busy_delta_us": 975
+      "busy_delta_us": 1034
     }
   },
   "predicted": 3,
   "routing": {
     "initial": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
     "under_pressure": "npu:0000:00:0b.0",
-    "npu_busy_delta_us": 963,
+    "npu_busy_delta_us": 1015,
     "gpu_admission_mib": 65,
     "before": {
       "grantable_mib": 417,
       "limit_mib": 801,
       "observed_free_mib": 15609,
-      "probe_age_ms": 807,
+      "probe_age_ms": 845,
       "probe_provider": "cuda",
       "probe_state": "ready",
       "reserved_mib": 384,
@@ -75,7 +75,7 @@
       "grantable_mib": 32,
       "limit_mib": 801,
       "observed_free_mib": 15409,
-      "probe_age_ms": 769,
+      "probe_age_ms": 796,
       "probe_provider": "cuda",
       "probe_state": "ready",
       "reserved_mib": 769,
@@ -106,12 +106,21 @@
     ],
     "pair_max_abs_vs_official": 3.0517578125e-05,
     "npu_busy_delta_during_pair_us": 0,
-    "cold_pinned_refusal": "no compatible plan for input; plan mnist-12@815b360d2738f87efcfba53797c6259685406d292b0ea9da6f46cc105dae6c2a@npu:0000:00:0b.0: /tensors/Input3/shape mismatch, expected [1,1,28,28]",
+    "gpu_only_task": {
+      "task": "image-features",
+      "feature_shape": [
+        1,
+        256
+      ],
+      "projected_logits_max_abs_vs_official": 2.949078330516386e-05,
+      "fixed_npu_refusal": "no compatible plan for task image-features; plan mnist-12@707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864@npu:0000:00:0b.0 supports classify-image"
+    },
+    "cold_pinned_refusal": "no compatible plan for input; plan mnist-12@707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864@npu:0000:00:0b.0: /tensors/Input3/shape mismatch, expected [1,1,28,28]",
     "owners_after_refusal": [],
     "direct_sdk_pinned_refusal": "Error: plan cannot serve request: /tensors/Input3/shape mismatch, expected [1,1,28,28]"
   },
   "incompatible_target": "requires PCI ID in ['0xffff:0xffff'] and graph extension >= 1.0 within major 1",
-  "other_revision": "99720b674624d7c59cf9f72e97d59c1cc35a6b5a4e0276f8e79864f0f656af22",
+  "other_revision": "db6d5a885ca1ed158d8f25f0a3b9a2b4b26a2f279f75279e88571e25b64fb208",
   "other_revision_label": 0,
   "revision_device_refusal": "no compatible plan fits physical device capacity",
   "sdk_wrong_revision_refused": true,

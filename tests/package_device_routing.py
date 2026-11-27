@@ -53,6 +53,22 @@ def shape_routing(
         assert scores["shape"] == [2, 10]
         error = float(abs(np.array(scores["values"]).reshape(2, 10) - reference).max())
         assert error < 1e-4, error
+        features_job = dict(request, id="features", task="image-features")
+        assert "image-features" in gpu["tasks"] and "image-features" not in npu["tasks"]
+        refused_task = call(
+            sock, dict(features_job, id="fixed-task", devices=npu["compute"])
+        )
+        assert "no compatible plan for task image-features" in refused_task.get("error", ""), refused_task
+        features_row = call(sock, features_job)
+        assert features_row["plan"] == gpu["id"]
+        features = np.array(features_row["ok"]["features"])
+        with np.load(root / "mnist-12" / "weights.npz") as weights:
+            projected = (
+                features @ weights["Parameter193"].reshape(-1, 10)
+                + weights["Parameter194"]
+            )
+        feature_error = float(abs(projected - reference).max())
+        assert feature_error < 1e-4
         sdk = subprocess.run(
             [
                 ROOT / "target/release/examples/stream_input",
@@ -74,6 +90,12 @@ def shape_routing(
         "pair_output_shape": scores["shape"],
         "pair_max_abs_vs_official": error,
         "npu_busy_delta_during_pair_us": after - before,
+        "gpu_only_task": {
+            "task": "image-features",
+            "feature_shape": list(features.shape),
+            "projected_logits_max_abs_vs_official": feature_error,
+            "fixed_npu_refusal": refused_task["error"],
+        },
         "cold_pinned_refusal": rejected["error"],
         "owners_after_refusal": [],
         "direct_sdk_pinned_refusal": sdk.stderr.strip(),

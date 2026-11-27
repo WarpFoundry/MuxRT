@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -13,6 +14,8 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 namespace edge {
 using Json = nlohmann::json;
@@ -32,6 +35,21 @@ public:
     virtual Json warmup(const Json&) { throw std::runtime_error("model has no warmup hook"); }
 };
 
+// Success carries normal step progress. An error string rejects just that position.
+using BatchRows = std::vector<std::variant<Json, std::string>>;
+
+class RequestBatch {
+public:
+    virtual ~RequestBatch() = default;
+    virtual BatchRows predict_batch(const std::string& task, const std::vector<Json>& inputs) = 0;
+};
+
+class StepBatch {
+public:
+    virtual ~StepBatch() = default;
+    virtual BatchRows step_batch(const std::vector<Session*>& sessions) = 0;
+};
+
 namespace detail {
 struct ActiveSession {
     std::unique_ptr<Session> state;
@@ -46,6 +64,57 @@ struct ActiveSession {
         boundary = nullptr;
     }
 };
+using Sessions = std::map<std::string, ActiveSession>;
+
+inline bool finished(const Json& progress) {
+    if (!progress.is_object() || !progress.at("phase").is_string())
+        throw std::runtime_error("step must return progress with a phase");
+    return progress.contains("output") && !progress.at("output").is_null();
+}
+
+inline bool needs_batch(const Json& plan, const char* field) {
+    if (!plan.contains(field)) return false;
+    for (const auto& width : plan.at(field))
+        if (width.get<size_t>() > 1) return true;
+    return false;
+}
+
+// A failed callback can have advanced its states. Retire every participant if it
+// cannot return one result per row; unrelated live sessions remain in the map.
+template<class Compute>
+Json batch_reply(const std::vector<std::string>& ids, Sessions* live, Compute compute) {
+    BatchRows rows;
+    try {
+        rows = compute();
+        if (rows.size() != ids.size()) throw std::runtime_error("incorrect number of batch results");
+    } catch (const std::exception& error) {
+        rows.assign(ids.size(), std::string(error.what()));
+    }
+    Json replies = Json::array();
+    for (size_t i = 0; i < ids.size(); ++i) {
+        const auto& id = ids[i];
+        Json reply = {{"id", id}};
+        bool release = true;
+        if (auto error = std::get_if<std::string>(&rows[i])) {
+            reply["error"] = *error;
+        } else {
+            try {
+                auto& progress = std::get<Json>(rows[i]);
+                const bool done = finished(progress);
+                if (!done && !live) throw std::runtime_error("request batch must return terminal output");
+                if (!done) live->at(id).boundary = progress.value("input_boundary", Json(nullptr));
+                release = done;
+                reply["ok"] = std::move(progress);
+            } catch (const std::exception& error) {
+                reply["error"] = error.what();
+            }
+        }
+        if (live && release) live->erase(id);
+        replies.push_back(std::move(reply));
+    }
+    return replies;
+}
+
 }  // namespace detail
 
 // The factory receives the installed release root and the assigned plan.
@@ -64,7 +133,9 @@ int serve_model(Factory load_model) {
     if (dup2(STDERR_FILENO, STDOUT_FILENO) < 0) return 1;
 
     std::unique_ptr<Model> model;
-    std::map<std::string, detail::ActiveSession> sessions;
+    detail::Sessions sessions;
+    RequestBatch* request_batch = nullptr;
+    StepBatch* step_batch = nullptr;
     std::string line;
     while (std::getline(std::cin, line)) {
         std::string reply;
@@ -77,17 +148,15 @@ int serve_model(Factory load_model) {
                 result = {{"abi", 1}};
             } else if (op == "load") {
                 const auto& plan = msg.at("plan");
-                for (const char* mode : {"batch", "step_batch"}) {
-                    if (plan.contains(mode)) {
-                        for (const auto& width : plan.at(mode)) {
-                            if (width.get<size_t>() > 1)
-                                throw std::runtime_error("native model adapter requires batch width one");
-                        }
-                    }
-                }
                 std::filesystem::path entry(plan.at("options").at("entry").get<std::string>());
                 model = load_model(entry.parent_path(), plan);
                 if (!model) throw std::runtime_error("model factory returned null");
+                request_batch = dynamic_cast<RequestBatch*>(model.get());
+                step_batch = dynamic_cast<StepBatch*>(model.get());
+                if (detail::needs_batch(plan, "batch") && !request_batch)
+                    throw std::runtime_error("model declares batch but does not implement RequestBatch");
+                if (detail::needs_batch(plan, "step_batch") && !step_batch)
+                    throw std::runtime_error("model declares step_batch but does not implement StepBatch");
                 result = model->load_report();
             } else if (op == "unload") {
                 sessions.clear();
@@ -115,15 +184,37 @@ int serve_model(Factory load_model) {
                 } else {
                     try {
                         result = session.state->step();
-                        if (!result.is_object() || !result.at("phase").is_string())
-                            throw std::runtime_error("step must return progress with a phase");
-                        session.boundary = result.value("input_boundary", Json(nullptr));
+                        if (detail::finished(result)) sessions.erase(it);
+                        else session.boundary = result.value("input_boundary", Json(nullptr));
                     } catch (...) {
                         sessions.erase(it);
                         throw;
                     }
-                    if (result.contains("output") && !result["output"].is_null()) sessions.erase(it);
                 }
+            } else if (op == "batch") {
+                if (!request_batch) throw std::runtime_error("model has no RequestBatch implementation");
+                auto& jobs = msg.at("requests");
+                const auto task = jobs.at(0).at("task").get<std::string>();
+                std::vector<std::string> ids;
+                std::vector<Json> inputs;
+                for (auto& job : jobs) {
+                    if (job.at("task") != task) throw std::runtime_error("mixed tasks in request batch");
+                    ids.push_back(job.at("id").get<std::string>());
+                    inputs.push_back(std::move(job.at("input")));
+                }
+                result = detail::batch_reply(ids, nullptr, [&] { return request_batch->predict_batch(task, inputs); });
+            } else if (op == "tick_batch") {
+                if (!step_batch) throw std::runtime_error("model has no StepBatch implementation");
+                const auto ids = msg.at("ids").get<std::vector<std::string>>();
+                std::vector<Session*> states;
+                for (const auto& id : ids) {
+                    const auto& session = sessions.at(id);
+                    if (!session.boundary.is_null()) throw std::runtime_error("session is waiting for input");
+                    if (std::find(states.begin(), states.end(), session.state.get()) != states.end())
+                        throw std::runtime_error("duplicate session in step batch");
+                    states.push_back(session.state.get());
+                }
+                result = detail::batch_reply(ids, &sessions, [&] { return step_batch->step_batch(states); });
             } else if (op == "cancel") {
                 sessions.erase(msg.at("id").get<std::string>());
             } else {

@@ -37,8 +37,8 @@ impl WorkerLog {
         let op = match q["op"].as_str() {
             Some(
                 op @ ("hello" | "load" | "warmup" | "unload" | "open" | "tick" | "input" | "cancel"
-                | "batch" | "tick_batch" | "grow_cache" | "trim_memory" | "trim_weights"
-                | "export" | "restore"),
+                | "batch" | "tick_batch" | "revoke_pool" | "grow_cache" | "trim_memory"
+                | "trim_weights" | "export" | "restore"),
             ) => op,
             _ => "other",
         };
@@ -91,11 +91,11 @@ impl WorkerLog {
                     fields["tokens"] = json!(v["tokens"].as_u64());
                 }
             }
-            if matches!(op,"grow_cache"|"trim_memory"|"trim_weights") {
+            if matches!(op,"revoke_pool"|"grow_cache"|"trim_memory"|"trim_weights") {
                 fields["domain"] = json!(q["domain"].as_str());
                 fields["requested_mib"] = json!(q["mib"].as_u64());
                 if let Some(v) = data {
-                    for key in ["released_mib","granted_mib"] {
+                    for key in ["released_mib","granted_mib","revoked_mib"] {
                         if let Some(n) = v[key].as_u64() { fields[key] = json!(n); }
                     }
                 }

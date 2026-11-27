@@ -14,7 +14,15 @@ pub fn snapshot_compatibility(source: &Value, target: &Value) -> Option<bool> {
     }
     let (src, dst) = (protocol(source), protocol(target));
     if src.is_none() && dst.is_none() {
-        return None;
+        // Some legacy codecs already identify incompatible state groups at load time.
+        // A shared group alone still leaves final compatibility to their importer.
+        fn group(report: &Value) -> Option<&str> {
+            report["snapshot_group"].as_str().filter(|g| !g.is_empty())
+        }
+        return match (group(source), group(target)) {
+            (Some(a), Some(b)) if a != b => Some(false),
+            _ => None,
+        };
     }
     Some(
         src.is_some_and(|p| !p.is_empty())
@@ -23,6 +31,21 @@ pub fn snapshot_compatibility(source: &Value, target: &Value) -> Option<bool> {
                 .as_str()
                 .is_some_and(|g| !g.is_empty() && Some(g) == target["snapshot_group"].as_str()),
     )
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::snapshot_compatibility;
+    use serde_json::json;
+
+    #[test]
+    fn legacy_importers_can_still_negotiate_unknown_or_shared_groups() {
+        let base = json!({"snapshot_group": "base"});
+        let pruned = json!({"snapshot_group": "pruned"});
+        assert_eq!(snapshot_compatibility(&base, &pruned), Some(false));
+        assert_eq!(snapshot_compatibility(&base, &base), None);
+        assert_eq!(snapshot_compatibility(&base, &json!({})), None);
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

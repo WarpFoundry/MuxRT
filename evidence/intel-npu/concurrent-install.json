@@ -1,0 +1,62 @@
+{
+  "before": {
+    "npu_busy_delta_us": 4116,
+    "service_submissions": 1,
+    "shared_object_gets": 3,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  },
+  "success": {
+    "npu_busy_delta_us": 3998,
+    "service_submissions": 1,
+    "shared_object_gets": 1,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  },
+  "progress": {
+    "npu_busy_delta_us": 3946,
+    "service_submissions": 1,
+    "shared_object_gets": 1,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  },
+  "corrupt": {
+    "npu_busy_delta_us": 2688,
+    "service_submissions": 1,
+    "shared_object_gets": 2,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  },
+  "stall": {
+    "npu_busy_delta_us": 2755,
+    "service_submissions": 1,
+    "shared_object_gets": 2,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  },
+  "kill": {
+    "npu_busy_delta_us": 2621,
+    "service_submissions": 1,
+    "shared_object_gets": 2,
+    "object_bytes": 109944,
+    "independent_completed_while_primary_blocked": true,
+    "original_release_reopened_without_network": true,
+    "sdk_and_service_outputs_equal": true,
+    "device": "npu:0000:00:0b.0"
+  }
+}

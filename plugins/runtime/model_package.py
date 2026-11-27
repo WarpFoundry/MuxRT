@@ -136,7 +136,18 @@ def build_target(
     optional = set(optional)
     worker = None
     options = {}
-    if "provider_options" in target:
+    if "native_worker" in target:
+        program = target["native_worker"]
+        if not isinstance(program, str) or program == declaration or program not in release:
+            raise ValueError("native_worker must name an executable in the target files")
+        if "provider_options" in target:
+            raise ValueError("choose a package native_worker or a provider binding for this target")
+        release = dict(release)
+        release[program] = dict(release[program], executable=True)
+        worker = f"edge-native-v1@{device}@{quote(program, safe='')}"
+        command = {"program": f"@release/{program}", "env": queue.get("worker_env", {})}
+        options = {"entry": f"@release/{declaration}"}
+    elif "provider_options" in target:
         bind = binders.get(queue["provider"])
         if bind is None:
             raise ValueError("device provider does not implement bind_package")

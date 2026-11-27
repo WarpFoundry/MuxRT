@@ -67,6 +67,23 @@ def run(kv_format):
     assert pool.metrics()["allocated_bytes"] == 0
 
 
+def restore_retired_inference_page(layout):
+    from runtime.placement import Transfers
+    x = torch.arange(16, device="cuda", dtype=torch.float32).reshape(1, 4, 4)
+    pool = KVPagePool(8, 512, layout)
+    with torch.inference_mode():
+        table = pool.append(PageTable((), 0), x, x + 1)
+    transfers = Transfers()
+    snapshot = pool.export(table, transfers)
+    address = table.pages[0].tensor.data_ptr()
+    del table
+    restored = pool.restore(*snapshot[:2], "cuda", transfers, snapshot[2:])
+    assert restored.pages[0].tensor.data_ptr() == address and pool.reuses == 1
+    for actual, expected in zip(pool.export(restored, transfers), snapshot, strict=True):
+        assert torch.equal(actual, expected)
+
+
 if __name__ == "__main__":
     for layout in ["native","int8-token-head"]:
         run(layout)
+        restore_retired_inference_page(layout)

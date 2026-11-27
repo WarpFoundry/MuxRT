@@ -169,6 +169,7 @@ class KVPagePool:
             self.record(read + written, stream)
         return PageTable(tuple(pages), past.length + pos)
 
+    @torch.inference_mode()
     def restore(self, key, value, device, transfers, scales=()):
         if self.quantized != (len(scales) == 2):
             raise ValueError("checkpoint scales disagree with KV page format")

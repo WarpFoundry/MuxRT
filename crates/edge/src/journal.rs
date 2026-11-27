@@ -138,15 +138,32 @@ impl Journal {
         )
     }
     fn start(files: Files, capacity: usize, level: Level, sample: u64) -> Self {
-        let (tx, rx) = mpsc::sync_channel(capacity);
+        let max_bytes = files.max_bytes;
+        Self::with_sink(
+            move |line| files.append(line),
+            capacity,
+            level,
+            sample,
+            max_bytes,
+        )
+    }
+    /// Install an SDK sink that consumes one complete UTF-8 JSON line per call on its own thread.
+    pub fn with_sink(
+        mut append: impl FnMut(&[u8]) -> io::Result<()> + Send + 'static,
+        capacity: usize,
+        level: Level,
+        sample_every: u64,
+        max_bytes: usize,
+    ) -> Self {
+        let sample = sample_every.max(1);
+        let (tx, rx) = mpsc::sync_channel(capacity.max(1));
         let counts = Arc::new(Counts::default());
         let metrics = counts.clone();
-        let max_bytes = files.max_bytes;
         let join = thread::spawn(move || {
             for message in rx {
                 match message {
                     Message::Record(line) => {
-                        let counter = if files.append(&line).is_ok() {
+                        let counter = if append(&line).is_ok() {
                             &metrics.written
                         } else {
                             &metrics.failed

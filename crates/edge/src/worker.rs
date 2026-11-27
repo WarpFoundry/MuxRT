@@ -1,3 +1,7 @@
+use crate::{
+    journal::{Journal, Level},
+    worker_log::WorkerLog,
+};
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
 use dispatch::queue::Action;
@@ -13,6 +17,7 @@ use std::{
 
 struct Peer {
     child: Child,
+    log: WorkerLog,
     lines: Receiver<std::io::Result<String>>,
     timeout: Duration,
     bounded_staging: bool,
@@ -20,7 +25,7 @@ struct Peer {
     load_report: Value,
 }
 impl Peer {
-    fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
+    fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
         let mut child = Command::new(&plugin.program)
             .args(&plugin.args)
             .envs(&plugin.env)
@@ -45,6 +50,7 @@ impl Peer {
         );
         let mut peer = Peer {
             child,
+            log,
             lines,
             timeout,
             bounded_staging: false,
@@ -71,6 +77,12 @@ impl Peer {
         Ok(peer)
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
+        let since = Instant::now();
+        let reply = self.exchange(&q);
+        self.log.command(self.child.id(), &q, &reply, since);
+        reply
+    }
+    fn exchange(&mut self, q: &Value) -> Result<Result<Value, String>> {
         let input = self.child.stdin.as_mut().context("worker stdin closed")?;
         writeln!(input, "{q}")?;
         input.flush()?;
@@ -100,6 +112,7 @@ impl Peer {
 }
 impl Drop for Peer {
     fn drop(&mut self) {
+        let since = Instant::now();
         self.child.stdin.take();
         let until = Instant::now() + Duration::from_millis(500);
         while self.child.try_wait().ok().flatten().is_none() && Instant::now() < until {
@@ -108,7 +121,10 @@ impl Drop for Peer {
         if self.child.try_wait().ok().flatten().is_none() {
             let _ = self.child.kill();
         }
-        let _ = self.child.wait();
+        if self.child.wait().is_ok() {
+            self.log
+                .lifecycle("worker_reaped", Some(self.child.id()), Level::Info, since);
+        }
     }
 }
 
@@ -131,12 +147,39 @@ impl Instance {
         &self.peer.load_report
     }
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
-        Ok(Self {
-            peer: {
-                let (program, installed) = crate::install::materialize(plugin, plan, root)?;
-                Peer::start(&program, &installed, root)?
-            },
-        })
+        Self::load_with_journal(plugin, plan, root, Journal::from_env())
+    }
+    pub fn journal(&self) -> &Journal {
+        &self.peer.log.journal
+    }
+    pub fn load_with_journal(
+        plugin: &Plugin,
+        plan: &Plan,
+        root: &Path,
+        journal: Journal,
+    ) -> Result<Self> {
+        let since = Instant::now();
+        let log = WorkerLog::new(journal.clone(), plan);
+        let peer = (|| {
+            let (program, installed) = crate::install::materialize(plugin, plan, root)?;
+            Peer::start(&program, &installed, root, log)
+        })();
+        match peer {
+            Ok(peer) => {
+                peer.log
+                    .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
+                Ok(Self { peer })
+            }
+            Err(e) => {
+                WorkerLog::new(journal, plan).lifecycle(
+                    "instance_load_failed",
+                    None,
+                    Level::Error,
+                    since,
+                );
+                Err(e)
+            }
+        }
     }
     pub(crate) fn transfer(
         &mut self,

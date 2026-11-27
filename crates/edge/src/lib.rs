@@ -2,6 +2,7 @@
 mod install;
 pub mod journal;
 pub mod worker;
+mod worker_log;
 use anyhow::{anyhow, ensure, Result};
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
@@ -40,6 +41,9 @@ impl Client {
     pub fn resources(&self) -> Result<Value> {
         self.exchange(json!({"resources":true}))
     }
+    pub fn observability(&self) -> Result<Value> {
+        self.exchange(json!({"observability":true}))
+    }
     pub fn instances(&self) -> Result<Value> {
         self.exchange(json!({"instances":true}))
     }
@@ -53,10 +57,21 @@ pub struct Executor {
     plan: Plan,
 }
 impl Executor {
+    pub fn observability(&self) -> Value {
+        self.instance.journal().status()
+    }
     pub fn load_report(&self) -> &Value {
         self.instance.load_report()
     }
     pub fn load(catalog: &Catalog, id: &str, catalog_root: &Path) -> Result<Self> {
+        Self::load_with_journal(catalog, id, catalog_root, journal::Journal::from_env())
+    }
+    pub fn load_with_journal(
+        catalog: &Catalog,
+        id: &str,
+        catalog_root: &Path,
+        journal: journal::Journal,
+    ) -> Result<Self> {
         let plan = catalog
             .plans
             .iter()
@@ -69,7 +84,7 @@ impl Executor {
             .ok_or_else(|| anyhow!("missing plugin"))?;
         ensure!(catalog.version == contracts::ABI, "incompatible catalog");
         Ok(Self {
-            instance: Instance::load(plugin, plan, catalog_root)?,
+            instance: Instance::load_with_journal(plugin, plan, catalog_root, journal)?,
             plan: plan.clone(),
         })
     }

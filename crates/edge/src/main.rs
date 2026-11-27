@@ -6,6 +6,7 @@ use dispatch::{
     policy::{Interactive, Policy, RoundRobin},
     queue::{Action, Dispatcher},
 };
+use edge::journal::{Journal, Level};
 use edge::worker::{Instance, Outcome};
 use serde_json::{json, Value};
 use std::{
@@ -27,6 +28,7 @@ enum Event {
     Models(Reply),
     Instances(Reply),
     Resources(Reply),
+    Observability(Reply),
     Relocate(relocation::Move),
     Moved(relocation::Finished),
     Submit(Request, Reply, bool),
@@ -42,6 +44,8 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
         Event::Models(reply)
     } else if v["instances"] == true {
         Event::Instances(reply)
+    } else if v["observability"] == true {
+        Event::Observability(reply)
     } else if v["resources"] == true {
         Event::Resources(reply)
     } else if let Some(id) = v["relocate"].as_str() {
@@ -72,7 +76,13 @@ struct Actor {
     commands: Sender<Action>,
     slot: Arc<Mutex<Option<Instance>>>,
 }
-fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) -> Actor {
+fn actor(
+    index: usize,
+    cat: Arc<Catalog>,
+    root: PathBuf,
+    events: Sender<Event>,
+    journal: Journal,
+) -> Actor {
     let (tx, rx) = mpsc::channel::<Action>();
     let slot = Arc::new(Mutex::new(None));
     let worker = slot.clone();
@@ -84,7 +94,12 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
             let result = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
-                    let worker = Instance::load(&cat.plugins[&p.plugin], p, &root)?;
+                    let worker = Instance::load_with_journal(
+                        &cat.plugins[&p.plugin],
+                        p,
+                        &root,
+                        journal.clone(),
+                    )?;
                     loaded = Some((
                         start.elapsed().as_secs_f64() * 1000.,
                         worker.load_report().clone(),
@@ -145,9 +160,13 @@ fn event(
     actors: &mut BTreeMap<usize, Actor>,
     pending: &mut BTreeMap<String, relocation::Move>,
     draining: &mut bool,
+    journal: &Journal,
 ) {
     match e {
         Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::Observability(reply) => {
+            let _ = reply.send(journal.status());
+        }
         Event::Resources(reply) => {
             let _ = reply.send(core.resources());
         }
@@ -176,6 +195,9 @@ fn event(
             }
         }
         Event::Moved(done) => {
+            let success = done.result.is_ok();
+            journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
+                || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms}));
             let id = done.request.id;
             core.finish_relocation(&id, done.result.is_ok(), done.ms);
             if let Some((plan, error)) = done.fault {
@@ -193,12 +215,18 @@ fn event(
             let id = job.id.clone();
             match core.add(job) {
                 Ok(()) => {
+                    journal.record(Level::Info, "request_accepted", || json!({"request_id":id}));
                     if acknowledge {
                         let _ = reply.send(json!({"id":id,"accepted":true}));
                     }
                     clients.insert(id, reply);
                 }
                 Err(e) => {
+                    journal.record(
+                        Level::Error,
+                        "request_rejected",
+                        || json!({"request_id":id}),
+                    );
                     let _ = reply.send(json!({"id":id,"error":e.to_string()}));
                 }
             }
@@ -302,6 +330,7 @@ fn drive(
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut pending = BTreeMap::new();
     let mut drain = false;
+    let journal = Journal::from_env();
     if cat.live_probe {
         if !cat.prewarm.is_empty() {
             core.observe_headroom(Instant::now(), probe::available(&cat.devices));
@@ -336,12 +365,18 @@ fn drive(
                 &mut actors,
                 &mut pending,
                 &mut drain,
+                &journal,
             );
         }
         if drain {
             core.close_input_on_eof();
         }
         for id in core.expire() {
+            journal.record(
+                Level::Info,
+                "deadline_exceeded",
+                || json!({"request_id":id}),
+            );
             if let Some(reply) = clients.remove(&id) {
                 let _ = reply
                     .send(json!({"id":id,"error":"deadline exceeded","error_kind":"deadline"}));
@@ -367,12 +402,21 @@ fn drive(
             let a = core.coalesce(a);
             actors
                 .entry(a.plan())
-                .or_insert_with(|| actor(a.plan(), cat.clone(), root.clone(), tx.clone()))
+                .or_insert_with(|| {
+                    actor(
+                        a.plan(),
+                        cat.clone(),
+                        root.clone(),
+                        tx.clone(),
+                        journal.clone(),
+                    )
+                })
                 .commands
                 .send(a)
                 .map_err(|_| anyhow!("instance actor stopped"))?;
         }
         if drain && core.idle() {
+            journal.flush();
             return Ok(());
         }
     }

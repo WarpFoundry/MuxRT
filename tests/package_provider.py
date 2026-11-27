@@ -39,17 +39,14 @@ def trial():
             },
         }
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
-        result = json.loads(
-            subprocess.check_output(
-                [
-                    sys.executable,
-                    ROOT / "tools/catalog.py",
-                    root,
-                    "--device-plugin",
-                    provider,
-                ]
-            )
-        )
+        command = [
+            sys.executable,
+            ROOT / "tools/catalog.py",
+            root,
+            "--device-plugin",
+            provider,
+        ]
+        result = json.loads(subprocess.check_output(command))
         plans = {p["compute"][0]: p for p in result["plans"]}
         assert set(plans) == {"cpu:0", "test:1"}
         assert plans["cpu:0"]["tasks"] == ["classify", "features"]
@@ -66,6 +63,33 @@ def trial():
             and "quality" not in plans["test:1"]
         )
         assert result["device_probe_errors"][f"test:0/{root.name}"] == "queue down"
+
+        target = package["targets"]["fixture"]
+        package["targets"]["fixture"] = [
+            dict(target, profile="single", input_equals={"/n": 1}),
+            dict(target, profile="double", input_equals={"/n": 2}),
+            dict(target, profile="invalid", tasks=["missing"]),
+        ]
+        (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+        result = json.loads(subprocess.check_output(command))
+        named = {p["profile"]: p for p in result["plans"] if p.get("profile")}
+        assert set(named) == {"single", "double"}
+        assert len({p["id"] for p in named.values()}) == 2
+        assert len({p["options"]["revision"] for p in result["plans"]}) == 1
+        for name, n in [("single", 1), ("double", 2)]:
+            assert named[name]["compute"] == ["test:1"] and named[name][
+                "input_equals"
+            ] == {"/n": n}
+        assert (
+            "nonempty subset"
+            in result["device_probe_errors"][f"test:1@profile=invalid/{root.name}"]
+        )
+        package["targets"]["fixture"][1]["profile"] = "single"
+        (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+        duplicate = subprocess.run(command, capture_output=True, text=True)
+        assert (
+            duplicate.returncode and "duplicate deployment profile" in duplicate.stderr
+        )
 
 
 if __name__ == "__main__":

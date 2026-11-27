@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 ENTRY = "edge_model.py"
 
@@ -62,6 +63,131 @@ def budget(declared, device, domains):
     return amounts
 
 
+def target_profiles(target):
+    if isinstance(target, dict):
+        yield None, target
+        return
+    if not isinstance(target, list) or not target:
+        raise ValueError(
+            "expected a device target or a nonempty list of named profiles"
+        )
+    names = set()
+    for item in target:
+        name = item.get("profile") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not name or name in names:
+            raise ValueError(f"missing or duplicate deployment profile {name!r}")
+        names.add(name)
+        yield name, item
+
+
+def build_target(
+    args,
+    root,
+    binders,
+    spec,
+    model,
+    release,
+    revision,
+    device,
+    queue,
+    candidate,
+    profile,
+    target,
+):
+    tasks = target.get("tasks", spec["tasks"])
+    if (
+        not isinstance(tasks, list)
+        or not tasks
+        or any(task not in spec["tasks"] for task in tasks)
+    ):
+        raise ValueError(
+            f"{model}: target tasks must be a nonempty subset of package tasks"
+        )
+    tags = target.get("requires", [])
+    input_equals = dict(target.get("input_equals", {}))
+    if "provider_options" in target:
+        bind = binders.get(queue["provider"])
+        if bind is None:
+            raise ValueError("device provider does not implement bind_package")
+        binding = bind(dict(queue, id=device), target, release)
+        if len(binding) == 3:
+            worker, command, options = binding
+        else:
+            worker, command, options, required_inputs = binding
+            for path, expected in required_inputs.items():
+                if path in input_equals and json.dumps(
+                    input_equals[path], sort_keys=True
+                ) != json.dumps(expected, sort_keys=True):
+                    raise ValueError(
+                        f"target input constraint conflicts with device at {path}"
+                    )
+                input_equals[path] = expected
+    else:
+        worker = f"edge-model-v1@{device}"
+        command = {
+            "program": args.python,
+            "args": [str(root / "plugins/runtime/package_worker.py")],
+            "env": queue.get("worker_env", {}),
+        }
+        options = {"entry": f"@release/{ENTRY}"}
+    plan = {
+        "id": f"{model}@{revision}@{candidate}",
+        "model": model,
+        "plugin": worker,
+        "tasks": tasks,
+        "compute": [device],
+        "requires": {device: tags},
+        "release": release,
+        "options": dict(options, revision=revision),
+    }
+
+    if profile is not None:
+        plan["profile"] = profile
+    if input_equals:
+        plan["input_equals"] = input_equals
+
+    for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
+        if field == "load_work_mib" and field not in target:
+            continue
+        plan[field] = budget(target[field], device, queue["memory_domains"])
+    if "max_sessions" in target:
+        limit = target["max_sessions"]
+        if type(limit) is not int or limit < 1:
+            raise ValueError("max_sessions must be a positive integer")
+        plan["max_sessions"] = limit
+    if "cache_growth_mib" in target:
+        plan["cache_growth_mib"] = budget(
+            target["cache_growth_mib"], device, queue["memory_domains"]
+        )
+    if "batch_work_mib" in target:
+        plan["batch_work_mib"] = [
+            budget(row, device, queue["memory_domains"])
+            for row in target["batch_work_mib"]
+        ]
+    if "phase_work_mib" in target:
+        plan["phase_work_mib"] = {
+            phase: budget(row, device, queue["memory_domains"])
+            for phase, row in target["phase_work_mib"].items()
+        }
+    for field in ("batch", "step_batch"):
+        if field in target:
+            limits = target[field]
+            for task, width in limits.items():
+                if task not in tasks or type(width) is not int or width < 1:
+                    raise ValueError(f"{model}: invalid {field} width for {task}")
+            plan[field] = limits
+    for field in ("step_ms", "load_ms"):
+        if field in target:
+            value = target[field]
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{model}: invalid {field} estimate")
+            plan[field] = value
+    quality = target.get("quality", spec.get("quality"))
+    if quality is not None:
+        plan["quality"] = quality
+    return worker, command, plan
+
+
 def describe_targets(folder, args, queues, root, binders):
     source = (folder / ENTRY).read_bytes()
     spec = definition(source)
@@ -74,97 +200,36 @@ def describe_targets(folder, args, queues, root, binders):
         target = spec["targets"].get(queue["provider"])
         if target is None or not queue["ready"]:
             continue
-        tasks = target.get("tasks", spec["tasks"])
-        if not isinstance(tasks, list) or not tasks or any(task not in spec["tasks"] for task in tasks):
-            raise ValueError(f"{model}: target tasks must be a nonempty subset of package tasks")
-        tags = target.get("requires", [])
-        if not set(tags) <= set(queue.get("features", [])):
-            continue
-        input_equals = dict(target.get("input_equals", {}))
-        if "provider_options" in target:
-            bind = binders.get(queue["provider"])
-            if bind is None:
-                rejected[device] = "device provider does not implement bind_package"
+        for profile, config in target_profiles(target):
+            candidate = (
+                device
+                if profile is None
+                else f"{device}@profile={quote(profile, safe='')}"
+            )
+            if not set(config.get("requires", [])) <= set(queue.get("features", [])):
                 continue
             try:
-                binding = bind(dict(queue, id=device), target, release)
-                if len(binding) == 3:
-                    worker, command, options = binding
-                else:
-                    worker, command, options, required_inputs = binding
-                    for path, expected in required_inputs.items():
-                        if path in input_equals and json.dumps(
-                            input_equals[path], sort_keys=True
-                        ) != json.dumps(expected, sort_keys=True):
-                            raise ValueError(f"target input constraint conflicts with device at {path}")
-                        input_equals[path] = expected
+                worker, command, plan = build_target(
+                    args,
+                    root,
+                    binders,
+                    spec,
+                    model,
+                    release,
+                    revision,
+                    device,
+                    queue,
+                    candidate,
+                    profile,
+                    config,
+                )
             except Exception as error:
-                # A provider error applies only to this device's candidate.
-                rejected[device] = str(error)
+                rejected[candidate] = str(error)
                 continue
-        else:
-            worker = f"edge-model-v1@{device}"
-            command = {
-                "program": args.python,
-                "args": [str(root / "plugins/runtime/package_worker.py")],
-                "env": queue.get("worker_env", {}),
-            }
-            options = {"entry": f"@release/{ENTRY}"}
-        if worker in workers and workers[worker] != command:
-            raise ValueError(f"conflicting worker definition {worker}")
-        workers[worker] = command
-        plan = {
-            "id": f"{model}@{revision}@{device}",
-            "model": model,
-            "plugin": worker,
-            "tasks": tasks,
-            "compute": [device],
-            "requires": {device: tags},
-            "release": release,
-            "options": dict(options, revision=revision),
-        }
-
-        if input_equals:
-            plan["input_equals"] = input_equals
-
-        for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
-            if field == "load_work_mib" and field not in target:
-                continue
-            plan[field] = budget(target[field], device, queue["memory_domains"])
-        if "max_sessions" in target:
-            limit = target["max_sessions"]
-            if type(limit) is not int or limit < 1:
-                raise ValueError("max_sessions must be a positive integer")
-            plan["max_sessions"] = limit
-        if "cache_growth_mib" in target:
-            plan["cache_growth_mib"] = budget(target["cache_growth_mib"], device, queue["memory_domains"])
-        if "batch_work_mib" in target:
-            plan["batch_work_mib"] = [
-                budget(row, device, queue["memory_domains"])
-                for row in target["batch_work_mib"]
-            ]
-        if "phase_work_mib" in target:
-            plan["phase_work_mib"] = {
-                phase: budget(row, device, queue["memory_domains"])
-                for phase, row in target["phase_work_mib"].items()
-            }
-        for field in ("batch", "step_batch"):
-            if field in target:
-                limits = target[field]
-                for task, width in limits.items():
-                    if task not in tasks or type(width) is not int or width < 1:
-                        raise ValueError(f"{model}: invalid {field} width for {task}")
-                plan[field] = limits
-        for field in ("step_ms", "load_ms"):
-            if field in target:
-                value = target[field]
-                if type(value) is not int or value < 0:
-                    raise ValueError(f"{model}: invalid {field} estimate")
-                plan[field] = value
-        quality = target.get("quality", spec.get("quality"))
-        if quality is not None:
-            plan["quality"] = quality
-        plans.append(plan)
+            if worker in workers and workers[worker] != command:
+                raise ValueError(f"conflicting worker definition {worker}")
+            workers[worker] = command
+            plans.append(plan)
     return workers, plans, rejected, spec["targets"].keys()
 
 

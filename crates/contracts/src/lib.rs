@@ -68,6 +68,8 @@ pub struct Quality {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub model: String,
     pub tasks: Vec<String>,
     /// Values required at JSON pointers relative to the model-defined request input.

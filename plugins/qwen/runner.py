@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import resource
 import sys
+import time
 
 
 class Instance:
@@ -15,6 +16,7 @@ class Instance:
             raise ValueError("this text execution graph requires positive context and chunk limits")
         self.plan = plan
         self.sessions = {}
+        self.last_prefill = None
         opts = plan["options"]
         compute = plan["compute"]
         if (
@@ -269,11 +271,25 @@ class Instance:
             output["target_logp"] = lp[data["target_id"]].item()
         return output
 
-    def append_bytes(self, s):
+    def prefill_width(self, budget_ms):
+        maximum = self.plan["chunk"]
+        if budget_ms is None:
+            return maximum
+        if self.last_prefill is None:
+            return 1
+        count, elapsed_ms = self.last_prefill
+        estimated = int(count * budget_ms / elapsed_ms)
+        # A nearly fixed per-call overhead can make the ratio round down to
+        # the same width even when another token fits. Probe one more token.
+        if elapsed_ms < 0.8 * budget_ms:
+            estimated = max(estimated, count + 1)
+        return max(1, min(maximum, 2 * count, estimated))
+
+    def append_bytes(self, s, prefill_width=None):
         at = s["state"][0] if s["state"] else 0
         copies = 1
         if s["at"] < len(s["ids"]):
-            count = min(self.plan["chunk"], len(s["ids"]) - s["at"])
+            count = min(prefill_width or self.plan["chunk"], len(s["ids"]) - s["at"])
         elif s["next"] in self.stop_ids or len(s["out"]) + 1 >= s["limit"]:
             return 0
         elif self.verifier:
@@ -317,11 +333,11 @@ class Instance:
                 growth -= moved
         return growth
 
-    def cache_wait(self, session):
+    def cache_wait(self, session, prefill_width=None):
         pool = self.graph.pages
         if pool is None or pool.budget == pool.maximum:
             return None
-        append = self.append_bytes(session)
+        append = self.append_bytes(session, prefill_width)
         growth = self.use_idle_prefix_quota(pool.growth_mib(append))
         while growth and self.prefixes and self.prefixes.evict_one():
             growth = self.use_idle_prefix_quota(pool.growth_mib(append))
@@ -332,22 +348,34 @@ class Instance:
                         telemetry=dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
                                        requested_cache_mib=growth, **self.pool_report(), **self.session_report(session)))
 
-    def tick(self, ident):
+    def tick(self, ident, budget_ms=None):
         if self.graph.weights.graphs:
             self.graph.weights.graphs.missed_this_step.clear()
         s = self.sessions[ident]
-        wait = self.cache_wait(s)
+        width = self.prefill_width(budget_ms)
+        started = time.perf_counter()
+        wait = self.cache_wait(s, width)
         if wait is not None:
             return wait
         with self.torch.inference_mode():
-            return self.advance(s)
+            result = self.advance(s, width)
+            if result["phase"] == "prefill":
+                count = result["tokens"]
+                elapsed_ms = (time.perf_counter() - started) * 1000
+                # A short tail includes the output head and represents a different workload.
+                if s["at"] < len(s["ids"]) or self.last_prefill is None:
+                    self.last_prefill = count, max(elapsed_ms, 0.001)
+                if budget_ms is not None:
+                    result["telemetry"]["step_budget_ms"] = budget_ms
+                    result["telemetry"]["prefill_width"] = width
+            return result
 
-    def advance(self, s):
+    def advance(self, s, prefill_width):
         output = None
         if s["at"] < len(s["ids"]):
             phase = "prefill"
             start = s["at"]
-            chunk = s["ids"][start : start + self.plan["chunk"]]
+            chunk = s["ids"][start : start + prefill_width]
             h, s["state"] = self.graph.forward(chunk, s["state"])
             count = len(chunk)
             s["at"] += count
@@ -404,7 +432,7 @@ class Instance:
         if self.device == "cuda":
             self.torch.cuda.synchronize()
         self.index_session(s)
-        return dict(phase=phase, tokens=count, output=output, telemetry=self.telemetry(s),
+        return dict(phase=phase, tokens=count, output=output, telemetry=self.telemetry(s, prefill_width),
                     **(self.decode_tail(s) if output is None else {}))
 
     def decode_tail(self, s):
@@ -548,7 +576,7 @@ class Instance:
         report["resident_pool_bytes"] = rows
         return report
 
-    def telemetry(self, s):
+    def telemetry(self, s, prefill_width=None):
         telemetry = {
             "decode_batch_ready": self.ready(s),
             "process_peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -565,7 +593,7 @@ class Instance:
             telemetry.update(prefix_hit_tokens=s.get("prefix_hit_tokens", 0), prefix_entries=len(self.prefixes.lru),
                              prefix_snapshot_bytes=self.prefixes.used, prefix_evictions=self.prefixes.evictions)
         wanted = s.pop("prefix_growth_mib", 0)
-        if wanted and s["at"] + self.plan["chunk"] < len(s["ids"]):
+        if wanted and s["at"] + (prefill_width or self.plan["chunk"]) < len(s["ids"]):
             # Grants refill the page pool first. Ask only when another snapshot can use the space.
             telemetry["optional_cache_growth"] = {
                 "domain": self.accelerator,
@@ -615,7 +643,7 @@ def serve():
             op = r["op"]
             value = None
             if op == "hello":
-                value = {"abi": 1, "bounded_snapshot_staging": True}
+                value = {"abi": 1, "bounded_snapshot_staging": True, "step_budget": True}
             elif op == "load":
                 worker = Instance(r["plan"])
                 value = worker.load_report
@@ -639,7 +667,7 @@ def serve():
             elif op == "tick_batch":
                 value = worker.tick_batch(r["ids"])
             elif op == "tick":
-                value = worker.tick(r["id"])
+                value = worker.tick(r["id"], r.get("budget_ms"))
                 if value["output"] is not None:
                     worker.release_session(r["id"])
                     value["telemetry"].update(worker.pool_report())

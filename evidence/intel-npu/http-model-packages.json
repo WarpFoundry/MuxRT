@@ -1,0 +1,49 @@
+{
+  "revision": "cc36791d7164263112d40d6c83eaf26d8849c835eb79f16c5776626a3714492b",
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "outputs": {
+    "cuda": {
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "max_abs_error": 9.133110545622714e-08
+    },
+    "npu": {
+      "output": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "max_abs_error": 0.0005830805133769656
+    }
+  },
+  "continuation": {
+    "step_devices": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "npu:0000:00:0b.0",
+      "npu:0000:00:0b.0"
+    ],
+    "snapshot_bytes": 10,
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "max_abs_error": 0.0005830805133769656,
+    "npu_busy_delta_us": 1835
+  }
+}

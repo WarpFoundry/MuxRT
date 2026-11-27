@@ -27,9 +27,33 @@ async def models(service, body):
     return checked(await service.command({"models":True}))
 
 
+async def resources(service, body):
+    return checked(await service.command({"resources": True}))
+
+
+async def instances(service, body):
+    return checked(await service.command({"instances": True}))
+
+
+async def observability(service, body):
+    return checked(await service.command({"observability": True}))
+
+
+async def relocate(service, body):
+    fields(body, {"id", "target", "staging_mib"})
+    mib = body.get("staging_mib")
+    if type(mib) is not int or not 0 <= mib < 2**64:
+        raise APIError(400, "staging_mib must be a nonnegative 64-bit integer")
+    return checked(await service.command({
+        "relocate": name(body, "id"), "target": name(body, "target"), "staging_mib": mib
+    }))
+
+
 def error_response(exc):
     return exc.details or {"error":str(exc)}
 
 
 routes = [("POST","/edge/v1/infer",infer), ("POST","/edge/v1/input",append),
-          ("POST","/edge/v1/cancel",cancel), ("GET","/edge/v1/models",models)]
+          ("POST","/edge/v1/cancel",cancel), ("GET","/edge/v1/models",models),
+          ("GET","/edge/v1/resources",resources), ("GET","/edge/v1/instances",instances),
+          ("GET","/edge/v1/observability",observability), ("POST","/edge/v1/relocate",relocate)]

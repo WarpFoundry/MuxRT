@@ -47,6 +47,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
     backend = None
     checkpoint = None
     read_pools = None
+    resident_demand = None
 
     def release(ident):
         session = sessions.pop(ident, None)
@@ -64,6 +65,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
             elif op == "load":
                 backend = load(req["plan"])
                 read_pools = getattr(backend, "resident_pool_bytes", None)
+                resident_demand = getattr(backend, "resident_demand", None)
                 result = getattr(backend, "load_report", None)
                 if checkpoint_factory is not None:
                     checkpoint = checkpoint_factory(req["plan"], backend)
@@ -71,6 +73,11 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint")}
                     if checkpoint is not None:
                         result = dict(result or {}, snapshot_group=checkpoint.group, snapshot_protocol=checkpoint.protocol, host_checkpoint="directory-v1")
+            elif op == "trim_memory":
+                result = backend.trim_memory(req["domain"], req["mib"], keep_page_quota=req.get("keep_page_quota", False))
+            elif op == "renew_resident":
+                accepted = backend.renew_resident(req["domain"], req["object"], req["mib"])
+                result = {"object": req["object"], "granted_mib": 0 if accepted is False else req["mib"]}
             elif op == "revoke_pool":
                 result = {"revoked_mib": backend.revoke_pool(req["domain"], req["mib"])}
             elif op == "grow_cache":
@@ -136,16 +143,16 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 backend = None
             else:
                 raise ValueError(f"unknown worker operation {op}")
-            if read_pools is not None:
-                if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache"):
-                    result = dict(result or {}, resident_pool_bytes=read_pools())
-                elif op == "tick":
-                    result.setdefault("telemetry", {})["resident_pool_bytes"] = read_pools()
-                elif op in ("batch", "tick_batch"):
-                    pools = read_pools()
-                    for row in result:
-                        if "ok" in row:
-                            row["ok"].setdefault("telemetry", {})["resident_pool_bytes"] = pools
+            if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache",
+                      "trim_memory", "renew_resident") and read_pools is not None:
+                result = dict(result or {}, resident_pool_bytes=read_pools())
+            elif op in ("tick", "batch", "tick_batch") and (read_pools or resident_demand):
+                feedback = dict(resident_demand() or {}) if resident_demand else {}
+                if read_pools:
+                    feedback["resident_pool_bytes"] = read_pools()
+                rows = [result] if op == "tick" else [row["ok"] for row in result if "ok" in row]
+                for row in rows:
+                    row.setdefault("telemetry", {}).update(feedback)
             reply = {"ok": result}
         except Exception as exc:
             reply = {"error": str(exc)}

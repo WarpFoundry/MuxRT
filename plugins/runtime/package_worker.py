@@ -26,6 +26,9 @@ class SingleForward:
         self.resident_pool_bytes = getattr(predict, "resident_pool_bytes", None)
         self.revoke_pool = getattr(predict, "revoke_pool", None)
         self.grow_cache = getattr(predict, "grow_cache", None)
+        self.trim_memory = getattr(predict, "trim_memory", None)
+        self.renew_resident = getattr(predict, "renew_resident", None)
+        self.resident_demand = getattr(predict, "resident_demand", None)
         self.predict_batch = getattr(predict, "predict_batch", None)
 
     def open(self, task, data):

@@ -15,7 +15,7 @@ DOMAIN = "cpu:0"
 MIB = 1 << 20
 
 
-def package(folder, name, resident, source, growth=0):
+def package(folder, name, resident, source, growth=0, files=()):
     dest = folder / name
     dest.mkdir()
     target = {
@@ -29,7 +29,7 @@ def package(folder, name, resident, source, growth=0):
         "abi": 1,
         "model": name,
         "tasks": [name],
-        "files": [],
+        "files": list(files),
         "targets": {"linux-host": target},
     }
     (dest / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + source)

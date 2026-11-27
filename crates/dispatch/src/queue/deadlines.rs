@@ -358,6 +358,80 @@ impl Dispatcher {
         (shortest, longest.filter(|_| !unknown))
     }
 
+    // Only charge work that every compatible route must run alone on this same queue.
+    // Loading may be shared, and a later step may yield, move, or join a batch.
+    fn serial_turn(&self, e: &Entry) -> Option<(&str, f64)> {
+        if e.in_step || e.input_wait || e.cancelled || e.parked.is_some() {
+            return None;
+        }
+        let stage = e.next_stage();
+        let mut queue = None;
+        let mut ms = f64::INFINITY;
+        for (i, p) in self
+            .catalog
+            .plans
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| self.candidate(e, *i, p))
+        {
+            let [device] = p.compute.as_slice() else {
+                return None;
+            };
+            if queue.is_some_and(|old| old != device.as_str()) {
+                return None;
+            }
+            let batchable = if e.bound.is_none() {
+                p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
+            } else {
+                e.batch_group.is_some()
+                    && e.pending_input.is_none()
+                    && p.step_batch_limit(&e.job.task) > 1
+            };
+            if batchable {
+                return None;
+            }
+            queue = Some(device.as_str());
+            ms = ms.min(self.step_cost(i, &stage)?);
+        }
+        Some((queue?, ms))
+    }
+
+    /// Minimum time left after the serial turns due by each successive deadline.
+    fn serial_margins<'a>(
+        &'a self,
+        timed: &[(f64, f64, &'a Entry)],
+    ) -> Vec<(&'a str, f64, &'a str)> {
+        if timed.len() < 2 {
+            return Vec::new();
+        }
+        let mut queues = BTreeMap::<_, Vec<_>>::new();
+        for &(_, left, e) in timed {
+            if let Some((queue, ms)) = self.serial_turn(e) {
+                queues
+                    .entry(queue)
+                    .or_default()
+                    .push((left, ms, e.job.id.as_str()));
+            }
+        }
+        queues
+            .into_iter()
+            .filter_map(|(queue, mut turns)| {
+                if turns.len() < 2 {
+                    return None;
+                }
+                turns.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(b.2)));
+                let mut used = 0.;
+                turns
+                    .into_iter()
+                    .map(|(left, ms, id)| {
+                        used += ms;
+                        (queue, (left - used).max(0.), id)
+                    })
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+            })
+            .collect()
+    }
+
     /// Deadlines of other ready requests that can run on this compute queue.
     pub(super) fn competing_margins<'a>(
         &'a self,
@@ -369,7 +443,7 @@ impl Dispatcher {
             return Vec::new();
         }
         let rank = self.policy.rank(&first.job, self.tick - first.since);
-        let mut margins: Vec<_> = self
+        let timed: Vec<_> = self
             .entries
             .values()
             .filter_map(|e| {
@@ -386,9 +460,18 @@ impl Dispatcher {
                     return None;
                 }
                 let (finish, _) = self.cost_range(e);
-                Some(((left - finish.unwrap_or(left)).max(0.), e.job.id.as_str()))
+                Some(((left - finish.unwrap_or(left)).max(0.), left, e))
             })
             .collect();
+        let mut margins: Vec<_> = timed
+            .iter()
+            .map(|&(slack, _, e)| (slack, e.job.id.as_str()))
+            .collect();
+        margins.extend(
+            self.serial_margins(&timed)
+                .into_iter()
+                .map(|(_, slack, id)| (slack, id)),
+        );
         margins.sort_by(|a, b| a.0.total_cmp(&b.0));
         margins
     }
@@ -535,6 +618,19 @@ impl Dispatcher {
                 timed.push((left - finish.unwrap_or(left), left, e));
             } else {
                 ordinary.push_back((turn, e));
+            }
+        }
+        let shared = self.serial_margins(&timed);
+        for (turn, e) in &mut ordinary {
+            if turn.is_some_and(|ms| {
+                shared.iter().any(|(queue, left, _)| {
+                    ms > *left
+                        && self.catalog.plans.iter().enumerate().any(|(i, p)| {
+                            p.compute.iter().any(|d| d == queue) && self.candidate(e, i, p)
+                        })
+                })
+            }) {
+                *turn = None;
             }
         }
         timed.sort_by(|(a, left, x), (b, right, y)| {

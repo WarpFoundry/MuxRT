@@ -2526,6 +2526,68 @@ fn deadline_orders_by_latest_start_and_limits_a_loan_to_one_short_batch() {
 }
 
 #[test]
+fn tickets_can_borrow_only_the_time_left_after_serial_deadlines_on_their_queue() {
+    // Two 100 ms jobs due near 250 ms leave less than one 100 ms ordinary turn.
+    for (batched, alternative, ordinary_model, second_due, expected) in [
+        (false, false, "large", 250, "due1"),
+        (false, false, "large", 550, "old"),
+        (true, false, "large", 250, "old"),
+        (false, true, "large", 250, "old"),
+        (false, false, "small", 250, "old"),
+    ] {
+        let mut cat = catalog();
+        for p in &mut cat.plans {
+            p.load_ms = 0;
+            p.step_ms = 100;
+        }
+        cat.plans[0].tasks.push("due".into());
+        if batched {
+            cat.plans[0].batch.insert("due".into(), 2);
+        }
+        if alternative {
+            let mut cpu = cat.plans[2].clone();
+            cpu.id = "alternate".into();
+            cpu.model = "large".into();
+            cpu.tasks = vec!["due".into()];
+            cat.plans.push(cpu);
+        }
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("old", ordinary_model, 0)).unwrap();
+        for (id, due) in [("due1", 245), ("due2", second_due)] {
+            let mut j = job(id, "large", 0);
+            j.task = "due".into();
+            j.deadline_ms = Some(due);
+            d.add(j).unwrap();
+        }
+        step(&mut d, expected);
+    }
+}
+
+#[test]
+fn serial_competitors_limit_both_step_budget_and_batch_expansion() {
+    let mut c = catalog();
+    let p = &mut c.plans[0];
+    p.tasks.push("due".into());
+    p.load_ms = 0;
+    p.step_ms = 100;
+    p.batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    for id in ["first", "batch-peer"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["due1", "due2"] {
+        let mut j = job(id, "large", 0);
+        j.task = "due".into();
+        j.deadline_ms = Some(350);
+        d.add(j).unwrap();
+    }
+    let first = step(&mut d, "first");
+    let slack = d.step_budget(&first).unwrap().remaining_ms();
+    assert!(slack > 90. && slack <= 150., "{slack}");
+    assert!(matches!(d.coalesce(first), Action::Step { .. }));
+}
+
+#[test]
 fn earliest_latest_start_can_precede_an_earlier_deadline() {
     let mut cat = catalog();
     cat.plans[0].load_ms = 0;

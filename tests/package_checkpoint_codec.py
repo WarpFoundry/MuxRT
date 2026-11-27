@@ -46,6 +46,20 @@ class SnapshotTest(unittest.TestCase):
             "request", self.session, self.directory, allowance
         )
 
+    def test_optional_bound_includes_the_actual_header_at_the_current_boundary(self):
+        bound = lambda: self.checkpoint.staging_bound("request", self.session)
+        self.assertIsNone(bound())
+        self.model.checkpoint_payload_bound = self.model.checkpoint_size
+        self.assertEqual(bound(), self.export()["bytes"])
+        self.session.sequence = 101
+        self.session.boundary = {"update": "下一步"}
+        self.assertEqual(bound(), self.export()["bytes"])
+        self.model.checkpoint_payload_bound = lambda state: 100
+        self.assertGreater(bound(), self.export()["bytes"])
+        for invalid in (-1, True, None, 0.5):
+            self.model.checkpoint_payload_bound = lambda state: invalid
+            self.assertIsNone(bound())
+
     def test_preflight_checks_header_and_payload(self):
         for allowance in (0, 3):
             with (

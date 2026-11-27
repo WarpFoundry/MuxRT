@@ -84,6 +84,8 @@ class Sampler:
     def checkpoint_size(self, state):
         return self.payload.size
 
+    checkpoint_payload_bound = checkpoint_size
+
     def write_checkpoint(self, state, stream):
         stream.write(self.payload.pack(state.index, state.guided, *state.x.tolist()))
 

@@ -53,11 +53,7 @@ class PackageCheckpoint:
                 raise TypeError(f"checkpoint_format requires {method}")
         return cls(plan, model, schema)
 
-    def export(self, ident, session, directory, allowance):
-        size = self.model.checkpoint_size(session.state)
-        if type(size) is not int or size < 0:
-            raise ValueError("invalid declared checkpoint size")
-        check_size(size, allowance)
+    def _header(self, ident, session, size):
         meta = {
             "group": self.group,
             "id": ident,
@@ -66,7 +62,23 @@ class PackageCheckpoint:
             "boundary": session.boundary,
             "payload_bytes": size,
         }
-        header = json.dumps(meta, separators=(",", ":"), allow_nan=False).encode()
+        return json.dumps(meta, separators=(",", ":"), allow_nan=False).encode()
+
+    def staging_bound(self, ident, session):
+        bound = getattr(self.model, "checkpoint_payload_bound", None)
+        if bound is None:
+            return None
+        size = bound(session.state)
+        if type(size) is int and 0 <= size < 1 << 64:
+            return size + len(self._header(ident, session, size))
+        return None
+
+    def export(self, ident, session, directory, allowance):
+        size = self.model.checkpoint_size(session.state)
+        if type(size) is not int or size < 0:
+            raise ValueError("invalid declared checkpoint size")
+        check_size(size, allowance)
+        header = self._header(ident, session, size)
         total = size + len(header)
         check_size(total, allowance)
         directory = Path(directory)

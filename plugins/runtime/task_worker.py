@@ -93,6 +93,19 @@ def serve(load, *, output=None, checkpoint_factory=None):
         if session is not None:
             session.release()
 
+    def report_checkpoint(ident, result, *, restored=False):
+        bound = getattr(checkpoint, "staging_bound", None)
+        if bound is None:
+            return
+        try:
+            size = bound(ident, sessions[ident])
+        except Exception:
+            # Optional estimates must not invalidate a completed step or restore.
+            return
+        if type(size) is int and 0 <= size < 1 << 64:
+            report = result if restored else result.setdefault("telemetry", {})
+            report["checkpoint_staging_bytes"] = size
+
     def pool_report():
         return {"resident_pool_bytes": read_pools()}
 
@@ -142,6 +155,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                     result = sessions[ident].step(backend, req.get("budget_ms"))
                     if result.get("output") is not None:
                         release(ident)
+                    else:
+                        report_checkpoint(ident, result)
                 except Exception:
                     release(ident)
                     raise
@@ -170,6 +185,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         release(ident)
                     else:
                         state.boundary = row["ok"].get("input_boundary")
+                        report_checkpoint(ident, row["ok"])
                     result.append(dict(row, id=ident))
             elif op in ("export", "restore"):
                 if checkpoint is None:
@@ -182,6 +198,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         raise ValueError("duplicate session")
                     task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
+                    if isinstance(result, dict):
+                        report_checkpoint(ident, result, restored=True)
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":

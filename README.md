@@ -514,6 +514,7 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 |---|---|
 | `checkpoint_format` | 为状态的字节布局指定版本，例如 `ddim-xy-f32-v1`。执行器把它与协议版本、模型名、代码和权重的内容摘要共同作为兼容组 |
 | `checkpoint_size(state) -> int` | 在搬运前返回模型状态序列化后的精确字节数。暂存额度还需覆盖执行器保存的会话元数据 |
+| `checkpoint_payload_bound(state) -> int 或 None`（可选） | 在当前安全点给出包内载荷的字节上界，适合可低成本计算的状态。执行器加上请求标识、输入序号、边界等元数据的实际长度，以 `checkpoint_staging_bytes` 上报完整目录上界 |
 | `write_checkpoint(state, stream)` | 从已提交的安全点向二进制流写入恰好上述数量的字节，保留源状态可继续执行。随机采样器需要保存续算所用的随机数状态 |
 | `read_checkpoint(task, stream) -> state` | 在目标计划的设备上重建可交给 `step` 的独立会话。扩散包可以恢复 latent 和时间步，音频包可以恢复特征窗口 |
 

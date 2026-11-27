@@ -303,6 +303,7 @@ pub struct Dispatcher {
     probe_started: Instant,
     domain_probes: BTreeMap<String, headroom::DomainProbe>,
     released_at: BTreeMap<String, Instant>,
+    recent_drops: BTreeMap<String, VecDeque<(Instant, u64)>>,
 }
 
 impl Dispatcher {
@@ -354,6 +355,7 @@ impl Dispatcher {
             probe_started: Instant::now(),
             domain_probes: BTreeMap::new(),
             released_at: BTreeMap::new(),
+            recent_drops: BTreeMap::new(),
         })
     }
     fn free_session_slots(&self, plan: usize) -> usize {
@@ -745,6 +747,15 @@ impl Dispatcher {
                         })
                         .min_by_key(|(j, r)| self.retirement_key(**j, r.last))
                         .map(|(&k, _)| k);
+                    if let Some(owner) = possible_eviction {
+                        let wait_ms = self
+                            .policy
+                            .keep_warm_ms(&e.job, self.last_load_ms(owner).unwrap_or(0.));
+                        if self.recently_fit(&ledger, &required, &shortage, wait_ms) {
+                            possible_eviction = None;
+                            continue;
+                        }
+                    }
                 }
                 if self.catalog.pressure_migration
                     && trim.is_none()

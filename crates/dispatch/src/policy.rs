@@ -10,6 +10,10 @@ pub struct DrainCost {
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
+    /// How long a recent, observation-only shortage may defer an idle eviction.
+    fn keep_warm_ms(&self, _waiting: &Request, _measured_reload_ms: f64) -> f64 {
+        0.
+    }
     fn prefer_drain(&self, _waiting: &Request, _cost: &DrainCost) -> bool {
         false
     }
@@ -36,6 +40,14 @@ pub trait Policy: Send {
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn keep_warm_ms(&self, waiting: &Request, measured_reload_ms: f64) -> f64 {
+        if waiting.deadline_ms.is_none() {
+            measured_reload_ms
+        } else {
+            0.
+        }
+    }
+
     fn prefer_drain(&self, waiting: &Request, cost: &DrainCost) -> bool {
         waiting.deadline_ms.is_none() && cost.waited_ms + cost.finish_ms <= cost.reload_ms
     }

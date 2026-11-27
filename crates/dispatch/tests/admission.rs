@@ -1439,3 +1439,35 @@ fn observed_shortage_waits_for_the_same_domain_to_sample_a_physical_release() {
     d.observe_provider("card", Instant::now(), Ok([("gpu".into(), 40)].into()));
     step(&mut d, "waiting");
 }
+
+#[test]
+fn observed_drop_can_preserve_a_warm_instance_until_recovery() {
+    for (reload_ms, deadline, compatible) in [
+        (2000., None, true),
+        (0., None, false),
+        (2000., Some(200), false),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 12);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("warm", "large", 0)).unwrap();
+        let a = step(&mut d, "warm");
+        d.loaded(0, reload_ms, json!({}));
+        done(&mut d, &a, true);
+        let sample = |d: &mut Dispatcher, n| {
+            d.observe_headroom(std::time::Instant::now(), [("gpu".into(), n)].into());
+        };
+        sample(&mut d, 88);
+        sample(&mut d, 72);
+        let mut other = job("peer", "other", 1);
+        other.deadline_ms = deadline;
+        d.add(other).unwrap();
+        if compatible {
+            assert!(d.next_action().is_none());
+            sample(&mut d, 88);
+            step(&mut d, "peer");
+        } else {
+            assert!(matches!(d.next_action(), Some(Action::Unload { plan: 0 })));
+        }
+    }
+}

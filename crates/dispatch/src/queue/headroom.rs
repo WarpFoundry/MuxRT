@@ -63,6 +63,37 @@ impl Dispatcher {
                 .any(|r| r.physical_release.get(domain).is_some_and(|&n| n > 0))
     }
 
+    fn longest_reload_ms(&self) -> f64 {
+        self.residents
+            .keys()
+            .filter_map(|i| self.last_load_ms(*i))
+            .fold(0., f64::max)
+    }
+
+    pub(super) fn recently_fit(
+        &self,
+        ledger: &Ledger,
+        required: &[&Memory],
+        shortage: &[String],
+        wait_ms: f64,
+    ) -> bool {
+        wait_ms > 0.
+            && shortage.iter().all(|domain| {
+                let need = required.iter().fold(0u64, |s, m| {
+                    s.saturating_add(m.get(domain).copied().unwrap_or(0))
+                });
+                ledger.deficit(domain, required) == 0
+                    && self.headroom.get(domain).is_some_and(|free| *free < need)
+                    && self.recent_drops.get(domain).is_some_and(|drops| {
+                        drops
+                            .iter()
+                            .rev()
+                            .take_while(|(at, _)| at.elapsed().as_secs_f64() * 1000. < wait_ms)
+                            .any(|(_, before)| *before >= need)
+                    })
+            })
+    }
+
     /// Arm provider probes before admitting work. Embedded callers opt in explicitly.
     pub fn begin_memory_probes(&mut self) -> Result<()> {
         let mut probes = BTreeMap::new();
@@ -95,6 +126,7 @@ impl Dispatcher {
         started: Instant,
         sample: Result<Memory, String>,
     ) {
+        let horizon = self.longest_reload_ms();
         for (domain, probe) in &mut self.domain_probes {
             if probe.provider != provider || started < probe.started {
                 continue;
@@ -106,6 +138,18 @@ impl Dispatcher {
                     .ok_or_else(|| format!("missing {domain}")),
                 Err(reason) => Err(reason.clone()),
             };
+            if let Ok(free) = &observed {
+                record_drop(
+                    &mut self.recent_drops,
+                    domain,
+                    self.headroom.get(domain),
+                    *free,
+                    started,
+                    horizon,
+                );
+            } else {
+                self.recent_drops.remove(domain);
+            }
             self.headroom
                 .insert(domain.clone(), observed.as_ref().copied().unwrap_or(0));
             for resident in self.residents.values_mut() {
@@ -117,14 +161,27 @@ impl Dispatcher {
     }
 
     pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
+        if started < self.probe_started {
+            return;
+        }
         self.probe_started = started;
-        self.headroom
-            .retain(|domain, _| self.domain_probes.contains_key(domain));
+        let horizon = self.longest_reload_ms();
+        self.headroom.retain(|domain, _| {
+            self.domain_probes.contains_key(domain) || free.contains_key(domain)
+        });
         for (domain, mib) in free {
             if !self.domain_probes.contains_key(&domain) {
                 for resident in self.residents.values_mut() {
                     resident.clear_observed_growth(&domain, started);
                 }
+                record_drop(
+                    &mut self.recent_drops,
+                    &domain,
+                    self.headroom.get(&domain),
+                    mib,
+                    started,
+                    horizon,
+                );
                 self.headroom.insert(domain, mib);
             }
         }
@@ -204,5 +261,31 @@ impl Dispatcher {
             }
         }
         free
+    }
+}
+
+// A descending reading records the last margin that could have served a waiting request.
+// Keep only the undominated drops within the longest measured reload of a resident.
+fn record_drop(
+    history: &mut BTreeMap<String, VecDeque<(Instant, u64)>>,
+    domain: &str,
+    before: Option<&u64>,
+    free: u64,
+    started: Instant,
+    horizon_ms: f64,
+) {
+    if let Some(queue) = history.get_mut(domain) {
+        while queue.front().is_some_and(|(at, _)| {
+            started.saturating_duration_since(*at).as_secs_f64() * 1000. >= horizon_ms
+        }) {
+            queue.pop_front();
+        }
+    }
+    if let Some(&old) = before.filter(|&&n| n > free && horizon_ms > 0.) {
+        let queue = history.entry(domain.to_owned()).or_default();
+        while queue.back().is_some_and(|(_, n)| *n <= old) {
+            queue.pop_back();
+        }
+        queue.push_back((started, old));
     }
 }

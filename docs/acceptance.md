@@ -635,3 +635,24 @@ python3 tests/packaged_models.py "$MODEL_PYTHON" "$OUT/legacy-models.json"
 ```sh
 python3 tests/deadline_outcomes.py "$MODEL_PYTHON" "$OUT/deadlines.json" --baseline "$BASELINE_EDGE"
 ```
+
+## 比较迁移至副本和主存换出
+
+调度实现提交 `9be654d`，GPU 回放与原始数据提交 `007da5c`。设计参考了 vLLM 旧调度器在显存不足时按序列组能力选择重算或交换的实现。本项目在多实例调度层分别校验兼容副本与主存路径，并从已确认的搬运学习耗时。模型侧只需提供兼容快照和安全点。[vLLM v0.6.6.post1 抢占与交换实现](https://github.com/vllm-project/vllm/blob/v0.6.6.post1/vllm/core/scheduler.py#L1388-L1465)
+
+回放在 RTX 5060 Ti 上运行。共享调度服务的逻辑显存预算为 850 MiB。一个后台会话固定在副本，另一个可以迁移或换出，前台请求在两个后台会话均等待追加输入时到达。先用独立请求采集同阶段的迁移、整组换出和恢复耗时。所有运行使用真实 CUDA 去噪前向，在指定场景仅为目标副本的快照导入增加可控等待。表中时间是该次回放的测量值。
+
+| 场景 | 目标导入额外等待 | 实际选择 | 前台首次派发 | 前台完成 |
+|---|---:|---|---:|---:|
+| 旧版 `e917395`，慢副本 | 3500 ms | 副本迁移 | 3773 ms | 4589 ms |
+| 新版，正常副本 | 0 ms | 副本迁移 | 242 ms | 1052 ms |
+| 新版，慢副本 | 3500 ms | 主存换出 | 263 ms | 1079 ms |
+| 新版，前台时限 1296 ms | 500 ms | 主存换出 | 276 ms | 1093 ms |
+
+最后一项中，可用于释放设备的预计时间为 566 ms。副本迁移连同退出预计需要 771 ms；主存换出预计需要 270 ms，后续后台恢复另需约 706 ms。两条后台会话均恢复到与同版本模型连续计算逐项相同的 latent，前台输出与独立执行一致，结束后会话、主存快照和在途搬运的归属数均为零。单元回归另验证宽松时限、紧时限及轮转策略。此回放尚未度量共享传输链路的长期竞争。[完整结果](../evidence/small-gpu/placement-cost.json)
+
+另行顺次复测两个 Qwen 工作实例与 Kev 前台请求。迁移启用和关闭时，两条 64-token 结果各自与独立生成一致，Kev 分类一致。整组换出时两条会话分别保存约 19.7 MB 的状态；从主存恢复后，各自生成的 40 个 token 与独立参考完全相同。三步去噪器在 Intel NPU 与 CUDA 之间双向续算，NPU→CUDA 和 CUDA→NPU 与参考计算的最大绝对误差分别为 0.000261 和 0.000584 以内。双设备这项回归使用显式迁移，同卡回放验证自动成本选择。[模型与设备回归数据](../evidence/small-gpu/placement-regressions.json)
+
+```sh
+python3 tests/placement_cost.py "$MODEL_PYTHON" "$OUT/placement-cost.json" --baseline "$BASELINE_EDGE"
+```

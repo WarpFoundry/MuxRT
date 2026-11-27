@@ -1029,14 +1029,17 @@ impl Dispatcher {
         None
     }
     /// Called only after the instance process exits and its resources are released.
-    pub fn lost(&mut self, plan: usize, reason: &str) -> Vec<String> {
+    pub fn lost(&mut self, plan: usize, reason: &str, ms: f64) -> Vec<String> {
         self.record_failure(plan);
         let retired = self.residents.remove(&plan);
         let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
-        lifecycle["last_failure"] = json!(reason);
+        lifecycle["last_failure"] = json!({"error":reason,"elapsed_ms":ms});
         if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {
             self.pending_warm.retain(|&index| index != plan);
-            lifecycle["prewarm"] = json!({"status":"failed","error":reason});
+            let event = &mut lifecycle["prewarm"];
+            event["status"] = json!("failed");
+            event["error"] = json!(reason);
+            event["elapsed_ms"] = json!(ms);
         }
         let ids: Vec<_> = self
             .entries

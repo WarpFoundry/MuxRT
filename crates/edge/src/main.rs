@@ -159,7 +159,7 @@ fn event(
                 }
                 Outcome::Lost(error) => {
                     actors.remove(&a.plan());
-                    for id in core.lost(a.plan(), &error) {
+                    for id in core.lost(a.plan(), &error, ms) {
                         if let Some(c) = clients.remove(&id) {
                             let _ = c.send(json!({"id":id,"error":error}));
                         }

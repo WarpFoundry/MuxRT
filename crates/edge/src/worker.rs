@@ -65,10 +65,22 @@ impl Peer {
         let input = self.child.stdin.as_mut().context("worker stdin closed")?;
         writeln!(input, "{q}")?;
         input.flush()?;
-        let s = self
-            .lines
-            .recv_timeout(self.timeout)
-            .context("worker exited or timed out waiting for reply")??;
+        let op = q["op"].as_str().unwrap_or("command");
+        let s = match self.lines.recv_timeout(self.timeout) {
+            Ok(line) => line?,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                return Err(anyhow!(
+                    "worker timed out during {op} after {} ms",
+                    self.timeout.as_millis()
+                ))
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(match self.child.try_wait()? {
+                    Some(status) => anyhow!("worker exited during {op} ({status})"),
+                    None => anyhow!("worker closed its reply channel during {op}"),
+                });
+            }
+        };
         let mut v: Value = serde_json::from_str(&s)?;
         if let Some(error) = v["error"].as_str() {
             return Ok(Err(error.into()));

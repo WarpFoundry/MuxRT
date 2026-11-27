@@ -651,7 +651,7 @@ fn optional_prewarm_is_serial_holds_domain_grants_and_survives_one_failure() {
     d.add(job("healthy", "small", 0)).unwrap();
     assert!(d.next_action().is_none());
     assert_eq!(d.instances()["instances"]["large"]["state"], "starting");
-    assert!(d.lost(0, "operator unavailable").is_empty());
+    assert!(d.lost(0, "operator unavailable", 3.).is_empty());
     let peer = step(&mut d, "healthy");
     done(&mut d, &peer, true);
     let warm = d.next_action().unwrap();
@@ -683,7 +683,7 @@ fn repeated_instance_loss_throttles_only_affected_routes() {
     for _ in 0..2 {
         d.add(pinned.clone()).unwrap();
         step(&mut d, "bad");
-        assert_eq!(d.lost(0, "instance exited"), ["bad"]);
+        assert_eq!(d.lost(0, "instance exited", 2.), ["bad"]);
     }
     assert!(d
         .add(pinned.clone())
@@ -711,7 +711,7 @@ fn queued_sessions_can_reroute_after_worker_loss() {
     fixed.id = "queued-pinned".into();
     d.add(fixed).unwrap();
     d.add(job("flexible", "large", 0)).unwrap();
-    assert_eq!(d.lost(first.plan(), "bad"), ["fixed"]);
+    assert_eq!(d.lost(first.plan(), "bad", 1.), ["fixed"]);
     let denied = d.take_unroutable();
     assert_eq!(denied.len(), 1);
     assert_eq!(denied[0].0, "queued-pinned");

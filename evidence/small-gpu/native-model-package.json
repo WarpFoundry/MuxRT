@@ -1,0 +1,58 @@
+{
+  "baseline_native_package_rejected": true,
+  "executions": [
+    {
+      "revision": "c15eff1a66df75256a60a536e120e72fa15463205173efc9ae195916a865292a",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "retained_columns": [
+        0,
+        2
+      ],
+      "outputs": [
+        [
+          -4.0,
+          10.0
+        ],
+        [
+          -5.0,
+          5.5
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "revision": "d67205baf917a88a533da4f4ec018b64d1641e05a4eb8992565512d0ebc5dc8d",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "retained_columns": [
+        0,
+        1,
+        3
+      ],
+      "outputs": [
+        [
+          -64.0,
+          25.0
+        ],
+        [
+          -1.5,
+          -4.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "downloads": {
+    "code": 1,
+    "manifest": 1,
+    "weights": 2
+  },
+  "other_revision_survived_worker_exit": true,
+  "damaged_executable_rejected": true,
+  "offline_sdk_revisions_verified": 2
+}

@@ -1514,3 +1514,44 @@ fn advance_a_full_runnable_width_before_opening_another_peer() {
     done(&mut d, &a, true);
     step(&mut d, "three");
 }
+
+#[test]
+fn initial_input_filters_admission_and_open_batches_on_each_candidate() {
+    let cat = catalog();
+    let mut fixed = cat.plans[2].clone();
+    fixed.model = "shared".into();
+    fixed
+        .input_equals
+        .insert("/sensor~1a/~0scale".into(), json!([1, 3]));
+    fixed.input_equals.insert("/optional".into(), Value::Null);
+    fixed.batch.insert("test".into(), 3);
+    let mut flexible = cat.plans[0].clone();
+    flexible.model = fixed.model.clone();
+    let mut first = job("fixed", "shared", 0);
+    first.plan = Some(fixed.id.clone());
+    first.input = json!({"sensor/a":{"~scale":[1,3]}, "optional":null});
+    let mut waiting = first.clone();
+    waiting.id = "flexible".into();
+    waiting.plan = None;
+    waiting.input.as_object_mut().unwrap().remove("optional");
+    let mut d = Dispatcher::new(
+        Catalog {
+            plans: vec![fixed, flexible],
+            ..cat
+        },
+        Box::new(Interactive),
+    )
+    .unwrap();
+    d.add(first.clone()).unwrap();
+    d.add(waiting).unwrap();
+    let a = step(&mut d, "fixed");
+    assert!(matches!(d.coalesce(a), Action::Step { plan: 0, .. }));
+    assert!(matches!(
+        step(&mut d, "flexible"),
+        Action::Step { plan: 1, .. }
+    ));
+    first.id = "unsupported".into();
+    first.input["sensor/a"]["~scale"] = json!([2, 3]);
+    let err = d.add(first).unwrap_err().to_string();
+    assert!(err.contains("/sensor~1a/~0scale mismatch"), "{err}");
+}

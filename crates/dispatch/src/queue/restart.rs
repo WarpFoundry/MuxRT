@@ -90,6 +90,18 @@ impl Dispatcher {
                 }
             }
         }
+        let mut selected = self
+            .catalog
+            .plans
+            .iter()
+            .filter(|p| p.compatible(&self.catalog) && p.matches_selector(job));
+        if let Some(first) = selected.next() {
+            if let Some((path, expected)) = first.input_mismatch(&job.input) {
+                if selected.all(|p| p.input_mismatch(&job.input).is_some()) {
+                    bail!("no compatible plan for input; plan {}: {path} mismatch, expected {expected}", first.id);
+                }
+            }
+        }
         bail!("no compatible plan fits physical device capacity")
     }
 

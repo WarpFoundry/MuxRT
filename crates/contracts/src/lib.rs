@@ -70,6 +70,13 @@ pub struct Plan {
     pub id: String,
     pub model: String,
     pub tasks: Vec<String>,
+    /// Values required at JSON pointers relative to the model-defined request input.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "read_input_equals"
+    )]
+    pub input_equals: BTreeMap<String, Value>,
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
@@ -147,6 +154,25 @@ fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error>
     Ok(std::num::NonZeroUsize::deserialize(d)?.get())
 }
 
+fn read_input_equals<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<BTreeMap<String, Value>, D::Error> {
+    let checks = BTreeMap::<String, Value>::deserialize(d)?;
+    for pointer in checks.keys() {
+        if (!pointer.is_empty() && !pointer.starts_with('/'))
+            || pointer
+                .split('~')
+                .skip(1)
+                .any(|part| !part.starts_with(['0', '1']))
+        {
+            return Err(serde::de::Error::custom(format!(
+                "invalid input JSON pointer {pointer:?}"
+            )));
+        }
+    }
+    Ok(checks)
+}
+
 impl Plan {
     pub fn batch_workspace(&self, width: usize) -> &Memory {
         self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
@@ -213,7 +239,17 @@ impl Plan {
             .filter(|id| !id.is_empty())
     }
 
+    pub fn input_mismatch(&self, input: &Value) -> Option<(&String, &Value)> {
+        self.input_equals
+            .iter()
+            .find(|(path, expected)| input.pointer(path) != Some(*expected))
+    }
+
     pub fn accepts(&self, r: &Request) -> bool {
+        self.matches_selector(r) && self.input_mismatch(&r.input).is_none()
+    }
+
+    pub fn matches_selector(&self, r: &Request) -> bool {
         r.model.as_ref().is_none_or(|m| m == &self.model)
             && r.revision
                 .as_deref()

@@ -102,7 +102,13 @@ impl Executor {
         }
     }
     pub fn start(&mut self, request: Request) -> Result<Progress> {
-        ensure!(self.plan.accepts(&request), "plan cannot serve request");
+        ensure!(
+            self.plan.matches_selector(&request),
+            "plan cannot serve request"
+        );
+        if let Some((path, expected)) = self.plan.input_mismatch(&request.input) {
+            anyhow::bail!("plan cannot serve request: {path} mismatch, expected {expected}");
+        }
         self.apply(Action::Step {
             plan: 0,
             id: request.id.clone(),

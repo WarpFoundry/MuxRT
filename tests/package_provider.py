@@ -69,6 +69,8 @@ def trial():
             dict(target, profile="single", input_equals={"/n": 1}),
             dict(target, profile="double", input_equals={"/n": 2}),
             dict(target, profile="invalid", tasks=["missing"]),
+            dict(target, profile="bad-path", input_equals={"/mode~3": "score"}),
+            dict(target, profile="unknown-file", files=["absent.blob"]),
         ]
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
         result = json.loads(subprocess.check_output(command))
@@ -83,6 +85,14 @@ def trial():
         assert (
             "nonempty subset"
             in result["device_probe_errors"][f"test:1@profile=invalid/{root.name}"]
+        )
+        assert (
+            "invalid input JSON pointer"
+            in result["device_probe_errors"][f"test:1@profile=bad-path/{root.name}"]
+        )
+        assert (
+            "subset of the package release"
+            in result["device_probe_errors"][f"test:1@profile=unknown-file/{root.name}"]
         )
         package["targets"]["fixture"][1]["profile"] = "single"
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))

@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -149,6 +150,11 @@ def build_target(
     if profile is not None:
         plan["profile"] = profile
     if input_equals:
+        for path in input_equals:
+            if not isinstance(path, str) or not re.fullmatch(
+                r"(?:/(?:[^~/]|~[01])*)*", path
+            ):
+                raise ValueError(f"invalid input JSON pointer {path!r}")
         plan["input_equals"] = input_equals
 
     for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):

@@ -27,6 +27,31 @@ use std::{
 
 type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
 
+/// A single request failed while the instance remains available to its other sessions.
+#[derive(Debug)]
+pub enum RequestFailure {
+    InvalidRequest(String),
+    ModelOutput(String),
+}
+
+impl RequestFailure {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::InvalidRequest(_) => "invalid_request",
+            Self::ModelOutput(_) => "model_output_error",
+        }
+    }
+}
+
+impl std::fmt::Display for RequestFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::InvalidRequest(message) | Self::ModelOutput(message)) = self;
+        f.write_str(message)
+    }
+}
+
+impl std::error::Error for RequestFailure {}
+
 #[derive(PartialEq, Eq)]
 enum RowResult {
     Advanced,
@@ -1384,6 +1409,20 @@ impl Dispatcher {
         ms: f64,
         report: Option<&Value>,
     ) -> Vec<(String, Value)> {
+        let items = items
+            .into_iter()
+            .map(|row| row.map_err(RequestFailure::InvalidRequest))
+            .collect();
+        self.finish_worker_batch(action, items, ms, report)
+    }
+
+    pub fn finish_worker_batch(
+        &mut self,
+        action: &Action,
+        items: Vec<Result<Progress, RequestFailure>>,
+        ms: f64,
+        report: Option<&Value>,
+    ) -> Vec<(String, Value)> {
         let Action::Batch {
             plan,
             jobs,
@@ -1553,10 +1592,23 @@ impl Dispatcher {
     }
 
     pub fn rejected(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
+        self.request_failed(a, RequestFailure::InvalidRequest(error), ms)
+    }
+    pub fn request_failed(
+        &mut self,
+        a: &Action,
+        error: RequestFailure,
+        ms: f64,
+    ) -> Option<(String, Value)> {
         self.tick += 1;
         self.reject_row(a, error, ms)
     }
-    fn reject_row(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
+    fn reject_row(
+        &mut self,
+        a: &Action,
+        error: RequestFailure,
+        ms: f64,
+    ) -> Option<(String, Value)> {
         let p = Progress {
             remaining_steps: None,
             phase: "rejected".into(),
@@ -1570,7 +1622,7 @@ impl Dispatcher {
         };
         let (id, mut answer) = self.complete_row(a, p, ms, RowResult::Failed)?;
         if answer.get("error").is_none() {
-            answer = json!({"error": error,"error_kind":"invalid_request"});
+            answer = json!({"error": error.to_string(),"error_kind":error.kind()});
         }
         Some((id, answer))
     }

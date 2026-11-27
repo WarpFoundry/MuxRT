@@ -5,7 +5,7 @@ use crate::{
 };
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
-use dispatch::queue::Action;
+use dispatch::queue::{Action, RequestFailure};
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, BufReader},
@@ -20,6 +20,7 @@ use std::{
 struct ReplyMetadata {
     batch_report: Option<Value>,
     plan_input_mismatch: bool,
+    model_output_error: bool,
     session_owner: Option<String>,
 }
 
@@ -147,6 +148,7 @@ impl Peer {
         };
         let mut v: Value = serde_json::from_str(&s)?;
         if let Some(error) = v["error"].as_str() {
+            report.model_output_error = v["error_kind"] == "model_output_error";
             report.plan_input_mismatch = v["error_kind"] == "plan_input_mismatch";
             if v["error_kind"] == "session_busy" {
                 report.session_owner = v["owner"].as_str().map(str::to_owned);
@@ -190,12 +192,12 @@ pub enum Outcome {
     ParkRejected(String),
     Restored(Value),
     Ready(Value),
-    Batch(Vec<Result<Progress, String>>),
-    ReportedBatch(Vec<Result<Progress, String>>, Value),
+    Batch(Vec<Result<Progress, RequestFailure>>),
+    ReportedBatch(Vec<Result<Progress, RequestFailure>>, Value),
     Advanced(Progress),
     OpenDeclined(String),
     SessionBusy { owner: String, reason: String },
-    Rejected(String),
+    Rejected(RequestFailure),
     InputRejected(String),
     Lost(String),
 }
@@ -420,9 +422,9 @@ impl Instance {
                 }) {
                     Ok(dir) => dir,
                     Err(error) => {
-                        return Ok(Outcome::Rejected(format!(
+                        return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(format!(
                             "materializing host checkpoint: {error}"
-                        )))
+                        ))))
                     }
                 };
                 let mut metadata = ReplyMetadata::default();
@@ -437,7 +439,7 @@ impl Instance {
                         Ok(report) => Outcome::Restored(report),
                         Err(reason) => match metadata.session_owner {
                             Some(owner) => Outcome::SessionBusy { owner, reason },
-                            None => Outcome::Rejected(reason),
+                            None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
                         },
                     },
                 );
@@ -467,7 +469,11 @@ impl Instance {
                 for (job, reply) in jobs.iter().zip(replies) {
                     ensure!(reply["id"] == job.id, "mismatched batch member");
                     if let Some(e) = reply["error"].as_str() {
-                        items.push(Err(e.into()))
+                        items.push(Err(if reply["error_kind"] == "model_output_error" {
+                            RequestFailure::ModelOutput(e.into())
+                        } else {
+                            RequestFailure::InvalidRequest(e.into())
+                        }))
                     } else {
                         let p: Progress = serde_json::from_value(reply["ok"].clone())?;
                         ensure!(*resume || p.output.is_some(), "batch work must be terminal");
@@ -490,7 +496,7 @@ impl Instance {
                         } else if let Some(owner) = metadata.session_owner {
                             Outcome::SessionBusy { owner, reason }
                         } else {
-                            Outcome::Rejected(reason)
+                            Outcome::Rejected(RequestFailure::InvalidRequest(reason))
                         });
                     }
                 }
@@ -594,12 +600,17 @@ impl Instance {
                 command["budget_ms"] = json!(budget.remaining_ms());
             }
         }
-        match p.call(command)? {
+        let mut meta = ReplyMetadata::default();
+        match p.call_reported(command, &mut meta)? {
             Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
             Err(e) => {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
-                Ok(Outcome::Rejected(e))
+                Ok(Outcome::Rejected(if meta.model_output_error {
+                    RequestFailure::ModelOutput(e)
+                } else {
+                    RequestFailure::InvalidRequest(e)
+                }))
             }
         }
     }

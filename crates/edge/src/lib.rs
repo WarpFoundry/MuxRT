@@ -8,6 +8,7 @@ mod worker_pipe;
 use anyhow::{anyhow, ensure, Context, Result};
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
+pub use dispatch::queue::RequestFailure;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -26,7 +27,11 @@ impl Client {
         BufReader::new(conn).read_line(&mut line)?;
         let reply: Value = serde_json::from_str(&line)?;
         if let Some(error) = reply["error"].as_str() {
-            return Err(anyhow!("{error}"));
+            return Err(if reply["error_kind"] == "model_output_error" {
+                RequestFailure::ModelOutput(error.to_owned()).into()
+            } else {
+                anyhow!("{error}")
+            });
         }
         Ok(reply)
     }
@@ -179,7 +184,7 @@ impl Executor {
                 {
                     self.sessions.remove(&id);
                 }
-                Err(anyhow!("{e}"))
+                Err(e.into())
             }
             Outcome::SessionBusy { owner, reason } => Err(SessionBusy { owner, reason }.into()),
             Outcome::OpenDeclined(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {

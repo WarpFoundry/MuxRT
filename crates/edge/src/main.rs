@@ -187,7 +187,7 @@ fn deliver(
     };
     let level = if matches!(
         status,
-        "artifact_failure" | "worker_failure" | "failed" | "input_rejected"
+        "artifact_failure" | "worker_failure" | "model_output_error" | "failed" | "input_rejected"
     ) {
         Level::Error
     } else {
@@ -475,12 +475,12 @@ fn event(
                 }
                 Outcome::Ready(report) => core.ready(a.plan(), report),
                 Outcome::ReportedBatch(items, report) => {
-                    for (id, v) in core.finish_batch_with_report(&a, items, ms, Some(&report)) {
+                    for (id, v) in core.finish_worker_batch(&a, items, ms, Some(&report)) {
                         deliver(journal, clients, &id, v);
                     }
                 }
                 Outcome::Batch(items) => {
-                    for (id, v) in core.finish_batch(&a, items, ms) {
+                    for (id, v) in core.finish_worker_batch(&a, items, ms, None) {
                         deliver(journal, clients, &id, v);
                     }
                 }
@@ -501,7 +501,7 @@ fn event(
                 outcome => {
                     let settled = match outcome {
                         Outcome::Advanced(p) => core.complete(&a, p, ms),
-                        Outcome::Rejected(error) => core.rejected(&a, error, ms),
+                        Outcome::Rejected(error) => core.request_failed(&a, error, ms),
                         Outcome::OpenDeclined(error) => core.open_declined(&a, error, ms),
                         Outcome::SessionBusy { owner, reason } => {
                             core.open_busy(&a, owner, reason, ms)

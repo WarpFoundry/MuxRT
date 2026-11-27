@@ -995,3 +995,11 @@ cargo build --release --locked -p edge --bins --examples
 在 RTX 5060 Ti 上，以本机 Qwen3.5-4B 的 64-token 页宽配置验证。旧版本 `ad36eff` 生成了上限 1 MiB 的纯 GPU 计划，首次提交一个 token 时返回 `KV page pool exhausted`。按各层实际布局计算，一组 BF16 页需要 2,097,152 字节，一组含比例因子的 INT8 页需要 1,064,960 字节。两个纯 GPU 方案均在建目录时被筛除。同次生成的纯 CPU 和四层放在 GPU 的混合计划保留，这一项检查只验证目录筛选。
 
 同一模型注册了 2 MiB 和 4 MiB 的纯 GPU 计划。小计划从零初始页额度开始，在 64 个输入 token 时实际分配 2,097,152 字节。固定小计划的 65-token 请求在实例冷态被拒绝，自动路由选中大计划，输出与固定大计划逐值相同。129-token 输入得到两份计划各自的上限。直连 SDK 拒绝把 65-token 会话迁移到小计划后，源会话的结果仍与参考一致。[实测数据](../evidence/small-gpu/page-pool-admission.json) · [回放脚本](../tests/page_pool_admission.py)
+
+## 打开会话后才可判定的计划输入限制
+
+Qwen3.5-4B 使用自己的聊天模板后，重复 65 次的字符串占 77 个提示位置。旧版本 `9b6bfd4` 在已驻留的 64 位置计划上返回错误，直接指定 128 位置的同模型计划可以生成。新版让已驻留计划在创建会话前报告容量限制，调度服务在同一请求中转向 128 位置计划，最后输出与固定大计划相同，均为 token 9419。指定小计划时返回其容量原因。请求使用该模型不支持的采样参数时仍然直接返回输入错误。[GPU 对照](../evidence/small-gpu/page-pool-admission.json)
+
+同一份三步去噪器分别提供 Intel Arrow Lake NPU 的单样本固定图和 RTX 5060 Ti 的批量前向。外部模型包自行解码十六进制字符串，得到 FP32 坐标对。一个样本在 NPU 完成三步。两个样本到达已驻留的 NPU 实例时，该计划在提交图之前报告容量限制，设备忙计数增量为零，服务随即将同一请求的三个去噪步分派给 GPU。两个输出与固定 GPU 逐值相等，与独立参考计算的最大绝对误差为 9.47 × 10⁻⁸。指定 NPU 时返回其单样本上限。复现时沿用上文 NPU 去噪器包及驱动库环境，运行 `python3 tests/npu_open_routing.py "$OUT/package" "$MODEL_PYTHON" "$OUT/packed.json"`。这组数据验证格式解码后的跨设备选路和数值。[真机结果](../evidence/intel-npu/packed-open-routing.json) · [回放](../tests/npu_open_routing.py)
+
+调度器回归覆盖多份计划依次拒绝、版本选择、取消、请求时限以及成功打开后仍会避开原先拒绝输入的迁移目标。另在独立包中分别于打开和执行阶段抛出相同类型的异常，只有前者触发改选。[服务与 SDK 回放](../tests/package_open_routing.py)

@@ -16,6 +16,76 @@
   "rejected_while_cold": "no compatible plan for input; plan Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: /input_ids requires an array with at most 64 items",
   "backing_at_exact_limit_bytes": 2097152,
   "wide_plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide",
+  "templated_chat": {
+    "pinned_error": "prompt has 77 positions, KV page pool can hold at most 64",
+    "attempts": [
+      [
+        "open_declined",
+        "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      [
+        "prefill",
+        "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide"
+      ],
+      [
+        "prefill",
+        "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide"
+      ],
+      [
+        "decode",
+        "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide"
+      ]
+    ],
+    "output": {
+      "text": "Hello",
+      "token_ids": [
+        9419
+      ]
+    },
+    "matches_reference": true,
+    "invalid_request": "this plan supports greedy decoding",
+    "baseline": {
+      "commit": "9b6bfd4",
+      "small": {
+        "ok": {
+          "text": "Hello",
+          "token_ids": [
+            9419
+          ]
+        },
+        "plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "phases": [
+          "prefill",
+          "decode"
+        ]
+      },
+      "pinned": {
+        "error": "prompt has 77 positions, KV page pool can hold at most 64",
+        "error_kind": "invalid_request",
+        "phases": []
+      },
+      "automatic": {
+        "error": "prompt has 77 positions, KV page pool can hold at most 64",
+        "error_kind": "invalid_request",
+        "phases": []
+      },
+      "reference": {
+        "ok": {
+          "text": "Hello",
+          "token_ids": [
+            9419
+          ]
+        },
+        "plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide",
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode"
+        ]
+      }
+    }
+  },
   "logp": [
     -4.9969635009765625,
     -4.9969635009765625,

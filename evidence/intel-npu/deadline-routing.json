@@ -1,0 +1,36 @@
+{
+  "deadline_ms": 450,
+  "calibration_hold_ms": 240,
+  "contention_hold_ms": 120,
+  "cold_gpu_load_hint_ms": 2000,
+  "step_hint_ms": 5,
+  "expected": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "baseline": {
+    "client_ms": 968.03,
+    "gpu_state": "ready",
+    "busy_delta_us": 937,
+    "error": "deadline"
+  },
+  "deadline_aware": {
+    "client_ms": 129.82,
+    "gpu_state": "unloaded",
+    "busy_delta_us": 4168,
+    "device": "npu:0000:00:0b.0",
+    "latent": [
+      0.86590576171875,
+      -0.27581787109375
+    ],
+    "max_abs_error": 0.0005830805133769656,
+    "wait": {
+      "elapsed_ms": 121.164461,
+      "estimated_busy_ms": 240.80157799999998,
+      "ready": "latent-denoiser@e0e1da7a19e5829d36c080091b2c0d289217f01f04e8f3d88f6f2ff83a99a331@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "ready_estimate_ms": 2005.0,
+      "warm": "latent-denoiser@e0e1da7a19e5829d36c080091b2c0d289217f01f04e8f3d88f6f2ff83a99a331@npu:0000:00:0b.0",
+      "warm_step_ms": 5.0
+    }
+  }
+}

@@ -20,6 +20,7 @@
 #include <limits>
 #include <memory>
 #include <sstream>
+#include <type_traits>
 
 using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
@@ -103,12 +104,65 @@ static Device discover(const std::string& bdf) {
     return device;
 }
 
+struct ElementType {
+    const char* name;
+    size_t width;
+    void (*decode)(const Json&, void*);
+    Json (*encode)(const void*, size_t);
+};
+
+template <typename T>
+static T element(const Json& value) {
+    if constexpr (std::is_floating_point_v<T>) {
+        if (value.is_number()) {
+            T number = value.get<T>();
+            if (std::isfinite(number)) return number;
+        }
+    } else if (value.is_number_unsigned()) {
+        auto n = value.get<uint64_t>();
+        if (n <= static_cast<uint64_t>(std::numeric_limits<T>::max())) return static_cast<T>(n);
+    } else if (value.is_number_integer()) {
+        auto n = value.get<int64_t>();
+        if (n >= static_cast<int64_t>(std::numeric_limits<T>::min()) &&
+            n <= static_cast<int64_t>(std::numeric_limits<T>::max())) return static_cast<T>(n);
+    }
+    throw runtime_error("tensor value outside declared element type");
+}
+
+template <typename T>
+static ElementType elements(const char* name) {
+    return {name, sizeof(T),
+            [](const Json& values, void* buffer) {
+                auto* dst = static_cast<T*>(buffer);
+                for (const auto& v : values) *dst++ = element<T>(v);
+            },
+            [](const void* buffer, size_t count) -> Json {
+                const auto* data = static_cast<const T*>(buffer);
+                return std::vector<T>(data, data + count);
+            }};
+}
+
+static ElementType port_type(ze_graph_argument_precision_t precision) {
+    switch (precision) {
+        case ZE_GRAPH_ARGUMENT_PRECISION_FP32: return elements<float>("fp32");
+        case ZE_GRAPH_ARGUMENT_PRECISION_INT8: return elements<int8_t>("int8");
+        case ZE_GRAPH_ARGUMENT_PRECISION_UINT8: return elements<uint8_t>("uint8");
+        case ZE_GRAPH_ARGUMENT_PRECISION_INT16: return elements<int16_t>("int16");
+        case ZE_GRAPH_ARGUMENT_PRECISION_UINT16: return elements<uint16_t>("uint16");
+        case ZE_GRAPH_ARGUMENT_PRECISION_INT32: return elements<int32_t>("int32");
+        case ZE_GRAPH_ARGUMENT_PRECISION_UINT32: return elements<uint32_t>("uint32");
+        default: throw runtime_error("unsupported graph tensor precision " + std::to_string(precision));
+    }
+}
+
 struct Tensor {
     std::string name;
     std::vector<uint32_t> shape;
     bool input;
+    ElementType type;
     size_t count;
     void* buffer{};
+    size_t bytes() const { return count * type.width; }
 };
 
 // Named flat buffers are borrowed only for this synchronous submission.
@@ -134,11 +188,9 @@ class Graph {
         check(zeCommandQueueSynchronize(queue, UINT64_MAX), "wait for NPU completion");
     }
 
-    void bind(uint32_t index) {
+    Tensor describe(uint32_t index) {
         ze_graph_argument_properties_t p{ZE_STRUCTURE_TYPE_GRAPH_ARGUMENT_PROPERTIES};
         check(device.api->pfnGetArgumentProperties(graph, index, &p), "read tensor metadata");
-        if (p.devicePrecision != ZE_GRAPH_ARGUMENT_PRECISION_FP32)
-            throw runtime_error("unsupported graph tensor precision for " + std::string(p.name));
         size_t rank;
         switch (p.deviceLayout) {
             case ZE_GRAPH_ARGUMENT_LAYOUT_NCHW: rank = 4; break;
@@ -148,15 +200,19 @@ class Graph {
             case ZE_GRAPH_ARGUMENT_LAYOUT_C: rank = 1; break;
             default: throw runtime_error("unsupported tensor layout " + std::to_string(p.deviceLayout));
         }
-        Tensor t{p.name, {p.dims, p.dims + rank}, p.type == ZE_GRAPH_ARGUMENT_TYPE_INPUT, 1};
+        Tensor t{p.name, {p.dims, p.dims + rank}, p.type == ZE_GRAPH_ARGUMENT_TYPE_INPUT, port_type(p.devicePrecision), 1};
         for (auto dim : t.shape) {
-            if (!dim || t.count > SIZE_MAX / sizeof(float) / dim) throw runtime_error("invalid tensor extent");
+            if (!dim || t.count > SIZE_MAX / t.type.width / dim) throw runtime_error("invalid tensor extent");
             t.count *= dim;
         }
-        tensors.push_back(t);
+        return t;
+    }
+
+    void bind(uint32_t index) {
+        auto& t = tensors[index];
         ze_host_mem_alloc_desc_t alloc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC};
-        auto& buffer = tensors.back().buffer;
-        check(zeMemAllocHost(context, &alloc, t.count * sizeof(float), 64, &buffer), "allocate NPU-visible tensor");
+        auto& buffer = t.buffer;
+        check(zeMemAllocHost(context, &alloc, t.bytes(), 64, &buffer), "allocate NPU-visible tensor");
         check(device.api->pfnSetArgumentValue(graph, index, buffer), "bind tensor");
     }
 
@@ -171,14 +227,19 @@ public:
         if (context) zeContextDestroy(context);
     }
 
-    Json load(const Json& options) {
+    Json load(const Json& options, uint64_t budget = UINT64_MAX) {
         auto minimum = options.at("min_graph_version").get<std::vector<unsigned>>();
         if (minimum.size() != 2 || ZE_MAJOR_VERSION(device.version) != minimum[0] ||
             ZE_MINOR_VERSION(device.version) < minimum[1] || options.at("pci_id") != device.pci_id)
             throw runtime_error("incompatible device or graph extension version");
-        std::ifstream file(options.at("blob").get<std::string>(), std::ios::binary);
+        std::ifstream file(options.at("blob").get<std::string>(), std::ios::binary | std::ios::ate);
         if (!file) throw runtime_error("cannot read NPU graph");
-        binary.assign(std::istreambuf_iterator<char>(file), {});
+        auto size = file.tellg();
+        if (size <= 0) throw runtime_error("empty or unreadable NPU graph");
+        if (static_cast<uint64_t>(size) > budget) throw runtime_error("NPU graph exceeds resident host budget");
+        binary.resize(static_cast<size_t>(size));
+        file.seekg(0);
+        if (!file.read(reinterpret_cast<char*>(binary.data()), size)) throw runtime_error("incomplete NPU graph");
         unsigned char digest[SHA256_DIGEST_LENGTH];
         SHA256(binary.data(), binary.size(), digest);
         char hex[2 * SHA256_DIGEST_LENGTH + 1];
@@ -208,14 +269,20 @@ public:
         ze_graph_properties_t props{ZE_STRUCTURE_TYPE_GRAPH_PROPERTIES};
         check(device.api->pfnGetProperties(graph, &props), "read graph properties");
         Json ports = Json::object();
+        size_t port_bytes = 0;
         for (uint32_t i = 0; i < props.numGraphArgs; ++i) {
-            bind(i);
+            tensors.push_back(describe(i));
             const auto& t = tensors.back();
-            ports[t.name] = {{"direction",t.input ? "input" : "output"},{"shape",t.shape},{"dtype","fp32"}};
+            if (t.bytes() > SIZE_MAX - port_bytes) throw runtime_error("graph ports too large");
+            port_bytes += t.bytes();
+            ports[t.name] = {{"direction",t.input ? "input" : "output"},{"shape",t.shape},{"dtype",t.type.name}};
         }
         if (options.at("ports") != ports) {
             throw runtime_error("compiled graph signature differs from manifest: " + ports.dump());
         }
+        if (binary.size() > budget || port_bytes > budget - binary.size())
+            throw runtime_error("NPU graph exceeds resident host budget");
+        for (uint32_t i = 0; i < tensors.size(); ++i) bind(i);
         auto stages = ZE_GRAPH_STAGE_COMMAND_LIST_INITIALIZE;
         if (device.version >= ZE_GRAPH_EXT_VERSION_1_8) {
             ze_graph_properties_2_t extended{ZE_STRUCTURE_TYPE_GRAPH_PROPERTIES_2};
@@ -231,7 +298,8 @@ public:
         }
         check(device.api->pfnAppendGraphExecute(list, graph, nullptr, nullptr, 0, nullptr), "record execution");
         check(zeCommandListClose(list), "close execution list");
-        return {{"device",device.name},{"queue_ordinal",ordinal},{"sha256",hex},{"ports",ports}};
+        return {{"device",device.name},{"queue_ordinal",ordinal},{"sha256",hex},{"ports",ports},
+                {"npu_graph_storage",{{"blob_bytes",binary.size()},{"port_bytes",port_bytes}}}};
     }
 
     void run_buffers(const GraphBuffer* buffers, size_t count) {
@@ -241,7 +309,7 @@ public:
             const auto* port = std::find_if(buffers, buffers + count, [&](const GraphBuffer& b) {
                 return b.name && t.name == b.name;
             });
-            if (port == buffers + count || !port->data || port->bytes != t.count * sizeof(float))
+            if (port == buffers + count || !port->data || port->bytes != t.bytes())
                 throw runtime_error("invalid buffer for " + t.name);
             if (t.input) std::memcpy(t.buffer, port->data, port->bytes);
             else outputs.emplace_back(&t, port);
@@ -258,11 +326,10 @@ public:
             const auto& values = x.at("values");
             if (x.at("shape") != t.shape || !values.is_array() || values.size() != t.count)
                 throw runtime_error("input shape mismatch: " + t.name);
-            float* dst = static_cast<float*>(t.buffer);
-            for (size_t i = 0; i < t.count; ++i) {
-                dst[i] = values.at(i).get<float>();
-                if (!std::isfinite(dst[i])) throw runtime_error("non-finite tensor input");
-            }
+            const auto dtype = x.find("dtype");
+            if (dtype == x.end() ? std::string(t.type.name) != "fp32" : *dtype != t.type.name)
+                throw runtime_error("input dtype mismatch: " + t.name);
+            t.type.decode(values, t.buffer);
             ++bound;
         }
         if (bound != inputs.size()) throw runtime_error("unexpected tensor input");
@@ -272,8 +339,9 @@ public:
         Json output = Json::object();
         for (const auto& t : tensors) {
             if (t.input) continue;
-            const float* values = static_cast<const float*>(t.buffer);
-            output[t.name] = {{"shape",t.shape},{"values",std::vector<float>(values, values+t.count)}};
+            output[t.name] = {{"shape",t.shape},{"values",t.type.encode(t.buffer, t.count)}};
+            // Keep the existing FP32 result shape for older clients.
+            if (std::string(t.type.name) != "fp32") output[t.name]["dtype"] = t.type.name;
         }
         rusage usage{};
         getrusage(RUSAGE_SELF, &usage);
@@ -321,7 +389,8 @@ static void serve() {
                 auto id = plan.at("compute").at(0).get<std::string>();
                 if (id.rfind("npu:", 0) != 0) throw runtime_error("requires Intel NPU plan");
                 auto next = std::make_unique<Graph>(discover(id.substr(4)));
-                result = next->load(plan.at("options"));
+                auto mib = plan.at("resident_mib").value("cpu:0", uint64_t{0});
+                result = next->load(plan.at("options"), std::min<uint64_t>(mib, UINT64_MAX >> 20) << 20);
                 graph = std::move(next);
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");

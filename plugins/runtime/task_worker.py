@@ -24,7 +24,7 @@ class ActiveSession:
     def release(self):
         state, self.state = self.state, None
         close = getattr(state, "close", None)
-        if close is not None:
+        if callable(close):
             close()
 
     def append(self, chunk):

@@ -16,6 +16,10 @@ class Payload:
     pass
 
 
+class Quote(dict):
+    close = 23.5  # A price supplied by the model.
+
+
 class Owned(dict):
     def close(self):
         self["closed"].append(self["id"])
@@ -34,6 +38,8 @@ class Model:
         value = Payload()
         self.live[key] = value
         state = {"id": key, "payload": value, "closed": self.closed}
+        if data.get("quote"):
+            return Quote(state)
         return Owned(state) if data.get("close") else state
 
     def step(self, state):
@@ -80,6 +86,12 @@ class StateTest(unittest.TestCase):
             )
             yield cmd("tick", id="dict")
             self.assertFalse(model.live)
+            yield cmd(
+                "open",
+                request={"task": "t", "id": "q", "input": {"id": "q", "quote": True}},
+            )
+            yield cmd("tick", id="q")
+            self.assertFalse(model.live)
             yield cmd("unload")
 
         out = io.StringIO()
@@ -91,7 +103,8 @@ class StateTest(unittest.TestCase):
             )
         replies = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertTrue(all("ok" in row for row in replies), replies)
-        self.assertEqual(replies[-2]["ok"]["output"], "dict")
+        self.assertEqual(replies[-4]["ok"]["output"], "dict")
+        self.assertEqual(replies[-2]["ok"]["output"], "q")
 
 
 if __name__ == "__main__":

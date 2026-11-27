@@ -1769,6 +1769,49 @@ fn initial_input_filters_admission_and_open_batches_on_each_candidate() {
 }
 
 #[test]
+fn warm_retention_compares_recoverable_headroom_after_session_promises() {
+    use std::time::Instant;
+    for (prior, low, should_wait) in [(80, 44, true), (50, 26, false)] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 20);
+        cat.plans[0].session_mib.insert("gpu".into(), 24);
+        cat.plans[0].lazy_session_domains = vec!["gpu".into()];
+        cat.plans[1].resident_mib.insert("gpu".into(), 20);
+        cat.plans
+            .push(serde_json::from_value(plan("incoming", "gpu", 20)).unwrap());
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("idle", "other", 0)).unwrap();
+        let warm = step(&mut d, "idle");
+        d.loaded(1, 10000., Value::Null);
+        done(&mut d, &warm, true);
+        d.add(job("stream", "large", 0)).unwrap();
+        let open = step(&mut d, "stream");
+        d.complete(
+            &open,
+            serde_json::from_value(json!({"phase":"hold","input_boundary":{"update":1},
+                    "telemetry":{"session_allocated_bytes":{"gpu":0}}}))
+            .unwrap(),
+            1.,
+        );
+        let sample = |d: &mut Dispatcher, free| {
+            d.observe_headroom(Instant::now(), [("gpu".into(), free)].into())
+        };
+        sample(&mut d, prior);
+        sample(&mut d, low);
+        assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], low - 24);
+        d.add(job("new", "incoming", 0)).unwrap();
+        if should_wait {
+            let action = d.next_action();
+            assert!(action.is_none(), "unexpected eviction: {action:?}");
+            sample(&mut d, prior);
+            step(&mut d, "new");
+        } else {
+            assert!(matches!(d.next_action(), Some(Action::Unload { plan: 1 })));
+        }
+    }
+}
+
+#[test]
 fn private_session_reservations_follow_only_sampled_backing() {
     use std::time::Instant;
     let mut cat = catalog();

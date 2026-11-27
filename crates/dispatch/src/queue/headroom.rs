@@ -234,14 +234,20 @@ impl Dispatcher {
                 let need = required.iter().fold(0u64, |s, m| {
                     s.saturating_add(m.get(domain).copied().unwrap_or(0))
                 });
+                // Test both readings against today's commitments. Only the observed free
+                // memory would change on rebound; the live sessions still own their grants.
+                let committed = self.unsampled_commitments_mib(domain);
                 ledger.deficit(domain, required) == 0
-                    && self.headroom.get(domain).is_some_and(|free| *free < need)
+                    && self
+                        .headroom
+                        .get(domain)
+                        .is_some_and(|free| free.saturating_sub(committed) < need)
                     && self.recent_drops.get(domain).is_some_and(|drops| {
                         drops
                             .iter()
                             .rev()
                             .take_while(|(at, _)| at.elapsed().as_secs_f64() * 1000. < wait_ms)
-                            .any(|(_, before)| *before >= need)
+                            .any(|(_, before)| before.saturating_sub(committed) >= need)
                     })
             })
     }
@@ -533,61 +539,71 @@ impl Dispatcher {
 
     /// Each physical domain may have been sampled at a different point in a cold load.
     pub(super) fn available_for_grants(&self) -> Memory {
-        let mut free = self.headroom.clone();
-        for (domain, left) in &mut free {
-            let started = self
-                .domain_probes
-                .get(domain)
-                .map_or(self.probe_started, |probe| probe.started);
-            let mut reserve = |amount: &Memory, ack: Option<Instant>, unbacked: u64| {
-                if let Some(&mib) = amount.get(domain) {
-                    let held = if ack.is_none_or(|at| at >= started) {
-                        mib
-                    } else {
-                        unbacked.min(mib)
-                    };
-                    *left = left.saturating_sub(held);
+        self.headroom
+            .iter()
+            .map(|(domain, observed)| {
+                (
+                    domain.clone(),
+                    observed.saturating_sub(self.unsampled_commitments_mib(domain)),
+                )
+            })
+            .collect()
+    }
+
+    fn unsampled_commitments_mib(&self, domain: &str) -> u64 {
+        let started = self
+            .domain_probes
+            .get(domain)
+            .map_or(self.probe_started, |probe| probe.started);
+        let mut committed = 0u64;
+        let mut reserve = |amount: &Memory, ack: Option<Instant>, unbacked: u64| {
+            if let Some(&mib) = amount.get(domain) {
+                let held = if ack.is_none_or(|at| at >= started) {
+                    mib
+                } else {
+                    unbacked.min(mib)
+                };
+                committed = committed.saturating_add(held);
+            }
+        };
+        for grant in self.relocations.values() {
+            reserve(&grant.amount, None, 0);
+        }
+        for resident in self.residents.values() {
+            let pending = match resident.pools.get(domain) {
+                Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
+                None => {
+                    resident.recent_growth.get(domain).map_or(0, |g| g.mib)
+                        + resident
+                            .unreported_objects
+                            .get(domain)
+                            .map_or(0, |objects| objects.values().sum())
                 }
             };
-            for grant in self.relocations.values() {
-                reserve(&grant.amount, None, 0);
-            }
-            for resident in self.residents.values() {
-                let pending = match resident.pools.get(domain) {
-                    Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
-                    None => {
-                        resident.recent_growth.get(domain).map_or(0, |g| g.mib)
-                            + resident
-                                .unreported_objects
-                                .get(domain)
-                                .map_or(0, |objects| objects.values().sum())
-                    }
-                };
-                reserve(&resident.charged, resident.first_ack, pending);
-                if resident.busy.is_some() || resident.prewarming || resident.parking {
-                    reserve(&resident.workspace, None, 0);
-                }
-            }
-            for entry in self.entries.values() {
-                if let Some(parked) = &entry.parked {
-                    reserve(&parked.charge, Some(parked.saved_at), 0);
-                }
-                if let Some(i) = entry.bound {
-                    let plan = &self.catalog.plans[i];
-                    let unbacked = if plan.lazy_session_domains.contains(domain) {
-                        let backed = entry
-                            .session_backing
-                            .get(domain)
-                            .map_or(0, |s| s.sampled / MIB);
-                        plan.session_mib[domain] - backed
-                    } else {
-                        0
-                    };
-                    reserve(&plan.session_mib, entry.first_ack, unbacked);
-                }
+            reserve(&resident.charged, resident.first_ack, pending);
+            if resident.busy.is_some() || resident.prewarming || resident.parking {
+                reserve(&resident.workspace, None, 0);
             }
         }
-        free
+        for entry in self.entries.values() {
+            if let Some(parked) = &entry.parked {
+                reserve(&parked.charge, Some(parked.saved_at), 0);
+            }
+            if let Some(i) = entry.bound {
+                let plan = &self.catalog.plans[i];
+                let unbacked = if plan.lazy_session_domains.iter().any(|d| d == domain) {
+                    let backed = entry
+                        .session_backing
+                        .get(domain)
+                        .map_or(0, |s| s.sampled / MIB);
+                    plan.session_mib[domain] - backed
+                } else {
+                    0
+                };
+                reserve(&plan.session_mib, entry.first_ack, unbacked);
+            }
+        }
+        committed
     }
 }
 

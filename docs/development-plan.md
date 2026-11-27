@@ -67,6 +67,8 @@
 
 词表投影图的形状记录、独立回收和预算回退已在 RTX 5060 Ti 上验证。设计查阅了 vLLM 在批描述符下保存图实例的做法，以及 PyTorch 2.8 对捕获地址和私有池生命周期的约定。本机插件为每次捕获使用独立池，使单桶退出后的可返还量能够在进程内直接测量。执行器报告结果，整机调度继续按物理域发放容量。[vLLM 源码版本](https://github.com/vllm-project/vllm/blob/95c0f928cdeeaa21c4906e73cee6a156e1b3b995/vllm/compilation/cuda_graph.py#L167-L177) · [PyTorch 图内存约定](https://docs.pytorch.org/docs/2.8/notes/cuda.html#graph-memory-management) · [本机回放](acceptance.md#cuda-图桶与同卡模型的显存借用)
 
+已确认释放的可选常驻对象现在可在原实例中重新取得额度。设备插件负责需求、重建成本与安全点；调度器负责对象的额度记录和跨模型准入。复核 vLLM `BlockPool.touch/free_blocks` 时区分了池内再次取得引用和跨进程重新取得物理空间。在本引擎中，后者须由资源账本重新授予。[参考源码](https://github.com/vllm-project/vllm/blob/95c0f928cdeeaa21c4906e73cee6a156e1b3b995/vllm/v1/core/block_pool.py#L392-L424) · [运行中恢复验收](acceptance.md#运行中恢复可选常驻对象)
+
 ## 初版每项改动的开发流程
 
 以一个能从正常入口观察到的行为作为开发单位。例如“取消后台生成后，另一模型可使用它归还的显存”。从已有调度器和执行器增量实现，每次让一个场景可运行、可回放、可定位。

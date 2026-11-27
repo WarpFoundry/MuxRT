@@ -1,0 +1,332 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "model": "Qwen3.5-0.8B",
+  "peer_model": "kev-0.8b",
+  "baseline_commit": "7c3ef81",
+  "tested_commit": "95db6e3",
+  "identical_predictions": true,
+  "token_ids": [
+    1114,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414
+  ],
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "previous": {
+    "budget_mib": 5443,
+    "deficit_mib": 1,
+    "trim": {
+      "confirmed_mib": 2,
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "ms": 0.889876,
+      "remaining_mib": 2710,
+      "report": {
+        "allocator_returned_bytes": 4194304,
+        "evicted_graph_buckets": [
+          1
+        ],
+        "released_mib": 2,
+        "removed_graph_bytes": 2099200,
+        "removed_weight_bytes": 0
+      }
+    },
+    "retained_weights_before_after": [
+      1504789184,
+      1504789184
+    ],
+    "graph_owned_before_after": [
+      2099200,
+      0
+    ],
+    "total_capture_ms": [
+      70.34478599962313,
+      70.34478599962313
+    ],
+    "renewal": null,
+    "decision_turn": 64,
+    "first_turn": 56,
+    "last_turn": 113
+  },
+  "current": {
+    "budget_mib": 5443,
+    "deficit_mib": 1,
+    "trim": {
+      "confirmed_mib": 2,
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "ms": 1.1288909999999999,
+      "remaining_mib": 2710,
+      "report": {
+        "allocator_returned_bytes": 4194304,
+        "evicted_graph_buckets": [
+          1
+        ],
+        "released_mib": 2,
+        "released_objects_mib": {
+          "projection/1": 2
+        },
+        "removed_graph_bytes": 2099200,
+        "removed_weight_bytes": 0,
+        "resident_pool_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+            "allocated": 0,
+            "quota": 1048576,
+            "revocable_mib": 0
+          }
+        }
+      }
+    },
+    "retained_weights_before_after": [
+      1504789184,
+      1504789184
+    ],
+    "graph_owned_before_after": [
+      2099200,
+      2099200
+    ],
+    "total_capture_ms": [
+      67.48783999864827,
+      139.0385509985208
+    ],
+    "renewal": {
+      "loan_mib": 2,
+      "grant": {
+        "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "grant_and_step_ms": 92.86982,
+        "granted_mib": 2,
+        "object": "projection/1"
+      },
+      "eager_turns": [
+        66,
+        67
+      ],
+      "post_decision_steps": 48,
+      "outstanding": []
+    },
+    "decision_turn": 64,
+    "first_turn": 56,
+    "last_turn": 113
+  },
+  "tight": {
+    "budget_mib": 5443,
+    "deficit_mib": 1,
+    "trim": {
+      "confirmed_mib": 2,
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "ms": 0.95513,
+      "remaining_mib": 2710,
+      "report": {
+        "allocator_returned_bytes": 4194304,
+        "evicted_graph_buckets": [
+          1
+        ],
+        "released_mib": 2,
+        "released_objects_mib": {
+          "projection/1": 2
+        },
+        "removed_graph_bytes": 2099200,
+        "removed_weight_bytes": 0,
+        "resident_pool_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+            "allocated": 0,
+            "quota": 1048576,
+            "revocable_mib": 0
+          }
+        }
+      }
+    },
+    "retained_weights_before_after": [
+      1504789184,
+      1504789184
+    ],
+    "graph_owned_before_after": [
+      2099200,
+      0
+    ],
+    "total_capture_ms": [
+      70.64661999902455,
+      70.64661999902455
+    ],
+    "renewal": {
+      "loan_mib": 2,
+      "grant": null,
+      "eager_turns": [
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113
+      ],
+      "post_decision_steps": 48,
+      "outstanding": [
+        1
+      ]
+    },
+    "decision_turn": 64,
+    "first_turn": 56,
+    "last_turn": 113
+  },
+  "sdk": {
+    "object": "projection/1",
+    "mib": 2,
+    "output_equal": true,
+    "invalid_grants_rejected": true,
+    "kv_budget_mib": 16,
+    "trimmed_quota_bytes": 17825792,
+    "restored_quota_bytes": 19922944,
+    "eager_bytes": 0,
+    "resumed_bytes": 2099200
+  },
+  "external_package": {
+    "lent": {
+      "kind": "resident",
+      "plan": "lookup@f24d690d65b98899fea3a59fe307a9572bdfc3d3e4349084e53e61418d38643d@cpu:0",
+      "released_objects_mib": {
+        "cpu:0": {
+          "buckets": 8
+        }
+      },
+      "reserved_mib": {
+        "cpu:0": 24
+      },
+      "resident_pool_bytes": {
+        "cpu:0": {
+          "allocated": 0,
+          "quota": 0,
+          "sampled_allocated": 0
+        }
+      }
+    },
+    "restored": {
+      "kind": "resident",
+      "plan": "lookup@f24d690d65b98899fea3a59fe307a9572bdfc3d3e4349084e53e61418d38643d@cpu:0",
+      "reserved_mib": {
+        "cpu:0": 32
+      },
+      "resident_pool_bytes": {
+        "cpu:0": {
+          "allocated": 8388608,
+          "quota": 8388608,
+          "sampled_allocated": 0
+        }
+      }
+    },
+    "original": {
+      "used_mapping": true,
+      "value": 21
+    },
+    "eager": {
+      "used_mapping": false,
+      "value": 21
+    },
+    "after": {
+      "used_mapping": true,
+      "value": 21
+    },
+    "peer": 22,
+    "declined": {
+      "domain": "cpu:0",
+      "object": "buckets",
+      "returned_reservation_mib": 8
+    },
+    "cancelled": "cancelled",
+    "grant": {
+      "domain": "cpu:0",
+      "grant_and_step_ms": 2.629999,
+      "granted_mib": 8,
+      "object": "buckets"
+    }
+  }
+}

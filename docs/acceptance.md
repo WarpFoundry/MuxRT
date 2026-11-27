@@ -579,3 +579,31 @@ python3 tests/weight_trim.py "$CATALOG" "$OUT/weights.json" --graphs
 ```
 
 本版覆盖词表投影的独立图池和单进程单卡执行。各桶额度针对常驻分配器空间，捕获时的临时工作区和驱动对象仍需包含在部署计划整体预算中。
+
+
+### 运行中恢复可选常驻对象
+
+调度器为已释放对象分别记录实例、物理域、对象名和确认的整 MiB。授额和下一步共享一次设备派发；申请未获准时按原预算继续计算。工作进程可以明确拒收并保持原状态，此时撤回预留。进程退出时整份实例记录随该实例回收。[接口与使用](../README.md#外部模型包的可选常驻对象)
+
+RTX 5060 Ti 上，用相同输入重放 Qwen3.5-0.8B 后台生成和 Kev-0.8B 前台决策，总预算 5443 MiB。三个场景均归还 2 MiB 图额度，Kev 选择 Marie，Qwen 输出的 48 个 token 逐个相同，权重持续驻留。[逐项数据](../evidence/small-gpu/resident-renewal.json)
+
+| 场景 | Kev 完成后的 Qwen 行为 |
+| --- | --- |
+| 基线 `7c3ef81`，Qwen 工作区 700 MiB | 该实例持续使用普通投影，图占用保持为 0 |
+| 当前实现，Qwen 工作区 700 MiB | 两个普通工作步后，用实测成本申请重建；在同一实例收回 2 MiB，图恢复到 2,099,200 B |
+| 当前实现，Qwen 工作区 859 MiB | 保留工作区后只剩 2 MiB，低于恢复所需的 4 MiB 空间。48 个后续工作步均走普通路径 |
+
+恢复门槛中的 4 MiB 由 2 MiB 授额和 2 MiB 空闲余量组成。GPU 插件还用上次捕获耗时作为最短冷却时间。两次使用和等额余量是这版策略的选择。这里验证的是预算和计算结果，用户负载的延迟收益需单独测量。
+
+直连 Rust SDK 在同一实例使用 16 MiB KV 池和单行图。图被回收后总池额度为 17 MiB，宿主重新授予该对象 2 MiB 后恢复到 19 MiB，最后输出等于独立运行。超额和重复授予均返回错误。Rust 调度测试还覆盖重建耗时超过请求时限、缺乏重建估时、未知对象和不完整的实际占用报告。[SDK 示例](../crates/edge/examples/renew_resident.rs)
+
+仓库外的单次前向包以主存中 8 MiB 的匿名映射保存可重算的查找表。另一模型进入时，包实际解除映射，实例额度由 32 降到 24 MiB。后续同任务请求的普通计算和恢复查表都返回 21。该回放包含插件拒绝一次恢复，以及调用方在另一次授额确认前取消请求。两次撤销后额度均可继续使用，同一进程最终恢复到 32 MiB。[外部包回放](../tests/package_resident_grant.py)
+
+在项目根目录使用与上节相同的模型清单和 CUDA Python 环境运行以下命令。旧版基线由 `7c3ef81` 的服务、工作进程及同版本 `tests/weight_trim.py --graph-only` 生成。
+
+```sh
+python3 tests/weight_trim.py "$CATALOG" "$OUT/renew.json" --graph-only
+python3 tests/weight_trim.py "$CATALOG" "$OUT/hold.json" --graph-only --hold-graph
+"$MODEL_PYTHON" tests/graph_admission.py "$CATALOG" "$OUT/admission.json"
+python3 tests/package_resident_grant.py "$OUT/package.json"
+```

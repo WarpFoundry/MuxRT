@@ -31,6 +31,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
     d.complete(
         a,
         Progress {
+            remaining_steps: None,
             batch_key: None,
             work: None,
             input_boundary: None,
@@ -177,6 +178,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
     d.complete(
         &encode,
         Progress {
+            remaining_steps: None,
             phase: "encode".into(),
             batch_key: None,
             work: None,
@@ -196,6 +198,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
         .complete(
             &decode,
             Progress {
+                remaining_steps: None,
                 phase: "decode".into(),
                 batch_key: None,
                 work: None,
@@ -244,6 +247,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
             d.complete(
                 &first,
                 Progress {
+                    remaining_steps: None,
                     phase: "prefill".into(),
                     batch_key: None,
                     work: None,
@@ -271,6 +275,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
             d.complete(
                 &trim,
                 Progress {
+                    remaining_steps: None,
                     phase: "trim_weights".into(),
                     batch_key: None,
                     work: None,
@@ -301,6 +306,7 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
         cat.plans[1].resident_mib.insert("gpu".into(), 35);
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
         let report = |phase: &str, telemetry| Progress {
+            remaining_steps: None,
             phase: phase.into(),
             tokens: 0,
             batch_key: None,
@@ -389,6 +395,7 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
     d.add(job("mic", "large", 0)).unwrap();
     let open = step(&mut d, "mic");
     let progress = || Progress {
+        remaining_steps: None,
         phase: "checkpoint".into(),
         tokens: 0,
         batch_key: None,
@@ -1060,4 +1067,56 @@ fn observed_reload_changes_routing_and_idle_retirement_after_cold_starts() {
     assert!(matches!(unload, Action::Unload { plan: 1 }));
     done(&mut d, &unload, false);
     assert_eq!(step(&mut d, "routed").plan(), 3);
+}
+
+#[test]
+fn wait_for_a_measured_short_tail_or_park_when_the_estimate_is_missing_or_too_slow() {
+    for (remaining, deadline, drain) in [
+        (Some(2), None, true),
+        (Some(20), None, false),
+        (Some(0), None, false),
+        (None, None, false),
+        (Some(2), Some(1000), false),
+    ] {
+        let mut c = catalog();
+        c.devices.insert("cpu:0".into(), 15);
+        let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+        let progress = |steps| {
+            serde_json::from_value::<Progress>(json!({
+                "phase":"integration","next_phase":"integration","remaining_steps":steps,"tokens":1
+            }))
+            .unwrap()
+        };
+        d.add(job("tail", "large", 0)).unwrap();
+        let cold = step(&mut d, "tail");
+        d.loaded(0, 100., json!({"host_checkpoint":"directory-v1"}));
+        d.complete(&cold, progress(Some(25)), 120.);
+        let warm = step(&mut d, "tail");
+        d.complete(&warm, progress(remaining), 10.);
+        let mut foreground = job("waiting", "other", 10);
+        foreground.deadline_ms = deadline;
+        d.add(foreground).unwrap();
+        let action = d.next_action().unwrap();
+        if drain {
+            assert!(matches!(
+                action,
+                Action::Step {
+                    plan: 0,
+                    start: None,
+                    ..
+                }
+            ));
+            let decision = d.instances()["instances"]["large"]["lifecycle"]["last_drain"].clone();
+            assert_eq!(decision["estimate_ms"], 20.);
+            assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 90);
+            done(&mut d, &action, true);
+            let unload = d.next_action().unwrap();
+            assert!(matches!(unload, Action::Unload { plan: 0 }));
+            assert!(d.next_action().is_none());
+            done(&mut d, &unload, false);
+            step(&mut d, "waiting");
+        } else {
+            assert!(matches!(action, Action::Park(_)));
+        }
+    }
 }

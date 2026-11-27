@@ -330,9 +330,15 @@ class Instance:
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if self.device == "cuda":
             self.torch.cuda.synchronize()
-        return dict(
-            phase=phase, tokens=count, output=output, telemetry=self.telemetry(s)
-        )
+        return dict(phase=phase, tokens=count, output=output, telemetry=self.telemetry(s),
+                    **(self.decode_tail(s) if output is None else {}))
+
+    def decode_tail(self, s):
+        if (s["task"] != "chat" or s["at"] != len(s["ids"]) or self.verifier
+                or self.elastic_cache):
+            return {}
+        remaining = 1 if s["next"] in self.stop_ids else s["limit"] - len(s["out"])
+        return dict(next_phase="decode", remaining_steps=remaining)
 
     def ready(self, s):
         return (
@@ -376,7 +382,7 @@ class Instance:
                 dict(
                     id=ident,
                     ok=dict(
-                        phase="decode_batch", tokens=1, output=None, telemetry=metrics
+                        phase="decode_batch", tokens=1, output=None, telemetry=metrics, **self.decode_tail(s)
                     ),
                 )
             )

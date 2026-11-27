@@ -271,6 +271,7 @@ impl Instance {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    remaining_steps: None,
                     batch_key: None,
                     work: None,
                     input_boundary: None,
@@ -290,6 +291,7 @@ impl Instance {
                     "worker did not confirm cache grant"
                 );
                 return Ok(Outcome::Advanced(Progress {
+                    remaining_steps: None,
                     batch_key: None,
                     work: None,
                     input_boundary: None,
@@ -322,6 +324,7 @@ impl Instance {
                     Err(error) => json!({"error":error}),
                 };
                 return Ok(Outcome::Advanced(Progress {
+                    remaining_steps: None,
                     batch_key: None,
                     work: None,
                     input_boundary: None,
@@ -335,6 +338,7 @@ impl Instance {
             Action::Unload { .. } => {
                 p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    remaining_steps: None,
                     batch_key: None,
                     work: None,
                     input_boundary: None,

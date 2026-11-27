@@ -1,8 +1,18 @@
 use contracts::{Plan, Request};
 
+/// Estimated serial time to finish a resident group versus the cold reload avoided.
+pub struct DrainCost {
+    pub finish_ms: f64,
+    pub reload_ms: f64,
+    pub waited_ms: f64,
+}
+
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
+    fn prefer_drain(&self, _waiting: &Request, _cost: &DrainCost) -> bool {
+        false
+    }
     /// Lower keys select earlier eviction among idle instances that actually relieve pressure.
     fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
         (last_used, 0)
@@ -26,6 +36,9 @@ pub trait Policy: Send {
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn prefer_drain(&self, waiting: &Request, cost: &DrainCost) -> bool {
+        waiting.deadline_ms.is_none() && cost.waited_ms + cost.finish_ms <= cost.reload_ms
+    }
     fn batch_window_ms(&self, slice: Option<f64>, until_deadline: Option<f64>) -> Option<f64> {
         slice.into_iter().chain(until_deadline).reduce(f64::min)
     }

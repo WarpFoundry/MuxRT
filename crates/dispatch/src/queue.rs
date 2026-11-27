@@ -32,6 +32,7 @@ struct Entry {
     pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
     next_phase: Option<String>,
+    remaining_steps: Option<std::num::NonZeroU64>,
     submitted: Instant,
     first_dispatch_ms: Option<f64>,
     working_ms: f64,
@@ -286,6 +287,7 @@ impl Dispatcher {
                 pending_input: None,
                 cache_wait: None,
                 next_phase: None,
+                remaining_steps: None,
                 submitted: Instant::now(),
                 first_dispatch_ms: None,
                 working_ms: 0.0,
@@ -430,6 +432,7 @@ impl Dispatcher {
         let available = self.available_for_grants();
         let mut action = None;
         let mut growth_failure = None;
+        let mut drain = None;
         'requests: for e in order {
             let mut candidates: Vec<_> = self
                 .catalog
@@ -665,6 +668,10 @@ impl Dispatcher {
                 break;
             }
             if let Some(p) = parking {
+                if let Some(cost) = self.drain_before_park(&p, e) {
+                    drain.get_or_insert((p, cost));
+                    continue;
+                }
                 action = Some(Action::Park(p));
                 break;
             }
@@ -672,6 +679,13 @@ impl Dispatcher {
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
+        if let Some((p, cost)) = drain {
+            if matches!(&a, Action::Step { plan, id, .. } if *plan == p.plan && p.sessions.contains(id))
+            {
+                self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_drain"] = json!({"waiting_request":p.waiting,"sessions":p.sessions,"estimate_ms":cost.finish_ms,
+                           "reload_ms":cost.reload_ms,"already_waited_ms":cost.waited_ms});
+            }
+        }
         if let Action::Park(p) = &a {
             let r = self.residents.get_mut(&p.plan).unwrap();
             r.maintenance = true;
@@ -961,6 +975,7 @@ impl Dispatcher {
     }
     fn reject_row(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
         let p = Progress {
+            remaining_steps: None,
             phase: "rejected".into(),
             tokens: 0,
             output: Some(Value::Null),
@@ -1067,6 +1082,7 @@ impl Dispatcher {
                 ))
             });
         e.next_phase = progress.next_phase;
+        e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;
         e.batch_key = progress.batch_key.or_else(|| {
             (self.catalog.plans[plan].decode_batch > 1

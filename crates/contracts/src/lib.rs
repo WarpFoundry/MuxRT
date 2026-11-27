@@ -305,6 +305,10 @@ pub struct Progress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_boundary: Option<InputBoundary>,
     pub phase: String,
+    /// Upper bound on remaining same-phase compute steps before completion without further input.
+    /// Omit when later stages, external inputs, or resource grants can change this bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining_steps: Option<u64>,
     /// Expected phase after this safe point. Missing or unknown phases use the full workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_phase: Option<String>,

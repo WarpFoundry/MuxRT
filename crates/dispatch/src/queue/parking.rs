@@ -1,4 +1,5 @@
 use super::*;
+use crate::policy::DrainCost;
 use host_state::HostCheckpoint;
 
 #[derive(Clone, Debug)]
@@ -56,6 +57,28 @@ impl Parked {
 }
 
 impl Dispatcher {
+    pub(super) fn drain_before_park(&self, park: &Park, waiting: &Entry) -> Option<DrainCost> {
+        let profile = self.measured.get(&park.plan)?;
+        let mut finish_ms = 0.;
+        for id in &park.sessions {
+            let row = &self.entries[id];
+            if row.input_wait || row.cache_wait.is_some() || row.next_phase.is_none() {
+                return None;
+            }
+            // Sum individual warm steps. A batched sample alone does not establish width-one cost.
+            let ms = profile.estimate(&row.stage(false), 1)?;
+            finish_ms += row.remaining_steps?.get() as f64 * ms;
+        }
+        let cost = DrainCost {
+            finish_ms,
+            reload_ms: self.last_load_ms(park.plan)?,
+            waited_ms: waiting.submitted.elapsed().as_secs_f64() * 1000.,
+        };
+        self.policy
+            .prefer_drain(&waiting.job, &cost)
+            .then_some(cost)
+    }
+
     /// Park an entire instance atomically so a waiting request can use its residency.
     pub(super) fn pressure_park(
         &self,

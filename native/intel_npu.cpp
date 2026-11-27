@@ -1,4 +1,4 @@
-// Intel Level Zero device worker. Each process owns one compiled graph and command queue.
+// Intel Level Zero device worker. Each process owns the compiled graphs and queues of one execution plan.
 #include <level_zero/ze_graph_ext.h>
 #include <nlohmann/json.hpp>
 #include <openssl/sha.h>
@@ -318,21 +318,27 @@ public:
         for (auto [tensor, port] : outputs) std::memcpy(port->data, tensor->buffer, port->bytes);
     }
 
-    Json submit_tensors(const Json& inputs) {
+    // Width one preserves the raw port shape, including graphs that already accept N samples.
+    void write_inputs(const Json& inputs, size_t width, size_t row) {
         size_t bound = 0;
         for (const auto& t : tensors) {
             if (!t.input) continue;
             const auto& x = inputs.at(t.name);
             const auto& values = x.at("values");
-            if (x.at("shape") != t.shape || !values.is_array() || values.size() != t.count)
+            auto shape = t.shape;
+            if (width > 1) shape.front() = 1;
+            if (x.at("shape") != shape || !values.is_array() || values.size() != t.count / width)
                 throw runtime_error("input shape mismatch: " + t.name);
             const auto dtype = x.find("dtype");
             if (dtype == x.end() ? std::string(t.type.name) != "fp32" : *dtype != t.type.name)
                 throw runtime_error("input dtype mismatch: " + t.name);
-            t.type.decode(values, t.buffer);
+            t.type.decode(values, static_cast<uint8_t*>(t.buffer) + row * (t.bytes() / width));
             ++bound;
         }
         if (bound != inputs.size()) throw runtime_error("unexpected tensor input");
+    }
+
+    Json submit() {
         const auto start = Clock::now();
         execute();
         const auto us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
@@ -342,17 +348,58 @@ public:
                 {"completed_submissions",++submitted},{"submit_and_wait_us",us},{"queue_ordinal",ordinal}};
     }
 
-    Json infer(const Json& inputs) {
-        auto telemetry = submit_tensors(inputs);
+    Json submit_tensors(const Json& inputs) {
+        write_inputs(inputs, 1, 0);
+        return submit();
+    }
+
+    Json read_result(const Json& telemetry, size_t width, size_t row) {
         Json output = Json::object();
         for (const auto& t : tensors) {
             if (t.input) continue;
-            output[t.name] = {{"shape",t.shape},{"values",t.type.encode(t.buffer, t.count)}};
+            auto shape = t.shape;
+            if (width > 1) shape.front() = 1;
+            const auto* data = static_cast<const uint8_t*>(t.buffer) + row * (t.bytes() / width);
+            output[t.name] = {{"shape",shape},{"values",t.type.encode(data, t.count / width)}};
             // Keep the existing FP32 result shape for older clients.
             if (std::string(t.type.name) != "fp32") output[t.name]["dtype"] = t.type.name;
         }
-        return {{"phase","npu_graph"},{"work",{{"unit","graphs"},{"count",1}}},{"output",{{"tensors",output}}},
-                {"telemetry",std::move(telemetry)}};
+        return {{"phase","npu_graph"},{"work",{{"unit",width == 1 ? "graphs" : "samples"},{"count",1}}},{"output",{{"tensors",output}}},
+                {"telemetry",telemetry}};
+    }
+
+    Json infer(const Json& inputs) {
+        return read_result(submit_tensors(inputs), 1, 0);
+    }
+
+    Json infer_batch(const Json& jobs) {
+        const size_t width = jobs.size();
+        Json rows = Json::array();
+        std::vector<size_t> valid;
+        for (const auto& job : jobs) {
+            size_t row = rows.size();
+            rows.push_back({{"id",job.at("id")}});
+            try {
+                write_inputs(job.at("input").at("tensors"), width, row);
+                valid.push_back(row);
+            } catch (const std::exception& e) { rows[row]["error"] = e.what(); }
+        }
+        if (valid.empty()) return rows;
+        // Each row is independent by contract. Replace even partially written invalid inputs.
+        for (size_t row = 0; row < width; ++row) {
+            if (!rows[row].contains("error")) continue;
+            for (const auto& t : tensors) {
+                if (!t.input) continue;
+                auto* data = static_cast<uint8_t*>(t.buffer);
+                auto bytes = t.bytes() / width;
+                std::memcpy(data + row * bytes, data + valid.front() * bytes, bytes);
+            }
+        }
+        auto telemetry = submit();
+        telemetry["graph_batch_width"] = width;
+        telemetry["valid_rows"] = valid.size();
+        for (size_t row : valid) rows[row]["ok"] = read_result(telemetry, width, row);
+        return rows;
     }
 };
 
@@ -380,6 +427,7 @@ extern "C" void edge_graph_close(Graph* graph) { delete graph; }
 #else
 static void serve() {
     std::unique_ptr<Graph> graph;
+    std::map<size_t, std::unique_ptr<Graph>> batches;
     std::map<std::string, Json> sessions;
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -394,13 +442,47 @@ static void serve() {
                 const auto& plan = req.at("plan");
                 auto id = plan.at("compute").at(0).get<std::string>();
                 if (id.rfind("npu:", 0) != 0) throw runtime_error("requires Intel NPU plan");
-                auto next = std::make_unique<Graph>(discover(id.substr(4)));
+                auto device = discover(id.substr(4));
+                auto next = std::make_unique<Graph>(device);
                 auto mib = plan.at("resident_mib").value("cpu:0", uint64_t{0});
-                result = next->load(plan.at("options"), std::min<uint64_t>(mib, UINT64_MAX >> 20) << 20);
+                uint64_t budget = std::min<uint64_t>(mib, UINT64_MAX >> 20) << 20;
+                const auto& options = plan.at("options");
+                result = next->load(options, budget);
+                auto& storage = result.at("npu_graph_storage");
+                uint64_t blobs = storage.at("blob_bytes"), ports = storage.at("port_bytes");
+                std::map<size_t, std::unique_ptr<Graph>> variants;
+                if (options.contains("batch_graphs")) {
+                    const auto& graphs = options.at("batch_graphs");
+                    for (size_t width = 2; width <= graphs.size() + 1; ++width) {
+                        auto key = std::to_string(width);
+                        const auto& spec = graphs.at(key);
+                        auto expected = result.at("ports");
+                        for (auto& port : expected) {
+                            auto& leading = port.at("shape").at(0);
+                            if (leading != 1) throw runtime_error("base NPU graph requires single sample ports");
+                            leading = width;
+                        }
+                        if (expected != spec.at("ports")) throw runtime_error("incompatible NPU batch graph ports");
+                        auto wide = std::make_unique<Graph>(device);
+                        auto report = wide->load(spec, budget - blobs - ports);
+                        const auto& bytes = report.at("npu_graph_storage");
+                        blobs += bytes.at("blob_bytes").get<uint64_t>();
+                        ports += bytes.at("port_bytes").get<uint64_t>();
+                        result["batch_graph_sha256"][key] = report.at("sha256");
+                        variants.emplace(width, std::move(wide));
+                    }
+                }
+                storage = {{"blob_bytes",blobs},{"port_bytes",ports}};
                 graph = std::move(next);
+                batches = std::move(variants);
             } else if (op == "warmup") {
                 if (!graph) throw runtime_error("graph not loaded");
                 result = graph->submit_tensors(req.at("config").at("tensors"));
+            } else if (op == "batch") {
+                const auto& jobs = req.at("requests");
+                auto variant = batches.find(jobs.size());
+                if (variant == batches.end()) throw runtime_error("undeclared NPU batch width");
+                result = variant->second->infer_batch(jobs);
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");
                 auto& job = req.at("request");
@@ -411,7 +493,7 @@ static void serve() {
                 if (session.empty()) throw runtime_error("unknown session");
                 result = graph->infer(session.mapped());
             } else if (op == "cancel") sessions.erase(req.at("id").get<std::string>());
-            else if (op == "unload") { sessions.clear(); graph.reset(); stop = true; }
+            else if (op == "unload") { sessions.clear(); batches.clear(); graph.reset(); stop = true; }
             else throw runtime_error("unsupported operation " + op);
             reply = {{"ok",result}};
         } catch (const std::exception& e) { reply = {{"error",e.what()}}; }

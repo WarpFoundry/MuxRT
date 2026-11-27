@@ -87,30 +87,51 @@ def serve(load, *, output=None, checkpoint_factory=None):
     checkpoint = None
     read_pools = None
     resident_demand = None
+    next_work = None
 
     def release(ident):
         session = sessions.pop(ident, None)
         if session is not None:
             session.release()
 
-    def report_checkpoint(ident, result, *, restored=False):
+    def report_session(ident, result, *, restored=False):
         bound = getattr(checkpoint, "staging_bound", None)
-        if bound is None:
+        if bound is None and next_work is None:
             return
-        try:
-            size = bound(ident, sessions[ident])
-        except Exception:
+        session = sessions[ident]
+        updates = {}
+        if bound is not None:
+            try:
+                size = bound(ident, session)
+            except Exception:
+                size = None
+            if type(size) is int and 0 <= size < 1 << 64:
+                updates["checkpoint_staging_bytes"] = size
+
+        report = result if restored else result.get("telemetry")
+        if report is not None and not isinstance(report, dict):
+            return
+        if next_work is not None and session.boundary is None and "next_work_mib" not in (report or {}):
             # Optional estimates must not invalidate a completed step or restore.
-            return
-        if type(size) is int and 0 <= size < 1 << 64:
-            report = result if restored else result.setdefault("telemetry", {})
-            report["checkpoint_staging_bytes"] = size
+            try:
+                work = next_work(session.state)
+            except Exception:
+                work = None
+            if isinstance(work, dict) and all(
+                type(k) is str and type(v) is int and 0 <= v < 1 << 64 for k, v in work.items()
+            ):
+                updates["next_work_mib"] = work
+        if updates:
+            if report is None:
+                result["telemetry"] = updates
+            else:
+                report.update(updates)
 
     def pool_report():
         return {"resident_pool_bytes": read_pools()}
 
     def respond(line):
-        nonlocal backend, checkpoint, read_pools, resident_demand
+        nonlocal backend, checkpoint, read_pools, resident_demand, next_work
         req = None
         op = None
         try:
@@ -121,6 +142,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "load":
                 backend = load(req["plan"])
+                next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)
                 resident_demand = getattr(backend, "resident_demand", None)
                 result = getattr(backend, "load_report", None)
@@ -156,7 +178,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                     if result.get("output") is not None:
                         release(ident)
                     else:
-                        report_checkpoint(ident, result)
+                        report_session(ident, result)
                 except Exception:
                     release(ident)
                     raise
@@ -185,7 +207,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         release(ident)
                     else:
                         state.boundary = row["ok"].get("input_boundary")
-                        report_checkpoint(ident, row["ok"])
+                        report_session(ident, row["ok"])
                     result.append(dict(row, id=ident))
             elif op in ("export", "restore"):
                 if checkpoint is None:
@@ -199,7 +221,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                     task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
                     if isinstance(result, dict):
-                        report_checkpoint(ident, result, restored=True)
+                        report_session(ident, result, restored=True)
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":

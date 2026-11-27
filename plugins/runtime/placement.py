@@ -15,6 +15,50 @@ def storages(tensors):
     return allocations
 
 
+class SessionStorage:
+    """Track private-state storage identities without extending tensor lifetimes."""
+
+    def __init__(self):
+        self.by_session = {}
+        self.references = Counter()
+        self.shared = {}
+
+    def replace(self, ident, tensors):
+        current = storages(tensors)
+        old = self.by_session.get(ident, {})
+        for key in current.keys() - old.keys():
+            self.references[key] += 1
+            if self.references[key] == 2:
+                self.shared[key] = current[key]
+        self._release(old.keys() - current.keys())
+        self.by_session[ident] = current
+
+    def remove(self, ident):
+        self._release(self.by_session.pop(ident, {}).keys())
+
+    def _release(self, keys):
+        for key in keys:
+            self.references[key] -= 1
+            if self.references[key] == 1:
+                del self.shared[key]
+            elif not self.references[key]:
+                del self.references[key]
+
+    def shared_bytes(self, excluded):
+        totals = Counter()
+        for key, size in self.shared.items():
+            if key not in excluded:
+                totals[key[0]] += size
+        return totals
+
+    def private_bytes(self, ident, excluded):
+        totals = Counter()
+        for key, size in self.by_session[ident].items():
+            if self.references[key] == 1 and key not in excluded:
+                totals[key[0]] += size
+        return totals
+
+
 class WeightResidency:
     """Retain reloadable groups within each device's byte budget."""
 

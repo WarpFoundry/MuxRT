@@ -19,6 +19,8 @@ class PrefixCache:
         self.root = Node(())
         self.lru = OrderedDict()
         self.references = Counter()
+        self.owned = {}
+        self.owned_by_device = Counter()
         self.used = 0
         self.evictions = 0
 
@@ -66,8 +68,10 @@ class PrefixCache:
             at += length
         return node
 
-    def remember(self, tokens, state, tensors):
-        allocations = storages(tensors)
+    def remember(self, tokens, state, tensors, *, pooled=()):
+        owned = storages(tensors)
+        pool_blocks = storages(pooled)
+        allocations = owned | pool_blocks
         if sum(allocations.values()) > self.budget:
             return
         node = self._insert(tuple(tokens))
@@ -77,6 +81,12 @@ class PrefixCache:
         node.state = state
         node.allocations = allocations
         self.used += sum(size for key, size in allocations.items() if key not in self.references)
+        # A second view of a pooled allocation still belongs to the physical page pool.
+        for key in pool_blocks.keys() & self.owned.keys():
+            self.owned_by_device[key[0]] -= self.owned.pop(key)
+        for key in owned.keys() - pool_blocks.keys() - self.references.keys():
+            self.owned[key] = owned[key]
+            self.owned_by_device[key[0]] += owned[key]
         self.references.update(allocations.keys())
         self.lru[node] = None
         while self.used > self.budget:
@@ -90,6 +100,8 @@ class PrefixCache:
             self.references[key] -= 1
             if not self.references[key]:
                 self.used -= size
+                if key in self.owned:
+                    self.owned_by_device[key[0]] -= self.owned.pop(key)
                 del self.references[key]
         node.state = node.allocations = None
         while node.parent is not None and node.state is None and len(node.children) < 2:

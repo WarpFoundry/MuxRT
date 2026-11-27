@@ -7,6 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 from runtime.kv_pages import KVPagePool, PageTable
 from runtime.prefix_cache import PrefixCache
+from runtime.placement import SessionStorage
 
 
 def test_radix():
@@ -26,6 +27,31 @@ def test_radix():
     assert cache.evict_one() and cache.used == 32
     assert cache.root.children[1].edge == (1, 2, 5)
     assert cache.evict_one() and cache.used == 0 and not cache.root.children
+
+
+def test_storage_owners():
+    from weakref import ref
+    a = torch.empty(16, dtype=torch.uint8)
+    page = torch.empty_like(a)
+    owners = SessionStorage()
+    cache = PrefixCache(32)
+    cache.remember([1], "state", [a, page[:1]], pooled=[page])
+    assert cache.used == 32 and cache.owned_by_device["cpu"] == 16
+    for ident in ["one", "two", "three"]:
+        owners.replace(ident, [a, a[:2]])
+    assert not owners.shared_bytes(cache.references)
+    assert cache.evict_one() and cache.owned_by_device["cpu"] == 0
+    assert owners.shared_bytes(cache.references) == {"cpu":16}
+    owners.remove("three")
+    assert owners.shared_bytes(cache.references) == {"cpu":16}
+    assert not owners.private_bytes("two", cache.references)
+    owners.replace("one", [])
+    assert owners.private_bytes("two", cache.references) == {"cpu":16}
+    handle = ref(a)
+    del a
+    assert handle() is None
+    owners.remove("two")
+    assert not owners.references and not owners.shared
 
 
 def test_live_pages():
@@ -55,4 +81,5 @@ def test_live_pages():
 
 if __name__ == "__main__":
     test_radix()
+    test_storage_owners()
     test_live_pages()

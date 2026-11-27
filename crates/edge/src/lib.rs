@@ -2,7 +2,7 @@
 mod install;
 pub mod worker;
 use anyhow::{anyhow, ensure, Result};
-pub use contracts::{Catalog, Plan, Progress, Request};
+pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
 use serde_json::{json, Value};
 use std::{
@@ -27,6 +27,9 @@ impl Client {
     }
     pub fn submit(&self, request: &Request) -> Result<Value> {
         self.exchange(serde_json::to_value(request)?)
+    }
+    pub fn append_input(&self, id: &str, chunk: &InputChunk) -> Result<Value> {
+        self.exchange(json!({"append_input":id, "chunk":chunk}))
     }
     pub fn cancel(&self, id: &str) -> Result<Value> {
         self.exchange(json!({"cancel":id}))
@@ -118,6 +121,13 @@ impl Executor {
             .transfer("restore", id, folder.path(), staging_bytes)?;
         self.cancel(id)?;
         Ok(json!({"snapshot":written,"destination":restored}))
+    }
+    pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<Progress> {
+        self.apply(Action::Input {
+            plan: 0,
+            id: id.into(),
+            chunk,
+        })
     }
     pub fn step(&mut self, id: &str) -> Result<Progress> {
         self.apply(Action::Step {

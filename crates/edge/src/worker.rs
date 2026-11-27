@@ -152,6 +152,14 @@ impl Instance {
                 }
                 id
             }
+            Action::Input { id, chunk, .. } => {
+                if let Err(e) = p.call(json!({"op":"input","id":id,"chunk":chunk}))? {
+                    p.call(json!({"op":"cancel","id":id}))?
+                        .map_err(|s| anyhow!(s))?;
+                    return Ok(Outcome::Rejected(e));
+                }
+                id
+            }
             Action::Cancel { id, .. } => {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;

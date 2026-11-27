@@ -1,6 +1,6 @@
 use crate::{ledger::Ledger, policy::Policy};
 use anyhow::{bail, ensure, Result};
-use contracts::{Catalog, Memory, Plan, Progress, Request, ABI};
+use contracts::{Catalog, InputChunk, Memory, Plan, Progress, Request, ABI};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -16,6 +16,9 @@ struct Entry {
     cancelled: bool,
     failure: Option<String>,
     batch_ready: bool,
+    input_wait: bool,
+    next_input: u64,
+    pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
     next_phase: Option<String>,
     submitted: Instant,
@@ -66,6 +69,11 @@ pub enum Action {
         start: Option<Request>,
         cold: bool,
     },
+    Input {
+        plan: usize,
+        id: String,
+        chunk: InputChunk,
+    },
     Cancel {
         plan: usize,
         id: String,
@@ -95,6 +103,7 @@ impl Action {
         match self {
             Self::Batch { plan, .. }
             | Self::Step { plan, .. }
+            | Self::Input { plan, .. }
             | Self::Cancel { plan, .. }
             | Self::GrowCache { plan, .. }
             | Self::TrimMemory { plan, .. }
@@ -183,6 +192,9 @@ impl Dispatcher {
                 cancelled: false,
                 failure: None,
                 batch_ready: false,
+                input_wait: false,
+                next_input: 0,
+                pending_input: None,
                 cache_wait: None,
                 next_phase: None,
                 submitted: Instant::now(),
@@ -192,6 +204,31 @@ impl Dispatcher {
             },
         );
         Ok(())
+    }
+    pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<()> {
+        let e = self
+            .entries
+            .get_mut(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown session {id}"))?;
+        ensure!(
+            e.input_wait && !e.cancelled,
+            "session is not waiting for input"
+        );
+        ensure!(
+            chunk.sequence == e.next_input,
+            "expected input sequence {}",
+            e.next_input
+        );
+        e.next_input += 1;
+        e.pending_input = Some(chunk);
+        e.input_wait = false;
+        e.since = self.tick;
+        Ok(())
+    }
+    pub fn close_input_on_eof(&mut self) {
+        for e in self.entries.values_mut().filter(|e| e.input_wait) {
+            e.cancelled = true;
+        }
     }
     /// A bound request remains charged until its instance acknowledges cancellation.
     pub fn cancel(&mut self, id: &str) -> Result<bool> {
@@ -277,7 +314,11 @@ impl Dispatcher {
         waiting
     }
     pub fn next_action(&mut self) -> Option<Action> {
-        let mut order: Vec<_> = self.entries.values().collect();
+        let mut order: Vec<_> = self
+            .entries
+            .values()
+            .filter(|e| !e.input_wait || e.cancelled)
+            .collect();
         order.sort_by_key(|e| {
             (
                 std::cmp::Reverse(self.policy.rank(&e.job, self.tick - e.since)),
@@ -482,7 +523,16 @@ impl Dispatcher {
                 break;
             }
         }
-        let a = action?;
+        let mut a = action?;
+        if let Action::Step { plan, id, .. } = &a {
+            if let Some(chunk) = self.entries.get_mut(id)?.pending_input.take() {
+                a = Action::Input {
+                    plan: *plan,
+                    id: id.clone(),
+                    chunk,
+                };
+            }
+        }
         let r = self.residents.entry(a.plan()).or_insert_with(|| Resident {
             charged: self.catalog.plans[a.plan()].resident_mib.clone(),
             cache_debt: self.catalog.plans[a.plan()].cache_growth_mib.clone(),
@@ -499,7 +549,9 @@ impl Dispatcher {
             Action::TrimMemory { .. } | Action::TrimWeights { .. } | Action::Unload { .. } => {
                 r.maintenance = true
             }
-            Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
+            Action::Step { plan, id, .. }
+            | Action::Input { plan, id, .. }
+            | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
                 if let Some(reason) = growth_failure {
                     e.failure = Some(reason);
@@ -537,6 +589,7 @@ impl Dispatcher {
                 .filter(|e| {
                     e.job.id != *id
                         && e.batch_ready
+                        && !e.input_wait
                         && e.bound == Some(*plan)
                         && !e.cancelled
                         && e.job.priority == first.job.priority
@@ -758,6 +811,15 @@ impl Dispatcher {
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
+        if !released && progress.phase == "await_input" && !e.cancelled {
+            e.input_wait = true;
+            e.batch_ready = false;
+            return Some((
+                id,
+                json!({"await_input":true,"next_sequence":e.next_input,
+                                    "partial":progress.telemetry["input_update"]}),
+            ));
+        }
         if released {
             let e = self.entries.remove(&id)?;
             // A sibling may now fit the existing pool without borrowing more memory.

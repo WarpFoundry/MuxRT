@@ -364,3 +364,43 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
         assert!(d.idle());
     }
 }
+
+#[test]
+fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("mic", "large", 0)).unwrap();
+    let open = step(&mut d, "mic");
+    let progress = || Progress {
+        phase: "await_input".into(),
+        tokens: 0,
+        next_phase: None,
+        output: None,
+        telemetry: json!({"input_update":{"accepted":4}}),
+    };
+    let (_, ready) = d.complete(&open, progress(), 0.1).unwrap();
+    assert_eq!(ready["next_sequence"], 0);
+    assert!(d.next_action().is_none());
+    // This same-device request can run while the open stream is parked.
+    d.add(job("peer", "large", 1)).unwrap();
+    let peer = step(&mut d, "peer");
+    done(&mut d, &peer, true);
+    let chunk = |sequence| contracts::InputChunk {
+        sequence,
+        end: false,
+        data: json!([1, 2]),
+    };
+    assert!(d.append_input("mic", chunk(1)).is_err());
+    d.append_input("mic", chunk(0)).unwrap();
+    assert!(d.append_input("mic", chunk(0)).is_err());
+    let input = d.next_action().unwrap();
+    assert!(matches!(input, Action::Input { .. }));
+    assert!(d.next_action().is_none());
+    let (_, ready) = d.complete(&input, progress(), 0.1).unwrap();
+    assert_eq!(ready["next_sequence"], 1);
+    assert!(!d.cancel("mic").unwrap());
+    assert!(d.append_input("mic", chunk(1)).is_err());
+    let cancel = d.next_action().unwrap();
+    assert!(matches!(cancel, Action::Cancel { .. }));
+    done(&mut d, &cancel, false);
+    assert!(d.idle());
+}

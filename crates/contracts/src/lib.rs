@@ -29,6 +29,15 @@ pub struct Request {
     pub trace: bool,
 }
 
+/// A sequenced input piece for a session parked at an input boundary.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InputChunk {
+    pub sequence: u64,
+    #[serde(default)]
+    pub end: bool,
+    pub data: Value,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Quality {
     pub suite: String,

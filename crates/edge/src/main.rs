@@ -1,6 +1,6 @@
 mod probe;
 use anyhow::{anyhow, bail, ensure, Context, Result};
-use contracts::{Catalog, Progress, Request};
+use contracts::{Catalog, InputChunk, Progress, Request};
 use dispatch::{
     policy::{Interactive, Policy, RoundRobin},
     queue::{Action, Dispatcher},
@@ -24,6 +24,7 @@ use std::{
 type Reply = Sender<Value>;
 enum Event {
     Submit(Request, Reply),
+    Append(String, InputChunk, Reply),
     Cancel(String, Reply),
     Done(Action, Outcome, f64, Option<f64>),
     Drain,
@@ -33,6 +34,12 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
     let event = if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
+    } else if let Some(id) = v["append_input"].as_str() {
+        Event::Append(
+            id.into(),
+            serde_json::from_value(v["chunk"].clone())?,
+            reply,
+        )
     } else {
         Event::Submit(serde_json::from_value(v)?, reply)
     };
@@ -95,6 +102,14 @@ fn event(
                 }
             }
         }
+        Event::Append(id, chunk, reply) => match core.append_input(&id, chunk) {
+            Ok(()) => {
+                clients.insert(id, reply);
+            }
+            Err(e) => {
+                let _ = reply.send(json!({"id":id,"error":e.to_string()}));
+            }
+        },
         Event::Cancel(id, reply) => {
             let answer = match core.cancel(&id) {
                 Ok(queued) => {
@@ -200,6 +215,9 @@ fn drive(
         };
         for ev in first.into_iter().chain(rx.try_iter()) {
             event(ev, &mut core, &mut clients, &mut actors, &mut drain);
+        }
+        if drain {
+            core.close_input_on_eof();
         }
         for id in core.expire() {
             if let Some(reply) = clients.remove(&id) {

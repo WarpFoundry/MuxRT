@@ -1,0 +1,53 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "prewarm": [
+    "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "invalid-encoder-warmup",
+    "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "encoder_warmup": {
+    "report": {
+      "cuda_peak_allocated_mib": 101.43408203125,
+      "result": {
+        "encoded_tokens": 7,
+        "texts": 1
+      }
+    },
+    "reserved_work_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 256
+    },
+    "status": "ready"
+  },
+  "failed_warmup": {
+    "elapsed_ms": 1950.665861,
+    "error": "warmup failed: embedding expects 1 to 8 strings in texts",
+    "reserved_work_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 256
+    },
+    "status": "failed"
+  },
+  "load_ms": {
+    "bge-small-zh-v1.5": 1852.4311980000002,
+    "whisper-tiny": 1184.39462
+  },
+  "started_on_demand": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "failed_request": {
+    "error": "worker closed its reply channel during tick",
+    "id": "generate"
+  },
+  "error_while_cooling": {
+    "error": "instance Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b in restart backoff; retry after 1499 ms",
+    "id": "too-soon"
+  },
+  "backoff_on_exit": {
+    "consecutive_failures": 1,
+    "retry_after_ms": 1500
+  },
+  "audio_samples_before_loss": 64000,
+  "final_audio_samples": 176000,
+  "audio_tokens_match_standalone": true,
+  "embedding_matches_before_loss": true,
+  "healthy_instances_reloaded": false,
+  "recovered_generation_tokens": 48,
+  "recovered_generation_matches_standalone": true
+}

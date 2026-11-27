@@ -50,6 +50,14 @@ python3 tests/registry.py
 
 示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/edge serve CATALOG /tmp/edge.sock` 启动 Unix socket 服务。Rust 应用使用 `edge::Client::submit/cancel`，单应用使用 `edge::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `EDGE_POLICY=round-robin` 可切换策略。
 
+### 按需启动、预热与故障查询
+
+共享服务默认随请求启动实例。若某些实例需要提前就绪，在清单顶层的 `prewarm` 数组中按顺序填写计划 ID。调度器逐个检查设备兼容性、常驻容量和启动工作区；已加载的实例可以复用。超出可用容量的预热项会报告 `skipped_capacity`，装载或预热出错会记录具体原因，服务继续处理其他实例。请求驱动的加载保持原有的回收与换出策略。
+
+每个计划可用 `load_work_mib` 声明各域的启动临时峰值。权重及捕获后留存的图计在 `resident_mib`。冷请求的装载与首步串行，按两者在每个域的较大临时峰值预留。预热名单不需要创建用户会话。若架构需要执行代表性计算，可在计划的 `warmup` 字段中给出该插件接受的配置。共享服务和 SDK 的冷加载均等到 `warmup(config)` 完成才就绪；省略配置则完成插件装载后就绪。例如 BGE 插件支持 `"warmup":{"texts":["预热编码器"]}`。其他架构可声明自己的输入或执行方式。
+
+Rust 的 `Client::instances()` 或本机服务请求 `{"instances":true}` 返回各计划的状态、最近加载耗时及预热结果。某个 worker 退出时，服务回收进程、释放承诺资源，并向绑定到它的请求返回错误；尚未绑定的请求可选择其他兼容计划。清单顶层可配置 `"restart":{"backoff_ms":[250,500],"cooldown_ms":30000}`，这些也是默认值。连续前两次失败后分别等待 250 和 500 ms，之后每次失败进入 30 秒冷却；新请求在窗口结束后可以重新触发加载，成功完成一次推理即清除连续失败计数。输出已提交的旧会话需要可恢复的检查点才能继续，当前进程故障会结束受影响请求。[单卡进程故障回放](docs/acceptance.md#单卡预热实例退出与同卡会话隔离)
+
 ## 运行本地语言或决策模型
 
 本机实测环境为 Python 3.12、PyTorch 2.8.0+cu128、Transformers 5.5.4、safetensors 0.8.0、C++17。CPU 和 CUDA 使用同一套前向。GPU 探测使用 nvidia-smi。将下例的模型目录换成本机路径。

@@ -1,0 +1,42 @@
+{
+  "domain": "cpu:0",
+  "configured_budget_mib": 39,
+  "donor_after_revocation": {
+    "kind": "resident",
+    "plan": "aggregate@cc319259f9f8b3a88f9ad77ebfe1ac6ce33aa8960b4c7e5900b6f1fa43fef869@cpu:0",
+    "reserved_mib": {
+      "cpu:0": 18
+    },
+    "resident_pool_bytes": {
+      "cpu:0": {
+        "allocated": 1048577,
+        "quota": 2097152,
+        "sampled_allocated": 0
+      }
+    }
+  },
+  "held_output": 42,
+  "peer_output": 14,
+  "revocation": {
+    "domain": "cpu:0",
+    "ms": 0.10854899999999999,
+    "report": {
+      "resident_pool_bytes": {
+        "cpu:0": {
+          "allocated": 1048577,
+          "quota": 2097152,
+          "revocable_mib": 0
+        }
+      },
+      "revoked_mib": 14
+    },
+    "requested_mib": 14,
+    "revoked_mib": 14
+  },
+  "regrowth": {
+    "domain": "cpu:0",
+    "granted_mib": 18,
+    "ms": 0.084318,
+    "remaining_debt_mib": 0
+  }
+}

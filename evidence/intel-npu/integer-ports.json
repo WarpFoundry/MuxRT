@@ -1,0 +1,133 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "ports": {
+    "int8": {
+      "output": [
+        -128,
+        2,
+        -1,
+        3,
+        0,
+        100,
+        1,
+        127
+      ],
+      "port_bytes": 16,
+      "busy_delta_us": 3682
+    },
+    "uint8": {
+      "output": [
+        0,
+        127,
+        1,
+        128,
+        2,
+        254,
+        3,
+        255
+      ],
+      "port_bytes": 16,
+      "busy_delta_us": 3720
+    },
+    "int16": {
+      "output": [
+        -32768,
+        128,
+        -129,
+        702,
+        -1,
+        12000,
+        0,
+        32767
+      ],
+      "port_bytes": 32,
+      "busy_delta_us": 3716
+    },
+    "uint16": {
+      "output": [
+        0,
+        32767,
+        1,
+        32768,
+        255,
+        60000,
+        256,
+        65535
+      ],
+      "port_bytes": 32,
+      "busy_delta_us": 3750
+    },
+    "int32": {
+      "output": [
+        -2147483648,
+        1,
+        -16777217,
+        16777217,
+        -1,
+        2147483646,
+        0,
+        2147483647
+      ],
+      "port_bytes": 64,
+      "busy_delta_us": 3765
+    },
+    "uint32": {
+      "output": [
+        0,
+        2147483648,
+        1,
+        2147483649,
+        65536,
+        4294967294,
+        16777217,
+        4294967295
+      ],
+      "port_bytes": 64,
+      "busy_delta_us": 3804
+    },
+    "fp32": {
+      "output": [
+        -2.0,
+        0.25,
+        -1.0,
+        0.5,
+        0.0,
+        1.0,
+        0.125,
+        2.0
+      ],
+      "port_bytes": 64,
+      "busy_delta_us": 4031
+    }
+  },
+  "equal_shape_storage": {
+    "int8": {
+      "blob_bytes": 24424,
+      "port_bytes": 524288
+    },
+    "int32": {
+      "blob_bytes": 25048,
+      "port_bytes": 2097152
+    }
+  },
+  "underfunded_profiles_excluded": [
+    "direct",
+    "package"
+  ],
+  "chained_lookup": {
+    "format": "b",
+    "values": [
+      -1,
+      -7,
+      127,
+      0,
+      -128,
+      33,
+      -61,
+      82
+    ]
+  },
+  "combined_port_bytes": 328,
+  "invalid_inputs_rejected": 9,
+  "stale_type_and_budget_rejected": true
+}

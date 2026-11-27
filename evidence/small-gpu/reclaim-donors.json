@@ -1,0 +1,97 @@
+[
+  {
+    "policy": "round-robin",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 1183,
+    "shortfall_mib": 2,
+    "reload_ms_per_mib": {
+      "packed-lookup": 14.757993500097657,
+      "dense-lookup": 0.3646280019893311
+    },
+    "oldest": "packed-lookup",
+    "allocator_returned_bytes": {
+      "packed-lookup": 23068672
+    },
+    "confirmed_mib": 2,
+    "live_weight_restores": {
+      "packed-lookup": {
+        "rebuild_ms": 16.826024999318175,
+        "grant_and_step_ms": 17.392952
+      }
+    },
+    "recovered_scores_equal": true,
+    "diffusion_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  },
+  {
+    "policy": "interactive",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 1183,
+    "shortfall_mib": 2,
+    "reload_ms_per_mib": {
+      "packed-lookup": 2.1141279976291116,
+      "dense-lookup": 0.3851975016004872
+    },
+    "oldest": "packed-lookup",
+    "allocator_returned_bytes": {
+      "dense-lookup": 23068672
+    },
+    "confirmed_mib": 2,
+    "live_weight_restores": {
+      "dense-lookup": {
+        "rebuild_ms": 0.23343000066233788,
+        "grant_and_step_ms": 0.703802
+      }
+    },
+    "recovered_scores_equal": true,
+    "diffusion_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  },
+  {
+    "policy": "interactive",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budget_mib": 1181,
+    "shortfall_mib": 4,
+    "reload_ms_per_mib": {
+      "packed-lookup": 6.56533350047539,
+      "dense-lookup": 0.37305850128177553
+    },
+    "oldest": "packed-lookup",
+    "allocator_returned_bytes": {
+      "packed-lookup": 23068672,
+      "dense-lookup": 23068672
+    },
+    "confirmed_mib": 4,
+    "live_weight_restores": {
+      "packed-lookup": {
+        "rebuild_ms": 0.474063002911862,
+        "grant_and_step_ms": 0.645726
+      },
+      "dense-lookup": {
+        "rebuild_ms": 0.2332110016141088,
+        "grant_and_step_ms": 0.845349
+      }
+    },
+    "recovered_scores_equal": true,
+    "diffusion_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    }
+  }
+]

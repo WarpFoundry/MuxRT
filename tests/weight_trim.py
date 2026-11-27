@@ -10,7 +10,7 @@ import time
 from service import ROOT, call, chat
 
 
-def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, baseline_runner=None):
+def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, baseline_runner=None, hold_graph=False):
     config = json.loads(catalog.read_text())
     plans = {p["model"]: p for p in config["plans"]}
     source = plans["Qwen3.5-0.8B"]
@@ -27,6 +27,9 @@ def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, base
     if graph_only:
         deficit = 1
         source["options"]["cuda_graph_bucket_mib"] = {"1": 3}
+        if hold_graph:
+            # After Kev's workspace and session release, 2 MiB remain above Qwen's step.
+            source["work_mib"][device] = target["work_mib"][device] + target["session_mib"][device] - 1
     if prefix:
         source["options"].update(kv_page_tokens=8, kv_pool_mib=32, prefix_cache_mib=200, prefix_share_scope="test")
         source["resident_mib"][device] += 232
@@ -78,6 +81,7 @@ def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, base
     assert resumed["trace"][0]["turn"] < front["trace"][0]["turn"] < resumed["trace"][-1]["turn"]
     before = reference["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
     after = resumed["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
+    renewal = None
     grant = None
     waits = []
     if pages:
@@ -98,10 +102,24 @@ def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, base
         report = trim["report"]
         initial, final = [r["trace"][-1]["resources"] for r in (reference, resumed)]
         assert report["evicted_graph_buckets"] == [1] and initial["cuda_graph_owned_bytes"] >= 1048576
-        assert final["cuda_graph_owned_bytes"] == 0 and final["cuda_graph_disabled_buckets"] == [1]
-        assert final["graph_pinned_weight_bytes"] == 0 < initial["graph_pinned_weight_bytes"]
         assert report["removed_weight_bytes"] == 0 and after == before
-        assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
+        loan = report["released_objects_mib"]["projection/1"]
+        rows = [t for t in resumed["trace"] if t["turn"] > front["trace"][0]["turn"]]
+        eager = [t for t in rows if t["resources"]["cuda_graph_owned_bytes"] == 0]
+        assert len(eager) >= 2 and any(t["resources"].get("optional_resident_object") for t in eager)
+        assert all(t["resources"]["graph_pinned_weight_bytes"] == 0 for t in eager)
+        grant = resumed["instance_lifecycle"][source["id"]].get("last_resident_grant")
+        if hold_graph:
+            assert grant is None and len(eager) == len(rows)
+            assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
+        else:
+            assert grant["object"] == "projection/1" and grant["granted_mib"] == loan
+            assert final["cuda_graph_owned_bytes"] == initial["cuda_graph_owned_bytes"]
+            assert final["cuda_graph_capture_ms"] > initial["cuda_graph_capture_ms"]
+            assert final["graph_pinned_weight_bytes"] == initial["graph_pinned_weight_bytes"] > 0
+            assert all(t["resources"]["cuda_graph_owned_bytes"] > 0 for t in rows[len(eager):])
+        renewal = dict(loan_mib=loan, grant=grant, eager_turns=[t["turn"] for t in eager],
+                       post_decision_steps=len(rows), outstanding=final["cuda_graph_disabled_buckets"])
     else:
         assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
     if graphs or baseline_runner:
@@ -113,6 +131,7 @@ def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, base
     return dict(device=device, budget_mib=cap, deficit_mib=deficit, background_tokens=resumed["ok"]["token_ids"],
                 matches_independent=True, decision=front["ok"], trim=trim,
                 **(dict(grant=grant, waits=waits) if pages else {}),
+                **(dict(renewal=renewal) if renewal else {}),
                 first_turn=resumed["trace"][0]["turn"], decision_turn=front["trace"][0]["turn"],
                 last_turn=resumed["trace"][-1]["turn"],
                 before=reference["trace"][-1]["resources"], after=resumed["trace"][-1]["resources"])
@@ -128,7 +147,10 @@ if __name__ == "__main__":
     mode.add_argument("--pages", action="store_true")
     mode.add_argument("--graph-only", action="store_true")
     p.add_argument("--baseline-runner", type=Path, help="old Qwen worker for the graph-only comparison")
+    p.add_argument("--hold-graph", action="store_true", help="leave less than the recapture headroom")
     args = p.parse_args()
+    if args.hold_graph and (not args.graph_only or args.baseline_runner):
+        p.error("--hold-graph requires the current worker and --graph-only")
     if args.baseline_runner and not args.graph_only or args.graph_only and args.graphs:
         p.error("--baseline-runner requires --graph-only; --graph-only already enables graphs")
-    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix, args.pages, args.graph_only, args.baseline_runner), indent=2)+"\n")
+    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix, args.pages, args.graph_only, args.baseline_runner, args.hold_graph), indent=2)+"\n")

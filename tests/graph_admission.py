@@ -132,6 +132,44 @@ def run(catalog):
                 assert captured and disabled == [1] and replays == owned == 0
             else:
                 assert replays > 0 and 0 < owned <= budget * 1048576 and disabled == []
+            if budget == 3:
+                # The graph and the KV pool share the device, but retain separate grant ownership.
+                sdk_catalog = Path(folder) / "paged.json"
+                pools = json.loads(path.read_text())
+                paged = pools["plans"][0]
+                paged["options"].update(kv_page_tokens=8, kv_pool_mib=16)
+                paged["resident_mib"][device] += 16
+                sdk_catalog.write_text(json.dumps(pools))
+                sample = subprocess.run(
+                    [
+                        ROOT / "target/release/examples/renew_resident",
+                        sdk_catalog,
+                        plan["id"],
+                        device,
+                    ],
+                    input=data,
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=120,
+                )
+                record = json.loads(sample.stdout)
+                assert record["ordinary"]["cuda_graph_owned_bytes"] == 0
+                assert record["resumed"]["cuda_graph_owned_bytes"] == owned
+                trimmed_quota = record["trim"]["resident_pool_bytes"][device]["quota"]
+                final_quota = record["resumed"]["resident_pool_bytes"][device]["quota"]
+                assert trimmed_quota == 17 << 20 and final_quota == 19 << 20
+                evidence["sdk_renewal"] = dict(
+                    object=record["object"],
+                    mib=record["granted_mib"],
+                    output_equal=record["output_equal"],
+                    invalid_grants_rejected=record["overgrant_and_duplicate_rejected"],
+                    kv_budget_mib=16,
+                    trimmed_quota_bytes=trimmed_quota,
+                    restored_quota_bytes=final_quota,
+                    eager_bytes=0,
+                    resumed_bytes=owned,
+                )
             evidence[str(budget)] = dict(
                 replays=replays,
                 owned_bytes=owned,

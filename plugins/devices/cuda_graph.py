@@ -18,6 +18,14 @@ class ProjectionBucket:
     replays: int = 0
 
 
+@dataclass
+class ReleasedBucket:
+    mib: int
+    eligible_at: float
+    capture_ms: float
+    misses: int = 0
+
+
 class ProjectionGraphs:
     def __init__(self, buckets, bucket_mib=None, available_bytes=None):
         self.buckets = tuple(sorted(set(buckets)))
@@ -37,12 +45,42 @@ class ProjectionGraphs:
                 )
         self.entries = {}
         self.disabled = set()
+        self.loans = {}
+        self.missed_this_step = set()
         self.replays = 0
         self.capture_ms = 0.0
 
     @property
     def owned_bytes(self):
         return sum(entry.owned_bytes for entry in self.entries.values())
+
+    def pool_quota_bytes(self):
+        return sum(self.reservations.values()) - 1048576 * sum(
+            loan.mib for loan in self.loans.values()
+        )
+
+    def requested_object(self):
+        now = perf_counter()
+        eligible = (
+            bucket
+            for bucket in self.missed_this_step
+            if (loan := self.loans.get(bucket))
+            and loan.misses >= 2
+            and now >= loan.eligible_at
+        )
+        bucket = max(eligible, key=lambda b: self.loans[b].misses, default=None)
+        if bucket is not None:
+            return dict(
+                object=f"projection/{bucket}", setup_ms=self.loans[bucket].capture_ms
+            )
+        return None
+
+    def renew(self, object_id, mib):
+        for bucket, loan in self.loans.items():
+            if object_id == f"projection/{bucket}" and loan.mib == mib:
+                del self.loans[bucket]
+                return
+        raise ValueError("no matching outstanding graph bucket loan")
 
     def bucket_report(self):
         return [
@@ -69,6 +107,9 @@ class ProjectionGraphs:
         before = torch.cuda.memory_reserved()
         removed = 0
         buckets = []
+        released = {}
+        confirmed = 0
+        last_reserved = before
 
         # Prefer a cheaper and less used capture per byte returned.
         def value(key):
@@ -80,21 +121,34 @@ class ProjectionGraphs:
             removed += entry.owned_bytes
             bucket = key[-1]
             buckets.append(bucket)
-            self.disabled.add(bucket)
+            recapture_ms = entry.capture_ms
+            owned = entry.owned_bytes
             entry.graph.reset()
             del entry
             torch.cuda.empty_cache()
-            if (
-                before - torch.cuda.memory_reserved() >= target_bytes
-                and removed >= target_bytes
-            ):
+            reserved = torch.cuda.memory_reserved()
+            credit = min(owned, max(0, last_reserved - reserved)) // 1048576
+            last_reserved = reserved
+            confirmed += credit
+            if self.reservations is not None and credit and bucket not in self.disabled:
+                loan = self.loans.get(bucket)
+                self.loans[bucket] = ReleasedBucket(
+                    credit + (loan.mib if loan else 0),
+                    perf_counter() + recapture_ms / 1000,
+                    recapture_ms,
+                )
+                name = f"projection/{bucket}"
+                released[name] = released.get(name, 0) + credit
+            elif bucket not in self.loans:
+                self.disabled.add(bucket)
+            if confirmed * 1048576 >= target_bytes:
                 break
-        returned = max(0, before - torch.cuda.memory_reserved())
         return dict(
             evicted_graph_buckets=buckets,
             removed_graph_bytes=removed,
-            allocator_returned_bytes=returned,
-            released_mib=min(removed, returned) // 1048576,
+            allocator_returned_bytes=max(0, before - last_reserved),
+            released_mib=confirmed,
+            released_objects_mib=released,
         )
 
     def _capture(self, weight, bucket):
@@ -139,6 +193,10 @@ class ProjectionGraphs:
             bucket,
         )
         if key not in self.entries:
+            if bucket in self.loans:
+                self.missed_this_step.add(bucket)
+                self.loans[bucket].misses += 1
+                return torch.nn.functional.linear(hidden, weight)
             if bucket in self.disabled:
                 return torch.nn.functional.linear(hidden, weight)
             limit = (

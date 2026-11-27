@@ -104,6 +104,7 @@ class Instance:
                 available = (plan["resident_mib"][accelerator] * 1048576 - pool.get("quota", 0)
                              - storage.remaining["cuda"] - storage.bytes_by_device["cuda"])
             self.graph.weights.graphs = ProjectionGraphs(opts["cuda_graph_buckets"], reservations, available)
+            self.load_report.update(self.pool_report())
         self.tok = AutoTokenizer.from_pretrained(
             opts.get("tokenizer", opts["weights"]),
             local_files_only=True,
@@ -332,6 +333,8 @@ class Instance:
                                        requested_cache_mib=growth, **self.pool_report(), **self.session_report(session)))
 
     def tick(self, ident):
+        if self.graph.weights.graphs:
+            self.graph.weights.graphs.missed_this_step.clear()
         s = self.sessions[ident]
         wait = self.cache_wait(s)
         if wait is not None:
@@ -424,6 +427,8 @@ class Instance:
         )
 
     def tick_batch(self, ids):
+        if self.graph.weights.graphs:
+            self.graph.weights.graphs.missed_this_step.clear()
         sessions = [self.sessions[ident] for ident in ids]
         if (
             len(ids) > self.plan.get("decode_batch", 0)
@@ -520,10 +525,17 @@ class Instance:
             report["shared_session_bytes"] = {
                 d: measured["cuda:0" if d == self.accelerator else "cpu"] for d in domains
             }
-        if pool is None:
+        rows = {}
+        if pool:
+            rows[self.accelerator] = {"quota": pool.budget, "allocated": pool.allocated,
+                                      "revocable_mib": pool.revocable_mib() if self.elastic_cache else 0}
+        graphs = self.graph.weights.graphs
+        if graphs and graphs.reservations is not None:
+            row = rows.setdefault(self.accelerator, {"quota": 0, "allocated": 0, "revocable_mib": 0})
+            row["quota"] += graphs.pool_quota_bytes()
+            row["allocated"] += graphs.owned_bytes
+        if not rows:
             return report
-        rows = {self.accelerator: {"quota": pool.budget, "allocated": pool.allocated,
-                                   "revocable_mib": pool.revocable_mib() if self.elastic_cache else 0}}
         if self.prefixes:
             for placement in set(self.graph.placement):
                 domain = self.accelerator if placement == "cuda" else "cpu:0"
@@ -579,10 +591,13 @@ class Instance:
                 if self.elastic_cache:
                     total += prefix_bytes + self.graph.pages.idle_bytes()
                 telemetry["reclaimable_mib"] = {self.accelerator: total // 1048576}
+            wanted_graph = graphs.requested_object()
+            if wanted_graph:
+                telemetry["optional_resident_object"] = dict(domain=self.accelerator, **wanted_graph)
             telemetry.update(
                 cuda_graph_owned_bytes=graphs.owned_bytes,
                 cuda_graph_buckets=graphs.bucket_report(),
-                cuda_graph_disabled_buckets=sorted(graphs.disabled),
+                cuda_graph_disabled_buckets=sorted(graphs.disabled.union(graphs.loans)),
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )
@@ -608,6 +623,12 @@ def serve():
                 worker.open(r["request"])
             elif op == "revoke_pool":
                 value = worker.revoke_pool(r["domain"], r["mib"])
+            elif op == "renew_resident":
+                graphs = worker.graph.weights.graphs
+                if r["domain"] != worker.accelerator or graphs is None:
+                    raise ValueError("no resident object on the requested domain")
+                graphs.renew(r["object"], r["mib"])
+                value = dict(object=r["object"], granted_mib=r["mib"], **worker.pool_report())
             elif op == "grow_cache":
                 value = worker.grow_cache(r["domain"], r["mib"])
             elif op == "trim_memory":

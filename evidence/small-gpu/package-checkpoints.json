@@ -1,6 +1,16 @@
 {
   "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
   "gpu_budget_mib": 425,
+  "consolidation": {
+    "gpu_budget_mib": 850,
+    "reservation": {
+      "cpu:0": 1,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 65
+    },
+    "move_ms": 1.9361199999999998,
+    "fixed_and_moved_equal_reference": true,
+    "distinct_worker_registrations": true
+  },
   "source_revision": "14de1b50c5f8d3ebcce4196c03ba7c4e6266830983f122d21d9f69536fad9e1f",
   "other_revision": "3c19884a5e0e3247fe0f053e803d6fc39738c90d5392874ec3e2c13305b1498f",
   "reference": {
@@ -52,12 +62,12 @@
     }
   ],
   "serialized_bytes": 277,
-  "park_finished_us": 1132921,
-  "foreground_started_us": 1132949,
-  "restore_started_us": 2280747,
+  "park_finished_us": 1161882,
+  "foreground_started_us": 1161908,
+  "restore_started_us": 2334975,
   "cancelled_image_released": true,
   "retried_sequence": 1,
   "restored_equals_reference": true,
-  "revision_refusal": "incompatible model package checkpoint",
+  "revision_refusal": "incompatible snapshot protocol or group",
   "original_survived_refusal": true
 }

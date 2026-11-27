@@ -158,7 +158,7 @@ def replay(python):
                 r["kind"] != "host_checkpoint"
                 for r in call(sock, {"resources": True})["owners"]
             )
-        # Run two revisions concurrently. Leave plan unpinned so the worker verifies the revision.
+        # Run two revisions concurrently. Leave plan unpinned so the routing check can compare the loaded codec identities.
         with serve(folder, cat, env) as sock:
             call(sock, dict(normal_job, id="warm", plan=a["id"]))
             to_second_boundary(sock, job("moving"))
@@ -172,14 +172,59 @@ def replay(python):
             wrong = call(
                 sock, {"relocate": "moving", "target": b["id"], "staging_mib": 1}
             )
-            assert "incompatible model package checkpoint" in wrong.get("error", ""), (
-                wrong
-            )
+            assert "incompatible snapshot protocol or group" in wrong.get(
+                "error", ""
+            ), wrong
             surviving = feed(sock, "moving", 1, [-0.125, 0.25])
             assert surviving["ok"] == reference and surviving["plan"] == a["id"]
+        # Keep a session pinned to a second worker registration on the same physical GPU.
+        # Retiring this target would discard live work. Consolidate the unpinned source instead.
+        replica = dict(a, id=a["id"] + "-replica", plugin="replica-worker", step_ms=500)
+        config = dict(
+            cat,
+            plugins=cat["plugins"] | {"replica-worker": cat["plugins"][a["plugin"]]},
+            plans=[dict(a, step_ms=1), replica, dict(b, step_ms=900)],
+            pressure_migration=True,
+            devices=cat["devices"] | {device: 850},
+        )
+        with serve(folder, config, env) as sock:
+            to_second_boundary(sock, job("mobile"))
+            to_second_boundary(sock, dict(job("fixed"), plan=replica["id"]))
+            before = call(sock, {"resources": True})["owners"]
+            assert any(
+                r.get("request") == "mobile" and r["plan"] == a["id"] for r in before
+            )
+            urgent = call(
+                sock, dict(normal_job, id="urgent", plan=b["id"], priority=10)
+            )
+            assert "ok" in urgent, urgent
+            after = call(sock, {"resources": True})["owners"]
+            assert {
+                r.get("request")
+                for r in after
+                if r["kind"] == "session" and r["plan"] == replica["id"]
+            } == {"mobile", "fixed"}, after
+            assert not any(r["plan"] == a["id"] for r in after)
+            mobile = feed(sock, "mobile", 1, [-0.125, 0.25])
+            fixed = feed(sock, "fixed", 1, [-0.125, 0.25])
+            assert mobile["ok"] == fixed["ok"] == reference
+            (move,) = [step for step in mobile["trace"] if step["phase"] == "relocate"]
+            assert (
+                move["resources"]["restored"]
+                and move["resources"]["waiting_request"] == "urgent"
+            )
+            assert move["finish_us"] <= urgent["trace"][0]["dispatch_us"]
+            assert all(t["phase"] != "relocate" for t in fixed["trace"])
         return {
             "device": device,
             "gpu_budget_mib": 425,
+            "consolidation": {
+                "gpu_budget_mib": 850,
+                "reservation": move["resources"]["reserved_mib"],
+                "move_ms": move["ms"],
+                "fixed_and_moved_equal_reference": True,
+                "distinct_worker_registrations": True,
+            },
             "source_revision": a["options"]["revision"],
             "other_revision": b["options"]["revision"],
             "reference": reference,

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "blob": "mnist.blob",
+  "sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+  "pci_ids": [
+    "0x8086:0xad1d"
+  ],
+  "tasks": [
+    "classify-image"
+  ],
+  "resident_mib": 96,
+  "session_mib": 1,
+  "work_mib": 16,
+  "min_graph_version": "1.0",
+  "ports": {
+    "Input3": {
+      "direction": "input",
+      "shape": [
+        1,
+        1,
+        28,
+        28
+      ],
+      "dtype": "fp32"
+    },
+    "Plus214_Output_0": {
+      "direction": "output",
+      "shape": [
+        1,
+        10
+      ],
+      "dtype": "fp32"
+    }
+  }
+}

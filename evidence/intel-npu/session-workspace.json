@@ -1,0 +1,72 @@
+{
+  "npu": [
+    "npu:0000:00:0b.0"
+  ],
+  "gpu": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "host_limit_mib": 899,
+  "reference": "f9ad1afc68ece6f97e52fde4bb6af4bca7d92d03eafa8cb7ceaf6cbcdbd7f6b8",
+  "trials": [
+    {
+      "mode": "reuse",
+      "reports": false,
+      "sdk_matches": true,
+      "finished_before_cuda_release": false,
+      "host_reserved_while_peer_held_mib": 898,
+      "selected_work_mib": 16,
+      "python_peak_bytes": 8227,
+      "npu_busy_delta_us": 1484,
+      "output": {
+        "digest": "f9ad1afc68ece6f97e52fde4bb6af4bca7d92d03eafa8cb7ceaf6cbcdbd7f6b8",
+        "same_buffer": true,
+        "staging_bytes": 0
+      }
+    },
+    {
+      "mode": "reuse",
+      "reports": true,
+      "sdk_matches": true,
+      "finished_before_cuda_release": true,
+      "host_reserved_while_peer_held_mib": 896,
+      "selected_work_mib": 1,
+      "python_peak_bytes": 8227,
+      "npu_busy_delta_us": 1477,
+      "output": {
+        "digest": "f9ad1afc68ece6f97e52fde4bb6af4bca7d92d03eafa8cb7ceaf6cbcdbd7f6b8",
+        "same_buffer": true,
+        "staging_bytes": 0
+      }
+    },
+    {
+      "mode": "fresh",
+      "reports": true,
+      "sdk_matches": true,
+      "finished_before_cuda_release": false,
+      "host_reserved_while_peer_held_mib": 898,
+      "selected_work_mib": 2,
+      "python_peak_bytes": 1056579,
+      "npu_busy_delta_us": 1506,
+      "output": {
+        "digest": "f9ad1afc68ece6f97e52fde4bb6af4bca7d92d03eafa8cb7ceaf6cbcdbd7f6b8",
+        "same_buffer": false,
+        "staging_bytes": 1048576
+      }
+    },
+    {
+      "mode": "readonly",
+      "reports": true,
+      "sdk_matches": true,
+      "finished_before_cuda_release": false,
+      "host_reserved_while_peer_held_mib": 898,
+      "selected_work_mib": 2,
+      "python_peak_bytes": 1056570,
+      "npu_busy_delta_us": 1459,
+      "output": {
+        "digest": "f9ad1afc68ece6f97e52fde4bb6af4bca7d92d03eafa8cb7ceaf6cbcdbd7f6b8",
+        "same_buffer": true,
+        "staging_bytes": 1048576
+      }
+    }
+  ]
+}

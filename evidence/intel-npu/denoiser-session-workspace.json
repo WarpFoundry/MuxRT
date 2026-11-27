@@ -1,0 +1,160 @@
+{
+  "revision": "f47c93bc2439b56a3bbc2af399aaabb459e6b10d22aeb4bcde32feced5f4494a",
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "sdk": {
+    "cuda": {
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "max_abs_error": 9.133110545622714e-08
+    },
+    "npu": {
+      "output": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "max_abs_error": 0.0005830805133769656,
+      "busy_delta_us": 3334
+    }
+  },
+  "transfer": {
+    "npu-to-cuda": {
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8655831217765808,
+          -0.27568870782852173
+        ]
+      },
+      "max_abs_error": 0.0002604405712077762,
+      "step_devices": [
+        "npu",
+        "cuda",
+        "cuda"
+      ],
+      "transfer": {
+        "destination": {
+          "bytes": 277,
+          "checkpoint_staging_bytes": 277,
+          "payload_bytes": 10
+        },
+        "id": "held",
+        "serialized_bytes": 277,
+        "snapshot": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "source_release": null,
+        "target": "latent-denoiser@f47c93bc2439b56a3bbc2af399aaabb459e6b10d22aeb4bcde32feced5f4494a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      }
+    },
+    "cuda-to-npu": {
+      "output": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "max_abs_error": 0.0005830805133769656,
+      "step_devices": [
+        "cuda",
+        "npu",
+        "npu"
+      ],
+      "transfer": {
+        "destination": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "id": "held",
+        "serialized_bytes": 277,
+        "snapshot": {
+          "bytes": 277,
+          "payload_bytes": 10
+        },
+        "source_release": null,
+        "target": "latent-denoiser@f47c93bc2439b56a3bbc2af399aaabb459e6b10d22aeb4bcde32feced5f4494a@npu:0000:00:0b.0"
+      }
+    }
+  },
+  "npu_replica_restore": {
+    "equal": true,
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "staging_refusal": null,
+    "transfer": {
+      "destination": {
+        "bytes": 245,
+        "next_work_mib": {
+          "cpu:0": 1
+        },
+        "payload_bytes": 10
+      },
+      "snapshot": {
+        "bytes": 245,
+        "payload_bytes": 10
+      },
+      "source_release": null
+    }
+  },
+  "underfunded_graphs_rejected": true,
+  "npu_graph_storage": {
+    "blob_bytes": 232488,
+    "port_bytes": 48
+  },
+  "interleaved_npu_sessions": [
+    {
+      "noise": [
+        0,
+        0
+      ],
+      "max_abs_error": 6.762722625910933e-06
+    },
+    {
+      "noise": [
+        -0.25,
+        0.5
+      ],
+      "max_abs_error": 0.0007011721483153321
+    },
+    {
+      "noise": [
+        0.75,
+        0.125
+      ],
+      "max_abs_error": 0.001998891832789562
+    }
+  ],
+  "service_overlap_us_including_cuda_cold_start": 2508,
+  "warm_service": {
+    "requests_per_device": 8,
+    "steps_per_device": 24,
+    "dispatch_overlap_us": 12901,
+    "npu_busy_delta_us": 14668
+  },
+  "npu_work_after_guidance_mib": [
+    16,
+    1
+  ]
+}

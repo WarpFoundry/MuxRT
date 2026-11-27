@@ -1195,3 +1195,18 @@ RTX 5060 Ti 上的三步 DDIM 模型在第二个去噪步后等候外部输入�
 调度回归另覆盖两个物理域、缺少域或无效上报、恢复到新副本后的额度替换，以及合批后的逐行反馈。单个会话的较小上界只用于单行派发，合批前按计划的整批工作区重新准入。追加输入后原预测失效，追加动作沿用阶段或单行部署额度。[调度回归](../crates/dispatch/tests/admission.rs)
 
 同一版服务另回放了 22 秒的同卡四模型到达轨迹。两段 Whisper Tiny 流式转写、32 个 Kev 决策、20 个 BGE 嵌入和 15 个 Qwen 生成请求均与各自独立执行对照。到达窗口内后台生成 601 个 token，设备显存采样峰值为 3,679 MiB。此轮使用原模型插件的既有工作区声明，用于检查兼容性。[混合回放记录](../evidence/small-gpu/session-workspace-four-models.json)
+
+### NPU 图输出缓冲与跨设备主存准入
+
+Intel Arrow Lake NPU 对 262,144 个 INT32 元素执行编译好的转置图。RTX 5060 Ti 上的扩散会话同时驻留并等待输入。共享主存域的逻辑额度设为 899 MiB，两实例连同活动会话预留 898 MiB。NPU 包在安全点查询本次端口绑定需要的额外数据字节，再预留 1 MiB 给 Python 调用开销。四次回放均从 NPU 忙碌计数确认设备执行。服务和直接 SDK 的整块输出各自与独立转置公式的 SHA-256 摘要相同。
+
+| NPU 调用方式 | 绑定额外分配的数据 | 单步主存授额 | CUDA 会话释放前完成 |
+|---|---:|---:|---|
+| 原地写回，省略工作区报告 | 0 | 16 MiB | 否 |
+| 原地写回，报告当前上界 | 0 | 1 MiB | 是 |
+| 另建输出数组 | 1 MiB | 2 MiB | 否 |
+| 只读输入，写回原数组 | 1 MiB | 2 MiB | 否 |
+
+原地写回时，新输出复用会话的可写数组。只读输入仍要复制一份，另建输出也需要完整的数据空间。原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。[两设备服务与 SDK 回放](../tests/npu_session_workspace.py) · [硬件结果](../evidence/intel-npu/session-workspace.json)
+
+三步 DDIM 扩散包另在 NPU 上把每一去噪步的输出写回本会话的 latent。直接 SDK 在两个 NPU 实例间迁移，目标按恢复后的状态报告 1 MiB，完成后与原实例连续执行逐元素相同。共享服务从 CUDA 迁至 NPU 后，首次追加输入按部署额度授予 16 MiB，下一去噪步按新报告授予 1 MiB。双向迁移的最终 latent 对独立参考的最大绝对误差均小于 0.0006。可使用 `tests/npu_model_steps.py PACKAGE PYTHON OUTPUT --check-workspace` 复现当前去噪包的恢复回执及轨迹。[跨设备回放](../tests/npu_model_steps.py) · [迁移结果](../evidence/intel-npu/denoiser-session-workspace.json)

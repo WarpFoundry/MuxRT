@@ -1,8 +1,8 @@
 """Synchronous Level Zero graph calls available inside a model's isolated worker."""
 
-from array import array
 import ctypes as C
 import json
+from array import array
 from math import prod
 from sys import byteorder
 from threading import Lock

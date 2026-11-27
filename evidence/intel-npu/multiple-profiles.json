@@ -1,0 +1,146 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "revision": "023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015",
+  "logical_host_budget_mib": 113,
+  "cold_discovery": {
+    "models": {
+      "mnist-12": [
+        "classify-image"
+      ]
+    },
+    "plans": {
+      "mnist-12@023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015@npu:0000:00:0b.0@profile=pair": {
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "input_equals": {
+          "/tensors/Input3/shape": [
+            2,
+            1,
+            28,
+            28
+          ]
+        },
+        "model": "mnist-12",
+        "profile": "pair",
+        "revision": "023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015",
+        "tasks": [
+          "classify-image"
+        ]
+      },
+      "mnist-12@023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015@npu:0000:00:0b.0@profile=single": {
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "input_equals": {
+          "/tensors/Input3/shape": [
+            1,
+            1,
+            28,
+            28
+          ]
+        },
+        "model": "mnist-12",
+        "profile": "single",
+        "revision": "023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015",
+        "tasks": [
+          "classify-image"
+        ]
+      }
+    },
+    "revisions": {
+      "mnist-12": [
+        "023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015"
+      ]
+    }
+  },
+  "unsupported_shape_error": "no compatible plan for input; plan mnist-12@023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015@npu:0000:00:0b.0@profile=single: /tensors/Input3/shape mismatch, expected [1,1,28,28]; plan mnist-12@023d5106e537934df274bdcfb5b6335294368a6374c5712bd619a154dc41f015@npu:0000:00:0b.0@profile=pair: /tensors/Input3/shape mismatch, expected [2,1,28,28]",
+  "timeline": [
+    {
+      "request": "original",
+      "profile": "single",
+      "input_shape": [
+        1,
+        1,
+        28,
+        28
+      ],
+      "artifact_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+      "busy_delta_us": 982,
+      "reserved_host_mib": 96
+    },
+    {
+      "request": "reflected",
+      "profile": "single",
+      "input_shape": [
+        1,
+        1,
+        28,
+        28
+      ],
+      "artifact_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+      "busy_delta_us": 907,
+      "reserved_host_mib": 96
+    },
+    {
+      "request": "pair",
+      "profile": "pair",
+      "input_shape": [
+        2,
+        1,
+        28,
+        28
+      ],
+      "artifact_sha256": "248c47b39947dac7c13e45ba17c97992f8043e960b04edf91e8e39ae54ae1b10",
+      "busy_delta_us": 1025,
+      "reserved_host_mib": 96
+    },
+    {
+      "request": "again",
+      "profile": "single",
+      "input_shape": [
+        1,
+        1,
+        28,
+        28
+      ],
+      "artifact_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+      "busy_delta_us": 1004,
+      "reserved_host_mib": 96
+    }
+  ],
+  "artifact_http_gets": [
+    "/edge_model.py",
+    "/single.blob",
+    "/pair.blob"
+  ],
+  "pair_output": [
+    [
+      -37.03125,
+      -5.484375,
+      24.390625,
+      62.71875,
+      35.53125,
+      33.84375,
+      -29.109375,
+      38.0,
+      -45.125,
+      -71.5625
+    ],
+    [
+      -37.1875,
+      40.21875,
+      35.8125,
+      -2.458984375,
+      54.5625,
+      23.234375,
+      -19.203125,
+      42.5,
+      -56.15625,
+      -18.84375
+    ]
+  ],
+  "direct_offline_equals_service": true,
+  "pair_max_abs_vs_single_calls": 0.0,
+  "single_max_abs_vs_official": 0.05233001708984375
+}

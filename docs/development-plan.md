@@ -69,16 +69,16 @@
 
 ### 按问题选参考实现
 
-前文已列出 llama.cpp、LocalAI 和 vLLM 的版本与入口。下面给出各参考在本项目中要回答的问题，以及判断设计是否适用的实验。
+十个模块都可查阅开源实现。针对当前待解决的行为读相关代码，明确上游的所有权、同步或资源假设，再选择本项目的协议和验证用例。下表链接固定到本次阅读的提交。MLC 使用源码修订，和本机 nightly 二进制的对应关系尚未核实。
 
-| 参考 | 本项目借鉴的问题 | 本机验证 |
-|---|---|---|
-| llama.cpp | 模型装载前估算与装载后实占如何影响卸载选择 | 在主存和显存分别受限时比较估算、实占和重载成本。 |
-| LocalAI | 如何按需拉起模型、保留活跃实例、回收空闲实例 | 连续请求两个模型，终止其中一个实例，检查另一个实例的输出和驻留。 |
-| vLLM | 单实例内的阶段峰值、请求调度和 KV 块预算如何衔接 | 使两个实例在同一设备竞争，比较固定分额与按工作项授额。 |
-| SGLang | 如何用前缀匹配、引用和淘汰组织 Radix 缓存 | 两个会话命中同一前缀后分叉并取消其中一个，核对共享页数和另一会话的输出。[Radix 缓存实现](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/mem_cache/radix_cache.py) |
-| MLC LLM | 如何分别描述目标设备、模型库和权重以便端侧部署 | 为同一逻辑模型装载两种已发布变体，记录实际匹配的权重、算子和设备，复测离线加载。[模型库与权重打包](https://llm.mlc.ai/docs/compilation/package_libraries_and_weights.html) |
-| MNN | 模型对象与可复用会话如何分工，如何声明会话计算后端 | 两个会话复用同一模型，核对会话状态隔离、共享权重的计账，以及销毁单会话后的执行。[Session API](https://mnn-docs.readthedocs.io/en/latest/inference/session.html) |
+| 参考实现 | 适用模块 | 源码中的机制 | 本项目的采用方式及验收重点 |
+|---|---|---|---|
+| LocalAI | 实例生命周期、故障隔离 | 按模型串行化关闭操作；按地址关闭时再次核对当前实例。[源码](https://github.com/mudler/LocalAI/blob/dd5780aa904d132c784867d37fc713df8d984c8a/pkg/model/loader.go#L671-L730) | 本机的缩容操作绑定被调度的实例，执行器回应后更新该实例账本。同 GPU 进程故障仍需回归。 |
+| llama.cpp | 执行器、设备算子与搬运 | 分图输入复制前区分预取完成、输入所有者和上一次使用完成；按后端能力使用事件或同步。[源码](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/ggml/src/ggml-backend.cpp#L2110-L2160) | 当前快照走同步复制，检查全部目的域后才发布新状态。增加异步预取时分别跟踪可读事件和允许覆盖源缓冲的事件。 |
+| MLC LLM | 全局调度、调度策略、模型与任务插件 | prefill 动作先选请求和匹配前缀，再为具体模型截取本步输入。[源码](https://github.com/mlc-ai/mlc-llm/blob/ca6274826acda36fc87c9f40218a8819318ff6bb/cpp/serve/engine_actions/new_request_prefill.cc#L33-L80) | 工作项应明确可恢复的起点和允许执行的长度。混合递归模型命中前缀时，还需同位置的递归快照。 |
+| MNN | 内存放置、设备分配器 | 分组空闲块在屏障结束时合入空闲链；部分回收时区分父分配和子块。[源码](https://github.com/alibaba/MNN/blob/7e3c6fb5225d3ccf22807ee641332669df34650d/source/core/BufferAllocator.cpp#L350-L391) | 按底层存储去重，分别报告解除持有和分配器实际归还的字节。重新运行活动会话让路用例，检验归还额度是否会被重复发放。 |
+| vLLM | 运行时缓存、会话与调度 | 命中块时增加引用，从可复用队列移出；最后一个引用释放后才进入队列。[源码](https://github.com/vllm-project/vllm/blob/95c0f928cdeeaa21c4906e73cee6a156e1b3b995/vllm/v1/core/block_pool.py#L392-L425) | 同一物理页可有多个逻辑持有者。当前权重回收用保留引用校验，分页 KV 的验收还要覆盖分叉、部分尾页与设备完成事件。 |
+| SGLang | 前缀索引、会话、可选解码 | Radix 命中路径逐级维护保护计数，驱逐从可回收叶节点选取。[源码](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/mem_cache/radix_cache.py#L582-L647) | 前缀索引与物理页分开持有，运行中会话和草稿验证各自保护引用。启用前缀命中前，应以同变体冷算核对分支输出。 |
 
 ## 研发顺序与阶段验收
 

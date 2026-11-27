@@ -1,0 +1,20 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "controlled_free_mib": 945,
+  "decision_need_mib": 860,
+  "grantable_before_decision_mib": 852,
+  "page_bytes": 884736,
+  "indexed_nonpage_bytes": 78151680,
+  "revoked_mib": 8,
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "backed_bytes_before": 79036416,
+  "backed_bytes_after": 79036416,
+  "reused_tokens": 48,
+  "same_next_token_output": true
+}

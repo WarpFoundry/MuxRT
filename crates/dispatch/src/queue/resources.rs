@@ -76,6 +76,9 @@ impl Dispatcher {
                     .map_or(remaining, |free| remaining.min(*free));
                 let mut row = json!({"limit_mib":limit,"reserved_mib":reserved,"unreserved_mib":remaining,
                     "observed_free_mib":self.headroom.get(d),"grantable_mib":grantable});
+                if self.headroom.contains_key(d) && self.release_needs_observation(d) {
+                    row["release_awaiting_sample"] = json!(true);
+                }
                 if let Some(probe) = self.domain_probes.get(d) {
                     let state = match &probe.result {
                         Some(Ok(())) => "ready",

@@ -1395,3 +1395,47 @@ fn migration_respects_destination_session_limit_and_whole_group_capacity() {
     d.finish_relocation("movable1", true, 1.);
     assert!(d.reserve_relocation("movable2", "text-b", 1).is_err());
 }
+
+#[test]
+fn observed_shortage_waits_for_the_same_domain_to_sample_a_physical_release() {
+    use std::time::Instant;
+    let mut cat = catalog();
+    for p in &mut cat.plans[..2] {
+        p.resident_mib.insert("gpu".into(), 20);
+    }
+    let peer = serde_json::from_value(plan("incoming", "gpu", 30)).unwrap();
+    cat.plans.push(peer);
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "host":{"domains":["cpu"],"command":{"program":"unused"}},
+            "card":{"domains":["gpu"],"command":{"program":"unused"}}
+        }))
+        .unwrap(),
+    );
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for (id, model) in [("a", "large"), ("b", "other")] {
+        d.add(job(id, model, 0)).unwrap();
+        let a = step(&mut d, id);
+        done(&mut d, &a, true);
+    }
+    d.begin_memory_probes().unwrap();
+    d.observe_provider("card", Instant::now(), Ok([("gpu".into(), 10)].into()));
+    d.add(job("waiting", "incoming", 4)).unwrap();
+    let release = d.next_action().unwrap();
+    assert!(matches!(release, Action::Unload { .. }));
+    let early = Instant::now();
+    done(&mut d, &release, false);
+    assert!(d.next_action().is_none());
+    d.observe_provider("card", early, Ok([("gpu".into(), 10)].into()));
+    d.observe_provider("host", Instant::now(), Ok([("cpu".into(), 100)].into()));
+    assert_eq!(
+        d.resources()["domains"]["gpu"]["release_awaiting_sample"],
+        true
+    );
+    d.add(job("separate", "small", 0)).unwrap();
+    let independent = step(&mut d, "separate");
+    done(&mut d, &independent, true);
+    assert!(d.next_action().is_none());
+    d.observe_provider("card", Instant::now(), Ok([("gpu".into(), 40)].into()));
+    step(&mut d, "waiting");
+}

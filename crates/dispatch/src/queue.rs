@@ -116,6 +116,7 @@ struct Resident {
     parking: bool,
     charged: Memory,
     reclaimable: Memory,
+    physical_release: Memory,
     recent_growth: BTreeMap<String, GrowthCharge>,
     pools: BTreeMap<String, ResidentPool>,
     trim_memory: bool,
@@ -301,6 +302,7 @@ pub struct Dispatcher {
     pub headroom: Memory,
     probe_started: Instant,
     domain_probes: BTreeMap<String, headroom::DomainProbe>,
+    released_at: BTreeMap<String, Instant>,
 }
 
 impl Dispatcher {
@@ -351,6 +353,7 @@ impl Dispatcher {
             headroom: Default::default(),
             probe_started: Instant::now(),
             domain_probes: BTreeMap::new(),
+            released_at: BTreeMap::new(),
         })
     }
     fn free_session_slots(&self, plan: usize) -> usize {
@@ -590,7 +593,9 @@ impl Dispatcher {
                         .iter()
                         .map(|m| m.get(device).copied().unwrap_or(0))
                         .fold(0u64, u64::saturating_add);
-                    if extra > *free && extra <= eventual[device] {
+                    if extra > *free
+                        && (extra <= eventual[device] || self.release_needs_observation(device))
+                    {
                         waiting_for_grant = true;
                     } else if extra > *free && !shortage.contains(device) {
                         shortage.push(device.clone());
@@ -787,6 +792,7 @@ impl Dispatcher {
             let r = self.residents.get_mut(&p.plan).unwrap();
             r.maintenance = true;
             r.parking = true;
+            r.physical_release = r.charged.clone();
             r.workspace = p.peak.clone();
             r.dispatched_us = self.origin.elapsed().as_micros();
             return Some(a);
@@ -831,10 +837,15 @@ impl Dispatcher {
                 r.reserve_growth(domain, *mib);
                 r.maintenance = true;
             }
-            Action::RevokePool { .. }
-            | Action::TrimMemory { .. }
-            | Action::TrimWeights { .. }
-            | Action::Unload { .. } => r.maintenance = true,
+            Action::RevokePool { .. } => r.maintenance = true,
+            Action::TrimMemory { domain, mib, .. } | Action::TrimWeights { domain, mib, .. } => {
+                r.physical_release.insert(domain.clone(), *mib);
+                r.maintenance = true;
+            }
+            Action::Unload { .. } => {
+                r.physical_release = r.charged.clone();
+                r.maintenance = true;
+            }
             Action::Step { plan, id, .. }
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
@@ -1152,6 +1163,10 @@ impl Dispatcher {
                     .unwrap_or(0);
                 *r.cache_debt.entry(domain.clone()).or_default() += pages.min(confirmed);
             }
+            r.physical_release.clear();
+            if confirmed > 0 {
+                self.released_at.insert(domain.clone(), Instant::now());
+            }
             r.reclaimable.remove(domain);
             r.maintenance = false;
             let label = if r.trim_memory {
@@ -1165,7 +1180,7 @@ impl Dispatcher {
         if let Action::Unload { .. } = a {
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_unload"] =
                 json!({"ms":ms,"released_reservation_mib":self.residents.get(&plan)?.charged});
-            self.residents.remove(&plan);
+            self.remove_resident(plan);
             return None;
         }
         let resident = self.residents.get_mut(&plan)?;
@@ -1266,7 +1281,7 @@ impl Dispatcher {
     /// Called only after the instance process exits and its resources are released.
     pub fn lost(&mut self, plan: usize, reason: &str, ms: f64) -> Vec<String> {
         self.record_failure(plan);
-        let retired = self.residents.remove(&plan);
+        let retired = self.remove_resident(plan);
         let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
         lifecycle["last_failure"] = json!({"error":reason,"elapsed_ms":ms});
         if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {

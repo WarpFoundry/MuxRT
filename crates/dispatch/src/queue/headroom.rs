@@ -37,6 +37,32 @@ impl Resident {
 }
 
 impl Dispatcher {
+    pub(super) fn remove_resident(&mut self, plan: usize) -> Option<Resident> {
+        let resident = self.residents.remove(&plan)?;
+        let finished = Instant::now();
+        for (domain, &size) in &resident.charged {
+            if size > 0 {
+                self.released_at.insert(domain.clone(), finished);
+            }
+        }
+        Some(resident)
+    }
+
+    /// A low reading alone should not retire another instance before the probe can observe the first release.
+    pub(super) fn release_needs_observation(&self, domain: &str) -> bool {
+        let sampled = self
+            .domain_probes
+            .get(domain)
+            .map_or(self.probe_started, |probe| probe.started);
+        self.released_at
+            .get(domain)
+            .is_some_and(|ack| *ack >= sampled)
+            || self
+                .residents
+                .values()
+                .any(|r| r.physical_release.get(domain).is_some_and(|&n| n > 0))
+    }
+
     /// Arm provider probes before admitting work. Embedded callers opt in explicitly.
     pub fn begin_memory_probes(&mut self) -> Result<()> {
         let mut probes = BTreeMap::new();

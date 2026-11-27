@@ -196,6 +196,7 @@ impl Dispatcher {
 
     pub fn park_rejected(&mut self, p: &Park, reason: &str) {
         let r = self.residents.get_mut(&p.plan).unwrap();
+        r.physical_release.clear();
         r.parking = false;
         r.maintenance = false;
         if let Some(e) = self.entries.get_mut(&p.waiting) {
@@ -206,7 +207,7 @@ impl Dispatcher {
     }
 
     pub fn parked(&mut self, p: &Park, images: Vec<HostCheckpoint>, ms: f64) {
-        let source = self.residents.remove(&p.plan).expect("parking owner");
+        let source = self.remove_resident(p.plan).expect("parking owner");
         let finish = self.origin.elapsed().as_micros();
         let now = Instant::now();
         assert_eq!(p.sessions.len(), images.len());

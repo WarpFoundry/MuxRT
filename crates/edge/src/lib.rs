@@ -45,6 +45,10 @@ impl Client {
     pub fn observability(&self) -> Result<Value> {
         self.exchange(json!({"observability":true}))
     }
+    /// Inspect compatible plans and their initial input constraints before loading any model.
+    pub fn models(&self) -> Result<Value> {
+        self.exchange(json!({"models":true}))
+    }
     pub fn instances(&self) -> Result<Value> {
         self.exchange(json!({"instances":true}))
     }

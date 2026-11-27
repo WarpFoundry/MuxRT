@@ -222,18 +222,26 @@ fn event(
         Event::Models(reply) => {
             let mut models = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
             let mut revisions = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+            let mut plans = BTreeMap::new();
             for plan in core
                 .catalog
                 .plans
                 .iter()
                 .filter(|p| p.compatible(&core.catalog))
             {
+                plans.insert(
+                    &plan.id,
+                    json!({
+                        "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
+                        "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
+                    }),
+                );
                 models.entry(&plan.model).or_default().extend(&plan.tasks);
                 if let Some(revision) = plan.revision() {
                     revisions.entry(&plan.model).or_default().insert(revision);
                 }
             }
-            let _ = reply.send(json!({"models":models,"revisions":revisions}));
+            let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
         }
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());

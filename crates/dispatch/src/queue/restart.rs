@@ -95,14 +95,20 @@ impl Dispatcher {
             .plans
             .iter()
             .filter(|p| p.compatible(&self.catalog) && p.matches_deployment(job));
-        let mut selected = deployments.clone().filter(|p| p.tasks.contains(&job.task));
-        if let Some(first) = selected.next() {
-            if let Some((path, expected)) = first.input_mismatch(&job.input) {
-                if selected.all(|p| p.input_mismatch(&job.input).is_some()) {
-                    bail!("no compatible plan for input; plan {}: {path} mismatch, expected {expected}", first.id);
-                }
-            }
-        } else if let Some(plan) = deployments.next() {
+        let mut mismatches = Vec::new();
+        for plan in deployments.clone().filter(|p| p.tasks.contains(&job.task)) {
+            let Some((path, expected)) = plan.input_mismatch(&job.input) else {
+                bail!("no compatible plan fits physical device capacity");
+            };
+            mismatches.push(format!(
+                "plan {}: {path} mismatch, expected {expected}",
+                plan.id
+            ));
+        }
+        if !mismatches.is_empty() {
+            bail!("no compatible plan for input; {}", mismatches.join("; "));
+        }
+        if let Some(plan) = deployments.next() {
             bail!(
                 "no compatible plan for task {}; plan {} supports {}",
                 job.task,

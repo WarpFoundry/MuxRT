@@ -369,15 +369,11 @@ impl Dispatcher {
             }
             self.headroom
                 .insert(domain.clone(), observed.as_ref().copied().unwrap_or(0));
+            let sampled = observed.is_ok().then_some(started);
             for resident in self.residents.values_mut() {
-                resident.clear_observed_growth(domain, started);
+                resident.observe_pool_and_growth(domain, sampled);
             }
-            observe_session_backing(
-                &mut self.entries,
-                &self.residents,
-                domain,
-                observed.is_ok().then_some(started),
-            );
+            observe_session_backing(&mut self.entries, &self.residents, domain, sampled);
             probe.started = started;
             probe.result = Some(observed.map(|_| ()));
         }
@@ -395,7 +391,7 @@ impl Dispatcher {
         for (domain, mib) in free {
             if !self.domain_probes.contains_key(&domain) {
                 for resident in self.residents.values_mut() {
-                    resident.clear_observed_growth(&domain, started);
+                    resident.observe_pool_and_growth(&domain, Some(started));
                 }
                 observe_session_backing(&mut self.entries, &self.residents, &domain, Some(started));
                 record_drop(

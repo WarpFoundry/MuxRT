@@ -1997,7 +1997,7 @@ fn batch_sampling_and_transfer_keep_private_backing_with_the_right_session() {
 }
 
 #[test]
-fn failed_domain_probe_revokes_its_sampled_private_storage_credit() {
+fn failed_domain_probe_revokes_its_sampled_private_and_pool_storage_credit() {
     use std::time::Instant;
     let mut cat = catalog();
     cat.plans[0].lazy_session_domains = vec!["gpu".into()];
@@ -2018,27 +2018,30 @@ fn failed_domain_probe_revokes_its_sampled_private_storage_credit() {
     d.complete(
         &a,
         serde_json::from_value(json!({"phase":"listen",
-        "input_boundary":{"update":null},"telemetry":{"session_allocated_bytes":{"gpu":2097152}}}))
+        "input_boundary":{"update":null},"telemetry":{"session_allocated_bytes":{"gpu":2097152},
+        "resident_pool_bytes":{"gpu":{"quota":4194304,"allocated":3145728}}}}))
         .unwrap(),
         1.,
     );
     let credit = |d: &Dispatcher| {
-        d.resources()["owners"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|owner| owner["request"] == "listen")
-            .unwrap()["sampled_session_bytes"]["gpu"]
-            .as_u64()
-            .unwrap()
+        let resources = d.resources();
+        let owners = resources["owners"].as_array().unwrap();
+        let session = owners.iter().find(|o| o["request"] == "listen").unwrap();
+        let instance = owners.iter().find(|o| o["kind"] == "resident").unwrap();
+        (
+            session["sampled_session_bytes"]["gpu"].as_u64().unwrap(),
+            instance["resident_pool_bytes"]["gpu"]["sampled_allocated"]
+                .as_u64()
+                .unwrap(),
+        )
     };
     sample(&mut d);
-    assert_eq!(credit(&d), 2097152);
+    assert_eq!(credit(&d), (2097152, 3145728));
     d.observe_provider("card", Instant::now(), Err("unavailable".into()));
-    assert_eq!(credit(&d), 0);
+    assert_eq!(credit(&d), (0, 0));
     assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], 0);
     sample(&mut d);
-    assert_eq!(credit(&d), 2097152);
+    assert_eq!(credit(&d), (2097152, 3145728));
 }
 
 #[test]

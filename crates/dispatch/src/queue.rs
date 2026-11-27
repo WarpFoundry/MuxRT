@@ -330,11 +330,11 @@ impl Resident {
         self.busy.is_none() && !self.maintenance && !self.prewarming
     }
 
-    fn clear_observed_growth(&mut self, domain: &str, sampled: Instant) {
+    fn observe_pool_and_growth(&mut self, domain: &str, sampled: Option<Instant>) {
         let stable = self.pool_stable();
         if let Some(pool) = self.pools.get_mut(domain) {
             // A probe overlapping an operation can observe a transient dip in backing.
-            pool.sampled_allocated = if pool.acknowledged < sampled && stable {
+            pool.sampled_allocated = if stable && sampled.is_some_and(|start| pool.acknowledged < start) {
                 pool.allocated
             } else {
                 0
@@ -344,7 +344,8 @@ impl Resident {
             .recent_growth
             .get(domain)
             .and_then(|g| g.last_ack)
-            .is_some_and(|ack| ack < sampled)
+            .zip(sampled)
+            .is_some_and(|(ack, start)| ack < start)
         {
             self.recent_growth.remove(domain);
         }

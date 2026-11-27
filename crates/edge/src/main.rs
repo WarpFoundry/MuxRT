@@ -27,7 +27,7 @@ enum Event {
     Submit(Request, Reply),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
-    Done(Action, Outcome, f64, Option<f64>),
+    Done(Action, Outcome, f64, Option<(f64, Value)>),
     Drain,
     Headroom(Instant, contracts::Memory),
 }
@@ -54,12 +54,16 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
         let mut instance = None;
         for a in rx {
             let start = Instant::now();
-            let mut load_ms = None;
+            let mut loaded = None;
             let result = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
-                    instance = Some(Instance::load(&cat.plugins[&p.plugin], p, &root)?);
-                    load_ms = Some(start.elapsed().as_secs_f64() * 1000.);
+                    let worker = Instance::load(&cat.plugins[&p.plugin], p, &root)?;
+                    loaded = Some((
+                        start.elapsed().as_secs_f64() * 1000.,
+                        worker.load_report().clone(),
+                    ));
+                    instance = Some(worker);
                 }
                 instance.as_mut().context("missing instance")?.process(&a)
             })();
@@ -73,7 +77,7 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
                     a,
                     out,
                     start.elapsed().as_secs_f64() * 1000.0,
-                    load_ms,
+                    loaded,
                 ))
                 .is_err()
                 || stop
@@ -130,9 +134,9 @@ fn event(
             };
             let _ = reply.send(answer);
         }
-        Event::Done(a, out, ms, load_ms) => {
-            if let Some(cost) = load_ms {
-                core.loaded(a.plan(), cost)
+        Event::Done(a, out, ms, loaded) => {
+            if let Some((cost, report)) = loaded {
+                core.loaded(a.plan(), cost, report)
             }
             if matches!(a, Action::Unload { .. }) {
                 actors.remove(&a.plan());

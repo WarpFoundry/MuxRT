@@ -1,6 +1,9 @@
 """Deployment plans for the Qwen 3.5 text tower and compatible decision adapters."""
 import copy
+import hashlib
 import json
+
+from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, schema_id
 
 
 def describe(d, args, capacity, features, root):
@@ -33,6 +36,14 @@ def describe(d, args, capacity, features, root):
     text = c.get("text_config", c)
     if text.get("model_type") != "qwen3_5_text":
         return None
+    variant = getattr(args, "variant", None)
+    if variant:
+        if extra.get("adapter"):
+            raise ValueError("the Qwen adapter requires a plain base model for a variant")
+        extra["variant"] = str(variant.resolve())
+    index = TensorIndex(base, variant)
+    layout = describe_layers(text, index)
+    extra["state_schema_sha256"] = schema_id(layout)
     big = text["hidden_size"] >= 5000
     for device in capacity:
         cpu = device.startswith("cpu:")
@@ -94,6 +105,8 @@ def describe(d, args, capacity, features, root):
             p["work_mib"][device] = single * args.decode_batch
         if dec:
             p["options"]["head"] = str(d / "head.pt")
+        if variant:
+            p["id"] += "@" + str(variant.resolve().name) + "-" + hashlib.sha256(str(variant.resolve()).encode()).hexdigest()[:10]
         plans.append(p)
         gpu_layers = getattr(args, "gpu_layers", None)
         layers = len(text["layer_types"])
@@ -119,4 +132,12 @@ def describe(d, args, capacity, features, root):
             for budget in mixed.get("batch_work_mib", []):
                 budget["cpu:0"] = budget[device]
             plans.append(mixed)
+    for plan in plans:
+        gpu = plan["compute"][0]
+        kinds = plan["options"].get("placement", [gpu.split(":")[0]] * len(layout))
+        domains = [gpu if kind == "cuda" else "cpu:0" for kind in kinds]
+        costs = memory_plan(layout, domains, plan["context"], plan["options"].get("kv_page_tokens",0))
+        for domain, amount in costs.items():
+            required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
+            plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)
     return {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}, plans

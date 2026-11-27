@@ -155,3 +155,37 @@ def state_costs(layers, placement):
             key = "bytes_per_position" if "positions" in shape else "fixed_bytes"
             entry[key] += prod(n for n in shape if n != "positions") * ELEMENT_BYTES[state["dtype"]]
     return {d:dict(c) for d,c in costs.items()}
+
+
+def page_supported(layer):
+    dim = layer["operator_shape"][2]
+    return layer["kind"] == "full_attention" and dim > 0 and dim & (dim - 1) == 0
+
+
+def memory_plan(layers, placement, context, page_width):
+    """Charge growing dense state to the session and pooled pages to the shared instance pool."""
+    budgets = {}
+    for layer, domain in zip(layers, placement, strict=True):
+        cost = state_costs([layer],[domain])[domain]
+        row = budgets.setdefault(domain, {"session_state_bytes":0, "page_bytes_per_block":0})
+        row["session_state_bytes"] += cost.get("fixed_bytes",0)
+        growing = cost.get("bytes_per_position",0)
+        if page_width and domain.startswith("cuda") and page_supported(layer):
+            row["page_bytes_per_block"] += growing * page_width
+        else:
+            row["session_state_bytes"] += growing * context
+    return budgets
+
+
+def schema_id(layers):
+    schema = [(layer["kind"], layer["operator_shape"], layer["states"]) for layer in layers]
+    return hashlib.sha256(json.dumps(schema,sort_keys=True).encode()).hexdigest()
+
+
+def grouped(layers):
+    groups = {}
+    for entry in layers:
+        shape = {key:value for key,value in entry.items() if key != "layer"}
+        key = json.dumps(shape,sort_keys=True)
+        groups.setdefault(key,dict(shape,layers=[]))["layers"].append(entry["layer"])
+    return list(groups.values())

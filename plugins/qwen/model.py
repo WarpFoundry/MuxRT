@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import torch
 from weights import Weights
-from layout import describe, state_costs
+from layout import describe, state_costs, page_supported
 
 
 class TextGraph:
@@ -100,9 +100,7 @@ class TextGraph:
             self.mlp_kernels[i] = module.forward
 
     def paged_layer(self, layer):
-        dim = self.layers[layer]["operator_shape"][2]
-        return (self.pages is not None and self.placement[layer] == "cuda"
-                and self.types[layer] == "full_attention" and dim & (dim-1) == 0)
+        return self.pages is not None and self.placement[layer] == "cuda" and page_supported(self.layers[layer])
 
     def state_tensors(self, state, include_pages=True):
         for i, block in enumerate(state[1]):

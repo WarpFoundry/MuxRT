@@ -48,6 +48,18 @@ class Instance:
             opts.get("kv_page_tokens", 0),
             opts.get("kv_pool_mib", 0),
         )
+        from layout import grouped, memory_plan, schema_id
+        layers = self.graph.layers
+        signature = schema_id(layers)
+        domains = [accelerator if name == "cuda" else "cpu:0" for name in self.graph.placement]
+        costs = memory_plan(layers, domains, plan["context"], opts.get("kv_page_tokens",0))
+        if "state_schema_sha256" in opts:
+            if opts["state_schema_sha256"] != signature:
+                raise ValueError("plan state schema disagrees with the installed artifact")
+            for domain, amount in costs.items():
+                if amount["session_state_bytes"] > plan["session_mib"].get(domain,0) * 1048576:
+                    raise ValueError(f"session budget below structural state requirement in {domain}")
+        self.load_report = dict(state_schema_sha256=signature, layers=grouped(layers), memory_by_domain=costs)
         self.prefixes = None
         self.elastic_cache = self.graph.pages is not None and set(self.graph.placement) == {"cuda"}
         allowance = plan.get("cache_growth_mib", {}).get(accelerator, 0)
@@ -407,6 +419,8 @@ class Instance:
             "retained_weight_bytes": dict(self.graph.weights.storage.bytes_by_device),
             "transfers": self.graph.transfers.report(),
         }
+        if self.graph.weights.dequantized_bytes:
+            telemetry["weight_dequantization"] = self.graph.weights.dequant_report()
         if self.graph.pages is not None:
             telemetry["kv_pages"] = self.graph.pages.metrics()
         if self.can_share_prefix(s["task"], s["data"]):
@@ -445,6 +459,7 @@ def serve():
                 value = {"abi": 1, "bounded_snapshot_staging": True}
             elif op == "load":
                 worker = Instance(r["plan"])
+                value = worker.load_report
             elif op == "open":
                 worker.open(r["request"])
             elif op == "grow_cache":

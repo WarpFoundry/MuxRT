@@ -17,6 +17,7 @@ struct Peer {
     timeout: Duration,
     bounded_staging: bool,
     warmup_report: Value,
+    load_report: Value,
 }
 impl Peer {
     fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
@@ -48,11 +49,13 @@ impl Peer {
             timeout,
             bounded_staging: false,
             warmup_report: Value::Null,
+            load_report: Value::Null,
         };
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
-        peer.call(json!({"op":"load","plan":plan}))?
+        peer.load_report = peer
+            .call(json!({"op":"load","plan":plan}))?
             .map_err(|s| anyhow!(s))?;
         if let Some(config) = &plan.warmup {
             peer.warmup_report = peer
@@ -115,6 +118,9 @@ pub struct Instance {
     peer: Peer,
 }
 impl Instance {
+    pub fn load_report(&self) -> &Value {
+        &self.peer.load_report
+    }
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
         Ok(Self {
             peer: {

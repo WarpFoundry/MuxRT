@@ -75,6 +75,8 @@ def build(args):
                 candidates = [p for p in candidates if all(dev.startswith("cuda:") for dev in p["compute"])]
             if not candidates:
                 raise ValueError(f"no eligible deployment for {folder}")
+            if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
+                raise ValueError(f"adapter did not resolve the selected variant for {folder}")
             for name, worker in workers.items():
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")
@@ -100,6 +102,7 @@ if __name__ == "__main__":
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--catalog-adapter", action="append", type=Path, default=[], help="trusted external architecture descriptor")
     p.add_argument("--bases", type=Path)
+    p.add_argument("--variant",type=Path,help="apply a local weight variant to the selected model")
     p.add_argument(
         "--chat-template",
         type=Path,
@@ -125,4 +128,6 @@ if __name__ == "__main__":
     )
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
+    if a.variant and len(a.models) != 1:
+        p.error("--variant selects one model root")
     print(json.dumps(build(a), ensure_ascii=False, indent=2))

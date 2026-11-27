@@ -48,6 +48,7 @@ def serve(load):
                 result = {"abi": 1}
             elif op == "load":
                 backend = load(req["plan"])
+                result = getattr(backend, "load_report", None)
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "open":

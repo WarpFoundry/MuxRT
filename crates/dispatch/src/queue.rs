@@ -84,6 +84,7 @@ impl Entry {
 
 #[derive(Default)]
 struct Resident {
+    load_report: Value,
     prewarming: bool,
     dispatched_us: u128,
     dispatch_width: usize,
@@ -854,7 +855,8 @@ impl Dispatcher {
         }
         replies
     }
-    pub fn loaded(&mut self, index: usize, ms: f64) {
+    pub fn loaded(&mut self, index: usize, ms: f64, report: Value) {
+        self.residents.get_mut(&index).unwrap().load_report = report;
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);
     }
     fn advanced(p: &Progress) -> bool {

@@ -90,7 +90,7 @@ impl Dispatcher {
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"load_report":self.residents.get(&i).map(|r| &r.load_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

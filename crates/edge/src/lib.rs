@@ -44,6 +44,9 @@ pub struct Executor {
     plan: Plan,
 }
 impl Executor {
+    pub fn load_report(&self) -> &Value {
+        self.instance.load_report()
+    }
     pub fn load(catalog: &Catalog, id: &str, catalog_root: &Path) -> Result<Self> {
         let plan = catalog
             .plans

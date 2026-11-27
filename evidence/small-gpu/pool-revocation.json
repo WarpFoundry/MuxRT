@@ -1,0 +1,657 @@
+{
+  "520": {
+    "runs": [
+      {
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 12774,
+            "observed_free_mib": 520,
+            "probe_age_ms": 26,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 10806
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.799734,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 133169152,
+                  "revocable_mib": 127
+                }
+              },
+              "revoked_mib": 129
+            },
+            "requested_mib": 129,
+            "revoked_mib": 129
+          },
+          "foreground_elapsed_ms": 834.4359810000001,
+          "first_model_load_ms": 2850.5522069999997,
+          "followup_model_load_record_ms": 2850.5522069999997,
+          "followup_model_elapsed_ms": 861.83657,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 14142,
+            "observed_free_mib": 520,
+            "probe_age_ms": 15,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1373.666442,
+          "first_model_load_ms": 2557.797231,
+          "followup_model_load_record_ms": 2453.311996,
+          "followup_model_elapsed_ms": 3314.443963,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      },
+      {
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 14142,
+            "observed_free_mib": 520,
+            "probe_age_ms": 18,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1384.619427,
+          "first_model_load_ms": 2526.41092,
+          "followup_model_load_record_ms": 2448.421333,
+          "followup_model_elapsed_ms": 3318.441215,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 14142,
+            "observed_free_mib": 520,
+            "probe_age_ms": 26,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 1.36457,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 133169152,
+                  "revocable_mib": 127
+                }
+              },
+              "revoked_mib": 129
+            },
+            "requested_mib": 129,
+            "revoked_mib": 129
+          },
+          "foreground_elapsed_ms": 802.1519470000001,
+          "first_model_load_ms": 2562.335509,
+          "followup_model_load_record_ms": 2562.335509,
+          "followup_model_elapsed_ms": 882.398181,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      },
+      {
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 14142,
+            "observed_free_mib": 520,
+            "probe_age_ms": 11,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 1.258212,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 133169152,
+                  "revocable_mib": 127
+                }
+              },
+              "revoked_mib": 129
+            },
+            "requested_mib": 129,
+            "revoked_mib": 129
+          },
+          "foreground_elapsed_ms": 824.342842,
+          "first_model_load_ms": 2547.885911,
+          "followup_model_load_record_ms": 2547.885911,
+          "followup_model_elapsed_ms": 858.552162,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 264,
+            "limit_mib": 14142,
+            "observed_free_mib": 520,
+            "probe_age_ms": 19,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1394.7417930000001,
+          "first_model_load_ms": 2557.2643040000003,
+          "followup_model_load_record_ms": 2434.147566,
+          "followup_model_elapsed_ms": 3304.407872,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      }
+    ],
+    "median_ms": {
+      "revocation": {
+        "foreground_elapsed_ms": 824.342842,
+        "followup_model_elapsed_ms": 861.83657
+      },
+      "unload": {
+        "foreground_elapsed_ms": 1384.619427,
+        "followup_model_elapsed_ms": 3314.443963
+      }
+    }
+  },
+  "393": {
+    "runs": [
+      {
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 9,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 1.355267,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 0,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 256
+            },
+            "requested_mib": 256,
+            "revoked_mib": 256
+          },
+          "foreground_elapsed_ms": 809.623251,
+          "first_model_load_ms": 2527.246078,
+          "followup_model_load_record_ms": 2527.246078,
+          "followup_model_elapsed_ms": 978.374781,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "granted_mib": 1,
+            "ms": 0.355837,
+            "remaining_debt_mib": 255
+          },
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 3,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1436.568608,
+          "first_model_load_ms": 5016.691531,
+          "followup_model_load_record_ms": 2508.046225,
+          "followup_model_elapsed_ms": 3373.9675079999997,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      },
+      {
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 21,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1399.2036480000002,
+          "first_model_load_ms": 2661.776021,
+          "followup_model_load_record_ms": 2808.77628,
+          "followup_model_elapsed_ms": 3793.886873,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 30,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 1.592209,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 0,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 256
+            },
+            "requested_mib": 256,
+            "revoked_mib": 256
+          },
+          "foreground_elapsed_ms": 805.3188409999999,
+          "first_model_load_ms": 3137.3267889999997,
+          "followup_model_load_record_ms": 3137.3267889999997,
+          "followup_model_elapsed_ms": 895.191489,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "granted_mib": 1,
+            "ms": 0.7204130000000001,
+            "remaining_debt_mib": 255
+          },
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      },
+      {
+        "revocation": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 27,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "revocable_mib": 256,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "ready",
+          "revocation": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "ms": 0.7508779999999999,
+            "report": {
+              "resident_pool_bytes": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+                  "allocated": 0,
+                  "quota": 0,
+                  "revocable_mib": 0
+                }
+              },
+              "revoked_mib": 256
+            },
+            "requested_mib": 256,
+            "revoked_mib": 256
+          },
+          "foreground_elapsed_ms": 808.754973,
+          "first_model_load_ms": 2768.546555,
+          "followup_model_load_record_ms": 2768.546555,
+          "followup_model_elapsed_ms": 927.005542,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "granted_mib": 1,
+            "ms": 0.27279000000000003,
+            "remaining_debt_mib": 255
+          },
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        },
+        "unload": {
+          "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "probe": "controlled GPU free MiB; both workers execute on CUDA",
+          "before_competing_request": {
+            "grantable_mib": 137,
+            "limit_mib": 14142,
+            "observed_free_mib": 393,
+            "probe_age_ms": 26,
+            "probe_provider": "cuda",
+            "probe_state": "ready",
+            "reserved_mib": 1968,
+            "unreserved_mib": 12174
+          },
+          "resident_pool_bytes": {
+            "allocated": 0,
+            "quota": 268435456,
+            "sampled_allocated": 0
+          },
+          "competing_cold_mib": 393,
+          "donor_after_request": "unloaded",
+          "revocation": null,
+          "foreground_elapsed_ms": 1395.5420649999999,
+          "first_model_load_ms": 2536.20838,
+          "followup_model_load_record_ms": 2447.946176,
+          "followup_model_elapsed_ms": 3310.617213,
+          "followup_output": {
+            "ids": [
+              17,
+              18,
+              19
+            ],
+            "logp": [
+              -15.379772186279297,
+              -12.723522186279297,
+              -17.834850311279297
+            ],
+            "tail_logp": -2.4437904357910156e-06
+          },
+          "followup_grant": null,
+          "diffusion_max_abs_error": 9.133110545622714e-08,
+          "followup_model_allocated_bytes": 786432
+        }
+      }
+    ],
+    "median_ms": {
+      "revocation": {
+        "foreground_elapsed_ms": 808.754973,
+        "followup_model_elapsed_ms": 927.005542
+      },
+      "unload": {
+        "foreground_elapsed_ms": 1399.2036480000002,
+        "followup_model_elapsed_ms": 3373.9675079999997
+      }
+    }
+  }
+}

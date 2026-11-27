@@ -27,7 +27,7 @@ enum Event {
     Cancel(String, Reply),
     Done(Action, Outcome, f64, Option<f64>),
     Drain,
-    Headroom(contracts::Memory),
+    Headroom(Instant, contracts::Memory),
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
@@ -82,7 +82,7 @@ fn event(
     draining: &mut bool,
 ) {
     match e {
-        Event::Headroom(m) => core.headroom = m,
+        Event::Headroom(start, m) => core.observe_headroom(start, m),
         Event::Drain => *draining = true,
         Event::Submit(job, reply) => {
             let id = job.id.clone();
@@ -180,7 +180,7 @@ fn drive(
         let devices = cat.devices.clone();
         thread::spawn(move || loop {
             if events
-                .send(Event::Headroom(probe::available(&devices)))
+                .send(Event::Headroom(Instant::now(), probe::available(&devices)))
                 .is_err()
             {
                 break;

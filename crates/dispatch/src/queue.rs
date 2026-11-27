@@ -12,6 +12,7 @@ struct Entry {
     since: u64,
     ticket: u64,
     bound: Option<usize>,
+    first_ack: Option<Instant>,
     cancelled: bool,
     batch_ready: bool,
     next_phase: Option<String>,
@@ -38,6 +39,7 @@ impl Entry {
 #[derive(Default)]
 struct Resident {
     dispatched_us: u128,
+    first_ack: Option<Instant>,
     busy: Option<String>,
     unloading: bool,
     workspace: Memory,
@@ -87,7 +89,8 @@ pub struct Dispatcher {
     origin: Instant,
     measured: BTreeMap<usize, f64>,
     lifecycle: BTreeMap<usize, Value>,
-    pub headroom: contracts::Memory,
+    pub headroom: Memory,
+    probe_started: Instant,
 }
 
 impl Dispatcher {
@@ -119,6 +122,7 @@ impl Dispatcher {
             measured: BTreeMap::new(),
             lifecycle: BTreeMap::new(),
             headroom: Default::default(),
+            probe_started: Instant::now(),
         })
     }
     pub fn add(&mut self, job: Request) -> Result<()> {
@@ -147,6 +151,7 @@ impl Dispatcher {
                 since: self.tick,
                 ticket: self.sequence,
                 bound: None,
+                first_ack: None,
                 cancelled: false,
                 batch_ready: false,
                 next_phase: None,
@@ -184,6 +189,46 @@ impl Dispatcher {
         }
         l
     }
+    pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
+        self.probe_started = started;
+        self.headroom = free;
+    }
+
+    /// A probe can race a cold load or a session opening on another compute device.
+    /// Discount grants until a sample starts after the executor's acknowledgement.
+    fn available_for_grants(&self) -> Memory {
+        let mut free = self.headroom.clone();
+        if free.is_empty() {
+            return free;
+        }
+        let mut reserve = |amount: &Memory| {
+            for (domain, mib) in amount {
+                if let Some(left) = free.get_mut(domain) {
+                    *left = left.saturating_sub(*mib);
+                }
+            }
+        };
+        for (i, resident) in &self.residents {
+            if resident
+                .first_ack
+                .is_none_or(|ack| ack >= self.probe_started)
+            {
+                reserve(&self.catalog.plans[*i].resident_mib);
+            }
+            if resident.busy.is_some() {
+                reserve(&resident.workspace);
+            }
+        }
+        for entry in self.entries.values() {
+            if let Some(i) = entry.bound {
+                if entry.first_ack.is_none_or(|ack| ack >= self.probe_started) {
+                    reserve(&self.catalog.plans[i].session_mib);
+                }
+            }
+        }
+        free
+    }
+
     /// Expire waiting requests immediately and bound sessions at their next safe point.
     pub fn expire(&mut self) -> Vec<String> {
         let mut waiting = Vec::new();
@@ -217,6 +262,7 @@ impl Dispatcher {
             .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
             .collect();
         let ledger = self.ledger();
+        let available = self.available_for_grants();
         let mut action = None;
         'requests: for e in order {
             let mut candidates: Vec<_> = self
@@ -259,14 +305,20 @@ impl Dispatcher {
                 }
                 let mut shortage = ledger.shortage(&required);
                 if e.bound.is_none() || !p.phase_work_mib.is_empty() {
-                    for (device, free) in &self.headroom {
+                    let mut waiting_for_grant = false;
+                    for (device, free) in &available {
                         let extra = required
                             .iter()
                             .map(|m| m.get(device).copied().unwrap_or(0))
                             .fold(0u64, u64::saturating_add);
-                        if extra > *free && !shortage.contains(device) {
+                        if extra > *free && extra <= self.headroom[device] {
+                            waiting_for_grant = true;
+                        } else if extra > *free && !shortage.contains(device) {
                             shortage.push(device.clone());
                         }
+                    }
+                    if shortage.is_empty() && waiting_for_grant {
+                        continue;
                     }
                 }
                 if shortage.is_empty() {
@@ -394,21 +446,15 @@ impl Dispatcher {
             .collect();
         waiting.sort_by_key(|e| e.ticket);
         let mut ledger = self.ledger();
+        let available = self.available_for_grants();
         for (additional, entry) in waiting.into_iter().take(max - 1).enumerate() {
-            if self.headroom.iter().any(|(dev, free)| {
-                let resident = if *cold {
-                    p.resident_mib.get(dev).copied().unwrap_or(0)
-                } else {
-                    0
-                };
-                let work = p.work_mib.get(dev).copied().unwrap_or(0);
-                let sessions = p
-                    .session_mib
+            if available.iter().any(|(dev, free)| {
+                p.session_mib
                     .get(dev)
                     .copied()
                     .unwrap_or(0)
-                    .saturating_mul(additional as u64 + 2);
-                resident.saturating_add(work).saturating_add(sessions) > *free
+                    .saturating_mul(additional as u64 + 1)
+                    > *free
             }) {
                 break;
             }
@@ -493,11 +539,13 @@ impl Dispatcher {
         let resident = self.residents.get_mut(&plan)?;
         let id = resident.busy.take()?;
         resident.last = self.tick;
+        resident.first_ack.get_or_insert_with(Instant::now);
         if matches!(a, Action::Step { cold: false, .. }) && progress.phase != "rejected" {
             let previous = self.measured.entry(plan).or_insert(ms);
             *previous = 0.8 * *previous + 0.2 * ms;
         }
         let e = self.entries.get_mut(&id)?;
+        e.first_ack.get_or_insert_with(Instant::now);
         e.next_phase = progress.next_phase;
         e.working_ms += ms;
         e.batch_ready = progress.telemetry["decode_batch_ready"]

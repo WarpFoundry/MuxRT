@@ -182,9 +182,9 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
         },
         1.,
     );
-    d.headroom.insert(domain.clone(), 1);
+    d.observe_headroom(std::time::Instant::now(), [(domain.clone(), 1)].into());
     assert!(d.next_action().is_none());
-    d.headroom.insert(domain.clone(), 2);
+    d.observe_headroom(std::time::Instant::now(), [(domain.clone(), 2)].into());
     let decode = step(&mut d, "asr");
     let (_, result) = d
         .complete(
@@ -201,4 +201,24 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
         .unwrap();
     assert_eq!(result["trace"][0]["reserved_work_mib"][&domain], 5);
     assert_eq!(result["trace"][1]["reserved_work_mib"][&domain], 2);
+}
+
+#[test]
+fn workers_on_distinct_devices_cannot_spend_the_same_host_headroom() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("cpu".into(), 30);
+    // The logical host limit permits both plans, but the live sample permits only one.
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let sampled = std::time::Instant::now();
+    d.observe_headroom(sampled, [("cpu".into(), 75)].into());
+    d.add(job("first", "large", 0)).unwrap();
+    let first = step(&mut d, "first");
+    d.add(job("next", "small", 0)).unwrap();
+    assert!(d.next_action().is_none());
+    done(&mut d, &first, true);
+    // A sample taken during loading can arrive after the acknowledgement.
+    d.observe_headroom(sampled, [("cpu".into(), 75)].into());
+    assert!(d.next_action().is_none());
+    d.observe_headroom(std::time::Instant::now(), [("cpu".into(), 65)].into());
+    step(&mut d, "next");
 }

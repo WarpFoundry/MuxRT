@@ -13,9 +13,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def call(path, request):
+def call(path, request, *, timeout=240):
     with socket.socket(socket.AF_UNIX) as s:
-        s.settimeout(240)
+        s.settimeout(timeout)
         s.connect(str(path))
         s.sendall((json.dumps(request) + "\n").encode())
         with s.makefile() as stream:

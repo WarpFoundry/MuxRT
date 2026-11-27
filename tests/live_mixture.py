@@ -14,16 +14,21 @@ import wave
 
 from audio_input import open_voice, piece
 from four_gpu_tasks import EVIDENCE, requests
-from service import ROOT, call
+from service import ROOT, call as service_call
 
 
 def percentile95(values):
     return sorted(values)[math.ceil(0.95*len(values))-1]
 
 
-def replay(catalog, wav, clips, policy, engine):
+def replay(catalog, wav, clips, policy, engine, pressure=None):
+    def call(path, request):
+        return service_call(path, request, timeout=900 if pressure else 240)
+
     ref = json.loads((EVIDENCE/"reference.json").read_text())
     generate, speech, embed, decision = requests(wav, ref)
+    if pressure:
+        generate["input"]["messages"][0]["content"] += " red blue green gold" * 32
     with wave.open(str(wav)) as audio:
         frames = audio.getnframes()
         pcm = audio.readframes(frames)
@@ -35,7 +40,7 @@ def replay(catalog, wav, clips, policy, engine):
     with tempfile.TemporaryDirectory() as temp:
         sock = Path(temp)/"edge.sock"
         server = subprocess.Popen([engine, "serve", catalog, sock],
-                                  env={**os.environ, "EDGE_POLICY":policy}, start_new_session=True)
+                                  env={**os.environ, "EDGE_POLICY":policy, **(pressure.env if pressure else {})}, start_new_session=True)
         sampler = None
         samples = Path(temp)/"used-mib"
         try:
@@ -55,21 +60,22 @@ def replay(catalog, wav, clips, policy, engine):
             origin_us = anchor["trace"][-1]["finish_us"]
             assert controls["speech"]["text"] == ref["asr"]["transcript"]
             begin = time.perf_counter()
+            if pressure:
+                pressure.start(sock, begin, clips*seconds, decision, controls["decision"], server.pid)
             def now():
                 return (time.perf_counter()-begin)*1000
             def wait_until(at):
                 time.sleep(max(0,at-now())/1000)
             window_us = origin_us + clips*seconds*1e6
             def issue(job, seq, at):
-                wait_until(at)
                 start = now()
                 reply = call(sock, dict(job,id=f'{job["id"]}-{seq}'))
                 finish = now()
-                assert reply["ok"] == controls[job["id"]]
+                assert reply.get("ok") == controls[job["id"]], (job["id"],seq,reply.get("error"))
                 steps = [(t["dispatch_us"],t["batch_width"],t["ms"],t["estimated_step_ms"])
                          for t in reply["trace"] if job["id"] == "generate" and
                          t["phase"] in ("decode","decode_batch") and t.get("estimated_step_ms") is not None]
-                return dict(timed_steps=steps, scheduled_ms=at, submitted_ms=start, finished_ms=finish, response_ms=finish-start,
+                return dict(timed_steps=steps, scheduled_ms=at, submitted_ms=start, finished_ms=finish, response_ms=finish-start, offered_response_ms=finish-at,
                             first_dispatch_ms=reply["first_dispatch_ms"], first_turn=reply["trace"][0]["turn"],
                             last_turn=reply["trace"][-1]["turn"],
                             max_batch=max((t["resources"] or {}).get("batch_requests",1) for t in reply["trace"]),
@@ -106,11 +112,16 @@ def replay(catalog, wav, clips, policy, engine):
                 for seq in range(math.ceil(duration/period)):
                     at = delay+seq*period
                     if at < duration:
+                        if pressure and job["id"] in ("decision", "generate"):
+                            at = delay + (seq // 3) * (3 * period) + (seq % 3) * 0.025
                         arrivals.append((at,seq,job))
-            # Submit in global arrival order so waiting producers do not occupy all the client threads.
-            with ThreadPoolExecutor(max_workers=24) as clients:
+            # Keep producing arrivals by wall clock even if earlier requests are still blocked.
+            with ThreadPoolExecutor(max_workers=len(arrivals)+1) as clients:
                 voice = clients.submit(microphone)
-                pending = [(job["id"],clients.submit(issue,job,seq,at*1000)) for at,seq,job in sorted(arrivals,key=lambda v:v[0])]
+                pending = []
+                for at, seq, job in sorted(arrivals, key=lambda v:v[0]):
+                    wait_until(at*1000)
+                    pending.append((job["id"], clients.submit(issue, job, seq, at*1000)))
                 clips_out = voice.result()
                 rows = {k:[] for k in ("generate","decision","embed")}
                 for key, future in pending:
@@ -122,7 +133,7 @@ def replay(catalog, wav, clips, policy, engine):
                 costs = [(ms,estimate) for w,ms,estimate in timed.values() if w == width]
                 by_width[width] = dict(dispatches=len(costs), actual_p95_ms=percentile95([ms for ms,_ in costs]),
                                        estimated_p95_ms=percentile95([est for _,est in costs]))
-            summary = {key:dict(requests=len(results), response_p95_ms=percentile95([r["response_ms"] for r in results]),
+            summary = {key:dict(requests=len(results), offered_response_p95_ms=percentile95([r["offered_response_ms"] for r in results]), response_p95_ms=percentile95([r["response_ms"] for r in results]),
                                 first_dispatch_p95_ms=percentile95([r["first_dispatch_ms"] for r in results]))
                        for key, results in rows.items()}
             prompt_window = duration*1000
@@ -133,13 +144,23 @@ def replay(catalog, wav, clips, policy, engine):
             assert gpu_mib
             for c in clips_out:
                 c["interleaved_decisions"] = sum(c["turns"][0] < r["first_turn"] < c["turns"][-1] for r in rows["decision"])
-            return dict(device=gpu, policy=policy, engine_sha256=hashlib.sha256(engine.read_bytes()).hexdigest(), batch_slice_ms=config.get("batch_slice_ms"), timed_decode_by_width=by_width, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
+            observed = {}
+            if pressure:
+                observed = pressure.finish()
+                observed["reference_sha256"] = {
+                    key:hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+                    for key,value in controls.items()}
+                observed["drained_ms"] = max(row["finished_ms"] for group in rows.values() for row in group)
+                observed["drained_ms"] = max(observed["drained_ms"], clips_out[-1]["updates"][-1]["returned_ms"])
+            return dict(**observed, device=gpu, policy=policy, engine_sha256=hashlib.sha256(engine.read_bytes()).hexdigest(), batch_slice_ms=config.get("batch_slice_ms"), timed_decode_by_width=by_width, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
                         audio_s_per_clip=seconds, offered_window_s=duration, background_tokens_from_finished_requests=background_tokens,
                         background_generated_tokens_in_window=sum(r["generated_in_window"] for r in rows["generate"]),
                         device_used_mib=dict(sample_count=len(gpu_mib), peak=max(gpu_mib), minimum=min(gpu_mib)),
                         latency=summary, requests=rows, max_client_lateness_ms=max(r["submitted_ms"]-r["scheduled_ms"]
                                                                                   for group in rows.values() for r in group))
         finally:
+            if pressure:
+                pressure.stop()
             if sampler is not None and sampler.poll() is None:
                 sampler.terminate()
                 sampler.wait(timeout=5)

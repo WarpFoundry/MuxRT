@@ -1,0 +1,301 @@
+"""Compare fixed one-session memory shares and dynamic admission under the same four-model trace."""
+
+import argparse
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import threading
+import time
+
+from live_mixture import replay
+from mixture_headroom import GPU_LIMIT, HOST_LIMIT
+from service import ROOT, call, chat
+
+
+class Pressure:
+    def __init__(self, folder, catalog, fixed):
+        self.clock = folder / "start"
+        self.logs = folder / "logs"
+        self.env = {
+            "EDGE_LOG_DIR": str(self.logs),
+            "EDGE_LOG_LEVEL": "info",
+            "EDGE_LOG_FILE_BYTES": str(1 << 24),
+            "EDGE_LOG_QUEUE": "4096",
+        }
+        self.stopped = threading.Event()
+        self.threads = ThreadPoolExecutor(3)
+        self.shares = {}
+        self.fixed = fixed
+        for p in catalog["plans"]:
+            # One resident, one session and the greater of startup or width-one workspace.
+            work = p.get("batch_work_mib", [p["work_mib"]])[0]
+            share = {
+                d: p["resident_mib"].get(d, 0)
+                + p["session_mib"].get(d, 0)
+                + max(work.get(d, 0), p.get("load_work_mib", {}).get(d, 0))
+                for d in catalog["devices"]
+            }
+            self.shares[p["id"]] = share
+            if fixed:
+                p["max_sessions"] = 1
+        for d in catalog["devices"]:
+            cap = sum(share[d] for share in self.shares.values())
+            assert cap <= catalog["devices"][d]
+            catalog["devices"][d] = cap
+        for row in catalog["memory_probes"].values():
+            (domain,) = row["domains"]
+            command = row["command"]
+            row["command"] = {
+                "program": sys.executable,
+                "args": [
+                    str(ROOT / "tests/mixture_headroom.py"),
+                    str(self.clock),
+                    domain,
+                    command["program"],
+                    *command.get("args", []),
+                ],
+            }
+
+    def start(self, sock, begin, duration, decision, expected, server_pid):
+        self.server_pid = server_pid
+        self.sock = sock
+        self.wall_start = time.time_ns() // 1000
+        pending = self.clock.with_suffix(".new")
+        pending.write_text(json.dumps([begin, duration]))
+        pending.replace(self.clock)
+        self.deadlines = self.threads.submit(
+            self.timed_decisions, begin, duration, decision, expected
+        )
+        self.monitor = self.threads.submit(self.sample)
+        self.cancels = self.threads.submit(self.cancel_requests, begin, duration)
+
+    def timed_decisions(self, begin, duration, decision, expected):
+        outcomes = []
+        for index, at in enumerate(range(4, int(duration), 11)):
+            if self.stopped.wait(max(0, begin + at - time.monotonic())):
+                break
+            start = time.monotonic()
+            reply = call(
+                self.sock, dict(decision, id=f"deadline-{index}", deadline_ms=250)
+            )
+            expired = (
+                reply.get("error_kind") == "deadline"
+                or reply.get("error") == "deadline exceeded"
+            )
+            assert expired or reply.get("ok") == expected, reply
+            outcomes.append(
+                {
+                    "scheduled_s": at,
+                    "submitted_s": start - begin,
+                    "expired": expired,
+                    "elapsed_ms": (time.monotonic() - start) * 1000,
+                }
+            )
+        return outcomes
+
+    def group_pss_kib(self):
+        # The service starts in its own process group, including model workers and probe children.
+        total = 0
+        for stat in Path("/proc").glob("[0-9]*/stat"):
+            try:
+                fields = stat.read_text().rsplit(")", 1)[1].split()
+                if int(fields[2]) != self.server_pid:
+                    continue
+                for line in (stat.parent / "smaps_rollup").read_text().splitlines():
+                    if line.startswith("Pss:"):
+                        total += int(line.split()[1])
+                        break
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+        return total
+
+    def sample(self):
+        peak = Counter()
+        seen_low = Counter()
+        session_peak = Counter()
+        checks = 0
+        peak_pss = pss_samples = 0
+        next_pss = 0
+        while not self.stopped.is_set():
+            sample = call(self.sock, {"resources": True})
+            per_plan = defaultdict(Counter)
+            sessions = Counter()
+            for owner in sample["owners"]:
+                plan = owner["plan"]
+                per_plan[plan].update(owner["reserved_mib"])
+                if owner["kind"] == "session":
+                    sessions[plan] += 1
+            for domain, row in sample["domains"].items():
+                reserved = sum(usage[domain] for usage in per_plan.values())
+                assert reserved == row["reserved_mib"] <= row["limit_mib"], (
+                    domain,
+                    row,
+                )
+                peak[domain] = max(peak[domain], reserved)
+                limit = HOST_LIMIT if domain == "cpu:0" else GPU_LIMIT
+                if row["observed_free_mib"] == limit:
+                    seen_low[domain] += 1
+            for plan, usage in per_plan.items():
+                session_peak[plan] = max(session_peak[plan], sessions[plan])
+                if self.fixed:
+                    assert sessions[plan] <= 1 and all(
+                        n <= self.shares[plan][d] for d, n in usage.items()
+                    ), (plan, usage)
+            if time.monotonic() >= next_pss:
+                peak_pss = max(peak_pss, self.group_pss_kib())
+                pss_samples += 1
+                next_pss = time.monotonic() + 1
+            checks += 1
+            self.stopped.wait(0.10)
+        return {
+            "samples": checks,
+            "peak_reserved_mib": peak,
+            "max_sessions": session_peak,
+            "low_samples": seen_low,
+            "host_group_peak_pss_kib": peak_pss,
+            "pss_samples": pss_samples,
+        }
+
+    def cancel_requests(self, begin, duration):
+        records = []
+        for i, at in enumerate(range(2, int(duration), 11)):
+            if self.stopped.wait(max(0, begin + at - time.monotonic())):
+                break
+            ident = f"cancel-{i}"
+            job = chat(
+                ident, "List the first one hundred integers, one per line.", 180, 12
+            )
+            with socket.socket(socket.AF_UNIX) as conn:
+                conn.settimeout(45)
+                conn.connect(str(self.sock))
+                conn.sendall((json.dumps({"submit": job}) + "\n").encode())
+                with conn.makefile() as stream:
+                    assert json.loads(stream.readline()).get("accepted")
+                    self.stopped.wait(max(0, begin + at + 0.22 - time.monotonic()))
+                    before = call(self.sock, {"resources": True})["owners"]
+                    start = time.monotonic()
+                    assert call(self.sock, {"cancel": ident}).get("cancel_requested")
+                    assert (
+                        json.loads(stream.readline()).get("error_kind") == "cancelled"
+                    )
+                    ms = (time.monotonic() - start) * 1000
+                    after = call(self.sock, {"resources": True})["owners"]
+                    assert all(r.get("request") != ident for r in after)
+                    records.append(
+                        {
+                            "id": ident,
+                            "held_session": any(
+                                r.get("request") == ident for r in before
+                            ),
+                            "cancel_to_terminal_ms": ms,
+                        }
+                    )
+        return records
+
+    def finish(self):
+        cancelled = self.cancels.result()
+        deadlines = self.deadlines.result()
+        self.stopped.set()
+        data = self.monitor.result()
+        assert len(data["low_samples"]) == 2, data
+        assert all(
+            r["kind"] == "resident"
+            for r in call(self.sock, {"resources": True})["owners"]
+        )
+        # A FIFO journal marker makes the measurements independent of background writer lag.
+        assert "error" in call(self.sock, {"id": "end-marker", "task": "no-such-task"})
+        due = time.monotonic() + 5
+        while True:
+            rows = [
+                json.loads(line)
+                for line in (self.logs / "edge.jsonl").read_text().splitlines()
+            ]
+            if any(r["fields"].get("request_id") == "end-marker" for r in rows):
+                break
+            if time.monotonic() > due:
+                raise RuntimeError("missing end-of-run journal marker")
+            time.sleep(0.02)
+        assert list(self.logs.glob("*.jsonl")) == [self.logs / "edge.jsonl"], "journal rotated before collection"
+        status = call(self.sock, {"observability": True})
+        assert (
+            status["queue_dropped"] == status["write_failed"] == status["oversize"] == 0
+        ), status
+        activity = defaultdict(Counter)
+        for r in rows:
+            if r["time_us"] < self.wall_start or r["event"] != "worker_command":
+                continue
+            fields = r["fields"]
+            op = fields["op"]
+            if op in (
+                "load",
+                "unload",
+                "revoke_pool",
+                "grow_cache",
+                "trim_weights",
+                "trim_memory",
+                "export",
+                "restore",
+            ):
+                bucket = activity[fields["instance"]["model"]]
+                bucket[op + "_calls"] += 1
+                bucket[op + "_us"] += fields["duration_us"]
+                for key in ("released_mib", "revoked_mib", "granted_mib"):
+                    bucket[key] += fields.get(key, 0)
+        return {
+            "ledger": data,
+            "memory_activity": activity,
+            "cancelled": cancelled,
+            "decision_deadline_ms": 250,
+            "deadline_results": deadlines,
+            "shares_mib": self.shares,
+            "fixed_sessions": self.fixed,
+        }
+
+    def stop(self):
+        self.stopped.set()
+        self.threads.shutdown()
+
+
+def trial(catalog, wav, clips, mode):
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        config = json.loads(catalog.read_text())
+        # The comparison varies session admission only. Both modes can trim their own resident pools.
+        pressure = Pressure(folder, config, mode == "fixed")
+        manifest = folder / "catalog.json"
+        manifest.write_text(json.dumps(config))
+        result = replay(
+            manifest, wav, clips, "interactive", ROOT / "target/release/edge", pressure
+        )
+        arrivals = sorted(
+            (kind, r["scheduled_ms"])
+            for kind, rows in result["requests"].items()
+            for r in rows
+        )
+        result["arrival_sha256"] = hashlib.sha256(
+            json.dumps(arrivals).encode()
+        ).hexdigest()
+        return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("wav", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--clips", type=int, default=6)
+    parser.add_argument("--mode", choices=["fixed", "dynamic"], required=True)
+    args = parser.parse_args()
+    args.output.write_text(
+        json.dumps(
+            trial(args.catalog, args.wav, args.clips, args.mode),
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n"
+    )

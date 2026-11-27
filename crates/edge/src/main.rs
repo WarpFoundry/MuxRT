@@ -50,8 +50,9 @@ enum Event {
     DeviceRetired(usize, String, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
-fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
-    let v: Value = serde_json::from_str(text)?;
+fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
+    let mut v: Value = serde_json::from_str(&text)?;
+    drop(text);
     let event = if v["models"] == true {
         Event::Models(reply)
     } else if v["instances"] == true {
@@ -72,12 +73,12 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     } else if let Some(id) = v["append_input"].as_str() {
         Event::Append(
             id.into(),
-            serde_json::from_value(v["chunk"].clone())?,
+            serde_json::from_value(v["chunk"].take())?,
             reply,
         )
     } else {
-        if let Some(job) = v.get("submit") {
-            Event::Submit(serde_json::from_value(job.clone())?, reply, true)
+        if let Some(job) = v.get_mut("submit") {
+            Event::Submit(serde_json::from_value(job.take())?, reply, true)
         } else {
             Event::Submit(serde_json::from_value(v)?, reply, false)
         }
@@ -743,7 +744,7 @@ fn main() -> Result<()> {
             }));
             thread::spawn(move || {
                 for line in io::stdin().lock().lines().map_while(Result::ok) {
-                    if let Err(e) = request(&line, &events, reply.clone()) {
+                    if let Err(e) = request(line, &events, reply.clone()) {
                         let _ = reply.send(json!({"error":e.to_string()}));
                     }
                 }
@@ -760,7 +761,7 @@ fn main() -> Result<()> {
                         let mut line = String::new();
                         BufReader::new(&conn).read_line(&mut line)?;
                         let (reply, answer) = mpsc::channel();
-                        let out = match request(&line, &events, reply) {
+                        let out = match request(line, &events, reply) {
                             Ok(()) => answer.recv()?,
                             Err(e) => json!({"error":e.to_string()}),
                         };

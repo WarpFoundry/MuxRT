@@ -798,3 +798,19 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 主存数字是调度预算。程序同时核对了操作系统的子进程状态、服务账本和实际 GPU 输出。宿主进程隔离、Qwen 在执行中退出时 Whisper 流继续运行、GPU 会话迁移和 Intel NPU 命令超时均另外回放通过。[GPU 对照记录](../evidence/small-gpu/idle-worker-exit.json) · [回放脚本](../tests/idle_worker_exit.py)
 
 参考了 vLLM v0.10.2 的 `MultiprocExecutor.start_worker_monitor`。它用工作进程的退出通知监控一个并行执行组。本项目以独立的模型实例为故障边界，复用调度循环，在获取该子进程的退出状态后结算其账本。[vLLM 源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/executor/multiproc_executor.py#L121-L146)
+
+## 计算队列离线、会话隔离与恢复
+
+在 RTX 5060 Ti 和 Intel Arrow Lake NPU 上用同一份三步扩散模型包回放。通过暂时替换 NPU 插件的状态报告注入故障。健康采样仍调用原生 NPU 探针，所有去噪工作均在实际设备上执行。基线 `bd8c029` 始终沿用目录中的设备状态；提供方切换为离线后，固定 NPU 的请求仍能进入 NPU 实例。
+
+| 注入或竞争条件 | 观察到的行为 |
+|---|---|
+| 首次探针被暂缓 | 90 毫秒时限的请求在排队中到期，首次派发时间为空、无 NPU 资源归属 |
+| 探针命令失败 | 已打开的 NPU 会话暂停，GPU 继续执行自动请求。取消一条 NPU 会话后账本释放其会话额度，另一条在重新采样成功后从原位置完成 |
+| 提供方明确报告 NPU 离线 | 旧实例退出后归还主存额度，等待追加输入的会话收到含设备原因的故障回执；指定 NPU 计划的新请求收到相同的设备原因。已有 GPU 会话继续完成 |
+| 恢复 | 同版本模型重新装载到 NPU，三步输出与独立双精度参考的最大绝对误差为 0.000584 以内。故障期间的自动请求走 GPU，误差为 9.14 × 10⁻⁸ 以内 |
+| 正在执行的命令横跨离线与恢复 | 调度器协议回放确认，旧命令先结算，再回收该实例，新请求保留队列位置。设备故障不会计入模型重启退避；另一台设备上的进程退出也不会结算无关请求 |
+
+这次验证覆盖插件报告到调度、回收和重新装载的路径。操作系统驱动的真实复位未做注入。周期采样能发现采样时可见的设备状态，两次采样之间发生并恢复的硬件故障还依赖执行器命令报告。[双设备记录](../evidence/intel-npu/compute-health.json) · [回放脚本](../tests/compute_health.py)
+
+设备健康的职责划分参考 Kubernetes 设备插件 `ListAndWatch`，由设备提供方报告队列变化。这里的端侧调度器独立实现同一模型的重新选路、在途命令结算、实例重新装载和共享主存记账。[设备插件及健康报告](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/#device-plugin-and-unhealthy-devices)

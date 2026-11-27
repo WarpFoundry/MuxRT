@@ -777,3 +777,9 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 ## 扩散采样作为普通前向或可调度步骤
 
 在 RTX 5060 Ti 上，将相同的两通道、3 bit 权重和三步 DDIM 计算分别封装为两个外部模型包入口。普通前向只对外声明任务 `apply`，把迭代和状态清理全部留在模型内部。协作入口在每个时间步交回执行权。两者分别经共享服务运行，随后删除源目录，由独立 SDK 进程加载已安装的版本。四次调用均得到相同的两个 latent 坐标，与独立双精度参考值的最大绝对误差为 9.14 × 10⁻⁸ 以内。服务轨迹分别为 1 个 `calls` 单位和 3 个 `noise_steps` 单位。这个小型回归模型验证模型包边界和调度粒度。[模型包回放](../tests/manifest_model.py) · [GPU 输出和参考值](../evidence/small-gpu/manifest-model.json)
+
+## 冷计划从本机安装或按需下载
+
+同一个服务在两个设备计划均未装载时接受 SDK 后续写入的缓存。旧版在本地可用时仍下载一个额外配置。新版在已安装版本和跨来源共享对象两种情况下均直接使用本地计划。将缺失制品的预计传输时间分别设为 2 ms 和 200 ms，服务分别选择远端和本地。这两个数是用于验证策略的配置值。固定远端的请求等待下载时，另一个自动请求能使用本地计划先完成；即使 SDK 在该请求入队之后才写入缓存也能完成。将远端配置设为 HTTP 503 后，本地路径仍返回与 SDK 一致的输出，固定远端的请求返回制品错误。相同回放通过宿主 CPU 和 Intel NPU，两者均对照独立计算结果。每次 NPU 自动请求均提交原生图，设备忙碌计数增加。[真机记录](../evidence/intel-npu/cache-routing.json) · [回放](../tests/cache_routing.py)
+
+独立参考了 Hugging Face Hub 对版本目录、可共享文件对象的区分，以及只读本地查询的语义。本项目按引擎自己的制品清单和已安装目录做探测，安装、调度和策略均使用仓库中的实现。[Hub 缓存说明](https://huggingface.co/docs/huggingface_hub/en/guides/manage-cache)

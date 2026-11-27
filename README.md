@@ -310,7 +310,37 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 ## 通用模型包
 
-模型作者可在 `edge_model.py` 中声明字典 `EDGE_MODEL` 和装载函数 `load_model`，也可在包根目录提供独立清单 `edge_model.json`，指向已有 Python 模块的装载函数。两种形式均声明 ABI、任务、随包文件及各目标设备的内存预算。目录生成器读取声明、计算文件摘要，从设备插件返回的队列选择目标。代码在获准启动的实例进程中执行。多个模型可以有相同任务名，调用方可固定计划或按模型与设备路由。调度器无需登记新架构或量化方法。
+模型作者可在 `edge_model.py` 中声明字典 `EDGE_MODEL` 和装载函数 `load_model`，也可在包根目录提供独立清单 `edge_model.json`，指向已有 Python 模块的装载函数或随包提供的原生工作进程。两种形式均声明 ABI、任务、随包文件及各目标设备的内存预算。目录生成器读取声明、计算文件摘要，从设备插件返回的队列选择目标。代码在获准启动的实例进程中执行。多个模型可以有相同任务名，调用方可固定计划或按模型与设备路由。调度器无需登记新架构或量化方法。
+
+### 交付 C++ 模型与权重
+
+在 `files` 列出二进制和权重，在相应设备目标声明 `"native_worker": "bin/project"`。目录生成器将该程序标为可执行制品。共享服务或离线 SDK 在实例获准启动后校验并安装文件，启动版本目录内的程序。制品服务可以是 HTTP，设备上的驱动和算子库须与程序兼容。可执行文件和权重分别按摘要缓存。构建部署清单需要 Python。已生成计划的模型前向在原生进程中执行。共享服务的设备探针仍按清单使用各自的可执行程序和依赖。
+
+| 模型已有的入口 | 对接方法 |
+|---|---|
+| 单次 C++ 前向 | 继承 `edge::ForwardModel`，在工厂中从包目录读取权重，在 `predict(task, input)` 返回 JSON 结果。`main` 调用 `edge::serve_forward(factory)`。 |
+| C++ 多步或增量推理 | 实现 `edge::Model::open(task, input)`，返回模型自有的 `edge::Session`。每次 `step()` 返回带阶段名的进度，`input_boundary` 表示等待输入，`output` 表示结束。需要后续输入时实现 `append(chunk)`。驱动核对输入序号并在结束、步进报错、取消或卸载时释放会话对象。追加输入被拒绝时保留原会话位置，可重试。入口为 `edge::serve_model(factory)`。 |
+| 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的批处理、状态快照等操作。随附的 C++ 头文件覆盖单请求步进，可交错持有多个会话。 |
+| 依赖设备插件派生执行条件 | 同时提供 `native_worker` 和 `provider_options`。设备插件仍校验制品，提供输入约束、计划选项及启动所需的参数和环境。随包程序需能消费该绑定结果。 |
+
+工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](native/include/edge/forward_worker.hpp) · [会话接口](native/include/edge/model_worker.hpp)
+
+在仓库根目录执行下列命令可生成示例包。假设本机有带 cuBLAS 开发库的 CUDA Toolkit，`CUDA_HOME` 指向其安装目录，并且编译器可找到 nlohmann/json 头文件。
+
+```sh
+pkg=$(mktemp -d)
+mkdir -p "$pkg/bin"
+cp examples/native_projection/edge_model.json examples/native_projection/weights.json "$pkg/"
+c++ -std=c++17 -O2 -Inative/include -I"$CUDA_HOME/include" \
+    examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
+    -lcublas -lcudart -o "$pkg/bin/project"
+python3 tools/catalog.py "$pkg" --gpu-only > "$pkg/catalog.json"
+echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/edge run "$pkg/catalog.json"
+```
+
+示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](examples/native_projection/model.cpp) · [GPU 回放](evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](evidence/intel-npu/packaged-native-worker.json)
+
+### 交付 Python 模型与权重
 
 例如，下列独立清单把三步去噪模型部署到 CUDA。目录生成器静态读取清单，实例启动时才从已安装的包中导入 `network.api` 并调用 `build(context)`。该函数可以返回一次前向，也可以返回支持逐步调度的模型对象。
 
@@ -341,6 +371,8 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 可选预热 | 在设备目标或具名计划中声明 `warmup`。模型对象或单次前向函数提供 `warmup(config)`，完成设备工作后返回回执。未声明预热时可直接执行前向。单图 Intel NPU 目标接受与推理输入相同的 `{"tensors":{...}}` 配置 |
 | 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
 | 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，`state` 可以是字典、张量或自定义对象。结束或取消时驱动释放会话引用，有 `close()` 时调用一次。每步交回阶段、工作单位及数量，最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
+
+### 执行计划与会话能力
 
 同一设备提供多种实现时，把 `targets[设备插件 ID]` 写成列表。每项是一份完整的设备目标，加上在该列表中唯一的 `profile` 名称。例如单图和双图目标分别声明 `input_equals` 为 `{"/tensors/Input3/shape":[1,1,28,28]}` 和 `{"/tensors/Input3/shape":[2,1,28,28]}`。目标中的可选 `files` 从顶层清单选取其权重、代码依赖或编译图，声明文件始终随计划安装。省略时安装整包。生成目录时用整包所有文件计算共同版本，运行时只取所选计划的文件。已有的单目标字典写法继续生成原来的计划 ID。共享服务的 `{"models":true}` 或 Rust 客户端 `Client::models()` 可在启动实例前查询 `plans`，其中按计划 ID 列出模型、版本、具名计划、任务、计算设备及输入条件。
 

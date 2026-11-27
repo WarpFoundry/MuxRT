@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from package_checkpoints import serve
-from service import ROOT, call
+from service import ROOT, call, chat
 
 
 def replay(model, python, root):
@@ -55,6 +55,11 @@ def replay(model, python, root):
     # Two deployments of the same checkpoint on the same queue.
     wide.update(id=wide["id"] + "-wide")
     config["plans"].append(wide)
+    # Keep both profiles resident so an input refusal can be tested independently of eviction.
+    for plan in config["plans"]:
+        domain = plan["compute"][0]
+        plan["resident_mib"][domain] -= plan["options"]["keep_mib"] - 2048
+        plan["options"]["keep_mib"] = 2048
     tokens = [20 + (i * 19) % 400 for i in range(129)]
 
     def job(name, count, plan=None):
@@ -87,6 +92,19 @@ def replay(model, python, root):
         assert "ok" in exact, exact.get("error")
         backing = exact["trace"][-1]["resources"]["kv_pages"]["allocated_bytes"]
         assert backing == 2097152, backing
+        messages = chat("rendered", " hello" * 65, 1)
+        messages["model"] = short["model"]
+        pinned_chat = call(sock, dict(messages, id="fixed-chat", plan=short["id"]))
+        assert pinned_chat["error_kind"] == "plan_input_mismatch", pinned_chat
+        chat_auto = call(sock, messages)
+        assert chat_auto.get("plan") == wide["id"], chat_auto
+        attempts = [[row["phase"], row["plan"]] for row in chat_auto["trace"]]
+        assert attempts[0] == ["open_declined", short["id"]], attempts
+        assert all(row[1] == wide["id"] for row in attempts[1:])
+        chat_ref = call(sock, dict(messages, id="chat-reference", plan=wide["id"]))
+        assert chat_auto["ok"] == chat_ref["ok"]
+        bad = call(sock, dict(messages, id="invalid-chat", input={"temperature": 1}))
+        assert bad["error_kind"] == "invalid_request", bad
         auto = call(sock, job("automatic", 65))
         assert auto.get("plan") == wide["id"], auto.get("error")
         control = call(sock, job("control", 65, wide))
@@ -129,6 +147,13 @@ def replay(model, python, root):
         "rejected_while_cold": refusal["error"],
         "backing_at_exact_limit_bytes": backing,
         "wide_plan": auto["plan"],
+        "templated_chat": {
+            "pinned_error": pinned_chat["error"],
+            "attempts": attempts,
+            "output": chat_auto["ok"],
+            "matches_reference": True,
+            "invalid_request": bad["error"],
+        },
         "logp": auto["ok"]["logp"],
         "equals_pinned_reference": True,
         "no_route": neither["error"],

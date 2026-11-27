@@ -10,6 +10,10 @@ import sys
 import time
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.extension import PlanInputMismatch
+
+
 class Instance:
     def __init__(self, plan):
         if plan.get("context", 0) <= 0 or plan.get("chunk", 0) <= 0:
@@ -193,10 +197,12 @@ class Instance:
         else:
             raise ValueError("unsupported task")
         limit = data.get("max_tokens", 16) if task == "chat" else 0
-        if not ids or limit < 0 or len(ids) + limit > self.plan["context"]:
-            raise ValueError("request exceeds context or has invalid token limits")
+        if not ids or limit < 0:
+            raise ValueError("request has empty prompt or invalid token limits")
+        if len(ids) + limit > self.plan["context"]:
+            raise PlanInputMismatch(f"request exceeds context of {self.plan['context']} positions")
         if len(ids) > self.max_input_positions:
-            raise ValueError(f"prompt has {len(ids)} positions, KV page pool can hold at most {self.max_input_positions}")
+            raise PlanInputMismatch(f"prompt has {len(ids)} positions, KV page pool can hold at most {self.max_input_positions}")
         self.sessions[req["id"]] = dict(
             task=task,
             ids=ids,
@@ -728,6 +734,8 @@ def serve():
             response = {"ok": value}
         except Exception as err:
             response = {"error": str(err)}
+            if op == "open" and isinstance(err, PlanInputMismatch):
+                response["error_kind"] = "plan_input_mismatch"
         print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
         if op == "unload":
             break

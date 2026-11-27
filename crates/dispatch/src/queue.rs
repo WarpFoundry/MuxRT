@@ -137,7 +137,9 @@ struct Resident {
     parking: bool,
     charged: Memory,
     reclaimable: Memory,
+    reclaim_reload_ms_per_mib: BTreeMap<String, f64>,
     physical_release: Memory,
+    pending_revocation: Option<String>,
     recent_growth: BTreeMap<String, GrowthCharge>,
     pools: BTreeMap<String, ResidentPool>,
     shared_session_bytes: Memory,
@@ -891,63 +893,36 @@ impl Dispatcher {
                     prepare.get_or_insert(i);
                     continue;
                 }
-                for domain in &shortage {
-                    if trim.is_some() {
-                        break;
-                    }
-                    let extra = required.iter().fold(0u64, |total, amount| {
-                        total.saturating_add(amount.get(domain).copied().unwrap_or(0))
-                    });
-                    let missing =
-                        ledger
-                            .deficit(domain, &required)
-                            .max(extra.saturating_sub(
-                                available.get(domain).copied().unwrap_or(u64::MAX),
-                            ));
-                    let donors = self.residents.iter().filter(|(owner, r)| {
-                        **owner != i
-                            && !r.maintenance
-                            && r.busy.is_none()
-                            && self.catalog.plans[**owner]
-                                .compute
-                                .iter()
-                                .all(|d| !busy.contains(d))
-                    });
-                    // Reassign unused quota before discarding any backing storage or weights.
-                    if let Some((owner, amount, _)) = donors
-                        .clone()
-                        .filter_map(|(&owner, r)| {
-                            let amount = missing.min(r.pools.get(domain)?.revocable_mib);
-                            (amount > 0).then_some((owner, amount, r.last))
+                // A release on a different compute queue may still be settling in this domain.
+                if shortage.iter().any(|domain| {
+                    self.residents.values().any(|r| {
+                        r.physical_release.get(domain).copied().unwrap_or(0) > 0
+                            || r.pending_revocation.as_ref() == Some(domain)
+                    })
+                }) {
+                    continue;
+                }
+                if trim.is_none() {
+                    let deficits = shortage
+                        .iter()
+                        .map(|domain| {
+                            let logical = ledger.deficit(domain, &required);
+                            let extra = required.iter().fold(0u64, |total, amount| {
+                                total.saturating_add(amount.get(domain).copied().unwrap_or(0))
+                            });
+                            let observed = extra
+                                .saturating_sub(available.get(domain).copied().unwrap_or(u64::MAX));
+                            // A stale sample after an acknowledgement cannot justify an additional trim.
+                            let missing = if self.release_needs_observation(domain) {
+                                logical
+                            } else {
+                                logical.max(observed)
+                            };
+                            (domain.clone(), missing)
                         })
-                        .max_by_key(|(_, amount, last)| (*amount, std::cmp::Reverse(*last)))
-                    {
-                        trim = Some(Action::RevokePool {
-                            plan: owner,
-                            domain: domain.clone(),
-                            mib: amount,
-                        });
-                        break;
-                    }
-                    if shortage.len() != 1 {
-                        continue;
-                    }
-                    let can_lend = |r: &Resident| {
-                        r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
-                            && r.charged.get(domain).copied().unwrap_or(0) >= missing
-                    };
-                    if let Some((&owner, donor)) = donors
-                        .filter(|(_, r)| can_lend(r))
-                        .min_by_key(|(_, r)| r.last)
-                    {
-                        trim = Some(donor.trim_action(owner, domain, missing, false));
-                    } else if let Some(requester) = self.residents.get(&i) {
-                        // A warm instance can lend its reloadable storage for its
-                        // own session, workspace or cache without displacing a peer.
-                        if can_lend(requester) {
-                            trim = Some(requester.trim_action(i, domain, missing, true));
-                        }
-                    }
+                        .filter(|(_, missing)| *missing > 0)
+                        .collect();
+                    trim = self.reclaim_for(i, &deficits, &busy);
                 }
                 if let Some((domain, &extra_cache)) = growth.first_key_value() {
                     let resident = &self.residents[&i];
@@ -1149,7 +1124,10 @@ impl Dispatcher {
                 r.reserve_growth(domain, *mib);
                 r.maintenance = true;
             }
-            Action::RevokePool { .. } => r.maintenance = true,
+            Action::RevokePool { domain, .. } => {
+                r.pending_revocation = Some(domain.clone());
+                r.maintenance = true;
+            }
             Action::TrimMemory { domain, mib, .. } | Action::TrimWeights { domain, mib, .. } => {
                 r.physical_release.insert(domain.clone(), *mib);
                 r.maintenance = true;
@@ -1503,6 +1481,7 @@ impl Dispatcher {
         let plan = a.plan();
         let resident = self.residents.get_mut(&plan)?;
         if let Action::RevokePool { domain, mib, .. } = a {
+            resident.pending_revocation = None;
             let confirmed = resident.confirm_revocation(domain, *mib, &progress.telemetry);
             resident.maintenance = false;
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_pool_revocation"] = json!({"domain":domain,"requested_mib":mib,"revoked_mib":confirmed,"ms":ms,
@@ -1549,12 +1528,14 @@ impl Dispatcher {
                 return None;
             }
         }
-        if let Action::TrimMemory { domain, .. } | Action::TrimWeights { domain, .. } = a {
+        if let Action::TrimMemory { domain, mib, .. } | Action::TrimWeights { domain, mib, .. } = a
+        {
             let r = self.residents.get_mut(&plan)?;
             let confirmed = progress.telemetry["released_mib"]
                 .as_u64()
                 .unwrap_or(0)
-                .min(r.reclaimable.get(domain).copied().unwrap_or(0));
+                .min(r.reclaimable.get(domain).copied().unwrap_or(0))
+                .min(r.charged.get(domain).copied().unwrap_or(0));
             let charge = r.charged.get_mut(domain)?;
             *charge = charge.saturating_sub(confirmed);
             let remaining = *charge;
@@ -1590,7 +1571,11 @@ impl Dispatcher {
             } else {
                 "last_weight_trim"
             };
-            self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":remaining,"report":progress.telemetry});
+            let mut receipt = json!({"domain":domain,"ms":ms,"requested_mib":mib,"confirmed_mib":confirmed,"remaining_mib":remaining,"report":progress.telemetry});
+            if let Some(rate) = r.reclaim_reload_ms_per_mib.remove(domain) {
+                receipt["estimated_reload_ms_per_mib"] = json!(rate);
+            }
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = receipt;
             return None;
         }
         if let Action::Unload { .. } = a {
@@ -1606,6 +1591,17 @@ impl Dispatcher {
         if let Some(values) =
             total.or_else(|| progress.telemetry["reclaimable_weight_mib"].as_object())
         {
+            resident.reclaim_reload_ms_per_mib = progress.telemetry["reclaim_reload_ms_per_mib"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(d, value)| {
+                    Some((
+                        d.clone(),
+                        value.as_f64().filter(|v| v.is_finite() && *v >= 0.)?,
+                    ))
+                })
+                .collect();
             resident.trim_memory = total.is_some();
             resident.reclaimable = values
                 .iter()

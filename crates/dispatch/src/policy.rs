@@ -40,6 +40,10 @@ pub trait Policy: Send {
     fn replica_key(&self, warm_key: u64, _transfer_ms: f64) -> (u64, u64) {
         (warm_key, 0)
     }
+    /// Rank a comparable estimate for one pass over a MiB of displaced backing.
+    fn reclaim_cost_key(&self, _reload_ms_per_mib: f64) -> u64 {
+        0
+    }
     /// Lower keys select earlier eviction among idle instances that actually relieve pressure.
     fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
         (last_used, 0)
@@ -103,6 +107,9 @@ impl Policy for Interactive {
     }
     fn replica_key(&self, warm_key: u64, transfer_ms: f64) -> (u64, u64) {
         ((transfer_ms * 1000.).round() as u64, warm_key)
+    }
+    fn reclaim_cost_key(&self, reload_ms_per_mib: f64) -> u64 {
+        (reload_ms_per_mib * 1_000_000.).round() as u64
     }
     fn eviction_key(&self, plan: &Plan, last_used: u64) -> (u64, u64) {
         self.retirement_key(plan, last_used, None)

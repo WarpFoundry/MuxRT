@@ -2490,3 +2490,90 @@ fn single_step_time_budget_reserves_time_for_a_waiting_peer_on_the_same_queue() 
     d.catalog.step_slice_ms = std::num::NonZeroU64::new(4);
     assert_eq!(d.step_budget(&current).unwrap().remaining_ms(), 4.);
 }
+
+#[test]
+fn physical_donors_compare_reload_cost_and_can_cover_multiple_domains_together() {
+    for (label, second_rate, second_mib, host_need, expected) in [
+        (
+            "cheaper later provider",
+            Some(0.5),
+            10,
+            0,
+            vec![(1, "gpu", 10)],
+        ),
+        (
+            "missing cost keeps recency",
+            None,
+            10,
+            0,
+            vec![(0, "gpu", 10)],
+        ),
+        (
+            "two domains, two providers",
+            Some(0.5),
+            6,
+            5,
+            vec![(0, "cpu", 5), (1, "gpu", 6), (0, "gpu", 4)],
+        ),
+        ("insufficient aggregate", Some(0.5), 3, 5, vec![]),
+    ] {
+        let provider = |id, queue| {
+            json!({"id":id,"model":id,"tasks":["test"],"plugin":"p",
+            "compute":[queue],"resident_mib":{"gpu":30,"cpu":30},"work_mib":{},"session_mib":{}})
+        };
+        let cat = serde_json::from_value(
+            json!({"version":1,"devices":{"gpu":100,"cpu":100,"front":100},
+            "plugins":{"p":{"program":"unused"}},"plans":[provider("a","gpu"),provider("b","cpu"),
+            {"id":"target","model":"target","tasks":["test"],"plugin":"p","compute":["front"],
+             "resident_mib":{"gpu":50,"cpu":40+host_need},"work_mib":{},"session_mib":{}}]}),
+        )
+        .unwrap();
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for (n, name) in ["a", "b"].iter().enumerate() {
+            d.add(job(name, name, 0)).unwrap();
+            let initial = step(&mut d, name);
+            let amount = if n == 0 {
+                if host_need > 0 {
+                    5
+                } else {
+                    10
+                }
+            } else {
+                second_mib
+            };
+            let cost = if n == 0 { Some(2.) } else { second_rate };
+            let host = if n == 0 { host_need } else { 0 };
+            let report = serde_json::from_value(json!({"phase":"done","tokens":0,"output":true,
+                "telemetry":{"reclaimable_mib":{"gpu":amount,"cpu":host},
+                             "reclaim_reload_ms_per_mib":{"gpu":cost}}}))
+            .unwrap();
+            d.complete(&initial, report, 1.);
+        }
+        d.add(job("front", "target", 8)).unwrap();
+        if expected.is_empty() {
+            assert!(
+                matches!(d.next_action(), Some(Action::Unload { .. })),
+                "{label}"
+            );
+            continue;
+        }
+        for (id, expected_domain, amount) in expected {
+            let action = d.next_action().unwrap();
+            assert!(
+                matches!(&action, Action::TrimMemory{plan,domain,mib,..}
+                if (*plan,domain.as_str(),*mib)==(id,expected_domain,amount)),
+                "{label}: {action:?}"
+            );
+            // The foreground has its own compute queue and must still wait for this receipt.
+            assert!(d.next_action().is_none(), "{label}");
+            d.complete(
+                &action,
+                serde_json::from_value(json!({"phase":"trim","tokens":0,
+                "telemetry":{"released_mib":amount}}))
+                .unwrap(),
+                1.,
+            );
+        }
+        step(&mut d, "front");
+    }
+}

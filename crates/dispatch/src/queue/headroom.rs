@@ -99,6 +99,87 @@ impl Resident {
 }
 
 impl Dispatcher {
+    /// Plan one receipt at a time. Each following turn sees the confirmed physical returns.
+    pub(super) fn reclaim_for(
+        &self,
+        requester: usize,
+        deficits: &Memory,
+        busy: &BTreeSet<&String>,
+    ) -> Option<Action> {
+        if deficits.is_empty() {
+            return None;
+        }
+        let donors: Vec<_> = self
+            .residents
+            .iter()
+            .filter(|(&plan, _)| {
+                !self.invalidated.contains_key(&plan)
+                    && self.catalog.plans[plan].compatible(&self.catalog)
+                    && self.catalog.plans[plan]
+                        .compute
+                        .iter()
+                        .all(|d| !busy.contains(d))
+            })
+            .collect();
+        for (domain, &missing) in deficits {
+            if let Some((&owner, amount, _)) = donors
+                .iter()
+                .filter_map(|&(owner, r)| {
+                    let amount = missing.min(r.pools.get(domain)?.revocable_mib);
+                    (*owner != requester && amount > 0).then_some((owner, amount, r.last))
+                })
+                .max_by_key(|(_, amount, last)| (*amount, std::cmp::Reverse(*last)))
+            {
+                return Some(Action::RevokePool {
+                    plan: owner,
+                    domain: domain.clone(),
+                    mib: amount,
+                });
+            }
+        }
+        let capacity = |r: &Resident, domain: &String| {
+            r.reclaimable
+                .get(domain)
+                .copied()
+                .unwrap_or(0)
+                .min(r.charged.get(domain).copied().unwrap_or(0))
+        };
+        // Avoid destroying backing when the proposed dispatch still cannot fit another domain.
+        if deficits.iter().any(|(domain, need)| {
+            donors
+                .iter()
+                .fold(0u64, |n, (_, r)| n.saturating_add(capacity(r, domain)))
+                < *need
+        }) {
+            return None;
+        }
+        let (domain, &missing) = deficits.first_key_value()?;
+        let mut candidates: Vec<_> = donors
+            .into_iter()
+            .filter_map(|(&id, r)| {
+                let amount = missing.min(capacity(r, domain));
+                (amount > 0).then_some((id, r, amount))
+            })
+            .collect();
+        if candidates.iter().any(|(_, _, n)| *n == missing) {
+            candidates.retain(|(_, _, n)| *n == missing);
+        }
+        // Preserve recency ordering for plugins without comparable estimates.
+        let comparable = candidates
+            .iter()
+            .all(|(_, r, _)| r.reclaim_reload_ms_per_mib.contains_key(domain));
+        let (id, donor, amount) = candidates.into_iter().min_by_key(|(id, r, n)| {
+            let cost = if comparable {
+                self.policy
+                    .reclaim_cost_key(r.reclaim_reload_ms_per_mib[domain])
+            } else {
+                0
+            };
+            (cost, *id == requester, std::cmp::Reverse(*n), r.last, *id)
+        })?;
+        Some(donor.trim_action(id, domain, amount, id == requester))
+    }
+
     pub(super) fn remove_resident(&mut self, plan: usize) -> Option<Resident> {
         let resident = self.residents.remove(&plan)?;
         self.invalidated.remove(&plan);

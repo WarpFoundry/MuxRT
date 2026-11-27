@@ -87,7 +87,7 @@ def bind_package(queue, target, release):
     spec = target["provider_options"]
     if "graphs" in spec:
         graphs = spec["graphs"]
-        if not isinstance(graphs, dict) or not graphs or "blob" in spec:
+        if not isinstance(graphs, dict) or not graphs or "blob" in spec or "batch_graphs" in spec:
             raise ValueError("expected a nonempty map of model-callable graphs")
         library = Path(os.environ.get("EDGE_INTEL_NPU_GRAPH_LIBRARY", ROOT / "build/edge_npu.so")).resolve()
         if not library.is_file():
@@ -100,10 +100,29 @@ def bind_package(queue, target, release):
         resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in graphs.values()),
                          target["resident_mib"].get("cpu:0", 0))
         return None, None, options
-    if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
-        raise ValueError("native graph worker accepts a single request per dispatch")
+    if any(width > 1 for width in target.get("step_batch", {}).values()):
+        raise ValueError("single graph execution has no batched session steps")
     options = package_graph(spec, queue, release)
-    resident_storage([(release[spec["blob"]]["source"], spec["ports"])], target["resident_mib"].get("cpu:0", 0))
+    variants = spec.get("batch_graphs", {})
+    maximum = max(target.get("batch", {}).values(), default=1)
+    if not isinstance(variants, dict) or len(variants) != maximum - 1:
+        raise ValueError("declare a batch graph for each dispatch width from 2 to the maximum")
+    sources = [spec]
+    for width in range(2, maximum + 1):
+        graph = variants.get(str(width))
+        if not graph:
+            raise ValueError(f"missing NPU graph for batch width {width}")
+        expected = {}
+        for name, port in spec["ports"].items():
+            if port["shape"][:1] != [1]:
+                raise ValueError("independently batched graph ports require a leading sample dimension of one")
+            expected[name] = dict(port, shape=[width, *port["shape"][1:]])
+        if graph["ports"] != expected:
+            raise ValueError(f"NPU graph for batch width {width} has incompatible ports")
+        options.setdefault("batch_graphs", {})[str(width)] = package_graph(graph, queue, release)
+        sources.append(graph)
+    resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in sources),
+                     target["resident_mib"].get("cpu:0", 0))
     return PLUGIN_ID, worker(), options, *input_constraints(options["ports"])
 
 

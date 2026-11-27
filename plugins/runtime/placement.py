@@ -77,13 +77,31 @@ class Transfers:
         self.bytes_by_role = Counter()
         self.bytes_by_route = Counter()
 
-    def move(self, tensor, device, role):
-        placed = tensor.to(device, non_blocking=False)
+    def move(self, tensor, device, role, *, dense_copy=False):
+        if dense_copy:
+            placed = tensor.to(device, copy=True, memory_format=torch.contiguous_format)
+        else:
+            placed = tensor.to(device, non_blocking=False)
         if placed.device != tensor.device:
             size = tensor.numel() * tensor.element_size()
             self.bytes_by_route[f"{tensor.device}->{placed.device}"] += size
             self.bytes_by_role[role] += size
         return placed
+
+    def place_group(self, tensors, targets, role, limits):
+        """Check every destination before copying. Publish the group only after all copies succeed."""
+        required = Counter()
+        for key, tensor in tensors.items():
+            required[targets[key]] += tensor.numel() * tensor.element_size()
+        for device, size in required.items():
+            if device in limits and size > limits[device]:
+                raise ValueError(f"{role} needs {size} bytes in {device}, allowance {limits[device]}")
+        source = Counter()
+        for (device, _), size in storages(tensors.values()).items():
+            source[device] += size
+        placed = {key: self.move(tensor, targets[key], role, dense_copy=True)
+                  for key, tensor in tensors.items()}
+        return placed, dict(source_storage_bytes=dict(source), destination_bytes=dict(required))
 
     def report(self):
         return dict(bytes_by_role=dict(self.bytes_by_role), bytes_by_route=dict(self.bytes_by_route))

@@ -15,6 +15,7 @@ struct Peer {
     child: Child,
     lines: Receiver<std::io::Result<String>>,
     timeout: Duration,
+    bounded_staging: bool,
 }
 impl Peer {
     fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
@@ -44,9 +45,11 @@ impl Peer {
             child,
             lines,
             timeout,
+            bounded_staging: false,
         };
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
+        peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         peer.call(json!({"op":"load","plan":plan}))?
             .map_err(|s| anyhow!(s))?;
         Ok(peer)
@@ -99,9 +102,19 @@ impl Instance {
             },
         })
     }
-    pub(crate) fn transfer(&mut self, op: &str, id: &str, directory: &Path) -> Result<Value> {
+    pub(crate) fn transfer(
+        &mut self,
+        op: &str,
+        id: &str,
+        directory: &Path,
+        staging_bytes: Option<u64>,
+    ) -> Result<Value> {
+        ensure!(
+            staging_bytes.is_none() || self.peer.bounded_staging,
+            "worker does not support bounded snapshot staging"
+        );
         self.peer
-            .call(json!({"op":op,"id":id,"directory":directory}))?
+            .call(json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}))?
             .map_err(|e| anyhow!("{e}"))
     }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {

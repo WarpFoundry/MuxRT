@@ -99,3 +99,5 @@ Qwen/Kev 共享的文本执行器可在安全点释放可重载的 CUDA 权重�
 本机 4348 MiB 显存预算下，保留后台会话给前台决策准入还差 96 MiB。一次回收移除 122927296 字节权重，CUDA 分配器归还 157286400 字节，整机账本确认 117 MiB。后台继续运行后，权重驻留从 996229824 字节降至 873302528 字节，48 个输出 token 与独立运行相同。该路径按需从权重文件重新装入，累计传输量也随执行轨迹记录。[原始结果](../evidence/small-gpu/weight-trim.json)
 
 复现使用仅含两个 0.8B 模型的单 GPU 清单，执行 `python tests/weight_trim.py CATALOG /tmp/weight-trim.json`。Rust 准入用例覆盖等待回收确认、部分确认和零确认。
+
+SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节上限。导出先计算所有稠密目标张量的总量，再逐项复制；导入按实际层放置检查目的实例每会话各域预算。源和目标在恢复确认前同时保留有效资源。额度记录覆盖张量负载，文件元数据和序列化库内部开销另计。使用两个绑定同一 GPU 的执行器和同一请求，0 字节暂存额度被拒绝，随后用 128 MiB 重试同一源会话，实际暂存及恢复均为 19685376 字节，后续输出与独立执行一致。[SDK 迁移结果](../evidence/small-gpu/bounded-relocate.json)；复现命令为 `cargo run --release --example relocate -- CATALOG SOURCE_PLAN TARGET_PLAN REQUEST_JSON --check-staging`。

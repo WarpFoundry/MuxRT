@@ -340,7 +340,7 @@ def serve():
             op = r["op"]
             value = None
             if op == "hello":
-                value = {"abi": 1}
+                value = {"abi": 1, "bounded_snapshot_staging": True}
             elif op == "load":
                 worker = Instance(r["plan"])
             elif op == "open":
@@ -357,7 +357,7 @@ def serve():
                 import checkpoint
 
                 handler = checkpoint.export if op == "export" else checkpoint.restore
-                value = handler(worker, r["id"], r["directory"])
+                value = handler(worker, r["id"], r["directory"], r.get("staging_bytes"))
             elif op == "cancel":
                 worker.sessions.pop(r["id"], None)
             elif op == "unload":

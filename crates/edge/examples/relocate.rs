@@ -16,8 +16,8 @@ fn run(exec: &mut Executor, job: Request) -> Result<serde_json::Value> {
 fn main() -> Result<()> {
     let args = env::args().collect::<Vec<_>>();
     ensure!(
-        args.len() == 5,
-        "relocate CATALOG SOURCE_PLAN DEST_PLAN REQUEST_JSON"
+        args.len() == 5 || (args.len() == 6 && args[5] == "--check-staging"),
+        "relocate CATALOG SOURCE_PLAN DEST_PLAN REQUEST_JSON [--check-staging]"
     );
     let path = Path::new(&args[1]).canonicalize()?;
     let cat: Catalog = serde_json::from_slice(&fs::read(&path)?)?;
@@ -31,7 +31,21 @@ fn main() -> Result<()> {
         source.start(job)?.output.is_none(),
         "test needs more than one work item"
     );
-    let cost = source.relocate(&id, &mut target)?;
+    let mut staging_refusal = None;
+    let cost = if args.len() == 6 {
+        let refusal = source
+            .relocate_with_staging_limit(&id, &mut target, Some(0))
+            .unwrap_err();
+        ensure!(
+            refusal.to_string().contains("allowance 0"),
+            "unexpected refusal: {refusal}"
+        );
+        staging_refusal = Some(refusal.to_string());
+        // Retry the same committed source state, then check its continuation against the reference.
+        source.relocate_with_staging_limit(&id, &mut target, Some(128 * 1048576))?
+    } else {
+        source.relocate(&id, &mut target)?
+    };
     let output = loop {
         if let Some(output) = target.step(&id)?.output {
             break output;
@@ -41,6 +55,9 @@ fn main() -> Result<()> {
         output == reference,
         "resumed output differs from uninterrupted request"
     );
-    println!("{}", json!({"equal":true,"output":output,"transfer":cost}));
+    println!(
+        "{}",
+        json!({"equal":true,"output":output,"transfer":cost,"staging_refusal":staging_refusal})
+    );
     Ok(())
 }

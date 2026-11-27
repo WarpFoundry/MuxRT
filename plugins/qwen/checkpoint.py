@@ -44,7 +44,7 @@ def identity(worker):
     ).hexdigest()
 
 
-def export(worker, ident, destination):
+def export(worker, ident, destination, staging_bytes=None):
     start = perf_counter()
     folder = Path(destination)
     session = worker.sessions[ident]
@@ -55,10 +55,10 @@ def export(worker, ident, destination):
         at, blocks, history = state
         for i, block in enumerate(blocks):
             for j, t in enumerate(block):
-                tensors[f"b.{i}.{j}"] = worker.graph.transfers.move(t, "cpu", "checkpoint_export").contiguous().clone()
+                tensors[f"b.{i}.{j}"] = t
         meta["cache"] = [at, [len(b) for b in blocks], history]
     for i, t in enumerate(session["hidden"]):
-        tensors[f"h.{i}"] = worker.graph.transfers.move(t, "cpu", "checkpoint_export").contiguous().clone()
+        tensors[f"h.{i}"] = t
     data = dict(
         format=1,
         id=ident,
@@ -66,15 +66,20 @@ def export(worker, ident, destination):
         session=meta,
         hidden=len(session["hidden"]),
     )
-    save_file(tensors, folder / "state.safetensors")
+    staged, placement = worker.graph.transfers.place_group(
+        tensors, dict.fromkeys(tensors, "cpu"), "checkpoint_export",
+        {} if staging_bytes is None else {"cpu": staging_bytes},
+    )
+    save_file(staged, folder / "state.safetensors")
     (folder / "state.json").write_text(json.dumps(data))
     return dict(
+        placement=placement,
         bytes=sum(p.stat().st_size for p in folder.iterdir()),
         export_ms=(perf_counter() - start) * 1000,
     )
 
 
-def restore(worker, ident, source):
+def restore(worker, ident, source, staging_bytes=None):
     start = perf_counter()
     folder = Path(source)
     if ident in worker.sessions:
@@ -93,24 +98,28 @@ def restore(worker, ident, source):
     ):
         raise ValueError("session does not fit destination")
     tensors = load_file(folder / "state.safetensors")
-    state = None
-    if "cache" in s:
-        at, counts, history = s.pop("cache")
+    targets = {f"h.{i}": worker.device for i in range(data["hidden"])}
+    cache = s.pop("cache", None)
+    if cache is not None:
+        at, counts, history = cache
         if len(counts) != len(worker.graph.placement):
             raise ValueError("invalid cache depth")
-        state = (
-            at,
-            [
-                [worker.graph.transfers.move(tensors[f"b.{i}.{j}"], worker.graph.placement[i], "checkpoint_restore") for j in range(n)]
-                for i, n in enumerate(counts)
-            ],
-            history,
-        )
-    s.update(
-        state=state,
-        hidden=[worker.graph.transfers.move(tensors[f"h.{i}"], worker.device, "checkpoint_restore") for i in range(data["hidden"])],
+        for i, n in enumerate(counts):
+            targets.update({f"b.{i}.{j}": worker.graph.placement[i] for j in range(n)})
+    if tensors.keys() != targets.keys():
+        raise ValueError("checkpoint tensors disagree with the session layout")
+    payload = sum(t.numel() * t.element_size() for t in tensors.values())
+    if staging_bytes is not None and payload > staging_bytes:
+        raise ValueError("checkpoint exceeds staging allowance")
+    domains = {"cpu": "cpu:0", "cuda": worker.accelerator}
+    quota = worker.plan.get("session_mib", {})
+    limits = {device: quota.get(domain, 0) * 1048576 for device, domain in domains.items()} if "session_mib" in worker.plan else {}
+    placed, placement = worker.graph.transfers.place_group(tensors, targets, "checkpoint_restore", limits)
+    state = None if cache is None else (
+        at, [[placed[f"b.{i}.{j}"] for j in range(n)] for i, n in enumerate(counts)], history
     )
+    s.update(state=state, hidden=[placed[f"h.{i}"] for i in range(data["hidden"])])
     if worker.device == "cuda":
         worker.torch.cuda.synchronize()
     worker.sessions[ident] = s
-    return dict(restore_ms=(perf_counter() - start) * 1000)
+    return dict(placement=placement, restore_ms=(perf_counter() - start) * 1000)

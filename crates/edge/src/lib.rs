@@ -73,13 +73,26 @@ impl Executor {
     }
     /// Transfer an idle session between two admitted direct executors. Commit on restore acknowledgment.
     pub fn relocate(&mut self, id: &str, target: &mut Executor) -> Result<Value> {
+        self.relocate_with_staging_limit(id, target, None)
+    }
+    /// Bound the payload of the host staging tensors used for a migration.
+    pub fn relocate_with_staging_limit(
+        &mut self,
+        id: &str,
+        target: &mut Executor,
+        staging_bytes: Option<u64>,
+    ) -> Result<Value> {
         ensure!(
             self.plan.model == target.plan.model,
             "different logical model"
         );
         let folder = tempfile::tempdir()?;
-        let written = self.instance.transfer("export", id, folder.path())?;
-        let restored = target.instance.transfer("restore", id, folder.path())?;
+        let written = self
+            .instance
+            .transfer("export", id, folder.path(), staging_bytes)?;
+        let restored = target
+            .instance
+            .transfer("restore", id, folder.path(), staging_bytes)?;
         self.cancel(id)?;
         Ok(json!({"snapshot":written,"destination":restored}))
     }

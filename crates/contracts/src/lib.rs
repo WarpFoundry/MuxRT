@@ -1,7 +1,7 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 pub const ABI: u32 = 1;
@@ -79,6 +79,9 @@ pub struct Plan {
         deserialize_with = "read_input_equals"
     )]
     pub input_equals: BTreeMap<String, Value>,
+    /// Equality constraints for which the model also accepts an absent field.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub input_optional: BTreeSet<String>,
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
@@ -219,7 +222,10 @@ impl Plan {
             .unwrap_or(self.decode_batch)
     }
     pub fn compatible(&self, catalog: &Catalog) -> bool {
-        self.compute.iter().all(|dev| catalog.compute_ready(dev))
+        self.input_optional
+            .iter()
+            .all(|path| self.input_equals.contains_key(path))
+            && self.compute.iter().all(|dev| catalog.compute_ready(dev))
             && (catalog.compute_devices.is_empty()
                 || [
                     &self.resident_mib,
@@ -247,7 +253,10 @@ impl Plan {
     pub fn input_mismatch(&self, input: &Value) -> Option<(&String, &Value)> {
         self.input_equals
             .iter()
-            .find(|(path, expected)| input.pointer(path) != Some(*expected))
+            .find(|(path, expected)| match input.pointer(path) {
+                Some(actual) => actual != *expected,
+                None => !self.input_optional.contains(*path),
+            })
     }
 
     pub fn accepts(&self, r: &Request) -> bool {

@@ -229,13 +229,14 @@ fn event(
                 .iter()
                 .filter(|p| p.compatible(&core.catalog))
             {
-                plans.insert(
-                    &plan.id,
-                    json!({
-                        "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
-                        "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
-                    }),
-                );
+                let mut description = json!({
+                    "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
+                    "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
+                });
+                if !plan.input_optional.is_empty() {
+                    description["input_optional"] = json!(plan.input_optional);
+                }
+                plans.insert(&plan.id, description);
                 models.entry(&plan.model).or_default().extend(&plan.tasks);
                 if let Some(revision) = plan.revision() {
                     revisions.entry(&plan.model).or_default().insert(revision);

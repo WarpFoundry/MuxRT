@@ -99,10 +99,16 @@ def replay(python):
             "EDGE_POLICY": "interactive",
         }
         sdk_config = folder / "sdk.json"
-        supported = dict(a, id="checked", input_equals={"/noise/0": 0.5})
+        supported = dict(
+            a,
+            id="checked",
+            input_equals={"/noise/0": 0.5, "/mode": "standard"},
+            input_optional=["/mode"],
+        )
         unsupported = dict(a, id="unmatched", input_equals={"/noise/0": 1})
+        required = dict(a, id="required-mode", input_equals={"/mode": "standard"})
         sdk_config.write_text(
-            json.dumps(dict(cat, plans=[a, b, supported, unsupported]))
+            json.dumps(dict(cat, plans=[a, b, supported, unsupported, required]))
         )
         normal_job = dict(job("standalone"), task="sample-latent")
         request = folder / "request.json"
@@ -139,6 +145,20 @@ def replay(python):
             )
         )
         assert rejected_input["equal"] and "/noise/0" in rejected_input["input_refusal"]
+        strict_missing = subprocess.check_output(
+            [
+                ROOT / "target/release/examples/relocate",
+                sdk_config,
+                a["id"],
+                required["id"],
+                request,
+                "--check-input-refusal",
+            ],
+            env=env,
+            text=True,
+            timeout=120,
+        )
+        assert "/mode" in json.loads(strict_missing)["input_refusal"]
         small = dict(
             cat, pressure_migration=True, devices=cat["devices"] | {device: 425}
         )

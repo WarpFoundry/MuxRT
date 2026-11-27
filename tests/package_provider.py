@@ -17,7 +17,10 @@ def probe():
 def bind_package(queue, target, release):
     if queue["id"] == "test:0":
         raise OSError("queue down")
-    return "external", {"program": "unused"}, {"queue": queue["id"]}
+    worker = ("external", {"program": "unused"}, {"queue": queue["id"]})
+    if opt := target["provider_options"]:
+        return *worker, {"/wire":1}, opt["optional"]
+    return worker
 """
 
 
@@ -107,6 +110,24 @@ def trial():
             "subset of the package release"
             in result["device_probe_errors"][f"test:1@profile=unknown-file/{root.name}"]
         )
+        # A field may be omitted only when both the device and the model allow it.
+        for model_optional, device_optional in [
+            (True, False),
+            (False, True),
+            (True, True),
+        ]:
+            first = package["targets"]["fixture"][0]
+            first.update(
+                input_equals={"/wire": 1},
+                input_optional=["/wire"] if model_optional else [],
+                provider_options={"optional": ["/wire"] if device_optional else []},
+            )
+            (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+            catalog = json.loads(subprocess.check_output(command))
+            bound = next(p for p in catalog["plans"] if p.get("profile") == "single")
+            assert bound.get("input_optional", []) == (
+                ["/wire"] if model_optional and device_optional else []
+            )
         package["targets"]["fixture"][1]["profile"] = "single"
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
         duplicate = subprocess.run(command, capture_output=True, text=True)

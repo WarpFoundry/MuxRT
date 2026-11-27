@@ -60,7 +60,7 @@ impl Client {
 #[derive(Clone)]
 struct SessionAdmission {
     task: String,
-    matched: BTreeMap<String, Value>,
+    matched: BTreeMap<String, Option<Value>>,
 }
 
 pub struct Executor {
@@ -156,14 +156,17 @@ impl Executor {
         if let Some((path, expected)) = self.plan.input_mismatch(&request.input) {
             anyhow::bail!("plan cannot serve request: {path} mismatch, expected {expected}");
         }
-        // Keep only declared values that matched. A live session can outlast a large input tensor.
+        // Record absent paths and matched values. Do not retain the full input for relocation.
         let admission = SessionAdmission {
             task: request.task.clone(),
             matched: self
                 .candidate_inputs
                 .iter()
-                .filter(|(path, expected)| request.input.pointer(path) == Some(expected))
-                .cloned()
+                .filter_map(|(path, expected)| match request.input.pointer(path) {
+                    None => Some((path.clone(), None)),
+                    Some(v) if v == expected => Some((path.clone(), Some(v.clone()))),
+                    _ => None,
+                })
                 .collect(),
         };
         let id = request.id.clone();
@@ -249,7 +252,11 @@ impl Executor {
         );
         for (path, expected) in &target.plan.input_equals {
             ensure!(
-                admission.matched.get(path) == Some(expected),
+                match admission.matched.get(path) {
+                    Some(Some(v)) => v == expected,
+                    Some(None) => target.plan.input_optional.contains(path),
+                    None => false,
+                },
                 "destination input constraint at {path} was not matched at admission"
             );
         }
@@ -262,7 +269,10 @@ impl Executor {
             .transfer("restore", id, folder.path(), staging_bytes)?;
         // The destination now owns a restored session even if source cancellation subsequently fails.
         target.sessions.insert(id.to_owned(), admission.clone());
-        let released = self.apply(Action::Cancel { plan: 0, id: id.into() })?;
+        let released = self.apply(Action::Cancel {
+            plan: 0,
+            id: id.into(),
+        })?;
         Ok(json!({"snapshot":written,"destination":restored,"source_release":released.telemetry}))
     }
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<Progress> {

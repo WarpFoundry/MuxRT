@@ -111,6 +111,10 @@ def build_target(
             raise ValueError("target files must be a subset of the package release")
         release = {name: release[name] for name in [ENTRY, *needed]}
     input_equals = dict(target.get("input_equals", {}))
+    optional = target.get("input_optional", [])
+    if not isinstance(optional, list) or not set(optional) <= input_equals.keys():
+        raise ValueError("input_optional must list paths declared in input_equals")
+    optional = set(optional)
     worker = None
     options = {}
     if "provider_options" in target:
@@ -121,7 +125,10 @@ def build_target(
         if len(binding) == 3:
             worker, command, options = binding
         else:
-            worker, command, options, required_inputs = binding
+            worker, command, options, required_inputs, *extra = binding
+            device_optional = set(extra[0]) if extra else set()
+            if len(extra) > 1 or not device_optional <= required_inputs.keys():
+                raise ValueError("invalid optional device input constraints")
             for path, expected in required_inputs.items():
                 if path in input_equals and json.dumps(
                     input_equals[path], sort_keys=True
@@ -129,6 +136,10 @@ def build_target(
                     raise ValueError(
                         f"target input constraint conflicts with device at {path}"
                     )
+                if path not in device_optional:
+                    optional.discard(path)
+                elif path not in input_equals:
+                    optional.add(path)
                 input_equals[path] = expected
     if worker is None:
         worker = f"edge-model-v1@{device}"
@@ -158,6 +169,8 @@ def build_target(
             ):
                 raise ValueError(f"invalid input JSON pointer {path!r}")
         plan["input_equals"] = input_equals
+        if optional:
+            plan["input_optional"] = sorted(optional)
 
     for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
         if field == "load_work_mib" and field not in target:

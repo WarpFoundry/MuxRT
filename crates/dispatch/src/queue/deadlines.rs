@@ -307,6 +307,10 @@ impl Dispatcher {
             && self.retry_ms(i) == 0
             && entry.parked.as_ref().is_none_or(|h| h.plan == i)
             && entry.bound.is_none_or(|owner| owner == i)
+            // A fresh cold start needs the model, session and startup workspace together.
+            // Warm sessions and checkpoint restores follow their own reservation paths.
+            && (entry.parked.is_some() || self.residents.contains_key(&i)
+                || self.single_session_fits(p, true))
     }
 
     fn step_cost(&self, i: usize, stage: &Stage) -> Option<f64> {

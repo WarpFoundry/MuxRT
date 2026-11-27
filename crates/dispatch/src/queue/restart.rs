@@ -51,19 +51,20 @@ impl Dispatcher {
         Some(json!({"consecutive_failures":failure.count,"retry_after_ms":failure.remaining_ms()}))
     }
 
+    pub(super) fn single_session_fits(&self, plan: &Plan, cold: bool) -> bool {
+        Ledger::new(&self.catalog.devices)
+            .shortage(&[
+                &plan.resident_mib,
+                &plan.session_mib,
+                &plan.dispatch_workspace(cold, plan.batch_workspace(1)),
+            ])
+            .is_empty()
+    }
+
     pub(super) fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
         plan.compatible(&self.catalog)
             && plan.accepts(job)
-            && Ledger::new(&self.catalog.devices)
-                .shortage(&[
-                    &plan.resident_mib,
-                    &plan.session_mib,
-                    &plan.dispatch_workspace(
-                        !self.residents.contains_key(&index),
-                        plan.batch_workspace(1),
-                    ),
-                ])
-                .is_empty()
+            && self.single_session_fits(plan, !self.residents.contains_key(&index))
     }
 
     pub(super) fn check_routes(&self, job: &Request, excluded: &BTreeSet<usize>) -> Result<()> {

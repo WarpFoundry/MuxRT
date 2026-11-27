@@ -2754,3 +2754,38 @@ fn late_stream_input_observes_release_of_bound_and_parked_sessions() {
         }
     }
 }
+
+#[test]
+fn deadline_forecast_excludes_a_cold_replica_whose_startup_peak_cannot_fit() {
+    for prewarmed in [false, true] {
+        let mut cat = catalog();
+        cat.plans[0].load_ms = 100;
+        cat.plans[0].step_ms = 2000;
+        cat.plans[1].model = "large".into();
+        cat.plans[1].load_ms = 1;
+        cat.plans[1].step_ms = 1;
+        cat.plans[1].load_work_mib.insert("gpu".into(), 30);
+        cat.prewarm = vec!["other".into()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        if prewarmed {
+            assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })));
+            d.loaded(1, 1., json!({}));
+            d.ready(1, Value::Null);
+        }
+        let mut request = job("timed", "large", 0);
+        request.deadline_ms = Some(1000);
+        d.add(request).unwrap();
+
+        let snapshot = d.resources();
+        let forecast = &snapshot["deadlines"][0];
+        let (plan, status, warnings, index) = if prewarmed {
+            ("other", "within_estimate", 0, 1)
+        } else {
+            ("large", "at_risk", 1, 0)
+        };
+        assert_eq!(forecast["plan"], plan);
+        assert_eq!(forecast["status"], status);
+        assert_eq!(d.take_deadline_risks().len(), warnings);
+        assert_eq!(step(&mut d, "timed").plan(), index);
+    }
+}

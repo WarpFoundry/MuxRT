@@ -936,7 +936,7 @@ impl Dispatcher {
                         })
                         .filter(|(_, missing)| *missing > 0)
                         .collect();
-                    trim = self.reclaim_for(i, &deficits, &busy);
+                    trim = self.reclaim_for(e, i, now, &deficits, &busy);
                 }
                 if let Some((domain, &extra_cache)) = growth.first_key_value() {
                     let resident = &self.residents[&i];

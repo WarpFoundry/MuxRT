@@ -102,7 +102,9 @@ impl Dispatcher {
     /// Plan one receipt at a time. Each following turn sees the confirmed physical returns.
     pub(super) fn reclaim_for(
         &self,
+        request: &Entry,
         requester: usize,
+        now: Instant,
         deficits: &Memory,
         busy: &BTreeSet<&String>,
     ) -> Option<Action> {
@@ -161,6 +163,10 @@ impl Dispatcher {
                 (amount > 0).then_some((id, r, amount))
             })
             .collect();
+        let protected = self.deadline_sensitive_donors(request, requester, domain, missing, now);
+        if candidates.iter().any(|(id, _, _)| !protected.contains(id)) {
+            candidates.retain(|(id, _, _)| !protected.contains(id));
+        }
         if candidates.iter().any(|(_, _, n)| *n == missing) {
             candidates.retain(|(_, _, n)| *n == missing);
         }

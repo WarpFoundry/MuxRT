@@ -2599,3 +2599,78 @@ fn physical_donors_compare_reload_cost_and_can_cover_multiple_domains_together()
         step(&mut d, "front");
     }
 }
+
+#[test]
+fn reclaim_preserves_deadline_sensitive_work_when_another_donor_can_lend() {
+    // 4 MiB of pressure. The timed worker alone could lend all four,
+    // and a second worker can lend two. Reclaim only the unavoidable remainder from the timed worker.
+    for (waiting_input, horizon, holder_ms, requester_ms, rate, first_lender) in [
+        (true, 1, Some(30000), None, Some(1.), 0),
+        (false, 3, Some(8000), None, Some(1000.), 0),
+        (false, 1, Some(30000), None, Some(1.), 1),
+        (false, 1, Some(30000), None, None, 0),
+        (true, 1, Some(30000), Some(3000), Some(1.), 1),
+        (true, 1, None, None, Some(1.), 1),
+    ] {
+        let mut cat = catalog();
+        cat.plans.truncate(2);
+        cat.plans[0].resident_mib.insert("gpu".into(), 30);
+        cat.plans[1].resident_mib.insert("gpu".into(), 30);
+        cat.plans[1].step_ms = 10;
+        cat.plans
+            .push(serde_json::from_value(plan("front", "gpu", 29)).unwrap());
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("idle", "large", 0)).unwrap();
+        let idle = step(&mut d, "idle");
+        let signal = |amount, rate: Option<f64>| json!({"reclaimable_mib":{"gpu":amount},"reclaim_reload_ms_per_mib":{"gpu":rate}});
+        d.complete(
+            &idle,
+            serde_json::from_value(
+                json!({"phase":"ready","tokens":0,"output":true,"telemetry":signal(2,Some(2000.))}),
+            )
+            .unwrap(),
+            1.,
+        );
+        let mut session = job("held", "other", 0);
+        session.deadline_ms = holder_ms;
+        d.add(session).unwrap();
+        let held = step(&mut d, "held");
+        let mut report = json!({"phase":"encode","tokens":0,"next_phase":"predict","remaining_steps":horizon,"telemetry":signal(10,rate)});
+        if waiting_input {
+            report["input_boundary"] = json!({"update":true});
+        }
+        d.complete(&held, serde_json::from_value(report).unwrap(), 1.);
+        let mut front = job("foreground", "front", 8);
+        front.deadline_ms = requester_ms;
+        d.add(front).unwrap();
+        let initial = d.next_action().unwrap();
+        let expected = if first_lender == 0 { 2 } else { 4 };
+        assert!(
+            matches!(initial,Action::TrimMemory{plan,mib,..} if plan==first_lender && mib==expected),
+            "{waiting_input}, {horizon}, {holder_ms:?}, {requester_ms:?}, {rate:?}: {initial:?}"
+        );
+        let receipt = |mib| {
+            serde_json::from_value(
+                json!({"phase":"trim","tokens":0,"telemetry":{"released_mib":mib}}),
+            )
+            .unwrap()
+        };
+        d.complete(&initial, receipt(expected), 1.);
+        if first_lender == 0 {
+            let rest = d.next_action().unwrap();
+            assert!(
+                matches!(
+                    rest,
+                    Action::TrimMemory {
+                        plan: 1,
+                        mib: 2,
+                        ..
+                    }
+                ),
+                "{rest:?}"
+            );
+            d.complete(&rest, receipt(2), 1.);
+        }
+        step(&mut d, "foreground");
+    }
+}

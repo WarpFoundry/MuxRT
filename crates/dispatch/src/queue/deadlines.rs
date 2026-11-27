@@ -390,6 +390,71 @@ impl Dispatcher {
         })
     }
 
+    /// Identify dependent sessions whose known horizon leaves insufficient time to
+    /// stream the displaced backing. Input wait has no predictable next arrival.
+    pub(super) fn deadline_sensitive_donors(
+        &self,
+        requester: &Entry,
+        route: usize,
+        domain: &str,
+        missing: u64,
+        now: Instant,
+    ) -> BTreeSet<usize> {
+        let mut protected = BTreeSet::new();
+        if !self.policy.schedules_deadlines() {
+            return protected;
+        }
+        let request_left = requester.remaining_ms(now).unwrap_or(f64::INFINITY);
+        for e in self.entries.values() {
+            let Some(left) = e.remaining_ms(now) else {
+                continue;
+            };
+            if e.cancelled || e.parked.is_some() || left == 0. || left > request_left {
+                continue;
+            }
+            let owner = if e.job.id == requester.job.id {
+                route
+            } else if let Some(bound) = e.bound {
+                bound
+            } else {
+                // With an alternative route the waiting job does not depend on this donor.
+                let mut routes = self
+                    .catalog
+                    .plans
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, p)| self.candidate(e, *i, p));
+                let Some((only, _)) = routes.next() else {
+                    continue;
+                };
+                if routes.next().is_some() {
+                    continue;
+                }
+                only
+            };
+            let Some(donor) = self.residents.get(&owner) else {
+                continue;
+            };
+            let amount = missing.min(donor.reclaimable.get(domain).copied().unwrap_or(0));
+            if amount == 0 || protected.contains(&owner) {
+                continue;
+            }
+            let fits = !e.input_wait
+                && donor
+                    .reclaim_reload_ms_per_mib
+                    .get(domain)
+                    .zip(self.costs(e, owner, &e.next_stage()))
+                    .is_some_and(|(rate, (_, horizon))| {
+                        let steps = e.remaining_steps.map_or(1, |n| n.get());
+                        horizon + rate * amount as f64 * steps as f64 <= left
+                    });
+            if !fits {
+                protected.insert(owner);
+            }
+        }
+        protected
+    }
+
     /// An optional rebuild occupies the same turn as inference.
     pub(super) fn renewal_fits_deadlines(
         &self,

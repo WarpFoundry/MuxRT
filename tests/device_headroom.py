@@ -1,0 +1,237 @@
+"""Exercise provider-scoped sampling, real external VRAM pressure and admission recovery."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+
+from package_checkpoints import serve
+from service import ROOT, call
+
+CPU = "cpu:0"
+SCORE = {"task": "score", "model": "probe-test", "input": {"x": 21}}
+
+
+def package(folder, targets):
+    model = folder / "test-model"
+    model.mkdir()
+    spec = {
+        "abi": 1,
+        "model": "probe-test",
+        "tasks": ["score"],
+        "files": [],
+        "targets": targets,
+    }
+    (model / "edge_model.py").write_text(
+        "EDGE_MODEL = "
+        + repr(spec)
+        + "\ndef load_model(context):\n    return lambda task, x: x['x'] * 2\n"
+    )
+    return model
+
+
+def catalog(*args):
+    return json.loads(
+        subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", *args])
+    )
+
+
+def wait_domain(sock, domain, predicate, timeout=12):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        row = call(sock, {"resources": True})["domains"][domain]
+        if predicate(row):
+            return row
+        time.sleep(0.025)
+    raise TimeoutError((domain, row))
+
+
+def set_control(path, value):
+    tmp = path.with_suffix(".next")
+    tmp.write_text(value)
+    tmp.replace(path)
+
+
+def plugin_trial(folder):
+    provider = folder / "provider.py"
+    control = folder / "available"
+    provider.write_text("""import sys, time
+from pathlib import Path
+PLUGIN_ID = "test-memory"
+DEVICE_ABI = 1
+def probe():
+    domains = {"test:0":128, "test:1":128}
+    return {"domains":domains, "compute":{k:{"ready":True,"memory_domains":[k]} for k in domains},
+            "memory_probe":{"program":sys.executable,"args":[__file__,str(Path(__file__).with_name("available"))]}}
+if __name__ == "__main__":
+    report = Path(sys.argv[1]).read_text()
+    if report == "hang": time.sleep(20)
+    print(report)
+""")
+    costs = {
+        "resident_mib": {"$device": 16},
+        "session_mib": {"$device": 1},
+        "work_mib": {"$device": 4},
+    }
+    model = package(folder, {"linux-host": costs, "test-memory": costs})
+    cat = catalog(model, "--device-plugin", provider, "--disable-device-plugin", "cuda")
+    plans = {p["compute"][0]: p["id"] for p in cat["plans"]}
+    cat["prewarm"] = [plans["test:0"], plans[CPU]]
+    set_control(control, "hang")
+    with serve(folder, cat, dict(os.environ, EDGE_CACHE=str(folder / "cache"))) as sock:
+        host = wait_domain(sock, CPU, lambda r: r.get("probe_state") == "ready")
+        healthy = call(sock, dict(SCORE, id="healthy", devices=[CPU]))
+        assert healthy["ok"] == 42 and healthy["plan"] == plans[CPU]
+        failed = wait_domain(sock, "test:0", lambda r: r.get("probe_state") == "failed")
+        assert failed["grantable_mib"] == 0 and failed["observed_free_mib"] is None
+        assert "timed out" in failed["probe_error"]
+        with ThreadPoolExecutor(1) as clients:
+            delayed = clients.submit(
+                call,
+                sock,
+                dict(SCORE, id="delayed", devices=["test:0"], deadline_ms=12000),
+            )
+            set_control(control, '{"test:1":128,"cpu:0":0}')
+            partial = wait_domain(
+                sock, "test:0", lambda r: "missing test:0" in r.get("probe_error", "")
+            )
+            sibling = call(sock, dict(SCORE, id="sibling", devices=["test:1"]))
+            assert (
+                sibling["ok"] == 42
+                and sibling["plan"] == plans["test:1"]
+                and not delayed.done()
+            )
+            assert (
+                call(sock, {"resources": True})["domains"][CPU]["observed_free_mib"] > 0
+            )
+            set_control(control, '{"test:0":128,"test:1":128}')
+            resumed = delayed.result(timeout=10)
+            assert resumed["ok"] == 42 and resumed["plan"] == plans["test:0"]
+        return {
+            "host_provider": host["probe_provider"],
+            "timeout": failed["probe_error"],
+            "missing": partial["probe_error"],
+            "host_and_sibling_completed": True,
+            "recovered_queued_result": resumed["ok"],
+        }
+
+
+@contextmanager
+def occupy_gpu(python, uuid):
+    code = """import sys, torch
+x = torch.empty(512 * 1024 * 1024, dtype=torch.uint8, device="cuda").fill_(1)
+torch.cuda.synchronize()
+print(x.nbytes, flush=True)
+sys.stdin.readline()
+"""
+    with subprocess.Popen(
+        [python, "-c", code],
+        env=dict(os.environ, CUDA_VISIBLE_DEVICES=uuid),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as owner:
+        try:
+            assert int(owner.stdout.readline()) == 512 * 1024 * 1024
+            yield
+        finally:
+            owner.stdin.close()
+            owner.wait(timeout=15)
+
+
+def gpu_trial(folder, python):
+    costs = {"resident_mib": {CPU: 32}, "session_mib": {}, "work_mib": {CPU: 1}}
+    cpu = package(folder, {"linux-host": costs})
+    cat = catalog(cpu, ROOT / "examples/latent_denoiser", "--python", python)
+    gpu = next(p for p in cat["plans"] if p["model"] == "latent-denoiser")
+    (device,) = gpu["compute"]
+    request = {
+        "task": "sample-latent",
+        "model": gpu["model"],
+        "input": {"noise": [0.5, -0.25]},
+        "trace": True,
+    }
+    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"))
+    path = folder / "sdk.json"
+    path.write_text(json.dumps(cat))
+    reference = json.loads(
+        subprocess.check_output(
+            [ROOT / "target/release/examples/stream_input", path, gpu["id"]],
+            input=json.dumps(dict(request, id="reference")) + "\n",
+            env=env,
+            text=True,
+        )
+    )["ok"]
+    # Put the admission threshold within 256 MiB of the catalog's observed idle VRAM.
+    # The tiny model's actual allocations stay unchanged.
+    gpu["resident_mib"][device] = cat["devices"][device] - 256
+    assert gpu["resident_mib"][device] > 0
+    need = (
+        gpu["resident_mib"][device]
+        + gpu["session_mib"][device]
+        + gpu["batch_work_mib"][0][device]
+    )
+    with serve(folder, cat, env) as sock:
+        before = wait_domain(sock, device, lambda r: r["grantable_mib"] >= need)
+        with ThreadPoolExecutor(1) as clients:
+            with occupy_gpu(python, device.split(":", 1)[1]):
+                pressure = wait_domain(
+                    sock, device, lambda r: r["grantable_mib"] < need
+                )
+                assert (
+                    before["observed_free_mib"] - pressure["observed_free_mib"] >= 500
+                )
+                future = clients.submit(
+                    call, sock, dict(request, id="wait-gpu", deadline_ms=20000)
+                )
+                healthy = call(sock, dict(SCORE, id="cpu-while-waiting"))
+                assert healthy["ok"] == 42
+                # Observe a second low sample while the GPU request is still queued.
+                last_age = pressure["probe_age_ms"]
+                deadline = time.monotonic() + 4
+                while time.monotonic() < deadline:
+                    row = call(sock, {"resources": True})["domains"][device]
+                    assert row["observed_free_mib"] < need and not future.done()
+                    if row["probe_age_ms"] < last_age:
+                        break
+                    last_age = row["probe_age_ms"]
+                    time.sleep(0.05)
+                else:
+                    raise TimeoutError("no second low sample")
+                assert (
+                    call(sock, {"instances": True})["instances"][gpu["id"]]["state"]
+                    == "unloaded"
+                )
+            result = future.result(timeout=15)
+            assert result["ok"] == reference and result["plan"] == gpu["id"], result
+        return {
+            "device": device,
+            "external_tensor_mib": 512,
+            "before": before,
+            "under_pressure": pressure,
+            "injected_resident_bound_mib": gpu["resident_mib"][device],
+            "cold_admission_mib": need,
+            "first_dispatch_ms": result["first_dispatch_ms"],
+            "result": result["ok"],
+            "cpu_result_while_waiting": healthy["ok"],
+            "reference_match": True,
+        }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("python", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as gpu:
+        report = {
+            "provider": plugin_trial(Path(tmp)),
+            "cuda": gpu_trial(Path(gpu), str(args.python.resolve())),
+        }
+    args.output.write_text(json.dumps(report, indent=2) + "\n")

@@ -1,0 +1,46 @@
+{
+  "provider": {
+    "host_provider": "linux-host",
+    "timeout": "memory probe timed out after 2s",
+    "missing": "missing test:0",
+    "host_and_sibling_completed": true,
+    "recovered_queued_result": 42
+  },
+  "cuda": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "external_tensor_mib": 512,
+    "before": {
+      "grantable_mib": 15609,
+      "limit_mib": 15609,
+      "observed_free_mib": 15609,
+      "probe_age_ms": 61,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 0,
+      "unreserved_mib": 15609
+    },
+    "under_pressure": {
+      "grantable_mib": 14937,
+      "limit_mib": 15609,
+      "observed_free_mib": 14937,
+      "probe_age_ms": 48,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 0,
+      "unreserved_mib": 15609
+    },
+    "injected_resident_bound_mib": 15353,
+    "cold_admission_mib": 15362,
+    "first_dispatch_ms": 2070.028887,
+    "result": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "cpu_result_while_waiting": 42,
+    "reference_match": true
+  }
+}

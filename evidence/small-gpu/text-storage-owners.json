@@ -1,0 +1,1122 @@
+{
+  "dense-Qwen3.5-0.8B": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 20127744
+      },
+      "destination_bytes": {
+        "cuda": 20127744
+      },
+      "private_destination_bytes": {
+        "cuda": 20127744
+      },
+      "pooled_destination_bytes": {}
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 19685376
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19685376
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 20127744
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 20127744
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 20189184
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 20189184
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {},
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "decode_batch": {
+        "private": {
+          "short": 19845120,
+          "long": 19992576
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "short": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19845120
+          },
+          "long": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19992576
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "ids": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "logp": [
+        -6.648614883422852,
+        -8.086114883422852,
+        -8.273614883422852,
+        -8.648614883422852,
+        -8.023614883422852,
+        -8.586114883422852,
+        -8.336114883422852,
+        -8.148614883422852
+      ],
+      "tail_logp": -0.003081798553466797
+    },
+    "max_selected_logp_error_vs_dense": 0.0
+  },
+  "dense-kev-0.8b": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 19685376
+      },
+      "destination_bytes": {
+        "cuda": 19685376
+      },
+      "private_destination_bytes": {
+        "cuda": 19685376
+      },
+      "pooled_destination_bytes": {}
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 19685376
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19685376
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 19685376
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19685376
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19802112
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19802112
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "decision_head_bytes": 6144,
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {},
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    }
+  },
+  "paged-Qwen3.5-0.8B": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 20127744
+      },
+      "destination_bytes": {
+        "cuda": 20127744
+      },
+      "private_destination_bytes": {
+        "cuda": 19537920
+      },
+      "pooled_destination_bytes": {
+        "cuda": 589824
+      }
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 196608,
+        "shared_between_sessions": 0
+      },
+      "shared_prefix": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 196608,
+        "shared_between_sessions": 19537920
+      },
+      "evicted_while_shared": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 19537920,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 19537920
+      },
+      "remaining_owner": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1277952,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1376256,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 1376256,
+        "private_by_domain": {},
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "decode_batch": {
+        "private": {
+          "short": 19537920,
+          "long": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1671168,
+        "private_by_domain": {
+          "short": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          },
+          "long": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "ids": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "logp": [
+        -6.59672737121582,
+        -8.03422737121582,
+        -8.22172737121582,
+        -8.59672737121582,
+        -7.97172737121582,
+        -8.53422737121582,
+        -8.34672737121582,
+        -8.15922737121582
+      ],
+      "tail_logp": -0.003212451934814453
+    },
+    "max_selected_logp_error_vs_dense": 0.05188751220703125
+  },
+  "paged-kev-0.8b": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 19685376
+      },
+      "destination_bytes": {
+        "cuda": 19734528
+      },
+      "private_destination_bytes": {
+        "cuda": 19537920
+      },
+      "pooled_destination_bytes": {
+        "cuda": 196608
+      }
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19544064
+        },
+        "shared_only": 0,
+        "pooled": 393216,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19544064
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "decision_head_bytes": 6144,
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 393216,
+        "private_by_domain": {},
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "option_index": 1,
+      "probabilities": [
+        0.023951910436153412,
+        0.9760480523109436
+      ]
+    }
+  },
+  "int8": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 19837440
+      },
+      "destination_bytes": {
+        "cuda": 19837440
+      },
+      "private_destination_bytes": {
+        "cuda": 19537920
+      },
+      "pooled_destination_bytes": {
+        "cuda": 299520
+      }
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "1a19106b5148a30125e5a7babc76962b0dec3ec87445b60d3144fb72d0369397",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 99840,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 99840,
+        "shared_between_sessions": 0
+      },
+      "shared_prefix": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 0,
+        "pooled": 99840,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 99840,
+        "shared_between_sessions": 19537920
+      },
+      "evicted_while_shared": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 19537920,
+        "pooled": 99840,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 19537920
+      },
+      "remaining_owner": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 99840,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 648960,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 349440,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 698880,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 349440,
+        "shared_between_sessions": 0
+      },
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 698880,
+        "private_by_domain": {},
+        "indexed": 58613760,
+        "snapshot_page_bytes": 349440,
+        "shared_between_sessions": 0
+      },
+      "decode_batch": {
+        "private": {
+          "short": 19537920,
+          "long": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 848640,
+        "private_by_domain": {
+          "short": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          },
+          "long": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 349440,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "ids": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "logp": [
+        -6.615777969360352,
+        -7.990777969360352,
+        -8.178277969360352,
+        -8.553277969360352,
+        -7.928277969360352,
+        -8.553277969360352,
+        -8.303277969360352,
+        -8.178277969360352
+      ],
+      "tail_logp": -0.003238201141357422
+    },
+    "max_selected_logp_error_vs_dense": 0.0953369140625
+  },
+  "mixed": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160,
+      "cpu:0": 160
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 20127744
+      },
+      "destination_bytes": {
+        "cpu": 10063872,
+        "cuda": 10063872
+      },
+      "private_destination_bytes": {
+        "cpu": 10063872,
+        "cuda": 9768960
+      },
+      "pooled_destination_bytes": {
+        "cuda": 294912
+      }
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cpu:0"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 98304,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          }
+        },
+        "indexed": 19611648,
+        "snapshot_page_bytes": 98304,
+        "shared_between_sessions": 0
+      },
+      "shared_prefix": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 0,
+        "pooled": 98304,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          }
+        },
+        "indexed": 19611648,
+        "snapshot_page_bytes": 98304,
+        "shared_between_sessions": 19611648
+      },
+      "evicted_while_shared": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 19611648,
+        "pooled": 98304,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0,
+            "cpu:0": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 19611648
+      },
+      "remaining_owner": {
+        "private": {
+          "first": 19611648
+        },
+        "shared_only": 0,
+        "pooled": 98304,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 9768960,
+            "cpu:0": 9842688
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "restored": {
+        "private": {
+          "first": 19832832
+        },
+        "shared_only": 0,
+        "pooled": 638976,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 9768960,
+            "cpu:0": 10063872
+          }
+        },
+        "indexed": 59277312,
+        "snapshot_page_bytes": 344064,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19863552
+        },
+        "shared_only": 0,
+        "pooled": 688128,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 9768960,
+            "cpu:0": 10094592
+          }
+        },
+        "indexed": 59277312,
+        "snapshot_page_bytes": 344064,
+        "shared_between_sessions": 0
+      },
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 688128,
+        "private_by_domain": {},
+        "indexed": 59277312,
+        "snapshot_page_bytes": 344064,
+        "shared_between_sessions": 0
+      },
+      "decode_batch": {
+        "private": {
+          "short": 19691520,
+          "long": 19765248
+        },
+        "shared_only": 0,
+        "pooled": 835584,
+        "private_by_domain": {
+          "short": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 9768960,
+            "cpu:0": 9922560
+          },
+          "long": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 9768960,
+            "cpu:0": 9996288
+          }
+        },
+        "indexed": 59277312,
+        "snapshot_page_bytes": 344064,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "ids": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "logp": [
+        -6.625246524810791,
+        -8.062746047973633,
+        -8.250246047973633,
+        -8.625246047973633,
+        -8.000246047973633,
+        -8.562746047973633,
+        -8.312746047973633,
+        -8.125246047973633
+      ],
+      "tail_logp": -0.0031549930572509766
+    },
+    "max_selected_logp_error_vs_dense": 0.02336883544921875
+  },
+  "tight": {
+    "restored_equals_uninterrupted": true,
+    "session_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19
+    },
+    "restore_placement": {
+      "source_storage_bytes": {
+        "cpu": 20127744
+      },
+      "destination_bytes": {
+        "cuda": 20127744
+      },
+      "private_destination_bytes": {
+        "cuda": 19537920
+      },
+      "pooled_destination_bytes": {
+        "cuda": 589824
+      }
+    },
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "schema": "08cf7eb01089f56e6d355b891f194fa655f53fe90f0f06341a38c5f0ad9eab70",
+    "timeline": {
+      "opened": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 0,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "first_step": {
+        "private": {
+          "first": 0
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 196608,
+        "shared_between_sessions": 0
+      },
+      "shared_prefix": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 19537920,
+        "snapshot_page_bytes": 196608,
+        "shared_between_sessions": 19537920
+      },
+      "evicted_while_shared": {
+        "private": {
+          "first": 0,
+          "fork": 0
+        },
+        "shared_only": 19537920,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "fork": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 19537920
+      },
+      "remaining_owner": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 196608,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 0,
+        "snapshot_page_bytes": 0,
+        "shared_between_sessions": 0
+      },
+      "empty_pool_refusal": "checkpoint_restore needs 589824 KV page bytes, pool quota 0",
+      "restored": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1277952,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "last_step": {
+        "private": {
+          "first": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1376256,
+        "private_by_domain": {
+          "first": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "released": {
+        "private": {},
+        "shared_only": 0,
+        "pooled": 1376256,
+        "private_by_domain": {},
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      },
+      "decode_batch": {
+        "private": {
+          "short": 19537920,
+          "long": 19537920
+        },
+        "shared_only": 0,
+        "pooled": 1671168,
+        "private_by_domain": {
+          "short": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          },
+          "long": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19537920
+          }
+        },
+        "indexed": 58613760,
+        "snapshot_page_bytes": 688128,
+        "shared_between_sessions": 0
+      }
+    },
+    "output": {
+      "ids": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "logp": [
+        -6.59672737121582,
+        -8.03422737121582,
+        -8.22172737121582,
+        -8.59672737121582,
+        -7.97172737121582,
+        -8.53422737121582,
+        -8.34672737121582,
+        -8.15922737121582
+      ],
+      "tail_logp": -0.003212451934814453
+    },
+    "max_selected_logp_error_vs_dense": 0.05188751220703125
+  }
+}

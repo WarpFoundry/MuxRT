@@ -32,8 +32,9 @@ def test_release_matches_requested_size():
         assert storage.retain("cpu", name, {"weight": torch.zeros(size, dtype=torch.uint8)})
     assert storage.shrink("cpu", 1024) == 1024
     assert storage.get("cpu", "one") is None
+    assert storage.shrink("cpu", 512) == 2048
+    assert storage.get("cpu", "quarter") is not None
     assert storage.shrink("cpu", 100) == 256
-    assert storage.get("cpu", "two") is not None
 
 
 def fragmented_cuda_weights(with_spare_segment):

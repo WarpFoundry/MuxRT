@@ -123,8 +123,14 @@ class WeightResidency:
         candidates.sort(key=lambda entry: entry[0])
         released = 0
         while released < target_bytes and candidates:
-            end = bisect_right(candidates, target_bytes - released, key=lambda entry: entry[0])
-            _, key = candidates.pop(max(0, end - 1))
+            need = target_bytes - released
+            end = bisect_right(candidates, need, key=lambda entry: entry[0])
+            index = max(0, end - 1)
+            if (0 < end < len(candidates) and candidates[index][0] < need
+                    and sum(size for size, _ in candidates[:end]) < need):
+                # Even all smaller units together would still require this one.
+                index = end
+            _, key = candidates.pop(index)
             released += self.release(device, key)
         # Pressure revokes unused headroom too. Resume by streaming dropped groups.
         if released:
@@ -141,7 +147,7 @@ class WeightResidency:
                     owners.setdefault(loc, []).append(key)
         candidates = []
         for segment in torch.cuda.memory_snapshot():
-            if segment["device"] != device or any(segment.get("segment_pool_id", (0, 0))):
+            if segment["device"] != device or tuple(segment.get("segment_pool_id", ())) != (0, 0):
                 continue
             keys = set()
             for block in segment["blocks"]:

@@ -353,6 +353,23 @@ impl Dispatcher {
             domain_probes: BTreeMap::new(),
         })
     }
+    fn free_session_slots(&self, plan: usize) -> usize {
+        let Some(limit) = self.catalog.plans[plan].max_sessions else {
+            return usize::MAX;
+        };
+        let active = self
+            .entries
+            .values()
+            .filter(|entry| entry.bound == Some(plan))
+            .count();
+        let incoming = self
+            .relocations
+            .values()
+            .filter(|grant| grant.target == plan)
+            .count();
+        limit.get().saturating_sub(active + incoming)
+    }
+
     fn last_load_ms(&self, plan: usize) -> Option<f64> {
         self.lifecycle.get(&plan)?.get("last_load_ms")?.as_f64()
     }
@@ -525,6 +542,9 @@ impl Dispatcher {
                         id: e.job.id.clone(),
                     });
                     break 'requests;
+                }
+                if e.bound.is_none() && self.free_session_slots(i) == 0 {
+                    continue;
                 }
                 let cold = !self.residents.contains_key(&i);
                 let restore = e
@@ -873,7 +893,11 @@ impl Dispatcher {
             }
             p.step_batch_limit(&first.job.task)
         } else {
-            p.batch.get(&first.job.task).copied().unwrap_or(1)
+            p.batch
+                .get(&first.job.task)
+                .copied()
+                .unwrap_or(1)
+                .min(self.free_session_slots(*plan).saturating_add(1))
         };
         if limit < 2 {
             return action;

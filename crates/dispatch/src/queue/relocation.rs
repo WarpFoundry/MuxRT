@@ -60,6 +60,10 @@ impl Dispatcher {
             src.revision() == dst.revision(),
             "different model artifact revisions"
         );
+        ensure!(
+            self.free_session_slots(target) > 0,
+            "destination session limit reached"
+        );
         let amount = transfer_budget(src, dst, staging_mib)
             .ok_or_else(|| anyhow::anyhow!("reservation overflow"))?;
         let shortage = self.ledger().shortage(&[&amount]);
@@ -225,6 +229,7 @@ impl Dispatcher {
             for (&target, other) in &self.residents {
                 let dst = &self.catalog.plans[target];
                 if source == target
+                    || self.free_session_slots(target) < rows.len()
                     || !self.at_safe_point(target)
                     || src.model != dst.model
                     || src.revision() != dst.revision()

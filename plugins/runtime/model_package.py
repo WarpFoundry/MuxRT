@@ -114,6 +114,11 @@ def describe_targets(folder, args, queues, root, binders):
             if field == "load_work_mib" and field not in target:
                 continue
             plan[field] = budget(target[field], device, queue["memory_domains"])
+        if "max_sessions" in target:
+            limit = target["max_sessions"]
+            if type(limit) is not int or limit < 1:
+                raise ValueError("max_sessions must be a positive integer")
+            plan["max_sessions"] = limit
         if "cache_growth_mib" in target:
             plan["cache_growth_mib"] = budget(target["cache_growth_mib"], device, queue["memory_domains"])
         if "batch_work_mib" in target:

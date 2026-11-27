@@ -1344,3 +1344,54 @@ fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
         }
     }
 }
+
+#[test]
+fn capped_instance_keeps_its_slots_until_session_release_or_cancel_ack() {
+    let mut cat = catalog();
+    cat.plans[0].max_sessions = std::num::NonZeroUsize::new(2);
+    cat.plans[0].batch.insert("test".into(), 4);
+    cat.plans[0].resident_mib.insert("gpu".into(), 30);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("stream", "large", 0)).unwrap();
+    let open = step(&mut d, "stream");
+    d.complete(
+        &open,
+        serde_json::from_value(json!({"phase":"hold","input_boundary":{"update":null}})).unwrap(),
+        1.,
+    );
+    for id in ["a", "b", "c"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let a = step(&mut d, "a");
+    assert!(matches!(d.coalesce(a.clone()), Action::Step { .. }));
+    d.complete(
+        &a,
+        serde_json::from_value(json!({"phase":"hold","input_boundary":{"update":null}})).unwrap(),
+        1.,
+    );
+    assert!(d.next_action().is_none());
+    assert!(!d.cancel("stream").unwrap());
+    let stop = d.next_action().unwrap();
+    assert!(matches!(stop, Action::Cancel { .. }));
+    assert!(d.next_action().is_none());
+    done(&mut d, &stop, false);
+    let b = step(&mut d, "b");
+    done(&mut d, &b, true);
+    step(&mut d, "c");
+}
+
+#[test]
+fn migration_respects_destination_session_limit_and_whole_group_capacity() {
+    let mut d = consolidation_case(100, "v1", false);
+    d.catalog.plans[1].max_sessions = std::num::NonZeroUsize::new(1);
+    let err = d.reserve_relocation("movable1", "text-b", 1).unwrap_err();
+    assert!(err.to_string().contains("session limit"));
+    d.catalog.plans[1].max_sessions = std::num::NonZeroUsize::new(2);
+    assert!(d.next_action().is_none()); // One spare slot cannot consolidate both sessions.
+    assert_eq!(
+        d.reserve_relocation("movable1", "text-b", 1).unwrap(),
+        Some((0, 1))
+    );
+    d.finish_relocation("movable1", true, 1.);
+    assert!(d.reserve_relocation("movable2", "text-b", 1).is_err());
+}

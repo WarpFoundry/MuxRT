@@ -73,6 +73,9 @@ pub struct Plan {
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
+    /// Optional shared-scheduler bound on sessions admitted to this deployment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_sessions: Option<std::num::NonZeroUsize>,
     /// Maximum compatible requests per terminal batch, by task. Work memory must cover the full batch.
     #[serde(default)]
     pub batch: BTreeMap<String, usize>,

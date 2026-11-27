@@ -1,0 +1,322 @@
+{
+  "limits_mib": {
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 7272,
+    "cpu:0": 7200
+  },
+  "arrival_sha256": "c6bf66f1656a1af0945f5904dd32c30f367266bad37858e984662471bfffcee1",
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "reference_sha256": {
+    "generate": "b56063427fa921bb53ed17e99d9b6ae33261866ade9f2f8f7e8f371f8e6e04f4",
+    "speech": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a",
+    "embed": "6df66a5068fbe6f1d38971c7dcaf9ac995c5166e9d11fa19c69bbbc52cc5c851",
+    "decision": "1cc2ef64bae5c31178605f2ba43ed1f5910e7a4e713b536e35cefac378bc23df"
+  },
+  "offered_window_s": 110.0,
+  "baseline": {
+    "engine_sha256": "22b3f4200fc0a77496f204ffa2fcae16c9ee8c13135bda556518460422cb22eb",
+    "deadline_results": [
+      {
+        "scheduled_s": 4,
+        "submitted_s": 4.0015552479962935,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 45.715477,
+        "work_ms": 20.768182,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 67.55469999916386
+      },
+      {
+        "scheduled_s": 15,
+        "submitted_s": 15.000668781998684,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.15194499812787
+      },
+      {
+        "scheduled_s": 26,
+        "submitted_s": 26.000315131997922,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.09541400161106
+      },
+      {
+        "scheduled_s": 37,
+        "submitted_s": 37.00028202899557,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.49944399890956
+      },
+      {
+        "scheduled_s": 48,
+        "submitted_s": 48.00012739099475,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.3501730063581
+      },
+      {
+        "scheduled_s": 59,
+        "submitted_s": 59.00011416000052,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.54771999950754
+      },
+      {
+        "scheduled_s": 70,
+        "submitted_s": 70.00011775799794,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.9164780023857
+      },
+      {
+        "scheduled_s": 81,
+        "submitted_s": 81.00021018799453,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.93526700604707
+      },
+      {
+        "scheduled_s": 92,
+        "submitted_s": 92.00021525899501,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.12639300641604
+      },
+      {
+        "scheduled_s": 103,
+        "submitted_s": 103.00082264500088,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.01107899536146
+      }
+    ],
+    "latency": {
+      "generate": {
+        "requests": 74,
+        "offered_response_p95_ms": 62446.30276599928,
+        "response_p95_ms": 62446.07678399916,
+        "first_dispatch_p95_ms": 56580.126337
+      },
+      "decision": {
+        "requests": 157,
+        "offered_response_p95_ms": 1009.495545996484,
+        "response_p95_ms": 1009.354693997011,
+        "first_dispatch_p95_ms": 988.542553
+      },
+      "embed": {
+        "requests": 100,
+        "offered_response_p95_ms": 1584.610497999529,
+        "response_p95_ms": 1583.949482999742,
+        "first_dispatch_p95_ms": 1578.198419
+      }
+    },
+    "drained_ms": 170389.00708800065,
+    "background_generated_tokens_in_window": 2044,
+    "device_used_mib": {
+      "sample_count": 1701,
+      "peak": 3669,
+      "minimum": 3565
+    },
+    "regular_requests": 331
+  },
+  "candidate_diagnostic": {
+    "engine_sha256": "f999cc24bab1eb6f8033b2e7b4997ec5cb42d29c279179cf80fddf8522bd65d5",
+    "deadline_results": [
+      {
+        "scheduled_s": 4,
+        "submitted_s": 4.000385604005714,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 85.170069,
+        "work_ms": 31.695111999999998,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 118.01125999772921
+      },
+      {
+        "scheduled_s": 15,
+        "submitted_s": 15.000268335003057,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 207.99769700000002,
+        "work_ms": 30.64947,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 239.47477500041714
+      },
+      {
+        "scheduled_s": 26,
+        "submitted_s": 26.000341385006323,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 250.94763699598843
+      },
+      {
+        "scheduled_s": 37,
+        "submitted_s": 37.000193499006855,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 9.444314,
+        "work_ms": 21.407078,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 31.687185997725464
+      },
+      {
+        "scheduled_s": 48,
+        "submitted_s": 48.00040084000648,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 195.832838,
+        "work_ms": 23.826007999999998,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 220.55813699989812
+      },
+      {
+        "scheduled_s": 59,
+        "submitted_s": 59.00043774700316,
+        "expired": false,
+        "release_state": "completed",
+        "first_dispatch_ms": 208.813042,
+        "work_ms": 21.325144,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 231.20724400359904
+      },
+      {
+        "scheduled_s": 70,
+        "submitted_s": 70.00010445500084,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 251.12099800026044
+      },
+      {
+        "scheduled_s": 81,
+        "submitted_s": 81.00020865600527,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 250.56415300059598
+      },
+      {
+        "scheduled_s": 92,
+        "submitted_s": 92.00008270700346,
+        "expired": true,
+        "release_state": "queued",
+        "first_dispatch_ms": null,
+        "work_ms": 0.0,
+        "phases": [],
+        "elapsed_ms": 250.58147499657935
+      },
+      {
+        "scheduled_s": 103,
+        "submitted_s": 103.0001628760001,
+        "expired": true,
+        "release_state": "bound",
+        "first_dispatch_ms": 233.109072,
+        "work_ms": 22.202414,
+        "phases": [
+          "prefill"
+        ],
+        "elapsed_ms": 256.501832001959
+      }
+    ],
+    "latency": {
+      "generate": {
+        "requests": 74,
+        "offered_response_p95_ms": 60825.00417400006,
+        "response_p95_ms": 60824.82087499375,
+        "first_dispatch_p95_ms": 54735.715747999995
+      },
+      "decision": {
+        "requests": 157,
+        "offered_response_p95_ms": 237.26811900125176,
+        "response_p95_ms": 236.95011899690144,
+        "first_dispatch_p95_ms": 203.305317
+      },
+      "embed": {
+        "requests": 100,
+        "offered_response_p95_ms": 1585.2347140011261,
+        "response_p95_ms": 1585.0419869966572,
+        "first_dispatch_p95_ms": 1572.93474
+      }
+    },
+    "drained_ms": 168900.00417400006,
+    "background_generated_tokens_in_window": 2088,
+    "device_used_mib": {
+      "sample_count": 1686,
+      "peak": 3669,
+      "minimum": 3565
+    },
+    "regular_requests": 331
+  },
+  "candidate_diagnostic_regular_output_differences": 0,
+  "strict_candidate_failures": [
+    {
+      "job": "decision",
+      "sequence": 21,
+      "error": "output different from isolated reference",
+      "actual_values_recorded": false
+    },
+    {
+      "job": "decision",
+      "sequence": 21,
+      "isolated": {
+        "option_index": 1,
+        "probabilities": [
+          0.02434929460287094,
+          0.9756507277488708
+        ]
+      },
+      "mixed": {
+        "option_index": 1,
+        "probabilities": [
+          0.023093771189451218,
+          0.9769062399864197
+        ]
+      }
+    }
+  ]
+}

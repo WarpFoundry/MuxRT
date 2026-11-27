@@ -41,6 +41,31 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 
 生成请求以原生 `messages` 和顶层工具表 `input.tools` 提交。插件自动应用该模型的 chat template。部署方也可用 `--chat-template FILE` 注册替代模板。历史的 assistant 调用、tool 返回和可见摘要应保留原始角色及字段。
 
+## 在同一 GPU 运行中文嵌入与语音转写
+
+用安装了 PyTorch、safetensors 和 Transformers 的 Python 生成清单，执行器会用同一 Python 启动插件。BGE 和 Whisper 的模型前向在本项目的任务插件中实现。分词、声学特征提取和张量算子使用基础库。
+
+```bash
+mkdir -p runs
+python tools/catalog.py ~/models/bge-small-zh-v1.5 ~/models/whisper-tiny --gpu-only > runs/tasks.json
+echo '{"id":"e1","model":"bge-small-zh-v1.5","task":"embedding","input":{"texts":["如何查询快递？","可以通过运单号查询物流。"]}}' | target/release/edge run runs/tasks.json
+```
+
+嵌入请求接收 1 至 8 条文本，每条含特殊 token 最多 512 个位置，按输入顺序返回归一化的 512 维向量。Whisper 接收一个最长 30 秒的音频片段，输入为 16 kHz 单声道有符号小端 16 位 PCM 的 Base64 和已知语言代码。下面通过同一个引擎入口转写英文录音，中文录音使用 `zh`。
+
+```bash
+python - /path/to/16k-mono.wav <<'PYASR' | target/release/edge run runs/tasks.json
+import base64, json, sys, wave
+with wave.open(sys.argv[1]) as audio:
+    assert (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) == (16000, 1, 2)
+    pcm = base64.b64encode(audio.readframes(audio.getnframes())).decode()
+print(json.dumps(dict(id="s1", task="asr", model="whisper-tiny", trace=True,
+                      input=dict(language="en", sample_rate=16000, pcm_s16le=pcm))))
+PYASR
+```
+
+每次解码一步后，执行器保留当前会话的自注意力 KV 和音频交叉注意力 KV，并将设备交还给调度器。清单可用 `phase_work_mib` 声明阶段工作区额度。执行器在安全点报告 `next_phase`，调度器在下一次派发前检查可用额度，轨迹的 `reserved_work_mib` 记录本步授额。旧计划、未知阶段和合批计划使用完整的 `work_mib`。当前 ASR 的安全点为整段编码结束及每次解码结束，增量音频输入留待后续实现。
+
 ## 插件与分发
 
 | 入口 | 接口和状态 |

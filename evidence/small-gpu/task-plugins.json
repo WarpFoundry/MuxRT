@@ -1,0 +1,476 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "embedding_max_abs_error": 0.0,
+  "embedding_shape": [
+    3,
+    512
+  ],
+  "embedding_trace": [
+    {
+      "dispatch_us": 3729659,
+      "finish_us": 3733354,
+      "ms": 3.5205789999999997,
+      "phase": "embedding",
+      "reserved_work_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 256
+      },
+      "resources": {
+        "cuda_allocated_mib": 100.240234375,
+        "cuda_peak_allocated_mib": 102.55517578125,
+        "process_peak_rss_mib": 1223.40234375,
+        "samples": 3
+      },
+      "tokens": 40,
+      "turn": 31
+    }
+  ],
+  "asr": {
+    "elapsed_ms": 66.54289100000001,
+    "first_dispatch_ms": 0.21702000000000002,
+    "id": "speech",
+    "instance_lifecycle": {
+      "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 1772.379623
+      },
+      "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "last_load_ms": 1459.365614
+      }
+    },
+    "ok": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "trace": [
+      {
+        "dispatch_us": 3709940,
+        "finish_us": 3723623,
+        "ms": 13.474804,
+        "phase": "asr_encode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 256
+        },
+        "resources": {
+          "audio_samples": 176000,
+          "cuda_allocated_mib": 170.3115234375,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625,
+          "sample_rate": 16000
+        },
+        "tokens": 0,
+        "turn": 27
+      },
+      {
+        "dispatch_us": 3723635,
+        "finish_us": 3725785,
+        "ms": 1.9147859999999999,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.55712890625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 28
+      },
+      {
+        "dispatch_us": 3725789,
+        "finish_us": 3727826,
+        "ms": 1.789251,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.56884765625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 29
+      },
+      {
+        "dispatch_us": 3727830,
+        "finish_us": 3729646,
+        "ms": 1.572515,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.58056640625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 30
+      },
+      {
+        "dispatch_us": 3733416,
+        "finish_us": 3735339,
+        "ms": 1.869864,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.59228515625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 32
+      },
+      {
+        "dispatch_us": 3735347,
+        "finish_us": 3737441,
+        "ms": 1.821577,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.60400390625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 33
+      },
+      {
+        "dispatch_us": 3737445,
+        "finish_us": 3739374,
+        "ms": 1.746867,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.61572265625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 34
+      },
+      {
+        "dispatch_us": 3739384,
+        "finish_us": 3741480,
+        "ms": 1.7958379999999998,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.62744140625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 35
+      },
+      {
+        "dispatch_us": 3741490,
+        "finish_us": 3743274,
+        "ms": 1.772794,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.63916015625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 36
+      },
+      {
+        "dispatch_us": 3743275,
+        "finish_us": 3745128,
+        "ms": 1.838401,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.65087890625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 37
+      },
+      {
+        "dispatch_us": 3745130,
+        "finish_us": 3747131,
+        "ms": 1.814968,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.66259765625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 38
+      },
+      {
+        "dispatch_us": 3747141,
+        "finish_us": 3749087,
+        "ms": 1.793104,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.67431640625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 39
+      },
+      {
+        "dispatch_us": 3749096,
+        "finish_us": 3751053,
+        "ms": 1.89639,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.68603515625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 40
+      },
+      {
+        "dispatch_us": 3751058,
+        "finish_us": 3753124,
+        "ms": 1.924342,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.69775390625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 41
+      },
+      {
+        "dispatch_us": 3753128,
+        "finish_us": 3755111,
+        "ms": 1.8686989999999999,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.70947265625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 42
+      },
+      {
+        "dispatch_us": 3755116,
+        "finish_us": 3757287,
+        "ms": 1.87019,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.72119140625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 43
+      },
+      {
+        "dispatch_us": 3757294,
+        "finish_us": 3759549,
+        "ms": 2.003821,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.73291015625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 44
+      },
+      {
+        "dispatch_us": 3759557,
+        "finish_us": 3761788,
+        "ms": 1.925892,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.74462890625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 45
+      },
+      {
+        "dispatch_us": 3761796,
+        "finish_us": 3763948,
+        "ms": 1.878998,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.75634765625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 46
+      },
+      {
+        "dispatch_us": 3763957,
+        "finish_us": 3765847,
+        "ms": 1.723288,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.76806640625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 47
+      },
+      {
+        "dispatch_us": 3765855,
+        "finish_us": 3767738,
+        "ms": 1.696373,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.77978515625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 48
+      },
+      {
+        "dispatch_us": 3767749,
+        "finish_us": 3769511,
+        "ms": 1.5548039999999999,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.79150390625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 49
+      },
+      {
+        "dispatch_us": 3769522,
+        "finish_us": 3771409,
+        "ms": 1.5906939999999998,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.80322265625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 50
+      },
+      {
+        "dispatch_us": 3771425,
+        "finish_us": 3773463,
+        "ms": 1.733321,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 170.81494140625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 1,
+        "turn": 51
+      },
+      {
+        "dispatch_us": 3773480,
+        "finish_us": 3776258,
+        "ms": 2.4687419999999998,
+        "phase": "asr_decode",
+        "reserved_work_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+        },
+        "resources": {
+          "cuda_allocated_mib": 152.5087890625,
+          "cuda_peak_allocated_mib": 184.1064453125,
+          "process_peak_rss_mib": 1303.59765625
+        },
+        "tokens": 0,
+        "turn": 52
+      }
+    ],
+    "work_ms": 57.340323
+  },
+  "reference_text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+}

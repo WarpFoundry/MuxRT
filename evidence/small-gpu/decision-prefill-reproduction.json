@@ -30,8 +30,20 @@
       "page_pool_budget_bytes": 134217728
     }
   ],
-  "isolated_replayed_first_option_probability": {
-    "single_block": 0.02434929460287094,
-    "mixed_blocks": 0.023093771189451218
+  "isolated_replay": {
+    "single_block": {
+      "option_index": 1,
+      "probabilities": [
+        0.02434929460287094,
+        0.9756507277488708
+      ]
+    },
+    "mixed_blocks": {
+      "option_index": 1,
+      "probabilities": [
+        0.023093771189451218,
+        0.9769062399864197
+      ]
+    }
   }
 }

@@ -31,16 +31,22 @@ struct Blas {
     ~Blas() { cublasDestroy(handle); }
 };
 
-class Projection final : public edge::ForwardModel {
+class Projection final : public edge::ForwardModel, public edge::RequestBatch, public edge::StepBatch {
     Blas blas;
     Buffer weights, input, output;
     int width;
+    uint64_t gemm_calls = 0;
     std::vector<size_t> columns;
 
-    edge::Json project(const std::vector<float>& values) {
-        if (values.size() != static_cast<size_t>(width)) throw std::runtime_error("input width mismatch");
-        std::vector<float> compact;
+    void gather(const std::vector<float>& values, std::vector<float>& compact) const {
+        if (values.size() != static_cast<size_t>(width)) throw std::invalid_argument("input width mismatch");
         for (const auto col : columns) compact.push_back(values.at(col));
+    }
+
+    using Scores = std::array<float, 2>;
+    Scores project(const std::vector<float>& values) {
+        std::vector<float> compact;
+        gather(values, compact);
         check(cudaMemcpy(input.data, compact.data(), compact.size()*sizeof(float), cudaMemcpyHostToDevice));
         const float alpha = 1, beta = 0;
         check(cublasSgemv(blas.handle, CUBLAS_OP_N, 2, columns.size(), &alpha, weights.data, 2,
@@ -49,26 +55,70 @@ class Projection final : public edge::ForwardModel {
         check(cudaMemcpy(scores.data(), output.data, sizeof(scores), cudaMemcpyDeviceToHost));
         return scores;
     }
-    class Series final : public edge::Session {
+    // Compact valid requests into columns of X and launch one W*X for the dispatch.
+    template<class Finish>
+    edge::BatchRows project_batch(const std::vector<const edge::Json*>& readings, Finish finish) {
+        std::vector<float> compact;
+        std::vector<size_t> positions;
+        edge::BatchRows rows(readings.size());
+        for (size_t i = 0; i < readings.size(); ++i) {
+            try {
+                gather(readings[i]->get<std::vector<float>>(), compact);
+                positions.push_back(i);
+            } catch (const edge::Json::exception& e) {
+                rows[i] = std::string(e.what());
+            } catch (const std::invalid_argument& e) {
+                rows[i] = std::string(e.what());
+            }
+        }
+        if (positions.empty()) return rows;
+
+        Buffer x, y;
+        x.allocate(compact.size());
+        y.allocate(2 * positions.size());
+        check(cudaMemcpy(x.data, compact.data(), compact.size()*sizeof(float), cudaMemcpyHostToDevice));
+        const float alpha = 1, beta = 0;
+        check(cublasSgemm(blas.handle, CUBLAS_OP_N, CUBLAS_OP_N, 2, positions.size(), columns.size(),
+                         &alpha, weights.data, 2, x.data, columns.size(), &beta, y.data, 2));
+        std::vector<Scores> scores(positions.size());
+        check(cudaMemcpy(scores.data(), y.data, scores.size()*sizeof(Scores), cudaMemcpyDeviceToHost));
+        edge::Json telemetry = {{"gemm_call", ++gemm_calls}, {"gemm_rows", positions.size()}};
+        for (size_t i = 0; i < positions.size(); ++i) {
+            auto progress = finish(positions[i], scores[i]);
+            progress["telemetry"] = telemetry;
+            rows[positions[i]] = std::move(progress);
+        }
+        return rows;
+    }
+    class Readings final : public edge::Session {
         Projection& model;
-        std::vector<float> reading;
-        std::array<float, 2> total{};
-        bool last = false;
+        edge::Json samples;
+        size_t index = 0;
+        Scores total{};
+        bool streaming;
     public:
-        Series(Projection& model, std::vector<float> reading) : model(model), reading(std::move(reading)) {}
-        edge::Json step() override {
-            auto score = model.project(reading).get<std::array<float, 2>>();
+        Readings(Projection& model, edge::Json data, bool streaming)
+            : model(model), samples(std::move(data)), streaming(streaming) {
+            if (!samples.is_array() || samples.empty()) throw std::invalid_argument("expected readings");
+        }
+        const edge::Json& current() const { return samples.at(index); }
+        edge::Json commit(const Scores& score) {
             for (size_t i = 0; i < total.size(); ++i) total[i] += score[i];
             edge::Json progress = {{"phase", "project"}, {"work", {{"unit", "readings"}, {"count", 1}}}};
-            if (last) progress["output"] = total;
-            else progress["input_boundary"] = {{"update", total}};
+            if (++index < samples.size()) {
+                progress["next_phase"] = "project";
+                progress["batch_key"] = "projection";
+            } else if (streaming) progress["input_boundary"] = {{"update", total}};
+            else progress["output"] = total;
             return progress;
         }
+        edge::Json step() override { return commit(model.project(current().get<std::vector<float>>())); }
         void append(const edge::Json& chunk) override {
             auto next = chunk.at("data").get<std::vector<float>>();
             if (next.size() != static_cast<size_t>(model.width)) throw std::runtime_error("input width mismatch");
-            last = chunk.at("end").get<bool>();
-            reading = std::move(next);
+            streaming = !chunk.at("end").get<bool>();
+            samples = edge::Json::array({std::move(next)});
+            index = 0;
         }
     };
 public:
@@ -96,8 +146,24 @@ public:
     }
     std::unique_ptr<edge::Session> open(std::string task, edge::Json input) override {
         if (task == "project-series")
-            return std::make_unique<Series>(*this, input.get<std::vector<float>>());
+            return std::make_unique<Readings>(*this, edge::Json::array({std::move(input)}), true);
+        if (task == "project-window")
+            return std::make_unique<Readings>(*this, std::move(input), false);
         return ForwardModel::open(std::move(task), std::move(input));
+    }
+    edge::BatchRows predict_batch(const std::string&, const std::vector<edge::Json>& inputs) override {
+        std::vector<const edge::Json*> readings;
+        for (const auto& input : inputs) readings.push_back(&input);
+        return project_batch(readings, [](size_t, const Scores& scores) {
+            return edge::Json{{"phase", "forward"}, {"work", {{"unit", "calls"}, {"count", 1}}}, {"output", scores}};
+        });
+    }
+    edge::BatchRows step_batch(const std::vector<edge::Session*>& sessions) override {
+        std::vector<const edge::Json*> readings;
+        for (auto* state : sessions) readings.push_back(&dynamic_cast<Readings&>(*state).current());
+        return project_batch(readings, [&](size_t i, const Scores& score) {
+            return static_cast<Readings&>(*sessions[i]).commit(score);
+        });
     }
     edge::Json load_report() const override {
         int ordinal;

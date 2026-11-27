@@ -657,6 +657,7 @@ impl Dispatcher {
     }
 
     pub fn next_action(&mut self) -> Option<Action> {
+        let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let order: Vec<_> = self
             .entries
             .values()
@@ -730,7 +731,6 @@ impl Dispatcher {
         let mut growth_failure = None;
         let mut drain = None;
         let mut new_waits = Vec::new();
-        let mut refreshes = BTreeMap::new();
         let mut placement_report = None;
         'requests: for (_, e) in ranked {
             let mut candidates: Vec<_> = self
@@ -1103,7 +1103,7 @@ impl Dispatcher {
                 break;
             }
         }
-        self.memory_refreshes.extend(refreshes);
+        self.memory_refreshes = refreshes;
         for (id, wait) in new_waits {
             self.entries.get_mut(&id)?.route_wait = Some(wait);
         }

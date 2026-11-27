@@ -199,9 +199,6 @@ impl Dispatcher {
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
                     && p.valid_batch_workspace()
-                    && p.load_work_mib
-                        .keys()
-                        .all(|domain| catalog.devices.contains_key(domain))
                     && p.cache_growth_mib
                         .keys()
                         .all(|dev| p.resident_mib.contains_key(dev) && p.compute.contains(dev))

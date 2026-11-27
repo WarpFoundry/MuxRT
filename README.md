@@ -287,6 +287,14 @@ PYASR
 
 模型提供重建单个命名张量的回调。运行时跟踪归还额、重复访问以及已恢复的存储。对非整数 MiB 的权重，账本保留上次释放后仍由实例承担的字节；同批需要合并结算的参数可组成一个对象。逐项重建、核对布局大小并完成设备同步后整组发布。[通用权重恢复模块](plugins/runtime/weight_renewal.py) · [同卡循环回放与量化制品验收](docs/acceptance.md#压力解除后恢复热权重)
 
+### 模型包使用 CUDA 权重缓存
+
+Python 模型包可在 CUDA 目标中设置 `"provider_options": {"checkpoint_weights": {"cache_mib": 48, "stream_mib": 8}}`。前者是常驻预算中用于权重的部分，后者是每个执行阶段和批宽的工作区里预留给临时权重的部分。包仍须为激活、权重重建中的中间张量及算子保留足够的空间。
+
+在 `load_model(context)` 中调用 `context["provider"]["checkpoint_weights"](sizes, materialize, max_live=2)`。其中 `sizes` 按参数名给出运行时 CUDA 存储的字节数，`materialize(name)` 按需从对应制品构造这个张量。一次装载可绑定一个权重缓存。包通过 `weights[name]` 访问权重，每个执行步开始时调用 `weights.begin_step()`，并将 `resident_pool_bytes`、`resident_demand`、`trim_memory` 和 `renew_resident` 接到自己的工作进程接口。包若还拥有其他可回收资源，应在这些接口中汇总各类资源的回执。[外部模型源码示例](tests/models/packed_lookup/edge_model.py)
+
+`max_live` 是同一执行步内同时引用的临时权重数上界。模型跨步保存名称，在调用算子时获取张量，确保安全点没有继续引用可回收权重的视图或图实例。运行时将流式窗口按这个上界均分，较大的权重须能常驻，其他权重可随用随取。语音和嵌入的内置 CUDA 计划采用 8 MiB 窗口。以前生成的清单继续按原常驻方式运行，重新生成清单即可启用。可用 `options.weight_cache_mib` 单独限制这两种插件的权重缓存。[真机验收](docs/acceptance.md#跨架构权重驻留与有限缓存冷启动)
+
 ## 插件与分发
 
 | 入口 | 接口和状态 |

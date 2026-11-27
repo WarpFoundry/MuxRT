@@ -896,3 +896,23 @@ RTX 5060 Ti 的逻辑预算为 2,962 MiB。3 bit 扩散会话在首个去噪步�
 初始流式路径还包含分块读取的词表权重，表中数字是每次请求的主机到 GPU 权重搬运总量。最后一个可选对象未获授符合当前策略，设备和账本在预留下一步工作区后须能容纳两倍对象额度才进行可选恢复。这个回放验证额度变化、常驻字节和传输量，未建立吞吐或时延收益。可使用上一节的 `native.json` 与 `peer.json` 运行 `python3 tests/weight_renewal.py TEXT_CATALOG PEER_CATALOG RESULT_JSON`。传入 `--baseline-runner` 后会逐项比较新旧输出。[服务回放](../tests/weight_renewal.py) · [逐请求原始数据](../evidence/small-gpu/weight-renewal.json)
 
 直连 Rust SDK 在执行步之间收回并授还 1 MiB 权重。超额和重复授还均被拒绝，恢复后的输出与独立推理一致。已存在的两份 4B 制品另行验证了单层重建。逐行 INT8 投影获得 45 MiB 的额度。保留 87.5% 通道的 BF16 投影获得 39 MiB，并使用原账本保留的 393,216 字节。两者均逐元素恢复，随后一次访问的增量权重搬运为零。共享运行时回归还验证了多个不足 1 MiB 的参数按整组计费、重建中途分配失败后继续流式运行的状态前提，以及重新授额后的共享存储记账。[SDK 回执](../evidence/small-gpu/weight-renewal-sdk.json) · [变体回放](../evidence/4b/weight-renewal.json) · [运行时测试](../tests/placement.py)
+
+## 跨架构权重驻留与有限缓存冷启动
+
+在 RTX 5060 Ti 上，全局调度器通过同一组驻留接口处理三种执行图。BGE 每批文本一次返回，Whisper 在编码和各解码步之间让出设备，包外查表模型按自己的工作单位逐步累加。是否反量化、用哪个张量做投影和怎样维护会话都由各自的模型代码决定。
+
+| 测试 | 真机结果 |
+|---|---|
+| BGE 与等待追加输入的扩散会话同卡 | 逻辑容量设为 1,348 MiB。两轮中，BGE 各出借 4 MiB 实际显存，稳定阶段每次请求多搬运 4 MiB 权重。扩散会话结束后调度器归还额度，稳定阶段每次权重搬运为零。18 次嵌入输出均与全驻留对照逐值相同。 |
+| Whisper 离线 SDK | 在编码后、解码前回收权重。移出 1,056,768 B，调度账本确认 1 MiB，剩余 8,192 B 留在原额度。解码中授额后转写与 token 序列均与独立全驻留调用相同。超额与重复授额均被拒绝。 |
+| 从部分驻留开始推理 | BGE 指定 48 MiB 权重缓存，实际持有 49,682,432 B，重复请求搬运 45,088,768 B。Whisper 指定 82 MiB 权重缓存，实际持有 85,848,576 B，重复请求搬运 729,925,632 B。两者输出仍与全驻留对照相同。以上额度仅指权重缓存，整实例另有上下文、会话和工作区预算。 |
+| 外部自定义两位编码 | 包带入 131,072 B 权重文件，在 GPU 上按包定义展开为 2 MiB 查找表。在服务执行五步，结果与独立解释权重文件的计算均为 −2。SDK 在会话中释放该表、以临时重建方式推进，再恢复其驻留，输出与全驻留执行一致。声明 2 MiB 流式窗口、某阶段仅有 1 MiB 工作区的包在生成计划时被拒绝。 |
+
+独立 Transformers 参考路径核对了同批三个 512 维嵌入与一段英文转写，嵌入最大绝对误差为零，转写文本相同。GPU 回放固定了输入和设备，搬运量来自执行器的逐请求计数。[语音与嵌入记录](../evidence/small-gpu/encoder-weight-residency.json) · [自定义编码权重回执](../evidence/small-gpu/package-weight-residency.json)
+
+```sh
+python3 tools/catalog.py "$MODELS/bge-small-zh-v1.5" "$MODELS/whisper-tiny" examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/encoders.json"
+python3 tests/encoder_weight_residency.py "$OUT/encoders.json" "$JFK_WAV" "$OUT/residency.json"
+"$MODEL_PYTHON" tests/small_gpu_tasks.py "$MODELS" "$OUT/encoders.json" "$JFK_WAV" "$OUT/reference.json"
+python3 tests/package_weight_residency.py "$MODEL_PYTHON" "$OUT/packed.json"
+```

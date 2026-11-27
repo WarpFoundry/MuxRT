@@ -1,0 +1,110 @@
+"""Instance-local CUDA KV pages. Immutable page tables share sealed pages across snapshots."""
+from dataclasses import dataclass
+
+import torch
+
+
+class Page:
+    def __init__(self, pool, tensor):
+        self.pool = pool
+        self.tensor = tensor
+        self.event = None
+
+    def __del__(self):
+        self.pool.retired.append((self.tensor, self.event))
+
+
+@dataclass(frozen=True)
+class PageTable:
+    pages: tuple
+    length: int
+
+
+class KVPagePool:
+    def __init__(self, width, budget_bytes):
+        if width not in (8, 16, 32, 64) or budget_bytes <= 0:
+            raise ValueError("KV pool requires a positive budget and page width 8, 16, 32 or 64")
+        self.width = width
+        self.budget = budget_bytes
+        self.allocated = 0
+        self.retired = []
+        self.reuses = 0
+        self.tail_copies = 0
+
+    def acquire(self, template, device=None):
+        heads, _, dim = template.shape
+        device = torch.device(device) if device is not None else template.device
+        shape = (2, heads, self.width, dim)
+        for i in range(len(self.retired) - 1, -1, -1):
+            tensor, event = self.retired[i]
+            if tensor.shape == shape and tensor.device == device and tensor.dtype == template.dtype:
+                self.retired.pop(i)
+                if event is not None:
+                    torch.cuda.current_stream(tensor.device).wait_event(event)
+                self.reuses += 1
+                return Page(self, tensor)
+        if self.retired:
+            del tensor
+        size = 2 * heads * self.width * dim * template.element_size()
+        if self.allocated + size > self.budget:
+            self.trim()
+        if self.allocated + size > self.budget:
+            raise MemoryError("KV page pool exhausted")
+        tensor = template.new_empty(shape, device=device)
+        self.allocated += size
+        return Page(self, tensor)
+
+    def trim(self):
+        retained = []
+        for tensor, event in self.retired:
+            if event is not None and not event.query():
+                retained.append((tensor, event))
+            else:
+                self.allocated -= tensor.numel() * tensor.element_size()
+        self.retired = retained
+
+    @staticmethod
+    def wait(pages, stream):
+        for event in {page.event for page in pages if page.event is not None}:
+            stream.wait_event(event)
+
+    @staticmethod
+    def record(pages, stream):
+        event = stream.record_event()
+        for page in pages:
+            page.tensor.record_stream(stream)
+            page.event = event
+
+    def append(self, past, key, value):
+        # Inputs have [KV heads, new positions, head width]. Only a partial tail is copied.
+        pages = list(past.pages)
+        start = past.length % self.width
+        stream = torch.cuda.current_stream(key.device)
+        written = []
+        read = []
+        pos = 0
+        try:
+            while pos < key.shape[1]:
+                page = self.acquire(key)
+                written.append(page)
+                if start:
+                    old = pages.pop()
+                    read.append(old)
+                    self.wait([old], stream)
+                    page.tensor[:, :, :start].copy_(old.tensor[:, :, :start])
+                    self.tail_copies += 1
+                count = min(self.width - start, key.shape[1] - pos)
+                page.tensor[0, :, start:start+count].copy_(key[:, pos:pos+count])
+                page.tensor[1, :, start:start+count].copy_(value[:, pos:pos+count])
+                pages.append(page)
+                pos += count
+                start = 0
+        finally:
+            self.record(read + written, stream)
+        return PageTable(tuple(pages), past.length + pos)
+
+    def metrics(self):
+        idle = sum(t.numel() * t.element_size() for t, _ in self.retired)
+        return dict(allocated_bytes=self.allocated, unreferenced_bytes=idle,
+                    live_bytes=self.allocated-idle, budget_bytes=self.budget,
+                    page_reuses=self.reuses, tail_copies=self.tail_copies)

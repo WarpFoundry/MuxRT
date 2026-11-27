@@ -3,6 +3,7 @@
 from collections import Counter
 import hashlib
 import json
+import torch
 from pathlib import Path
 from time import perf_counter
 from safetensors.torch import load_file, save_file
@@ -126,7 +127,16 @@ def restore(worker, ident, source, staging_bytes=None):
         at, counts, history = cache
         if len(counts) != len(worker.graph.placement):
             raise ValueError("invalid cache depth")
+        dtypes = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32}
         for i, n in enumerate(counts):
+            specs = worker.graph.layers[i]["states"]
+            if n != len(specs):
+                raise ValueError(f"invalid checkpoint state count in layer {i}")
+            for j,spec in enumerate(specs):
+                t = tensors.get(f"b.{i}.{j}")
+                shape = tuple(at if axis == "positions" else axis for axis in spec["shape"])
+                if t is None or t.shape != shape or t.dtype != dtypes[spec["dtype"]]:
+                    raise ValueError(f"invalid checkpoint state for layer {i} {spec['role']}")
             targets.update({f"b.{i}.{j}": worker.graph.placement[i] for j in range(n)})
     if tensors.keys() != targets.keys():
         raise ValueError("checkpoint tensors disagree with the session layout")
@@ -145,8 +155,6 @@ def restore(worker, ident, source, staging_bytes=None):
             if not worker.graph.paged_layer(i):
                 continue
             keys = [f"b.{i}.{j}" for j in range(count)]
-            if count != 2 or any(tensors[key].shape != (worker.graph.shape[1], at, worker.graph.shape[2]) for key in keys):
-                raise ValueError("invalid full-attention checkpoint shape")
             k, v = (tensors[key] for key in keys)
             device = worker.graph.placement[i]
             width = worker.graph.pages.width
@@ -169,7 +177,6 @@ def restore(worker, ident, source, staging_bytes=None):
         for i, count in enumerate(counts):
             if i in page_layers:
                 table = worker.graph.pages.restore(*page_layers[i], worker.graph.placement[i], worker.graph.transfers)
-                worker.graph.layer_page_bytes[i] = table.pages[0].tensor.untyped_storage().nbytes()
                 blocks.append(table)
             else:
                 blocks.append([placed[f"b.{i}.{j}"] for j in range(count)])

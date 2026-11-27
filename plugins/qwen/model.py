@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import torch
 from weights import Weights
+from layout import describe, state_costs
 
 
 class TextGraph:
@@ -27,6 +28,7 @@ class TextGraph:
             raise ValueError("unsupported text architecture")
         self.device = device
         self.weights = Weights(directory, device, resident_mib, adapter, variant)
+        self.layers = describe(c, self.weights.catalog)
         self.types = c["layer_types"]
         self.placement = placement or [device] * len(self.types)
         if len(self.placement) != len(self.types) or not set(self.placement) <= set(
@@ -46,27 +48,40 @@ class TextGraph:
             self.empty_table = PageTable((), 0)
             self.attend = attend
         self.transfers = self.weights.transfers
-        if set(self.weights.layers) != set(range(len(self.types))):
-            raise ValueError("checkpoint layers do not match the model configuration")
-        self.shape = [
-            c[k]
-            for k in (
-                "num_attention_heads",
-                "num_key_value_heads",
-                "head_dim",
-                "linear_num_key_heads",
-                "linear_num_value_heads",
-                "linear_key_head_dim",
-                "linear_value_head_dim",
-            )
-        ]
+        self.costs = state_costs(self.layers,self.placement)
         self.eps = c["rms_norm_eps"]
         self.gain = self.transfers.move(self.weights.get("norm.weight"), device, "weights").float() + 1
         rope = c["rope_parameters"]
-        width = int(self.shape[2] * rope["partial_rotary_factor"])
-        self.frequencies = rope["rope_theta"] ** (
-            -torch.arange(0, width, 2, device=device).float() / width
-        )
+        self.frequencies = {}
+        for i, layer in enumerate(self.layers):
+            if layer["kind"] != "full_attention":
+                continue
+            dim = layer["operator_shape"][2]
+            width = int(dim * rope["partial_rotary_factor"])
+            if width > dim or width % 2:
+                raise ValueError(f"layer {i} has incompatible rotary width {width}")
+            if dim not in self.frequencies:
+                self.frequencies[dim] = rope["rope_theta"] ** (
+                    -torch.arange(0,width,2,device=device).float() / width)
+            if self.paged_layer(i):
+                self.layer_page_bytes[i] = self.pages.width * state_costs([layer],[device])[device]["bytes_per_position"]
+
+    def rotations(self, positions, dtype):
+        phases = {}
+        for dim, freq in self.frequencies.items():
+            angles = torch.outer(positions.float(),freq).unsqueeze(1)
+            phases[dim,self.device] = (angles.cos().to(dtype), angles.sin().to(dtype))
+        result = []
+        for layer, target in zip(self.layers,self.placement):
+            if layer["kind"] == "linear_attention":
+                # The recurrent native block ignores rotary inputs.
+                result.append((positions,positions))
+                continue
+            dim = layer["operator_shape"][2]
+            if (dim,target) not in phases:
+                phases[dim,target] = tuple(self.transfers.move(t,target,"rotary") for t in phases[dim,self.device])
+            result.append(phases[dim,target])
+        return result
 
     @property
     def transfer_bytes(self):
@@ -85,18 +100,9 @@ class TextGraph:
             self.mlp_kernels[i] = module.forward
 
     def paged_layer(self, layer):
-        return self.pages is not None and self.placement[layer] == "cuda" and self.types[layer] == "full_attention"
-
-    def read_page_sizes(self):
-        # Cold growth must work before the first attention projection. Inspect
-        # the actual checkpoint layout of both projections, including dtype.
-        for i in range(len(self.types)):
-            if self.paged_layer(i):
-                size = 0
-                for name in ("k_proj", "v_proj"):
-                    projection = self.weights.get(f"layers.{i}.self_attn.{name}.weight")
-                    size += projection.shape[0] * projection.element_size() * self.pages.width
-                self.layer_page_bytes[i] = size
+        dim = self.layers[layer]["operator_shape"][2]
+        return (self.pages is not None and self.placement[layer] == "cuda"
+                and self.types[layer] == "full_attention" and dim & (dim-1) == 0)
 
     def state_tensors(self, state, include_pages=True):
         for i, block in enumerate(state[1]):
@@ -110,10 +116,8 @@ class TextGraph:
         table = past or self.empty_table
         if table.length != offset:
             raise ValueError("KV page table disagrees with the committed position")
-        q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.shape, cos, sin, self.eps)
+        q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.layers[layer]["operator_shape"], cos, sin, self.eps)
         table = self.pages.append(table, k, v)
-        if layer not in self.layer_page_bytes:
-            self.layer_page_bytes[layer] = table.pages[0].tensor.untyped_storage().nbytes()
         mixed = self.attend(q, table, self.pages)
         residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
         return residual, norm, table
@@ -126,9 +130,7 @@ class TextGraph:
             tickets, history = self.memory.prepare(ids, state[2] if state else [])
         x = self.weights.lookup(ids)
         pos = torch.arange(offset, offset + len(ids), device=self.device)
-        angles = torch.outer(pos.float(), self.frequencies).unsqueeze(1)
-        cos, sin = angles.cos().to(x.dtype), angles.sin().to(x.dtype)
-        phases = {self.device: (cos, sin)}
+        phases = self.rotations(pos,x.dtype)
         updated = []
         for i, kind in enumerate(self.types):
             target = self.placement[i]
@@ -136,15 +138,13 @@ class TextGraph:
                 x = self.transfers.move(x, target, "activation")
             if i in tickets:
                 x = self.memory.apply(i, x, tickets[i])
-            if target not in phases:
-                phases[target] = tuple(self.transfers.move(value, target, "rotary") for value in (cos, sin))
-            local_cos, local_sin = phases[target]
+            local_cos, local_sin = phases[i]
             weights = self.weights.block(i, target)
             args = (
                 x,
                 weights,
                 old[i],
-                self.shape,
+                self.layers[i]["operator_shape"],
                 local_cos,
                 local_sin,
                 self.eps,
@@ -174,17 +174,13 @@ class TextGraph:
         # vocabulary projection see one matrix containing all the live rows.
         x = self.weights.lookup(tokens)
         positions = torch.tensor([state[0] for state in states], device=self.device)
-        angles = torch.outer(positions.float(), self.frequencies).unsqueeze(1)
-        cos, sin = angles.cos().to(x.dtype), angles.sin().to(x.dtype)
+        phases = self.rotations(positions,x.dtype)
         cells = [[] for _ in states]
-        phases = {self.device: (cos, sin)}
         for i, kind in enumerate(self.types):
             device = self.placement[i]
             if device != x.device.type:
                 x = self.transfers.move(x, device, "activation")
-            if device not in phases:
-                phases[device] = tuple(self.transfers.move(v, device, "rotary") for v in (cos, sin))
-            local_cos, local_sin = phases[device]
+            local_cos, local_sin = phases[i]
             w = self.weights.block(i, device)
             residuals = []
             norms = []
@@ -194,7 +190,7 @@ class TextGraph:
                     residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0])
                 else:
                     residual, norm, cell = torch.ops.edge_native.prepare(
-                        row, w, state[1][i], self.shape, rot_cos, rot_sin, self.eps, kind == "full_attention")
+                        row, w, state[1][i], self.layers[i]["operator_shape"], rot_cos, rot_sin, self.eps, kind == "full_attention")
                 residuals.append(residual)
                 norms.append(norm)
                 cells[j].append(cell)

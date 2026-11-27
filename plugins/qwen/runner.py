@@ -56,7 +56,6 @@ class Instance:
             if not self.elastic_cache or not 0 < allowance * 1048576 <= pool.maximum:
                 raise ValueError("initial CUDA cache quota exceeds the plan ceiling")
             pool.budget = pool.maximum - allowance * 1048576
-            self.graph.read_page_sizes()
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):

@@ -1,0 +1,165 @@
+"""Exercise startup admission and package-defined graph preparation on a real CUDA worker."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from gpu_instance_isolation import wait_for_state
+from package_checkpoints import serve
+from service import ROOT, call
+
+
+def replay(python, previous=None):
+    target = dict(
+        resident_mib={"$device": 512, "cpu:0": 512},
+        load_work_mib={"$device": 64},
+        session_mib={},
+        work_mib={"$device": 4},
+    )
+    profiles = [
+        dict(target, profile=name, warmup={"width": width})
+        for name, width in [("single", 3), ("stepped", 3), ("invalid", 4)]
+    ]
+    spec = dict(
+        abi=1,
+        model="external-projection",
+        entrypoint="projection:build",
+        tasks=["project"],
+        files=["projection.py", "weights.json"],
+        targets={"cuda": profiles},
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        shutil.copyfile(
+            ROOT / "tests/models/warmup/projection.py", root / "projection.py"
+        )
+        weights = [[1, -2, 3], [2, 0.5, -1]]
+        (root / "weights.json").write_text(json.dumps(weights))
+        (root / "edge_model.json").write_text(json.dumps(spec))
+        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+
+        def catalog(tree):
+            return json.loads(
+                subprocess.check_output(
+                    [
+                        sys.executable,
+                        tree / "tools/catalog.py",
+                        root,
+                        "--gpu-only",
+                        "--python",
+                        python,
+                    ]
+                )
+            )
+
+        def request(plan, values):
+            return dict(id="projection", task="project", plan=plan["id"], input=values)
+
+        result = {}
+        if previous:
+            old = catalog(previous)
+            plan = old["plans"][0]
+            assert "warmup" not in plan
+            with serve(root, old, env) as sock:
+                reply = call(sock, request(plan, [1, 2, 3]))
+                assert reply.get("error") == "graph was never prepared", reply
+                result["baseline_first_request"] = reply["error"]
+        config = catalog(ROOT)
+        plans = {p["profile"]: p for p in config["plans"]}
+        single, stepped, broken = [plans[k] for k in ("single", "stepped", "invalid")]
+        (device,) = single["compute"]
+        result["device"] = device
+        result["revision"] = single["options"]["revision"]
+        values = [1, 2, 3]
+        expected = [sum(w * x for w, x in zip(row, values)) for row in weights]
+        # Prewarm the cooperative plan only, then cold-load the single-forward plan on demand.
+        with serve(
+            root, dict(config, prewarm=[stepped["id"], broken["id"]]), env
+        ) as sock:
+            ready = wait_for_state(sock, stepped["id"], lambda r: r["state"] == "ready")
+            receipt = ready["lifecycle"]["prewarm"]
+            assert receipt["report"]["width"] == 3 and receipt["reserved_work_mib"] == {
+                device: 64
+            }
+            failed = wait_for_state(
+                sock,
+                broken["id"],
+                lambda r: (
+                    (r["lifecycle"] or {}).get("prewarm", {}).get("status") == "failed"
+                ),
+            )
+            assert "warmup failed" in failed["lifecycle"]["prewarm"]["error"]
+            assert (
+                call(sock, {"instances": True})["instances"][single["id"]]["state"]
+                == "unloaded"
+            )
+            assert call(sock, request(single, []))["error"] == "input width mismatch"
+            owners = call(sock, {"resources": True})["owners"]
+            (row,) = [
+                o
+                for o in owners
+                if o["plan"] == single["id"] and o["kind"] == "resident"
+            ]
+            result["cold_pool_after_rejected_first_request"] = row[
+                "resident_pool_bytes"
+            ][device]["allocated"]
+            result["prewarm"] = receipt
+            result["service"] = {}
+            for plan in [single, stepped]:
+                pair = [call(sock, request(plan, values))["ok"] for _ in range(2)]
+                assert [r["projection"] for r in pair] == [expected, expected] and [
+                    r["replays"] for r in pair
+                ] == [1, 2]
+                result["service"][plan["profile"]] = pair
+            assert all(
+                o["kind"] == "resident"
+                for o in call(sock, {"resources": True})["owners"]
+            )
+        for plan in [single, stepped]:
+            sdk = json.loads(
+                subprocess.check_output(
+                    [
+                        ROOT / "target/release/examples/stream_input",
+                        root / "catalog.json",
+                        plan["id"],
+                    ],
+                    input=json.dumps(request(plan, values)) + "\n",
+                    text=True,
+                    env=env,
+                )
+            )
+            assert sdk["ok"] == result["service"][plan["profile"]][0]
+        tight = dict(
+            config,
+            devices=dict(config["devices"], **{device: 575}),
+            plans=[single],
+            prewarm=[single["id"]],
+        )
+        with serve(root, tight, env) as sock:
+            state = wait_for_state(
+                sock,
+                single["id"],
+                lambda r: (
+                    (r["lifecycle"] or {}).get("prewarm", {}).get("status")
+                    == "skipped_capacity"
+                ),
+            )
+            result["underfunded"] = state["lifecycle"]["prewarm"]
+            assert not call(sock, {"resources": True})["owners"]
+        return result
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("python", type=Path)
+    cli.add_argument("output", type=Path)
+    cli.add_argument("--previous", type=Path)
+    args = cli.parse_args()
+    args.output.write_text(
+        json.dumps(replay(args.python.resolve(), args.previous), indent=2) + "\n"
+    )

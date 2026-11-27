@@ -25,6 +25,7 @@ class SingleForward:
     def __init__(self, predict):
         self.predict = predict
         self.load_report = getattr(predict, "load_report", None)
+        self.warmup = getattr(predict, "warmup", None)
         self.resident_pool_bytes = getattr(predict, "resident_pool_bytes", None)
         self.revoke_pool = getattr(predict, "revoke_pool", None)
         self.grow_cache = getattr(predict, "grow_cache", None)
@@ -69,6 +70,8 @@ def load(plan):
                 "load_model must return predict(task, input) or an object with open and step"
             )
         model = SingleForward(model)
+    if plan.get("warmup") is not None and not callable(getattr(model, "warmup", None)):
+        raise TypeError("package declares warmup but does not implement warmup(config)")
     for field, method in (("batch", "predict_batch"), ("step_batch", "step_batch")):
         if any(width > 1 for width in plan.get(field, {}).values()) and not callable(
             getattr(model, method, None)

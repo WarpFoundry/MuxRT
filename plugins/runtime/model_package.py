@@ -185,6 +185,8 @@ def build_target(
         "options": dict(options, revision=revision),
     }
 
+    if target.get("warmup") is not None:
+        plan["warmup"] = target["warmup"]
     if profile is not None:
         plan["profile"] = profile
     if input_equals:

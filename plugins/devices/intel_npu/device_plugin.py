@@ -100,6 +100,8 @@ def bind_package(queue, target, release):
         resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in graphs.values()),
                          target["resident_mib"].get("cpu:0", 0))
         return None, None, options
+    if target.get("warmup") is not None:
+        raise ValueError("single native graph worker has no model warmup hook")
     if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
         raise ValueError("native graph worker accepts a single request per dispatch")
     options = package_graph(spec, queue, release)

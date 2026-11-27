@@ -1111,3 +1111,7 @@ vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传
 33 秒的分组对照中，保留原会话预算、只在回收后唤醒探针时，三个限时决策仍全部过期，普通决策 P95 从 3.45 秒增至 7.48 秒。换用结构预算后，同一负载下普通决策 P95 为 121 ms，有一个限时请求完成。110 秒复测中，新增分配核对在专门构造的两模型用例中有效，四模型混合场景未观察到限时命中率的进一步提升。留在队列的请求也会与运行中的生成和音频步骤竞争设备，时限目标仍需继续验收。[33 秒分组对照](../evidence/small-gpu/deadline-pressure-33s.json) · [原共享组](../evidence/small-gpu/four-model-110s-shared.json) · [结构预算与回收采样](../evidence/small-gpu/pressure-110s-session-budgets.json) · [限时采样完整回放](../evidence/small-gpu/pressure-110s-timed-sampling.json)
 
 重放时用 `python3 tests/pressure_mixture.py NEW_CATALOG JFK_WAV OUTPUT --mode dynamic --clips 10 --capacity-catalog ORIGINAL_CATALOG` 固定整机额度。原目录存有上下文 512、块长 32、解码宽度 4、KV 页长 8、页池 128 MiB 的原始计划。
+
+### 采样与其他模型的工作步重叠
+
+在同一 GPU 上，让一个使用二位查表权重的模型保持工作步进行中，同时提交需要 33 MiB 的扩散请求，时限为 250 ms。受控探针报告 34 MiB。由于采样与工作步重叠，调度器暂时将查表模型的 2 MiB 权重缓存按零字节计入已采样的存储。旧版本在队列中过期。当前版本等到工作步结束，重新读取设备余量，随后在 112.01 ms 首次派发扩散请求，114.77 ms 返回参考结果。若第二次读数降至 31 MiB，请求在队列中过期。两种模型在三组回放中均核对了输出并检查会话释放。此处使用真实 CUDA 计算，显存读数由测试提供。[回放脚本](../tests/deadline_pool_overlap.py) · [三组结果](../evidence/small-gpu/deadline-pool-overlap.json)

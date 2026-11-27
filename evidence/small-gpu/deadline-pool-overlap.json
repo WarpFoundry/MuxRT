@@ -1,0 +1,38 @@
+{
+  "baseline": {
+    "observed_mib": 34,
+    "next_mib": 34,
+    "required_mib": 33,
+    "overlapping_sample_credit_bytes": 0,
+    "backing_bytes": 2097152,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.068946,
+    "first_dispatch_ms": null,
+    "outputs_verified": true
+  },
+  "after": {
+    "observed_mib": 34,
+    "next_mib": 34,
+    "required_mib": 33,
+    "overlapping_sample_credit_bytes": 0,
+    "backing_bytes": 2097152,
+    "deadline_ms": 250,
+    "completed": true,
+    "elapsed_ms": 114.765033,
+    "first_dispatch_ms": 112.009314,
+    "outputs_verified": true
+  },
+  "insufficient": {
+    "observed_mib": 34,
+    "next_mib": 31,
+    "required_mib": 33,
+    "overlapping_sample_credit_bytes": 0,
+    "backing_bytes": 2097152,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.06589400000001,
+    "first_dispatch_ms": null,
+    "outputs_verified": true
+  }
+}

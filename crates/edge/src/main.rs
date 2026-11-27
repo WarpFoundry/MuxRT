@@ -34,7 +34,7 @@ enum Event {
     Submit(Request, Reply, bool),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
-    Done(Action, Outcome, f64, Option<(f64, Value)>),
+    Done(Action, Outcome, f64, Option<(f64, Value)>, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
@@ -112,9 +112,11 @@ fn actor(
             let stop = matches!(a, Action::Unload { .. })
                 || matches!(result, Ok(Outcome::Parked(_)))
                 || result.is_err();
-            if stop {
-                drop(instance.take())
-            }
+            let retirement_ms = stop.then(|| {
+                let retiring = Instant::now();
+                drop(instance.take());
+                retiring.elapsed().as_secs_f64() * 1000.
+            });
             let out = result.unwrap_or_else(|e: anyhow::Error| Outcome::Lost(format!("{e:#}")));
             if events
                 .send(Event::Done(
@@ -122,6 +124,7 @@ fn actor(
                     out,
                     start.elapsed().as_secs_f64() * 1000.0,
                     loaded,
+                    retirement_ms,
                 ))
                 .is_err()
                 || stop
@@ -329,7 +332,7 @@ fn event(
             };
             let _ = reply.send(answer);
         }
-        Event::Done(a, out, ms, loaded) => {
+        Event::Done(a, out, ms, loaded, retirement_ms) => {
             if let Some((cost, report)) = loaded {
                 core.loaded(a.plan(), cost, report)
             }
@@ -345,7 +348,7 @@ fn event(
                 Outcome::Parked(images) => {
                     actors.remove(&a.plan());
                     if let Action::Park(p) = a {
-                        core.parked(&p, images, ms);
+                        core.parked_with_retirement(&p, images, ms, retirement_ms);
                     }
                 }
                 Outcome::ParkRejected(error) => {

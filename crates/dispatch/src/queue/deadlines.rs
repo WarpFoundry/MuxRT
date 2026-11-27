@@ -255,7 +255,7 @@ impl Dispatcher {
             .or_else(|| (p.step_ms > 0).then_some(p.step_ms as f64))
     }
 
-    fn costs(&self, e: &Entry, i: usize, stage: &Stage) -> Option<(f64, f64)> {
+    pub(super) fn costs(&self, e: &Entry, i: usize, stage: &Stage) -> Option<(f64, f64)> {
         let warm = self.residents.contains_key(&i);
         let load = if warm {
             0.

@@ -7,6 +7,15 @@ pub struct DrainCost {
     pub waited_ms: f64,
 }
 
+/// Estimated milliseconds spent admitting the foreground and resuming the displaced group.
+pub struct PlacementCost {
+    pub move_release_ms: f64,
+    pub park_release_ms: f64,
+    pub park_resume_ms: f64,
+    pub unload_ms: f64,
+    pub release_budget_ms: Option<f64>,
+}
+
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn schedules_deadlines(&self) -> bool {
@@ -22,6 +31,9 @@ pub trait Policy: Send {
         0.
     }
     fn prefer_drain(&self, _waiting: &Request, _cost: &DrainCost) -> bool {
+        false
+    }
+    fn prefer_host_checkpoint(&self, _waiting: &Request, _cost: &PlacementCost) -> bool {
         false
     }
     /// Lower keys select earlier eviction among idle instances that actually relieve pressure.
@@ -65,6 +77,18 @@ impl Policy for Interactive {
 
     fn prefer_drain(&self, waiting: &Request, cost: &DrainCost) -> bool {
         waiting.deadline_ms.is_none() && cost.waited_ms + cost.finish_ms <= cost.reload_ms
+    }
+    fn prefer_host_checkpoint(&self, waiting: &Request, cost: &PlacementCost) -> bool {
+        let park = if waiting.deadline_ms.is_some()
+            && cost
+                .release_budget_ms
+                .is_some_and(|slack| cost.move_release_ms > slack)
+        {
+            cost.park_release_ms
+        } else {
+            cost.park_release_ms + cost.park_resume_ms
+        };
+        park < cost.move_release_ms
     }
     fn batch_window_ms(&self, slice: Option<f64>, until_deadline: Option<f64>) -> Option<f64> {
         slice.into_iter().chain(until_deadline).reduce(f64::min)

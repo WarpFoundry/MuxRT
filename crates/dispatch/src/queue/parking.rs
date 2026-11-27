@@ -79,6 +79,44 @@ impl Dispatcher {
             .then_some(cost)
     }
 
+    // Park includes worker retirement. Restore observations exclude cold loading, paid once per group.
+    pub(super) fn placement_cost(
+        &self,
+        park: &Park,
+        moves: &Timings,
+        waiting: &Entry,
+        wanted: usize,
+    ) -> Option<crate::policy::PlacementCost> {
+        let events = self.lifecycle.get(&park.plan)?;
+        let sample = &events["last_park"];
+        let count = park.sessions.len();
+        if sample["sessions"].as_array()?.len() != count {
+            return None;
+        }
+        let unload_ms = events["last_unload"]["ms"]
+            .as_f64()
+            .or_else(|| sample["retirement_ms"].as_f64())?;
+        let release_budget_ms = waiting.remaining_ms(Instant::now()).map(|left| {
+            let forecast = self.costs(waiting, wanted, &waiting.next_stage());
+            (left - forecast.map_or(0., |(_, horizon)| horizon)).max(0.)
+        });
+        let restores = self.restore_times.get(&park.plan)?;
+        let mut move_release_ms = unload_ms;
+        let mut park_resume_ms = self.last_load_ms(park.plan)?;
+        for id in &park.sessions {
+            let stage = self.entries[id].transfer_stage();
+            move_release_ms += moves.estimate(&stage, 1)?;
+            park_resume_ms += restores.estimate(&stage, 1)?;
+        }
+        Some(crate::policy::PlacementCost {
+            unload_ms,
+            release_budget_ms,
+            move_release_ms,
+            park_release_ms: sample["ms"].as_f64()?,
+            park_resume_ms,
+        })
+    }
+
     /// Park an entire instance atomically so a waiting request can use its residency.
     pub(super) fn pressure_park(
         &self,
@@ -87,11 +125,13 @@ impl Dispatcher {
         required: &[&Memory],
         ledger: &Ledger,
         free: &Memory,
+        source: Option<usize>,
     ) -> Option<Park> {
         let mut best = None;
         let mut chosen = None;
         for (&i, r) in &self.residents {
-            if i == wanted
+            if source.is_some_and(|s| s != i)
+                || i == wanted
                 || r.load_report["host_checkpoint"] != "directory-v1"
                 || waiting.refused_parks.contains(&i)
                 || !self.at_safe_point(i)
@@ -207,6 +247,16 @@ impl Dispatcher {
     }
 
     pub fn parked(&mut self, p: &Park, images: Vec<HostCheckpoint>, ms: f64) {
+        self.parked_with_retirement(p, images, ms, None);
+    }
+
+    pub fn parked_with_retirement(
+        &mut self,
+        p: &Park,
+        images: Vec<HostCheckpoint>,
+        ms: f64,
+        retirement_ms: Option<f64>,
+    ) {
         let source = self.remove_resident(p.plan).expect("parking owner");
         let finish = self.origin.elapsed().as_micros();
         let now = Instant::now();
@@ -236,8 +286,7 @@ impl Dispatcher {
                     "resources":{"plan":self.catalog.plans[p.plan].id,"waiting_request":p.waiting,"checkpoint_bytes":bytes,"reserved_mib":p.peak}}));
             }
         }
-        self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_park"] =
-            json!({"ms":ms,"sessions":p.sessions,"released_reservation_mib":source.charged});
+        self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_park"] = json!({"ms":ms,"retirement_ms":retirement_ms,"sessions":p.sessions,"released_reservation_mib":source.charged});
     }
 
     pub(super) fn admit_restore(&mut self, task: &Restore) {
@@ -264,6 +313,22 @@ impl Dispatcher {
 
     pub fn restored_with_report(&mut self, t: &Restore, ms: f64, report: &Value) {
         let r = self.residents.get_mut(&t.plan).unwrap();
+        let load_ms = if r.first_ack.is_none() {
+            self.lifecycle
+                .get(&t.plan)
+                .and_then(|e| e["last_load_ms"].as_f64())
+        } else {
+            Some(0.)
+        };
+        if let Some(load) = load_ms {
+            self.restore_times.entry(t.plan).or_default().observe(
+                self.entries[&t.id].transfer_stage(),
+                1,
+                (ms - load).max(0.),
+            );
+        }
+        self.lifecycle.entry(t.plan).or_insert_with(|| json!({}))["last_restore"] =
+            json!({"ms":ms,"restore_only_ms":load_ms.map(|load| (ms-load).max(0.))});
         r.report_pools(report);
         r.busy = None;
         r.last = self.tick;

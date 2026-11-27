@@ -1,5 +1,15 @@
 use super::*;
 
+impl Entry {
+    // Parking can discard a batch key. The task and the next plugin-defined phase survive.
+    pub(super) fn transfer_stage(&self) -> Stage {
+        Stage {
+            task: self.job.task.clone(),
+            point: Point::Phase(self.next_phase.clone()),
+        }
+    }
+}
+
 pub(super) struct Reservation {
     pub(super) source: usize,
     pub(super) target: usize,
@@ -136,6 +146,10 @@ impl Dispatcher {
             self.residents.get_mut(&i).unwrap().maintenance = false;
         }
         if restored {
+            self.transfer_times
+                .entry((grant.source, grant.target))
+                .or_default()
+                .observe(self.entries[id].transfer_stage(), 1, ms);
             let source = self.residents.get_mut(&grant.source).unwrap();
             if source_release.is_null() {
                 source.forget_pool_backing();

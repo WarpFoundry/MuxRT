@@ -375,6 +375,8 @@ pub struct Dispatcher {
     sequence: u64,
     origin: Instant,
     measured: BTreeMap<usize, Timings>,
+    transfer_times: BTreeMap<(usize, usize), Timings>,
+    restore_times: BTreeMap<usize, Timings>,
     lifecycle: BTreeMap<usize, Value>,
     pub headroom: Memory,
     probe_started: Instant,
@@ -432,6 +434,8 @@ impl Dispatcher {
             sequence: 0,
             origin: Instant::now(),
             measured: BTreeMap::new(),
+            transfer_times: BTreeMap::new(),
+            restore_times: BTreeMap::new(),
             lifecycle: BTreeMap::new(),
             headroom: Default::default(),
             probe_started: Instant::now(),
@@ -629,6 +633,7 @@ impl Dispatcher {
         let mut growth_failure = None;
         let mut drain = None;
         let mut new_waits = Vec::new();
+        let mut placement_report = None;
         'requests: for (_, e) in ranked {
             let mut candidates: Vec<_> = self
                 .catalog
@@ -894,9 +899,25 @@ impl Dispatcher {
                     && possible_eviction.is_none()
                     && consolidation.is_none()
                 {
-                    consolidation = self.pressure_move(e, i, &required, &ledger, &available);
-                    if consolidation.is_none() && parking.is_none() {
-                        parking = self.pressure_park(e, i, &required, &ledger, &available);
+                    if let Some(m) = self.pressure_move(e, i, &required, &ledger, &available) {
+                        let alternative =
+                            self.transfer_times
+                                .get(&(m.source, m.target))
+                                .and_then(|times| {
+                                    let park = self.pressure_park(
+                                        e,
+                                        i,
+                                        &required,
+                                        &ledger,
+                                        &available,
+                                        Some(m.source),
+                                    )?;
+                                    let cost = self.placement_cost(&park, times, e, i)?;
+                                    Some((park, cost))
+                                });
+                        consolidation = Some((m, alternative));
+                    } else if parking.is_none() {
+                        parking = self.pressure_park(e, i, &required, &ledger, &available, None);
                     }
                 }
             }
@@ -908,12 +929,32 @@ impl Dispatcher {
                 action = Some(Action::Unload { plan: i });
                 break;
             }
-            if let Some(m) = consolidation {
-                action = Some(Action::Consolidate(m));
-                break;
+            if let Some((m, alternative)) = consolidation {
+                if let Some((park, cost)) = alternative {
+                    let checkpoint = self.policy.prefer_host_checkpoint(&e.job, &cost);
+                    placement_report = Some((
+                        m.source,
+                        json!({"waiting_request":e.job.id,
+                        "source":self.catalog.plans[m.source].id,"target":self.catalog.plans[m.target].id,
+                        "sessions":park.sessions.len(),"move_release_ms":cost.move_release_ms,
+                        "park_release_ms":cost.park_release_ms,"park_resume_ms":cost.park_resume_ms,
+                        "unload_sample_ms":cost.unload_ms,"release_budget_ms":cost.release_budget_ms,
+                        "selected":if checkpoint {"park"} else {"relocate"}}),
+                    ));
+                    if checkpoint {
+                        parking = Some(park);
+                    } else {
+                        action = Some(Action::Consolidate(m));
+                        break;
+                    }
+                } else {
+                    action = Some(Action::Consolidate(m));
+                    break;
+                }
             }
             if let Some(p) = parking {
                 if let Some(cost) = self.drain_before_park(&p, e) {
+                    placement_report = None;
                     drain.get_or_insert((p, cost));
                     continue;
                 }
@@ -927,6 +968,10 @@ impl Dispatcher {
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
+        if let Some((source, report)) = placement_report {
+            self.lifecycle.entry(source).or_insert_with(|| json!({}))["last_placement_choice"] =
+                report;
+        }
         if let Some((p, cost)) = drain {
             if matches!(&a, Action::Step { plan, id, .. } if *plan == p.plan && p.sessions.contains(id))
             {

@@ -2057,3 +2057,25 @@ fn late_input_boundary_and_late_retry_wait_for_cancellation_reply() {
         assert!(d.idle());
     }
 }
+
+#[test]
+fn placement_cost_protects_deadline_slack_and_preserves_policy_choice() {
+    use dispatch::policy::{PlacementCost, Policy};
+    let mut fg = job("urgent", "voice", 8);
+    let mut cost = PlacementCost {
+        move_release_ms: 800.,
+        unload_ms: 60.,
+        park_release_ms: 100.,
+        park_resume_ms: 1000.,
+        release_budget_ms: None,
+    };
+    assert!(!Interactive.prefer_host_checkpoint(&fg, &cost));
+    fg.deadline_ms = Some(2000);
+    cost.release_budget_ms = Some(900.);
+    assert!(!Interactive.prefer_host_checkpoint(&fg, &cost));
+    cost.release_budget_ms = Some(500.);
+    assert!(Interactive.prefer_host_checkpoint(&fg, &cost));
+    assert!(!RoundRobin.prefer_host_checkpoint(&fg, &cost));
+    cost.park_release_ms = 1000.;
+    assert!(!Interactive.prefer_host_checkpoint(&fg, &cost));
+}

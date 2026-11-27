@@ -1,0 +1,103 @@
+use super::*;
+use std::time::Duration;
+
+pub(super) struct Failure {
+    at: Instant,
+    count: u32,
+    delay: Duration,
+}
+
+impl Failure {
+    fn remaining_ms(&self) -> u64 {
+        let left = self.delay.saturating_sub(self.at.elapsed());
+        left.as_micros().div_ceil(1000) as u64
+    }
+}
+
+impl Dispatcher {
+    pub(super) fn record_failure(&mut self, index: usize) {
+        let count = self
+            .failures
+            .get(&index)
+            .map_or(1, |previous| previous.count.saturating_add(1));
+        let schedule = &self.catalog.restart;
+        let delay = schedule
+            .backoff_ms
+            .get((count - 1) as usize)
+            .copied()
+            .unwrap_or(schedule.cooldown_ms);
+        self.failures.insert(
+            index,
+            Failure {
+                at: Instant::now(),
+                count,
+                delay: Duration::from_millis(delay),
+            },
+        );
+    }
+
+    pub(super) fn retry_ms(&self, index: usize) -> u64 {
+        self.failures.get(&index).map_or(0, Failure::remaining_ms)
+    }
+
+    pub(super) fn recovery_status(&self, index: usize) -> Option<Value> {
+        let failure = self.failures.get(&index)?;
+        Some(json!({"consecutive_failures":failure.count,"retry_after_ms":failure.remaining_ms()}))
+    }
+
+    fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
+        plan.compatible(&self.catalog)
+            && plan.accepts(job)
+            && Ledger::new(&self.catalog.devices)
+                .shortage(&[
+                    &plan.resident_mib,
+                    &plan.session_mib,
+                    &plan.dispatch_workspace(
+                        !self.residents.contains_key(&index),
+                        plan.batch_workspace(1),
+                    ),
+                ])
+                .is_empty()
+    }
+
+    pub(super) fn check_routes(&self, job: &Request) -> Result<()> {
+        let mut earliest = None;
+        for (i, p) in self
+            .catalog
+            .plans
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| self.fits_alone(*i, p, job))
+        {
+            let wait = self.retry_ms(i);
+            if wait == 0 {
+                return Ok(());
+            }
+            if earliest.is_none_or(|(ms, _)| wait < ms) {
+                earliest = Some((wait, &p.id));
+            }
+        }
+        if let Some((ms, plan)) = earliest {
+            bail!("instance {plan} in restart backoff; retry after {ms} ms");
+        }
+        bail!("no compatible plan fits physical device capacity")
+    }
+
+    /// Bound sessions are settled by lost(). Evaluate alternate plans for queued work first.
+    pub fn take_unroutable(&mut self) -> Vec<(String, String)> {
+        let denied: Vec<_> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.bound.is_none())
+            .filter_map(|(id, e)| {
+                self.check_routes(&e.job)
+                    .err()
+                    .map(|error| (id.clone(), error.to_string()))
+            })
+            .collect();
+        for (id, _) in &denied {
+            self.entries.remove(id);
+        }
+        denied
+    }
+}

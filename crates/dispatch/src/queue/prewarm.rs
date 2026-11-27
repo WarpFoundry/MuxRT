@@ -84,12 +84,13 @@ impl Dispatcher {
                     Some(r) if r.first_ack.is_none() => "starting",
                     Some(r) if r.busy.is_some() => "busy",
                     Some(_) => "ready",
+                    None if self.retry_ms(i) > 0 => "backoff",
                     None if self.pending_warm.contains(&i) => "pending",
                     None => "unloaded",
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

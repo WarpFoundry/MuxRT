@@ -670,3 +670,50 @@ fn optional_prewarm_is_serial_holds_domain_grants_and_survives_one_failure() {
         "already_loaded"
     );
 }
+
+#[test]
+fn repeated_instance_loss_throttles_only_affected_routes() {
+    let mut cat = catalog();
+    cat.plans[1].model = "large".into();
+    cat.restart.backoff_ms = vec![0]; // One immediate retry before entering cooldown.
+    cat.restart.cooldown_ms = 30_000;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut pinned = job("bad", "large", 0);
+    pinned.plan = Some("large".into());
+    for _ in 0..2 {
+        d.add(pinned.clone()).unwrap();
+        step(&mut d, "bad");
+        assert_eq!(d.lost(0, "instance exited"), ["bad"]);
+    }
+    assert!(d
+        .add(pinned.clone())
+        .unwrap_err()
+        .to_string()
+        .contains("backoff"));
+    assert_eq!(
+        d.instances()["instances"]["large"]["recovery"]["consecutive_failures"],
+        2
+    );
+    // The same logical model can immediately run on its other compatible plan.
+    d.add(job("recover", "large", 0)).unwrap();
+    assert_eq!(step(&mut d, "recover").plan(), 1);
+}
+
+#[test]
+fn queued_sessions_can_reroute_after_worker_loss() {
+    let mut cat = catalog();
+    cat.plans[1].model = "large".into();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut fixed = job("fixed", "large", 0);
+    fixed.plan = Some("large".into());
+    d.add(fixed.clone()).unwrap();
+    let first = step(&mut d, "fixed");
+    fixed.id = "queued-pinned".into();
+    d.add(fixed).unwrap();
+    d.add(job("flexible", "large", 0)).unwrap();
+    assert_eq!(d.lost(first.plan(), "bad"), ["fixed"]);
+    let denied = d.take_unroutable();
+    assert_eq!(denied.len(), 1);
+    assert_eq!(denied[0].0, "queued-pinned");
+    assert_eq!(step(&mut d, "flexible").plan(), 1);
+}

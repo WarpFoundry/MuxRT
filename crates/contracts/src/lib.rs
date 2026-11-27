@@ -197,7 +197,25 @@ pub struct Plugin {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct RestartPolicy {
+    /// Delays after consecutive instance failures. After these, allow one trial per cooldown.
+    pub backoff_ms: Vec<u64>,
+    pub cooldown_ms: u64,
+}
+impl Default for RestartPolicy {
+    fn default() -> Self {
+        Self {
+            backoff_ms: vec![250, 500],
+            cooldown_ms: 30_000,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default)]
+    pub restart: RestartPolicy,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prewarm: Vec<String>,
     /// Optional soft wall-clock target for one shared-device batch under interactive scheduling.

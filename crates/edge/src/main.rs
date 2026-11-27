@@ -164,6 +164,11 @@ fn event(
                             let _ = c.send(json!({"id":id,"error":error}));
                         }
                     }
+                    for (id, reason) in core.take_unroutable() {
+                        if let Some(reply) = clients.remove(&id) {
+                            let _ = reply.send(json!({"id":id,"error":reason}));
+                        }
+                    }
                 }
                 outcome => {
                     let settled = match outcome {

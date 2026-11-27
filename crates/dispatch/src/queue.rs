@@ -1,4 +1,5 @@
 mod prewarm;
+mod restart;
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -167,6 +168,7 @@ pub struct Dispatcher {
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
     pending_warm: VecDeque<usize>,
+    failures: BTreeMap<usize, restart::Failure>,
     residents: BTreeMap<usize, Resident>,
     tick: u64,
     sequence: u64,
@@ -213,6 +215,7 @@ impl Dispatcher {
         }
         Ok(Self {
             pending_warm,
+            failures: BTreeMap::new(),
             catalog,
             policy,
             entries: BTreeMap::new(),
@@ -232,26 +235,7 @@ impl Dispatcher {
             "duplicate live request {}",
             job.id
         );
-        let empty = Ledger::new(&self.catalog.devices);
-        ensure!(
-            self.catalog
-                .plans
-                .iter()
-                .enumerate()
-                .any(|(i, p)| p.compatible(&self.catalog)
-                    && p.accepts(&job)
-                    && empty
-                        .shortage(&[
-                            &p.resident_mib,
-                            &p.session_mib,
-                            &p.dispatch_workspace(
-                                !self.residents.contains_key(&i),
-                                p.batch_workspace(1)
-                            )
-                        ])
-                        .is_empty()),
-            "no compatible plan fits physical device capacity"
-        );
+        self.check_routes(&job)?;
         self.sequence += 1;
         self.entries.insert(
             job.id.clone(),
@@ -424,6 +408,7 @@ impl Dispatcher {
                 .filter(|(i, p)| {
                     p.compatible(&self.catalog)
                         && p.accepts(&e.job)
+                        && self.retry_ms(*i) == 0
                         && e.bound.is_none_or(|owner| owner == *i)
                 })
                 .collect();
@@ -843,7 +828,7 @@ impl Dispatcher {
                 cold: *cold,
             };
             let result = match item {
-                Ok(progress) => self.complete_row(&step, progress, ms),
+                Ok(progress) => self.complete_row(&step, progress, ms, true),
                 Err(error) => self.reject_row(&step, error, ms),
             };
             if let Some((id, answer)) = result {
@@ -878,7 +863,7 @@ impl Dispatcher {
             input_boundary: None,
             telemetry: Value::Null,
         };
-        let (id, mut answer) = self.complete_row(a, p, ms)?;
+        let (id, mut answer) = self.complete_row(a, p, ms, false)?;
         if answer.get("error").is_none() {
             answer = json!({"error": error});
         }
@@ -901,9 +886,15 @@ impl Dispatcher {
             }
         }
         self.tick += 1;
-        self.complete_row(a, progress, ms)
+        self.complete_row(a, progress, ms, true)
     }
-    fn complete_row(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
+    fn complete_row(
+        &mut self,
+        a: &Action,
+        progress: Progress,
+        ms: f64,
+        success: bool,
+    ) -> Option<(String, Value)> {
         let plan = a.plan();
         if let Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
@@ -1021,6 +1012,9 @@ impl Dispatcher {
                 "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
                 "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms,"trace":e.history})
             };
+            if success && result.get("ok").is_some() {
+                self.failures.remove(&plan);
+            }
             let mut result = result;
             if e.job.trace {
                 let history = self
@@ -1036,6 +1030,7 @@ impl Dispatcher {
     }
     /// Called only after the instance process exits and its resources are released.
     pub fn lost(&mut self, plan: usize, reason: &str) -> Vec<String> {
+        self.record_failure(plan);
         let retired = self.residents.remove(&plan);
         let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
         lifecycle["last_failure"] = json!(reason);

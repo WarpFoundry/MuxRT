@@ -194,7 +194,7 @@ impl Dispatcher {
         if restored {
             e.bound = Some(grant.target);
             e.session_backing.clear();
-            e.report_session_backing(&self.catalog.plans[grant.target], report);
+            e.report_session_resources(&self.catalog.plans[grant.target], report);
             e.first_ack = Some(Instant::now());
             e.batch_group = None;
             e.cache_wait = None;
@@ -290,10 +290,15 @@ impl Dispatcher {
                 continue;
             }
             let src = &self.catalog.plans[source];
-            let staging_mib = src
+            let fallback = src
                 .session_mib
                 .values()
                 .copied()
+                .fold(0u64, u64::saturating_add);
+            let staging_mib = first.checkpoint_mib(fallback);
+            let total_staging = rows
+                .iter()
+                .map(|e| e.checkpoint_mib(fallback))
                 .fold(0u64, u64::saturating_add);
             let mut replicas = Vec::new();
             for (&target, other) in &self.residents {
@@ -327,8 +332,9 @@ impl Dispatcher {
                         })
                 };
                 let mut possible = true;
-                for _ in &rows {
-                    if !fits(&projection, &free, &[&amount]) {
+                for row in &rows {
+                    let budget = transfer_budget(src, dst, row.checkpoint_mib(fallback));
+                    if !budget.is_some_and(|m| fits(&projection, &free, &[&m])) {
                         possible = false;
                         break;
                     }
@@ -373,7 +379,7 @@ impl Dispatcher {
             };
             // Preserve donor selection and the cold-sample fallback. Unknown timings are never zero.
             let cost = (
-                staging_mib.saturating_mul(rows.len() as u64),
+                total_staging,
                 self.retirement_key(source, resident.last),
                 replicas[default].warm_key,
             );

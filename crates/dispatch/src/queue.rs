@@ -83,6 +83,7 @@ struct Entry {
     ticket: u64,
     bound: Option<usize>,
     first_ack: Option<Instant>,
+    checkpoint_staging_bytes: Option<u64>,
     session_backing: BTreeMap<String, headroom::SessionBacking>,
     cancelled: bool,
     in_step: bool,
@@ -657,6 +658,7 @@ impl Dispatcher {
                 ticket: self.sequence,
                 bound: None,
                 first_ack: None,
+                checkpoint_staging_bytes: None,
                 session_backing: BTreeMap::new(),
                 cancelled: false,
                 in_step: false,
@@ -1875,7 +1877,7 @@ impl Dispatcher {
         e.first_ack.get_or_insert(now);
         let deadline_expired = e.remaining_ms(now) == Some(0.);
         e.cancelled |= deadline_expired;
-        e.report_session_backing(&self.catalog.plans[plan], &progress.telemetry);
+        e.report_session_resources(&self.catalog.plans[plan], &progress.telemetry);
         e.cache_wait = progress.telemetry["cache_wait_domain"]
             .as_str()
             .and_then(|domain| {

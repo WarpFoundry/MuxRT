@@ -1057,6 +1057,20 @@ fn inactive_hardware_plans_do_not_prevent_gpu_startup() {
 }
 
 fn consolidation_case(capacity: u64, destination_group: &str, pin_first: bool) -> Dispatcher {
+    consolidation_with_bounds(
+        capacity,
+        destination_group,
+        pin_first,
+        [Value::Null, Value::Null],
+    )
+}
+
+fn consolidation_with_bounds(
+    capacity: u64,
+    destination_group: &str,
+    pin_first: bool,
+    bounds: [Value; 2],
+) -> Dispatcher {
     let source = plan("text-a", "gpu", 30);
     let mut dest = plan("text-b", "gpu", 30);
     dest["model"] = json!("text-a");
@@ -1070,10 +1084,10 @@ fn consolidation_case(capacity: u64, destination_group: &str, pin_first: bool) -
         d.loaded(idx, 1., json!({"snapshot_group":group}));
         d.ready(idx, Value::Null);
     }
-    for (id, pin) in [
-        ("movable1", pin_first.then_some("text-a")),
-        ("movable2", None),
-        ("fixed", Some("text-b")),
+    for (id, pin, bound) in [
+        ("movable1", pin_first.then_some("text-a"), &bounds[0]),
+        ("movable2", None, &bounds[1]),
+        ("fixed", Some("text-b"), &Value::Null),
     ] {
         let mut request = job(id, "text-a", 0);
         request.plan = pin.map(str::to_owned);
@@ -1084,13 +1098,39 @@ fn consolidation_case(capacity: u64, destination_group: &str, pin_first: bool) -
         d.complete(
             &a,
             serde_json::from_value(json!({"phase":"listen","tokens":0,
-            "input_boundary":{"update":null}}))
+            "input_boundary":{"update":null},"telemetry":{"checkpoint_staging_bytes":bound}}))
             .unwrap(),
             1.,
         );
     }
     d.add(job("priority", "voice", 8)).unwrap();
     d
+}
+
+#[test]
+fn every_transfer_must_fit_its_own_current_checkpoint_bound() {
+    for (reported, expected) in [
+        (json!(1_048_577), Some(2)),
+        (json!(8 << 20), None),
+        (json!(-1), Some(5)),
+    ] {
+        let mut d = consolidation_with_bounds(100, "v1", false, [json!(16), reported]);
+        d.observe_headroom(std::time::Instant::now(), [("cpu:0".into(), 5)].into());
+        match expected {
+            None => assert!(d.next_action().is_none()),
+            Some(mib) => {
+                let Some(Action::Consolidate(first)) = d.next_action() else {
+                    panic!("first transfer")
+                };
+                assert_eq!(first.staging_mib, 1);
+                d.finish_relocation(&first.id, true, 1.);
+                let Some(Action::Consolidate(second)) = d.next_action() else {
+                    panic!("second transfer")
+                };
+                assert_eq!(second.staging_mib, mib);
+            }
+        }
+    }
 }
 
 #[test]
@@ -1213,6 +1253,62 @@ fn test_image() -> host_state::HostCheckpoint {
     std::fs::write(dir.path().join("layers/state"), [1, 2, 3, 4]).unwrap();
     assert!(host_state::HostCheckpoint::capture(dir.path(), 3).is_err());
     host_state::HostCheckpoint::capture(dir.path(), 4).unwrap()
+}
+
+#[test]
+fn park_grants_follow_session_bounds_and_capture_order() {
+    let mut c = catalog();
+    c.devices.insert("cpu:0".into(), 10);
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    for (id, size) in [("a", 3 << 20), ("b", 512), ("c", 8)] {
+        d.add(job(id, "large", 0)).unwrap();
+        let a = step(&mut d, id);
+        if id == "a" {
+            d.loaded(a.plan(), 1., json!({"host_checkpoint":"directory-v1"}));
+        }
+        let boundary = json!({"phase":"pause","input_boundary":{"update":null},
+                              "telemetry":{"checkpoint_staging_bytes":size}});
+        d.complete(&a, serde_json::from_value(boundary).unwrap(), 1.);
+    }
+    d.add(job("foreground", "other", 8)).unwrap();
+    d.observe_headroom(std::time::Instant::now(), [("cpu:0".into(), 5)].into());
+    assert!(d.next_action().is_none());
+    d.observe_headroom(std::time::Instant::now(), [("cpu:0".into(), 6)].into());
+    let Some(Action::Park(p)) = d.next_action() else {
+        panic!("expected parking")
+    };
+    assert_eq!(
+        p.session_budgets()
+            .map(|(id, n)| (id.as_str(), n))
+            .collect::<Vec<_>>(),
+        vec![("a", 3), ("b", 1), ("c", 1)]
+    );
+}
+
+#[test]
+fn missing_bound_at_a_later_safe_point_restores_the_plan_fallback() {
+    let mut c = catalog();
+    c.devices.insert("cpu:0".into(), 5);
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let a = step(&mut d, "active");
+    d.loaded(a.plan(), 1., json!({"host_checkpoint":"directory-v1"}));
+    d.complete(
+        &a,
+        serde_json::from_value(
+            json!({"phase":"first","telemetry":{"checkpoint_staging_bytes":16}}),
+        )
+        .unwrap(),
+        1.,
+    );
+    let a = step(&mut d, "active");
+    d.complete(
+        &a,
+        serde_json::from_value(json!({"phase":"second","input_boundary":{"update":null}})).unwrap(),
+        1.,
+    );
+    d.add(job("foreground", "other", 8)).unwrap();
+    assert!(d.next_action().is_none());
 }
 
 #[test]

@@ -20,7 +20,13 @@ impl Entry {
         }
     }
 
-    pub(super) fn report_session_backing(&mut self, plan: &Plan, report: &Value) {
+    pub(super) fn checkpoint_mib(&self, fallback: u64) -> u64 {
+        self.checkpoint_staging_bytes
+            .map_or(fallback, |bytes| bytes.div_ceil(MIB))
+    }
+
+    pub(super) fn report_session_resources(&mut self, plan: &Plan, report: &Value) {
+        self.checkpoint_staging_bytes = report["checkpoint_staging_bytes"].as_u64();
         for domain in &plan.lazy_session_domains {
             let allocated = report["session_allocated_bytes"][domain]
                 .as_u64()

@@ -6,9 +6,19 @@ use host_state::HostCheckpoint;
 pub struct Park {
     pub plan: usize,
     pub sessions: Vec<String>,
+    /// Largest individual image allowance in this parking operation.
     pub per_session_mib: u64,
+    session_limits_mib: Vec<u64>,
     pub waiting: String,
     pub(super) peak: Memory,
+}
+
+impl Park {
+    pub fn session_budgets(&self) -> impl Iterator<Item = (&String, u64)> {
+        self.sessions
+            .iter()
+            .zip(self.session_limits_mib.iter().copied())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -153,15 +163,23 @@ impl Dispatcher {
             {
                 continue;
             }
-            let cap = p
+            let fallback = p
                 .session_mib
                 .values()
                 .copied()
                 .fold(0, u64::saturating_add)
                 .max(1);
-            let all = cap.saturating_mul(rows.len() as u64);
+            let limits: Vec<_> = rows.iter().map(|e| e.checkpoint_mib(fallback)).collect();
+            let cap = limits.iter().copied().max().unwrap_or(0);
+            // Capture holds prior images plus both the current directory and its copy.
+            let mut all = 0u64;
+            let mut host_peak = 0;
+            for &limit in &limits {
+                all = all.saturating_add(limit);
+                host_peak = host_peak.max(all.saturating_add(limit));
+            }
             let mut peak = p.work_mib.clone();
-            add_host(&mut peak, all.saturating_add(cap));
+            add_host(&mut peak, host_peak);
             if !ledger.shortage(&[&peak]).is_empty()
                 || peak.iter().any(|(d, n)| free.get(d).is_some_and(|f| n > f))
             {
@@ -227,6 +245,7 @@ impl Dispatcher {
                     plan: i,
                     sessions: rows.iter().map(|e| e.job.id.clone()).collect(),
                     per_session_mib: cap,
+                    session_limits_mib: limits,
                     waiting: waiting.job.id.clone(),
                     peak,
                 });
@@ -280,6 +299,7 @@ impl Dispatcher {
             e.optional_cache_growth = None;
             e.wanted_object = None;
             e.first_ack = None;
+            e.checkpoint_staging_bytes = None;
             e.session_backing.clear();
             e.working_ms += ms;
             e.since = self.tick;
@@ -371,7 +391,7 @@ impl Dispatcher {
         e.parked = None;
         e.open_blockers.clear();
         e.first_ack = Some(now);
-        e.report_session_backing(&self.catalog.plans[t.plan], report);
+        e.report_session_resources(&self.catalog.plans[t.plan], report);
         e.working_ms += ms;
         if e.job.trace {
             e.history.push(json!({"turn":self.tick,"phase":"restore","tokens":0,"ms":ms,"dispatch_us":r.dispatched_us,

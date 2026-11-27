@@ -383,10 +383,10 @@ impl Instance {
         let id = match a {
             Action::Park(task) => {
                 let mut images = Vec::with_capacity(task.sessions.len());
-                let Some(limit) = task.per_session_mib.checked_mul(1 << 20) else {
-                    return Ok(Outcome::ParkRejected("host image quota overflow".into()));
-                };
-                for id in &task.sessions {
+                for (id, allowance) in task.session_budgets() {
+                    let Some(limit) = allowance.checked_mul(1 << 20) else {
+                        return Ok(Outcome::ParkRejected("host image quota overflow".into()));
+                    };
                     let dir = match tempfile::tempdir() {
                         Ok(dir) => dir,
                         Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),

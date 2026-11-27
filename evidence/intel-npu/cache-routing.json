@@ -1,0 +1,88 @@
+{
+  "before": {
+    "selected": "cloud",
+    "requests_since_seed": {
+      "/extra": 1
+    },
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 1017,
+    "graph_submissions": 1
+  },
+  "published": {
+    "selected": "local",
+    "requests_since_seed": {},
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 991,
+    "graph_submissions": 1
+  },
+  "object-cache": {
+    "selected": "local",
+    "requests_since_seed": {},
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 970,
+    "graph_submissions": 1
+  },
+  "short-fetch": {
+    "selected": "cloud",
+    "requests_since_seed": {
+      "/extra": 1
+    },
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 981,
+    "graph_submissions": 1
+  },
+  "long-fetch": {
+    "selected": "local",
+    "requests_since_seed": {},
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 996,
+    "graph_submissions": 1
+  },
+  "inflight": {
+    "selected": "local",
+    "requests_since_seed": {
+      "/extra": 1
+    },
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 979,
+    "graph_submissions": 1
+  },
+  "late-seed": {
+    "selected": "local",
+    "requests_since_seed": {},
+    "pinned_plan": "cloud",
+    "pinned_outcome": "ok",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 998,
+    "graph_submissions": 1
+  },
+  "offline": {
+    "selected": "local",
+    "requests_since_seed": {},
+    "pinned_plan": "cloud",
+    "pinned_outcome": "artifact_failure",
+    "matches_sdk": true,
+    "device": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 987,
+    "graph_submissions": 1
+  }
+}

@@ -89,7 +89,9 @@ def describe(d, args, capacity, features, root):
                 p["options"].update(prefix_cache_mib=prefix_budget, prefix_share_scope=args.prefix_share_scope)
         if not dec and args.decode_batch > 1:
             p["decode_batch"] = args.decode_batch
-            p["work_mib"][device] *= args.decode_batch
+            single = p["work_mib"][device]
+            p["batch_work_mib"] = [{device: single * n} for n in range(1, args.decode_batch + 1)]
+            p["work_mib"][device] = single * args.decode_batch
         if dec:
             p["options"]["head"] = str(d / "head.pt")
         plans.append(p)
@@ -114,5 +116,7 @@ def describe(d, args, capacity, features, root):
             }
             mixed["session_mib"]["cpu:0"] = mixed["session_mib"][device]
             mixed["work_mib"]["cpu:0"] = mixed["work_mib"][device]
+            for budget in mixed.get("batch_work_mib", []):
+                budget["cpu:0"] = budget[device]
             plans.append(mixed)
     return {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}, plans

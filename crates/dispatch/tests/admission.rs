@@ -461,3 +461,82 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
         act => panic!("expected compatible step batch, got {act:?}"),
     }
 }
+
+#[test]
+fn terminal_batch_reserves_each_session_and_the_chosen_width() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.batch.insert("test".into(), 4);
+    p.work_mib = [("gpu".into(), 40), ("cpu".into(), 12)].into();
+    p.batch_work_mib = (1..=4)
+        .map(|n| [("gpu".into(), n * 10), ("cpu".into(), n * 3)].into())
+        .collect();
+    // A single row fits but the old full-width reservation exceeds capacity.
+    cat.devices.insert("gpu".into(), 112);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for id in ["a", "b", "c", "d"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let next = step(&mut d, "a");
+    let two = d.coalesce(next);
+    assert!(matches!(&two, Action::Batch{jobs,..} if jobs.len() == 2));
+    let results = d.finish_batch(
+        &two,
+        (0..2)
+            .map(|_| Ok(serde_json::from_value(json!({"phase":"done","output":1})).unwrap()))
+            .collect(),
+        3.,
+    );
+    assert_eq!(results.len(), 2);
+    assert_eq!(
+        results[1].1["trace"][0]["reserved_work_mib"],
+        json!({"gpu":20,"cpu":6})
+    );
+    // The CPU sample limits the same GPU plan to a single row on the next turn.
+    d.observe_headroom(std::time::Instant::now(), [("cpu".into(), 5)].into());
+    let next = step(&mut d, "c");
+    assert!(matches!(d.coalesce(next), Action::Step { .. }));
+}
+
+#[test]
+fn continuous_batch_uses_free_memory_across_all_declared_domains() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 20);
+    p.step_batch.insert("test".into(), 4);
+    p.work_mib = [("gpu".into(), 40), ("cpu".into(), 16)].into();
+    p.batch_work_mib = (1..=4)
+        .map(|n| [("gpu".into(), n * 10), ("cpu".into(), n * 4)].into())
+        .collect();
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    let ready = || serde_json::from_value(json!({"phase":"custom","batch_key":"advance"})).unwrap();
+    for id in ["a", "b", "c", "d"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["a", "b", "c", "d"] {
+        let a = step(&mut d, id);
+        d.complete(&a, ready(), 1.);
+    }
+    for (headroom, id, width) in [(9, "a", 2), (16, "c", 4)] {
+        d.observe_headroom(std::time::Instant::now(), [("cpu".into(), headroom)].into());
+        let next = step(&mut d, id);
+        let batch = d.coalesce(next);
+        assert!(matches!(&batch,Action::Batch{jobs,resume:true,..} if jobs.len()==width));
+        d.finish_batch(&batch, (0..width).map(|_| Ok(ready())).collect(), 5.);
+    }
+}
+
+#[test]
+fn batch_workspace_bounds_cover_each_domain_and_grow_monotonically() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.work_mib = [("gpu".into(), 5), ("cpu".into(), 2)].into();
+    for invalid in [
+        json!([{"gpu":1}]),
+        json!([{"gpu":5,"cpu":2},{"gpu":4,"cpu":2}]),
+        json!([{"cpu":1,"gpu":6}]),
+    ] {
+        p.batch_work_mib = serde_json::from_value(invalid).unwrap();
+        assert!(!p.valid_batch_workspace());
+    }
+}

@@ -33,11 +33,18 @@ impl Entry {
                 .next_phase
                 .as_ref()
                 .and_then(|phase| plan.phase_work_mib.get(phase))
+                .filter(|m| {
+                    m.iter().all(|(d, size)| {
+                        plan.batch_workspace(1)
+                            .get(d)
+                            .is_some_and(|limit| size <= limit)
+                    })
+                })
             {
                 return budget;
             }
         }
-        &plan.work_mib
+        plan.batch_workspace(1)
     }
 }
 
@@ -136,6 +143,7 @@ impl Dispatcher {
                 ids.insert(&p.id)
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
+                    && p.valid_batch_workspace()
                     && p.cache_growth_mib
                         .keys()
                         .all(|dev| p.resident_mib.contains_key(dev) && p.compute.contains(dev))
@@ -174,7 +182,7 @@ impl Dispatcher {
                 .any(|p| p.compatible(&self.catalog)
                     && p.accepts(&job)
                     && empty
-                        .shortage(&[&p.resident_mib, &p.session_mib, &p.work_mib])
+                        .shortage(&[&p.resident_mib, &p.session_mib, p.batch_workspace(1)])
                         .is_empty()),
             "no compatible plan fits physical device capacity"
         );
@@ -395,7 +403,11 @@ impl Dispatcher {
                     }
                 }
                 let mut shortage = ledger.shortage(&required);
-                if e.bound.is_none() || !growth.is_empty() || !p.phase_work_mib.is_empty() {
+                if e.bound.is_none()
+                    || !growth.is_empty()
+                    || !p.phase_work_mib.is_empty()
+                    || !p.batch_work_mib.is_empty()
+                {
                     let mut waiting_for_grant = false;
                     for (device, free) in &available {
                         let extra = required
@@ -577,103 +589,93 @@ impl Dispatcher {
         Some(a)
     }
     pub fn coalesce(&mut self, action: Action) -> Action {
-        if let Action::Step {
-            plan,
-            id,
-            start: None,
-            ..
-        } = &action
-        {
-            let first = &self.entries[id];
-            let p = &self.catalog.plans[*plan];
-            let limit = p.step_batch_limit(&first.job.task);
-            if limit < 2 || first.batch_key.is_none() {
-                return action;
-            }
-            let mut peers: Vec<_> = self
-                .entries
-                .values()
-                .filter(|e| {
-                    e.job.id != *id
-                        && e.batch_key == first.batch_key
-                        && !e.input_wait
-                        && e.bound == Some(*plan)
-                        && !e.cancelled
-                        && e.job.priority == first.job.priority
-                        && e.job.task == first.job.task
-                })
-                .collect();
-            peers.sort_by_key(|e| e.ticket);
-            let mut jobs = vec![first.job.clone()];
-            jobs.extend(peers.into_iter().take(limit - 1).map(|e| e.job.clone()));
-            if jobs.len() > 1 {
-                return Action::Batch {
-                    plan: *plan,
-                    jobs,
-                    resume: true,
-                    cold: false,
-                };
-            }
-            return action;
-        }
         let Action::Step {
             plan,
-            start: Some(first),
+            id,
+            start,
             cold,
-            ..
         } = &action
         else {
             return action;
         };
+        let first = &self.entries[id];
         let p = &self.catalog.plans[*plan];
-        let max = p.batch.get(&first.task).copied().unwrap_or(1);
-        if max < 2 {
+        let resume = start.is_none();
+        let limit = if resume {
+            if first.batch_key.is_none() {
+                return action;
+            }
+            p.step_batch_limit(&first.job.task)
+        } else {
+            p.batch.get(&first.job.task).copied().unwrap_or(1)
+        };
+        if limit < 2 {
             return action;
         }
-        let mut jobs = vec![first.clone()];
-        let mut waiting: Vec<_> = self
+        let mut peers: Vec<_> = self
             .entries
             .values()
             .filter(|e| {
-                e.bound.is_none()
+                e.job.id != *id
                     && !e.cancelled
-                    && p.accepts(&e.job)
-                    && e.job.task == first.task
-                    && e.job.priority == first.priority
+                    && e.job.priority == first.job.priority
+                    && e.job.task == first.job.task
+                    && if resume {
+                        e.bound == Some(*plan)
+                            && e.batch_key == first.batch_key
+                            && !e.input_wait
+                            && e.cache_wait.is_none()
+                            && e.pending_input.is_none()
+                    } else {
+                        e.bound.is_none() && p.accepts(&e.job)
+                    }
             })
             .collect();
-        waiting.sort_by_key(|e| e.ticket);
-        let mut ledger = self.ledger();
-        let available = self.available_for_grants();
-        for (additional, entry) in waiting.into_iter().take(max - 1).enumerate() {
-            if available.iter().any(|(dev, free)| {
-                p.session_mib
-                    .get(dev)
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_mul(additional as u64 + 1)
-                    > *free
-            }) {
+        peers.sort_by_key(|e| e.ticket);
+        let mut jobs = vec![first.job.clone()];
+        let ledger = self.ledger();
+        let free = self.available_for_grants();
+        // next_action already reserved the first row and its workspace.
+        let initial = &self.residents[plan].workspace;
+        for peer in peers.into_iter().take(limit - 1) {
+            let width = jobs.len() + 1;
+            let mut extra = Memory::new();
+            for (domain, mib) in p.batch_workspace(width) {
+                extra.insert(
+                    domain.clone(),
+                    mib.saturating_sub(initial.get(domain).copied().unwrap_or(0)),
+                );
+            }
+            if !resume {
+                for (domain, mib) in &p.session_mib {
+                    let value = extra.entry(domain.clone()).or_default();
+                    *value = value.saturating_add(mib.saturating_mul(jobs.len() as u64));
+                }
+            }
+            if !ledger.shortage(&[&extra]).is_empty()
+                || extra.iter().any(|(domain, need)| {
+                    free.get(domain).is_some_and(|available| need > available)
+                })
+            {
                 break;
             }
-            if !ledger.shortage(&[&p.session_mib]).is_empty() {
-                break;
-            }
-            ledger.charge(&p.session_mib);
-            jobs.push(entry.job.clone());
+            jobs.push(peer.job.clone());
         }
         if jobs.len() == 1 {
             return action;
         }
-        for job in &jobs[1..] {
-            let entry = self.entries.get_mut(&job.id).unwrap();
-            entry.first_dispatch_ms = Some(entry.submitted.elapsed().as_secs_f64() * 1000.);
-            entry.bound = Some(*plan);
+        self.residents.get_mut(plan).unwrap().workspace = p.batch_workspace(jobs.len()).clone();
+        if !resume {
+            for job in &jobs[1..] {
+                let e = self.entries.get_mut(&job.id).unwrap();
+                e.first_dispatch_ms = Some(e.submitted.elapsed().as_secs_f64() * 1000.);
+                e.bound = Some(*plan);
+            }
         }
         Action::Batch {
             plan: *plan,
             jobs,
-            resume: false,
+            resume,
             cold: *cold,
         }
     }

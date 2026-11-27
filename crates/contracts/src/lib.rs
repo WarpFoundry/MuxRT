@@ -70,6 +70,10 @@ pub struct Plan {
     pub cache_growth_mib: Memory,
     pub session_mib: Memory,
     pub work_mib: Memory,
+    /// Optional complete per-domain bounds indexed by batch width minus one.
+    /// Applies to any task and step at that width, including opening a single session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub batch_work_mib: Vec<Memory>,
     /// Optional per-phase workspace within work_mib. Batch plans retain their full batch budget.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub phase_work_mib: BTreeMap<String, Memory>,
@@ -113,6 +117,22 @@ fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error>
 }
 
 impl Plan {
+    pub fn batch_workspace(&self, width: usize) -> &Memory {
+        self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
+    }
+
+    pub fn valid_batch_workspace(&self) -> bool {
+        self.batch_work_mib
+            .iter()
+            .zip(self.batch_work_mib.iter().skip(1).chain([&self.work_mib]))
+            .all(|(smaller, larger)| {
+                smaller.keys().eq(self.work_mib.keys())
+                    && smaller
+                        .iter()
+                        .all(|(domain, size)| larger.get(domain).is_some_and(|next| size <= next))
+            })
+    }
+
     pub fn step_batch_limit(&self, task: &str) -> usize {
         self.step_batch
             .get(task)

@@ -513,17 +513,8 @@ class Instance:
     def trim_weights(self, domain, mib):
         if domain != self.accelerator or mib <= 0:
             raise ValueError("weight release unavailable for this domain")
-        cuda = self.torch.cuda
-        cuda.synchronize()
-        before = cuda.memory_reserved()
-        allocated = cuda.memory_allocated()
-        target = mib * 1048576
         before_weights = self.graph.weights.renewal.sizes_before_trim()
-        owned, segment_bytes = self.graph.weights.storage.shrink_cuda(target, self.pinned_weights(), before - target)
-        returned = max(0, before - cuda.memory_reserved())
-        freed = max(0, allocated - cuda.memory_allocated())
-        report = dict(removed_weight_bytes=owned, segment_weight_bytes=segment_bytes,
-                    allocator_returned_bytes=returned, released_mib=min(owned, returned, freed) // 1048576)
+        report = self.graph.weights.storage.trim_cuda_weights(mib, self.pinned_weights())
         self.graph.weights.renewal.record_release(before_weights, report)
         return report
 

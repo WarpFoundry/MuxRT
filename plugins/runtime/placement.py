@@ -137,6 +137,19 @@ class WeightResidency:
             self.remaining[device] = 0
         return released
 
+    def trim_cuda_weights(self, mib, protected):
+        """Measure physical credit separately from bytes removed from this store."""
+        unit = 1048576
+        cuda = torch.cuda
+        cuda.synchronize()
+        reserved, allocated = cuda.memory_reserved(), cuda.memory_allocated()
+        target = mib * unit
+        owned, segments = self.shrink_cuda(target, protected, reserved - target)
+        returned = max(0, reserved - cuda.memory_reserved())
+        freed = max(0, allocated - cuda.memory_allocated())
+        return dict(removed_weight_bytes=owned, segment_weight_bytes=segments,
+                    allocator_returned_bytes=returned, released_mib=min(owned, returned, freed) // unit)
+
     def _segment_weights(self, missing, protected):
         """Find native allocator segments whose active blocks are all owned by reloadable groups."""
         device = torch.cuda.current_device()

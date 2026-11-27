@@ -1,0 +1,87 @@
+"""Read-only named weights with a bounded streaming window on a CUDA executor."""
+
+from collections.abc import Mapping
+
+import torch
+
+from runtime.placement import WeightResidency
+from runtime.weight_renewal import MIB, WeightRenewal
+
+
+class CheckpointWeights(Mapping):
+    """The caller owns reconstruction and bounds the number of live temporary weights."""
+
+    def __init__(self, domain, sizes, materialize, budget, max_stream_tensor):
+        self.domain = domain
+        self.sizes = dict(sizes)
+        self.materialize = materialize
+        self.storage = WeightResidency({"cuda": budget})
+        self.renewal = WeightRenewal(self.storage, "cuda", torch.cuda.synchronize)
+        self.pinned = set()
+        # Large parameters must fit permanently. Admit them before optional weights.
+        fixed = [k for k, size in sizes.items() if size > max_stream_tensor]
+        if sum(sizes[k] for k in fixed) > budget:
+            raise ValueError("fixed checkpoint weights exceed the GPU weight budget")
+        for key in fixed:
+            self._retain(key)
+            self.pinned.update(self.storage.groups["cuda", key][1])
+        for key, size in sizes.items():
+            if size <= max_stream_tensor and size <= self.storage.remaining["cuda"]:
+                self._retain(key)
+
+    def _retain(self, key):
+        tensor = self.materialize(key)
+        if tensor.untyped_storage().nbytes() != self.sizes[key]:
+            raise ValueError(f"checkpoint storage size differs for {key}")
+        if not self.storage.retain("cuda", key, {"weight": tensor}):
+            raise ValueError(f"checkpoint weight exceeds remaining budget: {key}")
+
+    def __iter__(self):
+        return iter(self.sizes)
+
+    def __len__(self):
+        return len(self.sizes)
+
+    def __contains__(self, key):
+        return key in self.sizes
+
+    def __getitem__(self, key):
+        if key not in self.sizes:
+            raise KeyError(key)
+        entry = self.storage.get("cuda", key)
+        if entry is not None:
+            return entry["weight"]
+        self.renewal.record_miss("cuda", key)
+        return self.materialize(key)
+
+    def begin_step(self):
+        self.renewal.step_misses.clear()
+
+    def trim_memory(self, domain, mib, keep_page_quota=False):
+        if domain != self.domain or mib <= 0:
+            raise ValueError("weight release unavailable for this domain")
+        before = self.renewal.sizes_before_trim()
+        report = self.storage.trim_cuda_weights(mib, self.pinned)
+        self.renewal.record_release(before, report)
+        return report
+
+    def renew_resident(self, domain, name, mib):
+        if domain != self.domain or not name.startswith("weight/"):
+            return False
+        return self.renewal.renew(name.removeprefix("weight/"), mib, self.materialize)
+
+    def resident_pool_bytes(self):
+        allocated = self.storage.bytes_by_device["cuda"]
+        quota, restored = self.renewal.pool_bytes() or (0, 0)
+        return {
+            self.domain: dict(
+                quota=allocated + quota - restored, allocated=allocated, revocable_mib=0
+            )
+        }
+
+    def resident_demand(self):
+        reclaimable = self.storage.reclaimable("cuda", self.pinned)
+        result = dict(reclaimable_mib={self.domain: reclaimable // MIB})
+        if demand := self.renewal.demand():
+            result["optional_resident_object"] = dict(domain=self.domain, **demand)
+        return result

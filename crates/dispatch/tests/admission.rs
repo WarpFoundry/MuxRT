@@ -1693,3 +1693,48 @@ fn batch_sampling_and_transfer_keep_private_backing_with_the_right_session() {
     assert_eq!(owner(&d, "a")["sampled_session_bytes"]["gpu"], mib);
     assert_eq!(owner(&d, "b")["sampled_session_bytes"]["gpu"], 2 * mib);
 }
+
+#[test]
+fn failed_domain_probe_revokes_its_sampled_private_storage_credit() {
+    use std::time::Instant;
+    let mut cat = catalog();
+    cat.plans[0].lazy_session_domains = vec!["gpu".into()];
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "card":{"domains":["gpu"],"command":{"program":"unused"}}
+        }))
+        .unwrap(),
+    );
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.begin_memory_probes().unwrap();
+    let sample = |d: &mut Dispatcher| {
+        d.observe_provider("card", Instant::now(), Ok([("gpu".into(), 100)].into()))
+    };
+    sample(&mut d);
+    d.add(job("listen", "large", 1)).unwrap();
+    let a = step(&mut d, "listen");
+    d.complete(
+        &a,
+        serde_json::from_value(json!({"phase":"listen",
+        "input_boundary":{"update":null},"telemetry":{"session_allocated_bytes":{"gpu":2097152}}}))
+        .unwrap(),
+        1.,
+    );
+    let credit = |d: &Dispatcher| {
+        d.resources()["owners"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|owner| owner["request"] == "listen")
+            .unwrap()["sampled_session_bytes"]["gpu"]
+            .as_u64()
+            .unwrap()
+    };
+    sample(&mut d);
+    assert_eq!(credit(&d), 2097152);
+    d.observe_provider("card", Instant::now(), Err("unavailable".into()));
+    assert_eq!(credit(&d), 0);
+    assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], 0);
+    sample(&mut d);
+    assert_eq!(credit(&d), 2097152);
+}

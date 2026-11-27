@@ -47,7 +47,7 @@ fn observe_session_backing(
     entries: &mut BTreeMap<String, Entry>,
     residents: &BTreeMap<usize, Resident>,
     domain: &str,
-    started: Instant,
+    sample: Option<Instant>,
 ) {
     for entry in entries.values_mut() {
         if let Some(state) = entry.session_backing.get_mut(domain) {
@@ -55,7 +55,12 @@ fn observe_session_backing(
                 .bound
                 .and_then(|i| residents.get(&i))
                 .is_some_and(|r| !r.maintenance);
-            state.sampled = if idle && state.acknowledged.is_some_and(|ack| ack < started) {
+            state.sampled = if idle
+                && state
+                    .acknowledged
+                    .zip(sample)
+                    .is_some_and(|(ack, started)| ack < started)
+            {
                 state.allocated
             } else {
                 0
@@ -212,7 +217,12 @@ impl Dispatcher {
             for resident in self.residents.values_mut() {
                 resident.clear_observed_growth(domain, started);
             }
-            observe_session_backing(&mut self.entries, &self.residents, domain, started);
+            observe_session_backing(
+                &mut self.entries,
+                &self.residents,
+                domain,
+                observed.is_ok().then_some(started),
+            );
             probe.started = started;
             probe.result = Some(observed.map(|_| ()));
         }
@@ -232,7 +242,7 @@ impl Dispatcher {
                 for resident in self.residents.values_mut() {
                     resident.clear_observed_growth(&domain, started);
                 }
-                observe_session_backing(&mut self.entries, &self.residents, &domain, started);
+                observe_session_backing(&mut self.entries, &self.residents, &domain, Some(started));
                 record_drop(
                     &mut self.recent_drops,
                     &domain,

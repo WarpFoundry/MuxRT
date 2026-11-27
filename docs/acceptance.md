@@ -299,3 +299,16 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 预算是调度账本的配置值。扩批按全批宽度重新核对每个物理域，Rust 回归另覆盖主存与显存两者同时受限的情形。参考 MLC 将组好的输入、请求 ID 和行边界一起交给模型批计算的分工。本引擎用模型包提供的兼容键与资源预算决定是否组批。[MLC 批执行入口](https://github.com/mlc-ai/mlc-llm/blob/ca6274826acda36fc87c9f40218a8819318ff6bb/cpp/serve/engine_actions/new_request_prefill.cc#L139-L146)
 
 宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-package-batches.json) · [使用契约](../README.md#通用模型包)
+
+### 通用模型包会话的换出与迁移
+
+在同一块 RTX 5060 Ti 上运行有输入边界的确定性去噪器。程序按步自行保存两个 FP32 latent 坐标、步号和引导标志，共 10 字节。调度器仅使用兼容组、额度和执行器返回的安全点。
+
+| 场景 | 实测结果 |
+|---|---|
+| 配置 425 MiB 显存预算，前台需装载另一版本 | 两个后台会话在第 2 步换出，前台在源实例释放后获准执行。保留会话的完整快照为 277 字节，每个快照按账本粒度暂占 1 MiB 主存。取消另一挂起会话后，其额度释放 |
+| 在原输入边界恢复 | 错误输入被拒绝，修正后仍使用序号 1。最终坐标为 `[1.0691144466400146, 0.6552677154541016]`，与全程驻留结果逐项相同 |
+| 配置 850 MiB 显存预算，同版本两个独立注册实例 | 调度器迁移可移动会话，固定计划的会话留在目标实例。释放源实例后前台获准执行；两个会话的最终坐标均与常驻对照相同 |
+| SDK 暂存预算为零，或服务指定另一权重版本 | SDK 在模型写入前拒绝导出，增加额度后同一会话完成迁移。服务在复制前拒绝跨版本迁移，原会话可完成推理 |
+
+显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 tests/package_checkpoint_codec.py` 可单测额度、长短写和损坏的快照标识；运行 `python3 tests/package_checkpoints.py PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../evidence/small-gpu/package-checkpoints.json) · [回放脚本](../tests/package_checkpoints.py) · [状态封装](../plugins/runtime/session_checkpoint.py)

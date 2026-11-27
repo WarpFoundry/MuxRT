@@ -814,3 +814,20 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 这次验证覆盖插件报告到调度、回收和重新装载的路径。操作系统驱动的真实复位未做注入。周期采样能发现采样时可见的设备状态，两次采样之间发生并恢复的硬件故障还依赖执行器命令报告。[双设备记录](../evidence/intel-npu/compute-health.json) · [回放脚本](../tests/compute_health.py)
 
 设备健康的职责划分参考 Kubernetes 设备插件 `ListAndWatch`，由设备提供方报告队列变化。这里的端侧调度器独立实现同一模型的重新选路、在途命令结算、实例重新装载和共享主存记账。[设备插件及健康报告](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/#device-plugin-and-unhealthy-devices)
+
+## 长预填充与前台请求共用 GPU 时的单步预算
+
+在 RTX 5060 Ti 上同时驻留 Qwen3.5-0.8B 和 Kev-0.8B。Qwen 的输入为 228 个 token，最多生成 5 个 token，采用 16 token 的 KV 页，部署块长上限为 96。服务预热两个模型，每组串行重复五次；每次均在 Qwen 忙碌后提交较高优先级的 Kev 决策。表中等待时间从 Kev 被服务接受至首次派发，后台耗时包括交还 GPU 的时间。
+
+| 服务与配置 | 第一次回放的 Qwen 预填充分块 | Kev 等待中位数 | Qwen 端到端中位数 |
+|---|---|---:|---:|
+| 基线 `27bdf2e`，清单写入 30 ms | 96、96、36 | 51.23 ms | 562.66 ms |
+| 新服务，固定块长 | 96、96、36 | 51.23 ms | 546.95 ms |
+| 新服务，30 ms | 39、41、43、44、44、17 | 29.69 ms | 587.40 ms |
+| 新服务，3000 ms | 96、96、36 | 52.59 ms | 564.15 ms |
+
+四组的贪心生成 token、用量和终止原因相同。Kev 的决策选项一致；改变块长会改变浮点计算的分组，每组相对本组独立决策的最大概率绝对差为 0.001475 以内。在另一条回放中，先确认已有 Qwen 会话生成了首个 token，再提交长提示。30 ms 配置下，新请求的 6 次预填充之间穿插了 5 次原会话的解码，两条输出均与对照一致。以上时间来自指定模型和本机负载。设备上另有桌面进程，测量未独占整卡。[GPU 实测数据](../evidence/small-gpu/prefill-slice.json) · [复现脚本](../tests/prefill_slice.py)
+
+通用模型包另用外部逐批求和模型复测。SDK 和服务都能让模型在 2 ms 提示下自行选择每步处理两条读数，交付相同的总和。未配置时间片时，一个共享队列上的高优先级请求仍可约束当前模型的下一步；异设备请求在调度器测试中独立推进。原生 C++ 会话通过带小数毫秒的钩子回放，原生 NPU 分类器通过兼容路径对照参考输出。[外部模型测试](../tests/step_budget.py) · [原生协议测试](../tests/native_batch_protocol.py)
+
+研究参考了 Sarathi-Serve 对预填充分块和解码等待的分析。本项目把可用时间传给模型包，生成插件持有块长、分页需求和递归状态；决策、扩散及其他模型可以各自定义可拆分的工作单位。[OSDI 2024 论文](https://www.usenix.org/conference/osdi24/presentation/agrawal)

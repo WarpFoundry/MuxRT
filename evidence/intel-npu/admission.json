@@ -1,0 +1,256 @@
+{
+  "rejections": {
+    "sha256": "Error: NPU graph digest mismatch",
+    "ports": "Error: compiled graph signature differs from manifest: {\"Input3\":{\"direction\":\"input\",\"dtype\":\"fp32\",\"shape\":[1,1,28,28]},\"Plus214_Output_0\":{\"direction\":\"output\",\"dtype\":\"fp32\",\"shape\":[1,10]}}",
+    "min_graph_version": "Error: incompatible device or graph extension version"
+  },
+  "shared_limit_mib": 2655,
+  "cancelled_while_waiting": true,
+  "gpu_tokens": 48,
+  "gpu_matches_alone": true,
+  "gpu_last_finish_us": 10987810,
+  "npu_dispatch_us": 11485069,
+  "npu_wait_ms": 4395.118996,
+  "gpu_active": {
+    "compute_devices": {
+      "cpu:0": {
+        "features": [
+          "cpu",
+          "x86_64"
+        ],
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "provider": "linux-host",
+        "ready": true
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "features": [
+          "cuda",
+          "sm_120",
+          "driver_595.112.07"
+        ],
+        "memory_domains": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "cpu:0"
+        ],
+        "provider": "cuda",
+        "ready": true
+      },
+      "npu:0000:00:0b.0": {
+        "features": [
+          "npu",
+          "intel_vpu",
+          "native-graph-v1"
+        ],
+        "graph_version": "1.14",
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "name": "Intel(R) AI Boost",
+        "pci_id": "0x8086:0xad1d",
+        "provider": "intel-npu",
+        "ready": true
+      }
+    },
+    "device_probe_errors": {},
+    "domains": {
+      "cpu:0": {
+        "grantable_mib": 95,
+        "limit_mib": 2655,
+        "observed_free_mib": 24356,
+        "reserved_mib": 2560,
+        "unreserved_mib": 95
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "grantable_mib": 13037,
+        "limit_mib": 15609,
+        "observed_free_mib": 14335,
+        "reserved_mib": 2572,
+        "unreserved_mib": 13037
+      }
+    },
+    "owners": [
+      {
+        "kind": "resident",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "reserved_mib": {
+          "cpu:0": 2560,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+        }
+      },
+      {
+        "kind": "workspace",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "reserved_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+        }
+      },
+      {
+        "kind": "session",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "request": "background",
+        "reserved_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+        }
+      }
+    ],
+    "probe_age_ms": 955
+  },
+  "waiting": {
+    "compute_devices": {
+      "cpu:0": {
+        "features": [
+          "cpu",
+          "x86_64"
+        ],
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "provider": "linux-host",
+        "ready": true
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "features": [
+          "cuda",
+          "sm_120",
+          "driver_595.112.07"
+        ],
+        "memory_domains": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "cpu:0"
+        ],
+        "provider": "cuda",
+        "ready": true
+      },
+      "npu:0000:00:0b.0": {
+        "features": [
+          "npu",
+          "intel_vpu",
+          "native-graph-v1"
+        ],
+        "graph_version": "1.14",
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "name": "Intel(R) AI Boost",
+        "pci_id": "0x8086:0xad1d",
+        "provider": "intel-npu",
+        "ready": true
+      }
+    },
+    "device_probe_errors": {},
+    "domains": {
+      "cpu:0": {
+        "grantable_mib": 95,
+        "limit_mib": 2655,
+        "observed_free_mib": 24356,
+        "reserved_mib": 2560,
+        "unreserved_mib": 95
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "grantable_mib": 13037,
+        "limit_mib": 15609,
+        "observed_free_mib": 14335,
+        "reserved_mib": 2572,
+        "unreserved_mib": 13037
+      }
+    },
+    "owners": [
+      {
+        "kind": "resident",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "reserved_mib": {
+          "cpu:0": 2560,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+        }
+      },
+      {
+        "kind": "workspace",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "reserved_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+        }
+      },
+      {
+        "kind": "session",
+        "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "request": "background",
+        "reserved_mib": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+        }
+      }
+    ],
+    "probe_age_ms": 1007
+  },
+  "after_npu": {
+    "compute_devices": {
+      "cpu:0": {
+        "features": [
+          "cpu",
+          "x86_64"
+        ],
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "provider": "linux-host",
+        "ready": true
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "features": [
+          "cuda",
+          "sm_120",
+          "driver_595.112.07"
+        ],
+        "memory_domains": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "cpu:0"
+        ],
+        "provider": "cuda",
+        "ready": true
+      },
+      "npu:0000:00:0b.0": {
+        "features": [
+          "npu",
+          "intel_vpu",
+          "native-graph-v1"
+        ],
+        "graph_version": "1.14",
+        "memory_domains": [
+          "cpu:0"
+        ],
+        "name": "Intel(R) AI Boost",
+        "pci_id": "0x8086:0xad1d",
+        "provider": "intel-npu",
+        "ready": true
+      }
+    },
+    "device_probe_errors": {},
+    "domains": {
+      "cpu:0": {
+        "grantable_mib": 2559,
+        "limit_mib": 2655,
+        "observed_free_mib": 24388,
+        "reserved_mib": 96,
+        "unreserved_mib": 2559
+      },
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "grantable_mib": 14335,
+        "limit_mib": 15609,
+        "observed_free_mib": 14335,
+        "reserved_mib": 0,
+        "unreserved_mib": 15609
+      }
+    },
+    "owners": [
+      {
+        "kind": "resident",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_mib": {
+          "cpu:0": 96
+        }
+      }
+    ],
+    "probe_age_ms": 267
+  }
+}

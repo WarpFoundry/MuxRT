@@ -1,0 +1,37 @@
+{
+  "request_sequence": 22,
+  "expected": {
+    "option_index": 1,
+    "probabilities": [
+      0.02434929460287094,
+      0.9756507277488708
+    ]
+  },
+  "mixed": {
+    "option_index": 1,
+    "probabilities": [
+      0.023093771189451218,
+      0.9769062399864197
+    ]
+  },
+  "steps": [
+    {
+      "phase": "prefill",
+      "tokens": 7,
+      "budget_ms": 224.73072317552197,
+      "gpu_retained_weight_bytes": 996229824,
+      "page_pool_budget_bytes": 134217728
+    },
+    {
+      "phase": "prefill",
+      "tokens": 14,
+      "budget_ms": null,
+      "gpu_retained_weight_bytes": 996229824,
+      "page_pool_budget_bytes": 134217728
+    }
+  ],
+  "isolated_replayed_first_option_probability": {
+    "single_block": 0.02434929460287094,
+    "mixed_blocks": 0.023093771189451218
+  }
+}

@@ -417,10 +417,13 @@ class Instance:
         if self.graph.weights.graphs:
             self.graph.weights.graphs.missed_this_step.clear()
         s = self.sessions[ident]
-        preferred = self.prefill_width(budget_ms)
+        # BF16 scores depend on prefill shape. A scoring plan yields between its
+        # configured blocks and waits for the pages needed by the whole next block.
+        scoring = s["task"] == "classify"
+        preferred = self.plan["chunk"] if scoring else self.prefill_width(budget_ms)
         width = preferred
         pool = self.graph.pages
-        if pool and self.graph.layer_page_bytes and s["at"] < len(s["ids"]):
+        if not scoring and pool and self.graph.layer_page_bytes and s["at"] < len(s["ids"]):
             length = s["state"][0] if s["state"] else 0
             capacity = pool.append_capacity(length, sum(self.graph.layer_page_bytes.values()), self.graph.reusable_tail_bytes(s["state"]))
             # With no writable group, only the next page boundary requires a grant.

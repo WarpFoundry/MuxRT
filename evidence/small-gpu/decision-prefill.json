@@ -1,0 +1,130 @@
+{
+  "isolated": {
+    "short": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02434929460287094,
+          0.9756507277488708
+        ]
+      },
+      "blocks": [
+        21
+      ],
+      "grants": 0
+    },
+    "long": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.027863552793860435,
+          0.9721364378929138
+        ]
+      },
+      "blocks": [
+        32,
+        32,
+        32,
+        32,
+        30
+      ],
+      "grants": 0
+    }
+  },
+  "time_slice": {
+    "short": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02434929460287094,
+          0.9756507277488708
+        ]
+      },
+      "blocks": [
+        21
+      ],
+      "grants": 0
+    },
+    "long": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.027863552793860435,
+          0.9721364378929138
+        ]
+      },
+      "blocks": [
+        32,
+        32,
+        32,
+        32,
+        30
+      ],
+      "grants": 0
+    }
+  },
+  "page_grants": {
+    "short": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02434929460287094,
+          0.9756507277488708
+        ]
+      },
+      "blocks": [
+        21
+      ],
+      "grants": 1
+    },
+    "long": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.027863552793860435,
+          0.9721364378929138
+        ]
+      },
+      "blocks": [
+        32,
+        32,
+        32,
+        32,
+        30
+      ],
+      "grants": 1
+    }
+  },
+  "combined": {
+    "short": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02434929460287094,
+          0.9756507277488708
+        ]
+      },
+      "blocks": [
+        21
+      ],
+      "grants": 1
+    },
+    "long": {
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.027863552793860435,
+          0.9721364378929138
+        ]
+      },
+      "blocks": [
+        32,
+        32,
+        32,
+        32,
+        30
+      ],
+      "grants": 1
+    }
+  }
+}

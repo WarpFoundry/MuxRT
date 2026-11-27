@@ -1,5 +1,7 @@
 """Bridge an installed model package to the existing cooperative worker protocol."""
 
+import os
+import sys
 from pathlib import Path
 
 from task_worker import serve
@@ -55,4 +57,9 @@ def load(plan):
 
 
 if __name__ == "__main__":
-    serve(load)
+    # Keep fd 1 available for arbitrary Python/native model diagnostics.
+    # Only this private descriptor carries worker protocol replies.
+    with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as protocol:
+        sys.stdout.flush()
+        os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+        serve(load, output=protocol)

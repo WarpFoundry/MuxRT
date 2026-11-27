@@ -61,9 +61,14 @@ def trial(python):
             simple / "edge_model.py"
         ).write_text("""EDGE_MODEL = {"abi":1,"tasks":["score"],"files":["coefficients"],
 "targets":{"linux-host":{"resident_mib":{"cpu:0":32},"work_mib":{"cpu:0":1},"session_mib":{}}}}
+import os
+print("model import diagnostic", flush=True)
 def load_model(context):
     n = int((context["root"] / "coefficients").read_text())
-    return lambda task, x: {"score": n * x["x"]}
+    def predict(task, x):
+        os.write(1, b"model native diagnostic" + bytes([10]))
+        return {"score": n * x["x"]}
+    return predict
 """)
 
         def catalog(*folders):

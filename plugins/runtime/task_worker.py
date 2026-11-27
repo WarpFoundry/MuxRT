@@ -29,7 +29,7 @@ class ActiveSession:
         return result
 
 
-def serve(load):
+def serve(load, *, output=None):
     sessions = {}
     backend = None
 
@@ -91,7 +91,7 @@ def serve(load):
             reply = {"ok": result}
         except Exception as exc:
             reply = {"error": str(exc)}
-        print(json.dumps(reply, ensure_ascii=False, allow_nan=False), flush=True)
+        print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=output, flush=True)
         if op == "unload":
             break
 

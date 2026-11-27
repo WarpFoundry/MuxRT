@@ -129,6 +129,7 @@ def replay(python):
             )
         )
         assert sdk["equal"] and sdk["transfer"]["snapshot"]["payload_bytes"] == 10
+        assert sdk["transfer"]["serialized_bytes"] == sdk["transfer"]["snapshot"]["bytes"] > 10
         rejected_input = json.loads(
             subprocess.check_output(
                 [

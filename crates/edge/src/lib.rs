@@ -338,9 +338,10 @@ impl Executor {
             );
         }
         let folder = tempfile::tempdir()?;
-        let written = self
+        let (written, serialized) = self
             .instance
-            .transfer("export", id, folder.path(), staging_bytes)?;
+            .export_snapshot(id, folder.path(), staging_bytes)?
+            .map_err(|reason| anyhow!(reason))?;
         let restored = target
             .instance
             .transfer("restore", id, folder.path(), staging_bytes)?;
@@ -351,6 +352,9 @@ impl Executor {
             id: id.into(),
         });
         let mut receipt = json!({"snapshot":written,"destination":restored,"source_release":null});
+        if let Some(bytes) = serialized {
+            receipt["serialized_bytes"] = bytes.into();
+        }
         match released {
             Ok(progress) => receipt["source_release"] = progress.telemetry,
             Err(reason) => {

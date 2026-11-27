@@ -15,20 +15,13 @@ pub(super) struct Finished {
 }
 
 // Drop a broken transport before reporting its memory as free.
-fn snapshot(
+fn snapshot<T>(
     slot: &mut Option<Instance>,
     index: usize,
-    op: &str,
-    id: &str,
-    path: &Path,
-    bytes: u64,
     fault: &mut Option<(usize, String)>,
-) -> Result<Value> {
-    match slot
-        .as_mut()
-        .context("missing resident")?
-        .snapshot_command(op, id, path, Some(bytes))
-    {
+    operation: impl FnOnce(&mut Instance) -> Result<Result<T, String>>,
+) -> Result<T> {
+    match operation(slot.as_mut().context("missing resident")?) {
         Ok(reply) => reply.map_err(|e| anyhow!(e)),
         Err(e) => {
             slot.take();
@@ -85,8 +78,12 @@ pub(super) fn start_move(
             // Reservations exclude every other command on both endpoints.
             let mut from = source.lock().unwrap();
             let mut to = target.lock().unwrap();
-            let written = snapshot(&mut from, src, "export", &id, dir.path(), bytes, &mut fault)?;
-            let restored = snapshot(&mut to, dst, "restore", &id, dir.path(), bytes, &mut fault)?;
+            let (written, serialized) = snapshot(&mut from, src, &mut fault, |worker| {
+                worker.export_snapshot(&id, dir.path(), Some(bytes))
+            })?;
+            let restored = snapshot(&mut to, dst, &mut fault, |worker| {
+                worker.snapshot_command("restore", &id, dir.path(), Some(bytes))
+            })?;
             let cancel = Action::Cancel {
                 plan: src,
                 id: id.clone(),
@@ -105,7 +102,7 @@ pub(super) fn start_move(
                 Value::Null
             });
             Ok(
-                json!({"id":id,"target":request.target,"snapshot":written,"destination":restored,"source_release":source_release}),
+                json!({"id":id,"target":request.target,"snapshot":written,"serialized_bytes":serialized,"destination":restored,"source_release":source_release}),
             )
         })();
         let _ = events.send(Event::Moved(Finished {

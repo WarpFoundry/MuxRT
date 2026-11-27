@@ -349,6 +349,9 @@ Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪�
 
 Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socket 接受同一控制请求，例如 `{"relocate":"session-7","target":"text-b","staging_mib":64}`。目标计划须已加载、满足请求原有约束，两个执行插件均须支持有界状态快照。服务在计算安全点预留目标会话、两端工作区和主机暂存额度。目标确认恢复后释放源副本，后续输入和取消沿用原会话 ID。预算拒绝或插件拒绝快照时，健康的源实例继续服务。调用方可以指定目标实例。
 
+有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](crates/edge/tests/snapshot_directory_limit.rs) · [真机结果](evidence/small-gpu/snapshot-directory-budget.json)
+
+
 共享调度服务也能在资源不足时自动合并常驻实例。执行插件通过装载报告的 `snapshot_group` 声明可交换的状态格式和制品身份，并在握手时声明支持有界快照。调度器优先选择直接执行、回收空闲对象或卸载空闲实例。如果高优先级请求仍无法准入，调度器会检查整个源实例上的会话能否转到同一兼容目标，逐次预留搬运峰值，复核源实例卸载后各内存域能否满足等待请求。每次恢复后重新评估队列，正常卸载确认后才归还原实例额度。会话轨迹中的 `relocate.resources.waiting_request` 记录触发该决策的请求。清单顶层设置 `"pressure_migration": false` 可以关闭自动合并，保留显式迁移入口。
 
 支持主存换出的执行器还可以在装载报告中声明 `"host_checkpoint":"directory-v1"`。插件须能将已提交状态导出为目录中的普通文件，并在重新装载同一制品和计划后校验及恢复。调度器预算允许时会保存源实例上的全部会话；任一导出拒绝，原实例继续执行。恢复前重新为设备、暂存和需要的缓存增长授额，已挂起的输入序号及固定计划仍绑定原会话。资源查询中的 `host_checkpoint` 表示服务进程持有的主存额度。关闭 `pressure_migration` 会同时关闭自动整组换出。

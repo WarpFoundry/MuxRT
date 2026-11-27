@@ -145,6 +145,19 @@ impl Dispatcher {
         source_release: &Value,
         report: &Value,
     ) {
+        self.finish_measured_relocation(id, restored, ms, source_release, report, None);
+    }
+
+    /// Complete the bounded transfer and publish the supervisor's serialized directory size.
+    pub fn finish_measured_relocation(
+        &mut self,
+        id: &str,
+        restored: bool,
+        ms: f64,
+        source_release: &Value,
+        report: &Value,
+        serialized_bytes: Option<u64>,
+    ) {
         let grant = self.relocations.remove(id).expect("active transfer");
         let target = self.residents.get_mut(&grant.target).unwrap();
         if restored {
@@ -197,10 +210,14 @@ impl Dispatcher {
         }
         e.working_ms += ms;
         if e.job.trace {
-            e.history.push(json!({"turn":self.tick,"phase":"relocate","tokens":0,"ms":ms,
+            let mut row = json!({"turn":self.tick,"phase":"relocate","tokens":0,"ms":ms,
                 "dispatch_us":grant.dispatched_us,"finish_us":self.origin.elapsed().as_micros(),
                 "resources":{"source":self.catalog.plans[grant.source].id,"target":self.catalog.plans[grant.target].id,
-                "peak_host_staging_ops":grant.staging_peak,"waiting_request":grant.waiting,"restored":restored,"reserved_mib":grant.amount}}));
+                "peak_host_staging_ops":grant.staging_peak,"waiting_request":grant.waiting,"restored":restored,"reserved_mib":grant.amount}});
+            if let Some(bytes) = serialized_bytes {
+                row["resources"]["serialized_bytes"] = bytes.into();
+            }
+            e.history.push(row);
         }
     }
 }

@@ -300,19 +300,41 @@ impl Instance {
         directory: &Path,
         staging_bytes: Option<u64>,
     ) -> Result<Result<Value, String>> {
-        let reply = self.snapshot_reported(
+        if op == "export" {
+            return Ok(self
+                .export_snapshot(id, directory, staging_bytes)?
+                .map(|(receipt, _)| receipt));
+        }
+        self.snapshot_reported(
             op,
             id,
             directory,
             staging_bytes,
             &mut ReplyMetadata::default(),
+        )
+    }
+
+    /// The exporter's receipt and, for bounded moves, the verified serialized byte count.
+    pub fn export_snapshot(
+        &mut self,
+        id: &str,
+        directory: &Path,
+        staging_bytes: Option<u64>,
+    ) -> Result<Result<(Value, Option<u64>), String>> {
+        let reply = self.snapshot_reported(
+            "export",
+            id,
+            directory,
+            staging_bytes,
+            &mut ReplyMetadata::default(),
         )?;
-        if let ("export", Ok(_), Some(limit)) = (op, &reply, staging_bytes) {
-            if let Err(error) = host_state::serialized_bytes(directory, limit) {
-                return Ok(Err(error.to_string()));
-            }
-        }
-        Ok(reply)
+        Ok(reply.and_then(|receipt| {
+            let bytes = staging_bytes
+                .map(|limit| host_state::serialized_bytes(directory, limit))
+                .transpose()
+                .map_err(|error| error.to_string())?;
+            Ok((receipt, bytes))
+        }))
     }
 
     fn snapshot_reported(

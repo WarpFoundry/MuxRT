@@ -57,6 +57,8 @@ def trial(catalog):
             assert ended["plan"] == dest and ended["ok"]["token_ids"] == expected, ended
             moves = [step for step in ended["trace"] if step["phase"] == "relocate"]
             assert [step["resources"]["restored"] for step in moves] == [False, True]
+            assert "serialized_bytes" not in moves[0]["resources"]
+            assert moves[1]["resources"]["serialized_bytes"] == moved["serialized_bytes"] == moved["snapshot"]["bytes"]
             return dict(model=original["model"], device=original["compute"], compared_tokens=len(expected),
                         identical_token_ids=True, final_plan=ended["plan"], admission_error=capacity["error"],
                         staging_error=denied["error"], transfers=moves, worker_reports=moved)

@@ -210,6 +210,8 @@ def run(package, python):
                     },
                 )
                 assert final["plan"] == target["id"], final
+                transfer, = [r for r in final["trace"] if r["phase"] == "relocate"]
+                assert transfer["resources"]["serialized_bytes"] == moved["serialized_bytes"] == moved["snapshot"]["bytes"] > 10
                 steps = [r for r in final["trace"] if r["phase"] == "denoise"]
                 assert [r["resources"]["noise_step"] for r in steps] == [0, 1, 2]
                 assert [r["plan"] for r in steps] == [

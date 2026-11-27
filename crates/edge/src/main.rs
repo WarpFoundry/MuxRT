@@ -349,16 +349,17 @@ fn event(
         }
         Event::Moved(done) => {
             let success = done.result.is_ok();
-            journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
-                || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms}));
-            let id = done.request.id;
             let transfer = done.result.as_ref().unwrap_or(&Value::Null);
-            core.finish_relocation_with_reports(
+            journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
+                || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms,"serialized_bytes":transfer["serialized_bytes"]}));
+            let id = done.request.id;
+            core.finish_measured_relocation(
                 &id,
                 success,
                 done.ms,
                 &transfer["source_release"],
                 &transfer["destination"],
+                transfer["serialized_bytes"].as_u64(),
             );
             if let Some((plan, error)) = done.fault {
                 retire(journal, core, clients, actors, plan, error, done.ms);

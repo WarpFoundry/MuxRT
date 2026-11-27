@@ -57,7 +57,9 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
             json!(43)
         );
         fs::write(&config, (MIB - 1).to_string())?;
-        src.relocate_with_staging_limit("live", &mut dst, Some(MIB))?;
+        let receipt = src.relocate_with_staging_limit("live", &mut dst, Some(MIB))?;
+        assert_eq!(receipt["serialized_bytes"], MIB);
+        assert_eq!(receipt["snapshot"]["bytes"], 1);
         assert_eq!(dst.step("live")?.input_boundary.unwrap().update, json!(43));
         dst.cancel("live")?;
     }
@@ -95,7 +97,9 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     assert_eq!(fs::read_to_string(&imports)?, "live\n");
     assert_eq!(client.append_input("live", &chunk)?["partial"], 43);
     fs::write(&config, (MIB - 1).to_string())?;
-    client.relocate("live", "target", 1)?;
+    let receipt = client.relocate("live", "target", 1)?;
+    assert_eq!(receipt["serialized_bytes"], MIB);
+    assert_eq!(receipt["snapshot"]["bytes"], 1);
     let next = InputChunk {
         sequence: 1,
         ..chunk

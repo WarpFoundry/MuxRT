@@ -20,7 +20,8 @@ def run(catalog, graphs=False, prefix=False, pages=False):
     if graphs:
         source["options"].update(keep_mib=2200, cuda_graph_buckets=[1])
         source["resident_mib"][device] = 2712
-    deficit = 32 if prefix else 96
+    # Force physical reclamation even after the scheduler borrows all unused prefix/page quota.
+    deficit = 212 if prefix else 96
     if prefix:
         source["options"].update(kv_page_tokens=8, kv_pool_mib=32, prefix_cache_mib=200, prefix_share_scope="test")
         source["resident_mib"][device] += 232

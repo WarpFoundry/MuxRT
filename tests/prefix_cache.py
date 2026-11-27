@@ -54,6 +54,29 @@ def test_storage_owners():
     assert not owners.references and not owners.shared
 
 
+def test_quota_lending():
+    mib = 1 << 20
+    cache = PrefixCache(5 * mib)
+    held = torch.empty(mib + 1, dtype=torch.uint8)
+    cache.remember([1], "hot", [held])
+    assert cache.lend(5) == 3
+    assert cache.used == mib + 1 and cache.lookup([1], 1) == "hot"
+    assert cache.evictions == 0 and cache.revocable_mib() == 0
+    # A physical trim permanently lowers the ceiling, independently of this logical loan.
+    assert cache.evict_one()
+    cache.budget -= held.numel()
+    before = cache.budget
+    try:
+        cache.repay(4)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("oversized grant was accepted")
+    assert cache.budget == before and cache.lent_mib == 3
+    cache.repay(3)
+    assert cache.budget == 5 * mib - held.numel() and cache.lent_mib == 0
+
+
 def test_live_pages():
     x = torch.arange(8, device="cuda").view(1, 8, 1)
     page_size = x.numel() * x.element_size() * 2
@@ -82,4 +105,5 @@ def test_live_pages():
 if __name__ == "__main__":
     test_radix()
     test_storage_owners()
+    test_quota_lending()
     test_live_pages()

@@ -277,17 +277,49 @@ class Instance:
         fresh = (at % width + count + width - 1) // width
         return fresh * sum(self.graph.layer_page_bytes.values()) * copies
 
+    def page_debt_mib(self):
+        pool = self.graph.pages
+        return (pool.maximum - pool.budget) // 1048576
+
+    def revoke_pool(self, domain, mib):
+        if domain != self.accelerator or not self.elastic_cache or mib <= 0:
+            raise ValueError("no revocable pool for this domain")
+        prefix = self.prefixes.lend(mib) if self.prefixes else 0
+        pages = self.graph.pages.revoke(mib - prefix) if mib > prefix else 0
+        return dict(revoked_mib=prefix + pages, prefix_mib=prefix, page_mib=pages, **self.pool_report())
+
+    def grow_cache(self, domain, mib):
+        if domain != self.accelerator or not self.elastic_cache or mib <= 0:
+            raise ValueError("cache grant unavailable for this domain")
+        pages = min(mib, self.page_debt_mib())
+        prefix = mib - pages
+        if prefix > (self.prefixes.lent_mib if self.prefixes else 0):
+            raise ValueError("cache grant exceeds the outstanding quota")
+        if pages:
+            self.graph.pages.grow(pages)
+        if prefix:
+            self.prefixes.repay(prefix)
+        return dict(granted_mib=mib, page_mib=pages, prefix_mib=prefix, **self.pool_report())
+
+    def use_idle_prefix_quota(self, growth):
+        if growth and self.elastic_cache and self.prefixes:
+            moved = self.prefixes.lend(min(growth, self.page_debt_mib()))
+            if moved:
+                self.graph.pages.grow(moved)
+                growth -= moved
+        return growth
+
     def cache_wait(self, session):
         pool = self.graph.pages
         if pool is None or pool.budget == pool.maximum:
             return None
         append = self.append_bytes(session)
-        growth = pool.growth_mib(append)
+        growth = self.use_idle_prefix_quota(pool.growth_mib(append))
         while growth and self.prefixes and self.prefixes.evict_one():
-            growth = pool.growth_mib(append)
+            growth = self.use_idle_prefix_quota(pool.growth_mib(append))
         if growth:
             # An absolute target relative to the plan ceiling survives another session's grant.
-            debt_after = (pool.maximum - pool.budget) // 1048576 - growth
+            debt_after = self.page_debt_mib() + (self.prefixes.lent_mib if self.prefixes else 0) - growth
             return dict(phase="cache_wait", tokens=0, output=None,
                         telemetry=dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
                                        requested_cache_mib=growth, **self.pool_report(), **self.session_report(session)))
@@ -310,7 +342,7 @@ class Instance:
             count = len(chunk)
             s["at"] += count
             if self.can_share_prefix(s["task"], s["data"]) and s["at"] < len(s["ids"]):
-                self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"], include_pages=False),
+                s["prefix_growth_mib"] = self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"], include_pages=False),
                                        pooled=self.graph.state_tensors(s["state"], include_private=False))
             if s["task"] == "classify":
                 s["hidden"].extend(
@@ -466,6 +498,8 @@ class Instance:
                 domain = self.accelerator if placement == "cuda" else "cpu:0"
                 storage_device = "cuda:0" if placement == "cuda" else "cpu"
                 row = rows.setdefault(domain, {"quota": 0, "allocated": 0})
+                if self.elastic_cache:
+                    row["revocable_mib"] += self.prefixes.revocable_mib()
                 row["quota"] += self.prefixes.budget
                 row["allocated"] += self.prefixes.owned_by_device[storage_device]
         report["resident_pool_bytes"] = rows
@@ -487,6 +521,13 @@ class Instance:
         if self.can_share_prefix(s["task"], s["data"]):
             telemetry.update(prefix_hit_tokens=s.get("prefix_hit_tokens", 0), prefix_entries=len(self.prefixes.lru),
                              prefix_snapshot_bytes=self.prefixes.used, prefix_evictions=self.prefixes.evictions)
+        wanted = s.pop("prefix_growth_mib", 0)
+        if wanted and s["at"] + self.plan["chunk"] < len(s["ids"]):
+            # Grants refill the page pool first. Ask only when another snapshot can use the space.
+            telemetry["optional_cache_growth"] = {
+                "domain": self.accelerator,
+                "debt_target_mib": max(0, self.prefixes.lent_mib - wanted),
+            }
         if self.device == "cuda":
             storage = self.graph.weights.storage
             reclaimable = storage.reclaimable("cuda", self.pinned_weights())
@@ -526,15 +567,9 @@ def serve():
             elif op == "open":
                 worker.open(r["request"])
             elif op == "revoke_pool":
-                if r["domain"] != worker.accelerator or not worker.elastic_cache:
-                    raise ValueError("no revocable pool for this domain")
-                revoked = worker.graph.pages.revoke(r["mib"])
-                value = {"revoked_mib": revoked, **worker.pool_report()}
+                value = worker.revoke_pool(r["domain"], r["mib"])
             elif op == "grow_cache":
-                if r["domain"] != worker.accelerator or not worker.elastic_cache:
-                    raise ValueError("KV grant unavailable for this domain")
-                worker.graph.pages.grow(r["mib"])
-                value = {"granted_mib": r["mib"], **worker.pool_report()}
+                value = worker.grow_cache(r["domain"], r["mib"])
             elif op == "trim_memory":
                 value = worker.trim_memory(r["domain"], r["mib"], r.get("keep_page_quota", False))
                 value.update(worker.pool_report())

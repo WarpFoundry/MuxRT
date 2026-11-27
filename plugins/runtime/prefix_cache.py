@@ -23,6 +23,24 @@ class PrefixCache:
         self.owned_by_device = Counter()
         self.used = 0
         self.evictions = 0
+        self.lent_mib = 0
+
+    def revocable_mib(self):
+        return (self.budget - self.used) // 1048576
+
+    def lend(self, mib):
+        if mib < 0:
+            raise ValueError("prefix loan must be nonnegative")
+        amount = min(self.revocable_mib(), mib)
+        self.budget -= amount * 1048576
+        self.lent_mib += amount
+        return amount
+
+    def repay(self, mib):
+        if not 0 <= mib <= self.lent_mib:
+            raise ValueError("prefix grant exceeds outstanding loan")
+        self.lent_mib -= mib
+        self.budget += mib * 1048576
 
     def lookup(self, tokens, limit):
         node = self.root
@@ -72,15 +90,20 @@ class PrefixCache:
         owned = storages(tensors)
         pool_blocks = storages(pooled)
         allocations = owned | pool_blocks
-        if sum(allocations.values()) > self.budget:
-            return
+        extra = sum(size for key, size in allocations.items() if key not in self.references)
+        shortage = max(0, self.used + extra - self.budget)
+        # Request a loan repayment only if the candidate could fit at the restored ceiling.
+        wanted = min(self.lent_mib, (shortage + 1048575) // 1048576)
+        size = sum(allocations.values())
+        if size > self.budget:
+            return wanted if size <= self.budget + self.lent_mib * 1048576 else 0
         node = self._insert(tuple(tokens))
         if node.state is not None:
             self.lru.move_to_end(node)
-            return
+            return 0
         node.state = state
         node.allocations = allocations
-        self.used += sum(size for key, size in allocations.items() if key not in self.references)
+        self.used += extra
         # A second view of a pooled allocation still belongs to the physical page pool.
         for key in pool_blocks.keys() & self.owned.keys():
             self.owned_by_device[key[0]] -= self.owned.pop(key)
@@ -91,6 +114,7 @@ class PrefixCache:
         self.lru[node] = None
         while self.used > self.budget:
             self.evict_one()
+        return wanted
 
     def evict_one(self):
         if not self.lru:

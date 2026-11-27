@@ -16,8 +16,8 @@ fn run(exec: &mut Executor, job: Request) -> Result<serde_json::Value> {
 fn main() -> Result<()> {
     let args = env::args().collect::<Vec<_>>();
     ensure!(
-        args.len() == 5 || (args.len() == 6 && args[5] == "--check-staging"),
-        "relocate CATALOG SOURCE_PLAN DEST_PLAN REQUEST_JSON [--check-staging]"
+        args.len() == 5 || (args.len() == 6 && matches!(args[5].as_str(), "--check-staging" | "--check-input-refusal")),
+        "relocate CATALOG SOURCE_PLAN DEST_PLAN REQUEST_JSON [--check-staging|--check-input-refusal]"
     );
     let path = Path::new(&args[1]).canonicalize()?;
     let cat: Catalog = serde_json::from_slice(&fs::read(&path)?)?;
@@ -32,6 +32,23 @@ fn main() -> Result<()> {
         "test needs more than one work item"
     );
     let mut staging_refusal = None;
+    if args
+        .get(5)
+        .is_some_and(|mode| mode == "--check-input-refusal")
+    {
+        let refusal = source.relocate(&id, &mut target).unwrap_err().to_string();
+        ensure!(
+            refusal.contains("destination input constraint"),
+            "unexpected refusal: {refusal}"
+        );
+        loop {
+            if let Some(output) = source.step(&id)?.output {
+                ensure!(output == reference, "source changed after refused transfer");
+                println!("{}", json!({"equal":true, "input_refusal":refusal}));
+                return Ok(());
+            }
+        }
+    }
     let cost = if args.len() == 6 {
         let refusal = source
             .relocate_with_staging_limit(&id, &mut target, Some(0))

@@ -99,7 +99,11 @@ def replay(python):
             "EDGE_POLICY": "interactive",
         }
         sdk_config = folder / "sdk.json"
-        sdk_config.write_text(json.dumps(cat))
+        supported = dict(a, id="checked", input_equals={"/noise/0": 0.5})
+        unsupported = dict(a, id="unmatched", input_equals={"/noise/0": 1})
+        sdk_config.write_text(
+            json.dumps(dict(cat, plans=[a, b, supported, unsupported]))
+        )
         normal_job = dict(job("standalone"), task="sample-latent")
         request = folder / "request.json"
         request.write_text(json.dumps(normal_job))
@@ -109,7 +113,7 @@ def replay(python):
                     ROOT / "target/release/examples/relocate",
                     sdk_config,
                     a["id"],
-                    a["id"],
+                    supported["id"],
                     request,
                     "--check-staging",
                 ],
@@ -119,6 +123,22 @@ def replay(python):
             )
         )
         assert sdk["equal"] and sdk["transfer"]["snapshot"]["payload_bytes"] == 10
+        rejected_input = json.loads(
+            subprocess.check_output(
+                [
+                    ROOT / "target/release/examples/relocate",
+                    sdk_config,
+                    a["id"],
+                    unsupported["id"],
+                    request,
+                    "--check-input-refusal",
+                ],
+                env=env,
+                text=True,
+                timeout=120,
+            )
+        )
+        assert rejected_input["equal"] and "/noise/0" in rejected_input["input_refusal"]
         small = dict(
             cat, pressure_migration=True, devices=cat["devices"] | {device: 425}
         )
@@ -230,6 +250,7 @@ def replay(python):
             "other_revision": b["options"]["revision"],
             "reference": reference,
             "sdk": sdk,
+            "sdk_refused_input_preserved_source": rejected_input,
             "host_images": images,
             "serialized_bytes": parked["resources"]["checkpoint_bytes"],
             "park_finished_us": parked["finish_us"],

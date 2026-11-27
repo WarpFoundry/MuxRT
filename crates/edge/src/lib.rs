@@ -8,6 +8,7 @@ pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
@@ -52,9 +53,17 @@ impl Client {
     }
 }
 
+#[derive(Clone)]
+struct SessionAdmission {
+    task: String,
+    matched: BTreeMap<String, Value>,
+}
+
 pub struct Executor {
     instance: Instance,
     plan: Plan,
+    candidate_inputs: Vec<(String, Value)>,
+    sessions: BTreeMap<String, SessionAdmission>,
 }
 impl Executor {
     pub fn observability(&self) -> Value {
@@ -86,6 +95,13 @@ impl Executor {
         Ok(Self {
             instance: Instance::load_with_journal(plugin, plan, catalog_root, journal)?,
             plan: plan.clone(),
+            candidate_inputs: catalog
+                .plans
+                .iter()
+                .filter(|p| p.model == plan.model && p.revision() == plan.revision())
+                .flat_map(|p| p.input_equals.clone())
+                .collect(),
+            sessions: BTreeMap::new(),
         })
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
@@ -95,10 +111,31 @@ impl Executor {
             | Outcome::Restored(_)
             | Outcome::Batch(_)
             | Outcome::Ready(_) => Err(anyhow!("unexpected worker reply to direct request")),
-            Outcome::Advanced(progress) => Ok(progress),
-            Outcome::Rejected(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
+            Outcome::Advanced(progress) => {
+                match &action {
+                    Action::Cancel { id, .. } => {
+                        self.sessions.remove(id);
+                    }
+                    Action::Step { id, .. } | Action::Input { id, .. }
+                        if progress.output.is_some() =>
+                    {
+                        self.sessions.remove(id);
+                    }
+                    _ => {}
+                }
+                Ok(progress)
+            }
+            Outcome::Rejected(e) => {
+                if let Action::Step {
+                    id, start: None, ..
+                }
+                | Action::Input { id, .. } = action
+                {
+                    self.sessions.remove(&id);
+                }
                 Err(anyhow!("{e}"))
             }
+            Outcome::InputRejected(e) | Outcome::Lost(e) => Err(anyhow!("{e}")),
         }
     }
     pub fn start(&mut self, request: Request) -> Result<Progress> {
@@ -109,12 +146,27 @@ impl Executor {
         if let Some((path, expected)) = self.plan.input_mismatch(&request.input) {
             anyhow::bail!("plan cannot serve request: {path} mismatch, expected {expected}");
         }
-        self.apply(Action::Step {
+        // Keep only declared values that matched. A live session can outlast a large input tensor.
+        let admission = SessionAdmission {
+            task: request.task.clone(),
+            matched: self
+                .candidate_inputs
+                .iter()
+                .filter(|(path, expected)| request.input.pointer(path) == Some(expected))
+                .cloned()
+                .collect(),
+        };
+        let id = request.id.clone();
+        let progress = self.apply(Action::Step {
             plan: 0,
-            id: request.id.clone(),
+            id: id.clone(),
             start: Some(request),
             cold: false,
-        })
+        })?;
+        if progress.output.is_none() {
+            self.sessions.insert(id, admission);
+        }
+        Ok(progress)
     }
     /// Ask an elastic worker to return resident memory at a safe point.
     /// The host may reassign only the confirmed released_mib in the report.
@@ -179,6 +231,18 @@ impl Executor {
             self.plan.revision() == target.plan.revision(),
             "different model artifact revisions"
         );
+        let admission = self.sessions.get(id).context("unknown live session")?;
+        ensure!(
+            target.plan.tasks.contains(&admission.task),
+            "destination does not support task {}",
+            admission.task
+        );
+        for (path, expected) in &target.plan.input_equals {
+            ensure!(
+                admission.matched.get(path) == Some(expected),
+                "destination input constraint at {path} was not matched at admission"
+            );
+        }
         let folder = tempfile::tempdir()?;
         let written = self
             .instance
@@ -186,6 +250,8 @@ impl Executor {
         let restored = target
             .instance
             .transfer("restore", id, folder.path(), staging_bytes)?;
+        // The destination now owns a restored session even if source cancellation subsequently fails.
+        target.sessions.insert(id.to_owned(), admission.clone());
         self.cancel(id)?;
         Ok(json!({"snapshot":written,"destination":restored}))
     }

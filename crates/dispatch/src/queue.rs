@@ -660,6 +660,7 @@ impl Dispatcher {
                         .enumerate()
                         .filter(|(i, plan)| {
                             !e.excluded_plans.contains_key(i)
+                                && !e.open_blockers.contains(i)
                                 && plan.accepts(&e.job)
                                 && plan.compatible(&self.catalog)
                         })

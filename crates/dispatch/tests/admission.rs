@@ -2999,3 +2999,38 @@ fn deferred_restore_keeps_its_host_image_until_the_peer_releases() {
     assert!(d.idle());
     assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
 }
+
+#[test]
+fn an_unavailable_alternate_release_preserves_a_request_waiting_for_a_live_peer() {
+    let mut cat = catalog();
+    let mut fallback = remote_plan("download");
+    fallback["model"] = json!("large");
+    cat.plans[1] = serde_json::from_value(fallback).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut holder = job("holder", "large", 0);
+    holder.plan = Some("large".into());
+    d.add(holder).unwrap();
+    let start = step(&mut d, "holder");
+    d.complete(
+        &start,
+        serde_json::from_value(json!({"phase":"await","input_boundary":{"update":1}})).unwrap(),
+        1.,
+    );
+    d.add(job("new", "large", 8)).unwrap();
+    let first = step(&mut d, "new");
+    assert!(d
+        .open_busy(&first, "holder".into(), "occupied".into(), 1.)
+        .is_none());
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 1 })));
+    assert!(d
+        .finish_preparation(1, Some("missing weights"), 2.)
+        .is_empty());
+    assert!(d.next_action().is_none());
+    assert!(!d.cancel("holder").unwrap());
+    let cancel = d.next_action().unwrap();
+    done(&mut d, &cancel, false);
+    let resumed = step(&mut d, "new");
+    assert_eq!(resumed.plan(), 0);
+    done(&mut d, &resumed, true);
+    assert!(d.idle());
+}

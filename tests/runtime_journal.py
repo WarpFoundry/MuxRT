@@ -1,6 +1,7 @@
 """Exercise the worker journal through a real GPU service and the offline SDK."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -60,8 +61,19 @@ def replay(catalog):
             victim, = [e["worker_pid"] for e in loaded if e["instance"]["model"] == "Qwen3.5-0.8B"]
             # The PID must still belong to this temporary service before simulating loss.
             assert int(Path(f"/proc/{victim}/stat").read_text().rsplit(")", 1)[1].split()[1]) == service.pid
-            os.kill(victim, signal.SIGKILL)
-            failed = call(sock, chat("fault", private, 8))
+            # This replay verifies a failed worker command in the journal. Inject
+            # the exit after dispatch so an idle retirement cannot win the race.
+            with ThreadPoolExecutor(1) as pool:
+                os.kill(victim, signal.SIGSTOP)
+                try:
+                    fault = pool.submit(call, sock, chat("fault", private, 8))
+                    until = time.monotonic() + 5
+                    while call(sock, {"instances": True})["instances"][plans["Qwen3.5-0.8B"]["id"]]["state"] != "busy":
+                        assert time.monotonic() < until
+                        time.sleep(.01)
+                finally:
+                    os.kill(victim, signal.SIGKILL)
+                failed = fault.result()
             assert failed.get("error_kind") == "worker_failure", failed
             assert call(sock, dict(embed, id="after"))["ok"] == without
             for _ in range(200):

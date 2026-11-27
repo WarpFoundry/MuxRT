@@ -1,0 +1,33 @@
+{
+  "device": "RTX 5060 Ti",
+  "baseline_commit": "be89d93",
+  "implementation_commit": "4651077",
+  "host_budget_mib": 1536,
+  "before": {
+    "reaped_without_new_commands": false,
+    "state": "ready",
+    "charged": [
+      "healthy",
+      "victim"
+    ],
+    "queued_still_waiting": true
+  },
+  "after": {
+    "reaped_without_new_commands": true,
+    "charged": [
+      "healthy",
+      "queued"
+    ],
+    "first_failure": {
+      "error": "stream lost its worker on victim: worker exited between commands (signal: 9 (SIGKILL))",
+      "error_kind": "worker_failure",
+      "id": "interrupted",
+      "plan": "victim"
+    },
+    "healthy_stream_matches_control": true,
+    "healthy_process_unchanged": true,
+    "id_reuse_matches_control": true,
+    "idle_without_sessions_reaped": true,
+    "queued_completed_without_resubmit": true
+  }
+}

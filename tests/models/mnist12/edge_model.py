@@ -54,7 +54,7 @@ def load_model(context):
 
     def predict(task, data):
         image = data["tensors"]["Input3"]
-        if image["shape"] != [1, 1, 28, 28]:
+        if image["shape"] not in ([1, 1, 28, 28], [2, 1, 28, 28]):
             raise ValueError("input shape mismatch")
         x = torch.tensor(image["values"], dtype=torch.float32, device="cuda").reshape(
             image["shape"]

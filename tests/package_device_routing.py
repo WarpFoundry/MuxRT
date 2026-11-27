@@ -18,6 +18,68 @@ from service import ROOT, call
 from service_relocation import wait_for
 
 
+def shape_routing(
+    root, catalog, env, request, gpu, npu, input_name, output_name, reference, busy
+):
+    # Make the fixed-graph target cheaper. Both requests leave device and plan selection to the service.
+    config = dict(
+        catalog,
+        prewarm=[],
+        plans=[dict(npu, load_ms=1, step_ms=1), dict(gpu, load_ms=5000)],
+    )
+    pointer = "/tensors/" + input_name.replace("~", "~0").replace("/", "~1") + "/shape"
+    assert npu["input_equals"] == {pointer: [1, 1, 28, 28]}
+    image = request["input"]["tensors"][input_name]
+    paired = dict(
+        request,
+        id="two-images",
+        input={
+            "tensors": {
+                input_name: {"shape": [2, 1, 28, 28], "values": image["values"] * 2}
+            }
+        },
+    )
+    with serve(root, config, env) as sock:
+        rejected = call(sock, dict(paired, id="fixed-only", devices=npu["compute"]))
+        assert pointer + " mismatch" in rejected.get("error", ""), rejected
+        assert call(sock, {"resources": True})["owners"] == []
+        first = call(sock, dict(request, id="auto-single"))
+        assert first["plan"] == npu["id"], first
+        before = int(busy.read_text())
+        two = call(sock, paired)
+        after = int(busy.read_text())
+        assert two["plan"] == gpu["id"] and before == after, two
+        scores = two["ok"]["tensors"][output_name]
+        assert scores["shape"] == [2, 10]
+        error = float(abs(np.array(scores["values"]).reshape(2, 10) - reference).max())
+        assert error < 1e-4, error
+        sdk = subprocess.run(
+            [
+                ROOT / "target/release/examples/stream_input",
+                root / "catalog.json",
+                npu["id"],
+            ],
+            input=json.dumps(paired) + "\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
+        )
+        assert sdk.returncode and pointer + " mismatch" in sdk.stderr, sdk
+    return {
+        "single_shape": image["shape"],
+        "single_device": npu["compute"][0],
+        "pair_shape": [2, 1, 28, 28],
+        "pair_device": gpu["compute"][0],
+        "pair_output_shape": scores["shape"],
+        "pair_max_abs_vs_official": error,
+        "npu_busy_delta_during_pair_us": after - before,
+        "cold_pinned_refusal": rejected["error"],
+        "owners_after_refusal": [],
+        "direct_sdk_pinned_refusal": sdk.stderr.strip(),
+    }
+
+
 def replay(folder, python):
     dataset = folder / "test_data_set_0"
     upstream = folder / "mnist-12.onnx"
@@ -255,6 +317,18 @@ def replay(folder, python):
                 "active_gpu_session_completed": True,
                 "pinned_npu_matches": True,
             },
+            "shape_routing": shape_routing(
+                root,
+                catalog,
+                env,
+                request,
+                gpu,
+                npu,
+                next(iter(inputs)),
+                output_name,
+                reference,
+                busy,
+            ),
             "incompatible_target": diagnostic,
             "other_revision": other_revision,
             "other_revision_label": int(np.argmax(variant_scores)),

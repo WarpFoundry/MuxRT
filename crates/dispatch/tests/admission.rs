@@ -2513,7 +2513,7 @@ fn physical_donors_compare_reload_cost_and_can_cover_multiple_domains_together()
             Some(0.5),
             6,
             5,
-            vec![(0, "cpu", 5), (1, "gpu", 6), (0, "gpu", 4)],
+            vec![(0, "cpu", 5), (1, "gpu", 6), (0, "gpu", 5)],
         ),
         ("insufficient aggregate", Some(0.5), 3, 5, vec![]),
     ] {
@@ -2557,6 +2557,10 @@ fn physical_donors_compare_reload_cost_and_can_cover_multiple_domains_together()
             );
             continue;
         }
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [("cpu".into(), 40), ("gpu".into(), 40)].into(),
+        );
         for (id, expected_domain, amount) in expected {
             let action = d.next_action().unwrap();
             assert!(
@@ -2566,14 +2570,28 @@ fn physical_donors_compare_reload_cost_and_can_cover_multiple_domains_together()
             );
             // The foreground has its own compute queue and must still wait for this receipt.
             assert!(d.next_action().is_none(), "{label}");
+            // A fragmented GPU return can be smaller than the requested amount.
+            let confirmed = if host_need > 0 && id == 1 {
+                amount - 1
+            } else {
+                amount
+            };
             d.complete(
                 &action,
                 serde_json::from_value(json!({"phase":"trim","tokens":0,
-                "telemetry":{"released_mib":amount}}))
+                "telemetry":{"released_mib":confirmed}}))
                 .unwrap(),
                 1.,
             );
         }
+        assert!(
+            d.next_action().is_none(),
+            "dispatch used an old physical sample: {label}"
+        );
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [("cpu".into(), 40 + host_need), ("gpu".into(), 50)].into(),
+        );
         step(&mut d, "front");
     }
 }

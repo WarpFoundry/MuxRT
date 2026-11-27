@@ -688,7 +688,7 @@ fn earliest_member_deadline_and_cold_load_limit_terminal_batch() {
         let mut peer = job("peer", "large", 0);
         peer.deadline_ms = Some(deadline);
         d.add(peer).unwrap();
-        let next = step(&mut d, "lead");
+        let next = step(&mut d, if expected_batch { "lead" } else { "peer" });
         assert_eq!(
             matches!(d.coalesce(next), Action::Batch { .. }),
             expected_batch
@@ -1774,4 +1774,127 @@ fn failed_domain_probe_revokes_its_sampled_private_storage_credit() {
     assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], 0);
     sample(&mut d);
     assert_eq!(credit(&d), 2097152);
+}
+
+#[test]
+fn deadline_waits_only_for_an_available_warm_slot_within_its_budget() {
+    for (deadline, slots, wait, overrun) in [
+        (Some(500), 2, true, false),
+        (Some(500), 2, true, true),
+        (Some(60), 2, false, false),
+        (Some(500), 1, false, false),
+        (Some(3000), 2, false, false),
+        (None, 2, false, false),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 30);
+        cat.plans[0].step_ms = 100;
+        cat.plans[0].max_sessions = std::num::NonZeroUsize::new(slots);
+        cat.plans[2].model = "large".into();
+        cat.plans[2].step_ms = 20;
+        cat.plans[2].load_ms = 1500;
+        cat.devices.insert("third".into(), 100);
+        cat.plans
+            .push(serde_json::from_value(plan("independent", "third", 20)).unwrap());
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut pin = job("create", "large", 0);
+        pin.plan = Some("large".into());
+        d.add(pin.clone()).unwrap();
+        let create = step(&mut d, "create");
+        done(&mut d, &create, true);
+        pin.id = "busy".into();
+        d.add(pin).unwrap();
+        let busy = step(&mut d, "busy");
+        let mut timed = job("timed", "large", 0);
+        timed.deadline_ms = deadline;
+        d.add(timed).unwrap();
+        if wait {
+            assert!(d.next_action().is_none());
+            d.add(job("peer", "independent", 0)).unwrap();
+            let peer = step(&mut d, "peer");
+            done(&mut d, &peer, true);
+            if overrun {
+                std::thread::sleep(std::time::Duration::from_millis(110));
+            } else {
+                done(&mut d, &busy, true);
+            }
+        }
+        let chosen = step(&mut d, "timed");
+        let warm = wait && !overrun;
+        assert!(
+            matches!(&chosen, Action::Step { plan, cold, .. } if (*plan == 0) == warm && *cold != warm)
+        );
+        let reply = d
+            .complete(
+                &chosen,
+                serde_json::from_value(json!({"phase":"done","output":true})).unwrap(),
+                1.,
+            )
+            .unwrap();
+        assert_eq!(reply.1["trace"][0]["route_wait"].is_object(), wait);
+    }
+}
+
+#[test]
+fn deadline_orders_by_latest_start_and_limits_a_loan_to_one_short_batch() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.tasks.push("timed".into());
+    p.step_ms = 100;
+    p.load_ms = 0;
+    p.batch.insert("test".into(), 4);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for id in ["old", "peer"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let mut timed = job("due", "large", 0);
+    timed.task = "timed".into();
+    timed.deadline_ms = Some(260);
+    d.add(timed).unwrap();
+    let first = step(&mut d, "old");
+    assert!(matches!(d.coalesce(first), Action::Step { .. }));
+}
+
+#[test]
+fn earliest_latest_start_can_precede_an_earlier_deadline() {
+    let mut cat = catalog();
+    cat.plans[0].load_ms = 0;
+    cat.plans[0].step_ms = 10;
+    cat.plans[1].load_ms = 0;
+    cat.plans[1].step_ms = 500;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut earlier = job("earlier", "large", 0);
+    earlier.deadline_ms = Some(200);
+    d.add(earlier).unwrap();
+    let mut longer = job("longer", "other", 0);
+    longer.deadline_ms = Some(520);
+    d.add(longer).unwrap();
+    step(&mut d, "longer");
+}
+
+#[test]
+fn a_declared_tail_reserves_later_steps_before_expanding_a_batch() {
+    for (remaining, allow_batch) in [(1, true), (2, false)] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.step_ms = 100;
+        p.step_batch.insert("test".into(), 2);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for id in ["first", "second"] {
+            let mut j = job(id, "large", 0);
+            j.deadline_ms = Some(if id == "first" { 1500 } else { 255 });
+            d.add(j).unwrap();
+            let opening = step(&mut d, id);
+            let progress = serde_json::from_value(
+                json!({"phase":"advance","batch_key":"compatible","remaining_steps":remaining}),
+            )
+            .unwrap();
+            d.complete(&opening, progress, 1.);
+        }
+        let action = d.next_action().unwrap();
+        assert_eq!(
+            matches!(d.coalesce(action), Action::Batch { .. }),
+            allow_batch
+        );
+    }
 }

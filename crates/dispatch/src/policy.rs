@@ -9,6 +9,9 @@ pub struct DrainCost {
 
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
+    fn schedules_deadlines(&self) -> bool {
+        false
+    }
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
     /// Prefer advancing existing work when all routes already have this many runnable peers.
     fn ready_width(&self, _plan: &Plan, _job: &Request) -> Option<usize> {
@@ -44,6 +47,9 @@ pub trait Policy: Send {
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn schedules_deadlines(&self) -> bool {
+        true
+    }
     fn ready_width(&self, plan: &Plan, job: &Request) -> Option<usize> {
         let width = plan.step_batch_limit(&job.task);
         (width > 1 && job.deadline_ms.is_none()).then_some(width)

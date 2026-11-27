@@ -1,3 +1,4 @@
+mod deadlines;
 mod headroom;
 mod parking;
 mod prewarm;
@@ -19,8 +20,11 @@ use std::{
     time::Instant,
 };
 
+type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
+
 struct Entry {
     job: Request,
+    route_wait: Option<deadlines::RouteWait>,
     since: u64,
     ticket: u64,
     bound: Option<usize>,
@@ -416,6 +420,7 @@ impl Dispatcher {
             job.id.clone(),
             Entry {
                 job,
+                route_wait: None,
                 since: self.tick,
                 ticket: self.sequence,
                 bound: None,
@@ -506,7 +511,7 @@ impl Dispatcher {
         waiting
     }
     pub fn next_action(&mut self) -> Option<Action> {
-        let mut order: Vec<_> = self
+        let order: Vec<_> = self
             .entries
             .values()
             .filter(|e| !e.input_wait || e.cancelled)
@@ -521,33 +526,46 @@ impl Dispatcher {
                 }
             }
         }
-        order.sort_by_cached_key(|e| {
-            // A full execution width is already waiting on every compatible route. Give it a
-            // turn before opening another session, but still try the open if nobody can advance.
-            let defer_open = !runnable.is_empty()
-                && e.bound.is_none()
-                && e.parked.is_none()
-                && self
-                    .catalog
-                    .plans
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, plan)| plan.accepts(&e.job) && plan.compatible(&self.catalog))
-                    .all(|(index, plan)| {
-                        self.policy.ready_width(plan, &e.job).is_some_and(|width| {
-                            runnable
-                                .get(&(index, &e.job.task, e.job.priority))
-                                .copied()
-                                .unwrap_or(0)
-                                >= width
-                        })
-                    });
-            (
-                defer_open,
-                std::cmp::Reverse(self.policy.rank(&e.job, self.tick - e.since)),
-                e.ticket,
-            )
-        });
+        let now = Instant::now();
+        let mut ranked: Vec<_> = order
+            .into_iter()
+            .map(|e| {
+                // A full execution width is already waiting on every compatible route. Give it a
+                // turn before opening another session, but still try the open if nobody can advance.
+                let defer_open = !runnable.is_empty()
+                    && e.bound.is_none()
+                    && e.parked.is_none()
+                    && self
+                        .catalog
+                        .plans
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, plan)| plan.accepts(&e.job) && plan.compatible(&self.catalog))
+                        .all(|(index, plan)| {
+                            self.policy.ready_width(plan, &e.job).is_some_and(|width| {
+                                runnable
+                                    .get(&(index, &e.job.task, e.job.priority))
+                                    .copied()
+                                    .unwrap_or(0)
+                                    >= width
+                            })
+                        });
+                (
+                    (
+                        self.policy.schedules_deadlines() && !e.cancelled,
+                        defer_open,
+                        std::cmp::Reverse(self.policy.rank(&e.job, self.tick - e.since)),
+                    ),
+                    e,
+                )
+            })
+            .collect();
+        ranked.sort_by_key(|(rank, e)| (*rank, e.ticket));
+        if self.policy.schedules_deadlines() {
+            for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
+                self.order_deadlines(group, now);
+            }
+        }
         let busy: BTreeSet<_> = self
             .residents
             .iter()
@@ -560,24 +578,16 @@ impl Dispatcher {
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;
-        'requests: for e in order {
+        let mut new_waits = Vec::new();
+        'requests: for (_, e) in ranked {
             let mut candidates: Vec<_> = self
                 .catalog
                 .plans
                 .iter()
                 .enumerate()
-                .filter(|(i, p)| {
-                    p.compatible(&self.catalog)
-                        && p.accepts(&e.job)
-                        && self.retry_ms(*i) == 0
-                        && e.parked.as_ref().is_none_or(|h| h.plan == *i)
-                        && e.bound.is_none_or(|owner| owner == *i)
-                })
+                .filter(|(i, p)| self.candidate(e, *i, p))
                 .collect();
-            let stage = e
-                .pending_input
-                .as_ref()
-                .map_or_else(|| e.stage(e.bound.is_none()), |chunk| e.input_stage(chunk));
+            let stage = e.next_stage();
             candidates.sort_by_key(|(i, p)| {
                 self.policy.route_key(
                     p,
@@ -681,6 +691,14 @@ impl Dispatcher {
                             mib,
                         });
                         break 'requests;
+                    }
+                    if let Some(wait) =
+                        self.wait_for_warm_route(e, i, &stage, &ledger, &available, now)
+                    {
+                        if e.route_wait.is_none() {
+                            new_waits.push((e.job.id.clone(), wait));
+                        }
+                        continue 'requests;
                     }
                     action = Some(Action::Step {
                         plan: i,
@@ -854,6 +872,9 @@ impl Dispatcher {
                 break;
             }
         }
+        for (id, wait) in new_waits {
+            self.entries.get_mut(&id)?.route_wait = Some(wait);
+        }
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
@@ -1021,9 +1042,11 @@ impl Dispatcher {
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[plan].workspace;
         let now = Instant::now();
-        let mut deadline = first.remaining_ms(now);
+        let margins = self.competing_margins(first, p, now);
+        let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
         let stage = first.stage(!resume);
+        let mut deadline = self.step_deadline(first, *plan, &stage, now);
         let estimate = |width| {
             self.measured
                 .get(plan)
@@ -1046,9 +1069,21 @@ impl Dispatcher {
             let width = jobs.len() + 1;
             let candidate_deadline = deadline
                 .into_iter()
-                .chain(peer.remaining_ms(now))
+                .chain(self.step_deadline(peer, *plan, &stage, now))
                 .reduce(f64::min);
-            let candidate_window = window(candidate_deadline);
+            let foreign = margins
+                .iter()
+                .find(|(_, id)| *id != peer.job.id && !selected.contains(id))
+                .map(|(ms, _)| *ms);
+            let candidate_window = window(
+                candidate_deadline
+                    .into_iter()
+                    .chain(foreign)
+                    .reduce(f64::min),
+            );
+            if foreign.is_some() && estimate(width).is_none() {
+                break;
+            }
             if candidate_window
                 .zip(estimate(width))
                 .is_some_and(|(budget, ms)| ms > budget)
@@ -1075,6 +1110,7 @@ impl Dispatcher {
             {
                 break;
             }
+            selected.insert(peer.job.id.as_str());
             jobs.push(peer.job.clone());
             deadline = candidate_deadline;
             selected_window = candidate_window;
@@ -1320,9 +1356,14 @@ impl Dispatcher {
         e.ticket = self.sequence;
         e.since = self.tick;
         if e.job.trace {
-            e.history.push(
-                json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
-            );
+            let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            if let Some(wait) = e.route_wait.take() {
+                row["route_wait"] = wait.report(
+                    &self.catalog,
+                    self.origin + std::time::Duration::from_micros(resident.dispatched_us as u64),
+                );
+            }
+            e.history.push(row);
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
         if let Some(boundary) = progress

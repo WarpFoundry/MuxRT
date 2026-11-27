@@ -63,6 +63,7 @@ class Instance:
         self.load_report = dict(state_schema_sha256=signature, layers=grouped(layers), memory_by_domain=costs)
         if not opts.get("draft"):
             from checkpoint import identity
+            self.load_report["host_checkpoint"] = "directory-v1"
             self.load_report["snapshot_group"] = f"qwen-state-v1:{signature}:{identity(self)}"
         self.prefixes = None
         self.elastic_cache = self.graph.pages is not None and set(self.graph.placement) == {"cuda"}

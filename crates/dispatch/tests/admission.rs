@@ -898,3 +898,95 @@ fn resource_snapshot_follows_ownership_through_transfer_and_unload_ack() {
     );
     assert!(last["probe_age_ms"].is_number());
 }
+
+fn host_park_case(host_mib: u64) -> Dispatcher {
+    let mut c = catalog();
+    c.devices.insert("cpu:0".into(), host_mib);
+    c.restart.backoff_ms = vec![0];
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let a = step(&mut d, "active");
+    d.loaded(a.plan(), 1., json!({"host_checkpoint":"directory-v1"}));
+    done(&mut d, &a, false);
+    d.add(job("foreground", "other", 8)).unwrap();
+    d
+}
+
+fn test_image() -> host_state::HostCheckpoint {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("layers")).unwrap();
+    std::fs::write(dir.path().join("layers/state"), [1, 2, 3, 4]).unwrap();
+    assert!(host_state::HostCheckpoint::capture(dir.path(), 3).is_err());
+    host_state::HostCheckpoint::capture(dir.path(), 4).unwrap()
+}
+
+#[test]
+fn host_pressure_and_failed_export_preserve_the_original_worker() {
+    let mut d = host_park_case(9);
+    assert!(matches!(
+        d.next_action(),
+        Some(Action::Step {
+            plan: 0,
+            start: None,
+            ..
+        })
+    ));
+    let mut d = host_park_case(15);
+    let Some(Action::Park(p)) = d.next_action() else {
+        panic!("expected park")
+    };
+    assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 90);
+    d.park_rejected(&p, "export refused");
+    assert!(matches!(
+        d.next_action(),
+        Some(Action::Step {
+            plan: 0,
+            start: None,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn host_image_survives_a_failed_reload_and_is_freed_on_restore_or_cancel() {
+    for cancel in [false, true] {
+        let mut d = host_park_case(15);
+        let Some(Action::Park(p)) = d.next_action() else {
+            panic!("expected park")
+        };
+        if cancel {
+            assert!(!d.cancel("active").unwrap());
+        }
+        d.parked(&p, vec![test_image()], 1.);
+        assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 0);
+        assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 1);
+        if cancel {
+            assert_eq!(d.drop_cancelled_checkpoints(), ["active"]);
+        } else {
+            let fg = step(&mut d, "foreground");
+            done(&mut d, &fg, true);
+            let eviction = d.next_action().unwrap();
+            assert!(matches!(eviction, Action::Unload { plan: 1 }));
+            done(&mut d, &eviction, false);
+            assert!(matches!(d.next_action(), Some(Action::Restore(_))));
+            assert!(d.lost(0, "restore transport interrupted", 1.).is_empty());
+            assert!(d.take_unroutable().is_empty());
+            assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 1);
+            let Some(Action::Restore(r)) = d.next_action() else {
+                panic!("expected retry")
+            };
+            let dir = tempfile::tempdir().unwrap();
+            r.checkpoint.materialize(dir.path()).unwrap();
+            assert_eq!(
+                std::fs::read(dir.path().join("layers/state")).unwrap(),
+                [1, 2, 3, 4]
+            );
+            d.restored(&r, 1.);
+            assert!(matches!(
+                d.next_action(),
+                Some(Action::Step { start: None, .. })
+            ));
+        }
+        assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
+    }
+}

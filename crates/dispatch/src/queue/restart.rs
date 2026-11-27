@@ -88,7 +88,7 @@ impl Dispatcher {
         let denied: Vec<_> = self
             .entries
             .iter()
-            .filter(|(_, e)| e.bound.is_none())
+            .filter(|(_, e)| e.bound.is_none() && e.parked.is_none())
             .filter_map(|(id, e)| {
                 self.check_routes(&e.job)
                     .err()

@@ -86,7 +86,9 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
                 }
                 instance.as_mut().context("missing instance")?.process(&a)
             })();
-            let stop = matches!(a, Action::Unload { .. }) || result.is_err();
+            let stop = matches!(a, Action::Unload { .. })
+                || matches!(result, Ok(Outcome::Parked(_)))
+                || result.is_err();
             if stop {
                 drop(instance.take())
             }
@@ -209,6 +211,22 @@ fn event(
                 actors.remove(&a.plan());
             }
             match out {
+                Outcome::Parked(images) => {
+                    actors.remove(&a.plan());
+                    if let Action::Park(p) = a {
+                        core.parked(&p, images, ms);
+                    }
+                }
+                Outcome::ParkRejected(error) => {
+                    if let Action::Park(p) = a {
+                        core.park_rejected(&p, &error);
+                    }
+                }
+                Outcome::Restored => {
+                    if let Action::Restore(t) = a {
+                        core.restored(&t, ms);
+                    }
+                }
                 Outcome::Ready(report) => core.ready(a.plan(), report),
                 Outcome::Batch(items) => {
                     for (id, mut v) in core.finish_batch(&a, items, ms) {
@@ -302,6 +320,11 @@ fn drive(
         for id in core.expire() {
             if let Some(reply) = clients.remove(&id) {
                 let _ = reply.send(json!({"id":id,"error":"deadline exceeded"}));
+            }
+        }
+        for id in core.drop_cancelled_checkpoints() {
+            if let Some(reply) = clients.remove(&id) {
+                let _ = reply.send(json!({"id":id,"error":"cancelled"}));
             }
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);

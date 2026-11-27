@@ -3,6 +3,7 @@ use super::*;
 enum Owner<'a> {
     Resident(usize),
     Workspace(usize),
+    Host(usize, &'a str),
     Session(usize, &'a str),
     Transfer(&'a str, usize, usize),
 }
@@ -18,11 +19,14 @@ impl Dispatcher {
         }
         for (&i, r) in &self.residents {
             visit(Owner::Resident(i), &r.charged);
-            if r.busy.is_some() || r.prewarming {
+            if r.busy.is_some() || r.prewarming || r.parking {
                 visit(Owner::Workspace(i), &r.workspace);
             }
         }
         for (id, e) in &self.entries {
+            if let Some(h) = &e.parked {
+                visit(Owner::Host(h.plan, id), &h.charge);
+            }
             if let Some(i) = e.bound {
                 visit(Owner::Session(i, id), &self.catalog.plans[i].session_mib);
             }
@@ -42,6 +46,7 @@ impl Dispatcher {
         self.charges(|owner,amount| {
             ledger.charge(amount);
             let mut row=match owner {
+                Owner::Host(i,id)=>json!({"kind":"host_checkpoint","plan":plans[i].id,"request":id}),
                 Owner::Transfer(id,src,dst)=>json!({"kind":"transfer","request":id,"source":plans[src].id,"target":plans[dst].id}),
                 Owner::Resident(i)=>json!({"kind":"resident","plan":plans[i].id}),
                 Owner::Workspace(i)=>json!({"kind":"workspace","plan":plans[i].id}),

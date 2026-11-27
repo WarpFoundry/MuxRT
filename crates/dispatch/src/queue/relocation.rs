@@ -264,7 +264,7 @@ impl Dispatcher {
         }
         choice
     }
-    fn at_safe_point(&self, i: usize) -> bool {
+    pub(super) fn at_safe_point(&self, i: usize) -> bool {
         self.residents.iter().all(|(j, r)| {
             (r.busy.is_none() && !r.maintenance)
                 || !self.catalog.plans[*j]

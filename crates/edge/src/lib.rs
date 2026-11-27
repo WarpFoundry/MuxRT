@@ -74,9 +74,11 @@ impl Executor {
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
         match self.instance.process(&action)? {
-            Outcome::Batch(_) | Outcome::Ready(_) => {
-                Err(anyhow!("unexpected worker reply to direct request"))
-            }
+            Outcome::Parked(_)
+            | Outcome::ParkRejected(_)
+            | Outcome::Restored
+            | Outcome::Batch(_)
+            | Outcome::Ready(_) => Err(anyhow!("unexpected worker reply to direct request")),
             Outcome::Advanced(progress) => Ok(progress),
             Outcome::Rejected(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
                 Err(anyhow!("{e}"))

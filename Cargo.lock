@@ -73,8 +73,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "contracts",
+ "host-state",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -84,6 +86,7 @@ dependencies = [
  "anyhow",
  "contracts",
  "dispatch",
+ "host-state",
  "serde",
  "serde_json",
  "sha2",
@@ -125,6 +128,13 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
+]
+
+[[package]]
+name = "host-state"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]

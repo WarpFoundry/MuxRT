@@ -1,0 +1,739 @@
+{
+  "enabled": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "enabled": true,
+    "cancelled": false,
+    "checkpoint": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 2002,
+          "limit_mib": 4600,
+          "observed_free_mib": 24724,
+          "reserved_mib": 2598,
+          "unreserved_mib": 2002
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 428,
+          "limit_mib": 3000,
+          "observed_free_mib": 14335,
+          "reserved_mib": 2572,
+          "unreserved_mib": 428
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        },
+        {
+          "kind": "workspace",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "decision",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "one",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "two",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        }
+      ],
+      "probe_age_ms": 943
+    },
+    "traces": {
+      "one": {
+        "events": [
+          {
+            "dispatch_us": 9602101,
+            "finish_us": 10187294,
+            "ms": 584.8887000000001,
+            "phase": "park",
+            "resources": {
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+              "reserved_mib": {
+                "cpu:0": 480,
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+              },
+              "waiting_request": "decision"
+            },
+            "tokens": 0,
+            "turn": 86
+          },
+          {
+            "dispatch_us": 13690746,
+            "finish_us": 16224586,
+            "ms": 2533.64037,
+            "phase": "restore",
+            "resources": {
+              "cache_grant_mib": {},
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+            },
+            "tokens": 0,
+            "turn": 89
+          }
+        ],
+        "token_ids": [
+          8160,
+          369,
+          279,
+          1698,
+          494,
+          799,
+          310,
+          799,
+          7493,
+          303,
+          6163,
+          25,
+          271,
+          16,
+          11,
+          220,
+          17,
+          11,
+          220,
+          18,
+          11,
+          220,
+          19,
+          11,
+          220,
+          20,
+          11,
+          220,
+          21,
+          11,
+          220,
+          22,
+          11,
+          220,
+          23,
+          11,
+          220,
+          24,
+          11,
+          220
+        ]
+      },
+      "two": {
+        "events": [
+          {
+            "dispatch_us": 9602101,
+            "finish_us": 10187294,
+            "ms": 584.8887000000001,
+            "phase": "park",
+            "resources": {
+              "checkpoint_bytes": 19689914,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+              "reserved_mib": {
+                "cpu:0": 480,
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+              },
+              "waiting_request": "decision"
+            },
+            "tokens": 0,
+            "turn": 86
+          },
+          {
+            "dispatch_us": 16829476,
+            "finish_us": 16843491,
+            "ms": 13.927184,
+            "phase": "restore",
+            "resources": {
+              "cache_grant_mib": {},
+              "checkpoint_bytes": 19689914,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+            },
+            "tokens": 0,
+            "turn": 90
+          }
+        ],
+        "token_ids": [
+          8160,
+          513,
+          279,
+          5656,
+          314,
+          279,
+          1814,
+          9711,
+          303,
+          80425,
+          1906,
+          25,
+          271,
+          16,
+          13,
+          220,
+          2972,
+          2033,
+          6636,
+          667,
+          332,
+          198,
+          17,
+          13,
+          220,
+          2972,
+          92118,
+          332,
+          198,
+          18,
+          13,
+          220,
+          2972,
+          46435,
+          332,
+          198,
+          19,
+          13,
+          220,
+          2972
+        ]
+      }
+    },
+    "foreground_dispatch_ms": 593.878756,
+    "foreground_elapsed_ms": 3572.787635,
+    "foreground_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "unparked_outputs_match_references": true
+  },
+  "disabled": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "enabled": false,
+    "cancelled": false,
+    "checkpoint": null,
+    "traces": {
+      "one": {
+        "events": [],
+        "token_ids": [
+          8160,
+          369,
+          279,
+          1698,
+          494,
+          799,
+          310,
+          799,
+          7493,
+          303,
+          6163,
+          25,
+          271,
+          16,
+          11,
+          220,
+          17,
+          11,
+          220,
+          18,
+          11,
+          220,
+          19,
+          11,
+          220,
+          20,
+          11,
+          220,
+          21,
+          11,
+          220,
+          22,
+          11,
+          220,
+          23,
+          11,
+          220,
+          24,
+          11,
+          220
+        ]
+      },
+      "two": {
+        "events": [],
+        "token_ids": [
+          8160,
+          513,
+          279,
+          5656,
+          314,
+          279,
+          1814,
+          9711,
+          303,
+          80425,
+          1906,
+          25,
+          271,
+          16,
+          13,
+          220,
+          2972,
+          2033,
+          6636,
+          667,
+          332,
+          198,
+          17,
+          13,
+          220,
+          2972,
+          92118,
+          332,
+          198,
+          18,
+          13,
+          220,
+          2972,
+          46435,
+          332,
+          198,
+          19,
+          13,
+          220,
+          2972
+        ]
+      }
+    },
+    "foreground_dispatch_ms": 6866.177132,
+    "foreground_elapsed_ms": 9891.478093,
+    "foreground_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "unparked_outputs_match_references": true
+  },
+  "cancel": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "enabled": true,
+    "cancelled": true,
+    "checkpoint": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 2002,
+          "limit_mib": 4600,
+          "observed_free_mib": 24741,
+          "reserved_mib": 2598,
+          "unreserved_mib": 2002
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 428,
+          "limit_mib": 3000,
+          "observed_free_mib": 14335,
+          "reserved_mib": 2572,
+          "unreserved_mib": 428
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        },
+        {
+          "kind": "workspace",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "decision",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "one",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "two",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        }
+      ],
+      "probe_age_ms": 956
+    },
+    "traces": {
+      "one": {
+        "events": [
+          {
+            "dispatch_us": 9606190,
+            "finish_us": 10175354,
+            "ms": 569.1285419999999,
+            "phase": "park",
+            "resources": {
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+              "reserved_mib": {
+                "cpu:0": 480,
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+              },
+              "waiting_request": "decision"
+            },
+            "tokens": 0,
+            "turn": 86
+          },
+          {
+            "dispatch_us": 13704234,
+            "finish_us": 16184966,
+            "ms": 2480.338147,
+            "phase": "restore",
+            "resources": {
+              "cache_grant_mib": {},
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+            },
+            "tokens": 0,
+            "turn": 89
+          }
+        ],
+        "token_ids": [
+          8160,
+          369,
+          279,
+          1698,
+          494,
+          799,
+          310,
+          799,
+          7493,
+          303,
+          6163,
+          25,
+          271,
+          16,
+          11,
+          220,
+          17,
+          11,
+          220,
+          18,
+          11,
+          220,
+          19,
+          11,
+          220,
+          20,
+          11,
+          220,
+          21,
+          11,
+          220,
+          22,
+          11,
+          220,
+          23,
+          11,
+          220,
+          24,
+          11,
+          220
+        ]
+      }
+    },
+    "foreground_dispatch_ms": 579.178296,
+    "foreground_elapsed_ms": 3567.61865,
+    "foreground_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "unparked_outputs_match_references": true
+  },
+  "paged": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets": {
+      "cpu:0": 4600,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 3000
+    },
+    "enabled": true,
+    "cancelled": false,
+    "checkpoint": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 2002,
+          "limit_mib": 4600,
+          "observed_free_mib": 24537,
+          "reserved_mib": 2598,
+          "unreserved_mib": 2002
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 428,
+          "limit_mib": 3000,
+          "observed_free_mib": 14335,
+          "reserved_mib": 2572,
+          "unreserved_mib": 428
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+          }
+        },
+        {
+          "kind": "workspace",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "decision",
+          "reserved_mib": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 160
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "one",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        },
+        {
+          "kind": "host_checkpoint",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "two",
+          "reserved_mib": {
+            "cpu:0": 19
+          }
+        }
+      ],
+      "probe_age_ms": 528
+    },
+    "traces": {
+      "one": {
+        "events": [
+          {
+            "dispatch_us": 10198513,
+            "finish_us": 10789435,
+            "ms": 590.899132,
+            "phase": "park",
+            "resources": {
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+              "reserved_mib": {
+                "cpu:0": 480,
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+              },
+              "waiting_request": "decision"
+            },
+            "tokens": 0,
+            "turn": 88
+          },
+          {
+            "dispatch_us": 14307443,
+            "finish_us": 16877978,
+            "ms": 2570.336611,
+            "phase": "restore",
+            "resources": {
+              "cache_grant_mib": {
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1
+              },
+              "checkpoint_bytes": 19689894,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+            },
+            "tokens": 0,
+            "turn": 91
+          }
+        ],
+        "token_ids": [
+          8160,
+          369,
+          279,
+          1698,
+          494,
+          799,
+          310,
+          799,
+          7493,
+          303,
+          6163,
+          25,
+          271,
+          16,
+          11,
+          220,
+          17,
+          11,
+          220,
+          18,
+          11,
+          220,
+          19,
+          11,
+          220,
+          20,
+          11,
+          220,
+          21,
+          11,
+          220,
+          22,
+          11,
+          220,
+          23,
+          11,
+          220,
+          24,
+          11,
+          220
+        ]
+      },
+      "two": {
+        "events": [
+          {
+            "dispatch_us": 10198513,
+            "finish_us": 10789435,
+            "ms": 590.899132,
+            "phase": "park",
+            "resources": {
+              "checkpoint_bytes": 19689914,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+              "reserved_mib": {
+                "cpu:0": 480,
+                "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 700
+              },
+              "waiting_request": "decision"
+            },
+            "tokens": 0,
+            "turn": 88
+          },
+          {
+            "dispatch_us": 17598618,
+            "finish_us": 17614466,
+            "ms": 15.684349000000001,
+            "phase": "restore",
+            "resources": {
+              "cache_grant_mib": {},
+              "checkpoint_bytes": 19689914,
+              "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+            },
+            "tokens": 0,
+            "turn": 92
+          }
+        ],
+        "token_ids": [
+          8160,
+          513,
+          279,
+          5656,
+          314,
+          279,
+          1814,
+          9711,
+          303,
+          80425,
+          1906,
+          25,
+          271,
+          16,
+          13,
+          220,
+          2972,
+          2033,
+          6636,
+          667,
+          332,
+          198,
+          17,
+          13,
+          220,
+          2972,
+          10427,
+          7674,
+          332,
+          198,
+          18,
+          13,
+          220,
+          2972,
+          92118,
+          332,
+          198,
+          19,
+          13,
+          220
+        ]
+      }
+    },
+    "foreground_dispatch_ms": 601.6138020000001,
+    "foreground_elapsed_ms": 3602.953519,
+    "foreground_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "unparked_outputs_match_references": true
+  }
+}

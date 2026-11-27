@@ -60,6 +60,7 @@ impl Peer {
         if !peer.bounded_staging {
             if let Some(report) = peer.load_report.as_object_mut() {
                 report.remove("snapshot_group");
+                report.remove("host_checkpoint");
             }
         }
         if let Some(config) = &plan.warmup {
@@ -112,6 +113,9 @@ impl Drop for Peer {
 }
 
 pub enum Outcome {
+    Parked(Vec<host_state::HostCheckpoint>),
+    ParkRejected(String),
+    Restored,
     Ready(Value),
     Batch(Vec<Result<Progress, String>>),
     Advanced(Progress),
@@ -165,6 +169,62 @@ impl Instance {
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
+            Action::Park(task) => {
+                let mut images = Vec::with_capacity(task.sessions.len());
+                let Some(limit) = task.per_session_mib.checked_mul(1 << 20) else {
+                    return Ok(Outcome::ParkRejected("host image quota overflow".into()));
+                };
+                for id in &task.sessions {
+                    let dir = match tempfile::tempdir() {
+                        Ok(dir) => dir,
+                        Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),
+                    };
+                    if let Err(reason) =
+                        self.snapshot_command("export", id, dir.path(), Some(limit))?
+                    {
+                        return Ok(Outcome::ParkRejected(reason));
+                    }
+                    match host_state::HostCheckpoint::capture(dir.path(), limit) {
+                        Ok(image) => images.push(image),
+                        Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),
+                    }
+                }
+                // Every image is in supervisor memory. The actor reaps this worker before acknowledgment.
+                return Ok(Outcome::Parked(images));
+            }
+            Action::Restore(task) => {
+                for (domain, mib) in &task.growth {
+                    self.process(&Action::GrowCache {
+                        plan: task.plan,
+                        domain: domain.clone(),
+                        mib: *mib,
+                    })?;
+                }
+                let dir = match tempfile::tempdir().and_then(|dir| {
+                    task.checkpoint
+                        .materialize(dir.path())
+                        .map_err(std::io::Error::other)?;
+                    Ok(dir)
+                }) {
+                    Ok(dir) => dir,
+                    Err(error) => {
+                        return Ok(Outcome::Rejected(format!(
+                            "materializing host checkpoint: {error}"
+                        )))
+                    }
+                };
+                return Ok(
+                    match self.snapshot_command(
+                        "restore",
+                        &task.id,
+                        dir.path(),
+                        Some(task.checkpoint.bytes()),
+                    )? {
+                        Ok(_) => Outcome::Restored,
+                        Err(reason) => Outcome::Rejected(reason),
+                    },
+                );
+            }
             Action::Consolidate(_) => {
                 return Err(anyhow!("migration requires two admitted workers"))
             }

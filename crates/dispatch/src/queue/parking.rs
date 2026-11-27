@@ -1,0 +1,263 @@
+use super::*;
+use host_state::HostCheckpoint;
+
+#[derive(Clone, Debug)]
+pub struct Park {
+    pub plan: usize,
+    pub sessions: Vec<String>,
+    pub per_session_mib: u64,
+    pub waiting: String,
+    pub(super) peak: Memory,
+}
+
+#[derive(Clone, Debug)]
+pub struct Restore {
+    pub plan: usize,
+    pub id: String,
+    pub checkpoint: HostCheckpoint,
+    pub growth: Memory,
+    pub(super) workspace: Memory,
+}
+
+pub(super) struct Parked {
+    pub plan: usize,
+    checkpoint: HostCheckpoint,
+    pub charge: Memory,
+    pub saved_at: Instant,
+    pub retried: bool,
+    cache_debt: Memory,
+}
+
+fn add_host(m: &mut Memory, n: u64) {
+    let v = m.entry("cpu:0".into()).or_default();
+    *v = v.saturating_add(n);
+}
+
+impl Parked {
+    pub fn restore(&self, id: &str, plan: &Plan, resident: Option<&Resident>) -> Restore {
+        let debt = resident.map_or(&plan.cache_growth_mib, |r| &r.cache_debt);
+        let growth = debt
+            .iter()
+            .filter_map(|(d, n)| {
+                let inc = n.saturating_sub(self.cache_debt.get(d).copied().unwrap_or(0));
+                (inc > 0).then(|| (d.clone(), inc))
+            })
+            .collect();
+        let mut workspace = plan.work_mib.clone();
+        add_host(&mut workspace, self.charge["cpu:0"]);
+        Restore {
+            plan: self.plan,
+            id: id.into(),
+            checkpoint: self.checkpoint.clone(),
+            workspace,
+            growth,
+        }
+    }
+}
+
+impl Dispatcher {
+    /// Park an entire instance atomically so a waiting request can use its residency.
+    pub(super) fn pressure_park(
+        &self,
+        waiting: &Entry,
+        wanted: usize,
+        required: &[&Memory],
+        ledger: &Ledger,
+        free: &Memory,
+    ) -> Option<Park> {
+        let mut best = None;
+        let mut chosen = None;
+        for (&i, r) in &self.residents {
+            if i == wanted
+                || r.load_report["host_checkpoint"] != "directory-v1"
+                || waiting.refused_parks.contains(&i)
+                || !self.at_safe_point(i)
+            {
+                continue;
+            }
+            let p = &self.catalog.plans[i];
+            let rows: Vec<_> = self
+                .entries
+                .values()
+                .filter(|e| e.bound == Some(i))
+                .collect();
+            let rank = |e: &Entry| self.policy.rank(&e.job, self.tick - e.since);
+            if rows.is_empty()
+                || rows.iter().any(|e| {
+                    e.cancelled || e.parked.is_some() || (!e.input_wait && rank(e) >= rank(waiting))
+                })
+            {
+                continue;
+            }
+            let cap = p
+                .session_mib
+                .values()
+                .copied()
+                .fold(0, u64::saturating_add)
+                .max(1);
+            let all = cap.saturating_mul(rows.len() as u64);
+            let mut peak = p.work_mib.clone();
+            add_host(&mut peak, all.saturating_add(cap));
+            if !ledger.shortage(&[&peak]).is_empty()
+                || peak.iter().any(|(d, n)| free.get(d).is_some_and(|f| n > f))
+            {
+                continue;
+            }
+            let mut after = ledger.clone();
+            after.release(&r.charged);
+            for _ in &rows {
+                after.release(&p.session_mib);
+            }
+            let archive = Memory::from([("cpu:0".into(), all)]);
+            after.charge(&archive);
+            if !after.shortage(required).is_empty() {
+                continue;
+            }
+            if free.iter().any(|(d, f)| {
+                let need = required
+                    .iter()
+                    .fold(0u64, |n, m| n.saturating_add(*m.get(d).unwrap_or(&0)));
+                let reclaimed = r.charged.get(d).copied().unwrap_or(0).saturating_add(
+                    p.session_mib
+                        .get(d)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_mul(rows.len() as u64),
+                );
+                need > f
+                    .saturating_add(reclaimed)
+                    .saturating_sub(*archive.get(d).unwrap_or(&0))
+            }) {
+                continue;
+            }
+            // Even after the foreground retires, the archive and the cold worker must fit together.
+            let mut restore_work = p.work_mib.clone();
+            add_host(&mut restore_work, cap);
+            let mut resume = Ledger::new(&self.catalog.devices);
+            resume.charge(&archive);
+            let old_grants: Memory = p
+                .cache_growth_mib
+                .iter()
+                .map(|(d, n)| {
+                    (
+                        d.clone(),
+                        n.saturating_sub(*r.cache_debt.get(d).unwrap_or(&0)),
+                    )
+                })
+                .collect();
+            if !resume
+                .shortage(&[
+                    &p.resident_mib,
+                    &p.session_mib,
+                    &p.dispatch_workspace(true, &restore_work),
+                    &old_grants,
+                ])
+                .is_empty()
+            {
+                continue;
+            }
+            let cost = (all, self.policy.eviction_key(p, r.last));
+            if best.is_none_or(|old| cost < old) {
+                best = Some(cost);
+                chosen = Some(Park {
+                    plan: i,
+                    sessions: rows.iter().map(|e| e.job.id.clone()).collect(),
+                    per_session_mib: cap,
+                    waiting: waiting.job.id.clone(),
+                    peak,
+                });
+            }
+        }
+        chosen
+    }
+
+    pub fn park_rejected(&mut self, p: &Park, reason: &str) {
+        let r = self.residents.get_mut(&p.plan).unwrap();
+        r.parking = false;
+        r.maintenance = false;
+        if let Some(e) = self.entries.get_mut(&p.waiting) {
+            e.refused_parks.insert(p.plan);
+        }
+        self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_park_error"] =
+            json!(reason);
+    }
+
+    pub fn parked(&mut self, p: &Park, images: Vec<HostCheckpoint>, ms: f64) {
+        let source = self.residents.remove(&p.plan).expect("parking owner");
+        let finish = self.origin.elapsed().as_micros();
+        let now = Instant::now();
+        assert_eq!(p.sessions.len(), images.len());
+        for (id, image) in p.sessions.iter().zip(images) {
+            let e = self.entries.get_mut(id).unwrap();
+            let bytes = image.bytes();
+            e.parked = Some(Parked {
+                plan: p.plan,
+                checkpoint: image,
+                charge: Memory::from([("cpu:0".into(), bytes.div_ceil(1 << 20))]),
+                saved_at: now,
+                retried: false,
+                cache_debt: source.cache_debt.clone(),
+            });
+            e.bound = None;
+            e.batch_key = None;
+            e.cache_wait = None;
+            e.first_ack = None;
+            e.working_ms += ms;
+            e.since = self.tick;
+            if e.job.trace {
+                e.history.push(json!({"turn":self.tick,"phase":"park","tokens":0,"ms":ms,"dispatch_us":source.dispatched_us,"finish_us":finish,
+                    "resources":{"plan":self.catalog.plans[p.plan].id,"waiting_request":p.waiting,"checkpoint_bytes":bytes,"reserved_mib":p.peak}}));
+            }
+        }
+        self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_park"] =
+            json!({"ms":ms,"sessions":p.sessions,"released_reservation_mib":source.charged});
+    }
+
+    pub(super) fn admit_restore(&mut self, task: &Restore) {
+        let r = self
+            .residents
+            .entry(task.plan)
+            .or_insert_with(|| Resident::new(&self.catalog.plans[task.plan]));
+        for (d, n) in &task.growth {
+            *r.cache_debt.get_mut(d).unwrap() -= n;
+            *r.charged.entry(d.clone()).or_default() += n;
+            r.first_ack = None;
+        }
+        r.busy = Some(task.id.clone());
+        r.workspace = task.workspace.clone();
+        r.dispatched_us = self.origin.elapsed().as_micros();
+        let e = self.entries.get_mut(&task.id).unwrap();
+        e.bound = Some(task.plan);
+        e.first_ack = None;
+    }
+
+    pub fn restored(&mut self, t: &Restore, ms: f64) {
+        let r = self.residents.get_mut(&t.plan).unwrap();
+        r.busy = None;
+        r.last = self.tick;
+        let now = Instant::now();
+        r.first_ack.get_or_insert(now);
+        r.reclaimable.clear();
+        let e = self.entries.get_mut(&t.id).unwrap();
+        e.parked = None;
+        e.first_ack = Some(now);
+        e.working_ms += ms;
+        if e.job.trace {
+            e.history.push(json!({"turn":self.tick,"phase":"restore","tokens":0,"ms":ms,"dispatch_us":r.dispatched_us,
+                "finish_us":self.origin.elapsed().as_micros(),"resources":{"plan":self.catalog.plans[t.plan].id,"checkpoint_bytes":t.checkpoint.bytes(),"cache_grant_mib":t.growth}}));
+        }
+    }
+
+    pub fn drop_cancelled_checkpoints(&mut self) -> Vec<String> {
+        let mut ids = Vec::new();
+        self.entries.retain(|id, e| {
+            if e.cancelled && e.bound.is_none() && e.parked.is_some() {
+                ids.push(id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        ids
+    }
+}

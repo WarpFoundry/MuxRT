@@ -1,4 +1,6 @@
+mod parking;
 mod prewarm;
+pub use parking::{Park, Restore};
 mod relocation;
 pub use relocation::PressureMove;
 mod resources;
@@ -35,6 +37,8 @@ struct Entry {
     working_ms: f64,
     history: Vec<Value>,
     refused_moves: BTreeSet<(usize, usize)>,
+    parked: Option<parking::Parked>,
+    refused_parks: BTreeSet<usize>,
 }
 impl Entry {
     fn stage(&self, opening: bool) -> Stage {
@@ -98,6 +102,7 @@ struct Resident {
     first_ack: Option<Instant>,
     busy: Option<String>,
     maintenance: bool,
+    parking: bool,
     charged: Memory,
     reclaimable: Memory,
     trim_memory: bool,
@@ -118,6 +123,8 @@ impl Resident {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    Park(Park),
+    Restore(Restore),
     Consolidate(PressureMove),
     Prewarm {
         plan: usize,
@@ -167,6 +174,8 @@ impl Action {
     pub fn plan(&self) -> usize {
         match self {
             Self::Consolidate(m) => m.source,
+            Self::Park(p) => p.plan,
+            Self::Restore(r) => r.plan,
             Self::Prewarm { plan }
             | Self::Batch { plan, .. }
             | Self::Step { plan, .. }
@@ -274,6 +283,8 @@ impl Dispatcher {
                 working_ms: 0.0,
                 history: Vec::new(),
                 refused_moves: BTreeSet::new(),
+                parked: None,
+                refused_parks: BTreeSet::new(),
             },
         );
         Ok(())
@@ -352,11 +363,16 @@ impl Dispatcher {
             {
                 reserve(&resident.charged);
             }
-            if resident.busy.is_some() || resident.prewarming {
+            if resident.busy.is_some() || resident.prewarming || resident.parking {
                 reserve(&resident.workspace);
             }
         }
         for entry in self.entries.values() {
+            if let Some(parked) = &entry.parked {
+                if parked.saved_at >= self.probe_started {
+                    reserve(&parked.charge);
+                }
+            }
             if let Some(i) = entry.bound {
                 if entry.first_ack.is_none_or(|ack| ack >= self.probe_started) {
                     reserve(&self.catalog.plans[i].session_mib);
@@ -416,6 +432,7 @@ impl Dispatcher {
                     p.compatible(&self.catalog)
                         && p.accepts(&e.job)
                         && self.retry_ms(*i) == 0
+                        && e.parked.as_ref().is_none_or(|h| h.plan == *i)
                         && e.bound.is_none_or(|owner| owner == *i)
                 })
                 .collect();
@@ -435,6 +452,7 @@ impl Dispatcher {
             let mut trim = None;
             let mut possible_eviction = None;
             let mut consolidation = None;
+            let mut parking = None;
             for (i, p) in candidates {
                 if p.compute.iter().any(|d| busy.contains(d)) {
                     continue;
@@ -447,8 +465,20 @@ impl Dispatcher {
                     break 'requests;
                 }
                 let cold = !self.residents.contains_key(&i);
-                let workspace = p.dispatch_workspace(cold, e.workspace(p));
+                let restore = e
+                    .parked
+                    .as_ref()
+                    .map(|h| h.restore(&e.job.id, p, self.residents.get(&i)));
+                let workspace = p.dispatch_workspace(
+                    cold,
+                    restore
+                        .as_ref()
+                        .map_or_else(|| e.workspace(p), |r| &r.workspace),
+                );
                 let mut required = vec![workspace.as_ref()];
+                if let Some(r) = &restore {
+                    required.push(&r.growth);
+                }
                 if cold {
                     required.push(&p.resident_mib);
                 }
@@ -491,6 +521,13 @@ impl Dispatcher {
                     }
                 }
                 if shortage.is_empty() {
+                    if restore.is_some() {
+                        let peak = workspace.into_owned();
+                        let mut r = restore.unwrap();
+                        r.workspace = peak;
+                        action = Some(Action::Restore(r));
+                        break 'requests;
+                    }
                     if let Some((domain, &mib)) = growth.first_key_value() {
                         action = Some(Action::GrowCache {
                             plan: i,
@@ -603,6 +640,9 @@ impl Dispatcher {
                     && consolidation.is_none()
                 {
                     consolidation = self.pressure_move(e, i, &required, &ledger, &available);
+                    if consolidation.is_none() && parking.is_none() {
+                        parking = self.pressure_park(e, i, &required, &ledger, &available);
+                    }
                 }
             }
             if trim.is_some() {
@@ -617,10 +657,26 @@ impl Dispatcher {
                 action = Some(Action::Consolidate(m));
                 break;
             }
+            if let Some(p) = parking {
+                action = Some(Action::Park(p));
+                break;
+            }
         }
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
+        if let Action::Park(p) = &a {
+            let r = self.residents.get_mut(&p.plan).unwrap();
+            r.maintenance = true;
+            r.parking = true;
+            r.workspace = p.peak.clone();
+            r.dispatched_us = self.origin.elapsed().as_micros();
+            return Some(a);
+        }
+        if let Action::Restore(r) = &a {
+            self.admit_restore(r);
+            return Some(a);
+        }
         if let Action::Consolidate(m) = &a {
             self.hold_relocation(
                 &m.id,
@@ -645,7 +701,11 @@ impl Dispatcher {
             .entry(a.plan())
             .or_insert_with(|| Resident::new(&self.catalog.plans[a.plan()]));
         match &a {
-            Action::Consolidate(_) | Action::Batch { .. } | Action::Prewarm { .. } => {
+            Action::Park(_)
+            | Action::Restore(_)
+            | Action::Consolidate(_)
+            | Action::Batch { .. }
+            | Action::Prewarm { .. } => {
                 unreachable!()
             }
             Action::GrowCache { domain, mib, .. } => {
@@ -726,6 +786,7 @@ impl Dispatcher {
             .filter(|e| {
                 e.job.id != *id
                     && !e.cancelled
+                    && e.parked.is_none()
                     && e.job.priority == first.job.priority
                     && e.job.task == first.job.task
                     && if resume {
@@ -1078,6 +1139,15 @@ impl Dispatcher {
             event["status"] = json!("failed");
             event["error"] = json!(reason);
             event["elapsed_ms"] = json!(ms);
+        }
+        // A cold worker can die before acknowledging restore. The host still owns the image.
+        for e in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
+            if let Some(h) = &mut e.parked {
+                if !h.retried && !e.cancelled {
+                    h.retried = true;
+                    e.bound = None;
+                }
+            }
         }
         let ids: Vec<_> = self
             .entries

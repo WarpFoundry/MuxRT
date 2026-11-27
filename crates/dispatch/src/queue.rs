@@ -1,3 +1,4 @@
+mod headroom;
 mod parking;
 mod prewarm;
 pub use parking::{Park, Restore};
@@ -198,6 +199,7 @@ pub struct Dispatcher {
     lifecycle: BTreeMap<usize, Value>,
     pub headroom: Memory,
     probe_started: Instant,
+    domain_probes: BTreeMap<String, headroom::DomainProbe>,
 }
 
 impl Dispatcher {
@@ -247,6 +249,7 @@ impl Dispatcher {
             lifecycle: BTreeMap::new(),
             headroom: Default::default(),
             probe_started: Instant::now(),
+            domain_probes: BTreeMap::new(),
         })
     }
     fn last_load_ms(&self, plan: usize) -> Option<f64> {
@@ -337,54 +340,6 @@ impl Dispatcher {
         e.cancelled = true;
         Ok(false)
     }
-    pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
-        self.probe_started = started;
-        self.headroom = free;
-    }
-
-    /// A probe can race a cold load or a session opening on another compute device.
-    /// Discount grants until a sample starts after the executor's acknowledgement.
-    fn available_for_grants(&self) -> Memory {
-        let mut free = self.headroom.clone();
-        if free.is_empty() {
-            return free;
-        }
-        let mut reserve = |amount: &Memory| {
-            for (domain, mib) in amount {
-                if let Some(left) = free.get_mut(domain) {
-                    *left = left.saturating_sub(*mib);
-                }
-            }
-        };
-        for grant in self.relocations.values() {
-            reserve(&grant.amount);
-        }
-        for resident in self.residents.values() {
-            if resident
-                .first_ack
-                .is_none_or(|ack| ack >= self.probe_started)
-            {
-                reserve(&resident.charged);
-            }
-            if resident.busy.is_some() || resident.prewarming || resident.parking {
-                reserve(&resident.workspace);
-            }
-        }
-        for entry in self.entries.values() {
-            if let Some(parked) = &entry.parked {
-                if parked.saved_at >= self.probe_started {
-                    reserve(&parked.charge);
-                }
-            }
-            if let Some(i) = entry.bound {
-                if entry.first_ack.is_none_or(|ack| ack >= self.probe_started) {
-                    reserve(&self.catalog.plans[i].session_mib);
-                }
-            }
-        }
-        free
-    }
-
     /// Expire waiting requests immediately and bound sessions at their next safe point.
     pub fn expire(&mut self) -> Vec<String> {
         let mut waiting = Vec::new();
@@ -509,6 +464,9 @@ impl Dispatcher {
                     || !p.phase_work_mib.is_empty()
                     || !p.batch_work_mib.is_empty()
                 {
+                    if self.unobserved_domains(&required, false) {
+                        continue;
+                    }
                     let mut waiting_for_grant = false;
                     for (device, free) in &available {
                         let extra = required

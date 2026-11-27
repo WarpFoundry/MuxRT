@@ -6,7 +6,8 @@ impl Dispatcher {
         if self.residents.values().any(|r| r.prewarming) {
             return None;
         }
-        while let Some(&index) = self.pending_warm.front() {
+        for _ in 0..self.pending_warm.len() {
+            let index = *self.pending_warm.front()?;
             let p = &self.catalog.plans[index];
             if let Some(r) = self.residents.get(&index) {
                 r.first_ack?;
@@ -30,6 +31,10 @@ impl Dispatcher {
                 &p.load_work_mib
             };
             let required = [&p.resident_mib, transient];
+            if self.unobserved_domains(&required, true) {
+                self.pending_warm.rotate_left(1);
+                continue;
+            }
             let mut shortage = self.ledger().shortage(&required);
             for (domain, free) in self.available_for_grants() {
                 let need = required

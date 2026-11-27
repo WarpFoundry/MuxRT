@@ -1,0 +1,120 @@
+use super::*;
+
+pub(super) struct DomainProbe {
+    pub provider: String,
+    pub started: Instant,
+    // No result yet, successful sample, or the latest error.
+    pub result: Option<Result<(), String>>,
+}
+
+impl Dispatcher {
+    /// Arm provider probes before admitting work. Embedded callers opt in explicitly.
+    pub fn begin_memory_probes(&mut self) -> Result<()> {
+        let mut probes = BTreeMap::new();
+        for (provider, probe) in self.catalog.memory_probes.iter().flatten() {
+            for domain in &probe.domains {
+                ensure!(
+                    self.catalog.devices.contains_key(domain) && !probes.contains_key(domain),
+                    "unknown or multiply sampled memory domain {domain}"
+                );
+                probes.insert(
+                    domain.clone(),
+                    DomainProbe {
+                        provider: provider.clone(),
+                        started: Instant::now(),
+                        result: None,
+                    },
+                );
+            }
+        }
+        for domain in probes.keys() {
+            self.headroom.insert(domain.clone(), 0);
+        }
+        self.domain_probes = probes;
+        Ok(())
+    }
+
+    pub fn observe_provider(
+        &mut self,
+        provider: &str,
+        started: Instant,
+        sample: Result<Memory, String>,
+    ) {
+        for (domain, probe) in &mut self.domain_probes {
+            if probe.provider != provider || started < probe.started {
+                continue;
+            }
+            let observed = match &sample {
+                Ok(values) => values
+                    .get(domain)
+                    .copied()
+                    .ok_or_else(|| format!("missing {domain}")),
+                Err(reason) => Err(reason.clone()),
+            };
+            self.headroom
+                .insert(domain.clone(), observed.as_ref().copied().unwrap_or(0));
+            probe.started = started;
+            probe.result = Some(observed.map(|_| ()));
+        }
+    }
+
+    pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
+        self.probe_started = started;
+        self.headroom = free;
+    }
+
+    pub(super) fn unobserved_domains(&self, required: &[&Memory], pending_only: bool) -> bool {
+        required.iter().any(|amount| {
+            amount.iter().any(|(domain, mib)| {
+                *mib > 0
+                    && self
+                        .domain_probes
+                        .get(domain)
+                        .is_some_and(|probe| match &probe.result {
+                            None => true,
+                            Some(Err(_)) => !pending_only,
+                            Some(Ok(())) => false,
+                        })
+            })
+        })
+    }
+
+    /// Each physical domain may have been sampled at a different point in a cold load.
+    pub(super) fn available_for_grants(&self) -> Memory {
+        let mut free = self.headroom.clone();
+        if free.is_empty() {
+            return free;
+        }
+        let mut reserve = |amount: &Memory, ack: Option<Instant>| {
+            for (domain, mib) in amount {
+                if let Some(left) = free.get_mut(domain) {
+                    let started = self
+                        .domain_probes
+                        .get(domain)
+                        .map_or(self.probe_started, |sample| sample.started);
+                    if ack.is_none_or(|t| t >= started) {
+                        *left = left.saturating_sub(*mib);
+                    }
+                }
+            }
+        };
+        for grant in self.relocations.values() {
+            reserve(&grant.amount, None);
+        }
+        for resident in self.residents.values() {
+            reserve(&resident.charged, resident.first_ack);
+            if resident.busy.is_some() || resident.prewarming || resident.parking {
+                reserve(&resident.workspace, None);
+            }
+        }
+        for entry in self.entries.values() {
+            if let Some(parked) = &entry.parked {
+                reserve(&parked.charge, Some(parked.saved_at));
+            }
+            if let Some(i) = entry.bound {
+                reserve(&self.catalog.plans[i].session_mib, entry.first_ack);
+            }
+        }
+        free
+    }
+}

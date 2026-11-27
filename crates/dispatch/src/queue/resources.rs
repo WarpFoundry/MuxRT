@@ -66,14 +66,37 @@ impl Dispatcher {
                 let grantable = sampled
                     .get(d)
                     .map_or(remaining, |free| remaining.min(*free));
-                (
-                    d,
-                    json!({"limit_mib":limit,"reserved_mib":reserved,"unreserved_mib":remaining,
-                "observed_free_mib":self.headroom.get(d),"grantable_mib":grantable}),
-                )
+                let mut row = json!({"limit_mib":limit,"reserved_mib":reserved,"unreserved_mib":remaining,
+                    "observed_free_mib":self.headroom.get(d),"grantable_mib":grantable});
+                if let Some(probe) = self.domain_probes.get(d) {
+                    let state = match &probe.result {
+                        Some(Ok(())) => "ready",
+                        Some(Err(reason)) => {
+                            row["probe_error"] = json!(reason);
+                            "failed"
+                        }
+                        None => "pending",
+                    };
+                    if state != "ready" {
+                        row["observed_free_mib"] = Value::Null;
+                    }
+                    row["probe_state"] = json!(state);
+                    row["probe_provider"] = json!(probe.provider);
+                    row["probe_age_ms"] = json!(probe.result.as_ref().map(|_| probe.started.elapsed().as_millis()));
+                }
+                (d, row)
             })
             .collect();
+        let oldest = if self.domain_probes.is_empty() {
+            (!self.headroom.is_empty()).then_some(self.probe_started)
+        } else {
+            self.domain_probes
+                .values()
+                .filter(|p| p.result.is_some())
+                .map(|p| p.started)
+                .min()
+        };
         json!({"domains":domains,"owners":owners,"compute_devices":self.catalog.compute_devices,"device_probe_errors":self.catalog.device_probe_errors,
-            "probe_age_ms":(!self.headroom.is_empty()).then(|| self.probe_started.elapsed().as_millis())})
+            "probe_age_ms":oldest.map(|t| t.elapsed().as_millis())})
     }
 }

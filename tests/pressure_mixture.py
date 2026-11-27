@@ -17,8 +17,20 @@ from mixture_headroom import GPU_LIMIT, HOST_LIMIT
 from service import ROOT, call, chat
 
 
+def single_session_shares(catalog):
+    shares = {}
+    for plan in catalog["plans"]:
+        work = plan.get("batch_work_mib", [plan["work_mib"]])[0]
+        shares[plan["id"]] = {
+            d: plan["resident_mib"].get(d, 0) + plan["session_mib"].get(d, 0)
+            + max(work.get(d, 0), plan.get("load_work_mib", {}).get(d, 0))
+            for d in catalog["devices"]
+        }
+    return shares
+
+
 class Pressure:
-    def __init__(self, folder, catalog, fixed):
+    def __init__(self, folder, catalog, fixed, capacity_catalog=None):
         self.clock = folder / "start"
         self.logs = folder / "logs"
         self.env = {
@@ -29,24 +41,18 @@ class Pressure:
         }
         self.stopped = threading.Event()
         self.threads = ThreadPoolExecutor(3)
-        self.shares = {}
+        self.shares = single_session_shares(catalog)
         self.fixed = fixed
-        for p in catalog["plans"]:
-            # One resident, one session and the greater of startup or width-one workspace.
-            work = p.get("batch_work_mib", [p["work_mib"]])[0]
-            share = {
-                d: p["resident_mib"].get(d, 0)
-                + p["session_mib"].get(d, 0)
-                + max(work.get(d, 0), p.get("load_work_mib", {}).get(d, 0))
-                for d in catalog["devices"]
-            }
-            self.shares[p["id"]] = share
-            if fixed:
-                p["max_sessions"] = 1
+        if fixed:
+            for plan in catalog["plans"]:
+                plan["max_sessions"] = 1
+        budget_shares = single_session_shares(capacity_catalog) if capacity_catalog else self.shares
+        assert budget_shares.keys() == self.shares.keys()
+        self.limits = {}
         for d in catalog["devices"]:
-            cap = sum(share[d] for share in self.shares.values())
+            cap = sum(share[d] for share in budget_shares.values())
             assert cap <= catalog["devices"][d]
-            catalog["devices"][d] = cap
+            self.limits[d] = catalog["devices"][d] = cap
         for row in catalog["memory_probes"].values():
             (domain,) = row["domains"]
             command = row["command"]
@@ -260,6 +266,7 @@ class Pressure:
             "cancelled": cancelled,
             "decision_deadline_ms": 250,
             "deadline_results": deadlines,
+            "limits_mib": self.limits,
             "shares_mib": self.shares,
             "fixed_sessions": self.fixed,
         }
@@ -269,12 +276,13 @@ class Pressure:
         self.threads.shutdown()
 
 
-def trial(catalog, wav, clips, mode):
+def trial(catalog, wav, clips, mode, capacity_catalog=None):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         config = json.loads(catalog.read_text())
         # The comparison varies session admission only. Both modes can trim their own resident pools.
-        pressure = Pressure(folder, config, mode == "fixed")
+        baseline = json.loads(capacity_catalog.read_text()) if capacity_catalog else None
+        pressure = Pressure(folder, config, mode == "fixed", baseline)
         manifest = folder / "catalog.json"
         manifest.write_text(json.dumps(config))
         result = replay(
@@ -298,10 +306,11 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--clips", type=int, default=6)
     parser.add_argument("--mode", choices=["fixed", "dynamic"], required=True)
+    parser.add_argument("--capacity-catalog", type=Path, help="derive identical whole-machine limits from a reference catalog")
     args = parser.parse_args()
     args.output.write_text(
         json.dumps(
-            trial(args.catalog, args.wav, args.clips, args.mode),
+            trial(args.catalog, args.wav, args.clips, args.mode, args.capacity_catalog),
             ensure_ascii=False,
             indent=2,
         )

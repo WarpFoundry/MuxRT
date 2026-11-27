@@ -38,6 +38,13 @@ routes = [("GET","/custom/models",inventory)]
                 assert await response.json() == {"names":["linear-v1"]}
                 for url in ["/v1/models","/edge/v1/models","/v1/messages"]:
                     assert (await client.get(url)).status == 404
+            async with TestClient(TestServer(application(sock, enabled=["native"]))) as client:
+                bad = await client.post("/edge/v1/infer", data='{"task":"embedding","input":NaN}',
+                                        headers={"Content-Type":"application/json"})
+                assert bad.status == 400 and "non-finite" in (await bad.json())["error"]
+            async with TestClient(TestServer(application(folder/"absent.sock"))) as client:
+                offline = await client.get("/v1/models")
+                assert offline.status == 503 and (await offline.json())["error"]["type"] == "server_error"
         finally:
             edge.terminate()
             edge.wait(timeout=5)

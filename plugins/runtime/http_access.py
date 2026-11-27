@@ -71,12 +71,12 @@ class Service:
         self.path = path
 
     async def _connect(self, command):
-        reader, writer = await asyncio.open_unix_connection(self.path)
         try:
-            writer.write(json.dumps(command, ensure_ascii=False, allow_nan=False).encode() + b"\n")
-        except BaseException:
-            writer.close()
-            raise
+            payload = json.dumps(command, allow_nan=False).encode("ascii") + b"\n"
+        except ValueError as error:
+            raise APIError(400, "request contains a non-finite JSON number") from error
+        reader, writer = await asyncio.open_unix_connection(self.path)
+        writer.write(payload)
         return reader, writer
 
     async def command(self, command):

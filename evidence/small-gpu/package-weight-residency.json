@@ -1,0 +1,84 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "packed_bytes": 131072,
+  "indices": [
+    124083,
+    874,
+    524287,
+    301,
+    247
+  ],
+  "reference_score": -2,
+  "service_output": {
+    "score": -2
+  },
+  "work": [
+    {
+      "count": 1,
+      "unit": "lookups"
+    },
+    {
+      "count": 1,
+      "unit": "lookups"
+    },
+    {
+      "count": 1,
+      "unit": "lookups"
+    },
+    {
+      "count": 1,
+      "unit": "lookups"
+    },
+    {
+      "count": 1,
+      "unit": "lookups"
+    }
+  ],
+  "sdk": {
+    "granted_mib": 2,
+    "object": "weight/lookup",
+    "ordinary": {
+      "reclaimable_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+      },
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 0,
+          "quota": 0,
+          "revocable_mib": 0
+        }
+      }
+    },
+    "output_equal": true,
+    "overgrant_and_duplicate_rejected": true,
+    "resumed": {
+      "reclaimable_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2
+      },
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 2097152,
+          "quota": 2097152,
+          "revocable_mib": 0
+        }
+      }
+    },
+    "trim": {
+      "allocator_returned_bytes": 20971520,
+      "released_mib": 2,
+      "released_objects_mib": {
+        "weight/lookup": 2
+      },
+      "removed_weight_bytes": 2097152,
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 0,
+          "quota": 0,
+          "revocable_mib": 0
+        }
+      },
+      "segment_weight_bytes": 0
+    }
+  },
+  "rejected_underbudget_phase": true
+}

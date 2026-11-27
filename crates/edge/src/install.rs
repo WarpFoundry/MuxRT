@@ -162,26 +162,26 @@ fn options(v: &mut Value, dir: &Path) -> Result<()> {
     };
     Ok(())
 }
-pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
-    let mut plugin = Plugin {
-        program: plugin.program.clone(),
-        args: plugin.args.clone(),
-        env: plugin.env.clone(),
-    };
-    let mut plan = plan.clone();
-    if plan.release.is_empty() {
-        return Ok((plugin, plan));
-    }
+fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
     let cache = env::var_os("EDGE_CACHE")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join(".edge-cache"));
-    let objects = cache.join("objects");
-    fs::create_dir_all(&objects)?;
     let release = cache.join(format!(
         "{:x}",
         Sha256::digest(serde_json::to_vec(&plan.release)?)
     ));
+    Ok((cache, release))
+}
+
+/// Install and verify the files of a plan without starting its worker.
+pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
+    if plan.release.is_empty() {
+        return Ok(());
+    }
+    let (cache, release) = release_paths(plan, root)?;
     if !release.is_dir() {
+        let objects = cache.join("objects");
+        fs::create_dir_all(&objects)?;
         let mut installed = Vec::with_capacity(plan.release.len());
         for (path, obj) in &plan.release {
             ensure!(
@@ -203,6 +203,19 @@ pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin,
             }
         }
     }
+    Ok(())
+}
+pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
+    let mut plugin = Plugin {
+        program: plugin.program.clone(),
+        args: plugin.args.clone(),
+        env: plugin.env.clone(),
+    };
+    let mut plan = plan.clone();
+    if plan.release.is_empty() {
+        return Ok((plugin, plan));
+    }
+    let (_, release) = release_paths(&plan, root)?;
     let release = release.canonicalize()?;
     plugin.program = PathBuf::from(resolve(&plugin.program.to_string_lossy(), &release)?);
     for arg in &mut plugin.args {

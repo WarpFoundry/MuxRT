@@ -1,5 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
+pub use install::prepare_release;
 pub mod journal;
 pub mod worker;
 mod worker_log;

@@ -205,9 +205,32 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
+        Self::launch(plugin, plan, root, journal, true)
+    }
+
+    /// Launch after the host received the install receipt. This path uses local files only.
+    pub fn load_prepared(
+        plugin: &Plugin,
+        plan: &Plan,
+        root: &Path,
+        journal: Journal,
+    ) -> Result<Self> {
+        Self::launch(plugin, plan, root, journal, false)
+    }
+
+    fn launch(
+        plugin: &Plugin,
+        plan: &Plan,
+        root: &Path,
+        journal: Journal,
+        install: bool,
+    ) -> Result<Self> {
         let since = Instant::now();
         let log = WorkerLog::new(journal.clone(), plan);
         let peer = (|| {
+            if install {
+                crate::prepare_release(plan, root)?;
+            }
             let (program, installed) = crate::install::materialize(plugin, plan, root)?;
             Peer::start(&program, &installed, root, log)
         })();

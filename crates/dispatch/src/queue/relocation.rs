@@ -56,7 +56,7 @@ impl Dispatcher {
         let src = &self.catalog.plans[source];
         let dst = &self.catalog.plans[target];
         ensure!(
-            src.model == dst.model && dst.accepts(&e.job),
+            src.model == dst.model && e.can_restore_input(target, dst),
             "destination conflicts with request constraints"
         );
         ensure!(
@@ -290,7 +290,7 @@ impl Dispatcher {
                                 && Some(group) == other.load_report["snapshot_group"].as_str(),
                         )
                     || waiting.refused_moves.contains(&(source, target))
-                    || rows.iter().any(|e| !dst.accepts(&e.job))
+                    || rows.iter().any(|e| !e.can_restore_input(target, dst))
                 {
                     continue;
                 }

@@ -2815,3 +2815,92 @@ fn array_length_bounds_are_scoped_to_the_task_and_follow_json_pointers() {
     assert!(p.accepts(&request));
     assert!(p.compatible(&cat));
 }
+
+#[test]
+fn incompatible_open_excludes_only_that_request_and_preserves_its_selectors() {
+    let mut cat = catalog();
+    cat.plans[1].model = "large".into();
+    cat.plans[1].options = json!({"revision":"r"});
+    cat.plans[0].options = json!({"revision":"r"});
+    cat.plans[2].model = "large".into();
+    cat.plans[2].options = json!({"revision":"older"});
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut request = job("two-attempts", "large", 0);
+    request.revision = Some("r".into());
+    d.add(request).unwrap();
+    let first = step(&mut d, "two-attempts");
+    let first_plan = first.plan();
+    assert!(d.open_declined(&first, "small".into(), 3.).is_none());
+    let mut next = d.next_action().unwrap();
+    if matches!(next, Action::Unload { .. }) {
+        done(&mut d, &next, true);
+        next = step(&mut d, "two-attempts");
+    }
+    assert!(matches!(next, Action::Step { start: Some(_), .. }));
+    assert_ne!(next.plan(), first_plan);
+    assert!(next.plan() < 2);
+    let (_, answer) = d
+        .open_declined(&next, "still too small".into(), 5.)
+        .unwrap();
+    assert_eq!(answer["error_kind"], "plan_input_mismatch");
+    assert_eq!(answer["trace"].as_array().unwrap().len(), 2);
+    assert_eq!(answer["work_ms"], 8.);
+    assert!(d.idle());
+
+    let mut pinned = job("another", "large", 0);
+    pinned.plan = Some(["large", "other"][next.plan()].into());
+    d.add(pinned).unwrap();
+    let action = step(&mut d, "another");
+    assert_eq!(action.plan(), next.plan());
+    let (_, answer) = d.open_declined(&action, "too big".into(), 1.).unwrap();
+    assert_eq!(answer["error"], "too big");
+    assert_eq!(answer["trace"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn cancellation_or_expiry_during_open_takes_precedence_over_rerouting() {
+    for expire in [false, true] {
+        let mut cat = catalog();
+        cat.plans[1].model = "large".into();
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut request = job("stopped", "large", 1);
+        if expire {
+            request.deadline_ms = Some(20);
+        }
+        d.add(request).unwrap();
+        let a = step(&mut d, "stopped");
+        if expire {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        } else {
+            assert!(!d.cancel("stopped").unwrap());
+        }
+        let (_, answer) = d.open_declined(&a, "too big".into(), 5.).unwrap();
+        assert_eq!(
+            answer["error_kind"],
+            if expire { "deadline" } else { "cancelled" }
+        );
+        assert!(d.idle());
+    }
+}
+
+#[test]
+fn a_running_session_cannot_move_to_a_profile_that_declined_its_input() {
+    let mut cat = catalog();
+    cat.plans[2].model = "large".into();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let a = step(&mut d, "active");
+    let refused_id = if a.plan() == 0 { "large" } else { "small" };
+    assert!(d
+        .open_declined(&a, "input representation too large".into(), 1.)
+        .is_none());
+    let other = step(&mut d, "active");
+    done(&mut d, &other, false);
+    let error = d.reserve_relocation("active", refused_id, 0).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("destination conflicts with request constraints"));
+    let resume = step(&mut d, "active");
+    assert_eq!(resume.plan(), other.plan());
+    done(&mut d, &resume, true);
+}

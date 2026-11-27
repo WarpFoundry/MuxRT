@@ -4,6 +4,10 @@ from pathlib import Path
 import sys
 
 
+class PlanInputMismatch(ValueError):
+    """Raised by open before creating state when this plan cannot serve the input."""
+
+
 def load_module(path):
     path = Path(path).resolve()
     name = f"_edge_plugin_{abs(hash(path))}_{path.stem}"

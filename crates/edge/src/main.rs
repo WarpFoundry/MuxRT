@@ -502,6 +502,7 @@ fn event(
                     let settled = match outcome {
                         Outcome::Advanced(p) => core.complete(&a, p, ms),
                         Outcome::Rejected(error) => core.rejected(&a, error, ms),
+                        Outcome::OpenDeclined(error) => core.open_declined(&a, error, ms),
                         _ => unreachable!(),
                     };
                     if let Some((id, v)) = settled {

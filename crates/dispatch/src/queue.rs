@@ -33,6 +33,12 @@ struct ObjectDemand {
     setup_ms: Option<f64>,
 }
 
+#[derive(PartialEq, Eq)]
+enum PlanExclusion {
+    PreparationFailed,
+    InputMismatch,
+}
+
 struct Entry {
     job: Request,
     route_wait: Option<deadlines::RouteWait>,
@@ -61,9 +67,14 @@ struct Entry {
     refused_moves: BTreeSet<(usize, usize)>,
     parked: Option<parking::Parked>,
     refused_parks: BTreeSet<usize>,
-    failed_preparations: BTreeSet<usize>,
+    excluded_plans: BTreeMap<usize, PlanExclusion>,
 }
 impl Entry {
+    fn can_restore_input(&self, index: usize, plan: &Plan) -> bool {
+        self.excluded_plans.get(&index) != Some(&PlanExclusion::InputMismatch)
+            && plan.accepts(&self.job)
+    }
+
     fn stage(&self, opening: bool) -> Stage {
         let point = if opening {
             Point::Open
@@ -541,7 +552,7 @@ impl Dispatcher {
             "duplicate live request {}",
             job.id
         );
-        self.check_routes(&job, &BTreeSet::new())?;
+        self.check_routes(&job, &BTreeMap::new())?;
         self.stream_receipts.take(&job.id);
         self.sequence += 1;
         self.entries.insert(
@@ -574,7 +585,7 @@ impl Dispatcher {
                 refused_moves: BTreeSet::new(),
                 parked: None,
                 refused_parks: BTreeSet::new(),
-                failed_preparations: BTreeSet::new(),
+                excluded_plans: BTreeMap::new(),
             },
         );
         Ok(())
@@ -621,7 +632,11 @@ impl Dispatcher {
                         .plans
                         .iter()
                         .enumerate()
-                        .filter(|(_, plan)| plan.accepts(&e.job) && plan.compatible(&self.catalog))
+                        .filter(|(i, plan)| {
+                            !e.excluded_plans.contains_key(i)
+                                && plan.accepts(&e.job)
+                                && plan.compatible(&self.catalog)
+                        })
                         .all(|(index, plan)| {
                             self.policy.ready_width(plan, &e.job).is_some_and(|width| {
                                 runnable
@@ -1212,7 +1227,7 @@ impl Dispatcher {
                             && e.pending_input.is_none()
                     } else {
                         e.bound.is_none()
-                            && !e.failed_preparations.contains(plan)
+                            && !e.excluded_plans.contains_key(plan)
                             && p.accepts(&e.job)
                     }
             })
@@ -1313,7 +1328,8 @@ impl Dispatcher {
             e.in_step = true;
             e.begin_session_step();
             if !resume {
-                e.first_dispatch_ms = Some(e.submitted.elapsed().as_secs_f64() * 1000.);
+                e.first_dispatch_ms
+                    .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
                 e.bound = Some(*plan);
             }
         }
@@ -1404,6 +1420,60 @@ impl Dispatcher {
             || p.next_phase.is_some()
             || p.batch_key.is_some()
     }
+    /// The worker declined during open, before it installed session state or executed a step.
+    pub fn open_declined(
+        &mut self,
+        a: &Action,
+        reason: String,
+        ms: f64,
+    ) -> Option<(String, Value)> {
+        let (Action::Step {
+            id, start: Some(_), ..
+        }
+        | Action::RenewAndStep {
+            id, start: Some(_), ..
+        }) = a
+        else {
+            return self.rejected(a, reason, ms);
+        };
+        let plan = a.plan();
+        let entry = self.entries.get_mut(id)?;
+        entry
+            .excluded_plans
+            .insert(plan, PlanExclusion::InputMismatch);
+        let entry = &self.entries[id];
+        let retry = !entry.cancelled
+            && entry.remaining_ms(Instant::now()) != Some(0.)
+            && self.check_routes(&entry.job, &entry.excluded_plans).is_ok();
+        let progress = Progress {
+            phase: "open_declined".into(),
+            telemetry: json!({"reason":reason}),
+            tokens: 0,
+            output: (!retry).then_some(Value::Null),
+            work: None,
+            next_phase: None,
+            remaining_steps: None,
+            batch_key: None,
+            input_boundary: None,
+        };
+        self.tick += 1;
+        // Account for a preceding grant, elapsed time, trace, and released workspace as usual.
+        let result = self.complete_row(a, progress, ms, false);
+        if retry {
+            let entry = self.entries.get_mut(id)?;
+            entry.bound = None;
+            entry.first_ack = None;
+            return None;
+        }
+        let (id, mut reply) = result?;
+        if let Some(fields) = reply.as_object_mut().filter(|row| row.contains_key("ok")) {
+            fields.remove("ok");
+            fields.insert("error".into(), json!(reason));
+            fields.insert("error_kind".into(), json!("plan_input_mismatch"));
+        }
+        Some((id, reply))
+    }
+
     pub fn rejected(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
         self.tick += 1;
         self.reject_row(a, error, ms)

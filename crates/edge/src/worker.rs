@@ -16,6 +16,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Default)]
+struct ReplyMetadata {
+    batch_report: Option<Value>,
+    plan_input_mismatch: bool,
+}
+
 struct Peer {
     child: Child,
     log: WorkerLog,
@@ -85,12 +91,12 @@ impl Peer {
         Ok(peer)
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
-        self.call_reported(q, &mut None)
+        self.call_reported(q, &mut ReplyMetadata::default())
     }
     fn call_reported(
         &mut self,
         q: Value,
-        report: &mut Option<Value>,
+        report: &mut ReplyMetadata,
     ) -> Result<Result<Value, String>> {
         ensure!(self.child.stdin.is_some(), "worker transport is closed");
         let since = Instant::now();
@@ -108,7 +114,7 @@ impl Peer {
         }
         reply
     }
-    fn exchange(&mut self, q: &Value, report: &mut Option<Value>) -> Result<Result<Value, String>> {
+    fn exchange(&mut self, q: &Value, report: &mut ReplyMetadata) -> Result<Result<Value, String>> {
         let budget = CommandBudget::new(self.timeout);
         let op = q["op"].as_str().unwrap_or("command");
         let timed_out = || {
@@ -140,10 +146,11 @@ impl Peer {
         };
         let mut v: Value = serde_json::from_str(&s)?;
         if let Some(error) = v["error"].as_str() {
+            report.plan_input_mismatch = v["error_kind"] == "plan_input_mismatch";
             return Ok(Err(error.into()));
         }
         ensure!(v.get("ok").is_some(), "malformed worker reply");
-        *report = v
+        report.batch_report = v
             .get_mut("batch_report")
             .filter(|r| r.is_object())
             .map(Value::take);
@@ -182,6 +189,7 @@ pub enum Outcome {
     Batch(Vec<Result<Progress, String>>),
     ReportedBatch(Vec<Result<Progress, String>>, Value),
     Advanced(Progress),
+    OpenDeclined(String),
     Rejected(String),
     InputRejected(String),
     Lost(String),
@@ -418,7 +426,7 @@ impl Instance {
                 } else {
                     json!({"op":"batch","requests":jobs})
                 };
-                let mut report = None;
+                let mut report = ReplyMetadata::default();
                 let raw = p
                     .call_reported(command, &mut report)?
                     .map_err(|e| anyhow!("{e}"))?;
@@ -437,15 +445,22 @@ impl Instance {
                         items.push(Ok(p))
                     }
                 }
-                return Ok(match report {
+                return Ok(match report.batch_report {
                     Some(report) => Outcome::ReportedBatch(items, report),
                     None => Outcome::Batch(items),
                 });
             }
             Action::Step { id, start, .. } => {
                 if let Some(job) = start {
-                    if let Err(e) = p.call(json!({"op":"open","request":job}))? {
-                        return Ok(Outcome::Rejected(e));
+                    let mut metadata = ReplyMetadata::default();
+                    if let Err(reason) =
+                        p.call_reported(json!({"op":"open","request":job}), &mut metadata)?
+                    {
+                        return Ok(if metadata.plan_input_mismatch {
+                            Outcome::OpenDeclined(reason)
+                        } else {
+                            Outcome::Rejected(reason)
+                        });
                     }
                 }
                 id

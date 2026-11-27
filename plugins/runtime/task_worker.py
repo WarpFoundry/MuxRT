@@ -5,7 +5,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime.extension import load_module
+from runtime.extension import PlanInputMismatch, load_module
 
 
 def forward_result(output):
@@ -159,6 +159,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
         except Exception as exc:
             reply = {"error": str(exc)}
+            if op == "open" and isinstance(exc, PlanInputMismatch):
+                reply["error_kind"] = "plan_input_mismatch"
         print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=output, flush=True)
         if op == "unload":
             break

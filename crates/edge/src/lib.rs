@@ -164,7 +164,9 @@ impl Executor {
                 }
                 Err(anyhow!("{e}"))
             }
-            Outcome::InputRejected(e) | Outcome::Lost(e) => Err(anyhow!("{e}")),
+            Outcome::OpenDeclined(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
+                Err(anyhow!("{e}"))
+            }
         }
     }
     pub fn start(&mut self, request: Request) -> Result<Progress> {

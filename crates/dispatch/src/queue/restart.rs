@@ -67,14 +67,18 @@ impl Dispatcher {
             && self.single_session_fits(plan, !self.residents.contains_key(&index))
     }
 
-    pub(super) fn check_routes(&self, job: &Request, excluded: &BTreeSet<usize>) -> Result<()> {
+    pub(super) fn check_routes(
+        &self,
+        job: &Request,
+        excluded: &BTreeMap<usize, PlanExclusion>,
+    ) -> Result<()> {
         let mut earliest = None;
         for (i, p) in self
             .catalog
             .plans
             .iter()
             .enumerate()
-            .filter(|(i, p)| !excluded.contains(i) && self.fits_alone(*i, p, job))
+            .filter(|(i, p)| !excluded.contains_key(i) && self.fits_alone(*i, p, job))
         {
             let wait = self.retry_ms(i);
             if wait == 0 {
@@ -153,7 +157,7 @@ impl Dispatcher {
             .filter(|(_, e)| e.bound.is_none() && e.parked.is_none())
             .filter(|(_, e)| failed_plan.is_none_or(|i| self.catalog.plans[i].accepts(&e.job)))
             .filter_map(|(id, e)| {
-                self.check_routes(&e.job, &e.failed_preparations)
+                self.check_routes(&e.job, &e.excluded_plans)
                     .err()
                     .map(|error| (id.clone(), error.to_string()))
             })

@@ -303,7 +303,7 @@ impl Dispatcher {
             && !self.invalidated.contains_key(&i)
             && (p.compatible(&self.catalog) || (entry.cancelled && entry.bound == Some(i)))
             && p.accepts(&entry.job)
-            && !entry.failed_preparations.contains(&i)
+            && !entry.excluded_plans.contains_key(&i)
             && self.retry_ms(i) == 0
             && entry.parked.as_ref().is_none_or(|h| h.plan == i)
             && entry.bound.is_none_or(|owner| owner == i)

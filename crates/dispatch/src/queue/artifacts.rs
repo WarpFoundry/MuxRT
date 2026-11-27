@@ -83,27 +83,36 @@ impl Dispatcher {
         self.record_failure(plan);
         // A request can try another compatible release once. New requests follow the
         // plan's normal restart policy, even when its configured backoff is zero.
-        for entry in self.entries.values_mut().filter(|e| {
-            e.bound.is_none()
-                && e.parked.as_ref().is_none_or(|h| h.plan == plan)
-                && self.catalog.plans[plan].accepts(&e.job)
-        }) {
-            entry.failed_preparations.insert(plan);
-        }
-        let denied: Vec<_> = self
+        let affected: Vec<_> = self
             .entries
-            .iter()
-            .filter(|(_, e)| {
+            .values_mut()
+            .filter(|e| {
                 e.bound.is_none()
-                    && e.failed_preparations.contains(&plan)
-                    && !self
-                        .catalog
-                        .plans
-                        .iter()
-                        .enumerate()
-                        .any(|(i, p)| self.candidate(e, i, p) && self.fits_alone(i, p, &e.job))
+                    && e.parked.as_ref().is_none_or(|h| h.plan == plan)
+                    && self.catalog.plans[plan].accepts(&e.job)
             })
-            .map(|(id, _)| id.clone())
+            .filter_map(|e| {
+                if let std::collections::btree_map::Entry::Vacant(slot) =
+                    e.excluded_plans.entry(plan)
+                {
+                    slot.insert(PlanExclusion::PreparationFailed);
+                    Some(e.job.id.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let denied: Vec<_> = affected
+            .into_iter()
+            .filter(|id| {
+                let e = &self.entries[id];
+                !self
+                    .catalog
+                    .plans
+                    .iter()
+                    .enumerate()
+                    .any(|(i, p)| self.candidate(e, i, p) && self.fits_alone(i, p, &e.job))
+            })
             .collect();
         for id in &denied {
             self.entries.remove(id);

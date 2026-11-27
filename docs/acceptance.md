@@ -268,3 +268,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../evidence/small-gpu/http-access.json) · [复现与支持范围](../README.md#离线-sdk-与本机-http)
 
 回放命令为 `python tests/http_api.py CATALOG JFK_WAV RESULT_JSON`，测试环境需要上述两个官方客户端、aiohttp 和本项目 release 可执行文件。测试以实际调度服务产生的会话额度为断线观测依据，单次时延只代表这次回放。
+
+### SDK 与共享服务的运行日志
+
+在 RTX 5060 Ti 上运行 Qwen3.5-0.8B 和 BGE-small-zh-v1.5。SDK 关闭日志、启用日志、日志目标不可写及共享服务的嵌入输出逐项一致。定向终止生成实例后，服务记录请求故障与进程回收；原 BGE 进程继续完成后续请求。服务本次写入 29 条，按配置采样略过 4 条，队列丢弃和写入失败均为 0。单独的磁盘错误、队列满和双写入者轮转由 Rust 测试覆盖。参考 llama.cpp 的后台日志线程，本实现让推理线程在队列满时计数并继续。复现命令为 `python3 tests/runtime_journal.py CATALOG RESULT_JSON`。[上游日志线程](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/common/log.cpp#L312-L341) · [回放数据](../evidence/small-gpu/runtime-journal.json)

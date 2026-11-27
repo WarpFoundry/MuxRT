@@ -258,3 +258,19 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 交互策略按本服务内该计划最近一次成功装载的耗时估算重载成本，未观测的计划沿用清单 `load_ms`。冷计划路由还计入请求阶段的单步估时；选择可回收实例时，同时考虑最近使用轮次和重载成本。轮转策略及只实现旧接口的自定义策略沿用各自的排序。单独已超物理容量的冷计划不能触发其他实例卸载。
 
 执行插件在已知同一阶段可自行跑到结束时，可在 `Progress` 中返回 `next_phase` 和正整数 `remaining_steps`。后者是剩余执行步数上界。Qwen 普通贪心生成在最后一块 prefill 完成后报告这一提示。交互策略仅在拟整组换出时比较成本，使用同计划、任务及阶段兼容键的实测单请求耗时，估算整组跑完的时间。若前台已等时间加上该估时仍在可避免的冷装载时间以内，调度器允许后台继续推进，并在下个安全点重算。前台带显式时限、后台等待输入或授额、任一会话缺少上界或成本样本时，继续按原有换出条件处理。`instances` 查询中的 `lifecycle.last_drain` 记录最近一次实际放行后台步骤时的依据。[等待与换出对照](evidence/small-gpu/drain-cost.json)
+
+## 运行日志
+
+SDK 直连和共享服务可将运行事件写入同一目录。启动进程前设置 `EDGE_LOG_DIR` 即启用，省略时关闭。请求 ID 会原样记录，调用方宜使用独立编号。一次请求在流式会话的各步沿用同一 ID。工作进程事件还包含模型、计划 ID、计划内容的 SHA-256、计划绑定的计算设备、监管进程与工作进程 PID，以及协议往返耗时。计划摘要标识清单内容，本地路径引用的权重若需按内容校验，应使用带摘要的制品清单。
+
+| 环境变量 | 默认值 | 用途 |
+|---|---|---|
+| `EDGE_LOG_LEVEL` | `info` | `error` 记录失败，`info` 增加准入、加载、完成、资源调整等事件，`debug` 增加中间推理步 |
+| `EDGE_LOG_SAMPLE_EVERY` | 1 | 每 N 个 debug 事件保留一个，前台不等写盘 |
+| `EDGE_LOG_QUEUE` | 256 | 每个日志接收器的队列条数，满时丢弃本条并计数 |
+| `EDGE_LOG_FILE_BYTES` | 1048576 | 单文件字节上限；单条记录还须在 64 KiB 以内 |
+| `EDGE_LOG_FILES` | 4 | 保留文件数，含当前的 `edge.jsonl`，上一份为 `edge.1.jsonl` |
+
+多个进程共用目录时使用相同轮转参数。默认配置在新目录中最多保留 4 MiB JSONL。原始输入、输出、错误文本和插件任意遥测字段均排除在文件日志之外。各模型插件自行写入的 stderr 属于插件自身的输出。
+
+共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](crates/edge/src/journal.rs) · [实机证据](evidence/small-gpu/runtime-journal.json)

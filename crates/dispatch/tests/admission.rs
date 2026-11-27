@@ -2319,3 +2319,40 @@ fn pending_release_can_be_bypassed_by_a_resident_compatible_route() {
     ));
     assert!(d.next_action().is_none());
 }
+
+#[test]
+fn queue_recovers_while_an_old_command_is_still_running() {
+    let mut cat = catalog();
+    cat.compute_devices = serde_json::from_value(json!({
+        "gpu":{"ready":true,"memory_domains":["gpu"],"provider":"accelerator"},
+        "cpu":{"ready":true,"memory_domains":["cpu"],"provider":"host"}
+    }))
+    .unwrap();
+    cat.compute_probes = serde_json::from_value(json!({
+        "accelerator":{"queues":["gpu"],"command":{"program":"unused"}}
+    }))
+    .unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("old", "large", 0)).unwrap();
+    let old = step(&mut d, "old");
+    d.add(job("next", "large", 0)).unwrap();
+    let sample = |ready| Ok(serde_json::from_value(json!({"gpu":{"ready":ready}})).unwrap());
+    d.observe_queues("accelerator", sample(false));
+    assert!(d.begin_device_retirements().is_empty());
+    assert!(d.add(job("too-soon", "large", 0)).is_err());
+    d.add(job("peer", "small", 0)).unwrap();
+    let peer = step(&mut d, "peer");
+    done(&mut d, &peer, true);
+
+    d.observe_queues("accelerator", sample(true));
+    done(&mut d, &old, false);
+    assert!(d.next_action().is_none());
+    let retired = d.begin_device_retirements();
+    assert_eq!(retired.len(), 1);
+    let (plan, reason) = &retired[0];
+    assert_eq!(*plan, old.plan());
+    assert!(d.begin_device_retirements().is_empty());
+    assert_eq!(d.lost(*plan, reason, 1.), ["old"]);
+    assert!(d.instances()["instances"]["large"]["recovery"].is_null());
+    step(&mut d, "next");
+}

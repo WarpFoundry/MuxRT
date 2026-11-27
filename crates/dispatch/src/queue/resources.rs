@@ -121,7 +121,16 @@ impl Dispatcher {
                 .map(|p| p.started)
                 .min()
         };
-        json!({"domains":domains,"owners":owners,"deadlines":self.deadline_report(),"compute_devices":self.catalog.compute_devices,"device_probe_errors":self.catalog.device_probe_errors,
+        let mut devices = json!(self.catalog.compute_devices);
+        for (key, status) in &self.queue_probe_state {
+            let row = &mut devices[key];
+            row["probe_state"] = json!(status);
+            if *status == health::ProbeState::Pending {
+                row["ready"] = json!(false);
+                row["reason"] = json!("awaiting first queue sample");
+            }
+        }
+        json!({"domains":domains,"owners":owners,"deadlines":self.deadline_report(),"compute_devices":devices,"device_probe_errors":self.catalog.device_probe_errors,
             "probe_age_ms":oldest.map(|t| t.elapsed().as_millis())})
     }
 }

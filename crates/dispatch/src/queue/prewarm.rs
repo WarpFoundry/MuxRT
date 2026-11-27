@@ -9,6 +9,10 @@ impl Dispatcher {
         for _ in 0..self.pending_warm.len() {
             let index = *self.pending_warm.front()?;
             let p = &self.catalog.plans[index];
+            if self.awaiting_queue_probe(p) {
+                self.pending_warm.rotate_left(1);
+                continue;
+            }
             if let Some(r) = self.residents.get(&index) {
                 r.first_ack?;
                 self.pending_warm.pop_front();

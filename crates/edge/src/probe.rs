@@ -38,34 +38,36 @@ pub fn available(devices: &Memory) -> Memory {
     result
 }
 
-/// A provider emits one JSON map of physical-domain IDs to available MiB.
+/// Providers emit a JSON map keyed by their physical domains or compute queues.
 /// GNU timeout also bounds the lifetime of helper processes used by vendor tools.
-pub fn provider_sample(
-    probe: &contracts::MemoryProbe,
+pub fn provider_sample<T: serde::de::DeserializeOwned>(
+    command: &contracts::Plugin,
+    kind: &str,
     root: &std::path::Path,
-) -> anyhow::Result<Memory> {
+) -> anyhow::Result<T> {
     use anyhow::{bail, Context};
     use std::process::Stdio;
 
     let out = Command::new("timeout")
         .args(["--kill-after=0.2s", "--", "2s"])
-        .arg(&probe.command.program)
-        .args(&probe.command.args)
-        .envs(&probe.command.env)
+        .arg(&command.program)
+        .args(&command.args)
+        .envs(&command.env)
         .current_dir(root)
         .stdin(Stdio::null())
         .output()
-        .context("launch memory probe")?;
+        .with_context(|| format!("launch {kind} probe"))?;
     if !out.status.success() {
         if out.status.code() == Some(124) {
-            bail!("memory probe timed out after 2s");
+            bail!("{kind} probe timed out after 2s");
         }
         let stderr = String::from_utf8_lossy(&out.stderr);
         bail!(
-            "memory probe {}: {}",
+            "{kind} probe {}: {}",
             out.status,
             stderr.trim().chars().take(512).collect::<String>()
         );
     }
-    Ok(serde_json::from_slice(&out.stdout).context("invalid memory probe result")?)
+    Ok(serde_json::from_slice(&out.stdout)
+        .with_context(|| format!("invalid {kind} probe result"))?)
 }

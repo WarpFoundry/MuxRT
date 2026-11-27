@@ -101,6 +101,7 @@ impl Resident {
 impl Dispatcher {
     pub(super) fn remove_resident(&mut self, plan: usize) -> Option<Resident> {
         let resident = self.residents.remove(&plan)?;
+        self.invalidated.remove(&plan);
         self.prepared.remove(&plan);
         let finished = Instant::now();
         for (domain, &size) in &resident.charged {

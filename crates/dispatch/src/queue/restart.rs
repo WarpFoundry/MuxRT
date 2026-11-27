@@ -134,6 +134,20 @@ impl Dispatcher {
                 }
             }
         }
+        if let Some(plan) = job
+            .plan
+            .as_ref()
+            .and_then(|id| self.catalog.plans.iter().find(|p| &p.id == id))
+        {
+            for key in &plan.compute {
+                if let Some(queue) = self.catalog.compute_devices.get(key).filter(|q| !q.ready) {
+                    bail!(
+                        "device {key} unavailable: {}",
+                        queue.reason.as_deref().unwrap_or("provider not ready")
+                    );
+                }
+            }
+        }
         let mut deployments = self
             .catalog
             .plans

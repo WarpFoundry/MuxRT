@@ -240,7 +240,9 @@ impl Dispatcher {
     }
 
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
-        p.compatible(&self.catalog)
+        !self.awaiting_queue_probe(p)
+            && !self.invalidated.contains_key(&i)
+            && (p.compatible(&self.catalog) || (entry.cancelled && entry.bound == Some(i)))
             && p.accepts(&entry.job)
             && !entry.failed_preparations.contains(&i)
             && self.retry_ms(i) == 0

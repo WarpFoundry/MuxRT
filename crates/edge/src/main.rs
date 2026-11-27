@@ -43,6 +43,11 @@ enum Event {
     Done(Action, Outcome, f64, Option<Startup>, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
+    QueueHealth(
+        String,
+        Result<BTreeMap<String, contracts::QueueHealth>, String>,
+    ),
+    DeviceRetired(usize, String, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
@@ -79,8 +84,12 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     };
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
+enum ActorCommand {
+    Run(Action),
+    Retire(String),
+}
 struct Actor {
-    commands: Sender<Action>,
+    commands: Sender<ActorCommand>,
     slot: Arc<Mutex<Option<Instance>>>,
 }
 fn actor(
@@ -90,13 +99,25 @@ fn actor(
     events: Sender<Event>,
     journal: Journal,
 ) -> Actor {
-    let (tx, rx) = mpsc::channel::<Action>();
+    let (tx, rx) = mpsc::channel::<ActorCommand>();
     let slot = Arc::new(Mutex::new(None));
     let worker = slot.clone();
     thread::spawn(move || {
-        for a in rx {
+        for command in rx {
             let mut instance = worker.lock().unwrap();
             let start = Instant::now();
+            let a = match command {
+                ActorCommand::Run(a) => a,
+                ActorCommand::Retire(reason) => {
+                    drop(instance.take());
+                    let _ = events.send(Event::DeviceRetired(
+                        index,
+                        reason,
+                        start.elapsed().as_secs_f64() * 1000.,
+                    ));
+                    break;
+                }
+            };
             let mut loaded = None;
             let result = (|| {
                 if instance.is_none() {
@@ -206,6 +227,7 @@ fn retire(
         "instance_fault",
         || json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms}),
     );
+    let device_loss = core.device_invalidated(plan);
     for id in core.lost(plan, &error, ms) {
         deliver(
             journal,
@@ -213,6 +235,10 @@ fn retire(
             &id,
             json!({"error":error,"error_kind":"worker_failure"}),
         );
+    }
+    if device_loss {
+        // Unbound requests still have their original queue position and deadline.
+        return;
     }
     for (id, reason) in core.take_unroutable() {
         deliver(journal, clients, &id, json!({"error":reason}));
@@ -267,6 +293,10 @@ fn event(
     journal: &Journal,
 ) {
     match e {
+        Event::QueueHealth(owner, sample) => core.observe_queues(&owner, sample),
+        Event::DeviceRetired(index, reason, ms) => {
+            retire(journal, core, clients, actors, index, reason, ms)
+        }
         Event::Headroom(start, m) => core.observe_headroom(start, m),
         Event::ProviderHeadroom(provider, start, sample) => {
             core.observe_provider(&provider, start, sample)
@@ -494,6 +524,23 @@ fn drive(
     let journal = Journal::from_env();
     if cat.live_probe {
         core.begin_memory_probes()?;
+        core.begin_compute_probes();
+        for owner in cat.compute_probes.keys() {
+            let (owner, catalog, root, events) =
+                (owner.clone(), cat.clone(), root.clone(), tx.clone());
+            thread::spawn(move || loop {
+                let command = &catalog.compute_probes[&owner].command;
+                let sample =
+                    probe::provider_sample(command, "compute", &root).map_err(|e| format!("{e:#}"));
+                if events
+                    .send(Event::QueueHealth(owner.clone(), sample))
+                    .is_err()
+                {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            });
+        }
         for provider in cat.memory_probes.iter().flat_map(|probes| probes.keys()) {
             let provider = provider.clone();
             let catalog = cat.clone();
@@ -503,7 +550,8 @@ fn drive(
                 let probe = &catalog.memory_probes.as_ref().unwrap()[&provider];
                 loop {
                     let started = Instant::now();
-                    let sample = probe::provider_sample(probe, &root).map_err(|e| format!("{e:#}"));
+                    let sample = probe::provider_sample(&probe.command, "memory", &root)
+                        .map_err(|e| format!("{e:#}"));
                     if events
                         .send(Event::ProviderHeadroom(provider.clone(), started, sample))
                         .is_err()
@@ -600,6 +648,9 @@ fn drive(
                 json!({"error":"cancelled","error_kind":"cancelled"}),
             );
         }
+        for (index, reason) in core.begin_device_retirements() {
+            actors[&index].commands.send(ActorCommand::Retire(reason))?;
+        }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {
             if let Action::Prepare { plan } = a {
@@ -639,7 +690,7 @@ fn drive(
                     )
                 })
                 .commands
-                .send(a)
+                .send(ActorCommand::Run(a))
                 .map_err(|_| anyhow!("instance actor stopped"))?;
         }
         if journal.enabled() {

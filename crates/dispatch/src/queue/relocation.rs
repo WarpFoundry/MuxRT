@@ -46,6 +46,13 @@ impl Dispatcher {
             .position(|p| p.id == target_id)
             .ok_or_else(|| anyhow::anyhow!("unknown destination {target_id}"))?;
         ensure!(source != target, "already on destination");
+        ensure!(
+            self.catalog.plans[source].compatible(&self.catalog)
+                && self.catalog.plans[target].compatible(&self.catalog)
+                && !self.invalidated.contains_key(&source)
+                && !self.invalidated.contains_key(&target),
+            "device unavailable for migration"
+        );
         let src = &self.catalog.plans[source];
         let dst = &self.catalog.plans[target];
         ensure!(
@@ -386,12 +393,14 @@ impl Dispatcher {
         choice
     }
     pub(super) fn at_safe_point(&self, i: usize) -> bool {
-        self.residents.iter().all(|(j, r)| {
-            (r.busy.is_none() && !r.maintenance)
-                || !self.catalog.plans[*j]
-                    .compute
-                    .iter()
-                    .any(|d| self.catalog.plans[i].compute.contains(d))
-        })
+        self.catalog.plans[i].compatible(&self.catalog)
+            && !self.invalidated.contains_key(&i)
+            && self.residents.iter().all(|(j, r)| {
+                (r.busy.is_none() && !r.maintenance)
+                    || !self.catalog.plans[*j]
+                        .compute
+                        .iter()
+                        .any(|d| self.catalog.plans[i].compute.contains(d))
+            })
     }
 }

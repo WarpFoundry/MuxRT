@@ -1,6 +1,7 @@
 mod artifacts;
 mod deadlines;
 mod headroom;
+mod health;
 mod parking;
 mod prewarm;
 pub use parking::{Park, Restore};
@@ -382,6 +383,8 @@ pub struct Dispatcher {
     availability: BTreeMap<usize, ReleaseAvailability>,
     failures: BTreeMap<usize, restart::Failure>,
     residents: BTreeMap<usize, Resident>,
+    invalidated: BTreeMap<usize, String>,
+    queue_probe_state: BTreeMap<String, health::ProbeState>,
     relocations: BTreeMap<String, relocation::Reservation>,
     tick: u64,
     sequence: u64,
@@ -400,6 +403,17 @@ pub struct Dispatcher {
 impl Dispatcher {
     pub fn new(catalog: Catalog, policy: Box<dyn Policy>) -> Result<Self> {
         ensure!(catalog.version == ABI, "incompatible catalog");
+        for (owner, probe) in &catalog.compute_probes {
+            for key in &probe.queues {
+                ensure!(
+                    catalog
+                        .compute_devices
+                        .get(key)
+                        .is_some_and(|q| q.ready && &q.provider == owner),
+                    "compute probe {owner} cannot monitor queue {key}"
+                );
+            }
+        }
         let mut ids = BTreeSet::new();
         for p in &catalog.plans {
             ensure!(
@@ -445,6 +459,8 @@ impl Dispatcher {
             entries: BTreeMap::new(),
             stream_losses: VecDeque::new(),
             residents: BTreeMap::new(),
+            invalidated: BTreeMap::new(),
+            queue_probe_state: BTreeMap::new(),
             relocations: BTreeMap::new(),
             tick: 0,
             sequence: 0,
@@ -1699,7 +1715,9 @@ impl Dispatcher {
     }
     /// Called only after the instance process exits and its resources are released.
     pub fn lost(&mut self, plan: usize, reason: &str, ms: f64) -> Vec<String> {
-        self.record_failure(plan);
+        if !self.device_invalidated(plan) {
+            self.record_failure(plan);
+        }
         let retired = self.remove_resident(plan);
         let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
         lifecycle["last_failure"] = json!({"error":reason,"elapsed_ms":ms});
@@ -1738,6 +1756,7 @@ impl Dispatcher {
     }
     pub fn idle(&self) -> bool {
         self.entries.is_empty()
+            && self.invalidated.is_empty()
             && self.pending_warm.is_empty()
             && self.preparing.is_empty()
             && !self.residents.values().any(|r| r.prewarming)

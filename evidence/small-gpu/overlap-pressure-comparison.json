@@ -145,7 +145,9 @@
       "peak": 3669,
       "minimum": 3565
     },
-    "regular_requests": 331
+    "non_audio_regular_requests": 331,
+    "audio_clips": 10,
+    "regular_requests_including_audio": 341
   },
   "candidate_diagnostic": {
     "engine_sha256": "f999cc24bab1eb6f8033b2e7b4997ec5cb42d29c279179cf80fddf8522bd65d5",
@@ -290,7 +292,9 @@
       "peak": 3669,
       "minimum": 3565
     },
-    "regular_requests": 331
+    "non_audio_regular_requests": 331,
+    "audio_clips": 10,
+    "regular_requests_including_audio": 341
   },
   "candidate_diagnostic_regular_output_differences": 0,
   "strict_candidate_failures": [

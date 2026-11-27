@@ -1,0 +1,38 @@
+{
+  "kev-0.8b": {
+    "before": {
+      "reserved_mib": 160,
+      "peak_private_bytes": 20060160,
+      "positions": 511,
+      "marks": 255,
+      "steps": 16,
+      "output_sha256": "218d7931ef56b753de9935d80a35f0920a3de5b4aa4e98e130ccc636b1db9a08"
+    },
+    "after": {
+      "reserved_mib": 28,
+      "peak_private_bytes": 20060160,
+      "positions": 511,
+      "marks": 255,
+      "steps": 16,
+      "output_sha256": "218d7931ef56b753de9935d80a35f0920a3de5b4aa4e98e130ccc636b1db9a08"
+    }
+  },
+  "Qwen3.5-0.8B": {
+    "before": {
+      "reserved_mib": 160,
+      "peak_private_bytes": 19537920,
+      "positions": 512,
+      "marks": 0,
+      "steps": 16,
+      "output_sha256": "06473c701823ca5b836f21b43584e80f5a448aae4d641dcd8c09f5e40f8fa716"
+    },
+    "after": {
+      "reserved_mib": 26,
+      "peak_private_bytes": 19537920,
+      "positions": 512,
+      "marks": 0,
+      "steps": 16,
+      "output_sha256": "06473c701823ca5b836f21b43584e80f5a448aae4d641dcd8c09f5e40f8fa716"
+    }
+  }
+}

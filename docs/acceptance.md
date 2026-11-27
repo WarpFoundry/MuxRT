@@ -881,3 +881,18 @@ RTX 5060 Ti 上的逻辑预算固定为 2,959 MiB，一个扩散会话完成第�
 "$MODEL_PYTHON" tests/weight_pressure_series.py "$OUT/native.json" "$OUT/peer.json" "$OUT/weight-series.json"
 "$MODEL_PYTHON" tests/placement.py
 ```
+
+## 压力解除后恢复热权重
+
+RTX 5060 Ti 的逻辑预算为 2,962 MiB。3 bit 扩散会话在首个去噪步等待追加输入，测试给该会话设定 4 MiB 的 GPU 会话预算。Qwen3.5-0.8B 在同卡运行。对照组使用从 `11eb95b` 导出的文本插件，两个版本使用同一共享服务和权重。每组共执行 27 个文本请求和三次有追加输入的扩散会话。文本输出逐请求与对照相同，三个扩散会话全程保持 GPU 驻留并各自得到独立运行的结果。
+
+| 同一 GPU 的状态 | 调度账本与实测搬运 |
+|---|---|
+| 扩散会话等待输入 | Qwen 移出 1 MiB 投影，常驻额度为 1,714 MiB。两个不同工作步读取该权重后，插件报告恢复需求。稳定的 241-token 请求每次搬运 486 MiB 权重。 |
+| 扩散会话结束 | 调度器为原对象重新授予 1 MiB，Qwen 常驻额度增加到 1,715 MiB。执行授额的请求承担一次重读，后续同一输入每次搬运 485 MiB，KV 池额度保持原值。旧插件仍搬运 486 MiB。 |
+| 重新开启竞争 | 新会话占用预算后，热文本实例从自己的权重中腾出 1 MiB。第二次释放会话额度后，再次授额并命中。 |
+| 四个热参数争取部分余量 | 输入逐渐增长到 481 token 后，四个 1 MiB 权重均在流式路径上。扩散会话结束让出 4 MiB。调度器在三个请求中分别恢复 1 MiB，常驻额度从 1,714 增为 1,717 MiB。最后 1 MiB 保留作余量，后续 241-token 请求稳定搬运 486 MiB，对照为 489 MiB。 |
+
+初始流式路径还包含分块读取的词表权重，表中数字是每次请求的主机到 GPU 权重搬运总量。最后一个可选对象未获授符合当前策略，设备和账本在预留下一步工作区后须能容纳两倍对象额度才进行可选恢复。这个回放验证额度变化、常驻字节和传输量，未建立吞吐或时延收益。可使用上一节的 `native.json` 与 `peer.json` 运行 `python3 tests/weight_renewal.py TEXT_CATALOG PEER_CATALOG RESULT_JSON`。传入 `--baseline-runner` 后会逐项比较新旧输出。[服务回放](../tests/weight_renewal.py) · [逐请求原始数据](../evidence/small-gpu/weight-renewal.json)
+
+直连 Rust SDK 在执行步之间收回并授还 1 MiB 权重。超额和重复授还均被拒绝，恢复后的输出与独立推理一致。已存在的两份 4B 制品另行验证了单层重建。逐行 INT8 投影获得 45 MiB 的额度。保留 87.5% 通道的 BF16 投影获得 39 MiB，并使用原账本保留的 393,216 字节。两者均逐元素恢复，随后一次访问的增量权重搬运为零。共享运行时回归还验证了多个不足 1 MiB 的参数按整组计费、重建中途分配失败后继续流式运行的状态前提，以及重新授额后的共享存储记账。[SDK 回执](../evidence/small-gpu/weight-renewal-sdk.json) · [变体回放](../evidence/4b/weight-renewal.json) · [运行时测试](../tests/placement.py)

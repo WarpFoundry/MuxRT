@@ -43,6 +43,8 @@ def load(plan):
         "revision": plan["options"]["revision"],
         "plan": plan,
     }
+    if provider := plan["options"].get("package_context"):
+        context["provider"] = load_module(provider).load_context(plan)
     model = load_module(entry).load_model(context)
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)

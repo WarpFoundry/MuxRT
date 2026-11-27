@@ -111,6 +111,8 @@ def build_target(
             raise ValueError("target files must be a subset of the package release")
         release = {name: release[name] for name in [ENTRY, *needed]}
     input_equals = dict(target.get("input_equals", {}))
+    worker = None
+    options = {}
     if "provider_options" in target:
         bind = binders.get(queue["provider"])
         if bind is None:
@@ -128,14 +130,14 @@ def build_target(
                         f"target input constraint conflicts with device at {path}"
                     )
                 input_equals[path] = expected
-    else:
+    if worker is None:
         worker = f"edge-model-v1@{device}"
         command = {
             "program": args.python,
             "args": [str(root / "plugins/runtime/package_worker.py")],
             "env": queue.get("worker_env", {}),
         }
-        options = {"entry": f"@release/{ENTRY}"}
+        options = dict(options, entry=f"@release/{ENTRY}")
     plan = {
         "id": f"{model}@{revision}@{candidate}",
         "model": model,

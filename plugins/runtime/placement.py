@@ -131,6 +131,55 @@ class WeightResidency:
             self.remaining[device] = 0
         return released
 
+    def _segment_weights(self, missing, protected):
+        """Find native allocator segments whose active blocks are all owned by reloadable groups."""
+        device = torch.cuda.current_device()
+        owners = {}
+        for (domain, key), (_, allocations) in self.groups.items():
+            if domain == "cuda" and protected.isdisjoint(allocations):
+                for loc in allocations:
+                    owners.setdefault(loc, []).append(key)
+        candidates = []
+        for segment in torch.cuda.memory_snapshot():
+            if segment["device"] != device or any(segment.get("segment_pool_id", (0, 0))):
+                continue
+            keys = set()
+            for block in segment["blocks"]:
+                if block["state"] == "inactive":
+                    continue
+                loc = (f"cuda:{device}", block["address"])
+                if (block["state"] != "active_allocated" or loc not in owners
+                        or len(owners[loc]) != self.references[loc]):
+                    break
+                keys.update(owners[loc])
+            else:
+                if keys:
+                    backing = {loc: size for key in keys for loc, size in self.groups["cuda", key][1].items()}
+                    capacity = segment["total_size"]
+                    cost = sum(backing.values()) / min(capacity, missing)
+                    candidates.append((cost, capacity, keys))
+        selected = set()
+        for _, capacity, keys in sorted(candidates, key=lambda item: item[0]):
+            selected.update(keys)
+            missing -= capacity
+            if missing <= 0:
+                break
+        return selected
+
+    def shrink_cuda(self, target_bytes, protected, reserved_goal):
+        """Meet the logical target, then check whether fragmented segments still hold the memory."""
+        removed = self.shrink("cuda", target_bytes, protected)
+        torch.cuda.empty_cache()
+        missing = torch.cuda.memory_reserved() - reserved_goal
+        segment_bytes = 0
+        if missing > 0 and removed >= target_bytes and torch.cuda.get_allocator_backend() == "native":
+            for key in self._segment_weights(missing, protected):
+                segment_bytes += self.release("cuda", key)
+            if segment_bytes:
+                self.remaining["cuda"] = 0
+                torch.cuda.empty_cache()
+        return removed + segment_bytes, segment_bytes
+
 
 class Transfers:
     """Place a tensor synchronously and count only copies across physical devices."""
@@ -207,10 +256,9 @@ def trim_cuda_memory(pages, prefixes, weights, protected, mib, keep_page_quota=F
         returned = max(0, reserved - cuda.memory_reserved() - page_mib * unit)
         prefix_credit = min(old_budget - prefixes.budget, removed_prefix, returned)
     remaining -= prefix_credit
-    weights_removed = 0
+    weights_removed = segment_bytes = 0
     if remaining > 0:
-        weights_removed = weights.shrink("cuda", remaining, protected)
-        cuda.empty_cache()
+        weights_removed, segment_bytes = weights.shrink_cuda(remaining, protected, reserved - target)
     returned = max(0, reserved - cuda.memory_reserved())
     released = min(page_mib * unit + prefix_credit + weights_removed,
                    returned, max(0, allocated - cuda.memory_allocated()))
@@ -218,4 +266,5 @@ def trim_cuda_memory(pages, prefixes, weights, protected, mib, keep_page_quota=F
                 evicted_prefix_entries=entries - (len(prefixes.lru) if prefixes else 0),
                 prefix_budget_bytes=prefixes.budget if prefixes else 0,
                 removed_prefix_bytes=removed_prefix, confirmed_prefix_bytes=prefix_credit,
-                removed_weight_bytes=weights_removed, allocator_returned_bytes=returned, released_mib=released // unit)
+                removed_weight_bytes=weights_removed, segment_weight_bytes=segment_bytes,
+                allocator_returned_bytes=returned, released_mib=released // unit)

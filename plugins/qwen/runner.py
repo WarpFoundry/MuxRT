@@ -514,11 +514,13 @@ class Instance:
         cuda = self.torch.cuda
         cuda.synchronize()
         before = cuda.memory_reserved()
-        owned = self.graph.weights.storage.shrink("cuda", mib * 1048576, self.pinned_weights())
-        cuda.empty_cache()
+        allocated = cuda.memory_allocated()
+        target = mib * 1048576
+        owned, segment_bytes = self.graph.weights.storage.shrink_cuda(target, self.pinned_weights(), before - target)
         returned = max(0, before - cuda.memory_reserved())
-        return dict(removed_weight_bytes=owned, allocator_returned_bytes=returned,
-                    released_mib=min(owned, returned) // 1048576)
+        freed = max(0, allocated - cuda.memory_allocated())
+        return dict(removed_weight_bytes=owned, segment_weight_bytes=segment_bytes,
+                    allocator_returned_bytes=returned, released_mib=min(owned, returned, freed) // 1048576)
 
     def reclaimable_prefix_bytes(self):
         if not self.prefixes:

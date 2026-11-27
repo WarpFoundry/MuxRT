@@ -36,6 +36,35 @@ def test_release_matches_requested_size():
     assert storage.get("cpu", "two") is not None
 
 
+def fragmented_cuda_weights(with_spare_segment):
+    from runtime.kv_pages import KVPagePool
+    from runtime.placement import trim_cuda_memory
+
+    unit = 1048576
+    storage = WeightResidency({"cuda": 4 * unit})
+    for key, size in [("pinned", unit), ("sibling", unit)] + (
+        [("spare", 2 * unit)] if with_spare_segment else []
+    ):
+        assert storage.retain("cuda", key, {"weight": torch.zeros(size, dtype=torch.uint8, device="cuda")})
+    pinned = storage.get("cuda", "pinned")["weight"]
+    protected = set(storages([pinned]))
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    report = trim_cuda_memory(KVPagePool(16, unit), None, storage, protected, 1, True)
+    assert torch.count_nonzero(pinned).item() == 0 and storage.get("cuda", "pinned") is not None
+    if with_spare_segment:
+        assert report["segment_weight_bytes"] == 2 * unit
+        assert report["released_mib"] == 3 and report["allocator_returned_bytes"] >= 3 * unit
+    else:
+        assert report["removed_weight_bytes"] == unit
+        assert report["released_mib"] == report["allocator_returned_bytes"] == 0
+    return report
+
+
 if __name__ == "__main__":
     test_shared_views()
     test_release_matches_requested_size()
+    if torch.cuda.is_available() and torch.cuda.get_allocator_backend() == "native":
+        for spare in (False, True):
+            torch.cuda.empty_cache()
+            print(fragmented_cuda_weights(spare))

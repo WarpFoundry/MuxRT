@@ -75,7 +75,7 @@ def describe_targets(folder, args, queues, root, binders):
         if target is None or not queue["ready"]:
             continue
         tags = target.get("requires", [])
-        if not set(tags) <= set(queue["features"]):
+        if not set(tags) <= set(queue.get("features", [])):
             continue
         if "provider_options" in target:
             bind = binders.get(queue["provider"])

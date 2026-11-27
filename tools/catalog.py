@@ -151,8 +151,8 @@ if __name__ == "__main__":
     )
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
-    if a.step_slice_ms is not None and a.step_slice_ms <= 0:
-        p.error("--step-slice-ms must be positive")
+    if a.step_slice_ms is not None and not 0 < a.step_slice_ms < 1 << 64:
+        p.error("--step-slice-ms must be a positive uint64")
     if a.variant and len(a.models) != 1:
         p.error("--variant selects one model root")
     print(json.dumps(build(a), ensure_ascii=False, indent=2))

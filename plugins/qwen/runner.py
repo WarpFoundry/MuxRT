@@ -221,7 +221,7 @@ class Instance:
             state = self.prefixes.lookup(ids, len(ids)-1)
             session["prefix_hit_tokens"] = 0
             if state is not None:
-                session.update(state=state, at=state[0], prefix_hit_tokens=state[0])
+                session.update(state=self.graph.fork_state(state), at=state[0], prefix_hit_tokens=state[0])
 
         self.check_page_admission(session)
         self.sessions[req["id"]] = session
@@ -244,10 +244,10 @@ class Instance:
             positions = len(session["ids"]) + generated
             committed += (positions + width - 1) // width
             # Copy-on-write may keep one partial tail alongside the replacement.
-            extra = 1
+            extra = int(self.can_share_prefix(session["task"], session["data"]))
             if self.verifier and generated > 1:
                 # Verification may retain the proposed suffix during rollback.
-                extra += (min(self.plan["chunk"], generated) + width - 1) // width + 1
+                extra = (min(self.plan["chunk"], generated) + width - 1) // width + 2
             scratch = max(scratch, extra)
         needed = (committed + scratch) * group
         if needed <= pool.maximum:
@@ -354,7 +354,8 @@ class Instance:
             count = 1
         width = self.graph.pages.width
         fresh = (at % width + count + width - 1) // width
-        return fresh * sum(self.graph.layer_page_bytes.values()) * copies
+        required = fresh * sum(self.graph.layer_page_bytes.values()) * copies
+        return required - self.graph.reusable_tail_bytes(s["state"]) if copies == 1 else required
 
     def page_debt_mib(self):
         pool = self.graph.pages
@@ -390,11 +391,13 @@ class Instance:
 
     def cache_wait(self, session, prefill_width=None, preferred_width=None):
         pool = self.graph.pages
-        if pool is None or pool.budget == pool.maximum:
+        if pool is None or (pool.budget == pool.maximum and not self.prefixes):
             return None
         append = self.append_bytes(session, prefill_width)
         growth = self.use_idle_prefix_quota(pool.growth_mib(append))
-        while growth and self.prefixes and self.prefixes.evict_one():
+        while (growth or pool.required_bytes(append) > pool.budget) and self.prefixes and self.prefixes.evict_one():
+            # Dropping the last cached view can make the live tail writable without a copy.
+            append = self.append_bytes(session, prefill_width)
             growth = self.use_idle_prefix_quota(pool.growth_mib(append))
         if growth:
             # An absolute target relative to the plan ceiling survives another session's grant.
@@ -418,7 +421,7 @@ class Instance:
         pool = self.graph.pages
         if pool and self.graph.layer_page_bytes and s["at"] < len(s["ids"]):
             length = s["state"][0] if s["state"] else 0
-            capacity = pool.append_capacity(length, sum(self.graph.layer_page_bytes.values()))
+            capacity = pool.append_capacity(length, sum(self.graph.layer_page_bytes.values()), self.graph.reusable_tail_bytes(s["state"]))
             # With no writable group, only the next page boundary requires a grant.
             width = min(preferred, capacity or (pool.width - length % pool.width))
         started = time.perf_counter()
@@ -444,11 +447,11 @@ class Instance:
             phase = "prefill"
             start = s["at"]
             chunk = s["ids"][start : start + prefill_width]
-            h, s["state"] = self.graph.forward(chunk, s["state"])
+            h, s["state"] = self.graph.forward(chunk, s["state"], consume=True)
             count = len(chunk)
             s["at"] += count
             if self.can_share_prefix(s["task"], s["data"]) and s["at"] < len(s["ids"]):
-                s["prefix_growth_mib"] = self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"], include_pages=False),
+                s["prefix_growth_mib"] = self.prefixes.remember(s["ids"][:s["at"]], self.graph.fork_state(s["state"]), self.graph.state_tensors(s["state"], include_pages=False),
                                        pooled=self.graph.state_tensors(s["state"], include_private=False))
             if s["task"] == "classify":
                 s["hidden"].extend(
@@ -490,7 +493,7 @@ class Instance:
                             "text": self.tok.decode(s["out"], skip_special_tokens=True),
                         }
                 else:
-                    h, s["state"] = self.graph.forward([word], s["state"])
+                    h, s["state"] = self.graph.forward([word], s["state"], consume=True)
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
         if output is not None and s["task"] == "chat" and s["data"].get("return_usage"):
             output.update(
@@ -541,7 +544,7 @@ class Instance:
                     for ident, s in zip(ids, sessions)]
         tokens = [s["next"] for s in sessions]
         next_ids, states = self.graph.decode_many(
-            tokens, [s["state"] for s in sessions]
+            tokens, [s["state"] for s in sessions], consume=True
         )
         replies = []
         for s, word, following, state in zip(sessions, tokens, next_ids, states):

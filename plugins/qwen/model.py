@@ -108,6 +108,22 @@ class TextGraph:
     def paged_layer(self, layer):
         return self.pages is not None and self.placement[layer] == "cuda" and page_supported(self.layers[layer])
 
+    def fork_state(self, state):
+        """Persistent snapshots and sessions own separate views of writable page tails."""
+        if not self.pages or state[0] % self.pages.width == 0:
+            return state
+        length, blocks, history = state
+        views = [
+            block.fork() if i in self.layer_page_bytes else block
+            for i, block in enumerate(blocks)
+        ]
+        return length, views, history
+
+    def reusable_tail_bytes(self, state):
+        if not state or not self.pages or state[0] % self.pages.width == 0:
+            return 0
+        return sum(size for layer, size in self.layer_page_bytes.items() if state[1][layer].can_extend_tail())
+
     def state_tensors(self, state, include_pages=True, *, include_private=True):
         for i, block in enumerate(state[1]):
             if self.paged_layer(i):
@@ -123,18 +139,18 @@ class TextGraph:
             return args + (self.head_maps[layer],)
         return args
 
-    def prepare_paged(self, layer, x, w, past, cos, sin, offset):
+    def prepare_paged(self, layer, x, w, past, cos, sin, offset, consume=False):
         table = past or self.empty_table
         if table.length != offset:
             raise ValueError("KV page table disagrees with the committed position")
         q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.layers[layer]["operator_shape"], cos, sin, self.eps)
-        table = self.pages.append(table, k, v)
+        table = self.pages.append(table, k, v, consume=consume)
         mixed = self.attend(q, table, self.pages, self.head_maps.get(layer))
         residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
         return residual, norm, table
 
     @torch.inference_mode()
-    def forward(self, ids, state=None):
+    def forward(self, ids, state=None, *, consume=False):
         offset, old = state[:2] if state is not None else (0, [[] for _ in self.types])
         tickets, history = ({}, [])
         if self.memory:
@@ -152,7 +168,7 @@ class TextGraph:
             weights = self.weights.block(i, target)
             args = self.block_args(i, x, weights, old[i], local_cos, local_sin)
             if self.paged_layer(i):
-                residual, norm, cell = self.prepare_paged(i, x, weights, old[i], local_cos, local_sin, offset)
+                residual, norm, cell = self.prepare_paged(i, x, weights, old[i], local_cos, local_sin, offset, consume)
                 kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
                 x = residual + kernel(norm, weights)
             elif i in self.mlp_kernels:
@@ -170,7 +186,7 @@ class TextGraph:
         return norm, (offset + len(ids), updated, history)
 
     @torch.inference_mode()
-    def decode_many(self, tokens, states):
+    def decode_many(self, tokens, states, *, consume=False):
         # Each attention/recurrence uses its private history. The MLP and
         # vocabulary projection see one matrix containing all the live rows.
         x = self.weights.lookup(tokens)
@@ -187,7 +203,7 @@ class TextGraph:
             for j, state in enumerate(states):
                 row, rot_cos, rot_sin = x[j:j+1], local_cos[j:j+1], local_sin[j:j+1]
                 if self.paged_layer(i):
-                    residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0])
+                    residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0], consume)
                 else:
                     args = self.block_args(i, row, w, state[1][i], rot_cos, rot_sin)
                     residual, norm, cell = torch.ops.edge_native.prepare(*args)

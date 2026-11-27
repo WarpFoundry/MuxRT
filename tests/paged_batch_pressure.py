@@ -1,4 +1,4 @@
-"""Split a real decode batch that exceeds its shrunken KV pool and verify both sessions."""
+"""Verify private-tail batching at the fixed ceiling and splitting when new pages need a grant."""
 import argparse
 import json
 from pathlib import Path
@@ -74,12 +74,14 @@ def run(catalog, fixed=False):
                 if tick["telemetry"]["decode_batch_ready"]:
                     break
             assert total == prompt_tokens, total
-        split = call("tick_batch", ids=ids)
-        assert all(s["ok"]["phase"] == "split_batch" and s["ok"]["tokens"] == 0 for s in split), split
-        assert call("tick", id=ids[0])["phase"] == "decode"
+        initial = call("tick_batch", ids=ids)
         wait = None
         resumed_batch = None
-        if not fixed:
+        if fixed:
+            assert all(s["ok"]["phase"] == "decode_batch" for s in initial), initial
+        else:
+            assert all(s["ok"]["phase"] == "split_batch" and s["ok"]["tokens"] == 0 for s in initial), initial
+            assert call("tick", id=ids[0])["phase"] == "decode"
             wait = call("tick", id=ids[1])
             assert wait["phase"] == "cache_wait" and wait["tokens"] == 0, wait
             call("grow_cache", domain=device, mib=wait["telemetry"]["requested_cache_mib"])
@@ -88,7 +90,7 @@ def run(catalog, fixed=False):
             resumed_batch = len(following)
         outputs = [finish(key) for key in ids]
         assert outputs == references
-        return dict(prompt_lengths=[prompt_tokens] * 2, trim=trim, split=split, wait=wait, resumed_batch=resumed_batch,
+        return dict(prompt_lengths=[prompt_tokens] * 2, trim=trim, initial_batch=initial, wait=wait, resumed_batch=resumed_batch,
                     equals_independent=True, outputs=outputs)
     finally:
         proc.stdin.close()

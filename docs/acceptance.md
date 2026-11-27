@@ -532,3 +532,23 @@ EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/npu_model_steps.py "$OUT/pa
 LD_LIBRARY_PATH="$NPU_LIB" "$BUILD_PYTHON" tests/models/npu_integer/build_fixture.py "$OUT/integer-package" "$OUT/compile_fixture"
 EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/npu_integer_ports.py "$OUT/integer-package" "$OUT/integer-ports.json"
 ```
+
+
+### 架构无关的时限选路与合批
+
+通过同一服务向三步 DDIM 模型包提交同一输入，NPU 已加载且正在处理另一个请求，GPU 未加载。为固定到达顺序，测试在 NPU 包入口对校准请求加入 240 ms 等待，对在途请求加入 120 ms 等待。两个版本均使用 2000 ms 的 GPU 冷启动提示、5 ms 的单步提示和 450 ms 的请求时限。设备上的去噪计算实际执行。这是一组受控竞争回放。
+
+| 调度版本 | 客户端耗时 | 结果 |
+| --- | ---: | --- |
+| `0a84c20` | 968.03 ms | 启动 GPU，返回时限错误 |
+| `cd5ea3c` | 129.82 ms | 等待热 NPU 121.16 ms，完成三步，GPU 保持未加载 |
+
+新路径相对独立参考的最大绝对误差为 0.0005831。占用者与待测请求共用的 NPU 忙计数在采样窗口内增加 4168 µs。模型包负责持有 latent 和推进时间步，选路仅使用通用计划、资源与耗时。另行复测外部模型包的精简安装、稠密及三比特剪枝扩散模型的 SDK 与服务输出，以及同版本 NPU 和 GPU 之间的安全点迁移。[对照原始数据](../evidence/intel-npu/deadline-routing.json)
+
+复现时按上文构建双设备 DDIM 包，指定能执行包的 Python 解释器，并将对照版服务编译为单独的可执行文件。
+
+```sh
+EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/deadline_routing.py "$OUT/package" "$MODEL_PYTHON" "$OUT/deadline-routing.json" --baseline "$BASELINE_EDGE"
+```
+
+调度回归另外覆盖热实例无空位、时限太短、无需等待、在途步超出估时、其他设备继续工作、同级请求按最迟启动时间排序及批宽为后续工作留时。未声明剩余步数的包只能预测下一安全点。完整流水线延迟与吞吐需要用对应业务负载另行测量。

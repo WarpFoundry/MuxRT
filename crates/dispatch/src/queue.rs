@@ -865,8 +865,15 @@ impl Dispatcher {
                     {
                         waiting_for_grant = true;
                         if e.job.deadline_ms.is_some() {
-                            if let Some(ack) = self.unobserved_release(device) {
-                                refreshes.insert(device.clone(), ack);
+                            let release = self.unobserved_release(device);
+                            // A recent credit may already be backed even without a trim. One
+                            // reading after submission can confirm it before a short deadline.
+                            let settlement = (extra <= eventual[device]
+                                && self.last_memory_sample(device) < e.submitted)
+                                .then_some(e.submitted);
+                            if let Some(after) = release.max(settlement) {
+                                let marker = refreshes.entry(device.clone()).or_insert(after);
+                                *marker = (*marker).max(after);
                             }
                         }
                     } else if extra > *free && !shortage.contains(device) {

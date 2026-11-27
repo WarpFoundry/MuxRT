@@ -200,16 +200,19 @@ impl Dispatcher {
         Some(resident)
     }
 
-    /// Physical domains where a timed admission needs a reading taken after this receipt.
+    /// Physical domains where a timed admission needs a reading taken after this instant.
     pub fn take_memory_refreshes(&mut self) -> BTreeMap<String, Instant> {
         std::mem::take(&mut self.memory_refreshes)
     }
 
-    pub(super) fn unobserved_release(&self, domain: &str) -> Option<Instant> {
-        let sampled = self
-            .domain_probes
+    pub(super) fn last_memory_sample(&self, domain: &str) -> Instant {
+        self.domain_probes
             .get(domain)
-            .map_or(self.probe_started, |probe| probe.started);
+            .map_or(self.probe_started, |probe| probe.started)
+    }
+
+    pub(super) fn unobserved_release(&self, domain: &str) -> Option<Instant> {
+        let sampled = self.last_memory_sample(domain);
         self.released_at
             .get(domain)
             .copied()

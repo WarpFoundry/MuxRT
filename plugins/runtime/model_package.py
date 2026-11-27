@@ -104,6 +104,11 @@ def build_target(
             f"{model}: target tasks must be a nonempty subset of package tasks"
         )
     tags = target.get("requires", [])
+    if "files" in target:
+        needed = target["files"]
+        if not isinstance(needed, list) or any(name not in release for name in needed):
+            raise ValueError("target files must be a subset of the package release")
+        release = {name: release[name] for name in [ENTRY, *needed]}
     input_equals = dict(target.get("input_equals", {}))
     if "provider_options" in target:
         bind = binders.get(queue["provider"])

@@ -75,7 +75,8 @@ def replay(catalog, wav, clips, policy, engine, pressure=None):
                 if reply.get("ok") != expected:
                     detail = reply.get("error")
                     if detail is None:
-                        detail = {"expected": expected, "actual": reply.get("ok")}
+                        detail = {"expected": expected, "actual": reply.get("ok"),
+                                  "steps": [(t["phase"], t["tokens"]) for t in reply["trace"]]}
                     raise AssertionError((job["id"], seq, detail))
                 steps = [(t["dispatch_us"],t["batch_width"],t["ms"],t["estimated_step_ms"])
                          for t in reply["trace"] if job["id"] == "generate" and

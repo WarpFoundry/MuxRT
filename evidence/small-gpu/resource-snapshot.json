@@ -1,0 +1,128 @@
+{
+  "device": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "audio_samples": 176000,
+  "matches_one_shot_tokens": true,
+  "resource_snapshots": {
+    "idle": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 20566,
+          "limit_mib": 22614,
+          "observed_free_mib": 25056,
+          "reserved_mib": 2048,
+          "unreserved_mib": 20566
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14329,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "reserved_mib": 1280,
+          "unreserved_mib": 14329
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 421
+    },
+    "listening": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 20550,
+          "limit_mib": 22614,
+          "observed_free_mib": 25056,
+          "reserved_mib": 2064,
+          "unreserved_mib": 20550
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14297,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "reserved_mib": 1312,
+          "unreserved_mib": 14297
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "microphone",
+          "reserved_mib": {
+            "cpu:0": 16,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 32
+          }
+        }
+      ],
+      "probe_age_ms": 424
+    },
+    "finished": {
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 20566,
+          "limit_mib": 22614,
+          "observed_free_mib": 25056,
+          "reserved_mib": 2048,
+          "unreserved_mib": 20566
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14329,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "reserved_mib": 1280,
+          "unreserved_mib": 14329
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 627
+    }
+  }
+}

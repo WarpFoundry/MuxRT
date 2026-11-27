@@ -15,6 +15,10 @@ impl<'a> Ledger<'a> {
             used: Memory::new(),
         }
     }
+    pub(crate) fn reserved(&self, domain: &str) -> u64 {
+        self.used.get(domain).copied().unwrap_or(0)
+    }
+
     pub fn charge(&mut self, amount: &Memory) {
         for (id, mib) in amount {
             let total = self.used.entry(id.clone()).or_default();
@@ -31,7 +35,7 @@ impl<'a> Ledger<'a> {
         }
     }
     pub fn deficit(&self, domain: &str, additions: &[&Memory]) -> u64 {
-        let used = self.used.get(domain).copied().unwrap_or(0);
+        let used = self.reserved(domain);
         let projected = additions.iter().fold(used, |total, amount| {
             total.saturating_add(amount.get(domain).copied().unwrap_or(0))
         });

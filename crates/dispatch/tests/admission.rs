@@ -861,3 +861,40 @@ fn pressure_transfer_requires_compatible_sessions_and_transient_capacity() {
         Some(Action::Cancel { plan: 0, .. })
     ));
 }
+
+#[test]
+fn resource_snapshot_follows_ownership_through_transfer_and_unload_ack() {
+    let mut d = consolidation_case(100, "v1", false);
+    let before = d.resources();
+    assert_eq!(before["domains"]["gpu"]["reserved_mib"], 75);
+    assert!(before["domains"]["gpu"]["observed_free_mib"].is_null());
+    for id in ["movable1", "movable2"] {
+        let Some(Action::Consolidate(m)) = d.next_action() else {
+            panic!("expected transfer")
+        };
+        let snapshot = d.resources();
+        let owners = snapshot["owners"].as_array().unwrap();
+        let transfer = owners.iter().find(|r| r["kind"] == "transfer").unwrap();
+        assert_eq!(transfer["request"], id);
+        assert_eq!(transfer["reserved_mib"], json!({"gpu":15,"cpu:0":5}));
+        assert!(owners
+            .iter()
+            .any(|r| r["request"] == id && r["kind"] == "session" && r["plan"] == "text-a"));
+        assert_eq!(snapshot["domains"]["gpu"]["reserved_mib"], 90);
+        assert_eq!(snapshot["domains"]["gpu"]["grantable_mib"], 10);
+        d.finish_relocation(&m.id, true, 1.);
+        assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 75);
+    }
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 0 }));
+    assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 75);
+    done(&mut d, &unload, false);
+    d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 12)].into());
+    let last = d.resources();
+    assert_eq!(
+        last["domains"]["gpu"],
+        json!({"limit_mib":100,"reserved_mib":45,"unreserved_mib":55,
+        "observed_free_mib":12,"grantable_mib":12})
+    );
+    assert!(last["probe_age_ms"].is_number());
+}

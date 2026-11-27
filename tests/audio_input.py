@@ -39,9 +39,11 @@ def replay(catalog, wav):
                 time.sleep(0.01)
             control = call(sock, speech)["ok"]
             baseline = call(sock, embed)["ok"]
+            idle = call(sock, {"resources": True})
             ident = "microphone"
             ready = call(sock, open_voice(ident))
             assert ready["await_input"] and ready["next_sequence"] == 0
+            listening = call(sock, {"resources": True})
             bad_seq = call(sock, piece(ident, 1, 0, pcm[:64000], False))
             assert "expected input sequence 0" in bad_seq["error"]
             partials = []
@@ -62,6 +64,18 @@ def replay(catalog, wav):
             assert any(p["text"] for p in partials) and reply["ok"]["text"] == ref["asr"]["transcript"]
             assert reply["ok"]["token_ids"] == control["token_ids"]
             assert reply["ok"]["audio_samples"] == len(pcm)//2
+            finished = call(sock, {"resources": True})
+            plan = next(p for p in json.loads(catalog.read_text())["plans"] if p["id"] == reply["plan"])
+            live = [r for r in listening["owners"] if r["kind"] == "session"]
+            assert live == [dict(kind="session", plan=plan["id"], request=ident, reserved_mib=plan["session_mib"])]
+            for snap in (idle, listening, finished):
+                assert all(r["kind"] != "workspace" for r in snap["owners"])
+                for domain, stats in snap["domains"].items():
+                    assert sum(r["reserved_mib"].get(domain, 0) for r in snap["owners"]) == stats["reserved_mib"]
+            for domain, size in plan["session_mib"].items():
+                base = idle["domains"][domain]["reserved_mib"]
+                assert listening["domains"][domain]["reserved_mib"] == base + size
+                assert finished["domains"][domain]["reserved_mib"] == base
             trace = reply["trace"]
             boundaries = [t["turn"] for t in trace if t["phase"] == "asr_listen"]
             assert boundaries[1] < peer["trace"][0]["turn"] < boundaries[2]
@@ -81,6 +95,7 @@ def replay(catalog, wav):
             assert retry["ok"]["token_ids"] == control["token_ids"]
             assert call(sock, dict(speech, id="healthy"))["ok"] == control
             return dict(audio_sha256=ref["asr"]["audio_sha256"], device=reply["plan"], audio_samples=len(pcm)//2,
+                        resource_snapshots=dict(idle=idle, listening=listening, finished=finished),
                         partials=partials, final=reply["ok"], matches_one_shot_tokens=True,
                         offset_retry_matches=True, sequence_error=bad_seq["error"], offset_error=rejected["error"],
                         embedding_turn=peer["trace"][0]["turn"], boundary_turns=boundaries,

@@ -25,6 +25,7 @@ use std::{
 type Reply = Sender<Value>;
 enum Event {
     Instances(Reply),
+    Resources(Reply),
     Relocate(relocation::Move),
     Moved(relocation::Finished),
     Submit(Request, Reply),
@@ -38,6 +39,8 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
     let event = if v["instances"] == true {
         Event::Instances(reply)
+    } else if v["resources"] == true {
+        Event::Resources(reply)
     } else if let Some(id) = v["relocate"].as_str() {
         Event::Relocate(relocation::Move {
             id: id.into(),
@@ -136,6 +139,9 @@ fn event(
 ) {
     match e {
         Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::Resources(reply) => {
+            let _ = reply.send(core.resources());
+        }
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());
         }

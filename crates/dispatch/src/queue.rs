@@ -1,6 +1,7 @@
 mod prewarm;
 mod relocation;
 pub use relocation::PressureMove;
+mod resources;
 mod restart;
 use crate::{
     ledger::Ledger,
@@ -321,22 +322,6 @@ impl Dispatcher {
         }
         e.cancelled = true;
         Ok(false)
-    }
-    fn ledger(&self) -> Ledger<'_> {
-        let mut l = Ledger::new(&self.catalog.devices);
-        for grant in self.relocations.values() {
-            l.charge(&grant.amount);
-        }
-        for r in self.residents.values() {
-            l.charge(&r.charged);
-            if r.busy.is_some() || r.prewarming {
-                l.charge(&r.workspace);
-            }
-        }
-        for i in self.entries.values().filter_map(|e| e.bound) {
-            l.charge(&self.catalog.plans[i].session_mib);
-        }
-        l
     }
     pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
         self.probe_started = started;

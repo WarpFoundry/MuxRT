@@ -35,6 +35,10 @@ impl Client {
     pub fn relocate(&self, id: &str, target: &str, staging_mib: u64) -> Result<Value> {
         self.exchange(json!({"relocate":id, "target":target, "staging_mib":staging_mib}))
     }
+    /// Current domain budgets, reservations by owner and the latest sampled headroom.
+    pub fn resources(&self) -> Result<Value> {
+        self.exchange(json!({"resources":true}))
+    }
     pub fn instances(&self) -> Result<Value> {
         self.exchange(json!({"instances":true}))
     }

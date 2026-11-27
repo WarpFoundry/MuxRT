@@ -1,8 +1,8 @@
 use super::*;
 
 pub(super) struct Reservation {
-    source: usize,
-    target: usize,
+    pub(super) source: usize,
+    pub(super) target: usize,
     pub(super) amount: Memory,
     dispatched_us: u128,
     waiting: Option<String>,

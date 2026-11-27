@@ -24,6 +24,7 @@ class Session {
 public:
     virtual ~Session() = default;
     virtual Json step() = 0;
+    virtual Json step_with_budget(double /*milliseconds*/) { return step(); }
     virtual void append(const Json&) { throw std::runtime_error("session does not accept input"); }
 };
 
@@ -146,7 +147,7 @@ int serve_model(Factory load_model) {
             const auto op = msg.at("op").get<std::string>();
             Json result;
             if (op == "hello") {
-                result = {{"abi", 1}};
+                result = {{"abi", 1}, {"step_budget", true}};
             } else if (op == "load") {
                 const auto& plan = msg.at("plan");
                 std::filesystem::path entry(plan.at("options").at("entry").get<std::string>());
@@ -184,7 +185,7 @@ int serve_model(Factory load_model) {
                     result = {{"phase", "input_wait"}, {"input_boundary", session.boundary}};
                 } else {
                     try {
-                        result = session.state->step();
+                        result = msg.contains("budget_ms") ? session.state->step_with_budget(msg.at("budget_ms").get<double>()) : session.state->step();
                         if (detail::finished(result)) sessions.erase(it);
                         else session.boundary = result.value("input_boundary", Json(nullptr));
                     } catch (...) {

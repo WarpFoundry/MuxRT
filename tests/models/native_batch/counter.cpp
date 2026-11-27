@@ -9,6 +9,11 @@ public:
     edge::Json step() override {
         return {{"phase","count"},{"output",++value}};
     }
+    edge::Json step_with_budget(double ms) override {
+        auto result = step();
+        result["telemetry"]["granted_ms"] = ms;
+        return result;
+    }
     void append(const edge::Json& chunk) override { value += chunk.at("data").get<int>(); }
 };
 

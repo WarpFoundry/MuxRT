@@ -34,10 +34,11 @@ class ActiveSession:
         self.sequence += 1
         self.boundary = None
 
-    def step(self, backend):
+    def step(self, backend, budget_ms=None):
         if self.boundary is not None:
             return dict(phase="input_wait", input_boundary=self.boundary)
-        result = backend.step(self.state)
+        limited = getattr(backend, "step_with_budget", None) if budget_ms is not None else None
+        result = limited(self.state, budget_ms) if callable(limited) else backend.step(self.state)
         self.boundary = result.get("input_boundary")
         return result
 
@@ -61,7 +62,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
             op = req["op"]
             result = None
             if op == "hello":
-                result = {"abi": 1, "bounded_snapshot_staging": checkpoint_factory is not None}
+                result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "load":
                 backend = load(req["plan"])
                 read_pools = getattr(backend, "resident_pool_bytes", None)
@@ -95,7 +96,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
             elif op == "tick":
                 ident = req["id"]
                 try:
-                    result = sessions[ident].step(backend)
+                    result = sessions[ident].step(backend, req.get("budget_ms"))
                     if result.get("output") is not None:
                         release(ident)
                 except Exception:

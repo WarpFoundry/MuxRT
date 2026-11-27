@@ -44,7 +44,8 @@ def trial(include):
                 }
 
             try:
-                assert cmd("hello")["ok"]["abi"] == 1
+                hello = cmd("hello")["ok"]
+                assert hello["abi"] == 1 and hello["step_budget"] is True
                 assert "ok" in cmd(
                     "load",
                     plan={
@@ -53,6 +54,9 @@ def trial(include):
                         "step_batch": {"count": 4},
                     },
                 )
+                start("budgeted", 10)
+                grant = cmd("tick", id="budgeted", budget_ms=2.5)["ok"]
+                assert grant["output"] == 11 and grant["telemetry"]["granted_ms"] == 2.5
                 rows = cmd(
                     "batch",
                     requests=[

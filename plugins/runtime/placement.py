@@ -56,13 +56,23 @@ class WeightResidency:
         self.bytes_by_device[device] -= released
         return released
 
-    def shrink(self, device, target_bytes):
+    def reclaimable(self, device, protected):
+        if not protected:
+            return self.bytes_by_device[device]
+        # A group is an indivisible reload unit. A protected view pins its backing storage.
+        pinned = {}
+        for (domain, _), (_, allocations) in self.groups.items():
+            if domain == device and not protected.isdisjoint(allocations):
+                pinned.update(allocations)
+        return self.bytes_by_device[device] - sum(pinned.values())
+
+    def shrink(self, device, target_bytes, protected=frozenset()):
         """Lower the retained-weight ceiling without invalidating live session state."""
         released = 0
         for domain, key in reversed(tuple(self.groups)):
             if released >= target_bytes:
                 break
-            if domain == device:
+            if domain == device and protected.isdisjoint(self.groups[domain, key][1]):
                 released += self.release(domain, key)
         # Pressure revokes unused headroom too. Resume by streaming dropped groups.
         if released:

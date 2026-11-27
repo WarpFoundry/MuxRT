@@ -293,13 +293,17 @@ class Instance:
             )
         return replies
 
+    def pinned_weights(self):
+        graphs = self.graph.weights.graphs
+        return graphs.pinned_weight_storages() if graphs else frozenset()
+
     def trim_weights(self, domain, mib):
-        if domain != self.accelerator or self.graph.weights.graphs is not None or mib <= 0:
+        if domain != self.accelerator or mib <= 0:
             raise ValueError("weight release unavailable for this domain")
         cuda = self.torch.cuda
         cuda.synchronize()
         before = cuda.memory_reserved()
-        owned = self.graph.weights.storage.shrink("cuda", mib * 1048576)
+        owned = self.graph.weights.storage.shrink("cuda", mib * 1048576, self.pinned_weights())
         cuda.empty_cache()
         returned = max(0, before - cuda.memory_reserved())
         return dict(removed_weight_bytes=owned, allocator_returned_bytes=returned,
@@ -315,10 +319,10 @@ class Instance:
             "transfers": self.graph.transfers.report(),
         }
         if self.device == "cuda":
-            if self.graph.weights.graphs is None:
-                telemetry["reclaimable_weight_mib"] = {
-                    self.accelerator: self.graph.weights.storage.bytes_by_device["cuda"] // 1048576
-                }
+            storage = self.graph.weights.storage
+            reclaimable = storage.reclaimable("cuda", self.pinned_weights())
+            telemetry["reclaimable_weight_mib"] = {self.accelerator: reclaimable // 1048576}
+            telemetry["graph_pinned_weight_bytes"] = storage.bytes_by_device["cuda"] - reclaimable
             telemetry["cuda_peak_allocated_mib"] = (
                 self.torch.cuda.max_memory_allocated() / 1048576
             )

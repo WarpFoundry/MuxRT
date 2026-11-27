@@ -13,6 +13,10 @@ class ProjectionGraphs:
         self.replays = 0
         self.capture_ms = 0.0
 
+    def pinned_weight_storages(self):
+        return {(str(weight.device), weight.untyped_storage().data_ptr())
+                for weight, _, _, _ in self.entries.values()}
+
     def project(self, hidden, weight):
         matrix = hidden.reshape(-1, hidden.shape[-1])
         bucket = next((n for n in self.buckets if n >= len(matrix)), None)

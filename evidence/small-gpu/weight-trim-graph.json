@@ -1,0 +1,125 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "budget_mib": 5348,
+  "deficit_mib": 96,
+  "background_tokens": [
+    1114,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414
+  ],
+  "matches_independent": true,
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "trim": {
+    "confirmed_mib": 117,
+    "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "ms": 1.3268769999999999,
+    "remaining_mib": 2595,
+    "report": {
+      "allocator_returned_bytes": 138412032,
+      "released_mib": 117,
+      "removed_weight_bytes": 122927296
+    }
+  },
+  "first_turn": 56,
+  "decision_turn": 65,
+  "last_turn": 113,
+  "before": {
+    "activation_transfer_bytes": 0,
+    "cuda_graph_capture_ms": 68.27670100028627,
+    "cuda_graph_replays": 48,
+    "cuda_peak_allocated_mib": 1510.7783203125,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 508559360,
+    "process_peak_rss_mib": 2156.58984375,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "retained_weight_bytes": {
+      "cuda": 1504789184
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 262144,
+        "weights": 1504791232
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 1505053376
+      }
+    }
+  },
+  "after": {
+    "activation_transfer_bytes": 0,
+    "cuda_graph_capture_ms": 68.27670100028627,
+    "cuda_graph_replays": 96,
+    "cuda_peak_allocated_mib": 1510.7783203125,
+    "decode_batch_ready": false,
+    "graph_pinned_weight_bytes": 508559360,
+    "process_peak_rss_mib": 2156.58984375,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 832
+    },
+    "retained_weight_bytes": {
+      "cuda": 1381861888
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 524288,
+        "weights": 7159446848
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 7159971136
+      }
+    }
+  }
+}

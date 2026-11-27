@@ -10,13 +10,16 @@ import time
 from service import ROOT, call, chat
 
 
-def run(catalog):
+def run(catalog, graphs=False):
     config = json.loads(catalog.read_text())
     plans = {p["model"]: p for p in config["plans"]}
     source = plans["Qwen3.5-0.8B"]
     target = plans["kev-0.8b"]
     device, = source["compute"]
     assert target["compute"] == [device] and device.startswith("cuda:")
+    if graphs:
+        source["options"].update(keep_mib=2200, cuda_graph_buckets=[1])
+        source["resident_mib"][device] = 2712
     # Leave a 96 MiB deficit while the first session is live.
     cap = sum(target[k][device] for k in ("resident_mib", "session_mib", "work_mib"))
     cap += source["resident_mib"][device] + source["session_mib"][device] - 96
@@ -56,6 +59,12 @@ def run(catalog):
     before = reference["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
     after = resumed["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
     assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
+    if graphs:
+        initial = reference["trace"][-1]["resources"]
+        final = resumed["trace"][-1]["resources"]
+        assert final["graph_pinned_weight_bytes"] == initial["graph_pinned_weight_bytes"] > 0
+        assert final["cuda_graph_replays"] > initial["cuda_graph_replays"]
+        assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
     return dict(device=device, budget_mib=cap, deficit_mib=96, background_tokens=resumed["ok"]["token_ids"],
                 matches_independent=True, decision=front["ok"], trim=trim,
                 first_turn=resumed["trace"][0]["turn"], decision_turn=front["trace"][0]["turn"],
@@ -67,5 +76,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("catalog", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--graphs", action="store_true")
     args = p.parse_args()
-    args.output.write_text(json.dumps(run(args.catalog), indent=2)+"\n")
+    args.output.write_text(json.dumps(run(args.catalog, args.graphs), indent=2)+"\n")

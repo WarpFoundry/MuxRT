@@ -1,5 +1,6 @@
 """Replay a paced microphone and timed decision, embedding and generation requests on one GPU."""
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import json
 import math
@@ -20,7 +21,7 @@ def percentile95(values):
     return sorted(values)[math.ceil(0.95*len(values))-1]
 
 
-def replay(catalog, wav, clips, policy):
+def replay(catalog, wav, clips, policy, engine):
     ref = json.loads((EVIDENCE/"reference.json").read_text())
     generate, speech, embed, decision = requests(wav, ref)
     with wave.open(str(wav)) as audio:
@@ -33,7 +34,7 @@ def replay(catalog, wav, clips, policy):
     assert not devices and gpu.startswith("cuda:")
     with tempfile.TemporaryDirectory() as temp:
         sock = Path(temp)/"edge.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge", "serve", catalog, sock],
+        server = subprocess.Popen([engine, "serve", catalog, sock],
                                   env={**os.environ, "EDGE_POLICY":policy}, start_new_session=True)
         sampler = None
         samples = Path(temp)/"used-mib"
@@ -65,7 +66,10 @@ def replay(catalog, wav, clips, policy):
                 reply = call(sock, dict(job,id=f'{job["id"]}-{seq}'))
                 finish = now()
                 assert reply["ok"] == controls[job["id"]]
-                return dict(scheduled_ms=at, submitted_ms=start, finished_ms=finish, response_ms=finish-start,
+                steps = [(t["dispatch_us"],t["batch_width"],t["ms"],t["estimated_step_ms"])
+                         for t in reply["trace"] if job["id"] == "generate" and
+                         t["phase"] in ("decode","decode_batch") and t.get("estimated_step_ms") is not None]
+                return dict(timed_steps=steps, scheduled_ms=at, submitted_ms=start, finished_ms=finish, response_ms=finish-start,
                             first_dispatch_ms=reply["first_dispatch_ms"], first_turn=reply["trace"][0]["turn"],
                             last_turn=reply["trace"][-1]["turn"],
                             max_batch=max((t["resources"] or {}).get("batch_requests",1) for t in reply["trace"]),
@@ -111,6 +115,13 @@ def replay(catalog, wav, clips, policy):
                 rows = {k:[] for k in ("generate","decision","embed")}
                 for key, future in pending:
                     rows[key].append(future.result())
+            by_width = {}
+            timed = {tick: (width,ms,estimate) for group in rows.values() for row in group
+                     for tick,width,ms,estimate in row.pop("timed_steps")}
+            for width in sorted({w for w,_,_ in timed.values()}):
+                costs = [(ms,estimate) for w,ms,estimate in timed.values() if w == width]
+                by_width[width] = dict(dispatches=len(costs), actual_p95_ms=percentile95([ms for ms,_ in costs]),
+                                       estimated_p95_ms=percentile95([est for _,est in costs]))
             summary = {key:dict(requests=len(results), response_p95_ms=percentile95([r["response_ms"] for r in results]),
                                 first_dispatch_p95_ms=percentile95([r["first_dispatch_ms"] for r in results]))
                        for key, results in rows.items()}
@@ -122,7 +133,7 @@ def replay(catalog, wav, clips, policy):
             assert gpu_mib
             for c in clips_out:
                 c["interleaved_decisions"] = sum(c["turns"][0] < r["first_turn"] < c["turns"][-1] for r in rows["decision"])
-            return dict(device=gpu, policy=policy, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
+            return dict(device=gpu, policy=policy, engine_sha256=hashlib.sha256(engine.read_bytes()).hexdigest(), batch_slice_ms=config.get("batch_slice_ms"), timed_decode_by_width=by_width, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
                         audio_s_per_clip=seconds, offered_window_s=duration, background_tokens_from_finished_requests=background_tokens,
                         background_generated_tokens_in_window=sum(r["generated_in_window"] for r in rows["generate"]),
                         device_used_mib=dict(sample_count=len(gpu_mib), peak=max(gpu_mib), minimum=min(gpu_mib)),
@@ -143,5 +154,6 @@ if __name__ == "__main__":
         p.add_argument(key,type=Path)
     p.add_argument("--clips",type=int,default=2)
     p.add_argument("--policy",choices=["interactive","round-robin"],default="interactive")
+    p.add_argument("--engine",type=Path,default=ROOT/"target/release/edge")
     args = p.parse_args()
-    args.report.write_text(json.dumps(replay(args.catalog,args.wav,args.clips,args.policy),indent=2)+"\n")
+    args.report.write_text(json.dumps(replay(args.catalog,args.wav,args.clips,args.policy,args.engine.resolve()),indent=2)+"\n")

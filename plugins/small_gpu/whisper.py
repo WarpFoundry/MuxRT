@@ -1,6 +1,7 @@
 """Whisper Tiny multilingual encoder and incremental greedy decoder on one GPU."""
 import base64
 import json
+import os
 
 import numpy as np
 import torch
@@ -13,6 +14,7 @@ class Transcriber:
 
     def __init__(self, root, weights, transfers):
         self.transfers = transfers
+        self.cuda_domain = "cuda:" + os.environ["CUDA_VISIBLE_DEVICES"]
         config = json.loads((root / "config.json").read_text())
         self.gen = json.loads((root / "generation_config.json").read_text())
         self.encoder_layers = config["encoder_layers"]
@@ -98,8 +100,11 @@ class Transcriber:
         waveform = np.frombuffer(pcm, dtype="<i2").astype("float32") / 32768
         features = self.features(waveform, sampling_rate=16000, return_tensors="pt").input_features
         audio = self.encode(self.transfers.move(features, "cuda", "audio_features"))
+        # Each projection creates an independent storage. The head reshapes are views of it.
+        audio_bytes = sum(t.untyped_storage().nbytes() for pair in audio for t in pair)
+        allocated = {self.cuda_domain: audio_bytes, "cpu:0": len(pcm)}
         yield dict(phase="asr_encode", next_phase="asr_decode", work=dict(unit="audio_samples", count=len(waveform)),
-                   telemetry=dict(audio_samples=len(waveform), sample_rate=16000))
+                   telemetry=dict(audio_samples=len(waveform), sample_rate=16000, session_allocated_bytes=allocated))
         pos = 0
         ids = torch.tensor([prefix], device="cuda")
         history = [None] * self.decoder_layers
@@ -120,7 +125,10 @@ class Transcriber:
                 return
             pos += ids.shape[1]
             ids = torch.tensor([[token]], device="cuda")
-            yield dict(phase="asr_decode", next_phase="asr_decode", tokens=1)
+            cache_bytes = sum(t.untyped_storage().nbytes() for pair in history for t in pair)
+            yield dict(phase="asr_decode", next_phase="asr_decode", tokens=1,
+                       telemetry=dict(session_allocated_bytes={self.cuda_domain: audio_bytes + cache_bytes,
+                                                               "cpu:0": len(pcm)}))
 
     def stream(self, data):
         return AudioStream(self, data)
@@ -172,7 +180,8 @@ class AudioStream:
             return dict(phase="asr_final", tokens=count, output=dict(self.preview, audio_samples=samples))
         update = dict(accepted_samples=samples, transcribed_samples=self.preview_samples,
                       text=self.preview["text"] if self.preview is not None else None)
-        return dict(phase="asr_listen", next_phase="asr_encode", tokens=count, input_boundary=dict(update=update))
+        return dict(phase="asr_listen", next_phase="asr_encode", tokens=count, input_boundary=dict(update=update),
+                    telemetry=dict(session_allocated_bytes={self.model.cuda_domain: 0, "cpu:0": len(self.pcm)}))
 
     def close(self):
         if self.decoder is not None:

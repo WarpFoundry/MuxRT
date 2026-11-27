@@ -67,7 +67,11 @@ def replay(catalog, wav):
             finished = call(sock, {"resources": True})
             plan = next(p for p in json.loads(catalog.read_text())["plans"] if p["id"] == reply["plan"])
             live = [r for r in listening["owners"] if r["kind"] == "session"]
-            assert live == [dict(kind="session", plan=plan["id"], request=ident, reserved_mib=plan["session_mib"])]
+            expected = dict(kind="session", plan=plan["id"], request=ident, reserved_mib=plan["session_mib"])
+            if plan.get("lazy_session_domains"):
+                zeros = {d: 0 for d in plan["lazy_session_domains"]}
+                expected.update(session_allocated_bytes=zeros, sampled_session_bytes=zeros)
+            assert live == [expected]
             for snap in (idle, listening, finished):
                 assert all(r["kind"] != "workspace" for r in snap["owners"])
                 for domain, stats in snap["domains"].items():
@@ -77,6 +81,12 @@ def replay(catalog, wav):
                 assert listening["domains"][domain]["reserved_mib"] == base + size
                 assert finished["domains"][domain]["reserved_mib"] == base
             trace = reply["trace"]
+            device, = plan["compute"]
+            held = [t["resources"]["session_allocated_bytes"][device] for t in trace
+                    if device in t["resources"].get("session_allocated_bytes", {})]
+            if plan.get("lazy_session_domains"):
+                encoded = [t["resources"]["session_allocated_bytes"][device] for t in trace if t["phase"] == "asr_encode"]
+                assert min(held) == 0 < max(encoded) < max(held) <= plan["session_mib"][device] * 1048576
             boundaries = [t["turn"] for t in trace if t["phase"] == "asr_listen"]
             assert boundaries[1] < peer["trace"][0]["turn"] < boundaries[2]
             assert len(boundaries) == len(partials)+1
@@ -99,6 +109,7 @@ def replay(catalog, wav):
                         partials=partials, final=reply["ok"], matches_one_shot_tokens=True,
                         offset_retry_matches=True, sequence_error=bad_seq["error"], offset_error=rejected["error"],
                         embedding_turn=peer["trace"][0]["turn"], boundary_turns=boundaries,
+                        reported_private_cuda_bytes=held,
                         encoded_samples=[t["work"]["count"] for t in trace if t["phase"]=="asr_encode"])
         finally:
             if server.poll() is None:

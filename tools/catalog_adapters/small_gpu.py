@@ -28,6 +28,7 @@ def describe(d, args, capacity, features, root):
                                   ("bge.py" if embedding else "whisper.py")))))
             if whisper:
                 plans[-1]["tasks"].append("asr-stream")
+                plans[-1]["lazy_session_domains"] = [device, "cpu:0"]
                 plans[-1]["phase_work_mib"] = {"asr_decode": {device: 64}}
         return plugins, plans
     return None

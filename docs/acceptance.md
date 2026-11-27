@@ -916,3 +916,40 @@ python3 tests/encoder_weight_residency.py "$OUT/encoders.json" "$JFK_WAV" "$OUT/
 "$MODEL_PYTHON" tests/small_gpu_tasks.py "$MODELS" "$OUT/encoders.json" "$JFK_WAV" "$OUT/reference.json"
 python3 tests/package_weight_residency.py "$MODEL_PYTHON" "$OUT/packed.json"
 ```
+
+## 多个实例共同满足同一次准入
+
+RTX 5060 Ti 上同时驻留两个执行相同查表任务的仓库外模型包，一个从两位编码重建权重，另一个直接加载密集 INT32 表。每个实例各有 2 MiB 可回收存储。先访问重建成本较高的实例，再访问较低的实例，随后提交一个会等待追加输入的扩散任务。
+
+| GPU 缺额 | 策略和实际动作 |
+|---|---|
+| 2 MiB，轮转策略 | 按最近使用时间选择两位编码实例。下次授额时实测重建表用时 16.83 ms。 |
+| 2 MiB，交互策略 | 两个包都提供实测估计，调度器保留成本较高的表，回收密集表。下次授额时实测重建表用时 0.23 ms。 |
+| 4 MiB，交互策略 | 两个实例各归还 2 MiB。驱动每次释放的段中还含分配器的原有空闲空间；调度账本合计确认 4 MiB。 |
+
+三次回放的扩散结果均与独立运行一致。两张表恢复后继续得到参考分值 −2。表中的耗时为各自单次重建时间，具体数值随运行负载变化。[CUDA 实测记录](../evidence/small-gpu/reclaim-donors.json) · [回放脚本](../tests/reclaim_donors.py)
+
+同一算法另在调度测试中同时限制主存和显存。前台请求需要补足 5 MiB 主存和 10 MiB 显存。调度器先确认主存归还，随后向一个实例申请 6 MiB 显存，实际仅归还 5 MiB，再向另一实例申请剩余的 5 MiB。旧的设备采样期间没有追加多余的回收，更新采样后前台才开始。供给总量不足的对照场景走已有的实例卸载策略。[多域准入测试](../crates/dispatch/tests/admission.rs)
+
+### Whisper、BGE 和扩散会话的同卡对照
+
+共享服务先用 Whisper Tiny 转写同一段录音，用 BGE-small-zh-v1.5 对同一批三个文本计算嵌入。此时两个实例仍在 GPU 上，两条请求均已结束。新到的扩散会话需要再腾出 90 MiB 才能运行。设备逻辑上限为 1,990 MiB；测试为扩散会话声明了 384 MiB 会话额度，以形成可重复的竞争。Whisper 能借出 68 MiB，BGE 能借出 50 MiB。
+
+使用 `1532113` 的共享服务作为对照，两个版本使用相同的模型文件、当前执行插件和容量设置。串行运行五对试验，交替两版本的先后顺序。
+
+| 结果 | 原共享服务 | 多实例回收 |
+|---|---:|---:|
+| 发生整实例卸载的轮数 | 5/5，每次卸载 Whisper，撤销 640 MiB 常驻额度 | 0/5 |
+| 确认的权重归还 | 由卸载满足缺额 | 每次共 90 MiB，4 次为 Whisper 40 + BGE 50，1 次为 Whisper 68 + BGE 22 |
+| 扩散结束后下一次 ASR 与嵌入请求的耗时之和，中位数 | 1,479.07 ms | 94.76 ms |
+
+每轮都逐项比对了两个模型恢复服务后的输出。Whisper 转写与 token 序列、三个 512 维嵌入和扩散输出均与各自全驻留对照相同。表中时间包含这两条后续请求的调度、推理及所需重建，采自单机五轮回放；节省的时间主要来自保留 Whisper 实例。单看 BGE 请求，本轮新调度器的五次耗时均高于对应的原服务，它承担了部分权重重读。
+
+另一组回放把两个扩散会话都留在输入边界。BGE 在两次准入之间没有接到新请求，第一次归还 4 MiB 并上报仍可借 44 MiB，第二次再归还 24 MiB。两笔额度分别记账，实例持续驻留，两个扩散结果相同，下一个嵌入请求也与独立结果一致。[逐轮原始记录](../evidence/small-gpu/encoder-reclaim-donors.json) · [回放脚本](../tests/encoder_reclaim_donors.py)
+
+```sh
+python3 tests/reclaim_donors.py "$MODEL_PYTHON" "$OUT/reclaim-donors.json"
+python3 tests/encoder_reclaim_donors.py "$OUT/encoders.json" "$JFK_WAV" "$OUT/encoder-donors.json" --repeat 5 --baseline "$OLD_EDGE"
+```
+
+`encoders.json` 的生成方式见上一节。`OLD_EDGE` 为 `1532113` 构建的 release 版 `edge`。省略 `--baseline` 时只回放当前服务。

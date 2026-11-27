@@ -1,0 +1,47 @@
+{
+  "models": [
+    {
+      "compute": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "model": "Qwen3.5-0.8B",
+      "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "plan_sha256": "e5c2b3544d011141d3784eec447a041b043927c61032632f527be4d887ab9ca6",
+      "plugin": "text"
+    },
+    {
+      "compute": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "model": "bge-small-zh-v1.5",
+      "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "plan_sha256": "866e515b39cf1f571b626b9950310475e602bf003dba9da15f8867443356cb30",
+      "plugin": "embedding"
+    }
+  ],
+  "events": {
+    "request_rejected": 1,
+    "request_accepted": 4,
+    "worker_command": 20,
+    "instance_loaded": 3,
+    "request_result": 4,
+    "worker_reaped": 2,
+    "instance_fault": 1
+  },
+  "service_counts": {
+    "enabled": true,
+    "level": "debug",
+    "oversize": 0,
+    "queue_dropped": 0,
+    "sampled_out": 4,
+    "write_failed": 0,
+    "written": 29
+  },
+  "worker_failure": "worker_failure",
+  "surviving_pid_unchanged": true,
+  "payload_marker_absent": true,
+  "sdk_service_baseline_identical": true,
+  "unwritable_directory_output_identical": true,
+  "embedding_sha256": "7392145dfa6a0a45330dfd94590a2b41b493bd453e162b418dc85be0a32694e1",
+  "chat_generated_tokens": 8
+}

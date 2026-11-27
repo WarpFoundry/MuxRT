@@ -1,0 +1,48 @@
+//! Replace the journal sink while exercising the public direct SDK.
+use edge::{
+    journal::{Journal, Level},
+    Catalog, Executor, Request,
+};
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+#[test]
+fn embedded_host_receives_metadata_through_its_own_sink() -> anyhow::Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/linear");
+    let catalog: Catalog = serde_json::from_slice(&fs::read(root.join("catalog.json"))?)?;
+    let request: Request = serde_json::from_slice(&fs::read(root.join("requests.jsonl"))?)?;
+    let records = Arc::new(Mutex::new(Vec::new()));
+    let receiver = records.clone();
+    let journal = Journal::with_sink(
+        move |line| {
+            receiver
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice::<Value>(line)?);
+            Ok(())
+        },
+        32,
+        Level::Info,
+        1,
+        65536,
+    );
+    let mut exec = Executor::load_with_journal(&catalog, "linear-v1-cpu", &root, journal.clone())?;
+    assert!(exec.start(request)?.output.is_some());
+    drop(exec);
+    journal.flush();
+    let rows = records.lock().unwrap();
+    assert_eq!(journal.status()["written"], rows.len());
+    assert!(rows.iter().any(|r| r["event"] == "worker_reaped"));
+    let complete = rows
+        .iter()
+        .find(|r| r["fields"]["terminal"] == true)
+        .unwrap();
+    assert_eq!(complete["fields"]["instance"]["model"], "linear-v1");
+    assert_eq!(complete["fields"]["request_id"], "example");
+    assert!(!serde_json::to_string(&*rows)?.contains("vectors"));
+    Ok(())
+}

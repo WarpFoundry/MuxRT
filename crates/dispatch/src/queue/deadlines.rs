@@ -263,6 +263,7 @@ impl Dispatcher {
         } else {
             self.last_load_ms(i)
                 .unwrap_or(self.catalog.plans[i].load_ms as f64)
+                + self.fetch_cost(i, Instant::now())?
         };
         let steps = e.remaining_steps.map_or(1, |n| n.get());
         let step = self.step_cost(i, stage)?;

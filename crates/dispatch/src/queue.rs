@@ -14,7 +14,7 @@ use crate::{
     timing::{Point, Stage, Timings},
 };
 use anyhow::{bail, ensure, Result};
-use contracts::{Catalog, InputChunk, Memory, Plan, Progress, Request, ABI};
+use contracts::{Catalog, InputChunk, Memory, Plan, Progress, ReleaseAvailability, Request, ABI};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -376,7 +376,8 @@ pub struct Dispatcher {
     entries: BTreeMap<String, Entry>,
     pending_warm: VecDeque<usize>,
     prepared: BTreeSet<usize>,
-    preparing: BTreeSet<usize>,
+    preparing: BTreeMap<usize, Instant>,
+    availability: BTreeMap<usize, ReleaseAvailability>,
     failures: BTreeMap<usize, restart::Failure>,
     residents: BTreeMap<usize, Resident>,
     relocations: BTreeMap<String, relocation::Reservation>,
@@ -434,7 +435,8 @@ impl Dispatcher {
         Ok(Self {
             pending_warm,
             prepared: BTreeSet::new(),
-            preparing: BTreeSet::new(),
+            preparing: BTreeMap::new(),
+            availability: BTreeMap::new(),
             failures: BTreeMap::new(),
             catalog,
             policy,
@@ -656,25 +658,60 @@ impl Dispatcher {
                 .collect();
             let stage = e.next_stage();
             candidates.sort_by_key(|(i, p)| {
-                self.policy.route_key(
-                    p,
-                    self.residents.contains_key(i),
-                    self.measured
-                        .get(i)
-                        .and_then(|profile| profile.estimate(&stage, 1)),
-                    self.last_load_ms(*i),
+                let warm = self.residents.contains_key(i);
+                let fetch = self.fetch_cost(*i, now);
+                let load = self.last_load_ms(*i);
+                let estimated_load = match fetch {
+                    Some(ms) if ms > 0. => Some(load.unwrap_or(p.load_ms as f64) + ms),
+                    _ => load,
+                };
+                (
+                    self.policy.acquisition_class(
+                        if warm {
+                            None
+                        } else {
+                            self.availability.get(i).copied()
+                        },
+                        fetch.is_some(),
+                    ),
+                    self.policy.route_key(
+                        p,
+                        warm,
+                        self.measured
+                            .get(i)
+                            .and_then(|profile| profile.estimate(&stage, 1)),
+                        estimated_load,
+                    ),
                 )
             });
             let mut trim = None;
-            let awaiting_artifacts = candidates.iter().any(|(i, _)| self.preparing.contains(i));
+            let awaiting_artifacts = candidates
+                .iter()
+                .any(|(i, _)| self.preparing.contains_key(i));
+            let mut passed_install = false;
             let mut prepare = None;
             let mut possible_eviction = None;
             let mut consolidation = None;
             let mut parking = None;
             for (i, p) in candidates {
-                // While a compatible release is in flight, an already resident
-                // alternative can serve this request without a second cold start.
-                if awaiting_artifacts && !self.residents.contains_key(&i) {
+                if self.preparing.contains_key(&i) {
+                    passed_install = true;
+                    continue;
+                }
+                // A cold alternative can bypass an acquisition only if it ranks
+                // ahead of it and its own release can be assembled locally.
+                if awaiting_artifacts
+                    && !self.residents.contains_key(&i)
+                    && (passed_install
+                        || !matches!(
+                            self.availability.get(&i),
+                            Some(
+                                ReleaseAvailability::Installed
+                                    | ReleaseAvailability::Local
+                                    | ReleaseAvailability::Unmanaged
+                            )
+                        ))
+                {
                     continue;
                 }
                 if p.compute.iter().any(|d| busy.contains(d)) {

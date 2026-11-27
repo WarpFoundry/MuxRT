@@ -1,4 +1,4 @@
-use contracts::{Plan, Request};
+use contracts::{Plan, ReleaseAvailability, Request};
 
 /// Estimated serial time to finish a resident group versus the cold reload avoided.
 pub struct DrainCost {
@@ -46,6 +46,10 @@ pub trait Policy: Send {
     }
     fn retirement_key(&self, plan: &Plan, last_used: u64, _load_ms: Option<f64>) -> (u64, u64) {
         self.eviction_key(plan, last_used)
+    }
+    /// Lower classes rank first. Custom policies retain their existing order by default.
+    fn acquisition_class(&self, _state: Option<ReleaseAvailability>, _estimated: bool) -> u8 {
+        0
     }
     fn route_key(
         &self,
@@ -109,6 +113,13 @@ impl Policy for Interactive {
             last_used.saturating_add((reload_ms / plan.step_ms.max(1) as f64) as u64),
             last_used,
         )
+    }
+    fn acquisition_class(&self, state: Option<ReleaseAvailability>, estimated: bool) -> u8 {
+        match state {
+            Some(ReleaseAvailability::Unavailable) => 2,
+            Some(ReleaseAvailability::Download) if !estimated => 1,
+            _ => 0,
+        }
     }
     fn route_key(&self, p: &Plan, warm: bool, step_ms: Option<f64>, load_ms: Option<f64>) -> u64 {
         let reload = if warm {

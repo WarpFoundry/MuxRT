@@ -1,12 +1,64 @@
 use super::*;
 
 impl Dispatcher {
+    pub fn observe_release(&mut self, plan: usize, state: ReleaseAvailability) {
+        self.availability.insert(plan, state);
+        if state != ReleaseAvailability::Installed && !self.residents.contains_key(&plan) {
+            self.prepared.remove(&plan);
+        }
+    }
+
+    /// An independent SDK may populate the store while this service waits for an origin.
+    pub fn waiting_release_alternatives(&self) -> BTreeSet<usize> {
+        let mut alternatives = BTreeSet::new();
+        if self.preparing.is_empty() {
+            return alternatives;
+        }
+        for entry in self.entries.values().filter(|e| e.bound.is_none()) {
+            if !self
+                .preparing
+                .keys()
+                .any(|&i| self.candidate(entry, i, &self.catalog.plans[i]))
+            {
+                continue;
+            }
+            for (&i, state) in &self.availability {
+                if matches!(
+                    state,
+                    ReleaseAvailability::Download | ReleaseAvailability::Unavailable
+                ) && !self.preparing.contains_key(&i)
+                    && self.candidate(entry, i, &self.catalog.plans[i])
+                {
+                    alternatives.insert(i);
+                }
+            }
+        }
+        alternatives
+    }
+
+    pub(super) fn fetch_cost(&self, plan: usize, now: Instant) -> Option<f64> {
+        if self.residents.contains_key(&plan) {
+            return Some(0.);
+        }
+        match self.availability.get(&plan) {
+            Some(ReleaseAvailability::Unavailable) => None,
+            Some(ReleaseAvailability::Download) => {
+                let ms = self.catalog.plans[plan].fetch_ms? as f64;
+                let elapsed = self.preparing.get(&plan).map_or(0., |t| {
+                    now.saturating_duration_since(*t).as_secs_f64() * 1000.
+                });
+                (elapsed <= ms).then_some(ms - elapsed)
+            }
+            _ => Some(0.),
+        }
+    }
+
     pub(super) fn needs_release(&self, plan: usize) -> bool {
         !self.catalog.plans[plan].release.is_empty() && !self.prepared.contains(&plan)
     }
 
     pub(super) fn start_preparation(&mut self, plan: usize) -> Action {
-        self.preparing.insert(plan);
+        self.preparing.insert(plan, Instant::now());
         self.lifecycle.entry(plan).or_insert_with(|| json!({}))["artifacts"] =
             json!({"status":"preparing"});
         Action::Prepare { plan }
@@ -17,6 +69,8 @@ impl Dispatcher {
         self.preparing.remove(&plan);
         let state = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
         let Some(reason) = error else {
+            self.availability
+                .insert(plan, ReleaseAvailability::Installed);
             self.prepared.insert(plan);
             state["artifacts"] = json!({"status":"ready","elapsed_ms":ms});
             return Vec::new();

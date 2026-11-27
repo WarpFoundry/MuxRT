@@ -440,6 +440,11 @@ fn drive(
     let content = fs::read(&path)?;
     let cat: Arc<Catalog> = Arc::new(serde_json::from_slice(&content)?);
     let mut core = Dispatcher::new(serde_json::from_slice(&content)?, policy)?;
+    let probes = cat
+        .plans
+        .iter()
+        .map(|p| edge::ReleaseProbe::new(p, &root))
+        .collect::<Result<Vec<_>>>()?;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut pending = BTreeMap::new();
     let mut drain = false;
@@ -483,6 +488,7 @@ fn drive(
             thread::sleep(std::time::Duration::from_secs(1));
         });
     }
+    let mut last_cache_probe = Instant::now();
     loop {
         let first = if core.idle() {
             Some(rx.recv()?)
@@ -496,6 +502,24 @@ fn drive(
             }
         };
         for ev in first.into_iter().chain(rx.try_iter()) {
+            match &ev {
+                Event::Submit(job, ..) => {
+                    for (i, _) in cat
+                        .plans
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| p.accepts(job) && p.compatible(&cat))
+                    {
+                        core.observe_release(i, probes[i].sample());
+                    }
+                }
+                Event::Instances(_) | Event::Prepared(..) => {
+                    for (i, probe) in probes.iter().enumerate() {
+                        core.observe_release(i, probe.sample());
+                    }
+                }
+                _ => (),
+            }
             event(
                 ev,
                 &mut core,
@@ -505,6 +529,12 @@ fn drive(
                 &mut drain,
                 &journal,
             );
+        }
+        if last_cache_probe.elapsed() >= std::time::Duration::from_millis(250) {
+            for i in core.waiting_release_alternatives() {
+                core.observe_release(i, probes[i].sample());
+            }
+            last_cache_probe = Instant::now();
         }
         if drain {
             core.close_input_on_eof();

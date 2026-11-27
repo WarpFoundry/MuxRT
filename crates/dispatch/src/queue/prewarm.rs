@@ -45,7 +45,7 @@ impl Dispatcher {
                 }
             }
             if p.compatible(&self.catalog) && shortage.is_empty() && self.needs_release(index) {
-                if self.preparing.contains(&index) {
+                if self.preparing.contains_key(&index) {
                     self.pending_warm.rotate_left(1);
                     continue;
                 }
@@ -104,14 +104,14 @@ impl Dispatcher {
                     Some(r) if r.first_ack.is_none() => "starting",
                     Some(r) if r.busy.is_some() => "busy",
                     Some(_) => "ready",
-                    None if self.preparing.contains(&i) => "installing",
+                    None if self.preparing.contains_key(&i) => "installing",
                     None if self.retry_ms(i) > 0 => "backoff",
                     None if self.pending_warm.contains(&i) => "pending",
                     None => "unloaded",
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

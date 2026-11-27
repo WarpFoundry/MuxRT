@@ -2526,6 +2526,55 @@ fn deadline_orders_by_latest_start_and_limits_a_loan_to_one_short_batch() {
 }
 
 #[test]
+fn ordinary_route_compares_parallel_and_serial_safe_points_for_pinned_deadlines() {
+    for (alternate_ms, pinned, priority, warm_alt, free_mib, wanted) in [
+        (130, true, 0, true, 100, 2),
+        (130, true, 0, true, 0, 0),
+        (200, true, 0, true, 100, 0), // equal group finish: retain policy order
+        (300, true, 0, true, 100, 0),
+        (130, false, 0, true, 100, 0),
+        (130, true, -1, true, 100, 0),
+        (130, true, 0, false, 100, 0),
+    ] {
+        let mut c = catalog();
+        c.plans[2].model = "large".into();
+        c.plans[0].step_ms = 100;
+        c.plans[2].step_ms = alternate_ms;
+        for p in &mut c.plans {
+            p.tasks.push("warm".into());
+            p.load_ms = 1;
+        }
+        let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+        for plan in ["large", "small"]
+            .into_iter()
+            .take(if warm_alt { 2 } else { 1 })
+        {
+            let mut j = job("warm", "large", 0);
+            j.task = "warm".into();
+            j.plan = Some(plan.into());
+            d.add(j).unwrap();
+            let a = step(&mut d, "warm");
+            done(&mut d, &a, true);
+        }
+        d.observe_headroom(std::time::Instant::now(), [("cpu".into(), free_mib)].into());
+        d.add(job("older", "large", 0)).unwrap();
+        let mut timed = job("due", "large", priority);
+        timed.deadline_ms = Some(2000);
+        timed.plan = pinned.then(|| "large".into());
+        d.add(timed).unwrap();
+        let first = step(&mut d, "older");
+        assert!(
+            matches!(first, Action::Step { plan, .. } if plan == wanted),
+            "{first:?}"
+        );
+        if wanted == 2 {
+            let second = step(&mut d, "due");
+            assert!(matches!(second, Action::Step { plan: 0, .. }));
+        }
+    }
+}
+
+#[test]
 fn tickets_can_borrow_only_the_time_left_after_serial_deadlines_on_their_queue() {
     // Two 100 ms jobs due near 250 ms leave less than one 100 ms ordinary turn.
     for (batched, alternative, ordinary_model, second_due, expected) in [

@@ -779,7 +779,9 @@ impl Dispatcher {
             })
             .collect();
         ranked.sort_by_key(|(rank, e)| (*rank, e.ticket));
-        if self.policy.schedules_deadlines() {
+        let has_deadlines = self.policy.schedules_deadlines()
+            && ranked.iter().any(|(_, e)| e.job.deadline_ms.is_some());
+        if has_deadlines {
             for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
                 self.order_deadlines(group, now);
             }
@@ -834,6 +836,9 @@ impl Dispatcher {
                     ),
                 )
             });
+            if has_deadlines {
+                self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, &ledger, &available);
+            }
             let mut trim = None;
             let awaiting_artifacts = candidates
                 .iter()

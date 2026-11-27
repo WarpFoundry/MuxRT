@@ -415,6 +415,92 @@ impl Dispatcher {
         Some((queue?, ms))
     }
 
+    // Check a new warm session against both the ledger and the latest device headroom.
+    fn warm_open_fits(&self, e: &Entry, p: &Plan, ledger: &Ledger, available: &Memory) -> bool {
+        let extra = [&p.session_mib, e.workspace(p)];
+        !self.unobserved_domains(&extra, false)
+            && ledger.shortage(&extra).is_empty()
+            && available.iter().all(|(domain, free)| {
+                extra[0]
+                    .get(domain)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(extra[1].get(domain).copied().unwrap_or(0))
+                    <= *free
+            })
+    }
+
+    /// Among already preferred warm routes, minimize the time for this turn and
+    /// queued, device-bound deadline turns to all reach their next safe point.
+    pub(super) fn prefer_parallel_turn(
+        &self,
+        e: &Entry,
+        stage: &Stage,
+        routes: &mut [(usize, &Plan)],
+        busy: &BTreeSet<&String>,
+        ledger: &Ledger,
+        available: &Memory,
+    ) {
+        if routes.len() < 2
+            || e.job.deadline_ms.is_some()
+            || e.bound.is_some()
+            || e.parked.is_some()
+            || e.cancelled
+        {
+            return;
+        }
+        let warm = routes
+            .iter()
+            .take_while(|(i, _)| self.residents.contains_key(i));
+        let choices: Vec<_> = warm
+            .enumerate()
+            .filter_map(|(pos, &(i, p))| {
+                let [queue] = p.compute.as_slice() else {
+                    return None;
+                };
+                if busy.contains(queue)
+                    || self.free_session_slots(i) == 0
+                    || p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
+                    || !self.warm_open_fits(e, p, ledger, available)
+                {
+                    return None;
+                }
+                Some((pos, queue.as_str(), self.step_cost(i, stage)?))
+            })
+            .collect();
+        // Keep the policy's first choice when it uses an incomparable execution mode.
+        let Some(&(0, first, _)) = choices.first() else {
+            return;
+        };
+        if !choices.iter().any(|&(_, queue, _)| queue != first) {
+            return;
+        }
+        let rank = self.policy.rank(&e.job, self.tick - e.since);
+        let mut demand = BTreeMap::<&str, f64>::new();
+        for other in self.entries.values().filter(|other| {
+            other.job.deadline_ms.is_some()
+                && self.policy.rank(&other.job, self.tick - other.since) >= rank
+        }) {
+            if let Some((queue, ms)) = self.serial_turn(other) {
+                if choices.iter().any(|&(_, device, _)| device == queue) {
+                    *demand.entry(queue).or_default() += ms;
+                }
+            }
+        }
+        if !demand.contains_key(first) {
+            return;
+        }
+        let longest = demand.values().copied().fold(0., f64::max);
+        let finish =
+            |queue: &str, ms: f64| longest.max(ms + demand.get(queue).copied().unwrap_or(0.));
+        if let Some(&(winner, _, _)) = choices
+            .iter()
+            .min_by(|a, b| finish(a.1, a.2).total_cmp(&finish(b.1, b.2)))
+        {
+            routes[..=winner].rotate_right(1);
+        }
+    }
+
     /// Minimum time left after the serial turns due by each successive deadline.
     fn serial_margins<'a>(
         &'a self,
@@ -716,19 +802,7 @@ impl Dispatcher {
                 {
                     return None;
                 }
-                // Do not speculate on reclaiming memory. Require room even with the in-flight workspace charged.
-                let extra = [&p.session_mib, e.workspace(p)];
-                if self.unobserved_domains(&extra, false)
-                    || !ledger.shortage(&extra).is_empty()
-                    || available.iter().any(|(d, n)| {
-                        extra[0]
-                            .get(d)
-                            .copied()
-                            .unwrap_or(0)
-                            .saturating_add(extra[1].get(d).copied().unwrap_or(0))
-                            > *n
-                    })
-                {
+                if !self.warm_open_fits(e, p, ledger, available) {
                     return None;
                 }
                 let busy_ms = self.busy_ms(p, now_us)?;

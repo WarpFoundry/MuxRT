@@ -39,6 +39,12 @@ routes = [("GET","/custom/models",inventory)]
                 for url in ["/v1/models","/edge/v1/models","/v1/messages"]:
                     assert (await client.get(url)).status == 404
             async with TestClient(TestServer(application(sock, enabled=["native"]))) as client:
+                inventory = await (await client.get("/edge/v1/models")).json()
+                assert inventory["revisions"] == {}
+                missing = await client.post("/edge/v1/infer", json={
+                    "task":"embedding", "model":"linear-v1", "revision":"unknown",
+                    "input":{"vectors":[[1,2,3]]}})
+                assert "no compatible plan" in (await missing.json())["error"]
                 bad = await client.post("/edge/v1/infer", data='{"task":"embedding","input":NaN}',
                                         headers={"Content-Type":"application/json"})
                 assert bad.status == 400 and "non-finite" in (await bad.json())["error"]

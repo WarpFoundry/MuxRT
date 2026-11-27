@@ -135,8 +135,6 @@ impl Dispatcher {
             ensure!(
                 ids.insert(&p.id)
                     && catalog.plugins.contains_key(&p.plugin)
-                    && p.context > 0
-                    && p.chunk > 0
                     && !p.compute.is_empty()
                     && p.cache_growth_mib
                         .keys()

@@ -10,6 +10,8 @@ import sys
 
 class Instance:
     def __init__(self, plan):
+        if plan.get("context", 0) <= 0 or plan.get("chunk", 0) <= 0:
+            raise ValueError("this text execution graph requires positive context and chunk limits")
         self.plan = plan
         self.sessions = {}
         opts = plan["options"]

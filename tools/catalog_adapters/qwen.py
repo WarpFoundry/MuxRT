@@ -1,0 +1,118 @@
+"""Deployment plans for the Qwen 3.5 text tower and compatible decision adapters."""
+import copy
+import json
+
+
+def describe(d, args, capacity, features, root):
+    if not (d / "config.json").exists() and not (d / "adapter_config.json").exists():
+        return None
+    gpu_only = getattr(args, "gpu_only", False)
+    plans = []
+    dec = (d / "head.pt").is_file()
+    base = d
+    extra = {}
+    if getattr(args, "chat_template", None):
+        extra["chat_template"] = str(args.chat_template.resolve())
+    if (d / "adapter_config.json").is_file():
+        name = json.loads((d / "adapter_config.json").read_text())[
+            "base_model_name_or_path"
+        ].split("/")[-1]
+        if args.bases is None:
+            raise ValueError(f"{d.name} needs --bases containing {name}")
+        base = (args.bases / name).resolve()
+        if not (base / "source-revision").exists():
+            raise ValueError(f"missing verified base {base}")
+        extra["adapter"] = str(d)
+    c = json.loads((base / "config.json").read_text())
+    prefix_budget = getattr(args, "prefix_cache_mib", 0)
+    if prefix_budget < 0 or (prefix_budget and not (args.kv_page_tokens and args.prefix_share_scope)):
+        raise ValueError("prefix reuse needs --kv-page-tokens and --prefix-share-scope")
+    initial_pool = getattr(args, "kv_initial_mib", None)
+    if initial_pool is not None and (not args.kv_page_tokens or not 0 <= initial_pool <= args.kv_pool_mib):
+        raise ValueError("initial KV quota requires paging and must lie between zero and the pool ceiling")
+    text = c.get("text_config", c)
+    if text.get("model_type") != "qwen3_5_text":
+        return None
+    big = text["hidden_size"] >= 5000
+    for device in capacity:
+        cpu = device.startswith("cpu:")
+        if gpu_only and cpu:
+            continue
+        # Published capacity budgets are conservative deployment estimates, in MiB.
+        # CPU mapped weights can be reclaimed. Bound the resident working set.
+        keep = (
+            (1536 if cpu else 9000)
+            if big
+            else (1200 if text["hidden_size"] <= 1024 else 7900)
+        )
+        reserve = {device: keep + 512}
+        if not cpu:
+            # Include the host-side tensor library, mappings, and shard staging in GPU plans.
+            reserve["cpu:0"] = (
+                4608 if big else (2560 if text["hidden_size"] <= 1024 else 3328)
+            )
+        p = dict(
+            id=d.name + "@" + device.split(":")[0] + "-" + device.split(":", 1)[1],
+            model=d.name,
+            tasks=["classify"] if dec else ["chat", "next-token"],
+            plugin="text",
+            requires={device: features.get(device, [])},
+            compute=[device],
+            resident_mib=reserve,
+            session_mib={device: 512 if big else 160},
+            work_mib={device: 2048 if big else 700},
+            load_ms=1000,
+            step_ms=500 if cpu else 50,
+            context=args.context,
+            chunk=args.chunk,
+            options=dict(
+                weights=str(base),
+                tokenizer=str(d),
+                library=str(root / "build/edge_native.so"),
+                keep_mib=keep,
+                threads=args.threads,
+                **extra,
+            ),
+        )
+        width = getattr(args, "kv_page_tokens", 0)
+        if width and not cpu:
+            pool = args.kv_pool_mib
+            if pool <= 0:
+                raise ValueError("KV page pool must have a positive budget")
+            initial = pool if initial_pool is None else initial_pool
+            p["resident_mib"][device] += initial
+            if initial < pool:
+                p["cache_growth_mib"] = {device: pool - initial}
+            p["options"].update(kv_page_tokens=width, kv_pool_mib=pool)
+            if prefix_budget:
+                p["resident_mib"][device] += prefix_budget
+                p["options"].update(prefix_cache_mib=prefix_budget, prefix_share_scope=args.prefix_share_scope)
+        if not dec and args.decode_batch > 1:
+            p["decode_batch"] = args.decode_batch
+            p["work_mib"][device] *= args.decode_batch
+        if dec:
+            p["options"]["head"] = str(d / "head.pt")
+        plans.append(p)
+        gpu_layers = getattr(args, "gpu_layers", None)
+        layers = len(text["layer_types"])
+        if gpu_layers is not None and not cpu:
+            if not 0 < gpu_layers < layers:
+                raise ValueError("--gpu-layers must split the model")
+            mixed = copy.deepcopy(p)
+            mixed["id"] += "-mixed"
+            mixed["compute"].append("cpu:0")
+            mixed.pop("cache_growth_mib", None)  # Mixed plans retain a fixed GPU pool.
+            cpu_cache = min(1536, max(128, keep * (layers - gpu_layers) // layers))
+            gpu_cache = max(128, keep * gpu_layers // layers)
+            mixed["options"].update(
+                placement=["cpu"] * (layers - gpu_layers) + ["cuda"] * gpu_layers,
+                keep_mib={"cpu": cpu_cache, "cuda": gpu_cache},
+            )
+            mixed["resident_mib"] = {
+                device: gpu_cache + 512 + p["options"].get("kv_pool_mib", 0) + prefix_budget,
+                "cpu:0": cpu_cache + reserve["cpu:0"] + prefix_budget,
+            }
+            mixed["session_mib"]["cpu:0"] = mixed["session_mib"][device]
+            mixed["work_mib"]["cpu:0"] = mixed["work_mib"][device]
+            plans.append(mixed)
+    return {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}, plans

@@ -70,7 +70,18 @@ pub struct Plan {
     /// Optional per-phase workspace within work_mib. Batch plans retain their full batch budget.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub phase_work_mib: BTreeMap<String, Memory>,
+    /// Optional legacy limits for plugins that consume a bounded context or chunk.
+    #[serde(
+        default,
+        skip_serializing_if = "no_limit",
+        deserialize_with = "read_limit"
+    )]
     pub context: usize,
+    #[serde(
+        default,
+        skip_serializing_if = "no_limit",
+        deserialize_with = "read_limit"
+    )]
     pub chunk: usize,
     #[serde(default)]
     pub load_ms: u64,
@@ -88,6 +99,14 @@ pub struct Object {
     pub source: String,
     #[serde(default)]
     pub executable: bool,
+}
+
+fn no_limit(value: &usize) -> bool {
+    *value == 0
+}
+
+fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error> {
+    Ok(std::num::NonZeroUsize::deserialize(d)?.get())
 }
 
 impl Plan {

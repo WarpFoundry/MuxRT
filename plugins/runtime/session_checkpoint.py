@@ -25,6 +25,21 @@ class PayloadWriter:
 
 class PackageCheckpoint:
     protocol = "edge-model-checkpoint-v1"
+    verified_input_snapshot = True
+
+    @staticmethod
+    def verify_boundary(sequence, boundary, expected):
+        if expected is None:
+            return
+        # Compare JSON types as well as values (Python equates True and 1).
+        cursor = (
+            {"next_sequence": sequence, "partial": boundary.get("update")}
+            if boundary is not None else None
+        )
+        if json.dumps(cursor, sort_keys=True, allow_nan=False) != json.dumps(
+            expected, sort_keys=True, allow_nan=False
+        ):
+            raise ValueError("checkpoint does not match committed input sequence and partial output")
 
     def __init__(self, plan, model, schema):
         self.model = model
@@ -73,7 +88,8 @@ class PackageCheckpoint:
             return size + len(self._header(ident, session, size))
         return None
 
-    def export(self, ident, session, directory, allowance):
+    def export(self, ident, session, directory, allowance, *, expected_boundary=None):
+        self.verify_boundary(session.sequence, session.boundary, expected_boundary)
         size = self.model.checkpoint_size(session.state)
         if type(size) is not int or size < 0:
             raise ValueError("invalid declared checkpoint size")
@@ -92,7 +108,7 @@ class PackageCheckpoint:
         (directory / "session.json").write_bytes(header)
         return {"bytes": total, "payload_bytes": size}
 
-    def restore(self, ident, directory, allowance):
+    def restore(self, ident, directory, allowance, *, expected_boundary=None):
         folder = Path(directory)
         header, payload = folder / "session.json", folder / "state.bin"
         size = payload.stat().st_size
@@ -107,6 +123,7 @@ class PackageCheckpoint:
         ):
             raise ValueError("incompatible model package checkpoint")
         task, sequence, boundary = meta["task"], meta["sequence"], meta["boundary"]
+        self.verify_boundary(sequence, boundary, expected_boundary)
         with payload.open("rb") as stream:
             state = self.model.read_checkpoint(task, stream)
         return task, state, sequence, boundary, {"bytes": total, "payload_bytes": size}

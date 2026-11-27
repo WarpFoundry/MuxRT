@@ -149,9 +149,11 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 if checkpoint_factory is not None:
                     checkpoint = checkpoint_factory(req["plan"], backend)
                     if isinstance(result, dict):
-                        result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint")}
+                        result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint","verified_input_snapshot")}
                     if checkpoint is not None:
                         result = dict(result or {}, snapshot_group=checkpoint.group, snapshot_protocol=checkpoint.protocol, host_checkpoint="directory-v1")
+                        if getattr(checkpoint, "verified_input_snapshot", False):
+                            result["verified_input_snapshot"] = True
             elif op == "trim_memory":
                 result = backend.trim_memory(req["domain"], req["mib"], keep_page_quota=req.get("keep_page_quota", False))
             elif op == "renew_resident":
@@ -213,12 +215,17 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 if checkpoint is None:
                     raise ValueError("model has no checkpoint codec")
                 ident = req["id"]
+                options = {}
+                if "expected_boundary" in req:
+                    if not getattr(checkpoint, "verified_input_snapshot", False):
+                        raise ValueError("checkpoint codec cannot verify committed input")
+                    options["expected_boundary"] = req["expected_boundary"]
                 if op == "export":
-                    result = checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"))
+                    result = checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"), **options)
                 else:
                     if ident in sessions:
                         raise ValueError("duplicate session")
-                    task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
+                    task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"), **options)
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
                     if isinstance(result, dict):
                         report_session(ident, result, restored=True)

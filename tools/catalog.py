@@ -115,6 +115,7 @@ if __name__ == "__main__":
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"
     )
     p.add_argument("--kv-page-tokens", type=int, choices=(8, 16, 32, 64), help="enable paged CUDA full attention")
+    p.add_argument("--kv-format", choices=["native","int8-token-head"],default="native")
     p.add_argument("--kv-pool-mib", type=int, default=32, help="per-instance physical KV page budget")
     p.add_argument("--kv-initial-mib", type=int, help="initial single-GPU KV quota; later steps request additional MiB")
     p.add_argument("--prefix-cache-mib", type=int, default=0, help="cap retained hybrid prefix snapshots")

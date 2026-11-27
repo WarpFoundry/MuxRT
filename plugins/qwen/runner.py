@@ -47,6 +47,7 @@ class Instance:
             opts.get("placement"),
             opts.get("kv_page_tokens", 0),
             opts.get("kv_pool_mib", 0),
+            opts.get("kv_format", "native"),
         )
         from layout import grouped, memory_plan, schema_id
         layers = self.graph.layers

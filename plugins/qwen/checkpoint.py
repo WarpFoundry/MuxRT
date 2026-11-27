@@ -60,7 +60,7 @@ def export(worker, ident, destination, staging_bytes=None):
         for i, block in enumerate(blocks):
             if worker.graph.paged_layer(i):
                 paged[i] = block
-                counts.append(2)
+                counts.append(len(worker.graph.layers[i]["states"]))
                 continue
             counts.append(len(block))
             for j, t in enumerate(block):
@@ -73,13 +73,13 @@ def export(worker, ident, destination, staging_bytes=None):
         id=ident,
         identity=identity(worker),
         session=meta,
+        state_schema_sha256=worker.load_report["state_schema_sha256"],
         hidden=len(session["hidden"]),
     )
     page_payload = 0
     page_storage = Counter()
-    for table in paged.values():
-        _, heads, _, dim = table.pages[0].tensor.shape
-        page_payload += 2 * heads * table.length * dim * table.pages[0].tensor.element_size()
+    for i,table in paged.items():
+        page_payload += worker.graph.layer_page_bytes[i] // worker.graph.pages.width * table.length
         for page in table.pages:
             page_storage[str(page.tensor.device)] += page.tensor.untyped_storage().nbytes()
     payload = page_payload + sum(t.numel() * t.element_size() for t in tensors.values())
@@ -112,6 +112,7 @@ def restore(worker, ident, source, staging_bytes=None):
         data["format"] != 1
         or data["id"] != ident
         or data["identity"] != identity(worker)
+        or data.get("state_schema_sha256",worker.load_report["state_schema_sha256"]) != worker.load_report["state_schema_sha256"]
     ):
         raise ValueError("incompatible session checkpoint")
     s = data["session"]
@@ -127,7 +128,7 @@ def restore(worker, ident, source, staging_bytes=None):
         at, counts, history = cache
         if len(counts) != len(worker.graph.placement):
             raise ValueError("invalid cache depth")
-        dtypes = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32}
+        dtypes = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32,"I8":torch.int8}
         for i, n in enumerate(counts):
             specs = worker.graph.layers[i]["states"]
             if n != len(specs):
@@ -155,12 +156,10 @@ def restore(worker, ident, source, staging_bytes=None):
             if not worker.graph.paged_layer(i):
                 continue
             keys = [f"b.{i}.{j}" for j in range(count)]
-            k, v = (tensors[key] for key in keys)
             device = worker.graph.placement[i]
             width = worker.graph.pages.width
-            padding = (-at) % width
-            required[device] += padding * k.shape[0] * k.shape[2] * (k.element_size()+v.element_size())
-            page_layers[i] = (k, v)
+            required[device] += (-at % width) * (worker.graph.layer_page_bytes[i] // width)
+            page_layers[i] = [tensors[key] for key in keys]
             for key in keys:
                 del targets[key]
     for device, size in required.items():
@@ -176,7 +175,8 @@ def restore(worker, ident, source, staging_bytes=None):
         blocks = []
         for i, count in enumerate(counts):
             if i in page_layers:
-                table = worker.graph.pages.restore(*page_layers[i], worker.graph.placement[i], worker.graph.transfers)
+                k,v,*scales = page_layers[i]
+                table = worker.graph.pages.restore(k,v,worker.graph.placement[i],worker.graph.transfers,scales)
                 blocks.append(table)
             else:
                 blocks.append([placed[f"b.{i}.{j}"] for j in range(count)])

@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 
-from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, schema_id
+from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, schema_id, resolve_storage
 
 
 def describe(d, args, capacity, features, root):
@@ -43,11 +43,13 @@ def describe(d, args, capacity, features, root):
         extra["variant"] = str(variant.resolve())
     index = TensorIndex(base, variant)
     layout = describe_layers(text, index)
-    extra["state_schema_sha256"] = schema_id(layout)
+    kv_format = getattr(args,"kv_format","native")
+    if kv_format != "native" and not args.kv_page_tokens:
+        raise ValueError("INT8 KV requires --kv-page-tokens")
     big = text["hidden_size"] >= 5000
     for device in capacity:
         cpu = device.startswith("cpu:")
-        if gpu_only and cpu:
+        if (gpu_only or kv_format != "native") and cpu:
             continue
         # Published capacity budgets are conservative deployment estimates, in MiB.
         # CPU mapped weights can be reclaimed. Bound the resident working set.
@@ -94,7 +96,7 @@ def describe(d, args, capacity, features, root):
             p["resident_mib"][device] += initial
             if initial < pool:
                 p["cache_growth_mib"] = {device: pool - initial}
-            p["options"].update(kv_page_tokens=width, kv_pool_mib=pool)
+            p["options"].update(kv_page_tokens=width, kv_pool_mib=pool, kv_format=kv_format)
             if prefix_budget:
                 p["resident_mib"][device] += prefix_budget
                 p["options"].update(prefix_cache_mib=prefix_budget, prefix_share_scope=args.prefix_share_scope)
@@ -136,7 +138,10 @@ def describe(d, args, capacity, features, root):
         gpu = plan["compute"][0]
         kinds = plan["options"].get("placement", [gpu.split(":")[0]] * len(layout))
         domains = [gpu if kind == "cuda" else "cpu:0" for kind in kinds]
-        costs = memory_plan(layout, domains, plan["context"], plan["options"].get("kv_page_tokens",0))
+        page_width = plan["options"].get("kv_page_tokens",0)
+        effective = resolve_storage(layout,domains,page_width,kv_format)
+        plan["options"]["state_schema_sha256"] = schema_id(effective)
+        costs = memory_plan(effective, domains, plan["context"], page_width)
         for domain, amount in costs.items():
             required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
             plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)

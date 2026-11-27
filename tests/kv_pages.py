@@ -11,14 +11,18 @@ from devices.paged_attention import attend
 from runtime.kv_pages import KVPagePool, PageTable
 
 
-def run():
+def run(kv_format):
     torch.manual_seed(17)
     width, dim, heads = 8, 64, 2
     x = torch.randn(heads, 25, dim, device="cuda", dtype=torch.bfloat16)
     value = torch.randn_like(x)
     query = torch.randn(8, 25, dim, device="cuda", dtype=x.dtype)
-    size = 2 * heads * width * dim * x.element_size()
-    pool = KVPagePool(width, 6 * size)
+    quantized = kv_format == "int8-token-head"
+    if quantized:
+        x[0,2] = 0
+        value[-1,4,0] = 31
+    size = 2 * heads * width * (dim + 4 if quantized else dim * x.element_size())
+    pool = KVPagePool(width, 6 * size,kv_format)
     first = pool.append(PageTable((), 0), x[:, :13], value[:, :13])
     child = pool.append(first, x[:, 13:25], value[:, 13:25])
     assert child.pages[0] is first.pages[0] and child.pages[1] is not first.pages[1]
@@ -27,6 +31,20 @@ def run():
     with torch.cuda.stream(stream):
         observed = attend(query[:, 13:], child, pool)
     torch.cuda.current_stream().wait_stream(stream)
+    if quantized:
+        from runtime.placement import Transfers
+        archive = pool.export(child,Transfers())
+        for plane,t in enumerate([x,value]):
+            # Derive the reference per-position using the whole contiguous source.
+            scale = t.float().abs().amax(-1)/127
+            scale[scale == 0] = 1
+            packed = (t.float()/scale.unsqueeze(-1)).round().clamp(-127,127).to(torch.int8)
+            assert torch.equal(archive[plane],packed.cpu())
+            assert torch.equal(archive[plane+2],scale.cpu())
+        x = (archive[0].float()*archive[2].unsqueeze(-1)).to(device="cuda",dtype=query.dtype)
+        value = (archive[1].float()*archive[3].unsqueeze(-1)).to(device="cuda",dtype=query.dtype)
+        assert all(p.buffer.scales.untyped_storage().data_ptr() == p.tensor.data_ptr()
+                   for p in child.pages)
     expected = scaled_dot_product_attention(query, x.repeat_interleave(4, 0),
                                             value.repeat_interleave(4, 0), is_causal=True)
     torch.testing.assert_close(observed, expected[:, 13:], atol=0.02, rtol=0.02)
@@ -50,4 +68,5 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    for layout in ["native","int8-token-head"]:
+        run(layout)

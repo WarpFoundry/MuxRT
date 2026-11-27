@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import torch
 from weights import Weights
-from layout import describe, state_costs, page_supported
+from layout import describe, state_costs, page_supported, resolve_storage
 
 
 class TextGraph:
@@ -20,6 +20,7 @@ class TextGraph:
         placement=None,
         kv_page_tokens=0,
         kv_pool_mib=0,
+        kv_format="native",
     ):
         torch.ops.load_library(str(Path(library).resolve()))
         config = json.loads((Path(directory) / "config.json").read_text())
@@ -35,6 +36,7 @@ class TextGraph:
             self.weights.storage.remaining
         ):
             raise ValueError("layer placement and physical device budgets disagree")
+        self.layers = resolve_storage(self.layers,self.placement,kv_page_tokens,kv_format)
         self.mlp_kernels = {}
         self.memory = None
         self.pages = None
@@ -44,7 +46,7 @@ class TextGraph:
             from devices.paged_attention import attend
             if device != "cuda":
                 raise ValueError("paged attention requires a CUDA plan")
-            self.pages = KVPagePool(kv_page_tokens, kv_pool_mib * 1048576)
+            self.pages = KVPagePool(kv_page_tokens, kv_pool_mib * 1048576,kv_format)
             self.empty_table = PageTable((), 0)
             self.attend = attend
         self.transfers = self.weights.transfers

@@ -162,6 +162,26 @@ def page_supported(layer):
     return layer["kind"] == "full_attention" and dim > 0 and dim & (dim - 1) == 0
 
 
+def resolve_storage(layers, placement, page_width, kv_format):
+    if kv_format == "native":
+        return layers
+    if kv_format != "int8-token-head":
+        raise ValueError(f"unsupported KV format {kv_format}")
+    result = []
+    matched = False
+    for layer,domain in zip(layers,placement,strict=True):
+        if page_width and domain.startswith("cuda") and page_supported(layer):
+            states = layer["states"]
+            values = [tensor(s["role"],s["shape"],"I8") for s in states]
+            scales = [tensor(s["role"]+"_scale",s["shape"][:-1],"F32") for s in states]
+            layer = dict(layer, states=values+scales, kv_format=kv_format)
+            matched = True
+        result.append(layer)
+    if not matched:
+        raise ValueError("INT8 KV needs a compatible paged GPU attention layer")
+    return result
+
+
 def memory_plan(layers, placement, context, page_width):
     """Charge growing dense state to the session and pooled pages to the shared instance pool."""
     budgets = {}

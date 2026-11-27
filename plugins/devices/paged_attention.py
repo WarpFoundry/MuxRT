@@ -6,7 +6,7 @@ import triton.language as tl
 
 @triton.jit
 def _attend(Q, PAGE_ADDR, OUT, count, previous, head_stride, token_stride, dim_stride,
-            KV_HEADS: tl.constexpr, GROUP: tl.constexpr, WIDTH: tl.constexpr, DIM: tl.constexpr):
+            KV_HEADS: tl.constexpr, GROUP: tl.constexpr, WIDTH: tl.constexpr, DIM: tl.constexpr, QUANTIZED: tl.constexpr):
     head = tl.program_id(0)
     token = tl.program_id(1)
     dims = tl.arange(0, DIM)
@@ -17,11 +17,22 @@ def _attend(Q, PAGE_ADDR, OUT, count, previous, head_stride, token_stride, dim_s
     numerator = tl.full((DIM,), 0., tl.float32)
     last = previous + token
     for p in range(last // WIDTH + 1):
-        address = tl.load(PAGE_ADDR + p).to(tl.pointer_type(Q.dtype.element_ty))
+        raw = tl.load(PAGE_ADDR + p)
+        if QUANTIZED:
+            address = raw.to(tl.pointer_type(tl.int8))
+        else:
+            address = raw.to(tl.pointer_type(Q.dtype.element_ty))
         offset = ((head // GROUP) * WIDTH + rows[:, None]) * DIM + dims[None, :]
         valid = p * WIDTH + rows <= last
         k = tl.load(address + offset, mask=valid[:, None], other=0)
         v = tl.load(address + KV_HEADS * WIDTH * DIM + offset, mask=valid[:, None], other=0)
+        if QUANTIZED:
+            scales = (address + 2*KV_HEADS*WIDTH*DIM).to(tl.pointer_type(tl.float32))
+            row = (head // GROUP)*WIDTH + rows
+            ks = tl.load(scales + row, mask=valid, other=0.)
+            vs = tl.load(scales + KV_HEADS*WIDTH + row, mask=valid, other=0.)
+            k = k.to(tl.float32) * ks[:,None]
+            v = v.to(tl.float32) * vs[:,None]
         score = tl.sum(k.to(tl.float32) * q[None, :].to(tl.float32), 1)
         score = tl.where(valid, score.to(Q.dtype.element_ty).to(tl.float32) * (DIM ** -0.5), -float("inf"))
         top = tl.maximum(maximum, tl.max(score, 0))
@@ -45,7 +56,7 @@ def attend(query, table, pool):
     result = query.new_empty((heads, count, dim))
     try:
         _attend[(heads, count)](query, addresses, result, count, table.length-count, *query.stride(),
-                                 kv_heads, heads//kv_heads, width, dim)
+                                 kv_heads, heads//kv_heads, width, dim, pool.quantized)
     finally:
         pool.record(pages, stream)
     return result

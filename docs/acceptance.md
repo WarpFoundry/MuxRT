@@ -618,3 +618,20 @@ python3 tests/package_resident_grant.py "$OUT/package.json"
 python3 tests/manifest_model.py "$MODEL_PYTHON" "$OUT/manifest-model.json"
 python3 tests/packaged_models.py "$MODEL_PYTHON" "$OUT/legacy-models.json"
 ```
+
+## 排队、在途与超时结算
+
+调度与服务提交 `049674a`，GPU 回放与原始结果提交 `26af5b5`。参考 vLLM 将排队、首次调度和端到端耗时分别采集的方式，本项目用执行器往返和插件安全点度量多种任务。资源账本、时限预测和请求结算由自研调度器完成。[vLLM v0.10.2 请求统计定义](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/metrics/stats.py#L52-L81)
+
+同一 RTX 5060 Ti、模型包、输入和到达顺序顺次回放基线 `248d079` 和新服务。为稳定构造竞争，测试在模型进程的首次去噪步前等待 480 ms，随后执行真实 CUDA 前向。共享服务先用同任务的独立请求校准热态耗时。
+
+| 请求 | 时限 | 新服务结果 |
+|---|---:|---|
+| 排队请求 | 100 ms | 等待约 100.07 ms，从未占用会话，工作耗时 0 ms。尽管该任务没有热态首次派发样本，当前设备约 476 ms 的预计占用已经足以报告风险 |
+| 在途请求 | 240 ms | 到期时检查到会话仍持有预留。去噪步结束后完成取消，约 483.30 ms 结算。回执保留去噪和取消两段轨迹 |
+
+基线日志仅记录两个请求超时。新服务在时限到达前为两者各记录一次风险，终结日志与调用方回执的计时相同。两个请求结束后，账本中会话归属数为零；后续三步去噪正常完成，与独立标量参考的最大绝对误差为 `9.14e-8` 以内。调度回归另外覆盖冷启动的未知估计、同批非首行的在途状态、同阶段尾部估计，以及超时后到达的输入边界和输入拒绝回执。已复测 NPU 热实例与 CUDA 冷实例竞争，450 ms 时限下 130.43 ms 返回 NPU 输出，GPU 保持未装载，设备权限已恢复。[受控 GPU 对照](../evidence/small-gpu/deadline-outcomes.json) · [跨设备选路复测](../evidence/intel-npu/deadline-outcomes-routing.json)
+
+```sh
+python3 tests/deadline_outcomes.py "$MODEL_PYTHON" "$OUT/deadlines.json" --baseline "$BASELINE_EDGE"
+```

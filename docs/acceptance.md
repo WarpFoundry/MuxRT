@@ -738,3 +738,25 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 | 修复后 | 写入 `open` 期间超时 | 404.92 ms | 仅分类器常驻 |
 
 两次回放内分类器均沿用各自预热的进程，图提交序号增加一次，输出十个分数与对照逐项相等。修复后通过进程号和资源账本核对了故障进程已回收。表中为各一次注入测试的端到端观测。直连 SDK 另测了整条管道停读，以及写入和等待回执分别短于时限但合计超时的情况。两种情况下，保留在应用中的旧执行器均拒绝继续派发。通过流式 Whisper 的 176000 个音频样本回归，同卡 BGE 在音频块之间完成，最终转写和整段执行逐 token 相等。[NPU 对照记录](../evidence/intel-npu/worker-timeout.json) · [NPU 复现](../tests/npu_worker_timeout.py) · [SDK 回归](../crates/edge/tests/sdk_worker_timeout.rs) · [音频回放](../tests/audio_input.py)
+
+## SDK 与共享服务并发获取同一设备制品
+
+两个直连 SDK 进程和一个共享服务使用同一空缓存。三份清单指向不同 HTTP 地址，图内容和权限一致。服务端暂缓首个响应，确认后两个调用方均已开始安装各自的清单，再从独立 SDK 冷装载另一份权重并完成 CPU 推理。此场景验证共用磁盘缓存时不同对象可并行安装。NPU 执行采用本机 Intel AI Boost 与 109944 字节的 MNIST-12 编译图。
+
+| 回放 | 同一图的 HTTP GET 次数 | 结果 |
+|---|---:|---|
+| 基线 `6899511`，正常响应 | 3 | 三个调用分别下载 |
+| 新版本，正常响应 | 1 | 三个调用复用已校验的图 |
+| 新版本，持续分片传输超过配置的 1 秒停滞窗口 | 1 | 完整图校验通过，推理正常 |
+| 首个响应包含错误字节 | 2 | 首次摘要校验失败，一名等待者接续，另一名复用 |
+| 首个来源连接后停传 | 2 | 首次获取超时，等待者从自己的来源取得完整图 |
+| 首个安装进程在写入部分文件后被终止 | 2 | 等待方重新下载，后续检查无遗留的部分文件 |
+
+每组分别验证了共享服务的设备提交、NPU 忙计数增加、SDK 与服务输出逐项相等，以及原始发布清单可再次从缓存运行。分类器十个分数与公开测试样本在既定容差内相符。另在 RTX 5060 Ti 复测两份剪枝布局不同的原生包，共同的可执行程序只下载一次，两套权重分别安装并可离线执行。下列命令可先回放 CPU 测试，再用配置了驱动路径、ONNX 和 NumPy 的测试环境运行 NPU 版本。[NPU 记录](../evidence/intel-npu/concurrent-install.json) · [GPU 回归脚本](../tests/native_package_gpu.py)
+
+```sh
+python3 tests/concurrent_install.py /tmp/cpu-install.json
+python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FIXTURE"
+```
+
+两个命令均可追加 `--baseline-sdk /path/to/old/stream_input --baseline-edge /path/to/old/edge` 复测基线。

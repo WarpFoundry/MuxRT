@@ -1,0 +1,105 @@
+{
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "controlled_open_ms": 480,
+  "baseline": {
+    "early": null,
+    "warnings": [],
+    "terminal_events": {
+      "queued": {
+        "request_id": "queued",
+        "status": "deadline"
+      },
+      "running": {
+        "request_id": "running",
+        "status": "deadline"
+      }
+    },
+    "recovered_max_abs_error": 9.133110545622714e-08,
+    "active_phases": [],
+    "session_owners_after_release": 0
+  },
+  "current": {
+    "early": {
+      "queued": {
+        "deadline_ms": 100,
+        "estimated_busy_ms": 476.369025,
+        "estimated_horizon_ms": null,
+        "estimated_next_point_ms": null,
+        "plan": "latent-denoiser@9f4567271e3881e6d745b2b9637f548117e68d9cb070afb8553f62af35956ce1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "remaining_ms": 96.698773,
+        "remaining_steps": null,
+        "request": "queued",
+        "state": "queued",
+        "status": "at_risk"
+      },
+      "running": {
+        "deadline_ms": 240,
+        "estimated_busy_ms": 476.369025,
+        "estimated_horizon_ms": 476.369025,
+        "estimated_next_point_ms": 476.369025,
+        "plan": "latent-denoiser@9f4567271e3881e6d745b2b9637f548117e68d9cb070afb8553f62af35956ce1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "remaining_ms": 233.541075,
+        "remaining_steps": null,
+        "request": "running",
+        "state": "in_flight",
+        "status": "at_risk"
+      }
+    },
+    "warnings": [
+      {
+        "deadline_ms": 240,
+        "estimated_busy_ms": 482.75302500000004,
+        "estimated_horizon_ms": 482.75302500000004,
+        "estimated_next_point_ms": 482.75302500000004,
+        "plan": "latent-denoiser@9f4567271e3881e6d745b2b9637f548117e68d9cb070afb8553f62af35956ce1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "remaining_ms": 239.925057,
+        "remaining_steps": null,
+        "request": "running",
+        "state": "in_flight",
+        "status": "at_risk"
+      },
+      {
+        "deadline_ms": 100,
+        "estimated_busy_ms": 479.632025,
+        "estimated_horizon_ms": null,
+        "estimated_next_point_ms": null,
+        "plan": "latent-denoiser@9f4567271e3881e6d745b2b9637f548117e68d9cb070afb8553f62af35956ce1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "remaining_ms": 99.961821,
+        "remaining_steps": null,
+        "request": "queued",
+        "state": "queued",
+        "status": "at_risk"
+      }
+    ],
+    "terminal_events": {
+      "queued": {
+        "deadline_ms": 100,
+        "elapsed_ms": 100.065475,
+        "overdue_ms": 0.06547500000000639,
+        "release_state": "queued",
+        "request_id": "queued",
+        "status": "deadline",
+        "work_ms": 0.0
+      },
+      "running": {
+        "deadline_ms": 240,
+        "elapsed_ms": 483.29882000000003,
+        "first_dispatch_ms": 0.055153,
+        "overdue_ms": 243.29882000000003,
+        "plan": "latent-denoiser@9f4567271e3881e6d745b2b9637f548117e68d9cb070afb8553f62af35956ce1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "release_state": "bound",
+        "request_id": "running",
+        "status": "deadline",
+        "work_ms": 482.914928
+      }
+    },
+    "recovered_max_abs_error": 9.133110545622714e-08,
+    "active_phases": [
+      "denoise",
+      "cancel"
+    ],
+    "session_owners_after_release": 0
+  }
+}

@@ -1,0 +1,349 @@
+{
+  "external_cpu": {
+    "plugin": "external scalar recurrence",
+    "series_batch_max": 4,
+    "series_verified": 12,
+    "service_equals_sdk": true,
+    "estimates": [
+      0.2,
+      0.5371676802879235,
+      -0.352752391346048,
+      -0.04295817246341364
+    ],
+    "work": [
+      {
+        "count": 0,
+        "unit": "observations"
+      },
+      {
+        "count": 2,
+        "unit": "observations"
+      },
+      {
+        "count": 1,
+        "unit": "observations"
+      },
+      {
+        "count": 2,
+        "unit": "observations"
+      }
+    ],
+    "final": {
+      "estimate": -0.04295817246341364,
+      "observations": 5
+    }
+  },
+  "asr_gpu_service": {
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+    "device": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "audio_samples": 176000,
+    "partials": [
+      {
+        "ms": 2.14474499989592,
+        "accepted_samples": 32000,
+        "text": null,
+        "transcribed_samples": 0
+      },
+      {
+        "ms": 37.058935000459314,
+        "accepted_samples": 64000,
+        "text": "And so my fellow Americans ask",
+        "transcribed_samples": 64000
+      },
+      {
+        "ms": 38.557469999432215,
+        "accepted_samples": 96000,
+        "text": "And so my fellow Americans ask",
+        "transcribed_samples": 64000
+      },
+      {
+        "ms": 82.36300099997607,
+        "accepted_samples": 128000,
+        "text": "And so my fellow Americans ask not what your country can do for you.",
+        "transcribed_samples": 128000
+      },
+      {
+        "ms": 83.70072099933168,
+        "accepted_samples": 160000,
+        "text": "And so my fellow Americans ask not what your country can do for you.",
+        "transcribed_samples": 128000
+      }
+    ],
+    "final": {
+      "audio_samples": 176000,
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "matches_one_shot_tokens": true,
+    "offset_retry_matches": true,
+    "sequence_error": "expected input sequence 0",
+    "offset_error": "audio offset does not match accepted sample count",
+    "embedding_turn": 29,
+    "boundary_turns": [
+      27,
+      28,
+      37,
+      38,
+      55,
+      56
+    ],
+    "encoded_samples": [
+      64000,
+      128000,
+      176000
+    ]
+  },
+  "asr_gpu_direct": {
+    "matches_service": true,
+    "empty_final": true,
+    "steps": [
+      {
+        "partial": {
+          "accepted_samples": 0,
+          "text": null,
+          "transcribed_samples": 0
+        }
+      },
+      {
+        "partial": {
+          "accepted_samples": 64000,
+          "text": "And so my fellow Americans ask",
+          "transcribed_samples": 64000
+        }
+      },
+      {
+        "partial": {
+          "accepted_samples": 128000,
+          "text": "And so my fellow Americans ask not what your country can do for you.",
+          "transcribed_samples": 128000
+        }
+      },
+      {
+        "partial": {
+          "accepted_samples": 176000,
+          "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+          "transcribed_samples": 176000
+        }
+      },
+      {
+        "ok": {
+          "audio_samples": 176000,
+          "finish_reason": "eos",
+          "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+          "token_ids": [
+            400,
+            370,
+            452,
+            7177,
+            6280,
+            1029,
+            406,
+            437,
+            428,
+            1941,
+            393,
+            360,
+            337,
+            291,
+            1029,
+            437,
+            291,
+            393,
+            360,
+            337,
+            428,
+            1941,
+            13
+          ]
+        }
+      }
+    ]
+  },
+  "legacy_gpu_decode_batch": {
+    "0": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        2,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "1": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        2,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+      ]
+    },
+    "2": {
+      "token_ids": [
+        1114,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414,
+        2438,
+        6105,
+        5983,
+        6414
+      ],
+      "equal": true,
+      "batch_sizes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+      ]
+    }
+  }
+}

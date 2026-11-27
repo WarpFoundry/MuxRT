@@ -9,6 +9,27 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
+## 接入不同架构
+
+调度器只处理清单声明的任务、资源域、工作区和安全点。插件可以在一次调用返回结果，也可以反复请求输入、在不同阶段使用不同工作单位。执行器通过 `input_boundary.update` 返回可修订结果，通过 `output` 结束会话；`phase` 和 `work.unit` 的取值由插件决定。对存在输入上限或分块需求的模型，可声明 `context` 和 `chunk`。
+
+仓库外的架构可用自己的 worker 程序实现 ABI，也可以复用 Python 会话驱动。下面的示例使用标量递归网络；输入是传感器观测值，输出是状态估计。可将整个示例目录移到仓库外运行。
+
+```bash
+mkdir -p runs
+python tools/catalog.py examples/recurrent_sensor --catalog-adapter examples/recurrent_sensor/adapter.py > runs/sensor.json
+cargo build --release --example stream_input --locked
+target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JSONL'
+{"id":"monitor","task":"filter","input":{"initial":0.2}}
+{"sequence":0,"data":{"observations":[0.1,0.7]}}
+{"sequence":1,"end":true,"data":{"observations":[-0.3]}}
+JSONL
+```
+
+`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，状态的 `close()` 释放资源。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](tests/external_architecture.py)
+
+支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。
+
 ## 先运行一个 CPU 示例
 
 在项目根目录执行。此例需要 Linux、Rust/Cargo 和 Python 3。锁文件在 Rust 1.88.0 上通过构建。
@@ -86,7 +107,19 @@ print(json.dumps(dict(id="s1", task="asr", model="whisper-tiny", trace=True,
 PYASR
 ```
 
-每次解码一步后，执行器保留当前会话的自注意力 KV 和音频交叉注意力 KV，并将设备交还给调度器。清单可用 `phase_work_mib` 声明阶段工作区额度。执行器在安全点报告 `next_phase`，调度器在下一次派发前检查可用额度，轨迹的 `reserved_work_mib` 记录本步授额。旧计划、未知阶段和合批计划使用完整的 `work_mib`。当前 ASR 的安全点为整段编码结束及每次解码结束，增量音频输入留待后续实现。
+每次解码一步后，执行器保留当前会话的自注意力 KV 和音频交叉注意力 KV，并将设备交还给调度器。清单可用 `phase_work_mib` 声明阶段工作区额度。执行器在安全点报告 `next_phase`，调度器在下一次派发前检查可用额度，轨迹的 `reserved_work_mib` 记录本步授额。旧计划、未知阶段和合批计划使用完整的 `work_mib`。整段 ASR 的安全点为编码结束及每次解码结束。
+
+### 增量音频
+
+使用含 `asr-stream` 能力的清单。请求 `{"id":"mic","task":"asr-stream","input":{"sample_rate":16000,"language":"en","preview_interval_ms":4000}}` 创建会话。服务返回 `await_input`、从零起的 `next_sequence` 和 `partial`。每次返回后可在下一次 socket 调用发送一块。
+
+```json
+{"append_input":"mic","chunk":{"sequence":0,"end":false,"data":{"start_sample":0,"pcm_s16le":"AAA="}}}
+```
+
+`start_sample` 是从会话起点累计的样本偏移，PCM 格式同整段接口。最后一块设置 `end: true`；也可用空数据结束已经接收过音频的会话。校验拒绝的块可按原序号更正后重发。等待期间可通过原有 `cancel` 操作释放会话。SDK 提供 `Client::append_input` 和 `Executor::append_input`。
+
+当前 Whisper Tiny 插件每个会话接收最长 30 秒的语句。达到预览间隔时用已接收音频重新编码，返回的 `text` 替换上一版。结果带 `accepted_samples` 与 `transcribed_samples`，调用方可看到文本覆盖到哪个位置。最终文本按完整语句计算。其他架构可在自己的状态内增量更新声学特征、编码器状态或解码器状态。[真实音频回放](tests/audio_input.py)
 
 ## 运行中回收 GPU 权重
 

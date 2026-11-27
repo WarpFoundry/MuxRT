@@ -103,6 +103,11 @@ def describe(folder, args, queues, root):
                 budget(row, device, queue["memory_domains"])
                 for row in target["batch_work_mib"]
             ]
+        if "phase_work_mib" in target:
+            plan["phase_work_mib"] = {
+                phase: budget(row, device, queue["memory_domains"])
+                for phase, row in target["phase_work_mib"].items()
+            }
         for field in ("batch", "step_batch"):
             if field in target:
                 limits = target[field]

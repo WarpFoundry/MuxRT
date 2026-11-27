@@ -71,23 +71,16 @@ impl Entry {
     }
 
     fn workspace<'a>(&self, plan: &'a Plan) -> &'a Memory {
-        if plan.step_batch_limit(&self.job.task) <= 1 && plan.batch.is_empty() {
-            if let Some(budget) = self
-                .next_phase
-                .as_ref()
-                .and_then(|phase| plan.phase_work_mib.get(phase))
-                .filter(|m| {
-                    m.iter().all(|(d, size)| {
-                        plan.batch_workspace(1)
-                            .get(d)
-                            .is_some_and(|limit| size <= limit)
-                    })
-                })
-            {
-                return budget;
-            }
-        }
-        plan.batch_workspace(1)
+        // Admit one row first. Coalescing rechecks the full multi-row bound against every domain.
+        let single = plan.batch_workspace(1);
+        self.next_phase
+            .as_ref()
+            .and_then(|phase| plan.phase_work_mib.get(phase))
+            .filter(|m| {
+                m.iter()
+                    .all(|(d, size)| single.get(d).is_some_and(|limit| size <= limit))
+            })
+            .unwrap_or(single)
     }
 }
 

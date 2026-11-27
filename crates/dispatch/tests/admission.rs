@@ -534,6 +534,56 @@ fn continuous_batch_uses_free_memory_across_all_declared_domains() {
 }
 
 #[test]
+fn a_small_phase_can_run_alone_until_the_full_next_batch_fits() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.work_mib = [("gpu".into(), 10), ("cpu".into(), 8)].into();
+    p.batch_work_mib = vec![[("gpu".into(), 6), ("cpu".into(), 4)].into()];
+    p.phase_work_mib.insert(
+        "short".into(),
+        [("gpu".into(), 2), ("cpu".into(), 1)].into(),
+    );
+    p.step_batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    let ready = || {
+        serde_json::from_value(json!({"phase":"loop","next_phase":"short","batch_key":"t"}))
+            .unwrap()
+    };
+    for id in ["a", "b"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["a", "b"] {
+        let action = step(&mut d, id);
+        d.complete(&action, ready(), 1.);
+    }
+    d.observe_headroom(
+        std::time::Instant::now(),
+        [("gpu".into(), 1), ("cpu".into(), 1)].into(),
+    );
+    assert!(d.next_action().is_none());
+    d.observe_headroom(
+        std::time::Instant::now(),
+        [("gpu".into(), 2), ("cpu".into(), 1)].into(),
+    );
+    let first = step(&mut d, "a");
+    let alone = d.coalesce(first);
+    assert!(matches!(alone, Action::Step { .. }));
+    d.complete(&alone, ready(), 1.);
+    d.observe_headroom(
+        std::time::Instant::now(),
+        [("gpu".into(), 10), ("cpu".into(), 8)].into(),
+    );
+    let second = step(&mut d, "b");
+    let together = d.coalesce(second);
+    assert!(matches!(&together, Action::Batch{jobs,..} if jobs.len()==2));
+    let output = || Ok(serde_json::from_value(json!({"phase":"loop","output":true})).unwrap());
+    let results = d.finish_batch(&together, vec![output(), output()], 1.);
+    let trace = &results.iter().find(|(id, _)| id == "a").unwrap().1["trace"];
+    assert_eq!(trace[1]["reserved_work_mib"], json!({"gpu":2,"cpu":1}));
+    assert_eq!(trace[2]["reserved_work_mib"], json!({"gpu":10,"cpu":8}));
+}
+
+#[test]
 fn batch_workspace_bounds_cover_each_domain_and_grow_monotonically() {
     let mut cat = catalog();
     let p = &mut cat.plans[0];

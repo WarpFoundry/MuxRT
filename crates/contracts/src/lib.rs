@@ -81,7 +81,7 @@ pub struct Plan {
     /// Applies to any task and step at that width, including opening a single session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_work_mib: Vec<Memory>,
-    /// Optional per-phase workspace within work_mib. Batch plans retain their full batch budget.
+    /// Optional single-row workspace for the next phase. Wider batches reserve their width bound.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub phase_work_mib: BTreeMap<String, Memory>,
     /// Optional legacy limits for plugins that consume a bounded context or chunk.

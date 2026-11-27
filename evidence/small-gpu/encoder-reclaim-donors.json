@@ -1,0 +1,445 @@
+{
+  "runs": [
+    {
+      "baseline": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.20567130712412424,
+            "unloaded_mib": 640,
+            "resume_ms": 1483.295056
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.20981464277876108,
+            "resume_ms": 3.2526550000000003
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      },
+      "current": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.21185698403868167,
+            "requested_mib": 40,
+            "confirmed_mib": 40,
+            "physical_bytes": 85983232,
+            "removed_bytes": 41943552,
+            "resume_ms": 82.167248
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.211713107569126,
+            "requested_mib": 50,
+            "confirmed_mib": 50,
+            "physical_bytes": 65011712,
+            "removed_bytes": 52428800,
+            "resume_ms": 10.658548
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      }
+    },
+    {
+      "current": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.20920093035083975,
+            "requested_mib": 68,
+            "confirmed_mib": 68,
+            "physical_bytes": 119537664,
+            "removed_bytes": 71304192,
+            "resume_ms": 87.931969
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.23510455742569547,
+            "requested_mib": 22,
+            "confirmed_mib": 22,
+            "physical_bytes": 27262976,
+            "removed_bytes": 23068672,
+            "resume_ms": 6.824656
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      },
+      "baseline": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.20173628541354544,
+            "unloaded_mib": 640,
+            "resume_ms": 1492.0647979999999
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.2005258505756204,
+            "resume_ms": 3.666411
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      }
+    },
+    {
+      "baseline": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.22806181886960425,
+            "unloaded_mib": 640,
+            "resume_ms": 1475.509133
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.2103585293549546,
+            "resume_ms": 3.564931
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      },
+      "current": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.2254188838900183,
+            "requested_mib": 40,
+            "confirmed_mib": 40,
+            "physical_bytes": 85983232,
+            "removed_bytes": 41943552,
+            "resume_ms": 75.094536
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.20945590962015032,
+            "requested_mib": 50,
+            "confirmed_mib": 50,
+            "physical_bytes": 65011712,
+            "removed_bytes": 52428800,
+            "resume_ms": 10.661183
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      }
+    },
+    {
+      "current": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.21595908056996185,
+            "requested_mib": 40,
+            "confirmed_mib": 40,
+            "physical_bytes": 85983232,
+            "removed_bytes": 41943552,
+            "resume_ms": 136.04863
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.19656589704155664,
+            "requested_mib": 50,
+            "confirmed_mib": 50,
+            "physical_bytes": 65011712,
+            "removed_bytes": 52428800,
+            "resume_ms": 10.732294
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      },
+      "baseline": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.22376952469071,
+            "unloaded_mib": 640,
+            "resume_ms": 1468.249667
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.2689098868086563,
+            "resume_ms": 3.2365530000000002
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      }
+    },
+    {
+      "baseline": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.20341746411273268,
+            "unloaded_mib": 640,
+            "resume_ms": 1441.9361230000002
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.19945200555759132,
+            "resume_ms": 3.996709
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      },
+      "current": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "budget_mib": 1990,
+        "shortfall_mib": 90,
+        "donors": {
+          "asr": {
+            "reclaimable_mib": 68,
+            "before_bytes": 151042560,
+            "reload_ms_per_mib": 0.22537415122619855,
+            "requested_mib": 40,
+            "confirmed_mib": 40,
+            "physical_bytes": 85983232,
+            "removed_bytes": 41943552,
+            "resume_ms": 100.860298
+          },
+          "embedding": {
+            "reclaimable_mib": 50,
+            "before_bytes": 95819776,
+            "reload_ms_per_mib": 0.22459880990888023,
+            "requested_mib": 50,
+            "confirmed_mib": 50,
+            "physical_bytes": 65011712,
+            "removed_bytes": 52428800,
+            "resume_ms": 10.817923
+          }
+        },
+        "diffusion": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+        "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "embedding_shape": [
+          3,
+          512
+        ],
+        "embedding_exact": true,
+        "asr_tokens_exact": true
+      }
+    }
+  ],
+  "median_two_request_ms": {
+    "baseline": 1479.074064,
+    "current": 94.756625
+  },
+  "consecutive_offers": {
+    "rows": [
+      {
+        "outstanding": {
+          "weight/embeddings.LayerNorm.bias": 4
+        },
+        "requested_mib": 4,
+        "confirmed_mib": 4,
+        "reserved_mib": 636,
+        "remaining_offer_mib": 44
+      },
+      {
+        "outstanding": {
+          "weight/embeddings.LayerNorm.bias": 4,
+          "weight/encoder.layer.0.output.dense.weight": 24
+        },
+        "requested_mib": 24,
+        "confirmed_mib": 24,
+        "reserved_mib": 612,
+        "remaining_offer_mib": 16
+      }
+    ],
+    "diffusion": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "embedding_exact": true
+  }
+}

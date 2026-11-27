@@ -391,6 +391,33 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
 }
 
 #[test]
+fn optional_pool_growth_runs_the_step_even_when_only_workspace_fits() {
+    for (observed, grant) in [(5, false), (14, false), (15, true)] {
+        let mut cat = catalog();
+        cat.plans[0].cache_growth_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("row", "large", 0)).unwrap();
+        let open = step(&mut d, "row");
+        let progress: Progress = serde_json::from_value(json!({
+            "phase":"sample", "tokens":0, "telemetry":{
+                "optional_cache_growth":{"domain":"gpu","debt_target_mib":0}
+            }
+        }))
+        .unwrap();
+        d.complete(&open, progress, 1.);
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), observed)].into());
+        let run = d.next_action().unwrap();
+        if grant {
+            assert!(matches!(run, Action::GrowAndStep { mib: 10, .. }));
+        } else {
+            assert!(matches!(run, Action::Step { start: None, .. }));
+        }
+        done(&mut d, &run, true);
+        assert!(d.idle());
+    }
+}
+
+#[test]
 fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
     let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
     d.add(job("mic", "large", 0)).unwrap();

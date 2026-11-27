@@ -256,6 +256,37 @@ impl Dispatcher {
         }
     }
 
+    /// Once the next step fits, repay an optional pool loan if that domain also has spare capacity.
+    pub(super) fn optional_growth(
+        &self,
+        entry: &Entry,
+        plan: usize,
+        ledger: &Ledger,
+        available: &Memory,
+        required: &[&Memory],
+    ) -> Option<(String, u64)> {
+        if entry.bound != Some(plan) || entry.pending_input.is_some() || entry.cache_wait.is_some()
+        {
+            return None;
+        }
+        let (domain, target) = entry.optional_cache_growth.as_ref()?;
+        let debt = self.residents.get(&plan)?.cache_debt.get(domain)?;
+        let amount = debt.checked_sub(*target).filter(|n| *n > 0)?;
+        let increment = Memory::from([(domain.clone(), amount)]);
+        let mut combined = required.to_vec();
+        combined.push(&increment);
+        let before_step = combined.iter().fold(0u64, |sum, row| {
+            sum.saturating_add(row.get(domain).copied().unwrap_or(0))
+        });
+        if before_step > available.get(domain).copied().unwrap_or(u64::MAX)
+            || ledger.deficit(domain, &combined) != 0
+            || self.unobserved_domains(&[&increment], false)
+        {
+            return None;
+        }
+        Some((domain.clone(), amount))
+    }
+
     pub(super) fn unobserved_domains(&self, required: &[&Memory], pending_only: bool) -> bool {
         required.iter().any(|amount| {
             amount.iter().any(|(domain, mib)| {

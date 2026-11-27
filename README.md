@@ -295,6 +295,8 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](evidence/package-pool-lending.json) · [SDK 示例](crates/edge/examples/cache_budget.rs)
 
+如果扩容只影响后续状态的复用效率，插件可随一次正常步进返回 `telemetry.optional_cache_growth`，例如 `{"domain":"cpu:0","debt_target_mib":0}`。调度器先为下一步检查工作区，再检查该域能否同时容纳整笔增量。可以满足时一次派发包含还款和步进，余量不足时照常推进。插件可在后续安全点根据当时的需求重新报告。相同协议可用于模型包自定义的状态池。
+
 `resources` 的 resident 所有者行展示上述两个数和 `sampled_allocated`。后者表示已由后续设备采样覆盖、可从预留额度中抵扣的底层字节数。对一次无重叠采样，调度器从观测余量扣除 `ceil((quota − sampled_allocated) / 1048576)` MiB；采样与工作重叠时保守扣除池的全部额度。设备报告的是整卡余量，包保留自己的张量和算子实现。[两种模型竞争同一显存域的回放](evidence/small-gpu/pool-commitments.json)
 
 同一版本可以在不同设备上提供不同的任务和输入形状。设备目标的 `tasks` 可以取包级任务列表的非空子集，省略时继承全部任务。例如图像模型在 GPU 上提供分类和特征提取，编译到 NPU 的图只提供分类。

@@ -163,6 +163,7 @@ impl Dispatcher {
             e.first_ack = Some(Instant::now());
             e.batch_key = None;
             e.cache_wait = None;
+            e.optional_cache_growth = None;
             for resident in [grant.source, grant.target] {
                 self.residents
                     .get_mut(&resident)

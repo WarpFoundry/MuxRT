@@ -33,6 +33,7 @@ struct Entry {
     next_input: u64,
     pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
+    optional_cache_growth: Option<(String, u64)>,
     next_phase: Option<String>,
     remaining_steps: Option<std::num::NonZeroU64>,
     submitted: Instant,
@@ -427,6 +428,7 @@ impl Dispatcher {
                 next_input: 0,
                 pending_input: None,
                 cache_wait: None,
+                optional_cache_growth: None,
                 next_phase: None,
                 remaining_steps: None,
                 submitted: Instant::now(),
@@ -667,11 +669,15 @@ impl Dispatcher {
                         action = Some(Action::Restore(r));
                         break 'requests;
                     }
-                    if let Some((domain, &mib)) = growth.first_key_value() {
+                    let grant = growth
+                        .first_key_value()
+                        .map(|(d, n)| (d.clone(), *n))
+                        .or_else(|| self.optional_growth(e, i, &ledger, &available, &required));
+                    if let Some((domain, mib)) = grant {
                         action = Some(Action::GrowAndStep {
                             id: e.job.id.clone(),
                             plan: i,
-                            domain: domain.clone(),
+                            domain,
                             mib,
                         });
                         break 'requests;
@@ -1297,6 +1303,11 @@ impl Dispatcher {
                     progress.telemetry["cache_debt_target_mib"].as_u64()?,
                 ))
             });
+        let hint = &progress.telemetry["optional_cache_growth"];
+        e.optional_cache_growth = hint["domain"]
+            .as_str()
+            .zip(hint["debt_target_mib"].as_u64())
+            .map(|(domain, target)| (domain.to_owned(), target));
         e.next_phase = progress.next_phase;
         e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;

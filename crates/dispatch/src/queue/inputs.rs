@@ -61,6 +61,8 @@ impl Dispatcher {
             e.next_input
         );
         e.next_input += 1;
+        // Appending changes the state used to predict the next forward.
+        e.next_work_mib = None;
         e.pending_input = Some(chunk);
         e.input_wait = false;
         e.since = self.tick;

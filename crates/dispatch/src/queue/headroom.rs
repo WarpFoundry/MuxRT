@@ -27,6 +27,19 @@ impl Entry {
 
     pub(super) fn report_session_resources(&mut self, plan: &Plan, report: &Value) {
         self.checkpoint_staging_bytes = report["checkpoint_staging_bytes"].as_u64();
+        self.next_work_mib = report["next_work_mib"].as_object().and_then(|requested| {
+            let limits = plan.batch_workspace(1);
+            if self.pending_input.is_some() || requested.len() != limits.len() {
+                return None;
+            }
+            limits
+                .iter()
+                .map(|(domain, limit)| {
+                    let amount = requested.get(domain)?.as_u64()?;
+                    (amount <= *limit).then(|| (domain.clone(), amount))
+                })
+                .collect()
+        });
         for domain in &plan.lazy_session_domains {
             let allocated = report["session_allocated_bytes"][domain]
                 .as_u64()

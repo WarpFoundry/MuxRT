@@ -216,6 +216,91 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
 }
 
 #[test]
+fn current_row_workspace_requires_a_complete_estimate_within_the_single_row_limit() {
+    let mut cat = catalog();
+    let plan = &mut cat.plans[0];
+    plan.work_mib = [("gpu".into(), 10), ("cpu".into(), 5)].into();
+    plan.batch_work_mib = vec![[("gpu".into(), 4), ("cpu".into(), 2)].into()];
+    plan.phase_work_mib.insert(
+        "apply".into(),
+        [("gpu".into(), 3), ("cpu".into(), 1)].into(),
+    );
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("a", "large", 0)).unwrap();
+    let mut a = step(&mut d, "a");
+    for bound in [
+        Value::Null,
+        json!({"gpu":2}),
+        json!({"gpu":2,"other":1}),
+        json!({"gpu":2,"cpu":false}),
+        json!({"gpu":5,"cpu":1}),
+    ] {
+        let row = |hint: Value| {
+            serde_json::from_value(json!({"phase":"apply","next_phase":"apply",
+                                "telemetry":{"next_work_mib":hint}}))
+            .unwrap()
+        };
+        d.complete(&a, row(json!({"gpu":1,"cpu":0})), 1.);
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [("gpu".into(), 1), ("cpu".into(), 0)].into(),
+        );
+        let small = step(&mut d, "a");
+        d.complete(&small, row(bound), 1.);
+        assert!(d.next_action().is_none());
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [("gpu".into(), 3), ("cpu".into(), 1)].into(),
+        );
+        a = step(&mut d, "a");
+    }
+}
+
+#[test]
+fn migration_uses_the_restoring_workers_workspace_estimate() {
+    let mut c = catalog();
+    c.devices.insert("cpu:0".into(), 8);
+    c.plans[0].resident_mib.insert("gpu".into(), 20);
+    let mut dest = c.plans[0].clone();
+    dest.id = "replica".into();
+    c.plans.push(dest);
+    c.prewarm = vec!["large".into(), "replica".into()];
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    for i in [0, 3] {
+        assert!(matches!(d.next_action(), Some(Action::Prewarm{plan}) if plan == i));
+        d.loaded(i, 1., json!({"snapshot_group":"g"}));
+        d.ready(i, Value::Null);
+    }
+    d.add(job("a", "large", 0)).unwrap();
+    let a = step(&mut d, "a");
+    let (first, second) = if a.plan() == 0 {
+        ("large", "replica")
+    } else {
+        ("replica", "large")
+    };
+    let row =
+        serde_json::from_value(json!({"phase":"apply","telemetry":{"next_work_mib":{"gpu":0}}}))
+            .unwrap();
+    d.complete(&a, row, 1.);
+    for (target, report, required) in [
+        (second, Value::Null, 5),
+        (first, json!({"next_work_mib":{"gpu":2}}), 2),
+    ] {
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 65)].into());
+        assert!(d.reserve_relocation("a", target, 1).unwrap().is_some());
+        d.finish_relocation_with_report("a", true, 1., &report);
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [("gpu".into(), required - 1)].into(),
+        );
+        assert!(d.next_action().is_none());
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), required)].into());
+        let next = step(&mut d, "a");
+        done(&mut d, &next, false);
+    }
+}
+
+#[test]
 fn workers_on_distinct_devices_cannot_spend_the_same_host_headroom() {
     let mut cat = catalog();
     cat.plans[0].resident_mib.insert("cpu".into(), 30);
@@ -811,6 +896,46 @@ fn a_small_phase_can_run_alone_until_the_full_next_batch_fits() {
     let trace = &results.iter().find(|(id, _)| id == "a").unwrap().1["trace"];
     assert_eq!(trace[1]["reserved_work_mib"], json!({"gpu":2,"cpu":1}));
     assert_eq!(trace[2]["reserved_work_mib"], json!({"gpu":10,"cpu":8}));
+}
+
+#[test]
+fn a_batch_charges_its_full_plan_bound_and_delivers_distinct_next_row_bounds() {
+    let mut c = catalog();
+    let plan = &mut c.plans[0];
+    plan.step_batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(c, Box::new(RoundRobin)).unwrap();
+    let row = |amount| {
+        serde_json::from_value(json!({"phase":"loop", "batch_key":"k",
+            "telemetry":{"next_work_mib":{"gpu":amount}}}))
+        .unwrap()
+    };
+    for id in ["a", "b"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["a", "b"] {
+        let a = step(&mut d, id);
+        d.complete(&a, row(1), 1.);
+    }
+    let sample = |d: &mut Dispatcher, amount| {
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), amount)].into())
+    };
+    sample(&mut d, 1);
+    let a = step(&mut d, "a");
+    let alone = d.coalesce(a);
+    assert!(matches!(alone, Action::Step { .. }));
+    d.complete(&alone, row(1), 1.);
+    sample(&mut d, 5);
+    let b = step(&mut d, "b");
+    let batch = d.coalesce(b);
+    assert!(matches!(&batch, Action::Batch{jobs,..} if jobs.len()==2 && jobs[0].id == "b"));
+    d.finish_batch(&batch, vec![Ok(row(2)), Ok(row(4))], 1.);
+    sample(&mut d, 2);
+    let b = step(&mut d, "b");
+    done(&mut d, &b, true);
+    assert!(d.next_action().is_none());
+    sample(&mut d, 4);
+    let a = step(&mut d, "a");
+    done(&mut d, &a, true);
 }
 
 #[test]

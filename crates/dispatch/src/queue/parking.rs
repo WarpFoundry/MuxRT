@@ -300,6 +300,7 @@ impl Dispatcher {
             e.wanted_object = None;
             e.first_ack = None;
             e.checkpoint_staging_bytes = None;
+            e.next_work_mib = None;
             e.session_backing.clear();
             e.working_ms += ms;
             e.since = self.tick;

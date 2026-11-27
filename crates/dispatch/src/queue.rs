@@ -84,6 +84,7 @@ struct Entry {
     bound: Option<usize>,
     first_ack: Option<Instant>,
     checkpoint_staging_bytes: Option<u64>,
+    next_work_mib: Option<Memory>,
     session_backing: BTreeMap<String, headroom::SessionBacking>,
     cancelled: bool,
     in_step: bool,
@@ -142,8 +143,13 @@ impl Entry {
         })
     }
 
-    fn workspace<'a>(&self, plan: &'a Plan) -> &'a Memory {
+    fn workspace<'a>(&'a self, plan: &'a Plan) -> &'a Memory {
         // Admit one row first. Coalescing rechecks the full multi-row bound against every domain.
+        if self.bound.is_some() {
+            if let Some(work) = &self.next_work_mib {
+                return work;
+            }
+        }
         let single = plan.batch_workspace(1);
         self.next_phase
             .as_ref()
@@ -659,6 +665,7 @@ impl Dispatcher {
                 bound: None,
                 first_ack: None,
                 checkpoint_staging_bytes: None,
+                next_work_mib: None,
                 session_backing: BTreeMap::new(),
                 cancelled: false,
                 in_step: false,

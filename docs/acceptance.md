@@ -444,3 +444,24 @@ python3 tests/npu_profiles.py "$FIXTURE" "$OUT/pair.blob" "$OUT/result.json"
 | 声明延迟分配的私有域 | 304 MiB | 272 MiB | 确认取消后 BGE 才执行 |
 
 两次 BGE 输出均与该实例的预热参考逐项一致。304 MiB 是注入的调度输入。语音回放独立使用正常探针；会话报告只计算已确认私有的张量和音频存储，进程分配器保留空间由设备余量反映。Rust 回归另覆盖采样与增长交错、轮次内缩小、批量执行时其他会话的稳定存储、迁移换主以及主存恢复后重新确认。复现时使用包含这两个模型的新目录清单和上述参考音频。[准入记录](../evidence/small-gpu/private-session-pressure.json) · [准入回放](../tests/session_headroom.py) · [语音回放](../tests/audio_input.py)
+
+### Qwen 和 Kev 的物理存储归属
+
+在 RTX 5060 Ti 上运行 Qwen3.5-0.8B 和 Kev-0.8B，检查连续 KV、原生分页 KV、逐 token/头 INT8 KV 及前缀复用。回放从实际会话、Radix 节点和池中的退休页取得张量，按设备和底层存储地址独立去重，与工作进程的报告逐项比较。七组配置都执行了快照恢复，并与各自从头运行的输出核对。另用其中一组 CPU＋GPU 分层计划核对主存和显存，结论限于该布局。
+
+| 场景 | 观测结果 |
+|---|---|
+| 12 个 token 的 Qwen 前缀由两个会话持有 | 原生页占 196,608 B，INT8 页含比例因子占 99,840 B。两个布局的递归状态均为 19,537,920 B。索引仍持有时计入实例前缀存储，移除索引后两个会话共用时计一次，取消其中一个后剩余会话可报告为独占。 |
+| 两个不同长度的生成请求合批 | 独立枚举两行的状态地址，确认合批之后的非分页状态互相独立。共享服务另以三个请求对照独立推理，生成 token 逐项相同。 |
+| Kev 决策 | 选项和决策标记保留的隐藏张量合计 6,144 B。两种 KV 布局都选择 Marie。 |
+| 19 MiB 私有额度的 Qwen 恢复 | 目标需要 19,537,920 B 私有张量与 589,824 B KV 页。分别通过会话额度和页池额度后能恢复；目标池额度设为零时，在私有复制开始前拒绝，同一快照保留可用。 |
+| 两个 GPU 工作者迁移 INT8 状态 | 两端分别回报源释放与目标恢复后的分配，64 个生成 token 与独立运行一致。 |
+
+同卡竞争实验先预热 Qwen 与 Kev，再用 53 个 token 建立可复用的 Qwen 前缀。CUDA 余量探针固定返回 945 MiB，模型实际在 GPU 执行。扣除尚未分配的页与前缀额度后，服务可再授予 852 MiB，Kev 的请求需要 860 MiB。调度器撤回了 8 MiB 空闲页额度。撤回前后，池与索引实际持有的总量均为 79,036,416 B。Kev 完成决策后，Qwen 仍命中 48 个 token，下一 token 的所选 ID、对数概率及其余词表的总概率与第一次相同。[存储逐项对照](../evidence/small-gpu/text-storage-owners.json) · [合批输出](../evidence/small-gpu/text-storage-batch.json) · [迁移回执](../evidence/small-gpu/text-storage-transfer.json) · [额度竞争](../evidence/small-gpu/text-prefix-lending.json)
+
+复现时，`MODELS` 是含上述两个模型的目录，`BASES` 是 Kev 所需的配套底座目录，`MODEL_PYTHON` 是能加载项目张量算子和模型依赖的解释器。
+
+```sh
+"$MODEL_PYTHON" tests/text_storage.py "$MODELS" "$BASES" /tmp/text-storage.json
+python3 tests/prefix_commitments.py "$MODELS" "$BASES" "$MODEL_PYTHON" /tmp/text-prefix-lending.json
+```

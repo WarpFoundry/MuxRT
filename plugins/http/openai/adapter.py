@@ -4,6 +4,7 @@ import json
 import struct
 import time
 
+from .audio import read_audio_form, transcribe
 from runtime.http_access import APIError, chat_input, checked, fields, name, positive_int, text_content
 
 PLUGIN_ID = "openai"
@@ -98,3 +99,6 @@ def error_response(exc):
 
 
 routes = [("GET","/v1/models",models), ("POST","/v1/chat/completions",chat), ("POST","/v1/embeddings",embeddings)]
+
+routes.append(("POST","/v1/audio/transcriptions",transcribe))
+request_readers = {("POST","/v1/audio/transcriptions"): read_audio_form}

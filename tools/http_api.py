@@ -12,23 +12,30 @@ from runtime.extension import load_module
 from runtime.http_access import APIError, Service
 
 
-def route(service, handle, error_response):
+async def read_json(request):
+    if request.method != "POST":
+        return {}
+    if request.content_type != "application/json":
+        raise APIError(415, "Content-Type must be application/json")
+    try:
+        body = await request.json()
+    except (ValueError, UnicodeError):
+        raise APIError(400, "expected a JSON object") from None
+    if not isinstance(body, dict):
+        raise APIError(400, "expected a JSON object")
+    return body
+
+
+def route(service, handle, error_response, read_body):
     async def dispatch(request):
         try:
-            body = {}
-            if request.method == "POST":
-                if request.content_type != "application/json":
-                    raise APIError(415, "Content-Type must be application/json")
-                try:
-                    body = await request.json()
-                except (ValueError, UnicodeError):
-                    raise APIError(400, "expected a JSON object") from None
-                if not isinstance(body, dict):
-                    raise APIError(400, "expected a JSON object")
+            body = await read_body(request)
             result = await handle(service, body)
             return web.json_response(result)
         except APIError as exc:
             return web.json_response(error_response(exc), status=exc.status)
+        except web.HTTPException as exc:
+            return web.json_response(error_response(APIError(exc.status, exc.reason)), status=exc.status)
         except (KeyError, IndexError):
             exc = APIError(502, "model result is missing a field required by this protocol")
             return web.json_response(error_response(exc), status=exc.status)
@@ -60,7 +67,8 @@ def application(socket, external=(), enabled=None):
             if (method,path) in registered:
                 raise ValueError(f"{protocol} and {registered[method,path]} both define {method} {path}")
             registered[method,path] = protocol
-            app.router.add_route(method, path, route(service, handler, plugin.error_response))
+            reader = getattr(plugin, "request_readers", {}).get((method,path), read_json)
+            app.router.add_route(method, path, route(service, handler, plugin.error_response, reader))
     return app
 
 

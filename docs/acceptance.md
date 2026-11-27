@@ -1057,3 +1057,20 @@ RTX 5060 Ti 上使用 Qwen3.5-4B，页长 64，输入为 64 个 token，每轮�
 | 账本抽样次数 | 3282 | 2368 |
 
 共享预算组较早排空生成积压，同时出现更长的前台尾延迟。限时请求都安排在 GPU 余量受限的时间内。这一压力场景的时限目标仍未达成。两组的到达轨迹、参考输出、音频、二进制摘要已逐项核对一致。可分别以 `tests/pressure_mixture.py CATALOG JFK_WAV OUTPUT --mode fixed --clips 10` 和 `--mode dynamic --clips 10` 重放。[固定组记录](../evidence/small-gpu/four-model-110s-fixed.json) · [共享组记录](../evidence/small-gpu/four-model-110s-shared.json)
+
+## 大数值输入的扩散会话和同卡嵌入请求
+
+四个仓库外模型包会话分别输入 262,144 个整数。CUDA 模型先计算奇偶位置的两个条件均值，然后执行 80 步二维 DDIM 去噪。每个会话的输入不同。打开会话后，连续合批共执行 320 个去噪步，同时向已预热的 BGE-small-zh-v1.5 提交 16 个前台嵌入请求。引擎仅使用模型包声明的批宽、包返回的批键和安全点。这个负载用于测量原始输入较大时的派发开销，去噪张量本身只有两个坐标。
+
+| 指标，同一台 RTX 5060 Ti 各回放一次 | 基线 `47a1c53` | `f47b7fa` |
+|---|---:|---:|
+| 四个后台会话从恢复到全部结束 | 1612.42 ms | 187.39 ms |
+| 16 个嵌入请求自预定到达起的 P95 | 106.02 ms | 94.98 ms |
+| 最大实际批宽 | 4 | 4 |
+| 去噪输出相对独立标量参考的最大绝对误差 | 9.21 × 10⁻⁷ 以内 | 9.21 × 10⁻⁷ 以内 |
+
+两个版本的最终 latent 逐项相同，两个版本均把 16 个嵌入结果与热实例独立运行的输出逐值核对。原始请求在队列中只读，派发动作共享同一份请求。批量输出和终结轨迹直接移交给下一层；首次 JSON 编解码和跨进程传输仍有开销。
+
+另以 80 轮四会话合批单独计时调度器，不执行模型前向。基线观察到 320 份不同地址的输入数组，累计 1278.88 ms；共享请求后观察到 0 份，累计 0.21 ms。可用 `cargo run --release -p dispatch --example large_inputs` 重放调度器，并用 `python3 tests/large_batch_inputs.py BGE_DIR MODEL_PYTHON OUTPUT --baseline-engine OLD_EDGE` 重放 GPU 对照。[原始数据](../evidence/small-gpu/large-batch-inputs.json) · [模型包与独立参考](../tests/large_batch_inputs.py)
+
+vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传递会话标识和变化的数据。本项目的调度动作共享任务无关的只读请求，模型进程持有本次推理状态。调度协议无需识别原始数组对应音频、图像还是其他输入。[vLLM 调度输出源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/core/sched/output.py#L107-L117)

@@ -250,13 +250,16 @@ impl Plan {
     }
 
     pub fn matches_selector(&self, r: &Request) -> bool {
+        self.tasks.contains(&r.task) && self.matches_deployment(r)
+    }
+
+    pub fn matches_deployment(&self, r: &Request) -> bool {
         r.model.as_ref().is_none_or(|m| m == &self.model)
             && r.revision
                 .as_deref()
                 .is_none_or(|id| self.revision() == Some(id))
             && r.plan.as_ref().is_none_or(|id| id == &self.id)
             && (r.devices.is_empty() || self.compute.iter().all(|id| r.devices.contains(id)))
-            && self.tasks.contains(&r.task)
             && r.quality.as_ref().is_none_or(|min| {
                 self.quality
                     .as_ref()

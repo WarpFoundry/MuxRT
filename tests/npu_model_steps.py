@@ -16,7 +16,7 @@ from service import ROOT, call
 from service_relocation import wait_for
 
 
-def run(package, python):
+def run(package, python, *, check_workspace=False):
     config = json.loads(
         subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", package, "--python", python]
@@ -74,6 +74,15 @@ def run(package, python):
                 delta = int(busy.read_text()) - before
                 assert delta > 0
                 record["sdk"][kind]["busy_delta_us"] = delta
+
+        if check_workspace:
+            request = folder / "sdk-job.json"
+            request.write_text(json.dumps(job))
+            transfer = json.loads(subprocess.check_output([
+                ROOT / "target/release/examples/relocate", catalog, npu["id"], npu["id"], request,
+            ], env=env))
+            assert transfer["equal"] and transfer["transfer"]["destination"]["next_work_mib"] == {"cpu:0": 1}
+            record["npu_replica_restore"] = transfer
 
         tight = dict(npu, resident_mib={"cpu:0": 0})
         catalog.write_text(json.dumps(dict(config, plans=[tight])))
@@ -219,6 +228,11 @@ def run(package, python):
                     target["id"],
                     target["id"],
                 ]
+                if check_workspace and dst == "npu":
+                    # Appending new input invalidates the previous bound. The following step gets a fresh one.
+                    actual = [step["reserved_work_mib"]["cpu:0"] for step in steps[1:]]
+                    assert actual == [target["work_mib"]["cpu:0"], 1], actual
+                    record["npu_work_after_guidance_mib"] = actual
                 output = final["ok"]
                 error = max(
                     abs(a - b) for a, b in zip(expected, output["latent"], strict=True)
@@ -237,5 +251,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("package", "python", "output"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--check-workspace", action="store_true")
     a = cli.parse_args()
-    a.output.write_text(json.dumps(run(a.package.resolve(), a.python), indent=2) + "\n")
+    a.output.write_text(json.dumps(run(a.package.resolve(), a.python, check_workspace=a.check_workspace), indent=2) + "\n")

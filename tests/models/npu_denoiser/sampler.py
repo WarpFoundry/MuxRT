@@ -30,7 +30,9 @@ class Sampler:
 
     def step(self, state):
         index = state.index
-        state.latent = self.graphs[str(index)]({"latent": state.latent})["updated"]
+        inputs = {"latent": state.latent}
+        outputs = {"updated": state.latent}
+        self.graphs[str(index)](inputs, outputs=outputs)
         state.index += 1
         row = dict(
             phase="denoise",
@@ -48,6 +50,11 @@ class Sampler:
                     "update": {"completed_noise_steps": state.index}
                 }
         return row
+
+    def next_work_mib(self, state):
+        graph = self.graphs[str(state.index)]
+        size = graph.staging_bytes({"latent": state.latent}, outputs={"updated": state.latent})
+        return {"cpu:0": 1 + (size + 1048575) // 1048576}
 
     def checkpoint_size(self, state):
         return self.payload.size

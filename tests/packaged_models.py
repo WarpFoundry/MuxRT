@@ -60,7 +60,7 @@ def trial(python):
         (
             simple / "edge_model.py"
         ).write_text("""EDGE_MODEL = {"abi":1,"tasks":["score"],"files":["coefficients"],
-"targets":{"linux-host":{"resident_mib":{"cpu:0":32},"work_mib":{"cpu:0":1},"session_mib":{}}}}
+"targets":{"linux-host":{"resident_mib":{"cpu:0":32},"work_mib":{"cpu:0":1},"session_mib":{},"batch":{"score":4}}}}
 import os
 print("model import diagnostic", flush=True)
 def load_model(context):
@@ -68,6 +68,10 @@ def load_model(context):
     def predict(task, x):
         os.write(1, b"model native diagnostic" + bytes([10]))
         return {"score": n * x["x"]}
+    def predict_batch(task, inputs):
+        return [{"ok": {"score": n*x["x"], "width": len(inputs)}} if "x" in x
+                else {"error":"missing x in batch"} for x in inputs]
+    predict.predict_batch = predict_batch
     return predict
 """)
 
@@ -121,6 +125,53 @@ def load_model(context):
             "trace": True,
             "input": {"noise": [0.5, -0.25]},
         }
+        # Simulate a runtime distribution with no built-in architecture descriptors or models.
+        install = root / "minimal-engine"
+        (install / "tools").mkdir(parents=True)
+        shutil.copy2(ROOT / "tools/catalog.py", install / "tools")
+        runtime = install / "plugins/runtime"
+        runtime.mkdir(parents=True)
+        for name in [
+            "__init__.py",
+            "device_plugins.py",
+            "model_package.py",
+            "extension.py",
+            "package_worker.py",
+            "task_worker.py",
+        ]:
+            shutil.copy2(ROOT / "plugins/runtime" / name, runtime)
+        for provider in ["cuda", "host"]:
+            shutil.copytree(
+                ROOT / "plugins/devices" / provider,
+                install / "plugins/devices" / provider,
+            )
+        binary = install / "edge"
+        shutil.copy2(ROOT / "target/release/edge", binary)
+        minimal_catalog = install / "catalog.json"
+        minimal_catalog.write_bytes(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    install / "tools/catalog.py",
+                    packed,
+                    "--python",
+                    python,
+                ]
+            )
+        )
+        with minimal_catalog.open() as f:
+            (minimal_plan,) = json.load(f)["plans"]
+        assert minimal_plan["id"] == original["id"]
+        minimal_result = json.loads(
+            subprocess.check_output(
+                [binary, "run", minimal_catalog],
+                input=json.dumps(job) + "\n",
+                text=True,
+                cwd=install,
+                env=env,
+                timeout=120,
+            )
+        )
         sock = root / "edge.sock"
         proc = subprocess.Popen(
             [ROOT / "target/release/edge", "serve", path, sock],
@@ -168,33 +219,97 @@ def load_model(context):
             assert call(sock, {"id": "plain", "task": "score", "input": {"x": 6}})[
                 "ok"
             ] == {"score": 42}
-            paired = [
+
+            def run_jobs(catalog_path, jobs):
+                stream = "".join(json.dumps(j) + "\n" for j in jobs)
+                output = subprocess.check_output(
+                    [ROOT / "target/release/edge", "run", catalog_path],
+                    input=stream,
+                    text=True,
+                    env=env | {"EDGE_POLICY": "round-robin"},
+                    timeout=120,
+                )
+                return {r["id"]: r for r in map(json.loads, output.splitlines())}
+
+            jobs = [
                 dict(
                     job, id=f"session-{i}", plan=original["id"], input={"noise": noise}
                 )
-                for i, noise in enumerate([[0.5, -0.25], [-1, 0.75]])
-            ]
-            output = subprocess.check_output(
-                [ROOT / "target/release/edge", "run", path],
-                input="".join(json.dumps(j) + "\n" for j in paired),
-                text=True,
-                env=env | {"EDGE_POLICY": "round-robin"},
-                timeout=120,
-            )
-            replies = {r["id"]: r for r in map(json.loads, output.splitlines())}
-            turns = []
-            for j in paired:
-                result = replies[j["id"]]
-                expected = reference(compressed, j["input"]["noise"])
-                assert (
-                    max(
-                        abs(a - b)
-                        for a, b in zip(expected, result["ok"]["latent"], strict=True)
-                    )
-                    < 1e-6
+                for i, noise in enumerate(
+                    [[0.5, -0.25], [-1, 0.75], [0.3, 1.1], [0.8, -1.25]]
                 )
-                turns.append([t["turn"] for t in result["trace"]])
-            assert max(t[0] for t in turns) < min(t[-1] for t in turns)
+            ]
+            batches = []
+            for limit in (1, 2, 4):
+                capacity = (
+                    original["resident_mib"][device]
+                    + len(jobs) * original["session_mib"][device]
+                    + original["batch_work_mib"][limit - 1][device]
+                )
+                limited = dict(
+                    manifest, devices=manifest["devices"] | {device: capacity}
+                )
+                limited_path = root / f"width-{limit}.json"
+                limited_path.write_text(json.dumps(limited))
+                replies = run_jobs(limited_path, jobs)
+                dispatches = {}
+                max_error = 0.0
+                for j in jobs:
+                    row = replies[j["id"]]
+                    expected = reference(compressed, j["input"]["noise"])
+                    error = max(
+                        abs(a - b)
+                        for a, b in zip(expected, row["ok"]["latent"], strict=True)
+                    )
+                    max_error = max(max_error, error)
+                    assert [t["resources"]["noise_step"] for t in row["trace"]] == [
+                        0,
+                        1,
+                        2,
+                    ]
+                    for t in row["trace"]:
+                        width = t["resources"]["batch_requests"]
+                        assert (
+                            width == t["batch_width"]
+                            and t["reserved_work_mib"]
+                            == original["batch_work_mib"][width - 1]
+                        )
+                        dispatches.setdefault(t["turn"], []).append(
+                            (width, t["resources"]["noise_step"])
+                        )
+                assert max_error < 1e-6
+                widths = []
+                for _, members in sorted(dispatches.items()):
+                    width, step = members[0]
+                    assert len(members) == width and all(
+                        m == (width, step) for m in members
+                    )
+                    widths.append(width)
+                assert max(widths) == limit, (limit, widths)
+                batches.append(
+                    {
+                        "domain_budget_mib": capacity,
+                        "dispatch_widths": widths,
+                        "max_abs": max_error,
+                    }
+                )
+            scores = [
+                {
+                    "id": f"score-{i}",
+                    "task": "score",
+                    "trace": True,
+                    "input": {} if i == 5 else {"x": i},
+                }
+                for i in range(12)
+            ]
+            scored = run_jobs(path, scores)
+            assert scored["score-5"]["error"] == "missing x in batch"
+            for i in range(12):
+                if i != 5:
+                    assert scored[f"score-{i}"]["ok"]["score"] == 7 * i
+            max_width = max(r.get("ok", {}).get("width", 1) for r in scored.values())
+            assert max_width == 4
+            assert minimal_result["ok"] == results["packed"]["output"]
             (packed / "weights.bin").write_bytes(b"mismatched")
             bad = run_sdk(original, job, {"EDGE_CACHE": str(root / "cold-cache")})
             assert bad.returncode != 0 and "artifact digest mismatch" in bad.stderr, (
@@ -208,8 +323,11 @@ def load_model(context):
                 "device": device,
                 "noise": job["input"]["noise"],
                 "runs": results,
+                "standalone_install_without_builtin_models": True,
                 "single_forward_score": 42,
-                "interleaved_session_turns": turns,
+                "denoise_batches": batches,
+                "terminal_max_width": max_width,
+                "terminal_valid_peers": 11,
                 "same_content_same_id": True,
                 "code_only_change_new_id": True,
                 "stale_weight_rejected": True,

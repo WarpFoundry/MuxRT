@@ -42,6 +42,7 @@ def probe():
     return dict(
         domains=domains,
         compute=compute,
+        compute_probe={"program": sys.executable, "args": [str(Path(__file__).resolve()), "--queues"]},
         memory_probe={
             "program": sys.executable,
             "args": [str(Path(__file__).resolve())],
@@ -50,6 +51,9 @@ def probe():
 
 
 if __name__ == "__main__":
+    if "--queues" in sys.argv:
+        print(json.dumps({"cuda:" + uuid.strip(): {"ready": True} for (uuid,) in gpu_rows("uuid")}))
+        sys.exit(0)
     print(
         json.dumps(
             {

@@ -312,6 +312,19 @@ pub struct MemoryProbe {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+pub struct ComputeProbe {
+    pub queues: Vec<String>,
+    pub command: Plugin,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct QueueHealth {
+    pub ready: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct RestartPolicy {
     /// Delays after consecutive instance failures. After these, allow one trial per cooldown.
@@ -378,6 +391,8 @@ pub struct Catalog {
     /// None selects legacy Linux/CUDA sampling; an explicit map selects domain owners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_probes: Option<BTreeMap<String, MemoryProbe>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub compute_probes: BTreeMap<String, ComputeProbe>,
     /// Allow the scheduler to drain compatible resident replicas under admission pressure.
     #[serde(default = "enabled")]
     pub pressure_migration: bool,

@@ -2,7 +2,7 @@
 from runtime.extension import load_module
 
 
-def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None):
+def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None, compute_probes=None):
     paths = sorted((root / "plugins/devices").glob("*/device_plugin.py"))
     providers, errors = {}, {}
     for group in [paths, extensions]:
@@ -22,6 +22,7 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
             providers[name] = module
 
     domains, compute, resolvers = {}, {}, []
+    queue_monitors = {}
     for name, module in providers.items():
         if name in disabled:
             continue
@@ -40,6 +41,8 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
             raise ValueError(f"device or physical domain registered twice by {name}")
         if memory_probes is not None and memory and report.get("memory_probe"):
             memory_probes[name] = {"domains": sorted(memory), "command": report["memory_probe"]}
+        if report.get("compute_probe"):
+            queue_monitors[name] = report["compute_probe"]
         domains.update(memory)
         compute.update(queues)
         if package_binders is not None and hasattr(module, "bind_package"):
@@ -49,4 +52,9 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
     for queue in compute.values():
         if not set(queue["memory_domains"]) <= domains.keys():
             queue.update(ready=False,reason="missing physical memory domain provider")
+    if compute_probes is not None:
+        for name, command in queue_monitors.items():
+            ready = sorted(key for key, row in compute.items() if row["provider"] == name and row["ready"])
+            if ready:
+                compute_probes[name] = {"queues": ready, "command": command}
     return domains, compute, resolvers, errors

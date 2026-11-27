@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 from .inventory import inventory
 from .port_types import resident_storage
@@ -44,7 +45,11 @@ def probe():
         else:
             queue.update(ready=True, **info)
             queue["features"].append("native-graph-v1")
-    return dict(domains={}, compute=compute)
+    return dict(domains={}, compute=compute, compute_probe={
+        "program": sys.executable,
+        "args": [str(Path(__file__).with_name("inventory.py")), command["program"]],
+        "env": command["env"],
+    })
 
 
 def minimum_version(spec):

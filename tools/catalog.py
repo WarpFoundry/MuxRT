@@ -84,8 +84,10 @@ def build(args):
         embedding = (c["model_type"] == "bert" and c.get("hidden_size") == 512
                      and c.get("num_hidden_layers") == 4 and c.get("hidden_act") == "gelu"
                      and pooling.exists() and json.loads(pooling.read_text()).get("pooling_mode_cls_token"))
-        if embedding:
-            task = "embedding"
+        whisper = (c["model_type"] == "whisper" and c.get("d_model") == 384
+                   and c.get("vocab_size") == 51865 and c.get("num_mel_bins") == 80)
+        if embedding or whisper:
+            task = "embedding" if embedding else "asr"
             plugins[task] = dict(program=args.python, args=[str(ROOT / "plugins/small_gpu/worker.py")])
             cuda_devices = [device for device in capacity if device.startswith("cuda:")]
             if not cuda_devices:
@@ -93,9 +95,9 @@ def build(args):
             for device in cuda_devices:
                 plans.append(dict(id=f"{d.name}@{device}", model=d.name, tasks=[task],
                                   plugin=task, requires={device: features.get(device, [])},
-                                  compute=[device], context=c["max_position_embeddings"], chunk=1,
+                                  compute=[device], context=c["max_position_embeddings"] if embedding else c["max_target_positions"], chunk=1,
                                   resident_mib={device: 640, "cpu:0": 1024},
-                                  session_mib={device: 32}, work_mib={device: 256},
+                                  session_mib={device: 32, "cpu:0": 16}, work_mib={device: 256},
                                   options=dict(weights=str(d))))
             continue
         text = c.get("text_config", c)

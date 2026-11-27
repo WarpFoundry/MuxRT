@@ -1,7 +1,6 @@
 """Build a local deployment catalog from actual device headroom and explicit model roots."""
 
 import argparse
-import runpy
 import csv
 import json
 from pathlib import Path
@@ -11,6 +10,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "plugins"))
+from runtime.extension import load_module
 
 
 def devices():
@@ -62,7 +63,7 @@ def build(args):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     builtins = ROOT / "tools/catalog_adapters"
     paths = [*getattr(args, "catalog_adapter", []), builtins / "small_gpu.py", builtins / "qwen.py"]
-    adapters = [runpy.run_path(str(path))["describe"] for path in paths]
+    adapters = [load_module(path).describe for path in paths]
     plans, plugins = [], {}
     for folder in args.models:
         for describe in adapters:

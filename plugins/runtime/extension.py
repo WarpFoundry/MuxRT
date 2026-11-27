@@ -1,0 +1,20 @@
+"""Import a trusted entry file as a package so its relative imports resolve beside it."""
+import importlib.util
+from pathlib import Path
+import sys
+
+
+def load_module(path):
+    path = Path(path).resolve()
+    name = f"_edge_plugin_{abs(hash(path))}_{path.stem}"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[str(path.parent)])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        del sys.modules[name]
+        raise
+    return module

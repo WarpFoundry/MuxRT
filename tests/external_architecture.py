@@ -16,9 +16,20 @@ def verify():
         root = Path(temp)
         model = root / "custom-checkpoint"
         shutil.copytree(ROOT/"examples/recurrent_sensor", model)
+        entry = model / "entry.py"
+        entry.write_text("""from pathlib import Path
+from . import adapter
+
+load = adapter.load
+
+def describe(*args):
+    workers, plans = adapter.describe(*args)
+    workers["sensor"]["args"][-1] = str(Path(__file__).resolve())
+    return workers, plans
+""")
         catalog = root / "catalog.json"
         catalog.write_bytes(subprocess.check_output([sys.executable, ROOT/"tools/catalog.py", model,
-                                                    "--catalog-adapter", model/"adapter.py"]))
+                                                    "--catalog-adapter", entry]))
         manifest = json.loads(catalog.read_text())
         plan, = manifest["plans"]
         assert plan["model"] == model.name and list(manifest["plugins"]) == ["sensor"]

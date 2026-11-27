@@ -1,16 +1,11 @@
 """Cooperative ABI 1 session driver. The plan's adapter owns its execution graph."""
-import importlib.util
 import json
 from pathlib import Path
 import sys
 
 
-def load_module(path):
-    path = Path(path).resolve()
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.extension import load_module
 
 
 class ActiveSession:

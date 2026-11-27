@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins"))
 from runtime.extension import load_module
 from runtime.device_plugins import discover
+import model_package
 
 
 def devices():
@@ -30,17 +31,20 @@ def build(args):
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     builtins = ROOT / "tools/catalog_adapters"
-    paths = [*getattr(args, "catalog_adapter", []), builtins / "small_gpu.py", builtins / "qwen.py"]
-    adapters = [load_module(path).describe for path in paths]
+    overrides = [load_module(path).describe for path in getattr(args, "catalog_adapter", [])]
+    legacy = [load_module(builtins / name).describe for name in ("small_gpu.py", "qwen.py")]
     plans, plugins = [], {}
     for folder in args.models:
         choices = []
         backend_errors = []
-        for describe in adapters:
+        packaged = (folder / model_package.ENTRY).is_file()
+        for describe in overrides + ([] if packaged else legacy):
             matched = describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:
                 choices.append(matched)
                 break
+        if packaged and not choices:
+            choices.append(model_package.describe(folder.resolve(), args, queues, ROOT))
         for provider, resolve in backends:
             owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
             if owned:

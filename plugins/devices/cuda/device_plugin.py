@@ -15,6 +15,6 @@ def probe():
         for uuid, free, cc, version in csv.reader(completed.stdout.splitlines(), skipinitialspace=True):
             key = "cuda:" + uuid.strip()
             domains[key] = int(free)
-            compute[key] = dict(ready=True, memory_domains=[key,"cpu:0"],
+            compute[key] = dict(ready=True, worker_env={"CUDA_VISIBLE_DEVICES": uuid.strip()}, memory_domains=[key,"cpu:0"],
                                 features=["cuda","sm_"+cc.strip().replace(".",""),"driver_"+version.strip()])
     return dict(domains=domains, compute=compute)

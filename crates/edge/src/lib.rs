@@ -75,6 +75,7 @@ impl Executor {
     /// The host may reassign only the confirmed released_mib in the report.
     pub fn trim_memory(&mut self, domain: &str, mib: u64) -> Result<Value> {
         let progress = self.apply(Action::TrimMemory {
+            keep_page_quota: false,
             plan: 0,
             domain: domain.into(),
             mib,
@@ -84,7 +85,7 @@ impl Executor {
         }
         Ok(progress.telemetry)
     }
-    /// Grant previously returned cache capacity after the host has reserved it.
+    /// Grant cache capacity up to the plan ceiling after the host has reserved it.
     pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
         self.apply(Action::GrowCache {
             plan: 0,

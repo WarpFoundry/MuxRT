@@ -185,7 +185,18 @@ impl Instance {
                 } else {
                     "trim_weights"
                 };
-                let report = match p.call(json!({"op":op,"domain":domain,"mib":mib}))? {
+                let keep_pages = matches!(
+                    a,
+                    Action::TrimMemory {
+                        keep_page_quota: true,
+                        ..
+                    }
+                );
+                let mut command = json!({"op":op,"domain":domain,"mib":mib});
+                if keep_pages {
+                    command["keep_page_quota"] = json!(true);
+                }
+                let report = match p.call(command)? {
                     Ok(report) => report,
                     Err(error) => json!({"error":error}),
                 };

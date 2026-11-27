@@ -87,6 +87,17 @@ class TextGraph:
     def paged_layer(self, layer):
         return self.pages is not None and self.placement[layer] == "cuda" and self.types[layer] == "full_attention"
 
+    def read_page_sizes(self):
+        # Cold growth must work before the first attention projection. Inspect
+        # the actual checkpoint layout of both projections, including dtype.
+        for i in range(len(self.types)):
+            if self.paged_layer(i):
+                size = 0
+                for name in ("k_proj", "v_proj"):
+                    projection = self.weights.get(f"layers.{i}.self_attn.{name}.weight")
+                    size += projection.shape[0] * projection.element_size() * self.pages.width
+                self.layer_page_bytes[i] = size
+
     def state_tensors(self, state, include_pages=True):
         for i, block in enumerate(state[1]):
             if self.paged_layer(i):

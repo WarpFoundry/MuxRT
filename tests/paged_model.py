@@ -20,7 +20,8 @@ def run(catalog):
     dense["id"] += "-continuous-control"
     options = dense["options"]
     del options["kv_page_tokens"]
-    dense["resident_mib"][device] -= options.pop("kv_pool_mib")
+    initially_ungranted = dense.pop("cache_growth_mib", {}).get(device, 0)
+    dense["resident_mib"][device] -= options.pop("kv_pool_mib") - initially_ungranted
     dense["resident_mib"][device] -= options.pop("prefix_cache_mib", 0)
     options.pop("prefix_share_scope", None)
     config["plans"].append(dense)
@@ -52,7 +53,9 @@ def run(catalog):
             reference = submit("continuous", dense, branch)
             assert shared["ok"] == private["ok"], (shared["ok"], private["ok"])
             assert all("prefix_hit_tokens" not in tick["resources"] for tick in private["trace"])
-            hit = shared["trace"][0]["resources"]["prefix_hit_tokens"]
+            shared_steps = [t for t in shared["trace"] if t["phase"] == "prefill"]
+            private_steps = [t for t in private["trace"] if t["phase"] == "prefill"]
+            hit = shared_steps[0]["resources"]["prefix_hit_tokens"]
             assert hit == 48 and sum(t["tokens"] for t in shared["trace"]) == len(branch)-hit
             err = max(abs(x-y) for x, y in zip(shared["ok"]["logp"], reference["ok"]["logp"]))
             # BF16 reductions may round differently; both paths must agree on these logits within 0.125 nat.
@@ -62,7 +65,7 @@ def run(catalog):
             b = call(sock, dict(decode, model=dense["model"], id="dense-chat", plan=dense["id"]))
             assert a["ok"] == b["ok"], (a, b)
             return dict(device=device, plan=paged["id"], hit_tokens=hit, branch_tokens=len(branch),
-                        paged_prefill_steps=len(shared["trace"]), private_prefill_steps=len(private["trace"]),
+                        paged_prefill_steps=len(shared_steps), private_prefill_steps=len(private_steps),
                         max_logp_error=err, selected_ids=shared["ok"]["ids"], paged_logp=shared["ok"]["logp"],
                         continuous_logp=reference["ok"]["logp"], shared_equals_private=True,
                         greedy=a["ok"], final_resources=shared["trace"][-1]["resources"])

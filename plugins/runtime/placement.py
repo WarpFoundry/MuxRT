@@ -124,7 +124,7 @@ class Transfers:
         return dict(bytes_by_role=dict(self.bytes_by_role), bytes_by_route=dict(self.bytes_by_route))
 
 
-def trim_cuda_memory(pages, prefixes, weights, protected, mib):
+def trim_cuda_memory(pages, prefixes, weights, protected, mib, keep_page_quota=False):
     """Shrink retained state at a safe point and report capacity returned to the device."""
     unit = 1048576
     target = mib * unit
@@ -133,7 +133,7 @@ def trim_cuda_memory(pages, prefixes, weights, protected, mib):
     reserved = cuda.memory_reserved()
     allocated = cuda.memory_allocated()
     pool_before = pages.allocated
-    if pages.idle_bytes() >= unit:
+    if not keep_page_quota and pages.idle_bytes() >= unit:
         pages.trim()
         cuda.empty_cache()
     removed_pages = pool_before - pages.allocated

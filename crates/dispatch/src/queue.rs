@@ -14,6 +14,7 @@ struct Entry {
     bound: Option<usize>,
     first_ack: Option<Instant>,
     cancelled: bool,
+    failure: Option<String>,
     batch_ready: bool,
     cache_wait: Option<(String, u64)>,
     next_phase: Option<String>,
@@ -75,6 +76,7 @@ pub enum Action {
         mib: u64,
     },
     TrimMemory {
+        keep_page_quota: bool,
         plan: usize,
         domain: String,
         mib: u64,
@@ -127,6 +129,9 @@ impl Dispatcher {
                     && p.context > 0
                     && p.chunk > 0
                     && !p.compute.is_empty()
+                    && p.cache_growth_mib
+                        .keys()
+                        .all(|dev| p.resident_mib.contains_key(dev) && p.compute.contains(dev))
                     && p.phase_work_mib.values().all(|budget| budget.iter().all(
                         |(domain, size)| p.work_mib.get(domain).is_some_and(|limit| size <= limit)
                     )),
@@ -176,6 +181,7 @@ impl Dispatcher {
                 bound: None,
                 first_ack: None,
                 cancelled: false,
+                failure: None,
                 batch_ready: false,
                 cache_wait: None,
                 next_phase: None,
@@ -287,6 +293,7 @@ impl Dispatcher {
         let ledger = self.ledger();
         let available = self.available_for_grants();
         let mut action = None;
+        let mut growth_failure = None;
         'requests: for e in order {
             let mut candidates: Vec<_> = self
                 .catalog
@@ -404,6 +411,7 @@ impl Dispatcher {
                     {
                         trim = Some(if donor.trim_memory {
                             Action::TrimMemory {
+                                keep_page_quota: false,
                                 plan: owner,
                                 domain: domain.clone(),
                                 mib: missing,
@@ -415,6 +423,35 @@ impl Dispatcher {
                                 mib: missing,
                             }
                         });
+                    }
+                }
+                if let Some((domain, &extra_cache)) = growth.first_key_value() {
+                    let resident = &self.residents[&i];
+                    let single = resident.charged[domain]
+                        .saturating_add(p.session_mib.get(domain).copied().unwrap_or(0))
+                        .saturating_add(e.workspace(p).get(domain).copied().unwrap_or(0))
+                        .saturating_add(extra_cache);
+                    let missing = single.saturating_sub(self.catalog.devices[domain]);
+                    if missing > 0 && resident.reclaimable.get(domain).copied().unwrap_or(0) > 0 {
+                        // Reduce another object class in this same worker without revoking KV again.
+                        trim = Some(Action::TrimMemory {
+                            plan: i,
+                            domain: domain.clone(),
+                            mib: missing,
+                            keep_page_quota: true,
+                        });
+                    } else if missing > 0
+                        && self
+                            .entries
+                            .values()
+                            .all(|j| j.bound != Some(i) || j.cache_wait.is_some())
+                    {
+                        growth_failure = Some(format!("cache growth for {domain} exceeds standalone device budget by {missing} MiB"));
+                        action = Some(Action::Cancel {
+                            plan: i,
+                            id: e.job.id.clone(),
+                        });
+                        break 'requests;
                     }
                 }
                 if possible_eviction.is_none() {
@@ -448,6 +485,7 @@ impl Dispatcher {
         let a = action?;
         let r = self.residents.entry(a.plan()).or_insert_with(|| Resident {
             charged: self.catalog.plans[a.plan()].resident_mib.clone(),
+            cache_debt: self.catalog.plans[a.plan()].cache_growth_mib.clone(),
             ..Resident::default()
         });
         match &a {
@@ -463,6 +501,9 @@ impl Dispatcher {
             }
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
+                if let Some(reason) = growth_failure {
+                    e.failure = Some(reason);
+                }
                 e.first_dispatch_ms
                     .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
                 r.workspace = if matches!(&a, Action::Cancel { .. }) {
@@ -684,7 +725,12 @@ impl Dispatcher {
                 .collect();
         }
         resident.first_ack.get_or_insert_with(Instant::now);
-        if matches!(a, Action::Step { cold: false, .. }) && progress.phase != "rejected" {
+        if matches!(a, Action::Step { cold: false, .. })
+            && !matches!(
+                progress.phase.as_str(),
+                "rejected" | "cache_wait" | "split_batch"
+            )
+        {
             let previous = self.measured.entry(plan).or_insert(ms);
             *previous = 0.8 * *previous + 0.2 * ms;
         }
@@ -724,6 +770,8 @@ impl Dispatcher {
                 .is_some_and(|ms| e.submitted.elapsed().as_millis() >= u128::from(ms))
             {
                 json!({"error":"deadline exceeded"})
+            } else if let Some(reason) = e.failure {
+                json!({"error":reason})
             } else if e.cancelled {
                 json!({"error":"cancelled"})
             } else {

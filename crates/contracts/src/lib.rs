@@ -53,6 +53,9 @@ pub struct Plan {
     pub compute: Vec<String>,
     /// Per physical device, in MiB. Declared by the validated deployment plan.
     pub resident_mib: Memory,
+    /// Additional cache capacity the worker can request beyond its initial residency.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cache_growth_mib: Memory,
     pub session_mib: Memory,
     pub work_mib: Memory,
     /// Optional per-phase workspace within work_mib. Batch plans retain their full batch budget.

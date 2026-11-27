@@ -48,6 +48,13 @@ class Instance:
         )
         self.prefixes = None
         self.elastic_cache = self.graph.pages is not None and set(self.graph.placement) == {"cuda"}
+        allowance = plan.get("cache_growth_mib", {}).get(accelerator, 0)
+        if allowance:
+            pool = self.graph.pages
+            if not self.elastic_cache or not 0 < allowance * 1048576 <= pool.maximum:
+                raise ValueError("initial CUDA cache quota exceeds the plan ceiling")
+            pool.budget = pool.maximum - allowance * 1048576
+            self.graph.read_page_sizes()
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):
@@ -384,11 +391,11 @@ class Instance:
                         for t in self.graph.state_tensors(session["state"], include_pages=False))
         return max(0, self.prefixes.used - self.graph.pages.allocated - sum(live.values()))
 
-    def trim_memory(self, domain, mib):
+    def trim_memory(self, domain, mib, keep_page_quota=False):
         if not self.elastic_cache or domain != self.accelerator or mib <= 0:
             raise ValueError("memory release unavailable for this domain")
         from runtime.placement import trim_cuda_memory
-        return trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib)
+        return trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib, keep_page_quota)
 
     def telemetry(self, s):
         telemetry = {
@@ -445,7 +452,7 @@ def serve():
                 worker.graph.pages.grow(r["mib"])
                 value = {"granted_mib": r["mib"]}
             elif op == "trim_memory":
-                value = worker.trim_memory(r["domain"], r["mib"])
+                value = worker.trim_memory(r["domain"], r["mib"], r.get("keep_page_quota", False))
             elif op == "trim_weights":
                 value = worker.trim_weights(r["domain"], r["mib"])
             elif op == "tick_batch":

@@ -63,6 +63,9 @@ def build(args):
     prefix_budget = getattr(args, "prefix_cache_mib", 0)
     if prefix_budget < 0 or (prefix_budget and not (args.kv_page_tokens and args.prefix_share_scope)):
         raise ValueError("prefix reuse needs --kv-page-tokens and --prefix-share-scope")
+    initial_pool = getattr(args, "kv_initial_mib", None)
+    if initial_pool is not None and (not args.kv_page_tokens or not 0 <= initial_pool <= args.kv_pool_mib):
+        raise ValueError("initial KV quota requires paging and must lie between zero and the pool ceiling")
     plans = []
     plugins = {"text": dict(program=args.python, args=[str(ROOT / "plugins/qwen/runner.py")])}
     for folder in args.models:
@@ -154,7 +157,10 @@ def build(args):
                 pool = args.kv_pool_mib
                 if pool <= 0:
                     raise ValueError("KV page pool must have a positive budget")
-                p["resident_mib"][device] += pool
+                initial = pool if initial_pool is None else initial_pool
+                p["resident_mib"][device] += initial
+                if initial < pool:
+                    p["cache_growth_mib"] = {device: pool - initial}
                 p["options"].update(kv_page_tokens=width, kv_pool_mib=pool)
                 if prefix_budget:
                     p["resident_mib"][device] += prefix_budget
@@ -173,6 +179,7 @@ def build(args):
                 mixed = copy.deepcopy(p)
                 mixed["id"] += "-mixed"
                 mixed["compute"].append("cpu:0")
+                mixed.pop("cache_growth_mib", None)  # Mixed plans retain a fixed GPU pool.
                 cpu_cache = min(1536, max(128, keep * (layers - gpu_layers) // layers))
                 gpu_cache = max(128, keep * gpu_layers // layers)
                 mixed["options"].update(
@@ -215,6 +222,7 @@ if __name__ == "__main__":
     )
     p.add_argument("--kv-page-tokens", type=int, choices=(8, 16, 32, 64), help="enable paged CUDA full attention")
     p.add_argument("--kv-pool-mib", type=int, default=32, help="per-instance physical KV page budget")
+    p.add_argument("--kv-initial-mib", type=int, help="initial single-GPU KV quota; later steps request additional MiB")
     p.add_argument("--prefix-cache-mib", type=int, default=0, help="cap retained hybrid prefix snapshots")
     p.add_argument("--prefix-share-scope", help="trusted deployment group allowed to share this instance")
     p.add_argument("--chunk", type=int, default=32)

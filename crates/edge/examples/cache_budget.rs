@@ -8,14 +8,14 @@ fn main() -> Result<()> {
     let args = env::args().collect::<Vec<_>>();
     ensure!(args.len() == 2, "cache_budget SINGLE_PAGED_QWEN_CATALOG");
     let path = Path::new(&args[1]).canonicalize()?;
-    let mut catalog: Catalog = serde_json::from_slice(&fs::read(&path)?)?;
-    let plan = catalog.plans.first_mut().context("missing plan")?;
+    let catalog: Catalog = serde_json::from_slice(&fs::read(&path)?)?;
+    let plan = catalog.plans.first().context("missing plan")?;
     let domain = plan.compute.first().context("missing GPU")?.clone();
     let pool = plan.options["kv_pool_mib"]
         .as_u64()
         .context("missing KV pool")?;
     ensure!(
-        pool == 8 && plan.context >= 640,
+        pool == 8 && plan.cache_growth_mib.is_empty() && plan.context >= 640,
         "requires an 8 MiB pool and 640-token context"
     );
     let request: Request =

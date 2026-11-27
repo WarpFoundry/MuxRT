@@ -1,0 +1,65 @@
+{
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "deadline_ms": 300,
+  "added_worker_delay_ms": 120,
+  "before": {
+    "first": "older",
+    "serial_deadline_queues": null,
+    "met": 1,
+    "outcomes": [
+      {
+        "id": "older",
+        "success": true,
+        "first_dispatch_ms": 7.875972,
+        "elapsed_ms": 130.271476
+      },
+      {
+        "id": "due1",
+        "success": true,
+        "first_dispatch_ms": 129.51989899999998,
+        "elapsed_ms": 253.015055
+      },
+      {
+        "id": "due2",
+        "success": false,
+        "first_dispatch_ms": 252.19565300000002,
+        "elapsed_ms": 376.36496800000003
+      }
+    ]
+  },
+  "after": {
+    "first": "due1",
+    "serial_deadline_queues": [
+      {
+        "cutoff_request": "due2",
+        "estimated_work_ms": 240.0,
+        "queue": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "slack_ms": 59.30667599999998,
+        "turns_due": 2
+      }
+    ],
+    "met": 2,
+    "outcomes": [
+      {
+        "id": "older",
+        "success": true,
+        "first_dispatch_ms": 254.419924,
+        "elapsed_ms": 376.742619
+      },
+      {
+        "id": "due1",
+        "success": true,
+        "first_dispatch_ms": 7.502827999999999,
+        "elapsed_ms": 130.17728
+      },
+      {
+        "id": "due2",
+        "success": true,
+        "first_dispatch_ms": 129.565461,
+        "elapsed_ms": 252.960447
+      }
+    ]
+  }
+}

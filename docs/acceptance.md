@@ -1210,3 +1210,18 @@ Intel Arrow Lake NPU 对 262,144 个 INT32 元素执行编译好的转置图。R
 原地写回时，新输出复用会话的可写数组。只读输入仍要复制一份，另建输出也需要完整的数据空间。原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。[两设备服务与 SDK 回放](../tests/npu_session_workspace.py) · [硬件结果](../evidence/intel-npu/session-workspace.json)
 
 三步 DDIM 扩散包另在 NPU 上把每一去噪步的输出写回本会话的 latent。直接 SDK 在两个 NPU 实例间迁移，目标按恢复后的状态报告 1 MiB，完成后与原实例连续执行逐元素相同。共享服务从 CUDA 迁至 NPU 后，首次追加输入按部署额度授予 16 MiB，下一去噪步按新报告授予 1 MiB。双向迁移的最终 latent 对独立参考的最大绝对误差均小于 0.0006。可使用 `tests/npu_model_steps.py PACKAGE PYTHON OUTPUT --check-workspace` 复现当前去噪包的恢复回执及轨迹。[跨设备回放](../tests/npu_model_steps.py) · [迁移结果](../evidence/intel-npu/denoiser-session-workspace.json)
+
+### 多个限时请求竞争同一计算队列
+
+RTX 5060 Ti 的受控回放在同一安全点放行一个先到的普通请求和两个 300 ms 时限请求。三个请求都通过同一个外部扩散模型包运行，测试在每次前向中另加 120 ms 工作进程等待，以复现借用一轮时间就会错过截止的情形。旧版先派发普通请求，第二个限时请求在 376 ms 返回过期。新版资源查询显示两个串行步骤共需约 240 ms，截止窗口只余 59 ms；先运行两个限时请求，分别在 130 ms 和 253 ms 返回。普通请求随后完成。成功结果均与各自单独运行一致。[回放程序](../tests/serial_deadlines.py) · [派发时刻与队列快照](../evidence/small-gpu/serial-deadlines/controlled.json)
+
+另在四模型混合负载中，以 44 秒为到达窗口，每轮提交 4 段流式语音、30 个后台生成、63 个普通决策、40 个嵌入，以及 4 组每组 3 个同时到达的 250 ms 限时决策。模型为 Whisper Tiny、Qwen3.5-0.8B、Kev-0.8B 和 BGE。四轮按旧、新、新、旧串行执行。已逐项核对到达时间表、参考输出摘要及逻辑设备额度一致；各轮所有常规请求与各自独立执行对照相符。GPU 额度为 7,272 MiB，主存为 7,200 MiB，沿用原回放在指定时间窗注入可见余量压力。
+
+| 执行顺序及调度版本 | 限时决策按期完成 | 普通决策从预定到达到返回的 P95 | 窗口内生成 token | 全部排空 |
+|---|---:|---:|---:|---:|
+| 1 · 旧版 | 9 / 12 | 168.24 ms | 800 | 68.97 s |
+| 2 · 新版 | 12 / 12 | 118.70 ms | 847 | 67.58 s |
+| 3 · 新版 | 12 / 12 | 123.10 ms | 861 | 67.25 s |
+| 4 · 旧版 | 9 / 12 | 136.70 ms | 876 | 66.22 s |
+
+混合负载的旧版调度器为 `2657cd7`，新版使用 `f20565d` 的派发逻辑。队列快照字段另在 `a4a0368` 加入。此次对照覆盖同卡突发，历史上单个限时决策也会受到在途语音工作和显存余量影响。使用 `tests/pressure_mixture.py CATALOG JFK_WAV OUTPUT --mode dynamic --clips 4 --deadline-burst 3 --capacity-catalog ORIGINAL_CATALOG` 可复现到达轨迹。[旧版第一轮](../evidence/small-gpu/serial-deadlines/burst-before.json) · [新版第一轮](../evidence/small-gpu/serial-deadlines/burst-after.json) · [新版第二轮](../evidence/small-gpu/serial-deadlines/burst-after-2.json) · [旧版第二轮](../evidence/small-gpu/serial-deadlines/burst-before-2.json)

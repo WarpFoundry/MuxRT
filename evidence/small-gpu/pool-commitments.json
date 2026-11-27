@@ -1,0 +1,23 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "probe": "controlled GPU free MiB; both workers execute on CUDA",
+  "before_competing_request": {
+    "grantable_mib": 264,
+    "limit_mib": 15418,
+    "observed_free_mib": 520,
+    "probe_age_ms": 21,
+    "probe_provider": "cuda",
+    "probe_state": "ready",
+    "reserved_mib": 1968,
+    "unreserved_mib": 13450
+  },
+  "resident_pool_bytes": {
+    "allocated": 0,
+    "quota": 268435456,
+    "sampled_allocated": 0
+  },
+  "competing_cold_mib": 393,
+  "donor_after_request": "unloaded",
+  "diffusion_max_abs_error": 9.133110545622714e-08,
+  "reloaded_model_allocated_bytes": 786432
+}

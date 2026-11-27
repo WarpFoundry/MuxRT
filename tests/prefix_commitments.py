@@ -1,4 +1,4 @@
-"""A warm decision model competes with live Radix snapshots and unused KV capacity."""
+"""Compete for a GPU quota with an open Radix tree, then reuse the saved prefix."""
 
 import argparse
 import json
@@ -8,16 +8,17 @@ import tempfile
 
 from device_headroom import catalog, set_control, wait_domain
 from package_checkpoints import serve
-from service import call
+from packaged_models import reference
+from service import ROOT, call
 from service_relocation import wait_for
 
 MIB = 1 << 20
 
 
-def replay(models, bases, python):
+def replay(models, bases, python, diffusion=False):
     config = catalog(
         models / "Qwen3.5-0.8B",
-        models / "kev-0.8b",
+        ROOT / "examples/latent_denoiser" if diffusion else models / "kev-0.8b",
         "--bases",
         bases,
         "--gpu-only",
@@ -28,16 +29,17 @@ def replay(models, bases, python):
         "--context",
         "512",
     )
-    text, decision = config["plans"]
+    text, rival = config["plans"]
+    page_limit = 2 if diffusion else 64
     (device,) = text["compute"]
     text["options"].update(
         kv_page_tokens=8,
-        kv_pool_mib=64,
+        kv_pool_mib=page_limit,
         prefix_cache_mib=104,
         prefix_share_scope="test",
     )
-    text["resident_mib"][device] += 168
-    config["prewarm"] = [text["id"], decision["id"]]
+    text["resident_mib"][device] += page_limit + 104
+    config["prewarm"] = [text["id"]] if diffusion else [text["id"], rival["id"]]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         reading = folder / "free"
@@ -50,7 +52,7 @@ def replay(models, bases, python):
             program="/bin/cat", args=[str(reading)]
         )
         with serve(folder, config, os.environ.copy()) as sock:
-            wait_for(sock, decision["id"], "ready")
+            wait_for(sock, config["prewarm"][-1], "ready")
             seed = dict(
                 id="seed",
                 model=text["model"],
@@ -68,10 +70,18 @@ def replay(models, bases, python):
             indexed = pool["allocated"] - pages
             assert 0 < indexed < 104 * MIB
             unbacked = (pool["quota"] - pool["allocated"] + MIB - 1) // MIB
-            need = decision["session_mib"][device] + decision["work_mib"][device]
-            deficit = 8
+            need = rival["session_mib"][device]
+            if diffusion:
+                need += (
+                    rival["resident_mib"][device] + rival["batch_work_mib"][0][device]
+                )
+                deficit = pool["revocable_mib"]
+            else:
+                need += rival["work_mib"][device]
+                deficit = 8
             controlled = need + unbacked - deficit
-            assert controlled - (64 * MIB - pages + MIB - 1) // MIB >= need
+            if diffusion:
+                assert deficit > (page_limit * MIB - pages) // MIB > 0
             sample(controlled)
             row = wait_domain(
                 sock,
@@ -84,7 +94,7 @@ def replay(models, bases, python):
             req = dict(
                 id="decision",
                 task="classify",
-                model=decision["model"],
+                model=rival["model"],
                 trace=True,
                 deadline_ms=15000,
                 input=dict(
@@ -93,19 +103,40 @@ def replay(models, bases, python):
                     options=["David", "Marie"],
                 ),
             )
+            if diffusion:
+                req.update(task="sample-latent", input={"noise": [0.5, -0.25]})
             reply = call(sock, req)
-            assert reply["ok"]["option_index"] == 1
+            if diffusion:
+                weights = [(2, -1, 1, 0, 3, -3), (-2, 3, 0, 1, 1, 2)]
+                expected = reference(
+                    [[v / 8 for v in row] for row in weights], req["input"]["noise"]
+                )
+                error = max(
+                    abs(a - b)
+                    for a, b in zip(reply["ok"]["latent"], expected, strict=True)
+                )
+                assert error < 1e-6
+            else:
+                assert reply["ok"]["option_index"] == 1
             life = reply["instance_lifecycle"][text["id"]]
             revoked = life["last_pool_revocation"]
             assert (
                 revoked["requested_mib"] == revoked["revoked_mib"] == deficit
                 and "last_unload" not in life
+                and "last_memory_trim" not in life
+                and "last_weight_trim" not in life
             )
             after = revoked["report"]["resident_pool_bytes"][device]
             assert (
                 after["quota"] == pool["quota"] - deficit * MIB
                 and after["allocated"] == pool["allocated"]
             )
+            detail = revoked["report"]
+            assert detail["prefix_mib"] > 0
+            assert detail["page_mib"] == (
+                (page_limit * MIB - pages) // MIB if diffusion else 0
+            )
+            assert detail["prefix_mib"] + detail["page_mib"] == deficit
             sample(config["devices"][device])
             wait_domain(
                 sock,
@@ -116,18 +147,37 @@ def replay(models, bases, python):
             assert reused["ok"] == first["ok"]
             hit = reused["trace"][0]["resources"]["prefix_hit_tokens"]
             assert hit == 48
+            extended = dict(
+                seed,
+                id="extended",
+                input={**seed["input"], "input_ids": list(range(42, 193))},
+            )
+            long_reply = call(sock, extended)
+            assert "ok" in long_reply, long_reply
+            grants = long_reply["instance_lifecycle"][text["id"]]["last_cache_grant"]
+            assert grants["granted_mib"] > 0
+            repeat = call(sock, dict(extended, id="extended-repeat"))
+            assert repeat["ok"] == long_reply["ok"]
+            assert repeat["trace"][0]["resources"]["prefix_hit_tokens"] == 144
             return dict(
                 device=device,
+                probe="controlled free MiB; both models use CUDA",
+                rival=rival["model"],
+                granted_after_pressure=grants,
+                revoked_prefix_mib=detail["prefix_mib"],
+                revoked_page_mib=detail["page_mib"],
+                diffusion_max_abs_error=error if diffusion else None,
                 controlled_free_mib=controlled,
-                decision_need_mib=need,
-                grantable_before_decision_mib=row["grantable_mib"],
+                rival_need_mib=need,
+                grantable_before_rival_mib=row["grantable_mib"],
                 page_bytes=pages,
                 indexed_nonpage_bytes=indexed,
                 revoked_mib=deficit,
-                decision=reply["ok"],
+                rival_output=reply["ok"],
                 backed_bytes_before=pool["allocated"],
                 backed_bytes_after=after["allocated"],
                 reused_tokens=hit,
+                extended_reused_tokens=repeat["trace"][0]["resources"]["prefix_hit_tokens"],
                 same_next_token_output=True,
             )
 
@@ -136,10 +186,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ["models", "bases", "python", "output"]:
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--diffusion", action="store_true")
     a = parser.parse_args()
     a.output.write_text(
         json.dumps(
-            replay(a.models.resolve(), a.bases.resolve(), a.python.resolve()), indent=2
+            replay(
+                a.models.resolve(), a.bases.resolve(), a.python.resolve(), a.diffusion
+            ),
+            indent=2,
         )
         + "\n"
     )

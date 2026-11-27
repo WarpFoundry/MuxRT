@@ -1,0 +1,67 @@
+{
+  "diffusion": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "probe": "controlled free MiB; both models use CUDA",
+    "rival": "latent-denoiser",
+    "granted_after_pressure": {
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "grant_and_step_ms": 15.705889,
+      "granted_mib": 9,
+      "remaining_debt_mib": 0
+    },
+    "revoked_prefix_mib": 28,
+    "revoked_page_mib": 1,
+    "diffusion_max_abs_error": 9.133110545622714e-08,
+    "controlled_free_mib": 395,
+    "rival_need_mib": 393,
+    "grantable_before_rival_mib": 364,
+    "page_bytes": 884736,
+    "indexed_nonpage_bytes": 78151680,
+    "revoked_mib": 29,
+    "rival_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "backed_bytes_before": 79036416,
+    "backed_bytes_after": 79036416,
+    "reused_tokens": 48,
+    "extended_reused_tokens": 144,
+    "same_next_token_output": true
+  },
+  "kev": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "probe": "controlled free MiB; both models use CUDA",
+    "rival": "kev-0.8b",
+    "granted_after_pressure": {
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "grant_and_step_ms": 16.392513,
+      "granted_mib": 8,
+      "remaining_debt_mib": 0
+    },
+    "revoked_prefix_mib": 8,
+    "revoked_page_mib": 0,
+    "diffusion_max_abs_error": null,
+    "controlled_free_mib": 945,
+    "rival_need_mib": 860,
+    "grantable_before_rival_mib": 852,
+    "page_bytes": 884736,
+    "indexed_nonpage_bytes": 78151680,
+    "revoked_mib": 8,
+    "rival_output": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "backed_bytes_before": 79036416,
+    "backed_bytes_after": 79036416,
+    "reused_tokens": 48,
+    "extended_reused_tokens": 144,
+    "same_next_token_output": true
+  }
+}

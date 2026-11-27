@@ -457,11 +457,31 @@ python3 tests/npu_profiles.py "$FIXTURE" "$OUT/pair.blob" "$OUT/result.json"
 | 19 MiB 私有额度的 Qwen 恢复 | 目标需要 19,537,920 B 私有张量与 589,824 B KV 页。分别通过会话额度和页池额度后能恢复；目标池额度设为零时，在私有复制开始前拒绝，同一快照保留可用。 |
 | 两个 GPU 工作者迁移 INT8 状态 | 两端分别回报源释放与目标恢复后的分配，64 个生成 token 与独立运行一致。 |
 
-同卡竞争实验先预热 Qwen 与 Kev，再用 53 个 token 建立可复用的 Qwen 前缀。CUDA 余量探针固定返回 945 MiB，模型实际在 GPU 执行。扣除尚未分配的页与前缀额度后，服务可再授予 852 MiB，Kev 的请求需要 860 MiB。调度器撤回了 8 MiB 空闲页额度。撤回前后，池与索引实际持有的总量均为 79,036,416 B。Kev 完成决策后，Qwen 仍命中 48 个 token，下一 token 的所选 ID、对数概率及其余词表的总概率与第一次相同。[存储逐项对照](../evidence/small-gpu/text-storage-owners.json) · [合批输出](../evidence/small-gpu/text-storage-batch.json) · [迁移回执](../evidence/small-gpu/text-storage-transfer.json) · [额度竞争](../evidence/small-gpu/text-prefix-lending.json)
+在仅支持出借 KV 空闲额度的版本 `d2f22db` 上，同卡竞争实验先预热 Qwen 与 Kev，再用 53 个 token 建立可复用的 Qwen 前缀。CUDA 余量探针固定返回 945 MiB，模型实际在 GPU 执行。扣除尚未分配的页与前缀额度后，服务可再授予 852 MiB，Kev 的请求需要 860 MiB。调度器撤回了 8 MiB 空闲页额度。撤回前后，池与索引实际持有的总量均为 79,036,416 B。Kev 完成决策后，Qwen 仍命中 48 个 token，下一 token 的所选 ID、对数概率及其余词表的总概率与第一次相同。[存储逐项对照](../evidence/small-gpu/text-storage-owners.json) · [合批输出](../evidence/small-gpu/text-storage-batch.json) · [迁移回执](../evidence/small-gpu/text-storage-transfer.json) · [额度竞争](../evidence/small-gpu/text-prefix-lending.json)
 
 复现时，`MODELS` 是含上述两个模型的目录，`BASES` 是 Kev 所需的配套底座目录，`MODEL_PYTHON` 是能加载项目张量算子和模型依赖的解释器。
 
 ```sh
 "$MODEL_PYTHON" tests/text_storage.py "$MODELS" "$BASES" /tmp/text-storage.json
 python3 tests/prefix_commitments.py "$MODELS" "$BASES" "$MODEL_PYTHON" /tmp/text-prefix-lending.json
+```
+
+
+## 外部扩散包从同卡语言模型借用空闲额度
+
+RTX 5060 Ti 上先让 Qwen3.5-0.8B 处理 53 个 token。前缀树和页池共持有 79,036,416 字节。随后在两个独立的服务进程中分别回放以下竞争场景，每次都先建立同一个前缀。探针返回受控的空闲显存值，模型在真实 CUDA 设备上运行。
+
+| 前台请求 | 派发所需 / 当时可授予 | 从前缀 / 从页池撤回 | 输出对照 |
+|---|---:|---:|---|
+| 冷启动三步 DDIM 去噪包 | 393 / 364 MiB | 28 / 1 MiB | 两个 latent 坐标与独立参考计算的最大绝对误差为 9.14 × 10⁻⁸ 以内 |
+| 已预热的 Kev-0.8B 决策 | 860 / 852 MiB | 8 / 0 MiB | 选择 Marie，概率约 0.97576 |
+
+两次撤回都保留了全部已分配字节；服务没有卸载模型或要求分配器物理回收。重复原请求均命中 48 个 token，输出与第一次一致。释放压力后，151 个 token 的输入触发前缀扩容，剩余额度欠款归零，随后重放命中 144 个 token。[跨模型执行记录](../evidence/small-gpu/cross-architecture-cache.json)
+
+将模型恢复到初始页额度为零的实例时，目标能把已授予前缀池的 1 MiB 空闲额度转给页池，整域额度不变。两个池都缺少额度时，同一快照在复制张量前被拒绝。Rust 调度测试另行验证了可选还款 10 MiB、下一步工作区 5 MiB 的场景：观测余量为 5 或 14 MiB 时直接步进，为 15 MiB 时还款与步进同时派发。[恢复回归](../tests/text_storage.py) · [准入回归](../crates/dispatch/tests/admission.rs)
+
+扩散回放命令如下，省略 `--diffusion` 可运行 Kev 场景。
+
+```sh
+python3 tests/prefix_commitments.py "$MODELS" "$BASES" "$MODEL_PYTHON" /tmp/diffusion-cache.json --diffusion
 ```

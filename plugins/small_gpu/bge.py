@@ -9,7 +9,8 @@ from transformers import AutoTokenizer
 class Encoder:
     task = "embedding"
 
-    def __init__(self, root, weights):
+    def __init__(self, root, weights, transfers):
+        self.transfers = transfers
         cfg = json.loads((root / "config.json").read_text())
         self.heads = cfg["num_attention_heads"]
         self.layers = cfg["num_hidden_layers"]
@@ -33,7 +34,8 @@ class Encoder:
         if batch.input_ids.shape[1] > self.limit:
             raise ValueError("text exceeds model context")
         count = int(batch.attention_mask.sum())
-        batch = batch.to("cuda")
+        for key, tensor in batch.items():
+            batch[key] = self.transfers.move(tensor, "cuda", "encoded_input")
         ids = batch.input_ids
         positions = torch.arange(ids.shape[1], device=ids.device)
         x = (self.w["embeddings.word_embeddings.weight"][ids]

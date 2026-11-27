@@ -12,7 +12,8 @@ class Transcriber:
     task = "asr"
     next_phase = "asr_decode"
 
-    def __init__(self, root, weights):
+    def __init__(self, root, weights, transfers):
+        self.transfers = transfers
         config = json.loads((root / "config.json").read_text())
         self.gen = json.loads((root / "generation_config.json").read_text())
         self.encoder_layers = config["encoder_layers"]
@@ -92,7 +93,7 @@ class Transcriber:
         if not isinstance(limit, int) or not 1 <= limit <= self.max_target - len(prefix):
             raise ValueError("invalid ASR decode limit")
         features = self.features(waveform, sampling_rate=16000, return_tensors="pt").input_features
-        audio = self.encode(features.to("cuda"))
+        audio = self.encode(self.transfers.move(features, "cuda", "audio_features"))
         yield "asr_encode", 0, {"audio_samples": len(waveform), "sample_rate": 16000}, None
         pos = 0
         ids = torch.tensor([prefix], device="cuda")

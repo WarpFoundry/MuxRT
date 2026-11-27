@@ -12,7 +12,9 @@ def load(plan):
         raise ValueError("expected one CUDA compute device")
     os.environ["CUDA_VISIBLE_DEVICES"] = device.split(":", 1)[1]
     import torch
-    from safetensors.torch import load_file
+    from safetensors import safe_open
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from runtime.placement import Transfers, WeightResidency
 
     task, = plan["tasks"]
     if task == "embedding":
@@ -22,8 +24,17 @@ def load(plan):
     else:
         raise ValueError(f"unknown task {task}")
     root = Path(plan["options"]["weights"])
-    weights = load_file(str(root / "model.safetensors"), device="cuda:0")
-    return Model(root, weights), torch
+    storage = WeightResidency({"cuda": plan["resident_mib"][device] * 1048576})
+    transfers = Transfers()
+    weights = {}
+    with safe_open(root / "model.safetensors", framework="pt", device="cpu") as checkpoint:
+        for name in checkpoint.keys():
+            source = checkpoint.get_tensor(name)
+            if source.numel() * source.element_size() > storage.remaining["cuda"]:
+                raise ValueError("checkpoint exceeds the GPU resident budget")
+            weights[name] = transfers.move(source, "cuda", "weights")
+            storage.retain("cuda", name, {name: weights[name]})
+    return Model(root, weights, transfers), storage, torch
 
 
 def serve():
@@ -38,7 +49,7 @@ def serve():
             if op == "hello":
                 result = {"abi": 1}
             elif op == "load":
-                model, torch = load(req["plan"])
+                model, storage, torch = load(req["plan"])
             elif op == "open":
                 job = req["request"]
                 if job["task"] != model.task or job["id"] in sessions:
@@ -52,7 +63,9 @@ def serve():
                     if output is not None:
                         sessions.pop(key).close()
                     torch.cuda.synchronize()
-                    metrics.update(cuda_allocated_mib=torch.cuda.memory_allocated()/1048576,
+                    metrics.update(retained_weight_bytes=dict(storage.bytes_by_device),
+                                   transfers=model.transfers.report(),
+                                   cuda_allocated_mib=torch.cuda.memory_allocated()/1048576,
                                    cuda_peak_allocated_mib=torch.cuda.max_memory_allocated()/1048576,
                                    process_peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
                     result = dict(phase=phase, tokens=tokens, telemetry=metrics, output=output)

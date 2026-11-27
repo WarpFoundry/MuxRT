@@ -61,6 +61,7 @@ def build(args):
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     plans = []
+    plugins = {"text": dict(program=args.python, args=[str(ROOT / "plugins/qwen/runner.py")])}
     for folder in args.models:
         d = folder.resolve()
         dec = (d / "head.pt").is_file()
@@ -79,6 +80,24 @@ def build(args):
                 raise ValueError(f"missing verified base {base}")
             extra["adapter"] = str(d)
         c = json.loads((base / "config.json").read_text())
+        pooling = d / "1_Pooling/config.json"
+        embedding = (c["model_type"] == "bert" and c.get("hidden_size") == 512
+                     and c.get("num_hidden_layers") == 4 and c.get("hidden_act") == "gelu"
+                     and pooling.exists() and json.loads(pooling.read_text()).get("pooling_mode_cls_token"))
+        if embedding:
+            task = "embedding"
+            plugins[task] = dict(program=args.python, args=[str(ROOT / "plugins/small_gpu/worker.py")])
+            cuda_devices = [device for device in capacity if device.startswith("cuda:")]
+            if not cuda_devices:
+                raise ValueError(f"{d.name} needs a CUDA GPU")
+            for device in cuda_devices:
+                plans.append(dict(id=f"{d.name}@{device}", model=d.name, tasks=[task],
+                                  plugin=task, requires={device: features.get(device, [])},
+                                  compute=[device], context=c["max_position_embeddings"], chunk=1,
+                                  resident_mib={device: 640, "cpu:0": 1024},
+                                  session_mib={device: 32}, work_mib={device: 256},
+                                  options=dict(weights=str(d))))
+            continue
         text = c.get("text_config", c)
         if text["model_type"] != "qwen3_5_text":
             raise ValueError("unsupported checkpoint " + str(d))
@@ -156,11 +175,7 @@ def build(args):
         live_probe=True,
         devices=capacity,
         features=features,
-        plugins={
-            "text": dict(
-                program=args.python, args=[str(ROOT / "plugins/qwen/runner.py")]
-            )
-        },
+        plugins=plugins,
         plans=plans,
     )
 

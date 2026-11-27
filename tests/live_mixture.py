@@ -71,7 +71,12 @@ def replay(catalog, wav, clips, policy, engine, pressure=None):
                 start = now()
                 reply = call(sock, dict(job,id=f'{job["id"]}-{seq}'))
                 finish = now()
-                assert reply.get("ok") == controls[job["id"]], (job["id"],seq,reply.get("error"))
+                expected = controls[job["id"]]
+                if reply.get("ok") != expected:
+                    detail = reply.get("error")
+                    if detail is None:
+                        detail = {"expected": expected, "actual": reply.get("ok")}
+                    raise AssertionError((job["id"], seq, detail))
                 steps = [(t["dispatch_us"],t["batch_width"],t["ms"],t["estimated_step_ms"])
                          for t in reply["trace"] if job["id"] == "generate" and
                          t["phase"] in ("decode","decode_batch") and t.get("estimated_step_ms") is not None]

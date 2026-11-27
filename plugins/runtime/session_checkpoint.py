@@ -1,0 +1,96 @@
+"""Bounded directory-v1 checkpoints for cooperative model packages."""
+
+import json
+from pathlib import Path
+
+
+def check_size(size, allowance):
+    if allowance is not None and size > allowance:
+        raise ValueError(f"checkpoint needs {size} bytes in cpu, allowance {allowance}")
+
+
+class PayloadWriter:
+    def __init__(self, stream, size):
+        self.stream = stream
+        self.remaining = size
+
+    def write(self, data):
+        size = memoryview(data).nbytes
+        if size > self.remaining:
+            raise ValueError("checkpoint writer exceeded its declared payload size")
+        count = self.stream.write(data)
+        self.remaining -= count
+        return count
+
+
+class PackageCheckpoint:
+    def __init__(self, plan, model, schema):
+        self.model = model
+        self.tasks = plan["tasks"]
+        self.group = json.dumps(
+            [
+                "edge-model-checkpoint-v1",
+                plan["model"],
+                plan["options"]["revision"],
+                schema,
+            ],
+            separators=(",", ":"),
+        )
+
+    @classmethod
+    def for_model(cls, plan, model):
+        schema = getattr(model, "checkpoint_format", None)
+        if schema is None:
+            return None
+        if not isinstance(schema, str) or not schema:
+            raise ValueError("checkpoint_format must be a nonempty format identifier")
+        for method in ("checkpoint_size", "write_checkpoint", "read_checkpoint"):
+            if not callable(getattr(model, method, None)):
+                raise TypeError(f"checkpoint_format requires {method}")
+        return cls(plan, model, schema)
+
+    def export(self, ident, session, directory, allowance):
+        size = self.model.checkpoint_size(session.state)
+        if type(size) is not int or size < 0:
+            raise ValueError("invalid declared checkpoint size")
+        check_size(size, allowance)
+        meta = {
+            "group": self.group,
+            "id": ident,
+            "task": session.task,
+            "sequence": session.sequence,
+            "boundary": session.boundary,
+            "payload_bytes": size,
+        }
+        header = json.dumps(meta, separators=(",", ":"), allow_nan=False).encode()
+        total = size + len(header)
+        check_size(total, allowance)
+        directory = Path(directory)
+        with (directory / "state.bin").open("wb") as stream:
+            writer = PayloadWriter(stream, size)
+            self.model.write_checkpoint(session.state, writer)
+            if writer.remaining:
+                raise ValueError(
+                    "checkpoint writer did not complete its declared payload"
+                )
+        (directory / "session.json").write_bytes(header)
+        return {"bytes": total, "payload_bytes": size}
+
+    def restore(self, ident, directory, allowance):
+        folder = Path(directory)
+        header, payload = folder / "session.json", folder / "state.bin"
+        size = payload.stat().st_size
+        total = size + header.stat().st_size
+        check_size(total, allowance)
+        meta = json.loads(header.read_bytes())
+        if (
+            meta["group"] != self.group
+            or meta["id"] != ident
+            or meta["task"] not in self.tasks
+            or meta["payload_bytes"] != size
+        ):
+            raise ValueError("incompatible model package checkpoint")
+        task, sequence, boundary = meta["task"], meta["sequence"], meta["boundary"]
+        with payload.open("rb") as stream:
+            state = self.model.read_checkpoint(task, stream)
+        return task, state, sequence, boundary, {"bytes": total, "payload_bytes": size}

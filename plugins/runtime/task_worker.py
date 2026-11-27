@@ -15,10 +15,11 @@ def forward_result(output):
 
 
 class ActiveSession:
-    def __init__(self, state):
+    def __init__(self, task, state, sequence=0, boundary=None):
         self.state = state
-        self.sequence = 0
-        self.boundary = None
+        self.task = task
+        self.sequence = sequence
+        self.boundary = boundary
 
     def append(self, chunk):
         if self.boundary is None or chunk["sequence"] != self.sequence:
@@ -35,9 +36,10 @@ class ActiveSession:
         return result
 
 
-def serve(load, *, output=None):
+def serve(load, *, output=None, checkpoint_factory=None):
     sessions = {}
     backend = None
+    checkpoint = None
 
     def release(ident):
         session = sessions.pop(ident, None)
@@ -51,17 +53,23 @@ def serve(load, *, output=None):
             op = req["op"]
             result = None
             if op == "hello":
-                result = {"abi": 1}
+                result = {"abi": 1, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "load":
                 backend = load(req["plan"])
                 result = getattr(backend, "load_report", None)
+                if checkpoint_factory is not None:
+                    checkpoint = checkpoint_factory(req["plan"], backend)
+                    if isinstance(result, dict):
+                        result = {k:v for k,v in result.items() if k not in ("snapshot_group","host_checkpoint")}
+                    if checkpoint is not None:
+                        result = dict(result or {}, snapshot_group=checkpoint.group, host_checkpoint="directory-v1")
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "open":
                 job = req["request"]
                 if job["id"] in sessions:
                     raise ValueError("duplicate session")
-                sessions[job["id"]] = ActiveSession(backend.open(job["task"], job["input"]))
+                sessions[job["id"]] = ActiveSession(job["task"], backend.open(job["task"], job["input"]))
             elif op == "input":
                 sessions[req["id"]].append(req["chunk"])
             elif op == "tick":
@@ -95,6 +103,17 @@ def serve(load, *, output=None):
                     else:
                         state.boundary = row["ok"].get("input_boundary")
                     result.append(dict(row, id=ident))
+            elif op in ("export", "restore"):
+                if checkpoint is None:
+                    raise ValueError("model has no checkpoint codec")
+                ident = req["id"]
+                if op == "export":
+                    result = checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"))
+                else:
+                    if ident in sessions:
+                        raise ValueError("duplicate session")
+                    task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
+                    sessions[ident] = ActiveSession(task, state, sequence, boundary)
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":

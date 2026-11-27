@@ -7,6 +7,7 @@ from pathlib import Path
 from task_worker import forward_result, serve
 
 from runtime.extension import load_module
+from runtime.session_checkpoint import PackageCheckpoint
 
 
 class Invocation:
@@ -62,4 +63,4 @@ if __name__ == "__main__":
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as protocol:
         sys.stdout.flush()
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        serve(load, output=protocol)
+        serve(load, output=protocol, checkpoint_factory=PackageCheckpoint.for_model)

@@ -137,6 +137,7 @@ def load_model(context):
             "model_package.py",
             "extension.py",
             "package_worker.py",
+            "session_checkpoint.py",
             "task_worker.py",
         ]:
             shutil.copy2(ROOT / "plugins/runtime" / name, runtime)

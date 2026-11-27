@@ -6,7 +6,7 @@
   ],
   "runs": {
     "dense": {
-      "revision": "ea85478d6f1a06795e8a65f5cb4b7cdce12bac3b8103440a78a368b8bab0b505",
+      "revision": "24e07f7a40003d4373a9afc9760b1639fb877258d8a42dc82c4b75b5df66de81",
       "expected": [
         0.9026611236227492,
         -0.7361659320245667
@@ -24,7 +24,7 @@
       "sdk_equals_service": true
     },
     "packed": {
-      "revision": "1c1065feb1899c0578bcff09dc15a165d5521e3bd02bb399d64763ec2546ec8c",
+      "revision": "7705b0bcecf0c4f30fa6c83e0a57353144553002d3a55a2de4b4a605ae29ed8d",
       "expected": [
         0.865322681205373,
         -0.2756261765166344
@@ -61,6 +61,10 @@
         1,
         1
       ],
+      "single_workspace_mib": [
+        4,
+        8
+      ],
       "max_abs": 9.133110545622714e-08
     },
     {
@@ -75,6 +79,9 @@
         2,
         2
       ],
+      "single_workspace_mib": [
+        8
+      ],
       "max_abs": 9.133110545622714e-08
     },
     {
@@ -86,6 +93,9 @@
         1,
         4,
         4
+      ],
+      "single_workspace_mib": [
+        8
       ],
       "max_abs": 9.133110545622714e-08
     }

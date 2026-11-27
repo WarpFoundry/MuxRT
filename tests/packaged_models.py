@@ -253,6 +253,7 @@ def load_model(context):
                 limited_path.write_text(json.dumps(limited))
                 replies = run_jobs(limited_path, jobs)
                 dispatches = {}
+                single_work = set()
                 max_error = 0.0
                 for j in jobs:
                     row = replies[j["id"]]
@@ -269,10 +270,14 @@ def load_model(context):
                     ]
                     for t in row["trace"]:
                         width = t["resources"]["batch_requests"]
+                        expected_work = original["batch_work_mib"][width - 1]
+                        if width == 1:
+                            if t["resources"]["noise_step"] > 0:
+                                expected_work = original["phase_work_mib"]["denoise"]
+                            single_work.add(t["reserved_work_mib"][device])
                         assert (
                             width == t["batch_width"]
-                            and t["reserved_work_mib"]
-                            == original["batch_work_mib"][width - 1]
+                            and t["reserved_work_mib"] == expected_work
                         )
                         dispatches.setdefault(t["turn"], []).append(
                             (width, t["resources"]["noise_step"])
@@ -290,6 +295,7 @@ def load_model(context):
                     {
                         "domain_budget_mib": capacity,
                         "dispatch_widths": widths,
+                        "single_workspace_mib": sorted(single_work),
                         "max_abs": max_error,
                     }
                 )

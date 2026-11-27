@@ -16,6 +16,7 @@ EDGE_MODEL = {
             "resident_mib": {"$device": 384, "cpu:0": 768},
             "session_mib": {"$device": 1},
             "work_mib": {"$device": 32},
+            "phase_work_mib": {"denoise": {"$device": 4}},
             "step_batch": {"sample-latent": 4},
             "batch_work_mib": [
                 {"$device": 8},
@@ -105,6 +106,7 @@ class Sampler:
                     "hidden_channels": w.shape[0],
                 }
             else:
+                result["next_phase"] = "denoise"
                 result["batch_key"] = f"noise-step-{state.index}"
             results.append(result)
         return results

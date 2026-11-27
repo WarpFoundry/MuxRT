@@ -100,10 +100,10 @@ def trial(binary, previous):
                 input=x,
             )
 
-        def sdk(catalog, plan, x, environment=env):
+        def sdk(catalog, plan, messages, environment=env):
             return subprocess.run(
                 [ROOT / "target/release/examples/stream_input", catalog, plan["id"]],
-                input=json.dumps(job(plan, x)) + "\n",
+                input="".join(json.dumps(m) + "\n" for m in messages),
                 text=True,
                 capture_output=True,
                 env=environment,
@@ -115,6 +115,14 @@ def trial(binary, previous):
                 sum(w * v for w, v in zip(row, x, strict=True)) for row in reference[i]
             ]
 
+        series = dict(
+            job(plans[1], inputs[0]), id="series", task="project-series", trace=True
+        )
+        chunk = dict(sequence=0, end=True, data=inputs[1])
+        totals = [
+            a + b
+            for a, b in zip(expected(1, inputs[0]), expected(1, inputs[1]), strict=True)
+        ]
         record["executions"] = []
         with ThreadingHTTPServer(
             ("127.0.0.1", 0), partial(Handler, directory=storage)
@@ -175,11 +183,43 @@ def trial(binary, previous):
                         for p in plans
                     ]
                     assert pids[0] != pids[1]
+                    paused = call(sock, series)
+                    assert (
+                        paused.get("partial") == expected(1, inputs[0])
+                        and paused["next_sequence"] == 0
+                    )
+
+                    def feed(piece):
+                        return call(sock, {"append_input": "series", "chunk": piece})
+
+                    assert "error" in feed(dict(chunk, sequence=1))
+                    assert "input width mismatch" in feed(dict(chunk, data=[]))["error"]
+                    assert call(sock, job(plans[0], inputs[1]))["ok"] == expected(
+                        0, inputs[1]
+                    )
+                    cancelled = dict(series, id="cancel-series")
+                    assert call(sock, cancelled)["await_input"]
+                    assert call(sock, {"cancel": "cancel-series"})["cancel_requested"]
                     os.kill(pids[0], signal.SIGKILL)
                     failure = call(sock, job(plans[0], inputs[0]))
                     assert failure.get("error_kind") == "worker_failure", failure
                     assert call(sock, job(plans[1], inputs[0]))["ok"] == expected(
                         1, inputs[0]
+                    )
+                    resumed = feed(chunk)
+                    assert resumed.get("ok") == totals, resumed
+                    steps = [
+                        row for row in resumed["trace"] if row["phase"] == "project"
+                    ]
+                    assert len(steps) == 2 and all(
+                        r["plan"] == plans[1]["id"] for r in steps
+                    )
+                    assert not any(
+                        o.get("request")
+                        for o in call(sock, {"resources": True})["owners"]
+                    )
+                    record["series"] = dict(
+                        initial=paused["partial"], total=totals, steps=len(steps)
                     )
                     record["other_revision_survived_worker_exit"] = True
                 # A different cache must check the digest before executing a corrupted binary.
@@ -189,7 +229,7 @@ def trial(binary, previous):
                 bad = sdk(
                     root / "catalog.json",
                     plans[0],
-                    inputs[0],
+                    [job(plans[0], inputs[0])],
                     dict(env, EDGE_CACHE=str(root / "bad-cache")),
                 )
                 assert bad.returncode and "artifact digest mismatch" in bad.stderr, (
@@ -201,10 +241,16 @@ def trial(binary, previous):
                 thread.join()
         shutil.rmtree(storage)
         for i, plan in enumerate(plans):
-            out = sdk(root / "catalog.json", plan, inputs[0])
+            out = sdk(root / "catalog.json", plan, [job(plan, inputs[0])])
             assert out.returncode == 0 and json.loads(out.stdout)["ok"] == expected(
                 i, inputs[0]
             ), out.stderr
+        offline_series = sdk(root / "catalog.json", plans[1], [series, chunk])
+        assert offline_series.returncode == 0, offline_series.stderr
+        assert [json.loads(line) for line in offline_series.stdout.splitlines()] == [
+            {"partial": expected(1, inputs[0])},
+            {"ok": totals},
+        ]
         record["offline_sdk_revisions_verified"] = len(plans)
         return record
 

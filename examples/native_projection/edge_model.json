@@ -1,7 +1,7 @@
 {
   "abi": 1,
   "model": "packed-projection",
-  "tasks": ["project"],
+  "tasks": ["project", "project-series"],
   "files": ["bin/project", "weights.json"],
   "targets": {
     "cuda": {

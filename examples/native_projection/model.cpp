@@ -49,6 +49,28 @@ class Projection final : public edge::ForwardModel {
         check(cudaMemcpy(scores.data(), output.data, sizeof(scores), cudaMemcpyDeviceToHost));
         return scores;
     }
+    class Series final : public edge::Session {
+        Projection& model;
+        std::vector<float> reading;
+        std::array<float, 2> total{};
+        bool last = false;
+    public:
+        Series(Projection& model, std::vector<float> reading) : model(model), reading(std::move(reading)) {}
+        edge::Json step() override {
+            auto score = model.project(reading).get<std::array<float, 2>>();
+            for (size_t i = 0; i < total.size(); ++i) total[i] += score[i];
+            edge::Json progress = {{"phase", "project"}, {"work", {{"unit", "readings"}, {"count", 1}}}};
+            if (last) progress["output"] = total;
+            else progress["input_boundary"] = {{"update", total}};
+            return progress;
+        }
+        void append(const edge::Json& chunk) override {
+            auto next = chunk.at("data").get<std::vector<float>>();
+            if (next.size() != static_cast<size_t>(model.width)) throw std::runtime_error("input width mismatch");
+            last = chunk.at("end").get<bool>();
+            reading = std::move(next);
+        }
+    };
 public:
     explicit Projection(const std::filesystem::path& root) {
         std::ifstream file(root / "weights.json");
@@ -71,6 +93,11 @@ public:
         output.allocate(2);
         check(cudaMemcpy(weights.data, matrix.data(), matrix.size()*sizeof(float), cudaMemcpyHostToDevice));
         std::cout << "loaded packed projection\n" << std::flush;
+    }
+    std::unique_ptr<edge::Session> open(std::string task, edge::Json input) override {
+        if (task == "project-series")
+            return std::make_unique<Series>(*this, input.get<std::vector<float>>());
+        return ForwardModel::open(std::move(task), std::move(input));
     }
     edge::Json load_report() const override {
         int ordinal;

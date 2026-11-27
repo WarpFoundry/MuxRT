@@ -2,7 +2,7 @@
   "baseline_native_package_rejected": true,
   "executions": [
     {
-      "revision": "c15eff1a66df75256a60a536e120e72fa15463205173efc9ae195916a865292a",
+      "revision": "709b0df249d43d4d372b95a8af7ca17e93aa9f4987700120d530b5297e608aff",
       "gpu": "NVIDIA GeForce RTX 5060 Ti",
       "retained_columns": [
         0,
@@ -24,7 +24,7 @@
       ]
     },
     {
-      "revision": "d67205baf917a88a533da4f4ec018b64d1641e05a4eb8992565512d0ebc5dc8d",
+      "revision": "d3960c098c982a071cc998da01a654fd4c4bd7bdbea03f3ca361e4b9164beef8",
       "gpu": "NVIDIA GeForce RTX 5060 Ti",
       "retained_columns": [
         0,
@@ -51,6 +51,17 @@
     "code": 1,
     "manifest": 1,
     "weights": 2
+  },
+  "series": {
+    "initial": [
+      -64.0,
+      25.0
+    ],
+    "total": [
+      -65.5,
+      21.0
+    ],
+    "steps": 2
   },
   "other_revision_survived_worker_exit": true,
   "damaged_executable_rejected": true,

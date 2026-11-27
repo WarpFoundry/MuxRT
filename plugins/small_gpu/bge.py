@@ -1,5 +1,6 @@
 """GPU BERT encoder with CLS pooling for the Chinese BGE-small checkpoint."""
 import json
+from contextlib import closing
 
 import torch
 import torch.nn.functional as F
@@ -18,6 +19,12 @@ class Encoder:
         self.epsilon = cfg["layer_norm_eps"]
         self.tokenizer = AutoTokenizer.from_pretrained(root, local_files_only=True)
         self.w = weights
+
+    def warmup(self, config):
+        # The deployment supplies representative inputs for this encoder.
+        with closing(self.steps(config)) as steps:
+            result = next(steps)
+        return {"texts":result["work"]["count"], "encoded_tokens":result["tokens"]}
 
     def norm(self, x, name):
         return F.layer_norm(x, (x.shape[-1],), self.w[name+".weight"],

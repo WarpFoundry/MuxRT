@@ -45,6 +45,12 @@ class GPUBackend:
         self.torch = torch
         self.openers = {name: getattr(model, model.entries[name]) for name in tasks}
 
+    def warmup(self, config):
+        with self.torch.inference_mode():
+            result = self.model.warmup(config)
+        self.torch.cuda.synchronize()
+        return dict(result=result, cuda_peak_allocated_mib=self.torch.cuda.max_memory_allocated()/1048576)
+
     def open(self, task, data):
         return self.openers[task](data)
 

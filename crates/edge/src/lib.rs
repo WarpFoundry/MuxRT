@@ -31,6 +31,9 @@ impl Client {
     pub fn append_input(&self, id: &str, chunk: &InputChunk) -> Result<Value> {
         self.exchange(json!({"append_input":id, "chunk":chunk}))
     }
+    pub fn instances(&self) -> Result<Value> {
+        self.exchange(json!({"instances":true}))
+    }
     pub fn cancel(&self, id: &str) -> Result<Value> {
         self.exchange(json!({"cancel":id}))
     }
@@ -60,7 +63,9 @@ impl Executor {
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
         match self.instance.process(&action)? {
-            Outcome::Batch(_) => Err(anyhow!("unexpected batch for a direct single request")),
+            Outcome::Batch(_) | Outcome::Ready(_) => {
+                Err(anyhow!("unexpected worker reply to direct request"))
+            }
             Outcome::Advanced(progress) => Ok(progress),
             Outcome::Rejected(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
                 Err(anyhow!("{e}"))

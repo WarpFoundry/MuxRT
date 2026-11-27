@@ -639,3 +639,34 @@ fn cold_batch_holds_startup_peak_until_first_ack() {
     assert_eq!(row["trace"][0]["reserved_work_mib"], json!({"gpu":2}));
     done(&mut d, &peer, true);
 }
+
+#[test]
+fn optional_prewarm_is_serial_holds_domain_grants_and_survives_one_failure() {
+    let mut cat = catalog();
+    cat.prewarm = vec!["large".into(), "other".into(), "small".into()];
+    cat.plans[0].load_work_mib.insert("cpu".into(), 60);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let warm = d.next_action().unwrap();
+    assert!(matches!(warm, Action::Prewarm { plan: 0 }));
+    d.add(job("healthy", "small", 0)).unwrap();
+    assert!(d.next_action().is_none());
+    assert_eq!(d.instances()["instances"]["large"]["state"], "starting");
+    assert!(d.lost(0, "operator unavailable").is_empty());
+    let peer = step(&mut d, "healthy");
+    done(&mut d, &peer, true);
+    let warm = d.next_action().unwrap();
+    assert!(matches!(warm, Action::Prewarm { plan: 1 }));
+    d.ready(1, json!({"kernels":3}));
+    assert!(d.next_action().is_none());
+    assert!(d.idle());
+    let rows = &d.instances()["instances"];
+    assert_eq!(rows["large"]["lifecycle"]["prewarm"]["status"], "failed");
+    assert_eq!(
+        rows["other"]["lifecycle"]["prewarm"]["report"]["kernels"],
+        3
+    );
+    assert_eq!(
+        rows["small"]["lifecycle"]["prewarm"]["status"],
+        "already_loaded"
+    );
+}

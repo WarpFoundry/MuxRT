@@ -23,6 +23,7 @@ use std::{
 
 type Reply = Sender<Value>;
 enum Event {
+    Instances(Reply),
     Submit(Request, Reply),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
@@ -32,7 +33,9 @@ enum Event {
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
-    let event = if let Some(id) = v.get("cancel").and_then(Value::as_str) {
+    let event = if v["instances"] == true {
+        Event::Instances(reply)
+    } else if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
     } else if let Some(id) = v["append_input"].as_str() {
         Event::Append(
@@ -90,6 +93,9 @@ fn event(
 ) {
     match e {
         Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::Instances(reply) => {
+            let _ = reply.send(core.instances());
+        }
         Event::Drain => *draining = true,
         Event::Submit(job, reply) => {
             let id = job.id.clone();
@@ -132,6 +138,7 @@ fn event(
                 actors.remove(&a.plan());
             }
             match out {
+                Outcome::Ready(report) => core.ready(a.plan(), report),
                 Outcome::Batch(items) => {
                     for (id, mut v) in core.finish_batch(&a, items, ms) {
                         if let Some(reply) = clients.remove(&id) {
@@ -152,7 +159,7 @@ fn event(
                 }
                 Outcome::Lost(error) => {
                     actors.remove(&a.plan());
-                    for id in core.lost(a.plan()) {
+                    for id in core.lost(a.plan(), &error) {
                         if let Some(c) = clients.remove(&id) {
                             let _ = c.send(json!({"id":id,"error":error}));
                         }
@@ -189,6 +196,9 @@ fn drive(
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut drain = false;
     if cat.live_probe {
+        if !cat.prewarm.is_empty() {
+            core.observe_headroom(Instant::now(), probe::available(&cat.devices));
+        }
         let events = tx.clone();
         let devices = cat.devices.clone();
         thread::spawn(move || loop {

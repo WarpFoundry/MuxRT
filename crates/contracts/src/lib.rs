@@ -72,6 +72,9 @@ pub struct Plan {
     /// Persistent weights and captured graphs belong to resident_mib.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub load_work_mib: Memory,
+    /// Optional adapter-defined work run once after loading, before declaring the instance ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warmup: Option<Value>,
     pub session_mib: Memory,
     pub work_mib: Memory,
     /// Optional complete per-domain bounds indexed by batch width minus one.
@@ -195,6 +198,8 @@ pub struct Plugin {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prewarm: Vec<String>,
     /// Optional soft wall-clock target for one shared-device batch under interactive scheduling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_slice_ms: Option<std::num::NonZeroU64>,

@@ -1,0 +1,98 @@
+use super::*;
+
+impl Dispatcher {
+    /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
+    pub(super) fn next_prewarm(&mut self) -> Option<Action> {
+        if self.residents.values().any(|r| r.prewarming) {
+            return None;
+        }
+        while let Some(&index) = self.pending_warm.front() {
+            let p = &self.catalog.plans[index];
+            if let Some(r) = self.residents.get(&index) {
+                r.first_ack?;
+                self.pending_warm.pop_front();
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                    json!({"status":"already_loaded"});
+                continue;
+            }
+            if self.residents.iter().any(|(i, r)| {
+                (r.busy.is_some() || r.maintenance)
+                    && self.catalog.plans[*i]
+                        .compute
+                        .iter()
+                        .any(|dev| p.compute.contains(dev))
+            }) {
+                return None;
+            }
+            let transient = if p.load_work_mib.is_empty() {
+                p.batch_workspace(1)
+            } else {
+                &p.load_work_mib
+            };
+            let required = [&p.resident_mib, transient];
+            let mut shortage = self.ledger().shortage(&required);
+            for (domain, free) in self.available_for_grants() {
+                let need = required
+                    .iter()
+                    .fold(0u64, |n, m| n.saturating_add(*m.get(&domain).unwrap_or(&0)));
+                if need > free && !shortage.contains(&domain) {
+                    shortage.push(domain);
+                }
+            }
+            self.pending_warm.pop_front();
+            let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));
+            if !p.compatible(&self.catalog) {
+                status["prewarm"] = json!({"status":"incompatible"});
+                continue;
+            }
+            if !shortage.is_empty() {
+                status["prewarm"] = json!({"status":"skipped_capacity","domains":shortage});
+                continue;
+            }
+            status["prewarm"] = json!({"status":"starting","reserved_work_mib":transient});
+            let mut resident = Resident::new(p);
+            resident.maintenance = true;
+            resident.prewarming = true;
+            resident.workspace = transient.clone();
+            self.residents.insert(index, resident);
+            return Some(Action::Prewarm { plan: index });
+        }
+        None
+    }
+
+    pub fn ready(&mut self, index: usize, report: Value) {
+        let resident = self.residents.get_mut(&index).unwrap();
+        resident.prewarming = false;
+        resident.maintenance = false;
+        resident.first_ack = Some(Instant::now());
+        resident.last = self.tick;
+        let event = &mut self.lifecycle.get_mut(&index).unwrap()["prewarm"];
+        event["status"] = json!("ready");
+        event["report"] = report;
+    }
+
+    pub fn instances(&self) -> Value {
+        let rows: BTreeMap<_, _> = self
+            .catalog
+            .plans
+            .iter()
+            .enumerate()
+            .map(|(i, plan)| {
+                let state = match self.residents.get(&i) {
+                    Some(r) if r.prewarming => "starting",
+                    Some(r) if r.maintenance => "maintenance",
+                    Some(r) if r.first_ack.is_none() => "starting",
+                    Some(r) if r.busy.is_some() => "busy",
+                    Some(_) => "ready",
+                    None if self.pending_warm.contains(&i) => "pending",
+                    None => "unloaded",
+                };
+                (
+                    &plan.id,
+                    json!({"state":state,"lifecycle":self.lifecycle.get(&i)}),
+                )
+            })
+            .collect();
+        json!({"instances":rows})
+    }
+}

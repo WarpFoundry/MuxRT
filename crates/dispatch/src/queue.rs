@@ -1,3 +1,4 @@
+mod prewarm;
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -7,7 +8,7 @@ use anyhow::{bail, ensure, Result};
 use contracts::{Catalog, InputChunk, Memory, Plan, Progress, Request, ABI};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     time::Instant,
 };
 
@@ -73,6 +74,7 @@ impl Entry {
 
 #[derive(Default)]
 struct Resident {
+    prewarming: bool,
     dispatched_us: u128,
     dispatch_width: usize,
     estimate_ms: Option<f64>,
@@ -88,8 +90,21 @@ struct Resident {
     last: u64,
 }
 
+impl Resident {
+    fn new(plan: &Plan) -> Self {
+        Self {
+            charged: plan.resident_mib.clone(),
+            cache_debt: plan.cache_growth_mib.clone(),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Action {
+    Prewarm {
+        plan: usize,
+    },
     Batch {
         plan: usize,
         jobs: Vec<Request>,
@@ -134,7 +149,8 @@ pub enum Action {
 impl Action {
     pub fn plan(&self) -> usize {
         match self {
-            Self::Batch { plan, .. }
+            Self::Prewarm { plan }
+            | Self::Batch { plan, .. }
             | Self::Step { plan, .. }
             | Self::Input { plan, .. }
             | Self::Cancel { plan, .. }
@@ -150,6 +166,7 @@ pub struct Dispatcher {
     pub catalog: Catalog,
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
+    pending_warm: VecDeque<usize>,
     residents: BTreeMap<usize, Resident>,
     tick: u64,
     sequence: u64,
@@ -183,7 +200,19 @@ impl Dispatcher {
                 p.id
             );
         }
+        let mut pending_warm = VecDeque::new();
+        for id in &catalog.prewarm {
+            let index = catalog
+                .plans
+                .iter()
+                .position(|p| &p.id == id)
+                .ok_or_else(|| anyhow::anyhow!("unknown prewarm plan {id}"))?;
+            if !pending_warm.contains(&index) {
+                pending_warm.push_back(index);
+            }
+        }
         Ok(Self {
+            pending_warm,
             catalog,
             policy,
             entries: BTreeMap::new(),
@@ -297,7 +326,7 @@ impl Dispatcher {
         let mut l = Ledger::new(&self.catalog.devices);
         for r in self.residents.values() {
             l.charge(&r.charged);
-            if r.busy.is_some() {
+            if r.busy.is_some() || r.prewarming {
                 l.charge(&r.workspace);
             }
         }
@@ -332,7 +361,7 @@ impl Dispatcher {
             {
                 reserve(&resident.charged);
             }
-            if resident.busy.is_some() {
+            if resident.busy.is_some() || resident.prewarming {
                 reserve(&resident.workspace);
             }
         }
@@ -582,7 +611,9 @@ impl Dispatcher {
                 break;
             }
         }
-        let mut a = action?;
+        let Some(mut a) = action else {
+            return self.next_prewarm();
+        };
         if let Action::Step { plan, id, .. } = &a {
             if let Some(chunk) = self.entries.get_mut(id)?.pending_input.take() {
                 a = Action::Input {
@@ -592,13 +623,12 @@ impl Dispatcher {
                 };
             }
         }
-        let r = self.residents.entry(a.plan()).or_insert_with(|| Resident {
-            charged: self.catalog.plans[a.plan()].resident_mib.clone(),
-            cache_debt: self.catalog.plans[a.plan()].cache_growth_mib.clone(),
-            ..Resident::default()
-        });
+        let r = self
+            .residents
+            .entry(a.plan())
+            .or_insert_with(|| Resident::new(&self.catalog.plans[a.plan()]));
         match &a {
-            Action::Batch { .. } => unreachable!(),
+            Action::Batch { .. } | Action::Prewarm { .. } => unreachable!(),
             Action::GrowCache { domain, mib, .. } => {
                 // Publish the commitment before sending the grant to the worker.
                 *r.charged.entry(domain.clone()).or_default() += mib;
@@ -1005,8 +1035,14 @@ impl Dispatcher {
         None
     }
     /// Called only after the instance process exits and its resources are released.
-    pub fn lost(&mut self, plan: usize) -> Vec<String> {
-        self.residents.remove(&plan);
+    pub fn lost(&mut self, plan: usize, reason: &str) -> Vec<String> {
+        let retired = self.residents.remove(&plan);
+        let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
+        lifecycle["last_failure"] = json!(reason);
+        if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {
+            self.pending_warm.retain(|&index| index != plan);
+            lifecycle["prewarm"] = json!({"status":"failed","error":reason});
+        }
         let ids: Vec<_> = self
             .entries
             .iter()
@@ -1020,5 +1056,7 @@ impl Dispatcher {
     }
     pub fn idle(&self) -> bool {
         self.entries.is_empty()
+            && self.pending_warm.is_empty()
+            && !self.residents.values().any(|r| r.prewarming)
     }
 }

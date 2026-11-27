@@ -16,6 +16,7 @@ struct Peer {
     lines: Receiver<std::io::Result<String>>,
     timeout: Duration,
     bounded_staging: bool,
+    warmup_report: Value,
 }
 impl Peer {
     fn start(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
@@ -46,12 +47,18 @@ impl Peer {
             lines,
             timeout,
             bounded_staging: false,
+            warmup_report: Value::Null,
         };
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         peer.call(json!({"op":"load","plan":plan}))?
             .map_err(|s| anyhow!(s))?;
+        if let Some(config) = &plan.warmup {
+            peer.warmup_report = peer
+                .call(json!({"op":"warmup","config":config}))?
+                .map_err(|error| anyhow!("warmup failed: {error}"))?;
+        }
         Ok(peer)
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
@@ -85,6 +92,7 @@ impl Drop for Peer {
 }
 
 pub enum Outcome {
+    Ready(Value),
     Batch(Vec<Result<Progress, String>>),
     Advanced(Progress),
     Rejected(String),
@@ -121,6 +129,7 @@ impl Instance {
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
+            Action::Prewarm { .. } => return Ok(Outcome::Ready(p.warmup_report.clone())),
             Action::Batch { jobs, resume, .. } => {
                 let command = if *resume {
                     json!({"op":"tick_batch","ids":jobs.iter().map(|j|&j.id).collect::<Vec<_>>()})

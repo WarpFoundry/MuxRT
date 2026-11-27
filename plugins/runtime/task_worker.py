@@ -48,6 +48,8 @@ def serve(load):
                 result = {"abi": 1}
             elif op == "load":
                 backend = load(req["plan"])
+            elif op == "warmup":
+                result = backend.warmup(req["config"])
             elif op == "open":
                 job = req["request"]
                 if job["id"] in sessions:

@@ -218,7 +218,8 @@ impl Dispatcher {
                     && p.valid_batch_workspace()
                     && p.cache_growth_mib
                         .keys()
-                        .all(|dev| p.resident_mib.contains_key(dev) && p.compute.contains(dev))
+                        .all(|dev| p.resident_mib.contains_key(dev)
+                            && p.compute.iter().any(|d| catalog.uses_domain(d, dev)))
                     && p.phase_work_mib.values().all(|budget| budget.iter().all(
                         |(domain, size)| p.work_mib.get(domain).is_some_and(|limit| size <= limit)
                     )),

@@ -1,63 +1,31 @@
 """Build a local deployment catalog from actual device headroom and explicit model roots."""
 
 import argparse
-import csv
 import json
 from pathlib import Path
-import platform
-import shutil
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "plugins"))
 from runtime.extension import load_module
+from runtime.device_plugins import discover
 
 
 def devices():
-    with open("/proc/meminfo") as f:
-        memory = next(
-            int(l.split()[1]) // 1024 for l in f if l.startswith("MemAvailable:")
-        )
-    result = {"cpu:0": memory}
-    if shutil.which("nvidia-smi"):
-        cmd = [
-            "nvidia-smi",
-            "--query-gpu=uuid,memory.free",
-            "--format=csv,noheader,nounits",
-        ]
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        if p.returncode == 0:
-            result.update(
-                {
-                    "cuda:" + uuid.strip(): int(mib.strip())
-                    for uuid, mib in csv.reader(p.stdout.splitlines())
-                }
-            )
-    return result
+    """Physical memory capacities for callers using the original catalog helper."""
+    return discover(ROOT)[0]
 
 
 def build(args):
-    capacity = devices()
-    features = {"cpu:0": [platform.machine(), "cpu"]}
-    if len(capacity) > 1:
-        probe = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=uuid,compute_cap,driver_version",
-                "--format=csv,noheader",
-            ],
-            capture_output=True,
-            text=True,
-        )
-        for id, cc, driver in (
-            csv.reader(probe.stdout.splitlines()) if probe.returncode == 0 else []
-        ):
-            features["cuda:" + id.strip()] = [
-                "cuda",
-                "sm_" + cc.strip().replace(".", ""),
-                "driver_" + driver.strip(),
-            ]
+    capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
+                                                 getattr(args,"disable_device_plugin",[]))
+    features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
+    allowed = set(getattr(args, "device", []))
+    for device in allowed:
+        if device not in queues:
+            raise ValueError(f"unknown compute device {device}")
+        if not queues[device]["ready"]:
+            raise ValueError(f"{device} unavailable: {queues[device].get('reason','provider not ready')}")
     gpu_only = getattr(args, "gpu_only", False)
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
@@ -66,15 +34,32 @@ def build(args):
     adapters = [load_module(path).describe for path in paths]
     plans, plugins = [], {}
     for folder in args.models:
+        choices = []
         for describe in adapters:
             matched = describe(folder.resolve(), args, capacity, features, ROOT)
-            if matched is None:
-                continue
-            workers, candidates = matched
-            if gpu_only:
-                candidates = [p for p in candidates if all(dev.startswith("cuda:") for dev in p["compute"])]
-            if not candidates:
-                raise ValueError(f"no eligible deployment for {folder}")
+            if matched is not None:
+                choices.append(matched)
+                break
+        for provider, resolve in backends:
+            owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
+            if owned:
+                try:
+                    match = resolve(folder.resolve(), args, owned, ROOT)
+                except Exception as error:
+                    errors[f"{provider}/{folder.name}"] = str(error)
+                    continue
+                if match is not None:
+                    workers, candidates = match
+                    if any(not p["compute"] or not set(p["compute"]) <= owned.keys() for p in candidates):
+                        raise ValueError(f"backend {provider} emitted a plan outside its queues")
+                    choices.append((workers,candidates))
+        if not choices:
+            raise ValueError(f"no catalog adapter recognized {folder}")
+        start = len(plans)
+        for workers, candidates in choices:
+            candidates = [p for p in candidates if not gpu_only or all(dev.startswith("cuda:") for dev in p["compute"])]
+            if allowed:
+                candidates = [p for p in candidates if set(p["compute"]) <= allowed]
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")
             for name, worker in workers.items():
@@ -82,14 +67,17 @@ def build(args):
                     raise ValueError(f"conflicting worker definition {name}")
                 plugins[name] = worker
             plans.extend(candidates)
-            break
-        else:
-            raise ValueError(f"no catalog adapter recognized {folder}")
+        if len(plans)==start:
+            raise ValueError(f"no eligible deployment for {folder}")
+    if len({p["id"] for p in plans}) != len(plans):
+        raise ValueError("duplicate plan ID")
     plans.sort(key=lambda p: p["compute"][0].startswith("cpu"))
     return dict(
         version=1,
         live_probe=True,
         devices=capacity,
+        compute_devices=queues,
+        device_probe_errors=errors,
         features=features,
         plugins=plugins,
         plans=plans,
@@ -100,6 +88,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("models", type=Path, nargs="+")
     p.add_argument("--python", default=sys.executable)
+    p.add_argument("--device", action="append", default=[], metavar="QUEUE", help="eligible compute ID; repeat to allow multiple devices")
+    p.add_argument("--device-plugin", action="append", type=Path, default=[], help="trusted device provider entry; matching ID replaces built-in")
+    p.add_argument("--disable-device-plugin", action="append", default=[], metavar="ID")
     p.add_argument("--catalog-adapter", action="append", type=Path, default=[], help="trusted external architecture descriptor")
     p.add_argument("--bases", type=Path)
     p.add_argument("--variant",type=Path,help="apply a local weight variant to the selected model")

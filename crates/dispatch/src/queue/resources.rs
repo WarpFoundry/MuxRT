@@ -73,7 +73,7 @@ impl Dispatcher {
                 )
             })
             .collect();
-        json!({"domains":domains,"owners":owners,
+        json!({"domains":domains,"owners":owners,"compute_devices":self.catalog.compute_devices,"device_probe_errors":self.catalog.device_probe_errors,
             "probe_age_ms":(!self.headroom.is_empty()).then(|| self.probe_started.elapsed().as_millis())})
     }
 }

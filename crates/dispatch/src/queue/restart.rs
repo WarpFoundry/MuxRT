@@ -80,6 +80,16 @@ impl Dispatcher {
         if let Some((ms, plan)) = earliest {
             bail!("instance {plan} in restart backoff; retry after {ms} ms");
         }
+        for id in &job.devices {
+            if let Some(device) = self.catalog.compute_devices.get(id) {
+                if !device.ready && job.devices.iter().all(|d| !self.catalog.compute_ready(d)) {
+                    bail!(
+                        "device {id} unavailable: {}",
+                        device.reason.as_deref().unwrap_or("provider not ready")
+                    );
+                }
+            }
+        }
         bail!("no compatible plan fits physical device capacity")
     }
 

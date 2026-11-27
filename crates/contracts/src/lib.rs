@@ -164,9 +164,18 @@ impl Plan {
             .unwrap_or(self.decode_batch)
     }
     pub fn compatible(&self, catalog: &Catalog) -> bool {
-        self.compute
-            .iter()
-            .all(|dev| catalog.devices.contains_key(dev))
+        self.compute.iter().all(|dev| catalog.compute_ready(dev))
+            && (catalog.compute_devices.is_empty()
+                || [
+                    &self.resident_mib,
+                    &self.session_mib,
+                    &self.work_mib,
+                    &self.load_work_mib,
+                    &self.cache_growth_mib,
+                ]
+                .into_iter()
+                .flat_map(|m| m.keys())
+                .all(|d| self.compute.iter().any(|dev| catalog.uses_domain(dev, d))))
             && self.requires.iter().all(|(dev, tags)| {
                 catalog
                     .features
@@ -212,6 +221,39 @@ impl Default for RestartPolicy {
     }
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ComputeDevice {
+    pub ready: bool,
+    pub memory_domains: Vec<String>,
+    pub provider: String,
+    #[serde(flatten)]
+    pub properties: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+impl Catalog {
+    pub fn compute_ready(&self, id: &str) -> bool {
+        if self.compute_devices.is_empty() {
+            return self.devices.contains_key(id);
+        }
+        self.compute_devices.get(id).is_some_and(|d| {
+            d.ready
+                && !d.memory_domains.is_empty()
+                && d.memory_domains
+                    .iter()
+                    .all(|m| self.devices.contains_key(m))
+        })
+    }
+
+    pub fn uses_domain(&self, device: &str, domain: &str) -> bool {
+        self.compute_devices
+            .get(device)
+            .map_or(device == domain, |d| {
+                d.memory_domains.iter().any(|m| m == domain)
+            })
+    }
+}
+
 fn enabled() -> bool {
     true
 }
@@ -232,6 +274,10 @@ pub struct Catalog {
     pub pressure_migration: bool,
     pub version: u32,
     pub devices: Memory,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub compute_devices: BTreeMap<String, ComputeDevice>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub device_probe_errors: BTreeMap<String, String>,
     #[serde(default)]
     pub features: BTreeMap<String, Vec<String>>,
     pub plugins: BTreeMap<String, Plugin>,

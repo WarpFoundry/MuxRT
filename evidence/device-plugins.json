@@ -1,0 +1,57 @@
+{
+  "protocol_fixture": {
+    "queue": "protocol-test:0",
+    "simulated": true,
+    "shared_domain": "cpu:0",
+    "sdk": {
+      "estimate": -0.124534679088736,
+      "observations": 3
+    },
+    "service": {
+      "estimate": -0.124534679088736,
+      "observations": 3
+    },
+    "probe_failure_isolated": true,
+    "disabled_plugin_removed": true,
+    "replaced_builtin_by_id": true
+  },
+  "hardware_inventory": {
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+      "ready": true,
+      "memory_domains": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "cpu:0"
+      ],
+      "features": [
+        "cuda",
+        "sm_120",
+        "driver_595.112.07"
+      ],
+      "provider": "cuda"
+    },
+    "cpu:0": {
+      "ready": true,
+      "memory_domains": [
+        "cpu:0"
+      ],
+      "features": [
+        "cpu",
+        "x86_64"
+      ],
+      "provider": "linux-host"
+    },
+    "npu:0000:00:0b.0": {
+      "ready": false,
+      "memory_domains": [
+        "cpu:0"
+      ],
+      "features": [
+        "npu",
+        "intel_vpu"
+      ],
+      "reason": "/dev/accel/accel0: EACCES",
+      "pci_id": "0x8086:0xad1d",
+      "provider": "intel-npu"
+    }
+  }
+}

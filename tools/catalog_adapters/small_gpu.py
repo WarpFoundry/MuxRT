@@ -17,9 +17,7 @@ def describe(d, args, capacity, features, root):
     if embedding or whisper:
         task = "embedding" if embedding else "asr"
         plugins[task] = dict(program=args.python, args=[str(root / "plugins/small_gpu/worker.py")])
-        cuda_devices = [device for device in capacity if device.startswith("cuda:")]
-        if not cuda_devices:
-            raise ValueError(f"{d.name} needs a CUDA GPU")
+        cuda_devices = [device for device in capacity if device.startswith("cuda:") and device in features]
         for device in cuda_devices:
             plans.append(dict(id=f"{d.name}@{device}", model=d.name, tasks=[task],
                               plugin=task, requires={device: features.get(device, [])},

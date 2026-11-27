@@ -48,6 +48,8 @@ def describe(d, args, capacity, features, root):
         raise ValueError("INT8 KV requires --kv-page-tokens")
     big = text["hidden_size"] >= 5000
     for device in capacity:
+        if not device.startswith(("cuda:","cpu:")) or device not in features:
+            continue
         cpu = device.startswith("cpu:")
         if (gpu_only or kv_format != "native") and cpu:
             continue

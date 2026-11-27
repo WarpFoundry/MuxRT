@@ -11,6 +11,20 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
+## 接入设备插件
+
+可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
+
+```python
+{"domains": {}, "compute": {"demo:0": {
+    "ready": True, "memory_domains": ["cpu:0"], "features": ["demo-abi-v1"]
+}}}
+```
+
+示例队列与宿主共享已注册的主存。只有提供独立物理内存池的插件才在 `domains` 中发布该域的容量（MiB）。不可用的设备报告 `ready=False` 及 `reason`。可选的 `plans(model_dir, options, ready_queues, repo_root)` 返回工作进程映射和模型计划列表，或以 `None` 表示不支持该模型。这些计划可以和既有架构适配器产生的计划并存。使用 `--device QUEUE` 限定生成的计划，服务和 SDK 使用同一份清单。旧版清单沿用原来的计算设备与内存域对应关系。
+
+已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件当前提供硬件和访问诊断，真实 NPU 计算后端仍待接入。运行期主存和 CUDA 动态余量采样仍在服务内。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
+
 ## 接入不同架构
 
 调度器只处理清单声明的任务、资源域、工作区和安全点。插件可以在一次调用返回结果，也可以反复请求输入、在不同阶段使用不同工作单位。执行器通过 `input_boundary.update` 返回可修订结果，通过 `output` 结束会话；`phase` 和 `work.unit` 的取值由插件决定。对存在输入上限或分块需求的模型，可声明 `context` 和 `chunk`。

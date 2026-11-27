@@ -990,3 +990,39 @@ fn host_image_survives_a_failed_reload_and_is_freed_on_restore_or_cancel() {
         assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
     }
 }
+
+#[test]
+fn independent_plugin_queues_share_one_physical_host_budget() {
+    let mut gpu = plan("generation", "gpu-queue", 1);
+    let mut npu = plan("encoder", "npu-queue", 1);
+    for p in [&mut gpu, &mut npu] {
+        p["resident_mib"] = json!({"host":40});
+        p["session_mib"] = json!({"host":5});
+        p["work_mib"] = json!({"host":10});
+    }
+    gpu["resident_mib"]["vram"] = json!(50);
+    for (limit, both) in [(109, false), (110, true)] {
+        let c:Catalog=serde_json::from_value(json!({"version":1,"devices":{"host":limit,"vram":100},
+            "compute_devices":{"gpu-queue":{"provider":"gpu","ready":true,"memory_domains":["host","vram"]},
+            "npu-queue":{"provider":"npu","ready":true,"memory_domains":["host"]}},
+            "plans":[gpu,npu],"plugins":{"p":{"program":"unused"}}})).unwrap();
+        let mut invalid = c.plans[1].clone();
+        invalid.work_mib.insert("vram".into(), 5);
+        assert!(!invalid.compatible(&c));
+        let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+        d.add(job("a", "generation", 0)).unwrap();
+        let a = step(&mut d, "a");
+        d.add(job("b", "encoder", 1)).unwrap();
+        assert_eq!(d.next_action().is_some(), both);
+        let snap = d.resources();
+        assert_eq!(
+            snap["domains"]["host"]["reserved_mib"],
+            if both { 110 } else { 55 }
+        );
+        assert!(snap["domains"].get("npu-queue").is_none());
+        if !both {
+            done(&mut d, &a, true);
+            step(&mut d, "b");
+        }
+    }
+}

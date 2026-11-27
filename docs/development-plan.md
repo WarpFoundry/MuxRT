@@ -80,6 +80,12 @@
 | vLLM | 运行时缓存、会话与调度 | 命中块时增加引用，从可复用队列移出；最后一个引用释放后才进入队列。[源码](https://github.com/vllm-project/vllm/blob/95c0f928cdeeaa21c4906e73cee6a156e1b3b995/vllm/v1/core/block_pool.py#L392-L425) | 同一物理页可有多个逻辑持有者。当前权重回收用保留引用校验，分页 KV 的验收还要覆盖分叉、部分尾页与设备完成事件。 |
 | SGLang | 前缀索引、会话、可选解码 | Radix 命中路径逐级维护保护计数，驱逐从可回收叶节点选取。[源码](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/mem_cache/radix_cache.py#L582-L647) | 前缀索引与物理页分开持有，运行中会话和草稿验证各自保护引用。启用前缀命中前，应以同变体冷算核对分支输出。 |
 
+### 设备插件开发与契约回归
+
+设备提供方通过独立入口发现计算队列、物理内存域及驱动状态，按模型追加候选计划并声明执行工作进程。模型模板、会话协议、缓存 ABI 和调度策略分别演进。插件升级时对 ABI 和编译制品做兼容检查，重新解析新请求的计划；活动会话继续绑定原版本。设备插件可按 ID 禁用，也可用仓库外的同 ID 实现替换。
+
+每次增加设备后端时，先用外部协议样例核对注册、禁用、错误报告及多计划共存，再通过 SDK 和共享服务用硬件运行完整小模型。两类记录分别归档。运行期余量采样、算子提交和完成事件也需沿设备边界提供；已有 Linux 主存和 CUDA 的余量采样仍由服务内适配代码实现。
+
 ## 首版 NPU 执行与跨设备调度的研发顺序
 
 Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器或已发布的兼容编译图，项目自行实现图选择、张量绑定、命令提交、会话和资源调度。预编译图在目录中声明目标与版本，在线实例只加载已匹配制品。Intel 的 Level Zero 图扩展可作为设备插件的实现入口。[Linux NPU 驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)

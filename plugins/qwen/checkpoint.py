@@ -3,6 +3,7 @@
 from collections import Counter
 import hashlib
 import json
+import sys
 from math import prod
 import torch
 from pathlib import Path
@@ -124,7 +125,11 @@ def export(worker, ident, destination, staging_bytes=None):
         stream.write(header)
         for name in names:
             # Dense CPU staging tensors already own their payload. Write through a byte view.
-            stream.write(staged[name].detach().view(-1).view(torch.uint8).numpy())
+            tensor = staged[name].detach()
+            raw = tensor.view(-1).view(torch.uint8).numpy()
+            if sys.byteorder == "big":
+                raw = raw.view(f"u{tensor.element_size()}").byteswap()
+            stream.write(raw)
     (folder / "state.json").write_bytes(session_json)
     return dict(
         placement=placement,

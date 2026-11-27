@@ -86,6 +86,9 @@ impl WorkerLog {
                 });
             }
             if op == "tick" {
+                if let Some(ms) = q["budget_ms"].as_f64() {
+                    fields["budget_ms"] = json!(ms);
+                }
                 if let Some(v) = data {
                     fields["terminal"] = json!(!v["output"].is_null());
                     fields["tokens"] = json!(v["tokens"].as_u64());

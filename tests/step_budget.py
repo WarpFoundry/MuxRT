@@ -68,10 +68,36 @@ def trial(root):
         (plan,) = cat["plans"]
         case = root / str(len(expected))
         case.mkdir()
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        logdir = case / "logs"
+        env = dict(
+            os.environ,
+            EDGE_CACHE=str(root / "cache"),
+            EDGE_LOG_DIR=str(logdir),
+            EDGE_LOG_LEVEL="debug",
+            EDGE_LOG_SAMPLE_EVERY="1",
+        )
         job = dict(id="sum", task="sum", input=list(range(1, 8)), trace=True)
         with serve(case, cat, env) as sock:
             answer = call(sock, job)
+            until = time.monotonic() + 2
+            while True:
+                records = [
+                    json.loads(line)
+                    for line in (logdir / "edge.jsonl").read_text().splitlines()
+                    if line.endswith("}")
+                ]
+                grants = [
+                    r["fields"].get("budget_ms")
+                    for r in records
+                    if r["event"] == "worker_command"
+                    and r["fields"].get("request_id") == "sum"
+                    and r["fields"]["op"] == "tick"
+                ]
+                if len(grants) == len(expected):
+                    break
+                assert time.monotonic() < until
+                time.sleep(0.01)
+            assert grants == [2 if args else None] * len(expected)
         direct = json.loads(
             subprocess.check_output(
                 [

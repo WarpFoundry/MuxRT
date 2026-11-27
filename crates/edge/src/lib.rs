@@ -10,7 +10,7 @@ pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
 use serde_json::{json, Value};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
@@ -63,6 +63,7 @@ impl Client {
 struct SessionAdmission {
     task: String,
     matched: BTreeMap<String, Option<Value>>,
+    array_lengths: BTreeMap<String, usize>,
 }
 
 pub struct Executor {
@@ -70,6 +71,7 @@ pub struct Executor {
     step_slice_ms: Option<std::num::NonZeroU64>,
     plan: Plan,
     candidate_inputs: Vec<(String, Value)>,
+    candidate_arrays: BTreeSet<String>,
     sessions: BTreeMap<String, SessionAdmission>,
 }
 impl Executor {
@@ -112,6 +114,16 @@ impl Executor {
                 .iter()
                 .filter(|p| p.model == plan.model && p.revision() == plan.revision())
                 .flat_map(|p| p.input_equals.clone())
+                .collect(),
+            candidate_arrays: catalog
+                .plans
+                .iter()
+                .filter(|p| p.model == plan.model && p.revision() == plan.revision())
+                .flat_map(|p| {
+                    p.input_max_items
+                        .values()
+                        .flat_map(|bounds| bounds.keys().cloned())
+                })
                 .collect(),
             sessions: BTreeMap::new(),
         })
@@ -166,12 +178,19 @@ impl Executor {
             request.task,
             self.plan.tasks.join(", ")
         );
-        if let Some((path, expected)) = self.plan.input_mismatch(&request.input) {
-            anyhow::bail!("plan cannot serve request: {path} mismatch, expected {expected}");
+        if let Some(reason) = self.plan.input_error(&request) {
+            anyhow::bail!("plan cannot serve request: {reason}");
         }
         // Record absent paths and matched values. Do not retain the full input for relocation.
         let admission = SessionAdmission {
             task: request.task.clone(),
+            array_lengths: self
+                .candidate_arrays
+                .iter()
+                .filter_map(|path| {
+                    Some((path.clone(), request.input.pointer(path)?.as_array()?.len()))
+                })
+                .collect(),
             matched: self
                 .candidate_inputs
                 .iter()
@@ -271,6 +290,14 @@ impl Executor {
             "destination does not support task {}",
             admission.task
         );
+        if let Some((path, max)) = target
+            .plan
+            .array_mismatch(&admission.task, |p| admission.array_lengths.get(p).copied())
+        {
+            anyhow::bail!(
+                "destination input constraint: {path} requires an array with at most {max} items"
+            );
+        }
         for (path, expected) in &target.plan.input_equals {
             ensure!(
                 match admission.matched.get(path) {

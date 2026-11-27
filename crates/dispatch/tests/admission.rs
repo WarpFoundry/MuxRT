@@ -2789,3 +2789,29 @@ fn deadline_forecast_excludes_a_cold_replica_whose_startup_peak_cannot_fit() {
         assert_eq!(step(&mut d, "timed").plan(), index);
     }
 }
+
+#[test]
+fn array_length_bounds_are_scoped_to_the_task_and_follow_json_pointers() {
+    let mut cat = catalog();
+    let fixed = &mut cat.plans[0];
+    fixed.tasks.push("stream".into());
+    fixed
+        .input_max_items
+        .insert("test".into(), [("/a~1b/~0rows".to_string(), 2)].into());
+    let p = fixed.clone();
+    let mut request = job("row", "large", 0);
+    for (input, ok) in [
+        (json!({"a/b":{"~rows":[]}}), true),
+        (json!({"a/b":{"~rows":[1,2]}}), true),
+        (json!({"a/b":{"~rows":[1,2,3]}}), false),
+        (json!({"a/b":{"~rows":"ab"}}), false),
+        (json!({}), false),
+    ] {
+        request.input = input;
+        assert_eq!(p.accepts(&request), ok);
+        assert_eq!(p.input_error(&request).is_none(), ok);
+    }
+    request.task = "stream".into();
+    assert!(p.accepts(&request));
+    assert!(p.compatible(&cat));
+}

@@ -72,10 +72,11 @@ def trial():
         )
         target = package["targets"]["fixture"]
         package["targets"]["fixture"] = [
-            dict(target, profile="single", input_equals={"/n": 1}),
+            dict(target, profile="single", input_equals={"/n": 1}, input_max_items={"classify": {"/frames": 0}}),
             dict(target, profile="double", input_equals={"/n": 2}),
             dict(target, profile="invalid", tasks=["missing"]),
             dict(target, profile="bad-path", input_equals={"/mode~3": "score"}),
+            dict(target, profile="bad-limit", input_max_items={"classify": {"/frames": True}}),
             dict(target, profile="unknown-file", files=["absent.blob"]),
             dict(target, profile="missing-domain", lazy_session_domains=["unknown"]),
         ]
@@ -94,6 +95,8 @@ def trial():
         )
         assert len({p["id"] for p in named.values()}) == 2
         assert len({p["options"]["revision"] for p in result["plans"]}) == 1
+        assert named["single"]["input_max_items"] == {"classify": {"/frames": 0}}
+        assert "invalid input_max_items" in result["device_probe_errors"][f"test:1@profile=bad-limit/{root.name}"]
         for name, n in [("single", 1), ("double", 2)]:
             assert named[name]["compute"] == ["test:1"] and named[name][
                 "input_equals"

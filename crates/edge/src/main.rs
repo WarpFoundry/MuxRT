@@ -324,6 +324,9 @@ fn event(
                     "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
                     "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
                 });
+                if !plan.input_max_items.is_empty() {
+                    description["input_max_items"] = json!(plan.input_max_items);
+                }
                 if !plan.input_optional.is_empty() {
                     description["input_optional"] = json!(plan.input_optional);
                 }

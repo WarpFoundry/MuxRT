@@ -105,6 +105,9 @@ pub struct Plan {
     /// Equality constraints for which the model also accepts an absent field.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub input_optional: BTreeSet<String>,
+    /// Maximum initial array lengths, keyed by task and input JSON pointer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub input_max_items: BTreeMap<String, BTreeMap<String, usize>>,
     pub plugin: String,
     #[serde(default)]
     pub release: BTreeMap<PathBuf, Object>,
@@ -199,17 +202,20 @@ fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error>
     Ok(std::num::NonZeroUsize::deserialize(d)?.get())
 }
 
+fn valid_input_pointer(pointer: &str) -> bool {
+    (pointer.is_empty() || pointer.starts_with('/'))
+        && pointer
+            .split('~')
+            .skip(1)
+            .all(|part| part.starts_with(['0', '1']))
+}
+
 fn read_input_equals<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<BTreeMap<String, Value>, D::Error> {
     let checks = BTreeMap::<String, Value>::deserialize(d)?;
     for pointer in checks.keys() {
-        if (!pointer.is_empty() && !pointer.starts_with('/'))
-            || pointer
-                .split('~')
-                .skip(1)
-                .any(|part| !part.starts_with(['0', '1']))
-        {
+        if !valid_input_pointer(pointer) {
             return Err(serde::de::Error::custom(format!(
                 "invalid input JSON pointer {pointer:?}"
             )));
@@ -262,6 +268,9 @@ impl Plan {
         self.input_optional
             .iter()
             .all(|path| self.input_equals.contains_key(path))
+            && self.input_max_items.iter().all(|(task, bounds)| {
+                self.tasks.contains(task) && bounds.keys().all(|path| valid_input_pointer(path))
+            })
             && self.compute.iter().all(|dev| catalog.compute_ready(dev))
             && (catalog.compute_devices.is_empty()
                 || [
@@ -296,8 +305,33 @@ impl Plan {
             })
     }
 
+    pub fn array_mismatch(
+        &self,
+        task: &str,
+        length: impl Fn(&str) -> Option<usize>,
+    ) -> Option<(&String, &usize)> {
+        self.input_max_items
+            .get(task)?
+            .iter()
+            .find(|(path, max)| length(path).is_none_or(|count| count > **max))
+    }
+
+    pub fn input_error(&self, request: &Request) -> Option<String> {
+        if let Some((path, expected)) = self.input_mismatch(&request.input) {
+            return Some(format!("{path} mismatch, expected {expected}"));
+        }
+        let (path, max) = self.array_mismatch(&request.task, |path| {
+            request.input.pointer(path)?.as_array().map(Vec::len)
+        })?;
+        Some(format!("{path} requires an array with at most {max} items"))
+    }
+
     pub fn accepts(&self, r: &Request) -> bool {
-        self.matches_selector(r) && self.input_mismatch(&r.input).is_none()
+        self.matches_selector(r)
+            && self.input_mismatch(&r.input).is_none()
+            && self
+                .array_mismatch(&r.task, |p| r.input.pointer(p)?.as_array().map(Vec::len))
+                .is_none()
     }
 
     pub fn matches_selector(&self, r: &Request) -> bool {

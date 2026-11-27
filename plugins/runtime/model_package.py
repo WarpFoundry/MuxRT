@@ -99,6 +99,10 @@ def target_profiles(target):
         yield name, item
 
 
+def valid_pointer(path):
+    return isinstance(path, str) and re.fullmatch(r"(?:/(?:[^~/]|~[01])*)*", path) is not None
+
+
 def build_target(
     args,
     root,
@@ -204,13 +208,23 @@ def build_target(
         plan["profile"] = profile
     if input_equals:
         for path in input_equals:
-            if not isinstance(path, str) or not re.fullmatch(
-                r"(?:/(?:[^~/]|~[01])*)*", path
-            ):
+            if not valid_pointer(path):
                 raise ValueError(f"invalid input JSON pointer {path!r}")
         plan["input_equals"] = input_equals
         if optional:
             plan["input_optional"] = sorted(optional)
+
+    if "input_max_items" in target:
+        bounds = target["input_max_items"]
+        if not isinstance(bounds, dict) or not bounds.keys() <= set(tasks):
+            raise ValueError("input_max_items must be keyed by supported task")
+        for task, arrays in bounds.items():
+            if not isinstance(arrays, dict) or any(
+                not valid_pointer(path) or type(limit) is not int or not 0 <= limit < 2**64
+                for path, limit in arrays.items()
+            ):
+                raise ValueError(f"invalid input_max_items bounds for {task}")
+        plan["input_max_items"] = bounds
 
     for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
         if field == "load_work_mib" and field not in target:

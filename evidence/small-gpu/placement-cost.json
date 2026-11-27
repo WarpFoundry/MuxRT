@@ -1,0 +1,131 @@
+{
+  "compute": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "logical_gpu_mib": 850,
+  "previous_slow": {
+    "deadline_ms": null,
+    "replica_restore_delay_ms": 3500,
+    "action": "relocate",
+    "forecast": null,
+    "foreground_elapsed_ms": 4589.459001,
+    "foreground_first_dispatch_ms": 3773.331222,
+    "resumed_phases": [
+      "denoise",
+      "denoise",
+      "relocate",
+      "denoise"
+    ],
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    },
+    "equals_uninterrupted": true
+  },
+  "fast": {
+    "deadline_ms": null,
+    "replica_restore_delay_ms": 0,
+    "action": "relocate",
+    "forecast": {
+      "move_release_ms": 275.57214500000003,
+      "park_release_ms": 273.855593,
+      "park_resume_ms": 713.2890130000001,
+      "release_budget_ms": null,
+      "selected": "relocate",
+      "sessions": 1,
+      "source": "latent-denoiser@8211162b376423bbee63f9edfc1f21988a17359a1a0aca5ce603232102f2ba7a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "target": "replica",
+      "unload_sample_ms": 273.175447,
+      "waiting_request": "foreground"
+    },
+    "foreground_elapsed_ms": 1051.8433579999999,
+    "foreground_first_dispatch_ms": 242.43339,
+    "resumed_phases": [
+      "denoise",
+      "denoise",
+      "relocate",
+      "denoise"
+    ],
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    },
+    "equals_uninterrupted": true
+  },
+  "slow": {
+    "deadline_ms": null,
+    "replica_restore_delay_ms": 3500,
+    "action": "park",
+    "forecast": {
+      "move_release_ms": 3748.092497,
+      "park_release_ms": 246.59142,
+      "park_resume_ms": 712.89705,
+      "release_budget_ms": null,
+      "selected": "park",
+      "sessions": 1,
+      "source": "latent-denoiser@8211162b376423bbee63f9edfc1f21988a17359a1a0aca5ce603232102f2ba7a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "target": "replica",
+      "unload_sample_ms": 245.86748599999999,
+      "waiting_request": "foreground"
+    },
+    "foreground_elapsed_ms": 1078.8184199999998,
+    "foreground_first_dispatch_ms": 262.58287,
+    "resumed_phases": [
+      "denoise",
+      "denoise",
+      "park",
+      "restore",
+      "denoise"
+    ],
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    },
+    "equals_uninterrupted": true
+  },
+  "limited_slack": {
+    "deadline_ms": 1296,
+    "replica_restore_delay_ms": 500,
+    "action": "park",
+    "forecast": {
+      "move_release_ms": 770.927979,
+      "park_release_ms": 269.939601,
+      "park_resume_ms": 706.434733,
+      "release_budget_ms": 566.2817009999999,
+      "selected": "park",
+      "sessions": 1,
+      "source": "latent-denoiser@8211162b376423bbee63f9edfc1f21988a17359a1a0aca5ce603232102f2ba7a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "target": "replica",
+      "unload_sample_ms": 268.929009,
+      "waiting_request": "foreground"
+    },
+    "foreground_elapsed_ms": 1093.0876039999998,
+    "foreground_first_dispatch_ms": 276.241784,
+    "resumed_phases": [
+      "denoise",
+      "denoise",
+      "park",
+      "restore",
+      "denoise"
+    ],
+    "resumed_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    },
+    "equals_uninterrupted": true
+  }
+}

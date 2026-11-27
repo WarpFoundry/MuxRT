@@ -145,6 +145,67 @@ sys.stdin.readline()
             owner.wait(timeout=15)
 
 
+def wait_while_blocked(sock, device, need, pressure, future):
+    last_age = pressure["probe_age_ms"]
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        row = call(sock, {"resources": True})["domains"][device]
+        assert row["observed_free_mib"] < need and not future.done()
+        if row["probe_age_ms"] < last_age:
+            return
+        last_age = row["probe_age_ms"]
+        time.sleep(0.05)
+    raise TimeoutError("no second low sample")
+
+
+def continuation_trial(folder, cat, gpu, device, env, request, reference, python):
+    # Force fixed-workspace scheduling, including input continuation after a safe point.
+    gpu.pop("batch_work_mib")
+    gpu.pop("phase_work_mib")
+    gpu.pop("step_batch")
+    need = cat["devices"][device] - 640
+    gpu["work_mib"][device] = need
+    with serve(folder, cat, env) as sock:
+        for session in ("keep", "drop"):
+            partial = call(sock, dict(request, task="guided-latent", id=session))
+            assert partial["partial"] == {"completed_noise_steps": 1}
+        before = wait_domain(sock, device, lambda r: r["grantable_mib"] >= need)
+        with ThreadPoolExecutor(1) as clients:
+            with occupy_gpu(python, device.split(":", 1)[1]):
+                pressure = wait_domain(
+                    sock, device, lambda r: r["observed_free_mib"] < need
+                )
+                future = clients.submit(
+                    call,
+                    sock,
+                    {
+                        "append_input": "keep",
+                        "chunk": {
+                            "sequence": 0,
+                            "end": True,
+                            "data": {"offset": [0, 0]},
+                        },
+                    },
+                )
+                cancel = call(sock, {"cancel": "drop"})
+                assert cancel["cancel_requested"]
+                wait_while_blocked(sock, device, need, pressure, future)
+                owners = call(sock, {"resources": True})["owners"]
+                assert {r.get("request") for r in owners if r["kind"] == "session"} == {
+                    "keep"
+                }
+            response = future.result(timeout=15)
+            assert response["ok"] == reference and response["plan"] == gpu["id"]
+    return {
+        "before": before,
+        "under_pressure": pressure,
+        "injected_fixed_workspace_mib": need,
+        "cancelled_sibling_released": True,
+        "continued_from_step": 1,
+        "reference_match": True,
+    }
+
+
 def gpu_trial(folder, python):
     costs = {"resident_mib": {CPU: 32}, "session_mib": {}, "work_mib": {CPU: 1}}
     cpu = package(folder, {"linux-host": costs})
@@ -170,6 +231,7 @@ def gpu_trial(folder, python):
     )["ok"]
     # Put the admission threshold within 256 MiB of the catalog's observed idle VRAM.
     # The tiny model's actual allocations stay unchanged.
+    original_resident = gpu["resident_mib"][device]
     gpu["resident_mib"][device] = cat["devices"][device] - 256
     assert gpu["resident_mib"][device] > 0
     need = (
@@ -192,25 +254,14 @@ def gpu_trial(folder, python):
                 )
                 healthy = call(sock, dict(SCORE, id="cpu-while-waiting"))
                 assert healthy["ok"] == 42
-                # Observe a second low sample while the GPU request is still queued.
-                last_age = pressure["probe_age_ms"]
-                deadline = time.monotonic() + 4
-                while time.monotonic() < deadline:
-                    row = call(sock, {"resources": True})["domains"][device]
-                    assert row["observed_free_mib"] < need and not future.done()
-                    if row["probe_age_ms"] < last_age:
-                        break
-                    last_age = row["probe_age_ms"]
-                    time.sleep(0.05)
-                else:
-                    raise TimeoutError("no second low sample")
+                wait_while_blocked(sock, device, need, pressure, future)
                 assert (
                     call(sock, {"instances": True})["instances"][gpu["id"]]["state"]
                     == "unloaded"
                 )
             result = future.result(timeout=15)
             assert result["ok"] == reference and result["plan"] == gpu["id"], result
-        return {
+        report = {
             "device": device,
             "external_tensor_mib": 512,
             "before": before,
@@ -222,6 +273,12 @@ def gpu_trial(folder, python):
             "cpu_result_while_waiting": healthy["ok"],
             "reference_match": True,
         }
+
+    gpu["resident_mib"][device] = original_resident
+    report["active_session"] = continuation_trial(
+        folder, cat, gpu, device, env, request, reference, python
+    )
+    return report
 
 
 if __name__ == "__main__":

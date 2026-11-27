@@ -23,7 +23,7 @@
       "grantable_mib": 14937,
       "limit_mib": 15609,
       "observed_free_mib": 14937,
-      "probe_age_ms": 48,
+      "probe_age_ms": 50,
       "probe_provider": "cuda",
       "probe_state": "ready",
       "reserved_mib": 0,
@@ -31,7 +31,7 @@
     },
     "injected_resident_bound_mib": 15353,
     "cold_admission_mib": 15362,
-    "first_dispatch_ms": 2070.028887,
+    "first_dispatch_ms": 2070.1306019999997,
     "result": {
       "device": "cuda:0",
       "hidden_channels": 2,
@@ -41,6 +41,32 @@
       ]
     },
     "cpu_result_while_waiting": 42,
-    "reference_match": true
+    "reference_match": true,
+    "active_session": {
+      "before": {
+        "grantable_mib": 15031,
+        "limit_mib": 15609,
+        "observed_free_mib": 15417,
+        "probe_age_ms": 913,
+        "probe_provider": "cuda",
+        "probe_state": "ready",
+        "reserved_mib": 386,
+        "unreserved_mib": 15223
+      },
+      "under_pressure": {
+        "grantable_mib": 14748,
+        "limit_mib": 15609,
+        "observed_free_mib": 14748,
+        "probe_age_ms": 44,
+        "probe_provider": "cuda",
+        "probe_state": "ready",
+        "reserved_mib": 386,
+        "unreserved_mib": 15223
+      },
+      "injected_fixed_workspace_mib": 14969,
+      "cancelled_sibling_released": true,
+      "continued_from_step": 1,
+      "reference_match": true
+    }
   }
 }

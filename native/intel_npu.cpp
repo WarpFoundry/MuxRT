@@ -38,6 +38,7 @@ struct Device {
     ze_graph_dditable_ext_t* api{};
     uint32_t version{};
     std::string name;
+    std::string pci_id;
 };
 
 static Device discover(const std::string& bdf) {
@@ -82,7 +83,7 @@ static Device discover(const std::string& bdf) {
                 }
                 if (identical != 1) continue;
             }
-            matches.push_back({driver, handle, nullptr, 0, props.name});
+            matches.push_back({driver, handle, nullptr, 0, props.name, "0x8086:" + expected});
         }
     }
     if (matches.size() != 1) throw runtime_error("cannot uniquely resolve Intel NPU " + bdf);
@@ -163,6 +164,10 @@ public:
     }
 
     Json load(const Json& options) {
+        auto minimum = options.at("min_graph_version").get<std::vector<unsigned>>();
+        if (minimum.size() != 2 || ZE_MAJOR_VERSION(device.version) != minimum[0] ||
+            ZE_MINOR_VERSION(device.version) < minimum[1] || options.at("pci_id") != device.pci_id)
+            throw runtime_error("incompatible device or graph extension version");
         std::ifstream file(options.at("blob").get<std::string>(), std::ios::binary);
         if (!file) throw runtime_error("cannot read NPU graph");
         binary.assign(std::istreambuf_iterator<char>(file), {});
@@ -194,11 +199,14 @@ public:
         check(device.api->pfnCreate(context, device.handle, &desc, &graph), "load native graph");
         ze_graph_properties_t props{ZE_STRUCTURE_TYPE_GRAPH_PROPERTIES};
         check(device.api->pfnGetProperties(graph, &props), "read graph properties");
-        Json ports = Json::array();
+        Json ports = Json::object();
         for (uint32_t i = 0; i < props.numGraphArgs; ++i) {
             bind(i);
             const auto& t = tensors.back();
-            ports.push_back({{"name",t.name},{"input",t.input},{"shape",t.shape},{"dtype","fp32"}});
+            ports[t.name] = {{"direction",t.input ? "input" : "output"},{"shape",t.shape},{"dtype","fp32"}};
+        }
+        if (options.at("ports") != ports) {
+            throw runtime_error("compiled graph signature differs from manifest: " + ports.dump());
         }
         auto stages = ZE_GRAPH_STAGE_COMMAND_LIST_INITIALIZE;
         if (device.version >= ZE_GRAPH_EXT_VERSION_1_8) {

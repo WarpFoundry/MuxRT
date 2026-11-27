@@ -55,13 +55,21 @@ def plans(folder, args, queues, root):
         raise ValueError("unsupported Intel NPU manifest version")
     model = spec.get("model", folder.name)
     blob = (folder / spec["blob"]).resolve(strict=True)
+    minimum = tuple(int(v) for v in spec["min_graph_version"].split("."))
+    if len(minimum) != 2 or minimum[0] != 1:
+        raise ValueError("requires a major.minor v1 graph extension version")
+    if not spec["ports"]:
+        raise ValueError("artifact must declare its named tensor ports")
     candidates = []
     for device, queue in queues.items():
         if queue["pci_id"] not in spec["pci_ids"]:
             continue
+        if tuple(map(int, queue["graph_version"].split("."))) < minimum:
+            continue
         plan = dict(id=f"{model}@{device}", model=model, tasks=spec["tasks"], compute=[device],
                     plugin=PLUGIN_ID, requires={device: ["native-graph-v1"]},
-                    options=dict(blob=str(blob), sha256=spec["sha256"]))
+                    options=dict(blob=str(blob), sha256=spec["sha256"], ports=spec["ports"],
+                                 min_graph_version=list(minimum), pci_id=queue["pci_id"]))
         for field in ("resident_mib", "session_mib", "work_mib"):
             amount = spec[field]
             if type(amount) != int or amount < 0:

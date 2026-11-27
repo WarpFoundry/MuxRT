@@ -65,7 +65,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 示例队列与宿主共享已注册的主存。只有提供独立物理内存池的插件才在 `domains` 中发布该域的容量（MiB）。不可用的设备报告 `ready=False` 及 `reason`。可选的 `plans(model_dir, options, ready_queues, repo_root)` 返回工作进程映射和模型计划列表，或以 `None` 表示不支持该模型。这些计划可以和既有架构适配器产生的计划并存。使用 `--device QUEUE` 限定生成的计划，服务和 SDK 使用同一份清单。旧版清单沿用原来的计算设备与内存域对应关系。
 
-模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
+模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
 
 已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。运行期主存和 CUDA 动态余量采样仍在服务内。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
 

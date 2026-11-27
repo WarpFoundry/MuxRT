@@ -83,7 +83,7 @@ def describe_targets(folder, args, queues, root, binders):
                 rejected[device] = "device provider does not implement bind_package"
                 continue
             try:
-                worker, command, options = bind(queue, target, release)
+                worker, command, options = bind(dict(queue, id=device), target, release)
             except Exception as error:
                 # A provider error applies only to this device's candidate.
                 rejected[device] = str(error)

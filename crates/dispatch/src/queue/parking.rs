@@ -243,8 +243,7 @@ impl Dispatcher {
             .or_insert_with(|| Resident::new(&self.catalog.plans[task.plan]));
         for (d, n) in &task.growth {
             *r.cache_debt.get_mut(d).unwrap() -= n;
-            *r.charged.entry(d.clone()).or_default() += n;
-            r.first_ack = None;
+            r.reserve_growth(d, *n);
         }
         r.busy = Some(task.id.clone());
         r.workspace = task.workspace.clone();
@@ -260,6 +259,9 @@ impl Dispatcher {
         r.last = self.tick;
         let now = Instant::now();
         r.first_ack.get_or_insert(now);
+        for domain in t.growth.keys() {
+            r.recent_growth.get_mut(domain).unwrap().last_ack = Some(now);
+        }
         r.reclaimable.clear();
         let e = self.entries.get_mut(&t.id).unwrap();
         e.parked = None;

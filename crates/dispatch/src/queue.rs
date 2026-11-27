@@ -86,6 +86,12 @@ impl Entry {
 }
 
 #[derive(Default)]
+struct GrowthCharge {
+    mib: u64,
+    last_ack: Option<Instant>,
+}
+
+#[derive(Default)]
 struct Resident {
     load_report: Value,
     prewarming: bool,
@@ -100,6 +106,7 @@ struct Resident {
     parking: bool,
     charged: Memory,
     reclaimable: Memory,
+    recent_growth: BTreeMap<String, GrowthCharge>,
     trim_memory: bool,
     cache_debt: Memory,
     workspace: Memory,
@@ -107,6 +114,24 @@ struct Resident {
 }
 
 impl Resident {
+    fn reserve_growth(&mut self, domain: &str, mib: u64) {
+        *self.charged.entry(domain.to_owned()).or_default() += mib;
+        let growth = self.recent_growth.entry(domain.to_owned()).or_default();
+        growth.mib = growth.mib.saturating_add(mib);
+        growth.last_ack = None;
+    }
+
+    fn clear_observed_growth(&mut self, domain: &str, sampled: Instant) {
+        if self
+            .recent_growth
+            .get(domain)
+            .and_then(|g| g.last_ack)
+            .is_some_and(|ack| ack < sampled)
+        {
+            self.recent_growth.remove(domain);
+        }
+    }
+
     fn new(plan: &Plan) -> Self {
         Self {
             charged: plan.resident_mib.clone(),
@@ -459,29 +484,23 @@ impl Dispatcher {
                     }
                 }
                 let mut shortage = ledger.shortage(&required);
-                if e.bound.is_none()
-                    || !growth.is_empty()
-                    || !p.phase_work_mib.is_empty()
-                    || !p.batch_work_mib.is_empty()
-                {
-                    if self.unobserved_domains(&required, false) {
-                        continue;
+                if self.unobserved_domains(&required, false) {
+                    continue;
+                }
+                let mut waiting_for_grant = false;
+                for (device, free) in &available {
+                    let extra = required
+                        .iter()
+                        .map(|m| m.get(device).copied().unwrap_or(0))
+                        .fold(0u64, u64::saturating_add);
+                    if extra > *free && extra <= self.headroom[device] {
+                        waiting_for_grant = true;
+                    } else if extra > *free && !shortage.contains(device) {
+                        shortage.push(device.clone());
                     }
-                    let mut waiting_for_grant = false;
-                    for (device, free) in &available {
-                        let extra = required
-                            .iter()
-                            .map(|m| m.get(device).copied().unwrap_or(0))
-                            .fold(0u64, u64::saturating_add);
-                        if extra > *free && extra <= self.headroom[device] {
-                            waiting_for_grant = true;
-                        } else if extra > *free && !shortage.contains(device) {
-                            shortage.push(device.clone());
-                        }
-                    }
-                    if shortage.is_empty() && waiting_for_grant {
-                        continue;
-                    }
+                }
+                if shortage.is_empty() && waiting_for_grant {
+                    continue;
                 }
                 if shortage.is_empty() {
                     if restore.is_some() {
@@ -691,8 +710,7 @@ impl Dispatcher {
             }
             Action::GrowCache { domain, mib, .. } => {
                 // Publish the commitment before sending the grant to the worker.
-                *r.charged.entry(domain.clone()).or_default() += mib;
-                r.first_ack = None;
+                r.reserve_growth(domain, *mib);
                 r.maintenance = true;
             }
             Action::TrimMemory { .. } | Action::TrimWeights { .. } | Action::Unload { .. } => {
@@ -977,7 +995,7 @@ impl Dispatcher {
         if let Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;
-            r.first_ack = Some(Instant::now());
+            r.recent_growth.get_mut(domain)?.last_ack = Some(Instant::now());
             r.maintenance = false;
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_cache_grant"] = json!({"domain":domain,"granted_mib":mib,"remaining_debt_mib":r.cache_debt[domain],"ms":ms});
             return None;

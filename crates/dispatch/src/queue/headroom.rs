@@ -53,6 +53,9 @@ impl Dispatcher {
             };
             self.headroom
                 .insert(domain.clone(), observed.as_ref().copied().unwrap_or(0));
+            for resident in self.residents.values_mut() {
+                resident.clear_observed_growth(domain, started);
+            }
             probe.started = started;
             probe.result = Some(observed.map(|_| ()));
         }
@@ -60,7 +63,16 @@ impl Dispatcher {
 
     pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
         self.probe_started = started;
-        self.headroom = free;
+        self.headroom
+            .retain(|domain, _| self.domain_probes.contains_key(domain));
+        for (domain, mib) in free {
+            if !self.domain_probes.contains_key(&domain) {
+                for resident in self.residents.values_mut() {
+                    resident.clear_observed_growth(&domain, started);
+                }
+                self.headroom.insert(domain, mib);
+            }
+        }
     }
 
     pub(super) fn unobserved_domains(&self, required: &[&Memory], pending_only: bool) -> bool {
@@ -85,34 +97,46 @@ impl Dispatcher {
         if free.is_empty() {
             return free;
         }
-        let mut reserve = |amount: &Memory, ack: Option<Instant>| {
-            for (domain, mib) in amount {
-                if let Some(left) = free.get_mut(domain) {
-                    let started = self
-                        .domain_probes
-                        .get(domain)
-                        .map_or(self.probe_started, |sample| sample.started);
-                    if ack.is_none_or(|t| t >= started) {
-                        *left = left.saturating_sub(*mib);
+        let mut reserve =
+            |amount: &Memory,
+             ack: Option<Instant>,
+             recent: Option<&BTreeMap<String, GrowthCharge>>| {
+                for (domain, mib) in amount {
+                    if let Some(left) = free.get_mut(domain) {
+                        let started = self
+                            .domain_probes
+                            .get(domain)
+                            .map_or(self.probe_started, |sample| sample.started);
+                        let unreflected = if ack.is_none_or(|t| t >= started) {
+                            *mib
+                        } else {
+                            recent
+                                .and_then(|growth| growth.get(domain))
+                                .map_or(0, |g| g.mib.min(*mib))
+                        };
+                        *left = left.saturating_sub(unreflected);
                     }
                 }
-            }
-        };
+            };
         for grant in self.relocations.values() {
-            reserve(&grant.amount, None);
+            reserve(&grant.amount, None, None);
         }
         for resident in self.residents.values() {
-            reserve(&resident.charged, resident.first_ack);
+            reserve(
+                &resident.charged,
+                resident.first_ack,
+                Some(&resident.recent_growth),
+            );
             if resident.busy.is_some() || resident.prewarming || resident.parking {
-                reserve(&resident.workspace, None);
+                reserve(&resident.workspace, None, None);
             }
         }
         for entry in self.entries.values() {
             if let Some(parked) = &entry.parked {
-                reserve(&parked.charge, Some(parked.saved_at));
+                reserve(&parked.charge, Some(parked.saved_at), None);
             }
             if let Some(i) = entry.bound {
-                reserve(&self.catalog.plans[i].session_mib, entry.first_ack);
+                reserve(&self.catalog.plans[i].session_mib, entry.first_ack, None);
             }
         }
         free

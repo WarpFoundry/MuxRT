@@ -3,10 +3,11 @@
 from collections import Counter
 import hashlib
 import json
+from math import prod
 import torch
 from pathlib import Path
 from time import perf_counter
-from safetensors.torch import load_file, save_file
+from safetensors.torch import load_file
 
 
 def identity(worker):
@@ -46,6 +47,31 @@ def identity(worker):
     ).hexdigest()
 
 
+# Device state types supported by the Qwen execution plans and checkpoint reader.
+STATE_DTYPES = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "I8": torch.int8}
+FORMAT_DTYPE = {dtype: name for name, dtype in STATE_DTYPES.items()}
+
+
+def tensor_header(layout):
+    # Own the order so the byte count used for admission is the one actually written.
+    order = sorted(layout, key=lambda name: (-layout[name][0].itemsize, name))
+    offsets = {}
+    end = 0
+    for name in order:
+        dtype, shape = layout[name]
+        start = end
+        end += prod(shape) * dtype.itemsize
+        offsets[name] = dict(dtype=FORMAT_DTYPE[dtype], shape=shape, data_offsets=[start, end])
+    header = json.dumps(offsets, separators=(",", ":")).encode()
+    header += b" " * (-len(header) % 8)
+    return order, len(header).to_bytes(8, "little") + header, end
+
+
+def check_staging(op, size, allowance):
+    if allowance is not None and size > allowance:
+        raise ValueError(f"checkpoint_{op} needs {size} bytes in cpu, allowance {allowance}")
+
+
 def export(worker, ident, destination, staging_bytes=None):
     start = perf_counter()
     folder = Path(destination)
@@ -76,15 +102,16 @@ def export(worker, ident, destination, staging_bytes=None):
         state_schema_sha256=worker.load_report["state_schema_sha256"],
         hidden=len(session["hidden"]),
     )
-    page_payload = 0
+    session_json = json.dumps(data).encode()
+    layout = {key: (t.dtype, tuple(t.shape)) for key, t in tensors.items()}
     page_storage = Counter()
-    for i,table in paged.items():
-        page_payload += worker.graph.layer_page_bytes[i] // worker.graph.pages.width * table.length
+    for i, table in paged.items():
+        layout.update({f"b.{i}.{j}": spec for j, spec in enumerate(worker.graph.pages.export_layout(table))})
         for page in table.pages:
             page_storage[str(page.tensor.device)] += page.tensor.untyped_storage().nbytes()
-    payload = page_payload + sum(t.numel() * t.element_size() for t in tensors.values())
-    if staging_bytes is not None and payload > staging_bytes:
-        raise ValueError(f"checkpoint_export needs {payload} bytes in cpu, allowance {staging_bytes}")
+    names, header, payload = tensor_header(layout)
+    total = len(session_json) + len(header) + payload
+    check_staging("export", total, staging_bytes)
     staged, placement = worker.graph.transfers.place_group(
         tensors, dict.fromkeys(tensors, "cpu"), "checkpoint_export", {}
     )
@@ -93,11 +120,15 @@ def export(worker, ident, destination, staging_bytes=None):
             staged[f"b.{i}.{j}"] = tensor
     placement["destination_bytes"]["cpu"] = payload
     placement["source_storage_bytes"] = dict(Counter(placement["source_storage_bytes"]) + page_storage)
-    save_file(staged, folder / "state.safetensors")
-    (folder / "state.json").write_text(json.dumps(data))
+    with (folder / "state.safetensors").open("wb") as stream:
+        stream.write(header)
+        for name in names:
+            # Dense CPU staging tensors already own their payload. Write through a byte view.
+            stream.write(staged[name].detach().view(-1).view(torch.uint8).numpy())
+    (folder / "state.json").write_bytes(session_json)
     return dict(
         placement=placement,
-        bytes=sum(p.stat().st_size for p in folder.iterdir()),
+        bytes=total,
         export_ms=(perf_counter() - start) * 1000,
     )
 
@@ -107,7 +138,9 @@ def restore(worker, ident, source, staging_bytes=None):
     folder = Path(source)
     if ident in worker.sessions:
         raise ValueError("session already exists")
-    data = json.loads((folder / "state.json").read_text())
+    meta_file, tensor_file = folder / "state.json", folder / "state.safetensors"
+    check_staging("restore", meta_file.stat().st_size + tensor_file.stat().st_size, staging_bytes)
+    data = json.loads(meta_file.read_bytes())
     if (
         data["format"] != 1
         or data["id"] != ident
@@ -122,14 +155,13 @@ def restore(worker, ident, source, staging_bytes=None):
     ):
         raise ValueError("session does not fit destination")
     worker.check_page_admission(s)
-    tensors = load_file(folder / "state.safetensors")
+    tensors = load_file(tensor_file)
     targets = {f"h.{i}": worker.device for i in range(data["hidden"])}
     cache = s.pop("cache", None)
     if cache is not None:
         at, counts, history = cache
         if len(counts) != len(worker.graph.placement):
             raise ValueError("invalid cache depth")
-        dtypes = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32,"I8":torch.int8}
         for i, n in enumerate(counts):
             specs = worker.graph.layers[i]["states"]
             if n != len(specs):
@@ -137,14 +169,12 @@ def restore(worker, ident, source, staging_bytes=None):
             for j,spec in enumerate(specs):
                 t = tensors.get(f"b.{i}.{j}")
                 shape = tuple(at if axis == "positions" else axis for axis in spec["shape"])
-                if t is None or t.shape != shape or t.dtype != dtypes[spec["dtype"]]:
+                if t is None or t.shape != shape or t.dtype != STATE_DTYPES[spec["dtype"]]:
                     raise ValueError(f"invalid checkpoint state for layer {i} {spec['role']}")
             targets.update({f"b.{i}.{j}": worker.graph.placement[i] for j in range(n)})
     if tensors.keys() != targets.keys():
         raise ValueError("checkpoint tensors disagree with the session layout")
     payload = sum(t.numel() * t.element_size() for t in tensors.values())
-    if staging_bytes is not None and payload > staging_bytes:
-        raise ValueError("checkpoint exceeds staging allowance")
     domains = {"cpu": "cpu:0", "cuda": worker.accelerator}
     quota = worker.plan.get("session_mib", {})
     limits = {device: quota.get(domain, 0) * 1048576 for device, domain in domains.items()} if "session_mib" in worker.plan else {}

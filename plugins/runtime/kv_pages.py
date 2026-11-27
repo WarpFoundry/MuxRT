@@ -235,13 +235,18 @@ class KVPagePool:
             self.record(pages, stream)
         return PageTable(tuple(pages), key.shape[1])
 
+    def export_layout(self, table):
+        first = table.pages[0].tensor
+        _, heads, _, dim = first.shape
+        layout = [(first.dtype, (heads, table.length, dim))] * 2
+        if self.quantized:
+            layout += [(torch.float32, (heads, table.length))] * 2
+        return layout
+
     def export(self, table, transfers):
         # Store only valid tokens in the portable, contiguous checkpoint layout.
         first = table.pages[0].tensor
-        _, heads, _, dim = first.shape
-        result = [torch.empty((heads, table.length, dim), dtype=first.dtype) for _ in range(2)]
-        if self.quantized:
-            result += [torch.empty((heads,table.length),dtype=torch.float32) for _ in range(2)]
+        result = [torch.empty(shape, dtype=dtype) for dtype, shape in self.export_layout(table)]
         stream = torch.cuda.current_stream(first.device)
         self.wait(table.pages, stream)
         try:

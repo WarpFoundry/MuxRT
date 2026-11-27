@@ -1,0 +1,74 @@
+{
+  "baseline_first_request": "graph was never prepared",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "revision": "42a1ead8d4e179ee674352116f2dc9a66b2674fd8f22fbcb8f1b8d49eea02c75",
+  "baseline_cold_pool_after_rejection": 0,
+  "baseline_cold_warmup_receipt_available": false,
+  "cold_pool_after_rejected_first_request": 0,
+  "cold_warmup_receipt": {
+    "device": "cuda:0",
+    "resident_pool_bytes": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "allocated": 20,
+        "quota": 1048576
+      }
+    },
+    "width": 3
+  },
+  "prewarm": {
+    "report": {
+      "device": "cuda:0",
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 20,
+          "quota": 1048576
+        }
+      },
+      "width": 3
+    },
+    "reserved_work_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 64
+    },
+    "status": "ready"
+  },
+  "service": {
+    "single": [
+      {
+        "projection": [
+          6.0,
+          0.0
+        ],
+        "replays": 1
+      },
+      {
+        "projection": [
+          -7.0,
+          -3.0
+        ],
+        "replays": 2
+      }
+    ],
+    "stepped": [
+      {
+        "projection": [
+          6.0,
+          0.0
+        ],
+        "replays": 1
+      },
+      {
+        "projection": [
+          -7.0,
+          -3.0
+        ],
+        "replays": 2
+      }
+    ]
+  },
+  "underfunded": {
+    "domains": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "status": "skipped_capacity"
+  }
+}

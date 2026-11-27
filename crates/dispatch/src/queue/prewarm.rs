@@ -65,9 +65,16 @@ impl Dispatcher {
         None
     }
 
-    pub fn ready(&mut self, index: usize, report: Value) {
+    /// Record the startup snapshot before accounting for the first request outcome.
+    pub fn record_warmup(&mut self, index: usize, report: Value) {
         let resident = self.residents.get_mut(&index).unwrap();
         resident.report_pools(&report);
+        resident.warmup_report = report;
+    }
+
+    pub fn ready(&mut self, index: usize, report: Value) {
+        self.record_warmup(index, report.clone());
+        let resident = self.residents.get_mut(&index).unwrap();
         resident.prewarming = false;
         resident.maintenance = false;
         resident.first_ack = Some(Instant::now());
@@ -96,7 +103,7 @@ impl Dispatcher {
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"load_report":self.residents.get(&i).map(|r| &r.load_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

@@ -119,6 +119,7 @@ struct ResidentPool {
 #[derive(Default)]
 struct Resident {
     load_report: Value,
+    warmup_report: Value,
     prewarming: bool,
     dispatched_us: u128,
     dispatch_width: usize,

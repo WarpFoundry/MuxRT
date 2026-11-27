@@ -76,6 +76,10 @@ impl Executor {
     pub fn load_report(&self) -> &Value {
         self.instance.load_report()
     }
+    /// Receipt from the model's startup hook, or null when it supplied no report.
+    pub fn warmup_report(&self) -> &Value {
+        self.instance.warmup_report()
+    }
     pub fn load(catalog: &Catalog, id: &str, catalog_root: &Path) -> Result<Self> {
         Self::load_with_journal(catalog, id, catalog_root, journal::Journal::from_env())
     }

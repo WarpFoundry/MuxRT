@@ -24,6 +24,11 @@ use std::{
 };
 
 type Reply = Sender<Value>;
+struct Startup {
+    elapsed_ms: f64,
+    load: Value,
+    demand_warmup: Option<Value>,
+}
 enum Event {
     Models(Reply),
     Instances(Reply),
@@ -34,7 +39,7 @@ enum Event {
     Submit(Request, Reply, bool),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
-    Done(Action, Outcome, f64, Option<(f64, Value)>, Option<f64>),
+    Done(Action, Outcome, f64, Option<Startup>, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
@@ -101,10 +106,14 @@ fn actor(
                         &root,
                         journal.clone(),
                     )?;
-                    loaded = Some((
-                        start.elapsed().as_secs_f64() * 1000.,
-                        worker.load_report().clone(),
-                    ));
+                    loaded = Some(Startup {
+                        elapsed_ms: start.elapsed().as_secs_f64() * 1000.,
+                        load: worker.load_report().clone(),
+                        // A scheduled prewarm delivers its own receipt via Outcome::Ready.
+                        demand_warmup: (!matches!(a, Action::Prewarm { .. })
+                            && !worker.warmup_report().is_null())
+                        .then(|| worker.warmup_report().clone()),
+                    });
                     *instance = Some(worker);
                 }
                 instance.as_mut().context("missing instance")?.process(&a)
@@ -333,8 +342,11 @@ fn event(
             let _ = reply.send(answer);
         }
         Event::Done(a, out, ms, loaded, retirement_ms) => {
-            if let Some((cost, report)) = loaded {
-                core.loaded(a.plan(), cost, report)
+            if let Some(startup) = loaded {
+                core.loaded(a.plan(), startup.elapsed_ms, startup.load);
+                if let Some(receipt) = startup.demand_warmup {
+                    core.record_warmup(a.plan(), receipt);
+                }
             }
             if matches!(a, Action::Unload { .. }) {
                 actors.remove(&a.plan());

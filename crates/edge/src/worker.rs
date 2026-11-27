@@ -151,6 +151,9 @@ impl Instance {
     pub fn load_report(&self) -> &Value {
         &self.peer.load_report
     }
+    pub fn warmup_report(&self) -> &Value {
+        &self.peer.warmup_report
+    }
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
         Self::load_with_journal(plugin, plan, root, Journal::from_env())
     }

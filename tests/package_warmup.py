@@ -14,7 +14,7 @@ from package_checkpoints import serve
 from service import ROOT, call
 
 
-def replay(python, previous=None):
+def replay(python, previous=None, previous_edge=None):
     target = dict(
         resident_mib={"$device": 512, "cpu:0": 512},
         load_work_mib={"$device": 64},
@@ -76,7 +76,29 @@ def replay(python, previous=None):
         result["device"] = device
         result["revision"] = single["options"]["revision"]
         values = [1, 2, 3]
-        expected = [sum(w * x for w, x in zip(row, values)) for row in weights]
+        inputs = [values, [-2, 4, 1]]
+        expected = [
+            [sum(w * x for w, x in zip(row, vector)) for row in weights]
+            for vector in inputs
+        ]
+
+        def cold_pool(sock):
+            assert call(sock, request(single, []))["error"] == "input width mismatch"
+            (row,) = [
+                o
+                for o in call(sock, {"resources": True})["owners"]
+                if o["kind"] == "resident" and o["plan"] == single["id"]
+            ]
+            return row["resident_pool_bytes"][device]["allocated"]
+
+        if previous_edge:
+            with serve(root, config, env, binary=previous_edge.resolve()) as sock:
+                result["baseline_cold_pool_after_rejection"] = cold_pool(sock)
+                assert result["baseline_cold_pool_after_rejection"] == 0
+                baseline = call(sock, {"instances": True})["instances"][single["id"]]
+                assert "warmup_report" not in baseline
+                result["baseline_cold_warmup_receipt_available"] = False
+
         # Prewarm the cooperative plan only, then cold-load the single-forward plan on demand.
         with serve(
             root, dict(config, prewarm=[stepped["id"], broken["id"]]), env
@@ -98,24 +120,30 @@ def replay(python, previous=None):
                 call(sock, {"instances": True})["instances"][single["id"]]["state"]
                 == "unloaded"
             )
-            assert call(sock, request(single, []))["error"] == "input width mismatch"
-            owners = call(sock, {"resources": True})["owners"]
-            (row,) = [
-                o
-                for o in owners
-                if o["plan"] == single["id"] and o["kind"] == "resident"
-            ]
-            result["cold_pool_after_rejected_first_request"] = row[
-                "resident_pool_bytes"
-            ][device]["allocated"]
+            allocated = cold_pool(sock)
+            # A failed model step may have changed its pool. The historical receipt
+            # must stay queryable without being treated as current physical backing.
+            assert allocated == 0
+            cold_state = call(sock, {"instances": True})["instances"][single["id"]]
+            assert cold_state["warmup_report"] == receipt["report"]
+            assert cold_state["load_report"]["weight_shape"] == [2, 3]
+            result["cold_pool_after_rejected_first_request"] = allocated
+            assert receipt["report"]["resident_pool_bytes"][device]["allocated"] == 20
+            result["cold_warmup_receipt"] = cold_state["warmup_report"]
             result["prewarm"] = receipt
             result["service"] = {}
             for plan in [single, stepped]:
-                pair = [call(sock, request(plan, values))["ok"] for _ in range(2)]
-                assert [r["projection"] for r in pair] == [expected, expected] and [
+                pair = [call(sock, request(plan, vector))["ok"] for vector in inputs]
+                assert [r["projection"] for r in pair] == expected and [
                     r["replays"] for r in pair
                 ] == [1, 2]
                 result["service"][plan["profile"]] = pair
+                (row,) = [
+                    o
+                    for o in call(sock, {"resources": True})["owners"]
+                    if o["kind"] == "resident" and o["plan"] == plan["id"]
+                ]
+                assert row["resident_pool_bytes"][device]["allocated"] == 20
             assert all(
                 o["kind"] == "resident"
                 for o in call(sock, {"resources": True})["owners"]
@@ -159,7 +187,11 @@ if __name__ == "__main__":
     cli.add_argument("python", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--previous", type=Path)
+    cli.add_argument("--previous-edge", type=Path)
     args = cli.parse_args()
     args.output.write_text(
-        json.dumps(replay(args.python.resolve(), args.previous), indent=2) + "\n"
+        json.dumps(
+            replay(args.python.resolve(), args.previous, args.previous_edge), indent=2
+        )
+        + "\n"
     )

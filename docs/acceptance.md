@@ -843,7 +843,7 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 处理 241 个输入 token，最大块长为 241
 
 两种布局各自的首选 token 都与足额对照相同。误差取首选项 log 概率与其余词表总概率的 log 值两者的最大差。给足可用额度时，零初始额度请求在一次授额后整块运行，两项数值都与对照相同。
 
-另在 2,959 MiB 的整机 GPU 调度预算下，让一个 3 bit 扩散模型会话在第一步去噪后等待输入。此时到达的 BF16 文本请求最少需要 1 MiB，整块需要 3 MiB，可授予 2 MiB。调度器先授予 2 MiB，处理 160 个 token。余下 81 个 token 再需 1 MiB。在 `ae99bcf`，调度器将扩散会话换出到主存。在当前版本，文本实例回收可重载的权重，账本确认 35 MiB，KV 页回收量为零。按整个张量回收产生了超过缺口的释放量。扩散会话保留在 GPU，追加输入后得到与独立运行完全相同的 latent。两种调度方式的文本输出也一致。这次回放验证准入、状态与数值，未测量反复回收权重对长期吞吐的影响。[原始轨迹摘要](../evidence/small-gpu/prefill-cache-budget.json) · [回放脚本](../tests/prefill_cache_budget.py)
+另在 2,959 MiB 的整机 GPU 调度预算下，让一个 3 bit 扩散模型会话在第一步去噪后等待输入。此时到达的 BF16 文本请求最少需要 1 MiB，整块需要 3 MiB，可授予 2 MiB。调度器先授予 2 MiB，处理 160 个 token。余下 81 个 token 再需 1 MiB。在 `ae99bcf`，调度器将扩散会话换出到主存。在 `1a893f7`，文本实例回收可重载的权重，账本确认 35 MiB，KV 页回收量为零。按整个张量回收产生了超过缺口的释放量。扩散会话保留在 GPU，追加输入后得到与独立运行完全相同的 latent。两种调度方式的文本输出也一致。这次回放验证准入、状态与数值，未测量反复回收权重对长期吞吐的影响。[原始轨迹摘要](../evidence/small-gpu/prefill-cache-budget.json) · [回放脚本](../tests/prefill_cache_budget.py)
 
 在仓库根目录设置模型路径 `QWEN`、具有 CUDA PyTorch 的解释器 `MODEL_PYTHON` 和输出目录 `OUT` 后，可复测当前实现。历史对照另支持传入 `--baseline-runner` 指向从 `47f047b` 导出的完整插件目录下的 Qwen 入口，以及 `--baseline-service` 指向用 `ae99bcf` 构建的服务。
 
@@ -856,4 +856,28 @@ done
 python3 tools/catalog.py examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/peer.json"
 python3 tests/prefill_cache_budget.py "$OUT/native.json" "$OUT/int8-token-head.json" \
   --denoiser-catalog "$OUT/peer.json" --report "$OUT/prefill-cache-budget.json"
+```
+
+## 按权重张量回收与持续推理
+
+RTX 5060 Ti 上的逻辑预算固定为 2,959 MiB，一个扩散会话完成第一步去噪后等待输入。Qwen3.5-0.8B 在同卡依次处理 16 个 next-token 请求。第一个 241-token 请求造成 1 MiB 的缺口。随后串行重复相同输入 12 次，再依次增加到 321、401 和 481 个 token。对照使用 `5349192` 的文本插件，两个版本使用同一服务和设备计划。扩散会话在两次回放中均保持 GPU 驻留，追加输入后的两个坐标与独立计算相同。
+
+| 本次回放 | 原整层回收 | 按张量回收 |
+|---|---:|---:|
+| 第一次移出的权重 | 36,705,280 B | 1,048,576 B |
+| 12 次热请求累计主机到 GPU 权重搬运 | 6,240.06 MiB | 5,832.00 MiB |
+| 热请求端到端中位时延 | 199.31 ms | 190.53 ms |
+| 热请求数除以其累计端到端耗时 | 4.99 请求/秒 | 5.19 请求/秒 |
+
+权重搬运减少 408.06 MiB，计数来自执行器的跨设备传输回执。时延由本机客户端逐请求计时，排除首个冷请求。样本来自同一桌面 GPU 的连续回放，长期收益会随权重驻留预算、请求长度和其他任务而变。每个请求都另外在足额池中按相同分块独立执行，首选 token、对应 log 概率和剩余概率桶逐项相同。481-token 输入还暴露出一项数值差异。按 `[241,240]` 计算时首选为 256，按 `[241,159,16,65]` 计算时为 303。两个分块顺序在新旧权重插件上均得到各自的结果。比较回收策略时必须同时记录分块。[逐请求结果和两个候选项的概率](../evidence/small-gpu/weight-pressure-series.json) · [回放脚本](../tests/weight_pressure_series.py)
+
+分配器回放使用两个共享同一 CUDA 段的 1 MiB 张量，固定其中一个。只释放同段的另一个张量时，驱动归还量和调度器确认量均为零。另有一个 2 MiB 的可重载张量独占普通段的活动部分时，执行器根据分配器快照选中该段。总计移出 3 MiB 权重，驱动归还 20 MiB，其中含原有空闲块，账本确认 3 MiB。此路径使用本机 PyTorch 2.8 原生 CUDA 分配器，段选择排除私有图池、仍有设备事件的块、活动会话存储和已知固定引用。[分配段回执](../evidence/small-gpu/weight-segment-reclaim.json) · [物理存储测试](../tests/placement.py)
+
+模型制品回放复用了已有的两份 4B 变体。对每份制品只装载第一层，回收下投影后重新访问该层。逐行 INT8 变体读取含 scale 的 23,603,200 B，恢复 47,185,920 B 的权重。保留 87.5% 中间通道的 BF16 变体读取 41,287,680 B，形状为 2560 × 8064。两个张量均与回收前逐元素相同，各自的另外 12 个参数保持原存储地址。这里验证的是部分重载，整模型的数值回放见前述 0.8B 结果。[变体验证记录](../evidence/4b/partial-weight-reload.json) · [验证脚本](../tests/text_weight_reload.py)
+
+沿用上一节的 `native.json` 和 `peer.json` 可执行下列命令。需要历史对照时，将 `5349192` 的完整插件目录导出到独立位置，再向回放传入 `--baseline-runner` 及该目录中的 Qwen 工作进程路径。
+
+```sh
+"$MODEL_PYTHON" tests/weight_pressure_series.py "$OUT/native.json" "$OUT/peer.json" "$OUT/weight-series.json"
+"$MODEL_PYTHON" tests/placement.py
 ```

@@ -277,9 +277,11 @@ PYASR
 
 ## 运行中回收 GPU 权重
 
-文本插件在安全点报告各内存域可重新装入的权重 MiB。调度器发现同卡准入有缺额时，可以请求持有者收缩驻留集，保留其会话状态。执行器同步设备、释放权重并尝试把分配器空闲空间归还驱动；整机额度只减少实际确认量。活动投影图引用的存储在后续重放期间保持有效。被移出的层在后续计算时按需搬运。
+文本插件在安全点报告各内存域可重新装入的权重 MiB。调度器发现同卡准入有缺额时，可以请求持有者收缩驻留集，保留其会话状态。Qwen 与 Kev 按命名张量缓存已完成解包、反量化或适配的参数。执行器按缺口选择可独立重载的存储，保护活动 CUDA 图使用的地址。下次访问该层时仅从模型制品重读缺失的参数。需要成组重建的插件仍可将多个张量登记为一个回收单位。
 
-在 `trace` 中通过 `resources.retained_weight_bytes`、`resources.transfers` 和 `instance_lifecycle[计划ID].last_weight_trim` 查看权重字节、累计搬运和回收确认。直连 SDK 的 `relocate_with_staging_limit` 接受主机快照张量的字节上限；目标执行器分别核对 CPU/GPU 会话额度后恢复状态。
+在 `trace` 中可从 `resources.retained_weight_bytes` 和 `resources.transfers` 查看驻留字节与累计搬运。实例的 `last_weight_trim` 或 `last_memory_trim` 包含回收回执。若张量已释放但 CUDA 原生分配器仍保留显存段，执行器会查找活动块全部属于可重载权重的普通段。`segment_weight_bytes` 是为释放这些段而追加移出的权重字节，已包含在 `removed_weight_bytes` 中。调度器以回执确认的整 MiB 数授额。[同卡持续推理实测](docs/acceptance.md#按权重张量回收与持续推理)
+
+直连 SDK 的 `relocate_with_staging_limit` 接受主机快照张量的字节上限，目标执行器分别核对 CPU/GPU 会话额度后恢复状态。
 
 ## 插件与分发
 
@@ -287,7 +289,7 @@ PYASR
 |---|---|
 | `crates/contracts`、`crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
 | `crates/edge` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
-| `native/block.cpp`、`plugins/qwen` | 自研混合注意力与递归前向、按层驻留与传输、每会话的状态、语言／决策头 |
+| `native/block.cpp`、`plugins/qwen` | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
 | `plugins/drafts` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
 | `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
 | `plugins/memory` | 可选 n-gram 记忆。模型须提供 `edge-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |

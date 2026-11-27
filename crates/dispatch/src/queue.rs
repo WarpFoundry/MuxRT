@@ -154,6 +154,20 @@ struct Resident {
 }
 
 impl Resident {
+    fn record_reclaimable(&mut self, domain: &str, amount: &Value, rates: &Value) {
+        if let Some(mib) = amount
+            .as_u64()
+            .zip(self.charged.get(domain))
+            .map(|(n, &cap)| n.min(cap))
+        {
+            self.reclaimable.insert(domain.to_owned(), mib);
+            if let Some(rate) = rates[domain].as_f64().filter(|v| v.is_finite() && *v >= 0.) {
+                self.reclaim_reload_ms_per_mib
+                    .insert(domain.to_owned(), rate);
+            }
+        }
+    }
+
     fn trim_action(&self, plan: usize, domain: &str, mib: u64, keep_page_quota: bool) -> Action {
         if self.trim_memory {
             Action::TrimMemory {
@@ -1575,6 +1589,20 @@ impl Dispatcher {
             if let Some(rate) = r.reclaim_reload_ms_per_mib.remove(domain) {
                 receipt["estimated_reload_ms_per_mib"] = json!(rate);
             }
+            // A receipt may refresh the offer without another inference on this instance.
+            // A zero return invalidates the previous offer until a new step reports backing.
+            if confirmed > 0 {
+                let field = if r.trim_memory {
+                    "reclaimable_mib"
+                } else {
+                    "reclaimable_weight_mib"
+                };
+                r.record_reclaimable(
+                    domain,
+                    &progress.telemetry[field][domain],
+                    &progress.telemetry["reclaim_reload_ms_per_mib"],
+                );
+            }
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = receipt;
             return None;
         }
@@ -1591,27 +1619,16 @@ impl Dispatcher {
         if let Some(values) =
             total.or_else(|| progress.telemetry["reclaimable_weight_mib"].as_object())
         {
-            resident.reclaim_reload_ms_per_mib = progress.telemetry["reclaim_reload_ms_per_mib"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(d, value)| {
-                    Some((
-                        d.clone(),
-                        value.as_f64().filter(|v| v.is_finite() && *v >= 0.)?,
-                    ))
-                })
-                .collect();
+            resident.reclaim_reload_ms_per_mib.clear();
+            resident.reclaimable.clear();
             resident.trim_memory = total.is_some();
-            resident.reclaimable = values
-                .iter()
-                .filter_map(|(domain, size)| {
-                    Some((
-                        domain.clone(),
-                        size.as_u64()?.min(*resident.charged.get(domain)?),
-                    ))
-                })
-                .collect();
+            for (domain, amount) in values {
+                resident.record_reclaimable(
+                    domain,
+                    amount,
+                    &progress.telemetry["reclaim_reload_ms_per_mib"],
+                );
+            }
         }
         resident.first_ack.get_or_insert_with(Instant::now);
         let e = self.entries.get_mut(&id)?;

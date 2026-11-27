@@ -118,6 +118,7 @@ class CheckpointWeights(Mapping):
         before = self.renewal.sizes_before_trim()
         report = self.storage.trim_cuda_weights(mib, self.pinned)
         self.renewal.record_release(before, report)
+        report.update(self.reclaim_report())
         return report
 
     def renew_resident(self, domain, name, mib):
@@ -142,13 +143,17 @@ class CheckpointWeights(Mapping):
             )
         }
 
-    def resident_demand(self):
+    def reclaim_report(self):
         reclaimable = self.storage.reclaimable("cuda", self.pinned)
         result = dict(reclaimable_mib={self.domain: reclaimable // MIB})
         if self.rebuilt_bytes and reclaimable >= MIB:
             result["reclaim_reload_ms_per_mib"] = {
                 self.domain: self.rebuild_ms * MIB / self.rebuilt_bytes
             }
+        return result
+
+    def resident_demand(self):
+        result = self.reclaim_report()
         if demand := self.renewal.demand():
             result["optional_resident_object"] = dict(domain=self.domain, **demand)
         return result

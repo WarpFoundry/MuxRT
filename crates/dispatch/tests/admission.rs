@@ -283,7 +283,11 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                     next_phase: None,
                     tokens: 0,
                     output: None,
-                    telemetry: json!({"released_mib":confirmed}),
+                    telemetry: if confirmed == 0 {
+                        json!({"released_mib":0,(field):{"gpu":40}})
+                    } else {
+                        json!({"released_mib":confirmed})
+                    },
                 },
                 1.,
             );

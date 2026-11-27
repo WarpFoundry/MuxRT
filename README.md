@@ -205,7 +205,7 @@ print(json.dumps(dict(id="s1", task="asr", model="whisper-tiny", trace=True,
 PYASR
 ```
 
-每次解码一步后，执行器保留当前会话的自注意力 KV 和音频交叉注意力 KV，并将设备交还给调度器。清单可用 `phase_work_mib` 声明阶段工作区额度。执行器在安全点报告 `next_phase`，调度器在下一次派发前检查可用额度，轨迹的 `reserved_work_mib` 记录本步授额。批量计划按批宽预留，缺少批宽声明的计划继续预留完整的 `work_mib`。整段 ASR 的安全点为编码结束及每次解码结束。
+每次解码一步后，执行器保留当前会话的自注意力 KV 和音频交叉注意力 KV，并将设备交还给调度器。清单可用 `phase_work_mib` 声明阶段工作区额度。执行器在安全点报告 `next_phase`，调度器在下一次派发前检查可用额度，轨迹的 `reserved_work_mib` 记录本步授额。单行续算可使用已声明的下一阶段额度。扩为多行时按整批宽度重新准入，缺少相应批宽声明时使用完整的 `work_mib`。整段 ASR 的安全点为编码结束及每次解码结束。
 
 ### 增量音频
 
@@ -270,6 +270,17 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 装载 | `load_model(context)` 接收已安装的包目录 `root`、物理计算设备 ID `device`、内容版本 `revision` 和计划 `plan`。自行读取权重和配置，构造能够在该设备执行的模型。CUDA 工作进程只暴露所分配的 GPU |
 | 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
 | 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，状态提供 `close()`。每步交回阶段、工作单位及数量；最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
+
+包的每个设备目标可以按任务选择两种合批方式。省略配置时，调度器逐个调用原来的入口。
+
+| 设备目标字段 | 模型侧约定 | 调度语义 |
+|---|---|---|
+| `batch`，例如 `{"score":4}` | 模型对象或单次前向函数提供 `predict_batch(task, inputs)`，按输入顺序返回每项 `{"ok": 输出}` 或 `{"error": 原因}` | 新请求一次完成，同任务可在第一次派发时合批。包负责兼容输入形状及逐项校验 |
+| `step_batch`，例如 `{"sample-latent":4}` | `step` 在安全点返回下一步的 `batch_key`，`step_batch(states)` 按顺序返回每个会话的 `{"ok": 进度}` 或 `{"error": 原因}` | 已启动的会话在同计划、任务、优先级和兼容键下合批。插件可以用键区分时间步、形状和算子路径 |
+
+`batch_work_mib` 按批宽 1、2、3……列出整批在各物理域的工作区上界。没有列出的宽度采用 `work_mib`。`phase_work_mib` 可为指定阶段声明更小的单行工作区，执行器用 `next_phase` 告知调度器。第一次派发沿用单行上界，有其他就绪会话时才尝试扩批并按全批额度重新检查显存和主存。独立 SDK 逐步调用的用法不变。
+
+只部署模型包时，目录生成器使用包内声明，无需安装内置 Qwen、BGE 或 Whisper 描述器。传统模型目录按 `tools/catalog_adapters/registry.json` 中的既有顺序查找适配器；调用方显式提供的 `--catalog-adapter` 优先。[精简部署与按额度合批的实测](evidence/small-gpu/model-package-batches.json)
 
 同一模型的不同剪枝结构或打包格式可保留同一逻辑模型名，包内代码负责权重校验、实际计算以及格式需要的转换。内容版本覆盖入口和全部声明文件；文件不变时搬动目录可生成相同计划 ID，更换代码或权重则产生新 ID。需要固定版本时提交 `plan` 字段。初次部署会读取文件计算摘要，并在首次装载时校验和安装，各请求复用已安装的版本。
 

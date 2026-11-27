@@ -285,3 +285,17 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 两个会话在同一 GPU 实例执行去噪，各占用三个调度轮次，顺序为 1、3、5 和 2、4、6。两个不同的初始 latent 各自得到参考结果。修改入口代码或权重会改变计划 ID；将同一份包移到其他路径可保持 ID。构建目录后替换源权重会在全新缓存的首次装载时被拒绝；已安装的版本在源目录移除后仍能由 SDK 装载。这是小型扩散数值回归，测试模型承担装载、状态和前向。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-packages.json) · [回放脚本](../tests/packaged_models.py)
 
 接口设计参考 Triton Python backend 对实例初始化、执行和设备 ID 的分工。本项目沿用自己的进程协议、制品校验、分域准入和步间调度。[上游实例接口](https://github.com/triton-inference-server/python_backend/blob/r25.06/README.md#initialize) · [DDIM 论文](https://arxiv.org/abs/2010.02502)
+
+### 通用模型包合批及单行阶段预算
+
+四个会话加载同一个物理剪枝、3 bit 打包的 GPU 去噪器，各运行三个时间步。为同一块 RTX 5060 Ti 设置三档调度预算，记录每次实际派发的批宽、时间步和各域工作区。包在每次推进后报告下一步的兼容键，四行时由同一次 GPU 矩阵计算推进四个独立 latent。
+
+| 配置的显存域预算 | 实际派发 | 四个结果相对独立参考的最大绝对误差 |
+|---:|---|---:|
+| 396 MiB | 12 次单行，开启时授予 8 MiB，后续单步授予 4 MiB | 9.14 × 10⁻⁸ 以内 |
+| 404 MiB | 4 次单行开启，4 次双行去噪 | 9.14 × 10⁻⁸ 以内 |
+| 420 MiB | 4 次单行开启，2 次四行去噪 | 9.14 × 10⁻⁸ 以内 |
+
+预算是调度账本的配置值。扩批按全批宽度重新核对每个物理域，Rust 回归另覆盖主存与显存两者同时受限的情形。参考 MLC 将组好的输入、请求 ID 和行边界一起交给模型批计算的分工。本引擎用模型包提供的兼容键与资源预算决定是否组批。[MLC 批执行入口](https://github.com/mlc-ai/mlc-llm/blob/ca6274826acda36fc87c9f40218a8819318ff6bb/cpp/serve/engine_actions/new_request_prefill.cc#L139-L146)
+
+宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-package-batches.json) · [使用契约](../README.md#通用模型包)

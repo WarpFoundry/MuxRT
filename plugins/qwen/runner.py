@@ -333,7 +333,7 @@ class Instance:
                 growth -= moved
         return growth
 
-    def cache_wait(self, session, prefill_width=None):
+    def cache_wait(self, session, prefill_width=None, preferred_width=None):
         pool = self.graph.pages
         if pool is None or pool.budget == pool.maximum:
             return None
@@ -344,17 +344,29 @@ class Instance:
         if growth:
             # An absolute target relative to the plan ceiling survives another session's grant.
             debt_after = self.page_debt_mib() + (self.prefixes.lent_mib if self.prefixes else 0) - growth
-            return dict(phase="cache_wait", tokens=0, output=None,
-                        telemetry=dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
-                                       requested_cache_mib=growth, **self.pool_report(), **self.session_report(session)))
+            telemetry = dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
+                             requested_cache_mib=growth, **self.pool_report(), **self.session_report(session))
+            if preferred_width is not None and preferred_width > prefill_width:
+                preferred = pool.growth_mib(self.append_bytes(session, preferred_width))
+                if preferred > growth:
+                    telemetry["optional_cache_growth"] = dict(
+                        domain=self.accelerator, debt_target_mib=debt_after - (preferred - growth))
+            return dict(phase="cache_wait", tokens=0, output=None, telemetry=telemetry)
 
     def tick(self, ident, budget_ms=None):
         if self.graph.weights.graphs:
             self.graph.weights.graphs.missed_this_step.clear()
         s = self.sessions[ident]
-        width = self.prefill_width(budget_ms)
+        preferred = self.prefill_width(budget_ms)
+        width = preferred
+        pool = self.graph.pages
+        if pool and self.graph.layer_page_bytes and s["at"] < len(s["ids"]):
+            length = s["state"][0] if s["state"] else 0
+            capacity = pool.append_capacity(length, sum(self.graph.layer_page_bytes.values()))
+            # With no writable group, only the next page boundary requires a grant.
+            width = min(preferred, capacity or (pool.width - length % pool.width))
         started = time.perf_counter()
-        wait = self.cache_wait(s, width)
+        wait = self.cache_wait(s, width, preferred)
         if wait is not None:
             return wait
         with self.torch.inference_mode():

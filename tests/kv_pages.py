@@ -24,6 +24,9 @@ def run(kv_format):
     size = 2 * heads * width * (dim + 4 if quantized else dim * x.element_size())
     pool = KVPagePool(width, 6 * size,kv_format)
     first = pool.append(PageTable((), 0), x[:, :13], value[:, :13])
+    # Four groups remain. The five valid positions of the shared tail are copied.
+    assert pool.append_capacity(first.length, size) == 4 * width - 5
+    assert pool.append_capacity(first.length, 2 * size) == 2 * width - 5
     child = pool.append(first, x[:, 13:25], value[:, 13:25])
     assert child.pages[0] is first.pages[0] and child.pages[1] is not first.pages[1]
     stream = torch.cuda.Stream()
@@ -59,6 +62,7 @@ def run(kv_format):
     assert torch.equal(parent_output, attend(query[:, :13], first, pool))
     del child
     gc.collect()
+    assert pool.append_capacity(first.length, size) == 4 * width - 5
     reused = pool.append(first, x[:, 13:15], value[:, 13:15])
     assert reused.length == 15 and pool.reuses > 0
     del first, reused

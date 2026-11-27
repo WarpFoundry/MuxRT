@@ -95,6 +95,13 @@ class KVPagePool:
     def required_bytes(self, append_bytes):
         return self.allocated - self.idle_bytes() + append_bytes
 
+    def append_capacity(self, length, page_group_bytes):
+        """Positions writable from this immutable table using the current grant."""
+        free = self.budget - self.required_bytes(0)
+        groups = free // page_group_bytes
+        # A partial tail needs a fresh page alongside the still-referenced original.
+        return max(0, groups * self.width - length % self.width)
+
     def growth_mib(self, append_bytes):
         if self.budget == self.maximum:
             return 0

@@ -1,0 +1,113 @@
+[
+  {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets_mib": {
+      "cpu:0": 6500,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5500
+    },
+    "pressure_migration": false,
+    "relocations": [],
+    "unloaded": {
+      "text-a": {
+        "ms": 488.375619,
+        "released_reservation_mib": {
+          "cpu:0": 2560,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+        }
+      }
+    },
+    "foreground_dispatch_ms": 11732.900591,
+    "foreground_elapsed_ms": 14629.470759,
+    "foreground_result": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "standalone_matches": [
+      true,
+      true,
+      true
+    ],
+    "compared_token_counts": [
+      64,
+      64
+    ],
+    "final_plans": [
+      "text-a",
+      "text-b",
+      "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "finish_us": {
+      "foreground": 30536786,
+      "mobile": 27150234,
+      "pinned": 30538014
+    }
+  },
+  {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "budgets_mib": {
+      "cpu:0": 6500,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5500
+    },
+    "pressure_migration": true,
+    "relocations": [
+      {
+        "dispatch_us": 16209329,
+        "finish_us": 16235575,
+        "ms": 25.722112,
+        "phase": "relocate",
+        "resources": {
+          "reserved_mib": {
+            "cpu:0": 160,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1560
+          },
+          "restored": true,
+          "source": "text-a",
+          "target": "text-b",
+          "waiting_request": "foreground"
+        },
+        "tokens": 0,
+        "turn": 134
+      }
+    ],
+    "unloaded": {
+      "text-a": {
+        "ms": 475.45342,
+        "released_reservation_mib": {
+          "cpu:0": 2560,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1712
+        }
+      }
+    },
+    "foreground_dispatch_ms": 1037.752811,
+    "foreground_elapsed_ms": 3929.241189,
+    "foreground_result": {
+      "option_index": 1,
+      "probabilities": [
+        0.02423813007771969,
+        0.9757618308067322
+      ]
+    },
+    "standalone_matches": [
+      true,
+      true,
+      true
+    ],
+    "compared_token_counts": [
+      64,
+      64
+    ],
+    "final_plans": [
+      "text-b",
+      "text-b",
+      "kev-0.8b@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "finish_us": {
+      "foreground": 19602760,
+      "mobile": 29940588,
+      "pinned": 29941836
+    }
+  }
+]

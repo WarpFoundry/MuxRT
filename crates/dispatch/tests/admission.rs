@@ -768,3 +768,96 @@ fn inactive_hardware_plans_do_not_prevent_gpu_startup() {
     d.add(job("gpu", "large", 0)).unwrap();
     step(&mut d, "gpu");
 }
+
+fn consolidation_case(capacity: u64, destination_group: &str, pin_first: bool) -> Dispatcher {
+    let source = plan("text-a", "gpu", 30);
+    let mut dest = plan("text-b", "gpu", 30);
+    dest["model"] = json!("text-a");
+    dest["step_ms"] = json!(600);
+    let fg = plan("voice", "gpu", 35);
+    let cat:Catalog = serde_json::from_value(json!({"version":1,"devices":{"gpu":capacity,"cpu:0":100},
+        "plugins":{"p":{"program":"unused"}},"plans":[source,dest,fg],"prewarm":["text-a","text-b"]})).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for (idx, group) in ["v1", destination_group].iter().enumerate() {
+        assert!(matches!(d.next_action(),Some(Action::Prewarm{plan}) if plan==idx));
+        d.loaded(idx, 1., json!({"snapshot_group":group}));
+        d.ready(idx, Value::Null);
+    }
+    for (id, pin) in [
+        ("movable1", pin_first.then_some("text-a")),
+        ("movable2", None),
+        ("fixed", Some("text-b")),
+    ] {
+        let mut request = job(id, "text-a", 0);
+        request.plan = pin.map(str::to_owned);
+        d.add(request).unwrap();
+        // Park at a plugin-defined boundary so all three sessions remain live.
+        let a = step(&mut d, id);
+        assert_eq!(a.plan(), usize::from(id == "fixed"));
+        d.complete(
+            &a,
+            serde_json::from_value(json!({"phase":"listen","tokens":0,
+            "input_boundary":{"update":null}}))
+            .unwrap(),
+            1.,
+        );
+    }
+    d.add(job("priority", "voice", 8)).unwrap();
+    d
+}
+
+#[test]
+fn drain_live_replica_at_safe_points_before_admitting_foreground_work() {
+    let mut d = consolidation_case(100, "v1", false);
+    for expected in ["movable1", "movable2"] {
+        let Some(Action::Consolidate(m)) = d.next_action() else {
+            panic!("missing pressure transfer")
+        };
+        assert_eq!(
+            (m.id.as_str(), m.waiting.as_str(), m.source, m.target),
+            (expected, "priority", 0, 1)
+        );
+        // Both domains stay charged and the source cannot be unloaded mid-copy.
+        assert!(d.next_action().is_none());
+        d.finish_relocation(&m.id, true, 1.);
+    }
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 0 }));
+    assert!(d.next_action().is_none());
+    done(&mut d, &unload, false);
+    let foreground = step(&mut d, "priority");
+    done(&mut d, &foreground, true);
+    for id in ["movable1", "movable2", "fixed"] {
+        assert!(!d.cancel(id).unwrap());
+        let a = d.next_action().unwrap();
+        assert!(matches!(&a,Action::Cancel{plan:1,id:actual} if actual==id));
+        done(&mut d, &a, false);
+    }
+    assert!(d.idle());
+}
+
+#[test]
+fn pressure_transfer_requires_compatible_sessions_and_transient_capacity() {
+    for mut d in [
+        consolidation_case(89, "v1", false),
+        consolidation_case(100, "v2", false),
+        consolidation_case(100, "v1", true),
+    ] {
+        assert!(d.next_action().is_none());
+    }
+    let mut d = consolidation_case(100, "v1", false);
+    d.observe_headroom(std::time::Instant::now(), [("cpu:0".to_owned(), 4)].into());
+    assert!(d.next_action().is_none());
+    d.observe_headroom(std::time::Instant::now(), [("cpu:0".to_owned(), 20)].into());
+    let Some(Action::Consolidate(m)) = d.next_action() else {
+        panic!("expected transfer")
+    };
+    d.finish_relocation(&m.id, false, 1.);
+    assert!(d.next_action().is_none());
+    // A refused transfer preserves the original owner and its continuation.
+    assert!(!d.cancel(&m.id).unwrap());
+    assert!(matches!(
+        d.next_action(),
+        Some(Action::Cancel { plan: 0, .. })
+    ));
+}

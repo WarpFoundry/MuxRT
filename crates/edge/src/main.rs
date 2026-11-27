@@ -43,7 +43,7 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
             id: id.into(),
             target: v["target"].as_str().context("missing target plan")?.into(),
             staging_mib: v["staging_mib"].as_u64().context("missing staging_mib")?,
-            reply,
+            reply: Some(reply),
         })
     } else if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
@@ -141,9 +141,9 @@ fn event(
         }
         Event::Relocate(request) => {
             if pending.contains_key(&request.id) {
-                let _ = request
-                    .reply
-                    .send(json!({"id":request.id,"error":"transfer already pending"}));
+                if let Some(reply) = request.reply {
+                    let _ = reply.send(json!({"id":request.id,"error":"transfer already pending"}));
+                }
             } else {
                 pending.insert(request.id.clone(), request);
             }
@@ -157,7 +157,9 @@ fn event(
             let answer = done
                 .result
                 .unwrap_or_else(|e| json!({"id":id,"error":e.to_string()}));
-            let _ = done.request.reply.send(answer);
+            if let Some(reply) = done.request.reply {
+                let _ = reply.send(answer);
+            }
         }
         Event::Drain => *draining = true,
         Event::Submit(job, reply) => {
@@ -298,6 +300,16 @@ fn drive(
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {
+            if let Action::Consolidate(m) = a {
+                let request = relocation::Move {
+                    id: m.id,
+                    target: cat.plans[m.target].id.clone(),
+                    staging_mib: m.staging_mib,
+                    reply: None,
+                };
+                relocation::start_move(request, m.source, m.target, &actors, &tx);
+                continue;
+            }
             let a = core.coalesce(a);
             actors
                 .entry(a.plan())

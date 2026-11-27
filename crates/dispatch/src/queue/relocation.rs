@@ -5,6 +5,7 @@ pub(super) struct Reservation {
     target: usize,
     pub(super) amount: Memory,
     dispatched_us: u128,
+    waiting: Option<String>,
 }
 
 impl Dispatcher {
@@ -45,24 +46,11 @@ impl Dispatcher {
             self.residents.contains_key(&target),
             "destination must be resident"
         );
-        if self.residents.iter().any(|(i, r)| {
-            (r.busy.is_some() || r.maintenance)
-                && self.catalog.plans[*i]
-                    .compute
-                    .iter()
-                    .any(|d| src.compute.contains(d) || dst.compute.contains(d))
-        }) {
+        if !self.at_safe_point(source) || !self.at_safe_point(target) {
             return Ok(None);
         }
-        let mut amount = Memory::from([("cpu:0".into(), staging_mib)]);
-        for m in [&dst.session_mib, &src.work_mib, &dst.work_mib] {
-            for (domain, size) in m {
-                let n = amount.entry(domain.clone()).or_default();
-                *n = n
-                    .checked_add(*size)
-                    .ok_or_else(|| anyhow::anyhow!("reservation overflow"))?;
-            }
-        }
+        let amount = transfer_budget(src, dst, staging_mib)
+            .ok_or_else(|| anyhow::anyhow!("reservation overflow"))?;
         let shortage = self.ledger().shortage(&[&amount]);
         ensure!(
             shortage.is_empty(),
@@ -75,6 +63,17 @@ impl Dispatcher {
                 .all(|(d, n)| free.get(d).is_none_or(|f| n <= f)),
             "insufficient observed transfer headroom"
         );
+        self.hold_relocation(id, source, target, amount, None);
+        Ok(Some((source, target)))
+    }
+    pub(super) fn hold_relocation(
+        &mut self,
+        id: &str,
+        source: usize,
+        target: usize,
+        amount: Memory,
+        waiting: Option<String>,
+    ) {
         self.residents.get_mut(&source).unwrap().maintenance = true;
         self.residents.get_mut(&target).unwrap().maintenance = true;
         self.relocations.insert(
@@ -84,9 +83,9 @@ impl Dispatcher {
                 target,
                 amount,
                 dispatched_us: self.origin.elapsed().as_micros(),
+                waiting,
             },
         );
-        Ok(Some((source, target)))
     }
 
     pub fn finish_relocation(&mut self, id: &str, restored: bool, ms: f64) {
@@ -101,6 +100,11 @@ impl Dispatcher {
                 .filter(|e| e.bound == Some(grant.source))
             {
                 peer.cache_wait = None;
+            }
+        }
+        if !restored {
+            if let Some(waiter) = grant.waiting.as_ref().and_then(|w| self.entries.get_mut(w)) {
+                waiter.refused_moves.insert((grant.source, grant.target));
             }
         }
         let e = self.entries.get_mut(id).expect("bound transfer session");
@@ -122,7 +126,151 @@ impl Dispatcher {
             e.history.push(json!({"turn":self.tick,"phase":"relocate","tokens":0,"ms":ms,
                 "dispatch_us":grant.dispatched_us,"finish_us":self.origin.elapsed().as_micros(),
                 "resources":{"source":self.catalog.plans[grant.source].id,"target":self.catalog.plans[grant.target].id,
-                "restored":restored,"reserved_mib":grant.amount}}));
+                "waiting_request":grant.waiting,"restored":restored,"reserved_mib":grant.amount}}));
         }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PressureMove {
+    pub source: usize,
+    pub target: usize,
+    pub id: String,
+    pub staging_mib: u64,
+    pub waiting: String,
+    pub(super) reservation: Memory,
+}
+
+fn transfer_budget(src: &Plan, dst: &Plan, staging_mib: u64) -> Option<Memory> {
+    let mut amount = Memory::from([("cpu:0".into(), staging_mib)]);
+    for m in [&dst.session_mib, &src.work_mib, &dst.work_mib] {
+        for (domain, size) in m {
+            let n = amount.entry(domain.clone()).or_default();
+            *n = n.checked_add(*size)?;
+        }
+    }
+    Some(amount)
+}
+
+impl Dispatcher {
+    /// Compare the transient dual-copy peak and the final admission after retiring
+    /// a replica. Replan after each ACK; predictions never release actual charges.
+    pub(super) fn pressure_move(
+        &self,
+        waiting: &Entry,
+        wanted: usize,
+        required: &[&Memory],
+        ledger: &Ledger,
+        available: &Memory,
+    ) -> Option<PressureMove> {
+        let mut choice = None;
+        let mut best = None;
+        for (&source, resident) in &self.residents {
+            let Some(group) = resident.load_report["snapshot_group"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            if source == wanted || !self.at_safe_point(source) {
+                continue;
+            }
+            let rows: Vec<_> = self
+                .entries
+                .values()
+                .filter(|e| e.bound == Some(source))
+                .collect();
+            let Some(first) = rows.first() else { continue };
+            let rank = |e: &Entry| self.policy.rank(&e.job, self.tick - e.since);
+            if rows.iter().any(|e| {
+                e.cancelled
+                    || e.job.id == waiting.job.id
+                    || (!e.input_wait && rank(e) >= rank(waiting))
+            }) {
+                continue;
+            }
+            let src = &self.catalog.plans[source];
+            let staging_mib = src
+                .session_mib
+                .values()
+                .copied()
+                .fold(0u64, u64::saturating_add);
+            for (&target, other) in &self.residents {
+                let dst = &self.catalog.plans[target];
+                if source == target
+                    || !self.at_safe_point(target)
+                    || src.model != dst.model
+                    || src.plugin != dst.plugin
+                    || Some(group) != other.load_report["snapshot_group"].as_str()
+                    || waiting.refused_moves.contains(&(source, target))
+                    || rows.iter().any(|e| !dst.accepts(&e.job))
+                {
+                    continue;
+                }
+                let Some(amount) = transfer_budget(src, dst, staging_mib) else {
+                    continue;
+                };
+                let mut projection = ledger.clone();
+                let mut free = available.clone();
+                let fits = |l: &Ledger, f: &Memory, m: &[&Memory]| {
+                    l.shortage(m).is_empty()
+                        && f.iter().all(|(domain, limit)| {
+                            m.iter()
+                                .fold(0u64, |n, v| n.saturating_add(*v.get(domain).unwrap_or(&0)))
+                                <= *limit
+                        })
+                };
+                let mut possible = true;
+                for _ in &rows {
+                    if !fits(&projection, &free, &[&amount]) {
+                        possible = false;
+                        break;
+                    }
+                    projection.release(&src.session_mib);
+                    projection.charge(&dst.session_mib);
+                    for (d, n) in &mut free {
+                        *n = n
+                            .saturating_add(*src.session_mib.get(d).unwrap_or(&0))
+                            .saturating_sub(*dst.session_mib.get(d).unwrap_or(&0));
+                    }
+                }
+                if !possible {
+                    continue;
+                }
+                projection.release(&resident.charged);
+                for (d, n) in &mut free {
+                    *n = n.saturating_add(*resident.charged.get(d).unwrap_or(&0));
+                }
+                if !fits(&projection, &free, required) {
+                    continue;
+                }
+                let cost = (
+                    staging_mib.saturating_mul(rows.len() as u64),
+                    self.policy.eviction_key(src, resident.last),
+                    self.policy.plan_cost(dst, true, None),
+                );
+                if best.is_none_or(|old| cost < old) {
+                    best = Some(cost);
+                    choice = Some(PressureMove {
+                        source,
+                        target,
+                        id: first.job.id.clone(),
+                        staging_mib,
+                        waiting: waiting.job.id.clone(),
+                        reservation: amount,
+                    });
+                }
+            }
+        }
+        choice
+    }
+    fn at_safe_point(&self, i: usize) -> bool {
+        self.residents.iter().all(|(j, r)| {
+            (r.busy.is_none() && !r.maintenance)
+                || !self.catalog.plans[*j]
+                    .compute
+                    .iter()
+                    .any(|d| self.catalog.plans[i].compute.contains(d))
+        })
     }
 }

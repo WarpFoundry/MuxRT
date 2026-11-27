@@ -61,6 +61,9 @@ class Instance:
                 if amount["session_state_bytes"] > plan["session_mib"].get(domain,0) * 1048576:
                     raise ValueError(f"session budget below structural state requirement in {domain}")
         self.load_report = dict(state_schema_sha256=signature, layers=grouped(layers), memory_by_domain=costs)
+        if not opts.get("draft"):
+            from checkpoint import identity
+            self.load_report["snapshot_group"] = f"qwen-state-v1:{signature}:{identity(self)}"
         self.prefixes = None
         self.elastic_cache = self.graph.pages is not None and set(self.graph.placement) == {"cuda"}
         allowance = plan.get("cache_growth_mib", {}).get(accelerator, 0)

@@ -212,6 +212,10 @@ impl Default for RestartPolicy {
     }
 }
 
+fn enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
     #[serde(default)]
@@ -223,6 +227,9 @@ pub struct Catalog {
     pub batch_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     pub live_probe: bool,
+    /// Allow the scheduler to drain compatible resident replicas under admission pressure.
+    #[serde(default = "enabled")]
+    pub pressure_migration: bool,
     pub version: u32,
     pub devices: Memory,
     #[serde(default)]

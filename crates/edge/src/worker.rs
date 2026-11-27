@@ -57,6 +57,11 @@ impl Peer {
         peer.load_report = peer
             .call(json!({"op":"load","plan":plan}))?
             .map_err(|s| anyhow!(s))?;
+        if !peer.bounded_staging {
+            if let Some(report) = peer.load_report.as_object_mut() {
+                report.remove("snapshot_group");
+            }
+        }
         if let Some(config) = &plan.warmup {
             peer.warmup_report = peer
                 .call(json!({"op":"warmup","config":config}))?
@@ -160,6 +165,9 @@ impl Instance {
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
+            Action::Consolidate(_) => {
+                return Err(anyhow!("migration requires two admitted workers"))
+            }
             Action::Prewarm { .. } => return Ok(Outcome::Ready(p.warmup_report.clone())),
             Action::Batch { jobs, resume, .. } => {
                 let command = if *resume {

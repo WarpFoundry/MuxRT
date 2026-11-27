@@ -2,6 +2,7 @@ use contracts::Memory;
 
 /// Derive usage from the current owners each scheduling turn. A reservation stays
 /// charged during loading, running and unloading, until the executor acknowledges it.
+#[derive(Clone)]
 pub struct Ledger<'a> {
     capacity: &'a Memory,
     used: Memory,
@@ -18,6 +19,15 @@ impl<'a> Ledger<'a> {
         for (id, mib) in amount {
             let total = self.used.entry(id.clone()).or_default();
             *total = total.saturating_add(*mib);
+        }
+    }
+    /// Remove an existing owner's charge in a projected schedule.
+    pub(crate) fn release(&mut self, amount: &Memory) {
+        for (domain, size) in amount {
+            *self
+                .used
+                .get_mut(domain)
+                .expect("projected owner is charged") -= size;
         }
     }
     pub fn deficit(&self, domain: &str, additions: &[&Memory]) -> u64 {

@@ -1,5 +1,6 @@
 mod prewarm;
 mod relocation;
+pub use relocation::PressureMove;
 mod restart;
 use crate::{
     ledger::Ledger,
@@ -32,6 +33,7 @@ struct Entry {
     first_dispatch_ms: Option<f64>,
     working_ms: f64,
     history: Vec<Value>,
+    refused_moves: BTreeSet<(usize, usize)>,
 }
 impl Entry {
     fn stage(&self, opening: bool) -> Stage {
@@ -115,6 +117,7 @@ impl Resident {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    Consolidate(PressureMove),
     Prewarm {
         plan: usize,
     },
@@ -162,6 +165,7 @@ pub enum Action {
 impl Action {
     pub fn plan(&self) -> usize {
         match self {
+            Self::Consolidate(m) => m.source,
             Self::Prewarm { plan }
             | Self::Batch { plan, .. }
             | Self::Step { plan, .. }
@@ -268,6 +272,7 @@ impl Dispatcher {
                 first_dispatch_ms: None,
                 working_ms: 0.0,
                 history: Vec::new(),
+                refused_moves: BTreeSet::new(),
             },
         );
         Ok(())
@@ -444,6 +449,7 @@ impl Dispatcher {
             });
             let mut trim = None;
             let mut possible_eviction = None;
+            let mut consolidation = None;
             for (i, p) in candidates {
                 if p.compute.iter().any(|d| busy.contains(d)) {
                     continue;
@@ -606,6 +612,13 @@ impl Dispatcher {
                         })
                         .map(|(&k, _)| k);
                 }
+                if self.catalog.pressure_migration
+                    && trim.is_none()
+                    && possible_eviction.is_none()
+                    && consolidation.is_none()
+                {
+                    consolidation = self.pressure_move(e, i, &required, &ledger, &available);
+                }
             }
             if trim.is_some() {
                 action = trim;
@@ -615,10 +628,24 @@ impl Dispatcher {
                 action = Some(Action::Unload { plan: i });
                 break;
             }
+            if let Some(m) = consolidation {
+                action = Some(Action::Consolidate(m));
+                break;
+            }
         }
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
+        if let Action::Consolidate(m) = &a {
+            self.hold_relocation(
+                &m.id,
+                m.source,
+                m.target,
+                m.reservation.clone(),
+                Some(m.waiting.clone()),
+            );
+            return Some(a);
+        }
         if let Action::Step { plan, id, .. } = &a {
             if let Some(chunk) = self.entries.get_mut(id)?.pending_input.take() {
                 a = Action::Input {
@@ -633,7 +660,9 @@ impl Dispatcher {
             .entry(a.plan())
             .or_insert_with(|| Resident::new(&self.catalog.plans[a.plan()]));
         match &a {
-            Action::Batch { .. } | Action::Prewarm { .. } => unreachable!(),
+            Action::Consolidate(_) | Action::Batch { .. } | Action::Prewarm { .. } => {
+                unreachable!()
+            }
             Action::GrowCache { domain, mib, .. } => {
                 // Publish the commitment before sending the grant to the worker.
                 *r.charged.entry(domain.clone()).or_default() += mib;

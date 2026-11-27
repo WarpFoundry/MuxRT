@@ -1,0 +1,234 @@
+{
+  "model": "Qwen3.5-4B",
+  "device": "RTX 5060 Ti",
+  "page_tokens": 64,
+  "weight_residency_budget_mib": 2048,
+  "baseline_commit": "82a6103",
+  "implementation_commit": "e1d664f",
+  "baseline": {
+    "native": {
+      "tight_error": "KV page pool exhausted",
+      "control_allocated_bytes": 4194304,
+      "control_tail_copies": 24,
+      "control_output": {
+        "ids": [
+          17,
+          18,
+          19
+        ],
+        "logp": [
+          -11.648589134216309,
+          -12.523589134216309,
+          -11.648589134216309
+        ],
+        "tail_logp": -2.086162567138672e-05
+      }
+    },
+    "int8-token-head": {
+      "tight_error": "KV page pool exhausted",
+      "control_allocated_bytes": 2129920,
+      "control_tail_copies": 24,
+      "control_output": {
+        "ids": [
+          17,
+          18,
+          19
+        ],
+        "logp": [
+          -11.586294174194336,
+          -12.398794174194336,
+          -11.523794174194336
+        ],
+        "tail_logp": -2.312660217285156e-05
+      }
+    }
+  },
+  "current": {
+    "native": {
+      "control": {
+        "budget_bytes": 4194304,
+        "allocated_bytes": 2097152,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 0,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.648589134216309,
+            -12.523589134216309,
+            -11.648589134216309
+          ],
+          "tail_logp": -2.086162567138672e-05
+        }
+      },
+      "tight": {
+        "budget_bytes": 2097152,
+        "allocated_bytes": 2097152,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 0,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.648589134216309,
+            -12.523589134216309,
+            -11.648589134216309
+          ],
+          "tail_logp": -2.086162567138672e-05
+        }
+      },
+      "evict_snapshot": {
+        "budget_bytes": 2097152,
+        "allocated_bytes": 2097152,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 3,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.648589134216309,
+            -12.523589134216309,
+            -11.648589134216309
+          ],
+          "tail_logp": -2.086162567138672e-05
+        }
+      }
+    },
+    "int8-token-head": {
+      "control": {
+        "budget_bytes": 4194304,
+        "allocated_bytes": 1064960,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 0,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.586294174194336,
+            -12.398794174194336,
+            -11.523794174194336
+          ],
+          "tail_logp": -2.312660217285156e-05
+        }
+      },
+      "tight": {
+        "budget_bytes": 2097152,
+        "allocated_bytes": 1064960,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 0,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.586294174194336,
+            -12.398794174194336,
+            -11.523794174194336
+          ],
+          "tail_logp": -2.312660217285156e-05
+        }
+      },
+      "evict_snapshot": {
+        "budget_bytes": 2097152,
+        "allocated_bytes": 1064960,
+        "chunks": [
+          16,
+          16,
+          16,
+          16
+        ],
+        "tail_copies": 0,
+        "tail_extensions": 24,
+        "prefix_evictions": 3,
+        "output": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -11.586294174194336,
+            -12.398794174194336,
+            -11.523794174194336
+          ],
+          "tail_logp": -2.312660217285156e-05
+        }
+      }
+    }
+  },
+  "qwen_08b_batch": {
+    "fixed": {
+      "input_lengths": [
+        201,
+        201
+      ],
+      "initial_phases": [
+        "decode_batch",
+        "decode_batch"
+      ],
+      "resumed_width": null,
+      "equals_separate": true
+    },
+    "elastic": {
+      "input_lengths": [
+        208,
+        208
+      ],
+      "initial_phases": [
+        "split_batch",
+        "split_batch"
+      ],
+      "resumed_width": 2,
+      "equals_separate": true
+    }
+  }
+}

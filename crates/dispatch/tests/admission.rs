@@ -603,6 +603,50 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
 }
 
 #[test]
+fn dispatch_reuses_the_submitted_input_for_open_and_resumed_batch() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 20);
+    cat.plans[0].step_batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    let mut buffers = std::collections::BTreeMap::new();
+    for id in ["left", "right"] {
+        let mut request = job(id, "large", 0);
+        request.input = json!([9, 2, 7]);
+        buffers.insert(id, request.input.as_array().unwrap().as_ptr());
+        d.add(request).unwrap();
+    }
+    for id in ["left", "right"] {
+        let action = step(&mut d, id);
+        let Action::Step {
+            start: Some(job), ..
+        } = &action
+        else {
+            panic!("expected a new session");
+        };
+        assert_eq!(job.input.as_array().unwrap().as_ptr(), buffers[id]);
+        d.complete(
+            &action,
+            serde_json::from_value(json!({"phase":"image","batch_key":"next"})).unwrap(),
+            1.,
+        );
+    }
+    let action = step(&mut d, "left");
+    let Action::Batch {
+        jobs, resume: true, ..
+    } = d.coalesce(action)
+    else {
+        panic!("expected a resumed batch");
+    };
+    assert_eq!(jobs.len(), 2);
+    for job in jobs {
+        assert_eq!(
+            job.input.as_array().unwrap().as_ptr(),
+            buffers[job.id.as_str()]
+        );
+    }
+}
+
+#[test]
 fn terminal_batch_reserves_each_session_and_the_chosen_width() {
     let mut cat = catalog();
     let p = &mut cat.plans[0];

@@ -22,6 +22,7 @@ pub use inputs::StreamLoss;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::Arc,
     time::Instant,
 };
 
@@ -72,7 +73,7 @@ enum PlanExclusion {
 }
 
 struct Entry {
-    job: Request,
+    job: Arc<Request>,
     route_wait: Option<deadlines::RouteWait>,
     since: u64,
     ticket: u64,
@@ -370,14 +371,14 @@ pub enum Action {
     },
     Batch {
         plan: usize,
-        jobs: Vec<Request>,
+        jobs: Vec<Arc<Request>>,
         resume: bool,
         cold: bool,
     },
     Step {
         plan: usize,
         id: String,
-        start: Option<Request>,
+        start: Option<Arc<Request>>,
         cold: bool,
     },
     Input {
@@ -395,7 +396,7 @@ pub enum Action {
         mib: u64,
     },
     RenewAndStep {
-        start: Option<Request>,
+        start: Option<Arc<Request>>,
         plan: usize,
         id: String,
         domain: String,
@@ -591,7 +592,7 @@ impl Dispatcher {
         self.entries.insert(
             job.id.clone(),
             Entry {
-                job,
+                job: Arc::new(job),
                 route_wait: None,
                 since: self.tick,
                 ticket: self.sequence,

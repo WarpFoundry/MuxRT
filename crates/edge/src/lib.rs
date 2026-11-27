@@ -230,7 +230,7 @@ impl Executor {
         let progress = self.apply(Action::Step {
             plan: 0,
             id: id.clone(),
-            start: Some(request),
+            start: Some(request.into()),
             cold: false,
         })?;
         if progress.output.is_none() {

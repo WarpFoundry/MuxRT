@@ -63,6 +63,13 @@ def graph_options(spec, queue, minimum, blob, digest):
                 min_graph_version=list(minimum), pci_id=queue["pci_id"])
 
 
+def input_shapes(ports):
+    return {
+        "/tensors/" + name.replace("~", "~0").replace("/", "~1") + "/shape": port["shape"]
+        for name, port in ports.items() if port["direction"] == "input"
+    }
+
+
 def bind_package(queue, target, release):
     spec = target["provider_options"]
     name = spec["blob"]
@@ -71,7 +78,7 @@ def bind_package(queue, target, release):
     if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
         raise ValueError("native graph worker accepts a single request per dispatch")
     options = graph_options(spec, queue, minimum_version(spec), f"@release/{name}", release[name]["sha256"])
-    return PLUGIN_ID, worker(), options
+    return PLUGIN_ID, worker(), options, input_shapes(options["ports"])
 
 
 def plans(folder, args, queues, root):
@@ -91,7 +98,7 @@ def plans(folder, args, queues, root):
         except ValueError:
             continue
         plan = dict(id=f"{model}@{device}", model=model, tasks=spec["tasks"], compute=[device],
-                    plugin=PLUGIN_ID, requires={device: ["native-graph-v1"]}, options=options)
+                    plugin=PLUGIN_ID, input_equals=input_shapes(options["ports"]), requires={device: ["native-graph-v1"]}, options=options)
         for field in ("resident_mib", "session_mib", "work_mib"):
             amount = spec[field]
             if type(amount) != int or amount < 0:

@@ -77,13 +77,24 @@ def describe_targets(folder, args, queues, root, binders):
         tags = target.get("requires", [])
         if not set(tags) <= set(queue.get("features", [])):
             continue
+        input_equals = dict(target.get("input_equals", {}))
         if "provider_options" in target:
             bind = binders.get(queue["provider"])
             if bind is None:
                 rejected[device] = "device provider does not implement bind_package"
                 continue
             try:
-                worker, command, options = bind(dict(queue, id=device), target, release)
+                binding = bind(dict(queue, id=device), target, release)
+                if len(binding) == 3:
+                    worker, command, options = binding
+                else:
+                    worker, command, options, required_inputs = binding
+                    for path, expected in required_inputs.items():
+                        if path in input_equals and json.dumps(
+                            input_equals[path], sort_keys=True
+                        ) != json.dumps(expected, sort_keys=True):
+                            raise ValueError(f"target input constraint conflicts with device at {path}")
+                        input_equals[path] = expected
             except Exception as error:
                 # A provider error applies only to this device's candidate.
                 rejected[device] = str(error)
@@ -109,6 +120,9 @@ def describe_targets(folder, args, queues, root, binders):
             "release": release,
             "options": dict(options, revision=revision),
         }
+
+        if input_equals:
+            plan["input_equals"] = input_equals
 
         for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
             if field == "load_work_mib" and field not in target:

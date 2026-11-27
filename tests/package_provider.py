@@ -33,7 +33,7 @@ def trial():
             "tasks": ["classify"],
             "quality": {"suite": "fixture", "score": 0.9},
             "targets": {
-                "linux-host": common,
+                "linux-host": common | {"input_equals": {"/mode": "score"}},
                 "fixture": common | {"provider_options": {}, "quality": None},
             },
         }
@@ -51,6 +51,8 @@ def trial():
         )
         plans = {p["compute"][0]: p for p in result["plans"]}
         assert set(plans) == {"cpu:0", "test:1"}
+        assert plans["cpu:0"]["input_equals"] == {"/mode": "score"}
+        assert "input_equals" not in plans["test:1"]
         assert plans["test:1"]["options"]["queue"] == "test:1"
         assert (
             plans["test:1"]["options"]["revision"]

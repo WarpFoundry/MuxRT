@@ -1,0 +1,224 @@
+{
+  "before": {
+    "chunk": 96,
+    "slice_ms": 30,
+    "prefill_tokens": [
+      96,
+      96,
+      36
+    ],
+    "grants_ms": [
+      null,
+      null,
+      null
+    ],
+    "prefill_turn_ms": [
+      54.93,
+      52.2,
+      97.38
+    ],
+    "background_elapsed_ms": 548.37,
+    "decision_wait_ms": 51.67,
+    "decision_choice": 1,
+    "decision_probabilities": [
+      0.024249061942100525,
+      0.9757509231567384
+    ],
+    "decision_max_abs_vs_isolated": 0.0,
+    "decision_during_prefill": true,
+    "output": {
+      "finish_reason": "length",
+      "text": "Let's break down the",
+      "token_ids": [
+        9764,
+        579,
+        1387,
+        1441,
+        279
+      ],
+      "usage": {
+        "input_tokens": 228,
+        "output_tokens": 5
+      }
+    },
+    "decision_wait_samples_ms": [
+      51.67,
+      52.54,
+      53.3,
+      53.45,
+      53.03
+    ],
+    "decision_wait_median_ms": 53.03,
+    "background_elapsed_median_ms": 563.88
+  },
+  "fixed": {
+    "chunk": 96,
+    "slice_ms": null,
+    "prefill_tokens": [
+      96,
+      96,
+      36
+    ],
+    "grants_ms": [
+      null,
+      null,
+      null
+    ],
+    "prefill_turn_ms": [
+      54.96,
+      53.42,
+      97.81
+    ],
+    "background_elapsed_ms": 556.73,
+    "decision_wait_ms": 51.81,
+    "decision_choice": 1,
+    "decision_probabilities": [
+      0.024249061942100525,
+      0.9757509231567384
+    ],
+    "decision_max_abs_vs_isolated": 0.0,
+    "decision_during_prefill": true,
+    "output": {
+      "finish_reason": "length",
+      "text": "Let's break down the",
+      "token_ids": [
+        9764,
+        579,
+        1387,
+        1441,
+        279
+      ],
+      "usage": {
+        "input_tokens": 228,
+        "output_tokens": 5
+      }
+    },
+    "decision_wait_samples_ms": [
+      51.81,
+      52.26,
+      54.34,
+      53.2,
+      53.8
+    ],
+    "decision_wait_median_ms": 53.2,
+    "background_elapsed_median_ms": 566.27
+  },
+  "short": {
+    "chunk": 96,
+    "slice_ms": 30,
+    "prefill_tokens": [
+      37,
+      40,
+      42,
+      43,
+      44,
+      22
+    ],
+    "grants_ms": [
+      30.0,
+      30.0,
+      30.0,
+      30.0,
+      30.0,
+      30.0
+    ],
+    "prefill_turn_ms": [
+      29.06,
+      28.39,
+      29.65,
+      29.65,
+      29.59,
+      88.84
+    ],
+    "background_elapsed_ms": 593.67,
+    "decision_wait_ms": 27.97,
+    "decision_choice": 1,
+    "decision_probabilities": [
+      0.0244784876704216,
+      0.9755215048789978
+    ],
+    "decision_max_abs_vs_isolated": 0.00025238655507564545,
+    "decision_during_prefill": true,
+    "output": {
+      "finish_reason": "length",
+      "text": "Let's break down the",
+      "token_ids": [
+        9764,
+        579,
+        1387,
+        1441,
+        279
+      ],
+      "usage": {
+        "input_tokens": 228,
+        "output_tokens": 5
+      }
+    },
+    "decode_replay": {
+      "prefill_turns": 6,
+      "decode_turns_between_prefill_blocks": 5,
+      "both_outputs_match_isolated": true
+    },
+    "decision_wait_samples_ms": [
+      27.97,
+      29.48,
+      29.9,
+      29.08,
+      30.17
+    ],
+    "decision_wait_median_ms": 29.48,
+    "background_elapsed_median_ms": 593.67
+  },
+  "wide": {
+    "chunk": 96,
+    "slice_ms": 3000,
+    "prefill_tokens": [
+      96,
+      96,
+      36
+    ],
+    "grants_ms": [
+      3000.0,
+      3000.0,
+      3000.0
+    ],
+    "prefill_turn_ms": [
+      57.41,
+      54.86,
+      98.16
+    ],
+    "background_elapsed_ms": 577.62,
+    "decision_wait_ms": 52.83,
+    "decision_choice": 1,
+    "decision_probabilities": [
+      0.0244784876704216,
+      0.9755215048789978
+    ],
+    "decision_max_abs_vs_isolated": 0.0014747381210326038,
+    "decision_during_prefill": true,
+    "output": {
+      "finish_reason": "length",
+      "text": "Let's break down the",
+      "token_ids": [
+        9764,
+        579,
+        1387,
+        1441,
+        279
+      ],
+      "usage": {
+        "input_tokens": 228,
+        "output_tokens": 5
+      }
+    },
+    "decision_wait_samples_ms": [
+      52.83,
+      52.6,
+      53.34,
+      53.23,
+      51.64
+    ],
+    "decision_wait_median_ms": 52.83,
+    "background_elapsed_median_ms": 556.41
+  }
+}

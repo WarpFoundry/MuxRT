@@ -432,7 +432,8 @@ class Instance:
             return {}
         pool = self.graph.pages
         return {"resident_pool_bytes": {
-            self.accelerator: {"quota": pool.budget, "allocated": pool.allocated}
+            self.accelerator: {"quota": pool.budget, "allocated": pool.allocated,
+                               "revocable_mib": pool.revocable_mib()}
         }}
 
     def telemetry(self, s):
@@ -488,6 +489,11 @@ def serve():
                 value = worker.load_report
             elif op == "open":
                 worker.open(r["request"])
+            elif op == "revoke_pool":
+                if r["domain"] != worker.accelerator or not worker.elastic_cache:
+                    raise ValueError("no revocable pool for this domain")
+                revoked = worker.graph.pages.revoke(r["mib"])
+                value = {"revoked_mib": revoked, **worker.pool_report()}
             elif op == "grow_cache":
                 if r["domain"] != worker.accelerator or not worker.elastic_cache:
                     raise ValueError("KV grant unavailable for this domain")

@@ -101,6 +101,16 @@ class KVPagePool:
         needed = min(self.maximum, self.required_bytes(append_bytes)) - self.budget
         return max(0, (needed + 1048575) // 1048576)
 
+    def revocable_mib(self):
+        return (self.budget - self.allocated) // 1048576
+
+    def revoke(self, requested_mib):
+        if requested_mib <= 0:
+            raise ValueError("pool revocation must be positive")
+        revoked = min(requested_mib, self.revocable_mib())
+        self.budget -= revoked * 1048576
+        return revoked
+
     def grow(self, mib):
         new = self.budget + mib * 1048576
         if mib <= 0 or new > self.maximum:

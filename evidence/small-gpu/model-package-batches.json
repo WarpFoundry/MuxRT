@@ -6,7 +6,7 @@
   ],
   "runs": {
     "dense": {
-      "revision": "8ae1f9cf92ecc3767186813bbc809505a8143e1e568e40539caeb16f1d7ceb2b",
+      "revision": "fbe046f5469bfb8a8970f29173b03513c825f03f7197f88ae76396baa40a1efe",
       "expected": [
         0.9026611236227492,
         -0.7361659320245667
@@ -15,16 +15,16 @@
         "device": "cuda:0",
         "hidden_channels": 4,
         "latent": [
-          0.9026612043380736,
+          0.9026612043380737,
           -0.7361658811569214
         ]
       },
-      "max_abs": 8.071532442421869e-08,
+      "max_abs": 8.0715324535241e-08,
       "denoise_steps": 3,
       "sdk_equals_service": true
     },
     "packed": {
-      "revision": "14de1b50c5f8d3ebcce4196c03ba7c4e6266830983f122d21d9f69536fad9e1f",
+      "revision": "c1d0450fa29f2ec6000f91682cc78b727fe4a8f93df91249151695bbbac30e2e",
       "expected": [
         0.865322681205373,
         -0.2756261765166344

@@ -2,7 +2,7 @@
   "compute": [
     "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
   ],
-  "revision": "08c4e5c49742a10c05f12e66b0d0d708b9ff0f1d31718ad0634f1f9d6d1c0a66",
+  "revision": "c0636caad4bdf4ac13fa00bfc7fc42d76c67b3a339820e92d5506e9b348ed325",
   "entrypoint": "network.api:build",
   "package_root_init": false,
   "model_name_declared": true,
@@ -35,7 +35,7 @@
     "compute": [
       "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
     ],
-    "revision": "025d45b205df116cb363e424bd348b95b01da4bb0f8d677c6ae070a45a6143b5",
+    "revision": "7f7802da167ee629bdeb93ffb43c13f95298d7add75c74848d3df43d17c6be3e",
     "entrypoint": "network.api:build",
     "package_root_init": true,
     "model_name_declared": false,
@@ -49,7 +49,7 @@
     ],
     "oversized_array_rejected_while_cold": true,
     "same_revision": {
-      "revision": "4ec6ed6af711236e8645e3175aff014dfb701b9e3fcc89a8f52ab9dc073dcc69",
+      "revision": "af9f4ca6ba94be85dd0b9e3fbba477d5ebdc9852b4cb0feabef97f106537798f",
       "profiles": {
         "whole": {
           "entry": "network.api",

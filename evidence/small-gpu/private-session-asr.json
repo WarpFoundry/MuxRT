@@ -1,0 +1,417 @@
+{
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "device": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "audio_samples": 176000,
+  "resource_snapshots": {
+    "idle": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES"
+        }
+      },
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22434,
+          "limit_mib": 24482,
+          "observed_free_mib": 23628,
+          "probe_age_ms": 408,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 22434
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14329,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "probe_age_ms": 319,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1280,
+          "unreserved_mib": 14329
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 409
+    },
+    "listening": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES"
+        }
+      },
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22418,
+          "limit_mib": 24482,
+          "observed_free_mib": 23628,
+          "probe_age_ms": 411,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2064,
+          "unreserved_mib": 22418
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14297,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "probe_age_ms": 321,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1312,
+          "unreserved_mib": 14297
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "session",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "request": "microphone",
+          "reserved_mib": {
+            "cpu:0": 16,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 32
+          },
+          "sampled_session_bytes": {
+            "cpu:0": 0,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          },
+          "session_allocated_bytes": {
+            "cpu:0": 0,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        }
+      ],
+      "probe_age_ms": 411
+    },
+    "finished": {
+      "compute_devices": {
+        "cpu:0": {
+          "features": [
+            "cpu",
+            "x86_64"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "provider": "linux-host",
+          "ready": true
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "features": [
+            "cuda",
+            "sm_120",
+            "driver_595.112.07"
+          ],
+          "memory_domains": [
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "cpu:0"
+          ],
+          "provider": "cuda",
+          "ready": true,
+          "worker_env": {
+            "CUDA_VISIBLE_DEVICES": "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+          }
+        },
+        "npu:0000:00:0b.0": {
+          "features": [
+            "npu",
+            "intel_vpu"
+          ],
+          "memory_domains": [
+            "cpu:0"
+          ],
+          "pci_id": "0x8086:0xad1d",
+          "provider": "intel-npu",
+          "ready": false,
+          "reason": "/dev/accel/accel0: EACCES"
+        }
+      },
+      "device_probe_errors": {},
+      "domains": {
+        "cpu:0": {
+          "grantable_mib": 22434,
+          "limit_mib": 24482,
+          "observed_free_mib": 23628,
+          "probe_age_ms": 623,
+          "probe_provider": "linux-host",
+          "probe_state": "ready",
+          "reserved_mib": 2048,
+          "unreserved_mib": 22434
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "grantable_mib": 14329,
+          "limit_mib": 15609,
+          "observed_free_mib": 15219,
+          "probe_age_ms": 533,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 1280,
+          "unreserved_mib": 14329
+        }
+      },
+      "owners": [
+        {
+          "kind": "resident",
+          "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        },
+        {
+          "kind": "resident",
+          "plan": "bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 1024,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+          }
+        }
+      ],
+      "probe_age_ms": 623
+    }
+  },
+  "partials": [
+    {
+      "ms": 1.541664998512715,
+      "accepted_samples": 32000,
+      "text": null,
+      "transcribed_samples": 0
+    },
+    {
+      "ms": 33.86966099787969,
+      "accepted_samples": 64000,
+      "text": "And so my fellow Americans ask",
+      "transcribed_samples": 64000
+    },
+    {
+      "ms": 34.69471899734344,
+      "accepted_samples": 96000,
+      "text": "And so my fellow Americans ask",
+      "transcribed_samples": 64000
+    },
+    {
+      "ms": 78.64302300004056,
+      "accepted_samples": 128000,
+      "text": "And so my fellow Americans ask not what your country can do for you.",
+      "transcribed_samples": 128000
+    },
+    {
+      "ms": 80.48142500047106,
+      "accepted_samples": 160000,
+      "text": "And so my fellow Americans ask not what your country can do for you.",
+      "transcribed_samples": 128000
+    }
+  ],
+  "final": {
+    "audio_samples": 176000,
+    "finish_reason": "eos",
+    "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "token_ids": [
+      400,
+      370,
+      452,
+      7177,
+      6280,
+      1029,
+      406,
+      437,
+      428,
+      1941,
+      393,
+      360,
+      337,
+      291,
+      1029,
+      437,
+      291,
+      393,
+      360,
+      337,
+      428,
+      1941,
+      13
+    ]
+  },
+  "matches_one_shot_tokens": true,
+  "offset_retry_matches": true,
+  "sequence_error": "expected input sequence 0",
+  "offset_error": "audio offset does not match accepted sample count",
+  "embedding_turn": 29,
+  "boundary_turns": [
+    27,
+    28,
+    37,
+    38,
+    55,
+    56
+  ],
+  "reported_private_cuda_bytes": [
+    0,
+    0,
+    18432000,
+    18481152,
+    18493440,
+    18505728,
+    18518016,
+    18530304,
+    18542592,
+    0,
+    0,
+    18432000,
+    18481152,
+    18493440,
+    18505728,
+    18518016,
+    18530304,
+    18542592,
+    18554880,
+    18567168,
+    18579456,
+    18591744,
+    18604032,
+    18616320,
+    18628608,
+    18640896,
+    18653184,
+    0,
+    0,
+    18432000,
+    18481152,
+    18493440,
+    18505728,
+    18518016,
+    18530304,
+    18542592,
+    18554880,
+    18567168,
+    18579456,
+    18591744,
+    18604032,
+    18616320,
+    18628608,
+    18640896,
+    18653184,
+    18665472,
+    18677760,
+    18690048,
+    18702336,
+    18714624,
+    18726912,
+    18739200,
+    18751488
+  ],
+  "encoded_samples": [
+    64000,
+    128000,
+    176000
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "legacy": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "controlled_sample_mib": 304,
+    "private_asr_reservation_mib": 32,
+    "embedding_required_mib": 288,
+    "grantable_with_listener_mib": 304,
+    "sessions_at_embedding_completion": [
+      "listener"
+    ],
+    "same_embedding_as_reference": true,
+    "first_dispatch_ms": 0.039193000000000006
+  },
+  "lazy": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "controlled_sample_mib": 304,
+    "private_asr_reservation_mib": 32,
+    "embedding_required_mib": 288,
+    "grantable_with_listener_mib": 272,
+    "sessions_at_embedding_completion": [],
+    "same_embedding_as_reference": true,
+    "first_dispatch_ms": 1001.1872870000001
+  }
+}

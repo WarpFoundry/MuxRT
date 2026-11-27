@@ -2,7 +2,7 @@
 
 这是面向 Linux PC 的端侧推理引擎，由 10 个运行时职责模块组成。离线优化与 RSI 评测归独立项目，引擎通过制品清单接收其产物。Rust 调度器接受多个应用和 Agent 的请求，决定由哪个模型实例在什么设备上执行、等待、复用或换出。执行器绑定一个模型版本和一份执行计划，逐步推进会话，在安全点交还设备。单应用也可以通过 Rust SDK 直接驱动执行器。
 
-首版目标包括纯 GPU、纯 NPU 以及同机不同模型的跨设备调度。GPU 四类任务已有真机记录。本机已发现 Intel Arrow Lake NPU，当前账号打开设备节点受限，真实 NPU 模型执行与跨设备回放待验证。[首版验收矩阵](docs/acceptance.md#首版-gpu-与-npu-验收矩阵)
+首版目标包括纯 GPU、纯 NPU 以及同机不同模型的跨设备调度。GPU 四类任务已有真机记录。Intel Arrow Lake NPU 已通过 SDK 和共享服务运行完整 MNIST-12 分类图，并与 GPU 上的 Qwen3.5-0.8B 并发回放。[首版验收矩阵](docs/acceptance.md#首版-gpu-与-npu-验收矩阵)
 
 Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分层、派发和生命周期均在本仓库实现。张量计算调用 ATen / PyTorch 通用算子，权重读取使用 safetensors，分词与对话模板使用 Transformers 的本地 tokenizer。此版本的文本插件使用 Python 进程装载 C++ 算子及权重，因此部署该插件还需要 Python 和张量库。
 
@@ -23,7 +23,27 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 
 示例队列与宿主共享已注册的主存。只有提供独立物理内存池的插件才在 `domains` 中发布该域的容量（MiB）。不可用的设备报告 `ready=False` 及 `reason`。可选的 `plans(model_dir, options, ready_queues, repo_root)` 返回工作进程映射和模型计划列表，或以 `None` 表示不支持该模型。这些计划可以和既有架构适配器产生的计划并存。使用 `--device QUEUE` 限定生成的计划，服务和 SDK 使用同一份清单。旧版清单沿用原来的计算设备与内存域对应关系。
 
-已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件当前提供硬件和访问诊断，真实 NPU 计算后端仍待接入。运行期主存和 CUDA 动态余量采样仍在服务内。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
+已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。运行期主存和 CUDA 动态余量采样仍在服务内。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
+
+### 部署 Intel NPU 插件
+
+Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
+
+模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状、连续 FP32 张量，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape` 和按该布局展平的 `values`。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](evidence/intel-npu/intel-npu.json)
+
+本机验证制品位于项目旁的 `../../work/npu-sdk/mnist-12`，原始 ONNX 模型和官方输入输出保存在该目录。以下命令从仓库根目录执行，需要当前运行账户具有设备权限。测试读取官方样本时使用 Python 的 `onnx` 包。本机隔离的测试依赖位于 `$fixture/test-python`。
+
+```bash
+fixture="$(realpath ../../work/npu-sdk)"
+python3 tools/build_intel_npu.py --sysroot "$fixture/sysroot"
+export EDGE_INTEL_NPU_LIBRARY_PATH="$fixture/sysroot/usr/lib/x86_64-linux-gnu"
+python3 tools/catalog.py "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
+  --python "$(realpath ../../work/new-engine)/python" > "$fixture/dual.json"
+PYTHONPATH="$fixture/test-python" python3 tests/intel_npu.py "$fixture/dual.json" "$fixture/mnist-12"
+PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture/dual.json" "$fixture/mnist-12"
+```
+
+只部署 NPU 时可在生成目录时指定 `--device npu:0000:00:0b.0`。运行多设备服务时纳入各自的计划，通过请求的 `devices` 或 `plan` 固定执行设备。可用 `EDGE_INTEL_NPU_WORKER` 替换 worker 路径，或用 `--disable-device-plugin intel-npu` 禁用整个后端。运行期无需修改调度器。
 
 ## 接入不同架构
 

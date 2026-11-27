@@ -12,6 +12,7 @@ EDGE_MODEL = {
     "targets": {
         "cuda": {
             "requires": ["cuda"],
+            "quality": {"suite": "mnist-12-example0-logits-atol-1e-3", "score": 1.0},
             "resident_mib": {"$device": 384, "cpu:0": 768},
             "session_mib": {"$device": 1},
             "work_mib": {"$device": 64},
@@ -20,6 +21,7 @@ EDGE_MODEL = {
             # Controlled routing replay keeps a cold NPU more costly than the warm GPU.
             "load_ms": 5000,
             "requires": ["native-graph-v1"],
+            "quality": {"suite": "mnist-12-example0-logits-atol-1e-3", "score": 0.0},
             "resident_mib": {"cpu:0": 96},
             "session_mib": {"cpu:0": 1},
             "work_mib": {"cpu:0": 16},

@@ -81,7 +81,14 @@ def replay(folder, python):
         variant = root / "gpu-variant"
         shutil.copytree(package, variant)
         entry = variant / "edge_model.py"
-        entry.write_text(entry.read_text().replace("0x8086:0xad1d", "0xffff:0xffff"))
+        entry.write_text(
+            entry.read_text()
+            .replace("0x8086:0xad1d", "0xffff:0xffff")
+            .replace(
+                '{"suite": "mnist-12-example0-logits-atol-1e-3", "score": 1.0}', "None"
+            )
+        )
+
         with np.load(variant / "weights.npz") as arrays:
             changed = dict(arrays)
         changed["Parameter194"][0, 0] += 1000
@@ -93,6 +100,7 @@ def replay(folder, python):
             if p["model"] == "mnist-12" and p["options"]["revision"] != revision
         ]
         (other,) = others
+        assert other.get("quality") is None
         assert other["compute"] == [gpu_device]
         other_revision = other["options"]["revision"]
         diagnostic = catalog["device_probe_errors"][f"{npu_device}/{variant.name}"]
@@ -120,9 +128,13 @@ def replay(folder, python):
             atol, rtol = (1e-4, 1e-5) if plan == gpu else (0.1, 0.02)
             np.testing.assert_allclose(values, reference, atol=atol, rtol=rtol)
             assert values.argmax() == reference.argmax()
+            within_tolerance = float(np.mean(abs(values - reference) <= 1e-3))
+            assert plan["quality"]["score"] == within_tolerance
+
             (device,) = plan["compute"]
             sdk[device] = {
                 "scores": values.tolist(),
+                "fraction_logits_within_1e_3": within_tolerance,
                 "max_abs": float(abs(values - reference).max()),
                 "atol": atol,
                 "rtol": rtol,
@@ -205,6 +217,18 @@ def replay(folder, python):
                 ),
             )
             assert "no compatible plan" in denied.get("error", ""), denied
+            strict = dict(request, quality=gpu["quality"])
+            refused_quality = call(
+                sock, dict(strict, id="strict-npu", devices=[npu_device])
+            )
+            assert "no compatible plan" in refused_quality.get("error", ""), (
+                refused_quality
+            )
+            strict_reply = call(sock, dict(strict, id="strict-auto"))
+            assert (
+                strict_reply["plan"] == gpu["id"]
+                and strict_reply["ok"] == initial["ok"]
+            )
             variant_reply = call(
                 sock, dict(request, id="variant", revision=other_revision)
             )
@@ -236,6 +260,12 @@ def replay(folder, python):
             "other_revision_label": int(np.argmax(variant_scores)),
             "revision_device_refusal": denied["error"],
             "sdk_wrong_revision_refused": True,
+            "quality": {
+                "suite": gpu["quality"]["suite"],
+                "threshold": 1.0,
+                "strict_route": gpu_device,
+                "npu_refusal": refused_quality["error"],
+            },
         }
 
 

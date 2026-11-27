@@ -136,7 +136,8 @@ def describe(folder, args, queues, root, binders):
                 if type(value) is not int or value < 0:
                     raise ValueError(f"{model}: invalid {field} estimate")
                 plan[field] = value
-        if "quality" in spec:
-            plan["quality"] = spec["quality"]
+        quality = target.get("quality", spec.get("quality"))
+        if quality is not None:
+            plan["quality"] = quality
         plans.append(plan)
     return workers, plans, rejected, spec["targets"].keys()

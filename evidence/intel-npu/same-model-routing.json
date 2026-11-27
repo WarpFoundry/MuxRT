@@ -1,6 +1,6 @@
 {
   "model": "mnist-12",
-  "revision": "b85953b0db737f51056d051324e86bc2df0ddd6e988b063cc760474a5575605a",
+  "revision": "8aac41b5c1578f61554df25f1c68abda8b70a1ffa87918f0002d8ffa9df8b286",
   "onnx_sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
   "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
   "input_sha256": "d44b08082c3ded89e081f699a9d604239818c805ee8b5d03cd80f338e641c720",
@@ -30,6 +30,7 @@
         -45.07266616821289,
         -71.59394836425781
       ],
+      "fraction_logits_within_1e_3": 1.0,
       "max_abs": 2.288818359375e-05,
       "atol": 0.0001,
       "rtol": 1e-05
@@ -47,17 +48,18 @@
         -45.125,
         -71.5625
       ],
+      "fraction_logits_within_1e_3": 0.0,
       "max_abs": 0.05233001708984375,
       "atol": 0.1,
       "rtol": 0.02,
-      "busy_delta_us": 976
+      "busy_delta_us": 971
     }
   },
   "predicted": 3,
   "routing": {
     "initial": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
     "under_pressure": "npu:0000:00:0b.0",
-    "npu_busy_delta_us": 998,
+    "npu_busy_delta_us": 958,
     "gpu_admission_mib": 65,
     "before": {
       "grantable_mib": 417,
@@ -78,8 +80,14 @@
     "pinned_npu_matches": true
   },
   "incompatible_target": "requires PCI ID in ['0xffff:0xffff'] and graph extension >= 1.0 within major 1",
-  "other_revision": "b195744f78766ffdf6bfec2f7f0fc0cfb63dbdfcbd08536961c16006f72fe23f",
+  "other_revision": "a69ae2ba84fcbd9b7d5c67fbe0399cd7f87c6b08d89c441f466b03abb7093c06",
   "other_revision_label": 0,
   "revision_device_refusal": "no compatible plan fits physical device capacity",
-  "sdk_wrong_revision_refused": true
+  "sdk_wrong_revision_refused": true,
+  "quality": {
+    "suite": "mnist-12-example0-logits-atol-1e-3",
+    "threshold": 1.0,
+    "strict_route": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "npu_refusal": "no compatible plan fits physical device capacity"
+  }
 }

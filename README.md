@@ -151,28 +151,13 @@ PYASR
 | `plugins/drafts` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
 | `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
 | `plugins/memory` | 可选 n-gram 记忆。模型须提供 `edge-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
-| `tools/variant.py`、`fidelity.py`、`iterate.py` | 离线候选生成、固定教师观测、每轮测量与验收判定 |
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
 `tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `EDGE_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
 
-## 外部离线评测的历史复现方法
+## 接收外部制品
 
-独立数据仓库 prefill-bank-v2 包含 47,042 条普通参考输出、1,534 条 Agent 轨迹和 21,304 个决策位置。以下假设两个项目相邻，先用目标部署模板渲染一次。每次更换 tokenizer、模板或模板参数，都要重新渲染并建立对应的教师分布。
+部署清单引用已经产出的模型权重、算子及执行计划。引擎校验制品、选择兼容后端、调度资源并运行推理。质量约束使用制品发布方提供的测量记录。加载 Qwen 本地变体时可向 `tools/catalog.py` 传入 `--variant 制品目录`。同一份外部制品可以反复加载和比较运行时性能。
 
-```bash
-export BANK="$(realpath ../prefill-bank-v2)"
-mkdir -p runs/panel
-python "$BANK/render.py" --tokenizer "$MODEL" --template-kwargs '{"enable_thinking":false}' --output runs/panel/flat.jsonl
-python "$BANK/agentic/replay.py" --tokenizer "$MODEL" --panel "$BANK/agentic/quick.json" --template-kwargs '{"enable_thinking":false}' --output runs/panel/agent.jsonl
-python tools/select_gate.py runs/panel/flat.jsonl runs/panel/agent.jsonl runs/gate
-python tools/fidelity.py "$MODEL" "$BANK" runs/gate/flat.jsonl runs/gate/agent.jsonl runs/teacher
-python tools/iterate.py "$MODEL" "$BANK" runs/gate/flat.jsonl runs/gate/agent.jsonl runs/teacher/teacher.jsonl.gz runs/teacher/report.json runs/int8 --int8 --min-score 95 --max-prefill-ratio 1.2
-```
-
-快筛默认按输入长度从每个普通领域和 Agent 来源各取一条，当前共 22 条。`--paired` 保留所选 Agent 决策的不同历史视图。完整 quick 为 96 条普通输入和 24 个 Agent 输入，另外有 confirmation、holdout 和 long 面板。每个候选共用同一教师缓存。上例的 95 分和耗时比 1.2 是演示门槛，调用方应设定自己的质量与性能目标。
-
-在每个目标 token 前一位置读取教师的 Top-128 个 ID，再从候选完整词表读取这些 ID 的概率，其余词合为第 129 桶。逐位置计算 `KL(P教师 || Q候选) = Σ p × ln(p/q)`。普通题按题目、领域聚合；Agent 按历史视图、事件、episode、来源聚合。两组 KL 各占 50%，保真度为 **100 × exp(−综合 KL)**。参考答案 PPL 用参考 token 的平均负对数概率取指数。纯 KL 算术、概率提取、协议校验评分、模型前向和墙钟时间分别保存。基于同一模型教师的 100 分是自比较基准。自由生成答案正确率及 Agent 闭环成功率由 `tools/task_eval.py` 另记。
-
-候选可独立使用 `--keep 0.875`、`--int8` 或两者组合。生成器同步裁剪 gate/up 行和 down 列，量化按输出行保存 INT8 与 scale，当前在载入时解量化为 BF16 计算。通过门槛后，`tools/register.py CATALOG PLAN CANDIDATE OBJECTS URL NEW_CATALOG` 将候选、质量标签和证据注册成新版本。只安装推理组件的设备无需携带测评题库或离线工具。
+历史离线实验与当时使用的脚本可在提交 `5792749` 查看。当前开发及验收围绕请求调度、执行结果、资源占用、等待时间和故障恢复展开。

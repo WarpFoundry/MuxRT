@@ -66,11 +66,13 @@ class KVPagePool:
                 self.allocated -= tensor.numel() * tensor.element_size()
         self.retired = retained
 
+    def required_bytes(self, append_bytes):
+        return self.allocated - self.idle_bytes() + append_bytes
+
     def growth_mib(self, append_bytes):
         if self.budget == self.maximum:
             return 0
-        live = self.allocated - self.idle_bytes()
-        needed = min(self.maximum, live + append_bytes) - self.budget
+        needed = min(self.maximum, self.required_bytes(append_bytes)) - self.budget
         return max(0, (needed + 1048575) // 1048576)
 
     def grow(self, mib):

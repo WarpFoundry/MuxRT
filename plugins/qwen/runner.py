@@ -227,13 +227,13 @@ class Instance:
         fresh = (at % width + count + width - 1) // width
         return fresh * sum(self.graph.layer_page_bytes.values()) * copies
 
-    def cache_wait(self, sessions):
+    def cache_wait(self, session):
         pool = self.graph.pages
         if pool is None or pool.budget == pool.maximum:
             return None
-        append = sum(self.append_bytes(s) for s in sessions)
+        append = self.append_bytes(session)
         growth = pool.growth_mib(append)
-        while growth and len(sessions) == 1 and self.prefixes and self.prefixes.evict_one():
+        while growth and self.prefixes and self.prefixes.evict_one():
             growth = pool.growth_mib(append)
         if growth:
             # An absolute target relative to the plan ceiling survives another session's grant.
@@ -244,7 +244,7 @@ class Instance:
 
     def tick(self, ident):
         s = self.sessions[ident]
-        wait = self.cache_wait([s])
+        wait = self.cache_wait(s)
         if wait is not None:
             return wait
         with self.torch.inference_mode():
@@ -329,9 +329,10 @@ class Instance:
             or not all(self.ready(s) for s in sessions)
         ):
             raise ValueError("ineligible decode batch")
-        if self.cache_wait(sessions):
+        pool = self.graph.pages
+        if pool and pool.required_bytes(sum(self.append_bytes(s) for s in sessions)) > pool.budget:
             # Let each request compete for its own growth and deadline independently.
-            return [dict(id=ident, ok=self.cache_wait([s]) or
+            return [dict(id=ident, ok=self.cache_wait(s) or
                          dict(phase="split_batch", tokens=0, output=None, telemetry={}))
                     for ident, s in zip(ids, sessions)]
         tokens = [s["next"] for s in sessions]

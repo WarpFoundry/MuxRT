@@ -2564,6 +2564,27 @@ fn tickets_can_borrow_only_the_time_left_after_serial_deadlines_on_their_queue()
 }
 
 #[test]
+fn queue_snapshot_reports_the_tightest_deadline_prefix_and_its_signed_margin() {
+    let mut c = catalog();
+    c.plans[0].step_ms = 1000;
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    for (id, due) in [("a", 1500), ("b", 1800), ("c", 6000)] {
+        let mut j = job(id, "large", 0);
+        j.deadline_ms = Some(due);
+        d.add(j).unwrap();
+    }
+    let snapshot = d.resources();
+    let queues = snapshot["serial_deadline_queues"].as_array().unwrap();
+    assert_eq!(queues.len(), 1);
+    assert_eq!(queues[0]["queue"], "gpu");
+    assert_eq!(queues[0]["cutoff_request"], "b");
+    assert_eq!(queues[0]["turns_due"], 2);
+    assert_eq!(queues[0]["estimated_work_ms"], 2000.);
+    assert!(queues[0]["slack_ms"].as_f64().unwrap() <= -200.);
+    assert_eq!(snapshot["domains"]["gpu"]["reserved_mib"], 0);
+}
+
+#[test]
 fn serial_competitors_limit_both_step_budget_and_batch_expansion() {
     let mut c = catalog();
     let p = &mut c.plans[0];

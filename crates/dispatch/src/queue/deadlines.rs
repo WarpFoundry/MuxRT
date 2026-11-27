@@ -27,6 +27,14 @@ impl StepBudget {
     }
 }
 
+struct SerialMargin<'a> {
+    queue: &'a str,
+    cutoff: &'a str,
+    turns_due: usize,
+    work_ms: f64,
+    slack_ms: f64,
+}
+
 struct Forecast {
     plan: usize,
     busy_ms: Option<f64>,
@@ -260,16 +268,27 @@ impl Dispatcher {
             "estimated_horizon_ms":forecast.and_then(|f| f.horizon_ms)})
     }
 
-    pub(super) fn deadline_report(&self) -> Vec<Value> {
+    pub(super) fn deadline_report(&self) -> (Vec<Value>, Vec<Value>) {
         let now = Instant::now();
         let now_us = now.duration_since(self.origin).as_micros();
-        self.entries
+        let timed: Vec<_> = self
+            .entries
             .values()
-            .filter_map(|e| {
-                let left = e.remaining_ms(now)?;
-                Some(self.deadline_row(e, left, self.forecast(e, now_us).as_ref()))
+            .filter_map(|e| Some((e.remaining_ms(now)?, e)))
+            .collect();
+        let rows = timed
+            .iter()
+            .map(|&(left, e)| self.deadline_row(e, left, self.forecast(e, now_us).as_ref()))
+            .collect();
+        let queues = self
+            .serial_margins(timed.into_iter())
+            .into_iter()
+            .map(|m| {
+                json!({"queue":m.queue, "cutoff_request":m.cutoff, "turns_due":m.turns_due,
+                   "estimated_work_ms":m.work_ms, "slack_ms":m.slack_ms})
             })
-            .collect()
+            .collect();
+        (rows, queues)
     }
 
     /// Report the first predicted miss during each request's lifetime to an optional observer.
@@ -399,13 +418,13 @@ impl Dispatcher {
     /// Minimum time left after the serial turns due by each successive deadline.
     fn serial_margins<'a>(
         &'a self,
-        timed: &[(f64, f64, &'a Entry)],
-    ) -> Vec<(&'a str, f64, &'a str)> {
+        timed: impl ExactSizeIterator<Item = (f64, &'a Entry)>,
+    ) -> Vec<SerialMargin<'a>> {
         if timed.len() < 2 {
             return Vec::new();
         }
         let mut queues = BTreeMap::<_, Vec<_>>::new();
-        for &(_, left, e) in timed {
+        for (left, e) in timed {
             if let Some((queue, ms)) = self.serial_turn(e) {
                 queues
                     .entry(queue)
@@ -423,11 +442,18 @@ impl Dispatcher {
                 let mut used = 0.;
                 turns
                     .into_iter()
-                    .map(|(left, ms, id)| {
+                    .enumerate()
+                    .map(|(i, (left, ms, id))| {
                         used += ms;
-                        (queue, (left - used).max(0.), id)
+                        SerialMargin {
+                            queue,
+                            cutoff: id,
+                            turns_due: i + 1,
+                            work_ms: used,
+                            slack_ms: left - used,
+                        }
                     })
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .min_by(|a, b| a.slack_ms.total_cmp(&b.slack_ms))
             })
             .collect()
     }
@@ -468,9 +494,9 @@ impl Dispatcher {
             .map(|&(slack, _, e)| (slack, e.job.id.as_str()))
             .collect();
         margins.extend(
-            self.serial_margins(&timed)
+            self.serial_margins(timed.iter().map(|&(_, left, e)| (left, e)))
                 .into_iter()
-                .map(|(_, slack, id)| (slack, id)),
+                .map(|m| (m.slack_ms.max(0.), m.cutoff)),
         );
         margins.sort_by(|a, b| a.0.total_cmp(&b.0));
         margins
@@ -620,13 +646,13 @@ impl Dispatcher {
                 ordinary.push_back((turn, e));
             }
         }
-        let shared = self.serial_margins(&timed);
+        let shared = self.serial_margins(timed.iter().map(|&(_, left, e)| (left, e)));
         for (turn, e) in &mut ordinary {
             if turn.is_some_and(|ms| {
-                shared.iter().any(|(queue, left, _)| {
-                    ms > *left
+                shared.iter().any(|m| {
+                    ms > m.slack_ms.max(0.)
                         && self.catalog.plans.iter().enumerate().any(|(i, p)| {
-                            p.compute.iter().any(|d| d == queue) && self.candidate(e, i, p)
+                            p.compute.iter().any(|d| d == m.queue) && self.candidate(e, i, p)
                         })
                 })
             }) {

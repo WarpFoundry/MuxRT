@@ -140,7 +140,8 @@ impl Dispatcher {
                 row["reason"] = json!("awaiting first queue sample");
             }
         }
-        json!({"domains":domains,"owners":owners,"deadlines":self.deadline_report(),"compute_devices":devices,"device_probe_errors":self.catalog.device_probe_errors,
+        let (deadlines, serial) = self.deadline_report();
+        json!({"domains":domains,"owners":owners,"deadlines":deadlines,"serial_deadline_queues":serial,"compute_devices":devices,"device_probe_errors":self.catalog.device_probe_errors,
             "probe_age_ms":oldest.map(|t| t.elapsed().as_millis())})
     }
 }

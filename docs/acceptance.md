@@ -831,3 +831,29 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 通用模型包另用外部逐批求和模型复测。SDK 和服务都能让模型在 2 ms 提示下自行选择每步处理两条读数，交付相同的总和。未配置时间片时，一个共享队列上的高优先级请求仍可约束当前模型的下一步；异设备请求在调度器测试中独立推进。原生 C++ 会话通过带小数毫秒的钩子回放，原生 NPU 分类器通过兼容路径对照参考输出。[外部模型测试](../tests/step_budget.py) · [原生协议测试](../tests/native_batch_protocol.py)
 
 研究参考了 Sarathi-Serve 对预填充分块和解码等待的分析。本项目把可用时间传给模型包，生成插件持有块长、分页需求和递归状态；决策、扩散及其他模型可以各自定义可拆分的工作单位。[OSDI 2024 论文](https://www.usenix.org/conference/osdi24/presentation/agrawal)
+
+## 在现有缓存额度内推进预填充
+
+RTX 5060 Ti 上的 Qwen3.5-0.8B 处理 241 个输入 token，最大块长为 241，页宽为 16，池上限为 32 MiB。回放固定调度器的逻辑预算，设备采样继续开启。第一组给实例 1 MiB 初始页额度，整机没有额外可授额度。第二组从零初始额度启动，整机留 1 MiB。使用 `47f047b` 的文本工作进程，两组在首步均因申请整个块而失败。当前版本在两组均可完成。调度器用同一授额协议，插件按该模型实际各层的页大小选取块长。
+
+| KV 格式 | 1 MiB 内首批完成 | 完成时的池额度 | 相对同格式单块对照的最大 log 概率绝对差 |
+|---|---:|---:|---:|
+| BF16 | 80 token | 3 MiB | 0.01726 |
+| 每 token、每 KV 头 INT8，含 FP32 缩放因子 | 160 token | 2 MiB | 0.00126 以内 |
+
+两种布局各自的首选 token 都与足额对照相同。误差取首选项 log 概率与其余词表总概率的 log 值两者的最大差。给足可用额度时，零初始额度请求在一次授额后整块运行，两项数值都与对照相同。
+
+另在 2,959 MiB 的整机 GPU 调度预算下，让一个 3 bit 扩散模型会话在第一步去噪后等待输入。此时到达的 BF16 文本请求最少需要 1 MiB，整块需要 3 MiB，可授予 2 MiB。调度器先授予 2 MiB，处理 160 个 token。余下 81 个 token 再需 1 MiB。在 `ae99bcf`，调度器将扩散会话换出到主存。在当前版本，文本实例回收可重载的权重，账本确认 35 MiB，KV 页回收量为零。按整个张量回收产生了超过缺口的释放量。扩散会话保留在 GPU，追加输入后得到与独立运行完全相同的 latent。两种调度方式的文本输出也一致。这次回放验证准入、状态与数值，未测量反复回收权重对长期吞吐的影响。[原始轨迹摘要](../evidence/small-gpu/prefill-cache-budget.json) · [回放脚本](../tests/prefill_cache_budget.py)
+
+在仓库根目录设置模型路径 `QWEN`、具有 CUDA PyTorch 的解释器 `MODEL_PYTHON` 和输出目录 `OUT` 后，可复测当前实现。历史对照另支持传入 `--baseline-runner` 指向从 `47f047b` 导出的完整插件目录下的 Qwen 入口，以及 `--baseline-service` 指向用 `ae99bcf` 构建的服务。
+
+```sh
+for fmt in native int8-token-head; do
+  python3 tools/catalog.py "$QWEN" --gpu-only --python "$MODEL_PYTHON" \
+    --context 512 --chunk 241 --kv-page-tokens 16 --kv-format "$fmt" \
+    --kv-pool-mib 32 --kv-initial-mib 1 > "$OUT/$fmt.json"
+done
+python3 tools/catalog.py examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/peer.json"
+python3 tests/prefill_cache_budget.py "$OUT/native.json" "$OUT/int8-token-head.json" \
+  --denoiser-catalog "$OUT/peer.json" --report "$OUT/prefill-cache-budget.json"
+```

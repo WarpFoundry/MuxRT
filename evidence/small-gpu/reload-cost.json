@@ -1,0 +1,30 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "budgets": {
+    "cpu:0": 6000,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2850
+  },
+  "declared_load_ms": {
+    "bge-plain": 10000,
+    "bge-with-warmup": 1
+  },
+  "measured_cold_load_ms": {
+    "bge-plain": 1799.933037,
+    "bge-with-warmup": 1911.3539660000001
+  },
+  "unload_order": [
+    "bge-plain",
+    "bge-with-warmup"
+  ],
+  "selected_plan": "bge-plain",
+  "kev_result": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "embedding_dimensions": 512,
+  "matches_both_pinned_outputs": true,
+  "vector_sha256": "6efbaf557ff6c0ef5cadb47588437140ffbb707f1a79461a61665a704b88ec6c"
+}

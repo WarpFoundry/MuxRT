@@ -1,0 +1,20 @@
+{
+  "before": {
+    "reported_ready_after_provider_switched_offline": true,
+    "pinned_ran": true
+  },
+  "after": {
+    "gpu": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "npu": "npu:0000:00:0b.0",
+    "shared_memory_domain": "cpu:0",
+    "held_before_initial_sample": true,
+    "cancelled_during_probe_error": true,
+    "probe_failure_stream_resumed": true,
+    "fallback_gpu_max_abs_error": 9.133110545622714e-08,
+    "healthy_gpu_stream_completed": true,
+    "offline_npu_receipt": "stream lost its worker on latent-denoiser@cc36791d7164263112d40d6c83eaf26d8849c835eb79f16c5776626a3714492b@npu:0000:00:0b.0: device npu:0000:00:0b.0 unavailable: test queue offline",
+    "recovered_npu_max_abs_error": 0.0005830805133769656,
+    "recovered_npu_busy_us": 3222,
+    "foreign_queue_report_ignored": true
+  }
+}

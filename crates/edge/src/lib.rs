@@ -311,6 +311,10 @@ impl Executor {
         );
         let admission = self.sessions.get(id).context("unknown live session")?;
         ensure!(
+            !target.sessions.contains_key(id),
+            "destination already owns session {id}"
+        );
+        ensure!(
             target.plan.tasks.contains(&admission.task),
             "destination does not support task {}",
             admission.task
@@ -345,8 +349,20 @@ impl Executor {
         let released = self.apply(Action::Cancel {
             plan: 0,
             id: id.into(),
-        })?;
-        Ok(json!({"snapshot":written,"destination":restored,"source_release":released.telemetry}))
+        });
+        let mut receipt = json!({"snapshot":written,"destination":restored,"source_release":null});
+        match released {
+            Ok(progress) => receipt["source_release"] = progress.telemetry,
+            Err(reason) => {
+                // Restore has committed. An ambiguous release cannot leave two runnable copies.
+                self.instance.terminate();
+                self.sessions.remove(id);
+                let lost: Vec<_> = std::mem::take(&mut self.sessions).into_keys().collect();
+                receipt["retired_source"] =
+                    json!({"reason":format!("{reason:#}"),"lost_sessions":lost});
+            }
+        }
+        Ok(receipt)
     }
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<Progress> {
         self.apply(Action::Input {

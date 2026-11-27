@@ -109,10 +109,7 @@ impl Peer {
         if reply.is_err() {
             // The child may still execute a partial or timed-out command. Retire this channel
             // before a caller can issue another command or release its admission.
-            let retiring = Instant::now();
-            self.child.stdin.take();
-            let _ = self.child.kill();
-            self.reap(retiring);
+            self.terminate();
         }
         reply
     }
@@ -162,6 +159,13 @@ impl Peer {
             .map(Value::take);
         Ok(Ok(v["ok"].take()))
     }
+    fn terminate(&mut self) {
+        if self.child.stdin.take().is_some() {
+            let retiring = Instant::now();
+            let _ = self.child.kill();
+            self.reap(retiring);
+        }
+    }
     fn reap(&mut self, since: Instant) {
         if self.child.wait().is_ok() {
             self.log
@@ -205,6 +209,9 @@ pub struct Instance {
     peer: Peer,
 }
 impl Instance {
+    pub(crate) fn terminate(&mut self) {
+        self.peer.terminate();
+    }
     /// Nonblocking status of this specific child. Some means the OS has reaped it.
     pub fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
         self.peer.child.try_wait()

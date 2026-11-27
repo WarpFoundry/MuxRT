@@ -285,7 +285,7 @@ PYASR
 
 在 `trace` 中可从 `resources.retained_weight_bytes` 和 `resources.transfers` 查看驻留字节与累计搬运。实例的 `last_weight_trim` 或 `last_memory_trim` 包含回收回执。若张量已释放但 CUDA 原生分配器仍保留显存段，执行器会查找活动块全部属于可重载权重的普通段。`segment_weight_bytes` 是为释放这些段而追加移出的权重字节，已包含在 `removed_weight_bytes` 中。调度器以回执确认的整 MiB 数授额。[同卡持续推理实测](docs/acceptance.md#按权重张量回收与持续推理)
 
-直连 SDK 的 `relocate_with_staging_limit` 接受主机快照张量的字节上限，目标执行器分别核对 CPU/GPU 会话额度后恢复状态。
+直连 SDK 的 `relocate_with_staging_limit` 接受主机快照张量的字节上限，目标执行器分别核对 CPU/GPU 会话额度后恢复状态。目标确认恢复时，会话归属即转移。目标已有同 ID 会话时，调用方会在导出前收到错误。恢复后若源进程无法确认释放，SDK 回收源进程，返回成功的迁移回执；其中 `retired_source.reason` 给出故障原因，`retired_source.lost_sessions` 列出该源实例上另外失效的会话。迁移的会话可在目标继续步进。
 
 **显存压力解除后的权重恢复。** Qwen 与 Kev 通过运行时的 `WeightRenewal` 登记实际归还的权重额度。两个不同执行步都重读了同一对象时，插件在安全点报告恢复需求。共享调度器先为会话和工作区留出空间，逻辑预算与设备采样均有足够余量时才授额。压力持续时，请求沿原有流式路径完成。授额步从制品重建权重，后续访问可以直接命中 GPU 驻留集。在线请求可通过 `last_resident_grant` 查看对象和额度，离线 SDK 宿主可调用 `Executor::renew_resident`。
 

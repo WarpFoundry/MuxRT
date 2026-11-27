@@ -2,7 +2,7 @@
 from runtime.extension import load_module
 
 
-def discover(root, extensions=(), disabled=(), *, package_binders=None):
+def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None):
     paths = sorted((root / "plugins/devices").glob("*/device_plugin.py"))
     providers, errors = {}, {}
     for group in [paths, extensions]:
@@ -38,6 +38,8 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None):
             continue
         if domains.keys() & memory.keys() or compute.keys() & queues.keys():
             raise ValueError(f"device or physical domain registered twice by {name}")
+        if memory_probes is not None and memory and report.get("memory_probe"):
+            memory_probes[name] = {"domains": sorted(memory), "command": report["memory_probe"]}
         domains.update(memory)
         compute.update(queues)
         if package_binders is not None and hasattr(module, "bind_package"):

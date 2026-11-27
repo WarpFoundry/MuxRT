@@ -236,6 +236,12 @@ pub struct Plugin {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+pub struct MemoryProbe {
+    pub domains: Vec<String>,
+    pub command: Plugin,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct RestartPolicy {
     /// Delays after consecutive instance failures. After these, allow one trial per cooldown.
@@ -299,6 +305,9 @@ pub struct Catalog {
     pub batch_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     pub live_probe: bool,
+    /// None selects legacy Linux/CUDA sampling; an explicit map selects domain owners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_probes: Option<BTreeMap<String, MemoryProbe>>,
     /// Allow the scheduler to drain compatible resident replicas under admission pressure.
     #[serde(default = "enabled")]
     pub pressure_migration: bool,

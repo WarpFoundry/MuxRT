@@ -27,10 +27,10 @@ def adapter_paths(overrides, packaged):
 
 
 def build(args):
-    package_binders = {}
+    package_binders, memory_probes = {}, {}
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
                                                  getattr(args,"disable_device_plugin",[]),
-                                                 package_binders=package_binders)
+                                                 package_binders=package_binders, memory_probes=memory_probes)
     features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))
     for device in allowed:
@@ -102,6 +102,7 @@ def build(args):
     return dict(
         version=1,
         live_probe=True,
+        memory_probes=memory_probes,
         devices=capacity,
         compute_devices=queues,
         device_probe_errors=errors,

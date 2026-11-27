@@ -1,10 +1,12 @@
 """Local OpenAI-compatible non-streaming text chat, embeddings and model discovery."""
 import base64
+import json
 import struct
 import time
 
-from runtime.http_access import APIError, chat_input, checked, fields, name, positive_int
+from runtime.http_access import APIError, chat_input, checked, fields, name, positive_int, text_content
 
+PLUGIN_ID = "openai"
 HTTP_ABI = 1
 
 
@@ -13,11 +15,42 @@ async def models(service, body):
     return dict(object="list", data=[dict(id=k, object="model", created=0, owned_by="local") for k in models])
 
 
+def history(message):
+    role = message.get("role")
+    if role == "assistant" and "tool_calls" in message:
+        fields(message, {"role","content","tool_calls"})
+        calls = message["tool_calls"]
+        if not isinstance(calls, list) or not calls:
+            raise APIError(400, "tool_calls must be a nonempty array")
+        parsed = []
+        for call in calls:
+            if not isinstance(call, dict) or call.get("type") != "function" or not isinstance(call.get("function"), dict):
+                raise APIError(400, "expected an assistant function call")
+            function = call["function"]
+            try:
+                arguments = json.loads(name(function, "arguments"))
+            except ValueError:
+                raise APIError(400, "function.arguments must be a JSON object string") from None
+            if not isinstance(arguments, dict):
+                raise APIError(400, "function.arguments must encode an object")
+            parsed.append(dict(id=name(call,"id"), type="function",
+                               function=dict(name=name(function,"name"), arguments=arguments)))
+        content = message.get("content")
+        return [dict(role=role, content="" if content is None else text_content(content), tool_calls=parsed)]
+    if role == "tool":
+        fields(message, {"role","content","tool_call_id"})
+        return [dict(role=role, content=text_content(message.get("content")),tool_call_id=name(message,"tool_call_id"))]
+    if role not in ("system","user","assistant"):
+        raise APIError(400, "unsupported message role")
+    fields(message, {"role","content"})
+    return [dict(role=role,content=text_content(message.get("content")))]
+
+
 async def chat(service, body):
     fields(body, {"model","messages","stream","temperature","max_tokens","max_completion_tokens",
                   "n","chat_template_kwargs"})
     model = name(body, "model")
-    data = chat_input(body, ("system","user","assistant"))
+    data = chat_input(body, history)
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise APIError(400, "this adapter returns one completion")
     if "max_tokens" in body and "max_completion_tokens" in body:

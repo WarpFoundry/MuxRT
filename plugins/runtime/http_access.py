@@ -50,7 +50,7 @@ def text_content(content):
     raise APIError(400, "expected text or an array of text blocks")
 
 
-def chat_input(body, roles):
+def chat_input(body, translate):
     if body.get("stream", False) is not False:
         raise APIError(400, "this adapter supports non-streaming generation")
     if "temperature" in body and (type(body["temperature"]) not in (int, float) or body["temperature"] != 0):
@@ -60,10 +60,9 @@ def chat_input(body, roles):
         raise APIError(400, "messages must be a nonempty array")
     messages = []
     for message in raw:
-        if not isinstance(message, dict) or message.get("role") not in roles:
-            raise APIError(400, "unsupported message role")
-        fields(message, {"role", "content"})
-        messages.append(dict(role=message["role"], content=text_content(message.get("content"))))
+        if not isinstance(message, dict):
+            raise APIError(400, "message must be an object")
+        messages.extend(translate(message))
     return dict(messages=messages, return_usage=True)
 
 

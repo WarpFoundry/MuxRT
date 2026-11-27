@@ -1,0 +1,30 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "revision": "eb60f2a61dfe946cf47b37c51b1783e7cd4e40294494edb4f52e0129aa641c33",
+  "private": {
+    "equal": true,
+    "snapshot_refusal": "incompatible snapshot protocol or group"
+  },
+  "portable": {
+    "equal": true,
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "staging_refusal": null,
+    "transfer": {
+      "destination": {
+        "bytes": 279,
+        "payload_bytes": 10
+      },
+      "snapshot": {
+        "bytes": 279,
+        "payload_bytes": 10
+      }
+    }
+  }
+}

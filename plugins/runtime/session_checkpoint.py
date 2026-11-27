@@ -29,15 +29,17 @@ class PackageCheckpoint:
     def __init__(self, plan, model, schema):
         self.model = model
         self.tasks = plan["tasks"]
-        self.group = json.dumps(
-            [
-                self.protocol,
-                plan["model"],
-                plan["options"]["revision"],
-                schema,
-            ],
-            separators=(",", ":"),
-        )
+        identity = [self.protocol, plan["model"], plan["options"]["revision"], schema]
+        compatibility = getattr(model, "checkpoint_compatibility", None)
+        if compatibility is not None:
+            if not isinstance(compatibility, str) or not compatibility.strip():
+                raise ValueError(
+                    "checkpoint_compatibility must be a nonempty identifier"
+                )
+            identity.extend(["compatible", compatibility])
+        elif plan.get("profile"):
+            identity.extend(["profile", plan["id"]])
+        self.group = json.dumps(identity, separators=(",", ":"))
 
     @classmethod
     def for_model(cls, plan, model):

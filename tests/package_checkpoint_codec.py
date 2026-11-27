@@ -56,6 +56,37 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(self.model.writes, 0)
         self.assertFalse(list(self.directory.iterdir()))
 
+    def test_named_profiles_require_explicit_compatible_state(self):
+        def codec(profile, compatibility=None, revision="r1", schema="raw-v1"):
+            model = Codec()
+            model.checkpoint_format = schema
+            model.checkpoint_compatibility = compatibility
+            plan = dict(
+                model="example",
+                profile=profile,
+                id="gpu-" + profile,
+                options={"revision": revision},
+                tasks=["run"],
+            )
+            return PackageCheckpoint.for_model(plan, model)
+
+        for group in [None, "portable-v1"]:
+            source = codec("a", group)
+            source.export("request", self.session, self.directory, 1024)
+            for target in [
+                codec("b"),
+                codec("b", "different"),
+                codec("b", group, revision="r2"),
+                codec("b", group, schema="raw-v2"),
+            ]:
+                with self.assertRaisesRegex(ValueError, "incompatible"):
+                    target.restore("request", self.directory, 1024)
+                self.assertEqual(target.model.reads, 0)
+            target = codec("b", group) if group else codec("a")
+            self.assertEqual(target.restore("request", self.directory, 1024)[1], b"abc")
+        with self.assertRaisesRegex(ValueError, "checkpoint_compatibility"):
+            codec("a", "  ")
+
     def test_model_must_write_declared_size(self):
         for data in (b"ab", b"abcd"):
             with (

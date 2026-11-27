@@ -11,6 +11,48 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
+## 离线 SDK 与本机 HTTP
+
+单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
+
+先启动调度服务，`runs/catalog.json` 换成本机目录工具生成的部署清单。
+
+```bash
+cargo build --release --locked --bin edge
+target/release/edge serve runs/catalog.json /tmp/edge-runtime.sock
+```
+
+在另一个终端启动 HTTP 接入。首次安装依赖后即可离线运行。
+
+```bash
+python3 -m venv .venv-http
+.venv-http/bin/python -m pip install 'aiohttp>=3.9,<4'
+.venv-http/bin/python tools/http_api.py /tmp/edge-runtime.sock --port 8080
+```
+
+| HTTP 路径 | 当前已实现的行为 |
+|---|---|
+| `GET /v1/models` | 从正在运行的服务汇总兼容计划的逻辑模型 ID。查询时各模型可保持未加载。 |
+| `POST /v1/chat/completions` | OpenAI 格式的单回复贪心文本生成，支持多轮历史、历史函数调用与结果、生成上限及模型模板参数。 |
+| `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块和已有 tool_use、tool_result 历史。 |
+| `POST /v1/embeddings` | 单个字符串或文本数组，返回有序的浮点向量或 base64 编码的小端 float32。 |
+| `POST /v1/audio/transcriptions` | multipart WAV 上传，指定 model、language、file，返回 JSON 转写。当前 Whisper 使用 16 kHz 单声道 PCM16，每句最长 30 秒。 |
+| `GET /edge/v1/models` | 返回逻辑模型与任务名。 |
+| `POST /edge/v1/infer` | 提交原生任务，包括 Kev 决策、自定义任务、固定计划或设备、优先级和时限。 |
+| `POST /edge/v1/input`、`POST /edge/v1/cancel` | 以 `{"id": "...", "chunk": {...}}` 追加输入，或以 `{"id": "..."}` 取消会话。 |
+
+```bash
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"Qwen3.5-0.8B","messages":[{"role":"user","content":"只回答数字，六乘七是多少？"}],"temperature":0,"max_tokens":16}'
+```
+
+生成端点当前一次返回整条消息。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
+
+未指定原生请求 ID 时，网关为该调用分配唯一 ID。HTTP 客户端在等待期间断开，网关收到 Rust 服务的提交确认后会发出取消，正在执行的一步可在安全点结束。原生调用者指定 ID 时拥有会话生命周期，可跨连接追加输入和显式取消。断开一个连接后，其他客户端继续使用原有模型实例。
+
+只启用某些协议时重复指定 `--protocol openai --protocol native`。仓库外可信模块通过 `--adapter /path/to/adapter.py` 加载；同 ID 替换内置协议。模块声明 `PLUGIN_ID`、`HTTP_ABI = 1`、`routes` 和 `error_response`。路由是 `(method, path, async_handler)`，处理器接收共享服务客户端和已解析的请求体。上传类端点可通过 `request_readers[(method, path)]` 声明读取方式。[仓库外替换测试](tests/http_adapters.py) · [四模型 HTTP 回放](tests/http_api.py)
+
 ## 接入设备插件
 
 可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：

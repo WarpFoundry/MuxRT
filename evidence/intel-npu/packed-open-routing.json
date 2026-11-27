@@ -1,0 +1,47 @@
+{
+  "revision": "575e82dab9cd6a26bc0f5a4390cb4f2c5f4fb5ac0b8754a76f5c5c9c31f774b7",
+  "one_npu_busy_us": 3142,
+  "one_npu_error": 0.0005830805133769656,
+  "two_npu_busy_us": 0,
+  "steps": [
+    [
+      "open_declined",
+      "latent-denoiser@575e82dab9cd6a26bc0f5a4390cb4f2c5f4fb5ac0b8754a76f5c5c9c31f774b7@npu:0000:00:0b.0"
+    ],
+    [
+      "denoise",
+      "latent-denoiser@575e82dab9cd6a26bc0f5a4390cb4f2c5f4fb5ac0b8754a76f5c5c9c31f774b7@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    [
+      "denoise",
+      "latent-denoiser@575e82dab9cd6a26bc0f5a4390cb4f2c5f4fb5ac0b8754a76f5c5c9c31f774b7@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    [
+      "denoise",
+      "latent-denoiser@575e82dab9cd6a26bc0f5a4390cb4f2c5f4fb5ac0b8754a76f5c5c9c31f774b7@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ]
+  ],
+  "fixed_npu_error": "2 coordinate pairs exceed this plan's limit of 1",
+  "two_gpu": [
+    [
+      0.8653225898742676,
+      -0.2756262421607971
+    ],
+    [
+      -0.5256698727607727,
+      0.7552958130836487
+    ]
+  ],
+  "reference": [
+    [
+      0.865322681205373,
+      -0.2756261765166344
+    ],
+    [
+      -0.5256698300489503,
+      0.7552957184309111
+    ]
+  ],
+  "max_abs_error": 9.465273753672676e-08,
+  "matches_fixed_gpu": true
+}

@@ -398,3 +398,18 @@ for mode in dynamic fixed; do
     python3 tests/pressure_mixture.py /tmp/four-models.json "$JFK_WAV" "/tmp/sustained-$mode.json" --mode "$mode" --clips 8 || exit 1
 done
 ```
+
+### 同版本按设备任务和输入形状路由
+
+在 Core Ultra 7 265K 的 Intel NPU 与 RTX 5060 Ti 上部署同一个 MNIST-12 模型包。GPU 目标支持单图、双图分类和特征提取，NPU 的固定图支持单图分类。测试把 NPU 的冷启动估时设为 1 ms、GPU 设为 5000 ms，以检验输入和任务约束能否优先于路由成本生效。图和权重沿用官方样本已核对过的版本。
+
+| 初始请求 | 实际行为 |
+|---|---|
+| 自动选择设备，输入形状 `[1,1,28,28]` | NPU 分类完成。官方测试样本预测为 3。 |
+| 自动选择设备，输入形状 `[2,1,28,28]` | GPU 一次返回两组 10 项分值。输入为官方图像的两份副本，相对参考的最大绝对误差为 0.00003052，执行期间 NPU 忙碌计数增量为零。 |
+| 固定 NPU，输入双图 | 冷服务报告 `/tensors/Input3/shape` 应为 `[1,1,28,28]`，随后查询资源所有者为空。直连 SDK 的 `start` 同样拒绝。 |
+| 自动选择设备，单图请求 `image-features` | GPU 返回 256 个特征，以模型分类头投影后，相对官方分类分值的最大绝对误差为 0.00002950。固定 NPU 时，服务报告该设备计划支持的任务。 |
+
+独立 NPU 图清单也从输入端口导出相同的形状条件，已复测原单图分类、跨设备并发和故障隔离。测试结束后核对了设备节点恢复原权限。这次验证的 NPU 图只有一个输入形状。[模型包双设备结果](../evidence/intel-npu/input-routing.json) · [模型包回放脚本](../tests/package_device_routing.py) · [独立图回放脚本](../tests/intel_npu.py)
+
+在三步 CUDA 去噪样例上，直连 SDK 可以迁入一个对原始输入有额外限制且条件匹配的执行计划；目标条件不匹配时在导出前拒绝，源会话续算至终点与独立运行输出相同。共享调度器对首次准入、首次合批和迁移使用同一计划匹配方法。[迁移回放](../evidence/small-gpu/package-checkpoints.json)

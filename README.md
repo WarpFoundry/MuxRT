@@ -65,7 +65,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 示例队列与宿主共享已注册的主存。只有提供独立物理内存池的插件才在 `domains` 中发布该域的容量（MiB）。不可用的设备报告 `ready=False` 及 `reason`。可选的 `plans(model_dir, options, ready_queues, repo_root)` 返回工作进程映射和模型计划列表，或以 `None` 表示不支持该模型。这些计划可以和既有架构适配器产生的计划并存。使用 `--device QUEUE` 限定生成的计划，服务和 SDK 使用同一份清单。旧版清单沿用原来的计算设备与内存域对应关系。
 
-模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
+模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。第四项可选，填写设备制品要求的 `input_equals` 字典。目录工具将其与模型目标声明的条件合并，同一位置的值冲突时报告该设备候选无法绑定。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
 
 已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。Linux 主存和 CUDA 显存各有独立的运行期采样命令。Intel 集成 NPU 的分配计入已注册的主存域。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
 
@@ -284,6 +284,10 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](evidence/package-pool-lending.json) · [SDK 示例](crates/edge/examples/cache_budget.rs)
 
 `resources` 的 resident 所有者行展示上述两个数和 `sampled_allocated`。后者表示已由后续设备采样覆盖、可从预留额度中抵扣的底层字节数。对一次无重叠采样，调度器从观测余量扣除 `ceil((quota − sampled_allocated) / 1048576)` MiB；采样与工作重叠时保守扣除池的全部额度。设备报告的是整卡余量，包保留自己的张量和算子实现。[两种模型竞争同一显存域的回放](evidence/small-gpu/pool-commitments.json)
+
+同一版本可以在不同设备上提供不同的任务和输入形状。设备目标的 `tasks` 可以取包级任务列表的非空子集，省略时继承全部任务。例如图像模型在 GPU 上提供分类和特征提取，编译到 NPU 的图只提供分类。
+
+`input_equals` 是设备计划对**初始请求**的约束。例如 `{"/tensors/Input3/shape": [1, 1, 28, 28]}` 要求该字段存在且值相等。键是相对 `request.input` 的 JSON Pointer，多个条件要同时满足，显式 `null` 区别于字段缺失。Intel NPU 插件根据原生图清单生成各输入端口的形状条件，加载时继续核对驱动报告的真实端口，执行时检查元素个数。其他模型可选自己的字段。共享服务先筛选任务、输入、版本和设备，再比较可用预算和执行成本。独立 SDK 对显式加载的计划在 `start` 时检查。已开始的会话向另一计划迁移时，SDK 核对目标任务及原始输入已经匹配的条件，只保留同模型、同版本目录中声明且命中的值。另一个目录新增的条件需要重新发起请求以供核对。[指针语法](https://www.rfc-editor.org/rfc/rfc6901) · [双设备回放](evidence/intel-npu/input-routing.json)
 
 包的每个设备目标可用正整数 `max_sessions` 限制共享调度器在该计划上同时绑定的会话数。新请求、首次合批与迁入目标共用这一上限。等待输入的会话继续占用名额，取消或完成后释放。省略该字段时，计划按各物理域额度准入。独立 SDK 由宿主管理并发。对支持多行步进合批的计划，交互策略还会比较当前就绪会话数与包声明的批宽。相同任务和优先级的就绪会话在所有兼容计划上都够一批时，已有计算优先于再开普通会话；等不到可派发工作时仍尝试新请求。显式时限请求沿用正常优先级，正在等追加输入的会话不参与就绪计数。
 

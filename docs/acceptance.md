@@ -413,3 +413,21 @@ done
 独立 NPU 图清单也从输入端口导出相同的形状条件，已复测原单图分类、跨设备并发和故障隔离。测试结束后核对了设备节点恢复原权限。这次验证的 NPU 图只有一个输入形状。[模型包双设备结果](../evidence/intel-npu/input-routing.json) · [模型包回放脚本](../tests/package_device_routing.py) · [独立图回放脚本](../tests/intel_npu.py)
 
 在三步 CUDA 去噪样例上，直连 SDK 可以迁入一个对原始输入有额外限制且条件匹配的执行计划；目标条件不匹配时在导出前拒绝，源会话续算至终点与独立运行输出相同。共享调度器对首次准入、首次合批和迁移使用同一计划匹配方法。[迁移回放](../evidence/small-gpu/package-checkpoints.json)
+
+### 同设备多计划与会话兼容性
+
+同一份 MNIST-12 包在 Intel NPU 上声明两份固定图，支持单图和双图输入。在启动任何实例之前，服务查询返回了各自的任务、设备、版本、计划 ID 和输入形状。输入三张图时，服务返回了两份计划的形状要求，此时没有资源所有者，也没有下载文件。
+
+主存逻辑准入上限设为 113 MiB，每份计划声明常驻 96 MiB。发送原图、镜像图、两图合并、再次原图四个请求。每次只有所选图驻留，NPU 忙碌计数均有增长。两图合并的 20 个分值与两个单图请求逐项相等，原图对官方参考的最大绝对误差为 0.05233。HTTP 文件服务共收到三次 GET，分别对应公共入口和两份图。关闭文件服务后，直连 SDK 仍能从本地缓存复现双图结果。双图是一个请求中的两幅图，这项测试测量固定输入形状路由。[原始结果](../evidence/intel-npu/multiple-profiles.json) · [回放脚本](../tests/npu_profiles.py)
+
+CUDA 另用三步 DDIM 去噪模型进行会话迁移测试。在默认隔离的两个具名计划之间，请求被拒绝后源会话继续运行，得到完整参考输出。在两个显式声明兼容的计划之间，迁移了 10 字节有效状态，目标续算输出与从头运行完全一致。稠密版与剪枝加自定义 3 位打包版另用独立公式逐项核对。此处验证的是模型包、执行和调度协议，扩散样例的输出为二维 latent。[会话结果](../evidence/small-gpu/profile-checkpoints.json) · [两种权重的数值对照](../evidence/small-gpu/model-packages.json)
+
+复现 NPU 双图制品时，`FIXTURE` 指向单图验收用的 MNIST-12 目录，`OUT` 指向已创建的工作目录。`NPU_INCLUDE` 和 `NPU_LIB` 指向本机 Intel 编译器头文件与库。本次离线转换使用 OpenVINO 2026.4.1，产品运行时通过设备插件提交原生图。
+
+```sh
+python3 tests/models/mnist12/pair_fixture.py "$FIXTURE/mnist-12.onnx" "$OUT/pair.onnx"
+python3 -c 'import openvino as ov, sys; ov.save_model(ov.convert_model(sys.argv[1]), sys.argv[2], compress_to_fp16=False)' "$OUT/pair.onnx" "$OUT/pair.xml"
+g++ -std=c++17 -I"$NPU_INCLUDE" tests/models/mnist12/compile_fixture.cpp -L"$NPU_LIB" -lnpu_driver_compiler -o "$OUT/compile_fixture"
+LD_LIBRARY_PATH="$NPU_LIB" "$OUT/compile_fixture" "$OUT/pair.xml" "$OUT/pair.bin" "$OUT/pair.blob"
+python3 tests/npu_profiles.py "$FIXTURE" "$OUT/pair.blob" "$OUT/result.json"
+```

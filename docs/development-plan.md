@@ -167,3 +167,5 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 
 
 **端口类型与准入的衔接。** 设备插件从原生图描述获取端口宽度，目录生成和装载按对应字节数核对常驻内存下界。模型和设备可以对同一初始输入字段约定取值及是否允许缺省，调度器按通用条件选择计划。Intel NPU 已通过同形状整数图的类型路由、跨图传值、常驻额度下界和旧 FP32 请求的复测。[验收记录](acceptance.md#整数图端口的类型路由与主存额度)
+
+**谁能决定两个请求可以合批。** 模型包声明样本间的独立性及可合批任务，设备插件校验执行制品、端口和内存下界，全局调度器按就绪请求、预留空间和各宽度成本派发。Intel NPU 的固定图实现对普通张量采用首维样本契约。参考 Triton 模型配置归档（2510）的首维约定与 shape tensor 特例，形状值随批宽变化或需要特殊打包的模型由包内代码提供批处理。在本机用独立 MNIST 请求验证每个输出、实际设备提交数和错误行隔离。[Triton 模型配置归档（2510）](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2510/user-guide/docs/user_guide/model_configuration.html) · [NPU 回放](../tests/npu_batch.py)

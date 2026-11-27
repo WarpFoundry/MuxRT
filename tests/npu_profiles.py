@@ -169,6 +169,7 @@ def trial(fixture, pair):
                             "revision": revision,
                             "compute": [device],
                             "input_equals": plan["input_equals"],
+                            "input_optional": plan["input_optional"],
                             "tasks": plan["tasks"],
                         }
                     refused = call(

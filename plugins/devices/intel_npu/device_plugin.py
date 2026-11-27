@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 
 from .inventory import inventory
+from .port_types import resident_storage
 
 PLUGIN_ID = "intel-npu"
 DEVICE_ABI = 1
@@ -63,11 +64,16 @@ def graph_options(spec, queue, minimum, blob, digest):
                 min_graph_version=list(minimum), pci_id=queue["pci_id"])
 
 
-def input_shapes(ports):
-    return {
-        "/tensors/" + name.replace("~", "~0").replace("/", "~1") + "/shape": port["shape"]
-        for name, port in ports.items() if port["direction"] == "input"
-    }
+def input_constraints(ports):
+    equals, optional = {}, []
+    for name, port in ports.items():
+        if port["direction"] == "input":
+            path = "/tensors/" + name.replace("~", "~0").replace("/", "~1")
+            equals[path + "/shape"] = port["shape"]
+            equals[path + "/dtype"] = port["dtype"]
+            if port["dtype"] == "fp32":
+                optional.append(path + "/dtype")
+    return equals, optional
 
 
 def package_graph(spec, queue, release):
@@ -91,11 +97,14 @@ def bind_package(queue, target, release):
             "library": str(library),
             "graphs": {key: package_graph(graph, queue, release) for key, graph in graphs.items()},
         }
+        resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in graphs.values()),
+                         target["resident_mib"].get("cpu:0", 0))
         return None, None, options
     if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
         raise ValueError("native graph worker accepts a single request per dispatch")
     options = package_graph(spec, queue, release)
-    return PLUGIN_ID, worker(), options, input_shapes(options["ports"])
+    resident_storage([(release[spec["blob"]]["source"], spec["ports"])], target["resident_mib"].get("cpu:0", 0))
+    return PLUGIN_ID, worker(), options, *input_constraints(options["ports"])
 
 
 def plans(folder, args, queues, root):
@@ -108,14 +117,16 @@ def plans(folder, args, queues, root):
     model = spec.get("model", folder.name)
     blob = (folder / spec["blob"]).resolve(strict=True)
     minimum = minimum_version(spec)
+    resident_storage([(blob, spec["ports"])], spec["resident_mib"])
     candidates = []
     for device, queue in queues.items():
         try:
             options = graph_options(spec, queue, minimum, str(blob), spec["sha256"])
         except ValueError:
             continue
+        equals, optional = input_constraints(options["ports"])
         plan = dict(id=f"{model}@{device}", model=model, tasks=spec["tasks"], compute=[device],
-                    plugin=PLUGIN_ID, input_equals=input_shapes(options["ports"]), requires={device: ["native-graph-v1"]}, options=options)
+                    plugin=PLUGIN_ID, input_equals=equals, input_optional=optional, requires={device: ["native-graph-v1"]}, options=options)
         for field in ("resident_mib", "session_mib", "work_mib"):
             amount = spec[field]
             if type(amount) != int or amount < 0:

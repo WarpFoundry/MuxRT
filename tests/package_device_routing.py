@@ -28,7 +28,9 @@ def shape_routing(
         plans=[dict(npu, load_ms=1, step_ms=1), dict(gpu, load_ms=5000)],
     )
     pointer = "/tensors/" + input_name.replace("~", "~0").replace("/", "~1") + "/shape"
-    assert npu["input_equals"] == {pointer: [1, 1, 28, 28]}
+    dtype = pointer.rsplit("/", 1)[0] + "/dtype"
+    assert npu["input_equals"] == {pointer: [1, 1, 28, 28], dtype: "fp32"}
+    assert npu["input_optional"] == [dtype]
     image = request["input"]["tensors"][input_name]
     paired = dict(
         request,

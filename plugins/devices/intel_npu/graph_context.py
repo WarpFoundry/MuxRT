@@ -33,23 +33,21 @@ class Graph:
         )
         finalize(self, library.edge_graph_close, self.handle)
 
-    def __call__(self, inputs):
-        """Submit contiguous buffers in the compiled port types; returned flat arrays belong to this call."""
-        names = {
-            key for key, port in self.ports.items() if port["direction"] == "input"
+    def _bindings(self, inputs, outputs):
+        input_names = {
+            k for k, port in self.ports.items() if port["direction"] == "input"
         }
-        if inputs.keys() != names:
-            raise ValueError(f"expected graph inputs {sorted(names)}")
-        buffers = []
-        owners = []
-        outputs = {}
+        if inputs.keys() != input_names:
+            raise ValueError(f"expected graph inputs {sorted(input_names)}")
+        if not outputs.keys() <= self.ports.keys() - input_names:
+            raise ValueError("unknown graph output")
         for key, port in self.ports.items():
             count = prod(port["shape"])
             code = port_format(port)
             width = port_width(port)
-            raw = C.c_ubyte * (count * width)
-            if key in inputs:
-                view = memoryview(inputs[key])
+            view = None
+            if key in inputs or key in outputs:
+                view = memoryview(inputs[key] if key in inputs else outputs[key])
                 if (
                     view.format
                     not in {
@@ -66,24 +64,56 @@ class Graph:
                         f"{key} requires {count} contiguous native {port['dtype']} elements"
                     )
                 if view.ndim != 1 and list(view.shape) != port["shape"]:
-                    raise ValueError(f"input shape mismatch: {key}")
-                owner = (
-                    raw.from_buffer_copy(view)
-                    if view.readonly
-                    else raw.from_buffer(view)
-                )
+                    raise ValueError(
+                        f"input shape mismatch: {key}"
+                        if key in inputs
+                        else f"output shape mismatch: {key}"
+                    )
+                if key in outputs and view.readonly:
+                    raise ValueError(f"output {key} requires a writable buffer")
+            yield key, code, count, count * width, view
+
+    def staging_bytes(self, inputs, *, outputs=None):
+        """Additional data bytes for read-only input copies and newly allocated outputs."""
+        return sum(
+            size
+            for _, _, _, size, view in self._bindings(inputs, outputs or {})
+            if view is None or view.readonly
+        )
+
+    def __call__(self, inputs, *, outputs=None):
+        """Run synchronously. Supplied output buffers retain their identity in the result."""
+        supplied = {} if outputs is None else outputs
+        results = dict(supplied)
+        buffers = []
+        owners = []
+        destinations = []
+        for key, code, count, size, view in self._bindings(inputs, supplied):
+            raw = C.c_ubyte * size
+            if view is None:
+                results[key] = array(code, [0]) * count
+                owner = raw.from_buffer(results[key])
+            elif view.readonly:
+                owner = raw.from_buffer_copy(view)
             else:
-                outputs[key] = array(code, [0]) * count
-                owner = raw.from_buffer(outputs[key])
+                owner = raw.from_buffer(view)
+            address = C.addressof(owner)
+            if key in supplied:
+                if any(
+                    address < end and start < address + size
+                    for start, end in destinations
+                ):
+                    raise ValueError("graph output buffers overlap")
+                destinations.append((address, address + size))
             owners.append(owner)
-            buffers.append(Buffer(key.encode(), C.addressof(owner), count * width))
+            buffers.append(Buffer(key.encode(), address, size))
         with self.lock:
             checked(
                 self.library.edge_graph_run(
                     self.handle, (Buffer * len(buffers))(*buffers), len(buffers)
                 )
             )
-        return outputs
+        return results
 
 
 def load_context(plan):

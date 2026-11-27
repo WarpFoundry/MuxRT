@@ -116,7 +116,9 @@ PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture
 
 多步模型可以在 Intel NPU 目标的 `provider_options.graphs` 中按名称登记多张图。每项沿用单图的 `blob`、`ports`、`pci_ids` 和 `min_graph_version`，对应图文件列入该目标的制品。目录生成器按设备校验每张图。应用传给模型的输入由包定义；内部图端口属于模型实现。
 
-在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持与端口类型一致的连续本机字节序缓冲区。输出是该次调用独有的平坦 Python `array`，FP32 使用 `f`，8、16、32 位有符号整数依次使用 `b/h/i`，无符号使用 `B/H/I`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
+在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持与端口类型一致的连续本机字节序缓冲区。默认输出是该次调用独有的平坦 Python `array`，FP32 使用 `f`，8、16、32 位有符号整数依次使用 `b/h/i`，无符号使用 `B/H/I`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
+
+包可以用 `graph(inputs, outputs={"updated": state.latent})` 把指定输出写回已有的可写连续缓冲。返回映射保留所给缓冲的对象身份，其余输出照常分配。输入与输出可复用同一块数据，多个输出的写入区域必须互不重叠。`graph.staging_bytes(inputs, outputs=...)` 给出该绑定在 Python 侧额外分配的张量数据字节，包括只读输入的拷贝及新建输出。计算工作区预算时另计包内临时分配与调用开销。原生图继续使用已绑定的设备可见端口，并在设备完成后将结果拷回调用方。
 
 每张图加载一次，活跃会话共用已加载的图并各自持有输出。在共享主存域 `cpu:0` 为图文件、已绑定的设备可见端口、驱动和包自身开销预留常驻额度；每个会话的中间结果按会话预算计。插件会在创建设备图之前核对图文件和端口的字节数下界，可从 `context["provider"]["storage"]` 读取这两项。驱动分配和进程 RSS 另行观测。[三步去噪包](tests/models/npu_denoiser/sampler.py) · [同版本 GPU 与 NPU 的迁移记录](evidence/intel-npu/cooperative-denoiser.json)
 

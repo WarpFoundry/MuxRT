@@ -51,6 +51,9 @@ impl Dispatcher {
                 Owner::Resident(i)=>{
                     let mut owner = json!({"kind":"resident","plan":plans[i].id});
                     let resident = &self.residents[&i];
+                    if !resident.object_loans.is_empty() {
+                        owner["released_objects_mib"] = json!(resident.object_loans);
+                    }
                     if !resident.shared_session_bytes.is_empty() {
                         owner["shared_session_bytes"] = json!(resident.shared_session_bytes);
                     }

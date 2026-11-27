@@ -333,6 +333,11 @@ fn event(
                 actors.remove(&a.plan());
             }
             match out {
+                Outcome::RenewalDeclined => {
+                    if let Some((id, answer)) = core.renewal_declined(&a) {
+                        deliver(journal, clients, &id, answer);
+                    }
+                }
                 Outcome::Parked(images) => {
                     actors.remove(&a.plan());
                     if let Action::Park(p) = a {

@@ -133,6 +133,7 @@ impl Drop for Peer {
 }
 
 pub enum Outcome {
+    RenewalDeclined,
     Parked(Vec<host_state::HostCheckpoint>),
     ParkRejected(String),
     Restored(Value),
@@ -213,6 +214,21 @@ impl Instance {
         self.peer
             .call(json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}))
     }
+    pub fn renew_resident(&mut self, domain: &str, object: &str, mib: u64) -> Result<bool> {
+        let ack = self
+            .peer
+            .call(json!({"op":"renew_resident","domain":domain,"object":object,"mib":mib}))?
+            .map_err(|e| anyhow!(e))?;
+        ensure!(
+            ack["object"] == object,
+            "worker acknowledged a different resident object"
+        );
+        match ack["granted_mib"].as_u64() {
+            Some(0) => Ok(false),
+            Some(n) if n == mib => Ok(true),
+            _ => Err(anyhow!("worker did not confirm resident grant")),
+        }
+    }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
@@ -238,6 +254,24 @@ impl Instance {
                 }
                 // Every image is in supervisor memory. The actor reaps this worker before acknowledgment.
                 return Ok(Outcome::Parked(images));
+            }
+            Action::RenewAndStep {
+                start,
+                plan,
+                id,
+                domain,
+                object,
+                mib,
+            } => {
+                if !self.renew_resident(domain, object, *mib)? {
+                    return Ok(Outcome::RenewalDeclined);
+                }
+                return self.process(&Action::Step {
+                    plan: *plan,
+                    id: id.clone(),
+                    start: start.clone(),
+                    cold: false,
+                });
             }
             Action::GrowAndStep {
                 plan,

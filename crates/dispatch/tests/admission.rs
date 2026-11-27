@@ -1898,3 +1898,62 @@ fn a_declared_tail_reserves_later_steps_before_expanding_a_batch() {
         );
     }
 }
+
+#[test]
+fn named_resident_loans_share_neither_cache_debt_nor_deadline_slack() {
+    for (observed, setup_ms, name, granted) in [
+        (16, Some(2), "features", false),
+        (17, Some(2), "features", true),
+        (17, Some(20000), "features", false),
+        (17, None, "features", false),
+        (17, Some(2), "unknown", false),
+    ] {
+        let mut cat = catalog();
+        cat.plans[1].resident_mib.insert("gpu".into(), 35);
+        cat.plans[0].step_ms = 5;
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut j = job("active", "large", 0);
+        j.deadline_ms = Some(10000);
+        d.add(j).unwrap();
+        let report = |telemetry: Value| {
+            serde_json::from_value(json!({"phase":"work","tokens":1,"telemetry":telemetry}))
+                .unwrap()
+        };
+        let first = step(&mut d, "active");
+        d.complete(&first, report(json!({"reclaimable_mib":{"gpu":40}})), 1.);
+        d.add(job("incoming", "other", 8)).unwrap();
+        let trim = d.next_action().unwrap();
+        assert!(matches!(trim, Action::TrimMemory { plan: 0, .. }));
+        d.complete(
+            &trim,
+            report(json!({"released_mib":30,"page_released_mib":10,
+            "released_objects_mib":{"features":6,"excess":50}})),
+            1.,
+        );
+        assert!(d.cancel("incoming").unwrap());
+        let a = step(&mut d, "active");
+        d.complete(&a,report(json!({"optional_resident_object":{"domain":"gpu","object":name,"setup_ms":setup_ms}})),1.);
+        let sample = |d: &mut Dispatcher, n| {
+            d.observe_headroom(std::time::Instant::now(), [("gpu".into(), n)].into())
+        };
+        sample(&mut d, observed);
+        let a = d.next_action().unwrap();
+        assert_eq!(
+            matches!(&a,Action::RenewAndStep{object,mib:6,..} if object=="features"),
+            granted
+        );
+        if granted {
+            d.complete(
+                &a,
+                report(json!({"cache_wait_domain":"gpu","cache_debt_target_mib":0})),
+                1.,
+            );
+            sample(&mut d, 30);
+            assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], 24);
+            assert!(matches!(
+                d.next_action(),
+                Some(Action::GrowAndStep { mib: 10, .. })
+            ));
+        }
+    }
+}

@@ -22,6 +22,12 @@ use std::{
 
 type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
 
+struct ObjectDemand {
+    domain: String,
+    object: String,
+    setup_ms: Option<f64>,
+}
+
 struct Entry {
     job: Request,
     route_wait: Option<deadlines::RouteWait>,
@@ -38,6 +44,7 @@ struct Entry {
     pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
     optional_cache_growth: Option<(String, u64)>,
+    wanted_object: Option<ObjectDemand>,
     next_phase: Option<String>,
     remaining_steps: Option<std::num::NonZeroU64>,
     submitted: Instant,
@@ -128,6 +135,10 @@ struct Resident {
     shared_session_bytes: Memory,
     trim_memory: bool,
     cache_debt: Memory,
+    next_open_objects: BTreeMap<String, ObjectDemand>,
+    object_loans: BTreeMap<String, BTreeMap<String, u64>>,
+    // Grants whose worker has yet to report an inclusive pool quota and its backing.
+    unreported_objects: BTreeMap<String, BTreeMap<String, u64>>,
     workspace: Memory,
     last: u64,
 }
@@ -158,6 +169,7 @@ impl Resident {
             if allocated > quota || quota.div_ceil(MIB) > *limit {
                 continue;
             }
+            self.unreported_objects.remove(domain);
             let state = self.pools.entry(domain.clone()).or_insert(ResidentPool {
                 quota,
                 allocated,
@@ -182,6 +194,39 @@ impl Resident {
             pool.allocated = 0;
             pool.sampled_allocated = 0;
         }
+    }
+
+    fn release_unreported_object(&mut self, domain: &str, object: &str, mib: u64) {
+        if let Some(objects) = self.unreported_objects.get_mut(domain) {
+            if let Some(held) = objects.get_mut(object) {
+                *held = held.saturating_sub(mib);
+                if *held == 0 {
+                    objects.remove(object);
+                }
+            }
+            if objects.is_empty() {
+                self.unreported_objects.remove(domain);
+            }
+        }
+    }
+
+    fn record_object_loans(&mut self, domain: &str, objects: &Value, mut available: u64) -> bool {
+        let before = available;
+        if let Some(objects) = objects.as_object() {
+            for (object, amount) in objects {
+                if let Some(n) = amount.as_u64().filter(|n| *n > 0 && *n <= available) {
+                    *self
+                        .object_loans
+                        .entry(domain.to_owned())
+                        .or_default()
+                        .entry(object.clone())
+                        .or_default() += n;
+                    self.release_unreported_object(domain, object, n);
+                    available -= n;
+                }
+            }
+        }
+        available != before
     }
 
     fn reserve_growth(&mut self, domain: &str, mib: u64) {
@@ -260,6 +305,14 @@ pub enum Action {
         domain: String,
         mib: u64,
     },
+    RenewAndStep {
+        start: Option<Request>,
+        plan: usize,
+        id: String,
+        domain: String,
+        object: String,
+        mib: u64,
+    },
     GrowAndStep {
         plan: usize,
         id: String,
@@ -299,6 +352,7 @@ impl Action {
             | Self::Cancel { plan, .. }
             | Self::RevokePool { plan, .. }
             | Self::GrowAndStep { plan, .. }
+            | Self::RenewAndStep { plan, .. }
             | Self::GrowCache { plan, .. }
             | Self::TrimMemory { plan, .. }
             | Self::TrimWeights { plan, .. }
@@ -434,6 +488,7 @@ impl Dispatcher {
                 pending_input: None,
                 cache_wait: None,
                 optional_cache_growth: None,
+                wanted_object: None,
                 next_phase: None,
                 remaining_steps: None,
                 submitted: Instant::now(),
@@ -679,17 +734,16 @@ impl Dispatcher {
                         action = Some(Action::Restore(r));
                         break 'requests;
                     }
-                    let grant = growth
+                    action = growth
                         .first_key_value()
-                        .map(|(d, n)| (d.clone(), *n))
-                        .or_else(|| self.optional_growth(e, i, &ledger, &available, &required));
-                    if let Some((domain, mib)) = grant {
-                        action = Some(Action::GrowAndStep {
+                        .map(|(d, n)| Action::GrowAndStep {
                             id: e.job.id.clone(),
                             plan: i,
-                            domain,
-                            mib,
-                        });
+                            domain: d.clone(),
+                            mib: *n,
+                        })
+                        .or_else(|| self.optional_growth(e, i, &ledger, &available, &required));
+                    if action.is_some() {
                         break 'requests;
                     }
                     if let Some(wait) =
@@ -945,12 +999,28 @@ impl Dispatcher {
             }
             Action::Step { plan, id, .. }
             | Action::GrowAndStep { plan, id, .. }
+            | Action::RenewAndStep { plan, id, .. }
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
                 e.begin_session_step();
-                if let Action::GrowAndStep { domain, mib, .. } = &a {
-                    r.reserve_growth(domain, *mib);
+                match &a {
+                    Action::RenewAndStep {
+                        domain,
+                        object,
+                        mib,
+                        ..
+                    } if !r.pools.contains_key(domain) => {
+                        *r.charged.entry(domain.clone()).or_default() += mib;
+                        *r.unreported_objects
+                            .entry(domain.clone())
+                            .or_default()
+                            .entry(object.clone())
+                            .or_default() += mib;
+                    }
+                    Action::GrowAndStep { domain, mib, .. }
+                    | Action::RenewAndStep { domain, mib, .. } => r.reserve_growth(domain, *mib),
+                    _ => {}
                 }
                 if let Some(reason) = growth_failure {
                     e.failure = Some(reason);
@@ -1259,6 +1329,25 @@ impl Dispatcher {
         } else {
             resident.forget_pool_backing();
         }
+        if let Action::RenewAndStep {
+            domain,
+            object,
+            mib,
+            ..
+        } = a
+        {
+            // The actor checked the grant acknowledgement before it sent the step.
+            let loans = resident.object_loans.get_mut(domain)?;
+            loans.remove(object);
+            if loans.is_empty() {
+                resident.object_loans.remove(domain);
+            }
+            if let Some(growth) = resident.recent_growth.get_mut(domain) {
+                growth.last_ack = Some(Instant::now());
+            }
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_resident_grant"] =
+                json!({"domain":domain,"object":object,"granted_mib":mib,"grant_and_step_ms":ms});
+        }
         if let Action::GrowAndStep { domain, mib, .. } | Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;
@@ -1283,11 +1372,24 @@ impl Dispatcher {
                 .min(r.reclaimable.get(domain).copied().unwrap_or(0));
             let charge = r.charged.get_mut(domain)?;
             *charge = charge.saturating_sub(confirmed);
+            let remaining = *charge;
             if matches!(a, Action::TrimMemory { .. }) {
                 let pages = progress.telemetry["page_released_mib"]
                     .as_u64()
                     .unwrap_or(0);
-                *r.cache_debt.entry(domain.clone()).or_default() += pages.min(confirmed);
+                let pages = pages.min(confirmed);
+                *r.cache_debt.entry(domain.clone()).or_default() += pages;
+                if r.record_object_loans(
+                    domain,
+                    &progress.telemetry["released_objects_mib"],
+                    confirmed - pages,
+                ) {
+                    r.next_open_objects.clear();
+                    // Another session may still carry demand from before this release.
+                    for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
+                        peer.wanted_object = None;
+                    }
+                }
             }
             r.physical_release.clear();
             if confirmed > 0 {
@@ -1300,7 +1402,7 @@ impl Dispatcher {
             } else {
                 "last_weight_trim"
             };
-            self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":charge,"report":progress.telemetry});
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":remaining,"report":progress.telemetry});
             return None;
         }
         if let Action::Unload { .. } = a {
@@ -1344,6 +1446,25 @@ impl Dispatcher {
             .as_str()
             .zip(hint["debt_target_mib"].as_u64())
             .map(|(domain, target)| (domain.to_owned(), target));
+        let hint = &progress.telemetry["optional_resident_object"];
+        e.wanted_object =
+            hint["domain"]
+                .as_str()
+                .zip(hint["object"].as_str())
+                .map(|(domain, object)| ObjectDemand {
+                    domain: domain.to_owned(),
+                    object: object.to_owned(),
+                    setup_ms: hint["setup_ms"].as_f64().filter(|v| *v >= 0.),
+                });
+        if progress.output.is_some() {
+            if let Some(wanted) = e.wanted_object.take() {
+                resident
+                    .next_open_objects
+                    .insert(e.job.task.clone(), wanted);
+            } else {
+                resident.next_open_objects.remove(&e.job.task);
+            }
+        }
         e.next_phase = progress.next_phase;
         e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;

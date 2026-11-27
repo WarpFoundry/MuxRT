@@ -110,7 +110,8 @@ impl Executor {
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
         match self.instance.process(&action)? {
-            Outcome::Parked(_)
+            Outcome::RenewalDeclined
+            | Outcome::Parked(_)
             | Outcome::ParkRejected(_)
             | Outcome::Restored(_)
             | Outcome::Batch(_)
@@ -211,6 +212,14 @@ impl Executor {
             .context("worker did not confirm the revoked quota")
     }
 
+    /// Return the confirmed loan for one resident object after reserving capacity in the host.
+    pub fn renew_resident(&mut self, domain: &str, object: &str, mib: u64) -> Result<()> {
+        ensure!(
+            self.instance.renew_resident(domain, object, mib)?,
+            "worker declined resident grant"
+        );
+        Ok(())
+    }
     /// Grant cache capacity up to the plan ceiling after the host has reserved it.
     pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
         self.apply(Action::GrowCache {

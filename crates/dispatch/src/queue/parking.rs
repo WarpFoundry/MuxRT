@@ -226,6 +226,7 @@ impl Dispatcher {
             e.batch_key = None;
             e.cache_wait = None;
             e.optional_cache_growth = None;
+            e.wanted_object = None;
             e.first_ack = None;
             e.session_backing.clear();
             e.working_ms += ms;

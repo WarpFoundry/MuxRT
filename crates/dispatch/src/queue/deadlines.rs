@@ -132,6 +132,30 @@ impl Dispatcher {
         })
     }
 
+    /// An optional rebuild occupies the same turn as inference.
+    pub(super) fn renewal_fits_deadlines(
+        &self,
+        e: &Entry,
+        i: usize,
+        setup: Option<f64>,
+        now: Instant,
+    ) -> bool {
+        let own = e.remaining_ms(now);
+        let competitors = self.competing_margins(e, &self.catalog.plans[i], now);
+        if own.is_none() && competitors.is_empty() {
+            return true;
+        }
+        let Some((turn, horizon)) = self.costs(e, i, &e.next_stage()) else {
+            return false;
+        };
+        setup.is_some_and(|ms| {
+            own.is_none_or(|left| horizon + ms <= left)
+                && competitors
+                    .first()
+                    .is_none_or(|(margin, _)| turn + ms <= *margin)
+        })
+    }
+
     /// Merge timed rows by latest start with FIFO ordinary rows in the same priority/aging cohort.
     /// Lending covers one turn. Admission is re-evaluated when the device reaches a safe point.
     pub(super) fn order_deadlines<'a>(&self, group: &mut [(QueueRank, &'a Entry)], now: Instant) {

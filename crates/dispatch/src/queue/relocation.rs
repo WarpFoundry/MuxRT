@@ -164,6 +164,7 @@ impl Dispatcher {
             e.batch_key = None;
             e.cache_wait = None;
             e.optional_cache_growth = None;
+            e.wanted_object = None;
             for resident in [grant.source, grant.target] {
                 self.residents
                     .get_mut(&resident)

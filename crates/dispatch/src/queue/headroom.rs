@@ -256,6 +256,62 @@ impl Dispatcher {
         }
     }
 
+    /// The worker explicitly kept the loan outstanding and did not start the step.
+    pub fn renewal_declined(&mut self, action: &Action) -> Option<(String, Value)> {
+        let Action::RenewAndStep {
+            plan,
+            start,
+            id,
+            domain,
+            object,
+            mib,
+        } = action
+        else {
+            return None;
+        };
+        let r = self.residents.get_mut(plan).expect("resident grant owner");
+        *r.charged.get_mut(domain).unwrap() -= mib;
+        if let Some(pool) = r.pools.get_mut(domain) {
+            pool.quota -= mib * MIB;
+            let growth = r.recent_growth.get_mut(domain).unwrap();
+            growth.mib -= mib;
+            growth.last_ack = Some(Instant::now());
+        } else {
+            r.release_unreported_object(domain, object, *mib);
+        }
+        r.busy = None;
+        r.workspace.clear();
+        r.next_open_objects
+            .retain(|_, hint| hint.domain != *domain || hint.object != *object);
+        for entry in self.entries.values_mut().filter(|e| e.bound == Some(*plan)) {
+            if entry
+                .wanted_object
+                .as_ref()
+                .is_some_and(|h| h.domain == *domain && h.object == *object)
+            {
+                entry.wanted_object = None;
+            }
+        }
+        self.lifecycle.entry(*plan).or_insert_with(|| json!({}))["last_resident_decline"] =
+            json!({"domain":domain,"object":object,"returned_reservation_mib":mib});
+        if start.is_some() {
+            let e = self.entries.get_mut(id).unwrap();
+            e.bound = None;
+            e.first_dispatch_ms = None;
+            if e.cancelled {
+                let expired = e.remaining_ms(Instant::now()) == Some(0.);
+                self.entries.remove(id);
+                let error = if expired {
+                    json!({"error":"deadline exceeded","error_kind":"deadline"})
+                } else {
+                    json!({"error":"cancelled","error_kind":"cancelled"})
+                };
+                return Some((id.clone(), error));
+            }
+        }
+        None
+    }
+
     /// Once the next step fits, repay an optional pool loan if that domain also has spare capacity.
     pub(super) fn optional_growth(
         &self,
@@ -264,27 +320,61 @@ impl Dispatcher {
         ledger: &Ledger,
         available: &Memory,
         required: &[&Memory],
-    ) -> Option<(String, u64)> {
-        if entry.bound != Some(plan) || entry.pending_input.is_some() || entry.cache_wait.is_some()
-        {
+    ) -> Option<Action> {
+        if entry.pending_input.is_some() || entry.cache_wait.is_some() {
             return None;
         }
-        let (domain, target) = entry.optional_cache_growth.as_ref()?;
-        let debt = self.residents.get(&plan)?.cache_debt.get(domain)?;
-        let amount = debt.checked_sub(*target).filter(|n| *n > 0)?;
-        let increment = Memory::from([(domain.clone(), amount)]);
-        let mut combined = required.to_vec();
-        combined.push(&increment);
-        let before_step = combined.iter().fold(0u64, |sum, row| {
-            sum.saturating_add(row.get(domain).copied().unwrap_or(0))
-        });
-        if before_step > available.get(domain).copied().unwrap_or(u64::MAX)
-            || ledger.deficit(domain, &combined) != 0
-            || self.unobserved_domains(&[&increment], false)
-        {
+        let resident = self.residents.get(&plan)?;
+        let fits = |domain: &str, mib: u64| {
+            let increment = Memory::from([(domain.to_string(), mib)]);
+            let mut combined = required.to_vec();
+            combined.push(&increment);
+            let total = combined.iter().fold(0u64, |n, row| {
+                n.saturating_add(row.get(domain).copied().unwrap_or(0))
+            });
+            total <= available.get(domain).copied().unwrap_or(u64::MAX)
+                && ledger.deficit(domain, &combined) == 0
+                && !self.unobserved_domains(&[&increment], false)
+        };
+        if let Some((domain, target)) = &entry.optional_cache_growth {
+            let mib = resident
+                .cache_debt
+                .get(domain)
+                .copied()
+                .unwrap_or(0)
+                .saturating_sub(*target);
+            if mib > 0 && fits(domain, mib) {
+                return Some(Action::GrowAndStep {
+                    id: entry.job.id.clone(),
+                    plan,
+                    domain: domain.clone(),
+                    mib,
+                });
+            }
+        }
+        let ObjectDemand {
+            domain,
+            object,
+            setup_ms,
+        } = if entry.bound.is_some() {
+            entry.wanted_object.as_ref()
+        } else {
+            resident.next_open_objects.get(&entry.job.task)
+        }?;
+        let now = Instant::now();
+        if !self.renewal_fits_deadlines(entry, plan, *setup_ms, now) {
             return None;
         }
-        Some((domain.clone(), amount))
+        let mib = *resident.object_loans.get(domain)?.get(object)?;
+        // Recapture needs a higher water mark than eviction. The extra margin stays free.
+        fits(domain, mib.saturating_mul(2)).then(|| Action::RenewAndStep {
+            start: entry.bound.is_none().then(|| entry.job.clone()),
+            id: entry.job.id.clone(),
+            plan,
+            domain: domain.clone(),
+            object: object.clone(),
+            mib,
+        })
     }
 
     pub(super) fn unobserved_domains(&self, required: &[&Memory], pending_only: bool) -> bool {
@@ -307,6 +397,11 @@ impl Dispatcher {
     pub(super) fn headroom_after_commitments(&self) -> Memory {
         let mut free = self.headroom.clone();
         for resident in self.residents.values() {
+            for (domain, objects) in &resident.unreported_objects {
+                if let Some(left) = free.get_mut(domain) {
+                    *left = left.saturating_sub(objects.values().sum());
+                }
+            }
             for (domain, pool) in &resident.pools {
                 if let Some(left) = free.get_mut(domain) {
                     *left = left.saturating_sub((pool.quota - pool.allocated).div_ceil(MIB));
@@ -354,7 +449,13 @@ impl Dispatcher {
             for resident in self.residents.values() {
                 let pending = match resident.pools.get(domain) {
                     Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
-                    None => resident.recent_growth.get(domain).map_or(0, |g| g.mib),
+                    None => {
+                        resident.recent_growth.get(domain).map_or(0, |g| g.mib)
+                            + resident
+                                .unreported_objects
+                                .get(domain)
+                                .map_or(0, |objects| objects.values().sum())
+                    }
                 };
                 reserve(&resident.charged, resident.first_ack, pending);
                 if resident.busy.is_some() || resident.prewarming || resident.parking {

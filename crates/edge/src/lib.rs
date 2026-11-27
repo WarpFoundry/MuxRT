@@ -71,6 +71,28 @@ impl Executor {
             cold: false,
         })
     }
+    /// Ask an elastic worker to return resident memory at a safe point.
+    /// The host may reassign only the confirmed released_mib in the report.
+    pub fn trim_memory(&mut self, domain: &str, mib: u64) -> Result<Value> {
+        let progress = self.apply(Action::TrimMemory {
+            plan: 0,
+            domain: domain.into(),
+            mib,
+        })?;
+        if let Some(message) = progress.telemetry["error"].as_str() {
+            return Err(anyhow!("{message}"));
+        }
+        Ok(progress.telemetry)
+    }
+    /// Grant previously returned cache capacity after the host has reserved it.
+    pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
+        self.apply(Action::GrowCache {
+            plan: 0,
+            domain: domain.into(),
+            mib,
+        })?;
+        Ok(())
+    }
     /// Transfer an idle session between two admitted direct executors. Commit on restore acknowledgment.
     pub fn relocate(&mut self, id: &str, target: &mut Executor) -> Result<Value> {
         self.relocate_with_staging_limit(id, target, None)

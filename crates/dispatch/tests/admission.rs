@@ -1196,3 +1196,41 @@ fn oversized_cold_alternative_cannot_retire_a_healthy_idle_worker() {
     done(&mut d, &release, false);
     assert_eq!(step(&mut d, "target").plan(), 3);
 }
+
+#[test]
+fn independent_samples_preserve_each_domains_inflight_grants() {
+    use std::time::Instant;
+
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("cpu".into(), 30);
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "host": {"domains":["cpu"],"command":{"program":"unused"}},
+            "card": {"domains":["gpu"],"command":{"program":"unused"}}
+        }))
+        .unwrap(),
+    );
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.begin_memory_probes().unwrap();
+    d.add(job("first", "large", 0)).unwrap();
+    assert!(d.next_action().is_none());
+    let sampled = Instant::now();
+    d.observe_provider("host", sampled, Ok([("cpu".into(), 75)].into()));
+    assert!(d.next_action().is_none());
+    d.observe_provider("card", sampled, Ok([("gpu".into(), 100)].into()));
+    let first = step(&mut d, "first");
+    done(&mut d, &first, true);
+    d.add(job("next", "small", 0)).unwrap();
+    // The GPU sample must neither report CPU headroom nor advance its observation clock.
+    d.observe_provider(
+        "card",
+        Instant::now(),
+        Ok([("gpu".into(), 20), ("cpu".into(), 100)].into()),
+    );
+    assert!(d.next_action().is_none());
+    assert_eq!(d.resources()["domains"]["cpu"]["grantable_mib"], 45);
+    d.observe_provider("host", Instant::now(), Ok([("cpu".into(), 65)].into()));
+    d.observe_provider("host", sampled, Err("late failure".into()));
+    assert_eq!(d.resources()["domains"]["cpu"]["grantable_mib"], 65);
+    step(&mut d, "next");
+}

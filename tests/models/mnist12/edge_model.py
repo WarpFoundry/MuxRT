@@ -17,6 +17,8 @@ EDGE_MODEL = {
             "work_mib": {"$device": 64},
         },
         "intel-npu": {
+            # Controlled routing replay keeps a cold NPU more costly than the warm GPU.
+            "load_ms": 5000,
             "requires": ["native-graph-v1"],
             "resident_mib": {"cpu:0": 96},
             "session_mib": {"cpu:0": 1},

@@ -1,6 +1,6 @@
 {
   "model": "mnist-12",
-  "revision": "a9e41d6e378c1d6653b4ae72edc1068914e6c1f4407f163ceefe7b38791bcbe5",
+  "revision": "b85953b0db737f51056d051324e86bc2df0ddd6e988b063cc760474a5575605a",
   "onnx_sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
   "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
   "input_sha256": "d44b08082c3ded89e081f699a9d604239818c805ee8b5d03cd80f338e641c720",
@@ -50,14 +50,14 @@
       "max_abs": 0.05233001708984375,
       "atol": 0.1,
       "rtol": 0.02,
-      "busy_delta_us": 988
+      "busy_delta_us": 976
     }
   },
   "predicted": 3,
   "routing": {
     "initial": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
     "under_pressure": "npu:0000:00:0b.0",
-    "npu_busy_delta_us": 974,
+    "npu_busy_delta_us": 998,
     "gpu_admission_mib": 65,
     "before": {
       "grantable_mib": 417,
@@ -77,5 +77,9 @@
     "active_gpu_session_completed": true,
     "pinned_npu_matches": true
   },
-  "incompatible_target": "requires PCI ID in ['0xffff:0xffff'] and graph extension >= 1.0 within major 1"
+  "incompatible_target": "requires PCI ID in ['0xffff:0xffff'] and graph extension >= 1.0 within major 1",
+  "other_revision": "b195744f78766ffdf6bfec2f7f0fc0cfb63dbdfcbd08536961c16006f72fe23f",
+  "other_revision_label": 0,
+  "revision_device_refusal": "no compatible plan fits physical device capacity",
+  "sdk_wrong_revision_refused": true
 }

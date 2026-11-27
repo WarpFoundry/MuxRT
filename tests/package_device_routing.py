@@ -53,10 +53,10 @@ def replay(folder, python):
         args = [
             sys.executable,
             ROOT / "tools/catalog.py",
-            package,
-            ROOT / "examples/latent_denoiser",
             "--python",
             python,
+            package,
+            ROOT / "examples/latent_denoiser",
         ]
         catalog = json.loads(subprocess.check_output(args, env=env))
         plans = [p for p in catalog["plans"] if p["model"] == "mnist-12"]
@@ -76,6 +76,27 @@ def replay(folder, python):
             / npu_device.split(":", 1)[1]
             / "npu_busy_time_us"
         )
+        revision = gpu["options"]["revision"]
+        request["revision"] = revision
+        variant = root / "gpu-variant"
+        shutil.copytree(package, variant)
+        entry = variant / "edge_model.py"
+        entry.write_text(entry.read_text().replace("0x8086:0xad1d", "0xffff:0xffff"))
+        with np.load(variant / "weights.npz") as arrays:
+            changed = dict(arrays)
+        changed["Parameter194"][0, 0] += 1000
+        np.savez(variant / "weights.npz", **changed)
+        catalog = json.loads(subprocess.check_output([*args, variant], env=env))
+        others = [
+            p
+            for p in catalog["plans"]
+            if p["model"] == "mnist-12" and p["options"]["revision"] != revision
+        ]
+        (other,) = others
+        assert other["compute"] == [gpu_device]
+        other_revision = other["options"]["revision"]
+        diagnostic = catalog["device_probe_errors"][f"{npu_device}/{variant.name}"]
+        assert "0xffff:0xffff" in diagnostic
         path = root / "sdk.json"
         path.write_text(json.dumps(catalog))
         sdk = {}
@@ -112,13 +133,25 @@ def replay(folder, python):
 
         # Keep CUDA preferable by cost throughout the two unpinned requests. Only
         # its grantable workspace changes between them. Put the NPU first to rule out list order.
-        npu["load_ms"] = 5000
+        assert npu["load_ms"] == 5000
+        wrong_sdk = subprocess.run(
+            [ROOT / "target/release/examples/stream_input", path, npu["id"]],
+            input=json.dumps(dict(request, revision=other_revision)) + "\n",
+            text=True,
+            capture_output=True,
+            check=False,
+            env=env,
+            timeout=30,
+        )
+        assert wrong_sdk.returncode and "plan cannot serve request" in wrong_sdk.stderr
         denoiser = next(p for p in catalog["plans"] if p["model"] == "latent-denoiser")
-        catalog.update(prewarm=[gpu["id"]], plans=[npu, gpu, denoiser])
+        catalog.update(prewarm=[gpu["id"]], plans=[other, npu, gpu, denoiser])
         catalog["devices"][gpu_device] = 801
         need = gpu["session_mib"][gpu_device] + gpu["work_mib"][gpu_device]
         with serve(root, catalog, env) as sock:
             wait_for(sock, gpu["id"], "ready")
+            versions = call(sock, {"models": True})["revisions"]["mnist-12"]
+            assert set(versions) == {revision, other_revision}
             before = call(sock, {"resources": True})["domains"][gpu_device]
             initial = call(sock, dict(request, id="auto-before"))
             assert (
@@ -162,17 +195,22 @@ def replay(folder, python):
                 },
             )
             assert "ok" in continued and continued["plan"] == denoiser["id"], continued
-        # Corrupt the required hardware signature in the package declaration. A
-        # standalone sidecar may not bypass this target, even on a healthy device.
-        entry = package / "edge_model.py"
-        entry.write_text(entry.read_text().replace("0x8086:0xad1d", "0xffff:0xffff"))
-        rejected = json.loads(subprocess.check_output(args, env=env))
-        remaining = [
-            p["compute"] for p in rejected["plans"] if p["model"] == "mnist-12"
-        ]
-        assert remaining == [[gpu_device]], rejected
-        diagnostic = rejected["device_probe_errors"][f"{npu_device}/{package.name}"]
-        assert "0xffff:0xffff" in diagnostic
+            denied = call(
+                sock,
+                dict(
+                    request,
+                    id="wrong-pair",
+                    revision=other_revision,
+                    devices=[npu_device],
+                ),
+            )
+            assert "no compatible plan" in denied.get("error", ""), denied
+            variant_reply = call(
+                sock, dict(request, id="variant", revision=other_revision)
+            )
+            assert variant_reply["plan"] == other["id"], variant_reply
+            variant_scores = variant_reply["ok"]["tensors"][output_name]["values"]
+            assert np.argmax(variant_scores) == 0
         return {
             "model": "mnist-12",
             "revision": gpu["options"]["revision"],
@@ -194,6 +232,10 @@ def replay(folder, python):
                 "pinned_npu_matches": True,
             },
             "incompatible_target": diagnostic,
+            "other_revision": other_revision,
+            "other_revision_label": int(np.argmax(variant_scores)),
+            "revision_device_refusal": denied["error"],
+            "sdk_wrong_revision_refused": True,
         }
 
 

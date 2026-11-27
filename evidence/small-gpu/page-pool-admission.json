@@ -1,0 +1,40 @@
+{
+  "device": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "bf16_floor": "ValueError: no eligible deployment for /home/deepin/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 2097152 bytes, pool ceiling is 1048576 bytes",
+  "int8_floor": "ValueError: no eligible deployment for /home/deepin/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 1064960 bytes, pool ceiling is 1048576 bytes",
+  "eligible_at_1_mib": [
+    [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "cpu:0"
+    ],
+    [
+      "cpu:0"
+    ]
+  ],
+  "rejected_while_cold": "no compatible plan for input; plan Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: /input_ids requires an array with at most 64 items",
+  "backing_at_exact_limit_bytes": 2097152,
+  "wide_plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide",
+  "logp": [
+    -4.9969635009765625,
+    -4.9969635009765625,
+    -5.3719635009765625
+  ],
+  "equals_pinned_reference": true,
+  "no_route": "no compatible plan for input; plan Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: /input_ids requires an array with at most 64 items; plan Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b-wide: /input_ids requires an array with at most 128 items",
+  "sdk_relocation": {
+    "equal": true,
+    "input_refusal": "destination input constraint: /input_ids requires an array with at most 64 items"
+  },
+  "prior": {
+    "commit": "ad36eff",
+    "gpu_pool_mib": 1,
+    "input_tokens": 1,
+    "reply": {
+      "error": "KV page pool exhausted",
+      "error_kind": "invalid_request",
+      "id": "one"
+    }
+  }
+}

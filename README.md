@@ -279,6 +279,8 @@ worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持�
 
 HTTP(S) 默认给连接阶段 30 秒，传输速率持续低于每秒 1 字节达 30 秒也会退出。设备部署可用 `EDGE_FETCH_STALL_SECS`（正整数秒）设置这两个时间窗口。持续取得数据的大权重可以超过该时长。这个设置只影响远程制品获取，模型进程的命令时限由设备计划配置。[并发安装与失败接续的实测](evidence/intel-npu/concurrent-install.json)
 
+共享服务在准备 `release` 期间报告 `instances[计划 ID].state = "installing"`。制品下载、摘要校验和发布在独立线程执行，这时请求仍可取消或按排队时限到期。下载结束后记录 `lifecycle.artifacts.elapsed_ms`，调度器再按当前预算决定是否驱逐其他实例、加载进程和执行预热。业务请求全部离开后，已经开始的安装可完成并保存在磁盘；预热清单仍按部署方的显式要求执行。直连 Rust SDK 的 `Executor::load` 自动完成安装，应用也可用 `edge::prepare_release(&plan, catalog_root)` 提前准备磁盘制品。[同一 NPU 的冷安装与热请求](evidence/intel-npu/staged-activation.json)
+
 ### CUDA Graph 的显存额度和回收
 
 Qwen 的词表投影支持按行数捕获。部署方可以在计划的 `options` 中同时设置 `"cuda_graph_buckets": [1, 4]` 和 `"cuda_graph_bucket_mib": {"1": 3, "4": 24}`。数值是为每个桶留出的常驻 MiB，按目标卡和实际权重校准。显式分配的合计必须放得进该计划在权重额度和缓存池额度之外的 GPU 常驻空间。只配置桶列表的旧计划仍可运行。

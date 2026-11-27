@@ -148,6 +148,11 @@ impl Executor {
             self.plan.model == target.plan.model,
             "different logical model"
         );
+        ensure!(
+            contracts::snapshot_compatibility(self.load_report(), target.load_report())
+                != Some(false),
+            "incompatible snapshot protocol or group"
+        );
         let folder = tempfile::tempdir()?;
         let written = self
             .instance

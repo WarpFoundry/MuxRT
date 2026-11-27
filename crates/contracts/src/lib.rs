@@ -7,6 +7,24 @@ use std::path::PathBuf;
 pub const ABI: u32 = 1;
 pub type Memory = BTreeMap<String, u64>;
 
+/// Explicit compatibility of the installed codecs. Older workers negotiate on import.
+pub fn snapshot_compatibility(source: &Value, target: &Value) -> Option<bool> {
+    fn protocol(report: &Value) -> Option<&str> {
+        report.get("snapshot_protocol").and_then(Value::as_str)
+    }
+    let (src, dst) = (protocol(source), protocol(target));
+    if src.is_none() && dst.is_none() {
+        return None;
+    }
+    Some(
+        src.is_some_and(|p| !p.is_empty())
+            && src == dst
+            && source["snapshot_group"]
+                .as_str()
+                .is_some_and(|g| !g.is_empty() && Some(g) == target["snapshot_group"].as_str()),
+    )
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Request {
     pub id: String,

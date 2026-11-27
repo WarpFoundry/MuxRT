@@ -24,12 +24,14 @@ class PayloadWriter:
 
 
 class PackageCheckpoint:
+    protocol = "edge-model-checkpoint-v1"
+
     def __init__(self, plan, model, schema):
         self.model = model
         self.tasks = plan["tasks"]
         self.group = json.dumps(
             [
-                "edge-model-checkpoint-v1",
+                self.protocol,
                 plan["model"],
                 plan["options"]["revision"],
                 schema,

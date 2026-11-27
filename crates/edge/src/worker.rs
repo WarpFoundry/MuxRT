@@ -66,6 +66,7 @@ impl Peer {
         if !peer.bounded_staging {
             if let Some(report) = peer.load_report.as_object_mut() {
                 report.remove("snapshot_group");
+                report.remove("snapshot_protocol");
                 report.remove("host_checkpoint");
             }
         }

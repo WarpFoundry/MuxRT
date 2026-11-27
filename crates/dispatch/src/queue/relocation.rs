@@ -49,6 +49,13 @@ impl Dispatcher {
         if !self.at_safe_point(source) || !self.at_safe_point(target) {
             return Ok(None);
         }
+        ensure!(
+            contracts::snapshot_compatibility(
+                &self.residents[&source].load_report,
+                &self.residents[&target].load_report
+            ) != Some(false),
+            "incompatible snapshot protocol or group"
+        );
         let amount = transfer_budget(src, dst, staging_mib)
             .ok_or_else(|| anyhow::anyhow!("reservation overflow"))?;
         let shortage = self.ledger().shortage(&[&amount]);
@@ -200,8 +207,11 @@ impl Dispatcher {
                 if source == target
                     || !self.at_safe_point(target)
                     || src.model != dst.model
-                    || src.plugin != dst.plugin
-                    || Some(group) != other.load_report["snapshot_group"].as_str()
+                    || !contracts::snapshot_compatibility(&resident.load_report, &other.load_report)
+                        .unwrap_or(
+                            src.plugin == dst.plugin
+                                && Some(group) == other.load_report["snapshot_group"].as_str(),
+                        )
                     || waiting.refused_moves.contains(&(source, target))
                     || rows.iter().any(|e| !dst.accepts(&e.job))
                 {

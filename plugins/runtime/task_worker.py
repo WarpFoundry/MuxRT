@@ -60,9 +60,9 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 if checkpoint_factory is not None:
                     checkpoint = checkpoint_factory(req["plan"], backend)
                     if isinstance(result, dict):
-                        result = {k:v for k,v in result.items() if k not in ("snapshot_group","host_checkpoint")}
+                        result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint")}
                     if checkpoint is not None:
-                        result = dict(result or {}, snapshot_group=checkpoint.group, host_checkpoint="directory-v1")
+                        result = dict(result or {}, snapshot_group=checkpoint.group, snapshot_protocol=checkpoint.protocol, host_checkpoint="directory-v1")
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "open":

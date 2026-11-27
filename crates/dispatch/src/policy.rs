@@ -10,6 +10,10 @@ pub struct DrainCost {
 /// Changing the policy changes the decisions, not ownership of queues or memory.
 pub trait Policy: Send {
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
+    /// Prefer advancing existing work when all routes already have this many runnable peers.
+    fn ready_width(&self, _plan: &Plan, _job: &Request) -> Option<usize> {
+        None
+    }
     /// How long a recent, observation-only shortage may defer an idle eviction.
     fn keep_warm_ms(&self, _waiting: &Request, _measured_reload_ms: f64) -> f64 {
         0.
@@ -40,6 +44,11 @@ pub trait Policy: Send {
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn ready_width(&self, plan: &Plan, job: &Request) -> Option<usize> {
+        let width = plan.step_batch_limit(&job.task);
+        (width > 1 && job.deadline_ms.is_none()).then_some(width)
+    }
+
     fn keep_warm_ms(&self, waiting: &Request, measured_reload_ms: f64) -> f64 {
         if waiting.deadline_ms.is_none() {
             measured_reload_ms

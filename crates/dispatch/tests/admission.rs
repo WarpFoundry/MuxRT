@@ -1492,3 +1492,25 @@ fn keep_idle_peer_when_active_sessions_prevent_admission_even_after_eviction() {
     done(&mut d, &a, true);
     assert!(matches!(d.next_action(), Some(Action::Unload { .. })));
 }
+
+#[test]
+fn advance_a_full_runnable_width_before_opening_another_peer() {
+    let mut cat = catalog();
+    cat.plans[0].step_batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for id in ["one", "two", "three"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let a = step(&mut d, "one");
+    done(&mut d, &a, false);
+    let b = step(&mut d, "two");
+    done(&mut d, &b, false);
+    let mut urgent = job("urgent", "large", 8);
+    urgent.deadline_ms = Some(1000);
+    d.add(urgent).unwrap();
+    let urgent = step(&mut d, "urgent");
+    done(&mut d, &urgent, true);
+    let a = step(&mut d, "one");
+    done(&mut d, &a, true);
+    step(&mut d, "three");
+}

@@ -1,0 +1,18 @@
+{
+  "complete": false,
+  "engine_commit": "68e782d",
+  "reason": "Stopped after observing runnable sessions exceed one batch width for minutes with foreground requests waiting.",
+  "elapsed_since_first_request_s": 573.9,
+  "completed": {
+    "warm": 4,
+    "clock": 1,
+    "decision": 93,
+    "embed": 80,
+    "deadline": 2,
+    "audio": 5,
+    "generate": 12
+  },
+  "active_sessions": {
+    "Qwen3.5-0.8B": 35
+  }
+}

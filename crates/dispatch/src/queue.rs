@@ -494,8 +494,39 @@ impl Dispatcher {
             .values()
             .filter(|e| !e.input_wait || e.cancelled)
             .collect();
-        order.sort_by_key(|e| {
+        let mut runnable = BTreeMap::new();
+        for entry in &order {
+            if let Some(plan) = entry.bound {
+                if !entry.cancelled && !entry.input_wait {
+                    *runnable
+                        .entry((plan, &entry.job.task, entry.job.priority))
+                        .or_insert(0usize) += 1;
+                }
+            }
+        }
+        order.sort_by_cached_key(|e| {
+            // A full execution width is already waiting on every compatible route. Give it a
+            // turn before opening another session, but still try the open if nobody can advance.
+            let defer_open = !runnable.is_empty()
+                && e.bound.is_none()
+                && e.parked.is_none()
+                && self
+                    .catalog
+                    .plans
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, plan)| plan.accepts(&e.job) && plan.compatible(&self.catalog))
+                    .all(|(index, plan)| {
+                        self.policy.ready_width(plan, &e.job).is_some_and(|width| {
+                            runnable
+                                .get(&(index, &e.job.task, e.job.priority))
+                                .copied()
+                                .unwrap_or(0)
+                                >= width
+                        })
+                    });
             (
+                defer_open,
                 std::cmp::Reverse(self.policy.rank(&e.job, self.tick - e.since)),
                 e.ticket,
             )

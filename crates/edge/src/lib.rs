@@ -1,5 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
+mod recovery;
 pub use install::{prepare_release, ReleaseProbe};
 pub mod journal;
 pub mod worker;
@@ -66,6 +67,7 @@ impl Client {
 
 #[derive(Clone)]
 struct SessionAdmission {
+    checkpoint: Option<host_state::HostCheckpoint>,
     task: String,
     matched: BTreeMap<String, Option<Value>>,
     array_lengths: BTreeMap<String, usize>,
@@ -176,6 +178,14 @@ impl Executor {
                     {
                         self.sessions.remove(id);
                     }
+                    Action::Step {
+                        id, start: None, ..
+                    }
+                    | Action::Input { id, .. } => {
+                        if let Some(session) = self.sessions.get_mut(id) {
+                            session.checkpoint = None;
+                        }
+                    }
                     _ => {}
                 }
                 Ok(progress)
@@ -212,6 +222,7 @@ impl Executor {
         }
         // Record absent paths and matched values. Do not retain the full input for relocation.
         let admission = SessionAdmission {
+            checkpoint: None,
             task: request.task.clone(),
             array_lengths: self
                 .candidate_arrays
@@ -300,47 +311,7 @@ impl Executor {
         target: &mut Executor,
         staging_bytes: Option<u64>,
     ) -> Result<Value> {
-        ensure!(
-            self.plan.model == target.plan.model,
-            "different logical model"
-        );
-        ensure!(
-            contracts::snapshot_compatibility(self.load_report(), target.load_report())
-                != Some(false),
-            "incompatible snapshot protocol or group"
-        );
-        ensure!(
-            self.plan.revision() == target.plan.revision(),
-            "different model artifact revisions"
-        );
-        let admission = self.sessions.get(id).context("unknown live session")?;
-        ensure!(
-            !target.sessions.contains_key(id),
-            "destination already owns session {id}"
-        );
-        ensure!(
-            target.plan.tasks.contains(&admission.task),
-            "destination does not support task {}",
-            admission.task
-        );
-        if let Some((path, max)) = target
-            .plan
-            .array_mismatch(&admission.task, |p| admission.array_lengths.get(p).copied())
-        {
-            anyhow::bail!(
-                "destination input constraint: {path} requires an array with at most {max} items"
-            );
-        }
-        for (path, expected) in &target.plan.input_equals {
-            ensure!(
-                match admission.matched.get(path) {
-                    Some(Some(v)) => v == expected,
-                    Some(None) => target.plan.input_optional.contains(path),
-                    None => false,
-                },
-                "destination input constraint at {path} was not matched at admission"
-            );
-        }
+        let admission = self.check_destination(id, target)?;
         let folder = tempfile::tempdir()?;
         let (written, serialized) = self
             .instance
@@ -350,7 +321,7 @@ impl Executor {
             .instance
             .transfer("restore", id, folder.path(), staging_bytes)?;
         // The destination now owns a restored session even if source cancellation subsequently fails.
-        target.sessions.insert(id.to_owned(), admission.clone());
+        target.sessions.insert(id.to_owned(), admission);
         let released = self.apply(Action::Cancel {
             plan: 0,
             id: id.into(),
@@ -365,9 +336,16 @@ impl Executor {
                 // Restore has committed. An ambiguous release cannot leave two runnable copies.
                 self.instance.terminate();
                 self.sessions.remove(id);
-                let lost: Vec<_> = std::mem::take(&mut self.sessions).into_keys().collect();
-                receipt["retired_source"] =
-                    json!({"reason":format!("{reason:#}"),"lost_sessions":lost});
+                let mut lost = Vec::new();
+                self.sessions.retain(|name, session| {
+                    if session.checkpoint.is_some() {
+                        return true;
+                    }
+                    lost.push(name.clone());
+                    false
+                });
+                receipt["retired_source"] = json!({"reason":format!("{reason:#}"),"lost_sessions":lost,
+                           "recoverable_sessions":self.sessions.keys().collect::<Vec<_>>()});
             }
         }
         Ok(receipt)

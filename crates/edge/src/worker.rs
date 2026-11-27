@@ -314,6 +314,27 @@ impl Instance {
         )
     }
 
+    pub(crate) fn boundary_snapshot(
+        &mut self,
+        op: &str,
+        id: &str,
+        directory: &Path,
+        bytes: u64,
+        sequence: u64,
+        partial: &Value,
+    ) -> Result<Value> {
+        ensure!(
+            self.peer.bounded_staging && self.load_report()["verified_input_snapshot"] == true,
+            "worker does not support verified input checkpoints"
+        );
+        self.peer
+            .call(
+                json!({"op":op, "id":id, "directory":directory, "staging_bytes":bytes,
+                              "expected_boundary":{"next_sequence":sequence, "partial":partial}}),
+            )?
+            .map_err(|e| anyhow!(e))
+    }
+
     /// The exporter's receipt and, for bounded moves, the verified serialized byte count.
     pub fn export_snapshot(
         &mut self,

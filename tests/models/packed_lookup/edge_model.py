@@ -33,17 +33,18 @@ class PathScore:
         return {
             "indices": iter(data["indices"]),
             "remaining": len(data["indices"]),
-            "sum": 0,
+            "sum": torch.zeros((), dtype=torch.int32, device="cuda"),
         }
 
     def step(self, state):
         self.weights.begin_step()
         table = self.weights["lookup"]
-        state["sum"] += int(table[next(state["indices"])])
+        state["sum"].add_(table[next(state["indices"])])
+        torch.cuda.current_stream().synchronize()
         state["remaining"] -= 1
         result = {"phase": "lookup", "work": {"unit": "lookups", "count": 1}}
         if state["remaining"] == 0:
-            result["output"] = {"score": state["sum"]}
+            result["output"] = {"score": int(state["sum"])}
         return result
 
 

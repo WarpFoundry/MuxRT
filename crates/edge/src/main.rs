@@ -260,13 +260,13 @@ fn event(
             journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
                 || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms}));
             let id = done.request.id;
-            core.finish_relocation_with_report(
+            let transfer = done.result.as_ref().unwrap_or(&Value::Null);
+            core.finish_relocation_with_reports(
                 &id,
                 success,
                 done.ms,
-                done.result
-                    .as_ref()
-                    .map_or(&Value::Null, |r| &r["destination"]),
+                &transfer["source_release"],
+                &transfer["destination"],
             );
             if let Some((plan, error)) = done.fault {
                 retire(journal, core, clients, actors, plan, error, done.ms);

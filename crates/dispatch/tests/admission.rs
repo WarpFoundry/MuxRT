@@ -1679,12 +1679,22 @@ fn batch_sampling_and_transfer_keep_private_backing_with_the_right_session() {
     sample(&mut d);
     assert_eq!(owner(&d, "a")["sampled_session_bytes"]["gpu"], 4 * mib);
     assert_eq!(d.reserve_relocation("a", "dst", 1).unwrap(), Some((0, 1)));
-    d.finish_relocation_with_report(
+    d.finish_relocation_with_reports(
         "a",
         true,
         1.,
-        &json!({"session_allocated_bytes":{"gpu":mib}}),
+        &json!({"shared_session_bytes":{"gpu":2*mib}}),
+        &json!({"session_allocated_bytes":{"gpu":mib},"shared_session_bytes":{"gpu":0}}),
     );
+    let status = d.resources();
+    let residents = status["owners"].as_array().unwrap();
+    for (plan, shared) in [("src", 2 * mib), ("dst", 0)] {
+        let resident = residents
+            .iter()
+            .find(|r| r["kind"] == "resident" && r["plan"] == plan)
+            .unwrap();
+        assert_eq!(resident["shared_session_bytes"]["gpu"], shared);
+    }
     let moved = owner(&d, "a");
     assert_eq!(moved["plan"], "dst");
     assert_eq!(moved["session_allocated_bytes"]["gpu"], mib);

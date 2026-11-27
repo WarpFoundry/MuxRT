@@ -91,11 +91,22 @@ pub(super) fn start_move(
                 plan: src,
                 id: id.clone(),
             };
-            if let Err(e) = from.as_mut().unwrap().process(&cancel) {
+            let released =
+                from.as_mut()
+                    .unwrap()
+                    .process(&cancel)
+                    .and_then(|outcome| match outcome {
+                        Outcome::Advanced(progress) => Ok(progress.telemetry),
+                        _ => Err(anyhow!("unexpected source cancellation reply")),
+                    });
+            let source_release = released.unwrap_or_else(|e| {
                 from.take();
                 fault = Some((src, format!("failed to release migrated source: {e:#}")));
-            }
-            Ok(json!({"id":id,"target":request.target,"snapshot":written,"destination":restored}))
+                Value::Null
+            });
+            Ok(
+                json!({"id":id,"target":request.target,"snapshot":written,"destination":restored,"source_release":source_release}),
+            )
         })();
         let _ = events.send(Event::Moved(Finished {
             request,

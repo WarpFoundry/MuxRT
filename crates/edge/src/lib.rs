@@ -262,8 +262,8 @@ impl Executor {
             .transfer("restore", id, folder.path(), staging_bytes)?;
         // The destination now owns a restored session even if source cancellation subsequently fails.
         target.sessions.insert(id.to_owned(), admission.clone());
-        self.cancel(id)?;
-        Ok(json!({"snapshot":written,"destination":restored}))
+        let released = self.apply(Action::Cancel { plan: 0, id: id.into() })?;
+        Ok(json!({"snapshot":written,"destination":restored,"source_release":released.telemetry}))
     }
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<Progress> {
         self.apply(Action::Input {

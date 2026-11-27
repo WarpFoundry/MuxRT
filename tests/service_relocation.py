@@ -49,6 +49,10 @@ def trial(catalog):
                 assert "checkpoint_export needs" in denied["error"], denied
                 moved = call(sock, dict(move, staging_mib=64))
                 assert moved.get("target") == dest, moved
+                if original.get("lazy_session_domains"):
+                    device, = original["compute"]
+                    assert moved["destination"]["session_allocated_bytes"][device] > 0
+                    assert moved["source_release"]["shared_session_bytes"] == {device: 0}
                 ended = response.result()
             assert ended["plan"] == dest and ended["ok"]["token_ids"] == expected, ended
             moves = [step for step in ended["trace"] if step["phase"] == "relocate"]

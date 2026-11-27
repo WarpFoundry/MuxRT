@@ -114,6 +114,17 @@ impl Dispatcher {
         ms: f64,
         report: &Value,
     ) {
+        self.finish_relocation_with_reports(id, restored, ms, &Value::Null, report);
+    }
+
+    pub fn finish_relocation_with_reports(
+        &mut self,
+        id: &str,
+        restored: bool,
+        ms: f64,
+        source_release: &Value,
+        report: &Value,
+    ) {
         let grant = self.relocations.remove(id).expect("active transfer");
         let target = self.residents.get_mut(&grant.target).unwrap();
         if restored {
@@ -125,6 +136,12 @@ impl Dispatcher {
             self.residents.get_mut(&i).unwrap().maintenance = false;
         }
         if restored {
+            let source = self.residents.get_mut(&grant.source).unwrap();
+            if source_release.is_null() {
+                source.forget_pool_backing();
+            } else {
+                source.report_pools(source_release);
+            }
             for peer in self
                 .entries
                 .values_mut()

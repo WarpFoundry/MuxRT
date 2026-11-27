@@ -120,6 +120,7 @@ struct Resident {
     physical_release: Memory,
     recent_growth: BTreeMap<String, GrowthCharge>,
     pools: BTreeMap<String, ResidentPool>,
+    shared_session_bytes: Memory,
     trim_memory: bool,
     cache_debt: Memory,
     workspace: Memory,
@@ -128,6 +129,12 @@ struct Resident {
 
 impl Resident {
     fn report_pools(&mut self, report: &Value) {
+        if let Some(shared) = report["shared_session_bytes"].as_object() {
+            self.shared_session_bytes = shared
+                .iter()
+                .filter_map(|(domain, amount)| Some((domain.clone(), amount.as_u64()?)))
+                .collect();
+        }
         let now = Instant::now();
         for pool in self.pools.values_mut() {
             pool.acknowledged = now;
@@ -164,6 +171,7 @@ impl Resident {
     }
 
     fn forget_pool_backing(&mut self) {
+        self.shared_session_bytes.clear();
         for pool in self.pools.values_mut() {
             pool.revocable_mib = 0;
             pool.allocated = 0;

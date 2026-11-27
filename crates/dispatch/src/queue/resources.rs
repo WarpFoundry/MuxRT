@@ -50,7 +50,11 @@ impl Dispatcher {
                 Owner::Transfer(id,src,dst)=>json!({"kind":"transfer","request":id,"source":plans[src].id,"target":plans[dst].id}),
                 Owner::Resident(i)=>{
                     let mut owner = json!({"kind":"resident","plan":plans[i].id});
-                    for (d, pool) in &self.residents[&i].pools {
+                    let resident = &self.residents[&i];
+                    if !resident.shared_session_bytes.is_empty() {
+                        owner["shared_session_bytes"] = json!(resident.shared_session_bytes);
+                    }
+                    for (d, pool) in &resident.pools {
                         owner["resident_pool_bytes"][d] = json!({"quota":pool.quota,"allocated":pool.allocated,
                             "sampled_allocated":pool.sampled_allocated});
                         if pool.revocable_mib > 0 { owner["resident_pool_bytes"][d]["revocable_mib"] = json!(pool.revocable_mib); }

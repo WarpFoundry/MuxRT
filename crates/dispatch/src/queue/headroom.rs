@@ -200,15 +200,25 @@ impl Dispatcher {
         Some(resident)
     }
 
-    /// A low reading alone should not retire another instance before the probe can observe the first release.
-    pub(super) fn release_needs_observation(&self, domain: &str) -> bool {
+    /// Physical domains where a timed admission needs a reading taken after this receipt.
+    pub fn take_memory_refreshes(&mut self) -> BTreeMap<String, Instant> {
+        std::mem::take(&mut self.memory_refreshes)
+    }
+
+    pub(super) fn unobserved_release(&self, domain: &str) -> Option<Instant> {
         let sampled = self
             .domain_probes
             .get(domain)
             .map_or(self.probe_started, |probe| probe.started);
         self.released_at
             .get(domain)
-            .is_some_and(|ack| *ack >= sampled)
+            .copied()
+            .filter(|ack| *ack >= sampled)
+    }
+
+    /// A low reading alone should not retire another instance before the probe can observe the first release.
+    pub(super) fn release_needs_observation(&self, domain: &str) -> bool {
+        self.unobserved_release(domain).is_some()
             || self
                 .residents
                 .values()

@@ -71,3 +71,42 @@ pub fn provider_sample<T: serde::de::DeserializeOwned>(
     Ok(serde_json::from_slice(&out.stdout)
         .with_context(|| format!("invalid {kind} probe result"))?)
 }
+
+/// Each provider has one serial sampler. Several receipts while it is busy need only one wake-up.
+pub struct MemorySampler {
+    wake: std::sync::mpsc::SyncSender<()>,
+    requested_after: Option<std::time::Instant>,
+}
+
+impl MemorySampler {
+    pub fn start(mut sample: impl FnMut(std::time::Instant) -> bool + Send + 'static) -> Self {
+        use std::{
+            sync::mpsc,
+            time::{Duration, Instant},
+        };
+        let (wake, requests) = mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            while sample(Instant::now()) {
+                if requests.recv_timeout(Duration::from_secs(1))
+                    == Err(mpsc::RecvTimeoutError::Disconnected)
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            wake,
+            requested_after: None,
+        }
+    }
+
+    pub fn refresh_after(&mut self, receipt: std::time::Instant) {
+        if self
+            .requested_after
+            .is_none_or(|previous| receipt > previous)
+        {
+            self.requested_after = Some(receipt);
+            let _ = self.wake.try_send(());
+        }
+    }
+}

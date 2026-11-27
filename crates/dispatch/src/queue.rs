@@ -477,6 +477,7 @@ pub struct Dispatcher {
     probe_started: Instant,
     domain_probes: BTreeMap<String, headroom::DomainProbe>,
     released_at: BTreeMap<String, Instant>,
+    memory_refreshes: BTreeMap<String, Instant>,
     recent_drops: BTreeMap<String, VecDeque<(Instant, u64)>>,
 }
 
@@ -553,6 +554,7 @@ impl Dispatcher {
             probe_started: Instant::now(),
             domain_probes: BTreeMap::new(),
             released_at: BTreeMap::new(),
+            memory_refreshes: BTreeMap::new(),
             recent_drops: BTreeMap::new(),
         })
     }
@@ -728,6 +730,7 @@ impl Dispatcher {
         let mut growth_failure = None;
         let mut drain = None;
         let mut new_waits = Vec::new();
+        let mut refreshes = BTreeMap::new();
         let mut placement_report = None;
         'requests: for (_, e) in ranked {
             let mut candidates: Vec<_> = self
@@ -861,6 +864,11 @@ impl Dispatcher {
                         && (extra <= eventual[device] || self.release_needs_observation(device))
                     {
                         waiting_for_grant = true;
+                        if e.job.deadline_ms.is_some() {
+                            if let Some(ack) = self.unobserved_release(device) {
+                                refreshes.insert(device.clone(), ack);
+                            }
+                        }
                     } else if extra > *free && !shortage.contains(device) {
                         shortage.push(device.clone());
                     }
@@ -1088,6 +1096,7 @@ impl Dispatcher {
                 break;
             }
         }
+        self.memory_refreshes.extend(refreshes);
         for (id, wait) in new_waits {
             self.entries.get_mut(&id)?.route_wait = Some(wait);
         }

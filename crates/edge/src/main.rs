@@ -71,11 +71,7 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     } else if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
     } else if let Some(id) = v["append_input"].as_str() {
-        Event::Append(
-            id.into(),
-            serde_json::from_value(v["chunk"].take())?,
-            reply,
-        )
+        Event::Append(id.into(), serde_json::from_value(v["chunk"].take())?, reply)
     } else {
         if let Some(job) = v.get_mut("submit") {
             Event::Submit(serde_json::from_value(job.take())?, reply, true)
@@ -537,6 +533,7 @@ fn drive(
     let mut pending = BTreeMap::new();
     let mut drain = false;
     let journal = Journal::from_env();
+    let mut memory_samplers = Vec::new();
     if cat.live_probe {
         core.begin_memory_probes()?;
         core.begin_compute_probes();
@@ -556,26 +553,18 @@ fn drive(
                 thread::sleep(Duration::from_secs(1));
             });
         }
-        for provider in cat.memory_probes.iter().flat_map(|probes| probes.keys()) {
-            let provider = provider.clone();
-            let catalog = cat.clone();
-            let events = tx.clone();
-            let root = root.clone();
-            thread::spawn(move || {
-                let probe = &catalog.memory_probes.as_ref().unwrap()[&provider];
-                loop {
-                    let started = Instant::now();
-                    let sample = probe::provider_sample(&probe.command, "memory", &root)
-                        .map_err(|e| format!("{e:#}"));
-                    if events
-                        .send(Event::ProviderHeadroom(provider.clone(), started, sample))
-                        .is_err()
-                    {
-                        break;
-                    }
-                    thread::sleep(std::time::Duration::from_secs(1));
-                }
+        for (provider, descriptor) in cat.memory_probes.iter().flat_map(|probes| probes.iter()) {
+            let (owner, catalog, root, events) =
+                (provider.clone(), cat.clone(), root.clone(), tx.clone());
+            let sampler = probe::MemorySampler::start(move |started| {
+                let command = &catalog.memory_probes.as_ref().unwrap()[&owner].command;
+                let sample =
+                    probe::provider_sample(command, "memory", &root).map_err(|e| format!("{e:#}"));
+                events
+                    .send(Event::ProviderHeadroom(owner.clone(), started, sample))
+                    .is_ok()
             });
+            memory_samplers.push((descriptor.domains.clone(), sampler));
         }
     }
     if cat.live_probe && cat.memory_probes.is_none() {
@@ -584,15 +573,12 @@ fn drive(
         }
         let events = tx.clone();
         let devices = cat.devices.clone();
-        thread::spawn(move || loop {
-            if events
-                .send(Event::Headroom(Instant::now(), probe::available(&devices)))
-                .is_err()
-            {
-                break;
-            }
-            thread::sleep(std::time::Duration::from_secs(1));
+        let sampler = probe::MemorySampler::start(move |started| {
+            events
+                .send(Event::Headroom(started, probe::available(&devices)))
+                .is_ok()
         });
+        memory_samplers.push((cat.devices.keys().cloned().collect(), sampler));
     }
     let probe_interval = Duration::from_millis(250);
     let mut last_probe = Instant::now();
@@ -712,6 +698,18 @@ fn drive(
         if journal.enabled() {
             for risk in core.take_deadline_risks() {
                 journal.record(Level::Info, "deadline_at_risk", || risk);
+            }
+        }
+        let refreshes = core.take_memory_refreshes();
+        if !refreshes.is_empty() {
+            for (domains, sampler) in &mut memory_samplers {
+                if let Some(receipt) = domains
+                    .iter()
+                    .filter_map(|domain| refreshes.get(domain))
+                    .max()
+                {
+                    sampler.refresh_after(*receipt);
+                }
             }
         }
         if drain && core.idle() {

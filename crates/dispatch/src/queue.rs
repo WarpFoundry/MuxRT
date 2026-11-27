@@ -741,20 +741,25 @@ impl Dispatcher {
                     }
                 }
                 if possible_eviction.is_none() {
-                    possible_eviction = self
-                        .residents
-                        .iter()
-                        .filter(|(k, r)| {
-                            **k != i
-                                && r.busy.is_none()
-                                && !r.maintenance
-                                && !self.entries.values().any(|j| j.bound == Some(**k))
-                                && shortage
-                                    .iter()
-                                    .any(|d| r.charged.get(d).copied().unwrap_or(0) > 0)
-                        })
-                        .min_by_key(|(j, r)| self.retirement_key(**j, r.last))
-                        .map(|(&k, _)| k);
+                    let idle = self.residents.iter().filter(|(k, r)| {
+                        **k != i
+                            && r.busy.is_none()
+                            && !r.maintenance
+                            && !self.entries.values().any(|j| j.bound == Some(**k))
+                            && shortage
+                                .iter()
+                                .any(|d| r.charged.get(d).copied().unwrap_or(0) > 0)
+                    });
+                    // Defer destructive eviction if even retiring every idle donor cannot admit this turn.
+                    let mut after_eviction = ledger.clone();
+                    for (_, donor) in idle.clone() {
+                        after_eviction.release(&donor.charged);
+                    }
+                    if after_eviction.shortage(&required).is_empty() {
+                        possible_eviction = idle
+                            .min_by_key(|(j, r)| self.retirement_key(**j, r.last))
+                            .map(|(&k, _)| k);
+                    }
                     if let Some(owner) = possible_eviction {
                         let wait_ms = self
                             .policy

@@ -1472,3 +1472,23 @@ fn observed_drop_can_preserve_a_warm_instance_until_recovery() {
         }
     }
 }
+
+#[test]
+fn keep_idle_peer_when_active_sessions_prevent_admission_even_after_eviction() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 50);
+    cat.plans[1].resident_mib.insert("gpu".into(), 20);
+    cat.plans[2].compute = vec!["gpu".into()];
+    cat.plans[2].resident_mib = [("gpu".into(), 55)].into();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let a = step(&mut d, "active");
+    done(&mut d, &a, false);
+    d.add(job("peer", "other", 8)).unwrap();
+    let b = step(&mut d, "peer");
+    done(&mut d, &b, true);
+    d.add(job("blocked", "small", 12)).unwrap();
+    let a = step(&mut d, "active");
+    done(&mut d, &a, true);
+    assert!(matches!(d.next_action(), Some(Action::Unload { .. })));
+}

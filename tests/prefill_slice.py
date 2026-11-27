@@ -107,6 +107,9 @@ def run(root, catalog, binary, scale, verify_decode):
             for _ in range(5)
         ]
         first = samples[0]
+        isolated = call(sock, dict(long, id="isolated-prefill"))["ok"]
+        assert first["output"] == isolated
+        first["generation_matches_isolated"] = True
         assert all(
             row["output"] == first["output"]
             and row["decision_choice"] == first["decision_choice"]
@@ -114,7 +117,7 @@ def run(root, catalog, binary, scale, verify_decode):
         )
         if verify_decode:
             first["decode_replay"] = interleave_decode(
-                sock, logdir / "edge.jsonl", long, first["output"]
+                sock, logdir / "edge.jsonl", long, isolated
             )
         first["decision_wait_samples_ms"] = [row["decision_wait_ms"] for row in samples]
         first["decision_wait_median_ms"] = median(first["decision_wait_samples_ms"])

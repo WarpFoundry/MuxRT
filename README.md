@@ -320,10 +320,14 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 |---|---|
 | 单次 C++ 前向 | 继承 `edge::ForwardModel`，在工厂中从包目录读取权重，在 `predict(task, input)` 返回 JSON 结果。`main` 调用 `edge::serve_forward(factory)`。 |
 | C++ 多步或增量推理 | 实现 `edge::Model::open(task, input)`，返回模型自有的 `edge::Session`。每次 `step()` 返回带阶段名的进度，`input_boundary` 表示等待输入，`output` 表示结束。需要后续输入时实现 `append(chunk)`。驱动核对输入序号并在结束、步进报错、取消或卸载时释放会话对象。追加输入被拒绝时保留原会话位置，可重试。入口为 `edge::serve_model(factory)`。 |
-| 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的批处理、状态快照等操作。随附的 C++ 头文件覆盖单请求步进，可交错持有多个会话。 |
+| C++ 批量前向 | 模型可另外继承 `edge::RequestBatch`，实现 `predict_batch(task, inputs)`。在目标的 `batch` 中按任务声明最大批宽。每个成功位置交付带 `output` 的终结进度。 |
+| C++ 连续合批 | 模型可另外继承 `edge::StepBatch`，实现 `step_batch(sessions)`，在 `step_batch` 中声明任务上限。由模型在安全点返回 `batch_key`。本次借用的会话对象按输入顺序排列，模型返回对应的新进度或错误。 |
+| 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的状态快照等操作。 |
 | 依赖设备插件派生执行条件 | 同时提供 `native_worker` 和 `provider_options`。设备插件仍校验制品，提供输入约束、计划选项及启动所需的参数和环境。随包程序需能消费该绑定结果。 |
 
 工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](native/include/edge/forward_worker.hpp) · [会话接口](native/include/edge/model_worker.hpp)
+
+批量回调返回 `edge::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](evidence/small-gpu/native-batching.json)
 
 在仓库根目录执行下列命令可生成示例包。假设本机有带 cuBLAS 开发库的 CUDA Toolkit，`CUDA_HOME` 指向其安装目录，并且编译器可找到 nlohmann/json 头文件。
 
@@ -385,6 +389,8 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决策头保留的张量，在只被一个会话持有时计入该会话。页数据及页内量化比例因子计入物理页池；Radix 索引另外保留的递归张量计入实例的前缀预算。实例的 `resident_pool_bytes` 按域合计两种预算与实际分配。移除索引后，如果两个会话仍共同持有一块存储，实例用 `shared_session_bytes` 上报它的绝对字节数，每块计一次。该字段用于观察；授额时仍分别保护每个活动会话的预留。只剩一个持有者后，工作进程在该会话下一个安全点报告独占字节。
 
 会话迁移成功时，直连 SDK 和调度服务都返回目标的 `destination` 与源的 `source_release`。文本插件在目标的 `placement` 中分别报告 `private_destination_bytes` 和 `pooled_destination_bytes`。分配私有张量前校验会话额度，恢复完整 KV 页时使用目标已经获准的池容量。[真机回放](evidence/small-gpu/text-storage-owners.json) · [迁移回执](evidence/small-gpu/text-storage-transfer.json)
+
+批量工作进程可在 ABI 1 回复中同时返回行数组 `ok` 和独立的 `batch_report`。例如 `"batch_report":{"resident_pool_bytes":{"cpu:0":{"quota":1048576,"allocated":16384}}}`。应在设备工作完成并释放本批终结或失败的会话后取样。C++ 模型可实现 `resident_pool_bytes() const`，Python 模型使用同名钩子，驱动会生成回执。任何一行失败时，调度器撤销从行内观察得到的物理占用抵扣与可出借额度，再使用整批回执更新已报告的内存域。实际授额仍受逻辑预算和新的设备余量样本约束。未提供整批回执的旧工作进程继续使用原有行数组。
 
 使用按需分配的常驻池时，包可在模型对象或单次前向函数上提供 `resident_pool_bytes()`。它按物理内存域返回绝对字节数，例如 `{"cpu:0":{"quota":8388608,"allocated":1048576}}`。`quota` 是已计入该实例常驻预算的总池额度，`allocated` 是池实际持有的底层存储，包含仍占内存的空闲块。多个池按域合计，共享引用的底层存储只计一次。普通固定内存模型可省略这个方法。设备插件也可在装载和步骤遥测中提供相同字段。池容量的增加需经过资源准入。
 

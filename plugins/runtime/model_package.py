@@ -62,14 +62,14 @@ def budget(declared, device, domains):
     return amounts
 
 
-def describe(folder, args, queues, root):
+def describe(folder, args, queues, root, binders):
     source = (folder / ENTRY).read_bytes()
     spec = definition(source)
     if not spec["tasks"] or not spec["targets"]:
         raise ValueError("model package must declare tasks and deployment targets")
     release, revision = artifacts(folder, spec["files"], source)
     model = spec.get("model", folder.name)
-    workers, plans = {}, []
+    workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
         target = spec["targets"].get(queue["provider"])
         if target is None or not queue["ready"]:
@@ -77,12 +77,27 @@ def describe(folder, args, queues, root):
         tags = target.get("requires", [])
         if not set(tags) <= set(queue["features"]):
             continue
-        worker = f"edge-model-v1@{device}"
-        workers[worker] = {
-            "program": args.python,
-            "args": [str(root / "plugins/runtime/package_worker.py")],
-            "env": queue.get("worker_env", {}),
-        }
+        if "provider_options" in target:
+            bind = binders.get(queue["provider"])
+            if bind is None:
+                rejected[device] = "device provider does not implement bind_package"
+                continue
+            try:
+                worker, command, options = bind(queue, target, release)
+            except (ValueError, KeyError, TypeError) as error:
+                rejected[device] = str(error)
+                continue
+        else:
+            worker = f"edge-model-v1@{device}"
+            command = {
+                "program": args.python,
+                "args": [str(root / "plugins/runtime/package_worker.py")],
+                "env": queue.get("worker_env", {}),
+            }
+            options = {"entry": f"@release/{ENTRY}"}
+        if worker in workers and workers[worker] != command:
+            raise ValueError(f"conflicting worker definition {worker}")
+        workers[worker] = command
         plan = {
             "id": f"{model}@{revision}@{device}",
             "model": model,
@@ -91,7 +106,7 @@ def describe(folder, args, queues, root):
             "compute": [device],
             "requires": {device: tags},
             "release": release,
-            "options": {"entry": f"@release/{ENTRY}", "revision": revision},
+            "options": dict(options, revision=revision),
         }
 
         for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
@@ -115,7 +130,13 @@ def describe(folder, args, queues, root):
                     if task not in spec["tasks"] or type(width) is not int or width < 1:
                         raise ValueError(f"{model}: invalid {field} width for {task}")
                 plan[field] = limits
+        for field in ("step_ms", "load_ms"):
+            if field in target:
+                value = target[field]
+                if type(value) is not int or value < 0:
+                    raise ValueError(f"{model}: invalid {field} estimate")
+                plan[field] = value
         if "quality" in spec:
             plan["quality"] = spec["quality"]
         plans.append(plan)
-    return workers, plans
+    return workers, plans, rejected

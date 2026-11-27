@@ -2,7 +2,7 @@
 from runtime.extension import load_module
 
 
-def discover(root, extensions=(), disabled=()):
+def discover(root, extensions=(), disabled=(), *, package_binders=None):
     paths = sorted((root / "plugins/devices").glob("*/device_plugin.py"))
     providers, errors = {}, {}
     for group in [paths, extensions]:
@@ -40,6 +40,8 @@ def discover(root, extensions=(), disabled=()):
             raise ValueError(f"device or physical domain registered twice by {name}")
         domains.update(memory)
         compute.update(queues)
+        if package_binders is not None and hasattr(module, "bind_package"):
+            package_binders[name] = module.bind_package
         if hasattr(module,"plans"):
             resolvers.append((name,module.plans))
     for queue in compute.values():

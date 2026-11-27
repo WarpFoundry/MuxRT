@@ -27,8 +27,10 @@ def adapter_paths(overrides, packaged):
 
 
 def build(args):
+    package_binders = {}
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
-                                                 getattr(args,"disable_device_plugin",[]))
+                                                 getattr(args,"disable_device_plugin",[]),
+                                                 package_binders=package_binders)
     features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))
     for device in allowed:
@@ -51,7 +53,13 @@ def build(args):
                 choices.append(matched)
                 break
         if packaged and not choices:
-            choices.append(model_package.describe(folder.resolve(), args, queues, ROOT))
+            workers, candidates, rejected = model_package.describe(
+                folder.resolve(), args, queues, ROOT, package_binders
+            )
+            choices.append((workers, candidates))
+            for device, reason in rejected.items():
+                errors[f"{device}/{folder.name}"] = reason
+                backend_errors.append(f"{device}: {reason}")
         for provider, resolve in backends:
             owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
             if owned:

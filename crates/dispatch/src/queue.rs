@@ -170,6 +170,9 @@ impl Dispatcher {
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
                     && p.valid_batch_workspace()
+                    && p.load_work_mib
+                        .keys()
+                        .all(|domain| catalog.devices.contains_key(domain))
                     && p.cache_growth_mib
                         .keys()
                         .all(|dev| p.resident_mib.contains_key(dev) && p.compute.contains(dev))
@@ -205,10 +208,18 @@ impl Dispatcher {
             self.catalog
                 .plans
                 .iter()
-                .any(|p| p.compatible(&self.catalog)
+                .enumerate()
+                .any(|(i, p)| p.compatible(&self.catalog)
                     && p.accepts(&job)
                     && empty
-                        .shortage(&[&p.resident_mib, &p.session_mib, p.batch_workspace(1)])
+                        .shortage(&[
+                            &p.resident_mib,
+                            &p.session_mib,
+                            &p.dispatch_workspace(
+                                !self.residents.contains_key(&i),
+                                p.batch_workspace(1)
+                            )
+                        ])
                         .is_empty()),
             "no compatible plan fits physical device capacity"
         );
@@ -411,7 +422,8 @@ impl Dispatcher {
                     break 'requests;
                 }
                 let cold = !self.residents.contains_key(&i);
-                let mut required = vec![e.workspace(p)];
+                let workspace = p.dispatch_workspace(cold, e.workspace(p));
+                let mut required = vec![workspace.as_ref()];
                 if cold {
                     required.push(&p.resident_mib);
                 }
@@ -608,7 +620,12 @@ impl Dispatcher {
                 r.workspace = if matches!(&a, Action::Cancel { .. }) {
                     Memory::new()
                 } else {
-                    e.workspace(&self.catalog.plans[*plan]).clone()
+                    let p = &self.catalog.plans[*plan];
+                    p.dispatch_workspace(
+                        matches!(&a, Action::Step { cold: true, .. }),
+                        e.workspace(p),
+                    )
+                    .into_owned()
                 };
                 r.dispatch_width = 1;
                 r.estimate_ms = self
@@ -711,7 +728,7 @@ impl Dispatcher {
                 break;
             }
             let mut extra = Memory::new();
-            for (domain, mib) in p.batch_workspace(width) {
+            for (domain, mib) in p.dispatch_workspace(*cold, p.batch_workspace(width)).iter() {
                 extra.insert(
                     domain.clone(),
                     mib.saturating_sub(initial.get(domain).copied().unwrap_or(0)),
@@ -742,7 +759,9 @@ impl Dispatcher {
         if jobs.len() == 1 {
             return action;
         }
-        r.workspace = p.batch_workspace(jobs.len()).clone();
+        r.workspace = p
+            .dispatch_workspace(*cold, p.batch_workspace(jobs.len()))
+            .into_owned();
         if !resume {
             for job in &jobs[1..] {
                 let e = self.entries.get_mut(&job.id).unwrap();

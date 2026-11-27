@@ -68,6 +68,10 @@ pub struct Plan {
     /// Additional cache capacity the worker can request beyond its initial residency.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub cache_growth_mib: Memory,
+    /// Transient workspace while installing/loading and running the plan's warmup hook.
+    /// Persistent weights and captured graphs belong to resident_mib.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub load_work_mib: Memory,
     pub session_mib: Memory,
     pub work_mib: Memory,
     /// Optional complete per-domain bounds indexed by batch width minus one.
@@ -119,6 +123,23 @@ fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error>
 impl Plan {
     pub fn batch_workspace(&self, width: usize) -> &Memory {
         self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
+    }
+
+    /// Loading completes before the first execution step. Reserve their per-domain maximum.
+    pub fn dispatch_workspace<'a>(
+        &self,
+        cold: bool,
+        work: &'a Memory,
+    ) -> std::borrow::Cow<'a, Memory> {
+        if !cold || self.load_work_mib.is_empty() {
+            return std::borrow::Cow::Borrowed(work);
+        }
+        let mut peak = work.clone();
+        for (domain, size) in &self.load_work_mib {
+            let bound = peak.entry(domain.clone()).or_default();
+            *bound = (*bound).max(*size);
+        }
+        std::borrow::Cow::Owned(peak)
     }
 
     pub fn valid_batch_workspace(&self) -> bool {

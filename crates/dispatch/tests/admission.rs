@@ -610,3 +610,32 @@ fn earliest_member_deadline_and_cold_load_limit_terminal_batch() {
         );
     }
 }
+
+#[test]
+fn cold_batch_holds_startup_peak_until_first_ack() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.load_work_mib = [("gpu".into(), 10), ("cpu".into(), 60)].into();
+    p.batch.insert("test".into(), 2);
+    p.batch_work_mib = vec![[("gpu".into(), 2)].into()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("one", "large", 0)).unwrap();
+    d.add(job("two", "large", 0)).unwrap();
+    let next = step(&mut d, "one");
+    let batch = d.coalesce(next);
+    assert!(matches!(&batch, Action::Batch { cold: true, .. }));
+    d.add(job("peer", "small", 0)).unwrap();
+    assert!(d.next_action().is_none()); // Its CPU plan competes with host-side loading.
+    let report = || Ok(serde_json::from_value(json!({"phase":"done","output":1})).unwrap());
+    let replies = d.finish_batch(&batch, vec![report(), report()], 20.);
+    assert_eq!(
+        replies[0].1["trace"][0]["reserved_work_mib"],
+        json!({"cpu":60,"gpu":10})
+    );
+    let peer = step(&mut d, "peer");
+    d.add(job("warm", "large", 0)).unwrap();
+    let next = step(&mut d, "warm");
+    let (_, row) = d.complete(&next, report().unwrap(), 1.).unwrap();
+    assert_eq!(row["trace"][0]["reserved_work_mib"], json!({"gpu":2}));
+    done(&mut d, &peer, true);
+}

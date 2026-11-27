@@ -1,0 +1,27 @@
+{
+  "baseline": {
+    "receipt": {
+      "error": "unknown session microphone",
+      "id": "microphone"
+    },
+    "session_released": true,
+    "resumed_new_request": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+  },
+  "current": {
+    "receipt": {
+      "deadline_ms": 500,
+      "elapsed_ms": 501.077589,
+      "error": "deadline exceeded",
+      "error_kind": "deadline",
+      "first_dispatch_ms": 0.013794,
+      "id": "microphone",
+      "overdue_ms": 1.077588999999989,
+      "plan": "whisper-tiny@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "release_pending": false,
+      "release_state": "await_input",
+      "work_ms": 2.501124
+    },
+    "session_released": true,
+    "resumed_new_request": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+  }
+}

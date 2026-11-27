@@ -953,3 +953,13 @@ python3 tests/encoder_reclaim_donors.py "$OUT/encoders.json" "$JFK_WAV" "$OUT/en
 ```
 
 `encoders.json` 的生成方式见上一节。`OLD_EDGE` 为 `1532113` 构建的 release 版 `edge`。省略 `--baseline` 时只回放当前服务。
+
+### 流式输入到期后的资源归属与调用结果
+
+同一 GPU 上预热 Whisper Tiny，开始一个 500 毫秒时限的会话并送入一秒 PCM。服务返回下一块序号 1。客户端等资源查询确认会话额度已释放，再送入余下音频。旧版报告会话不存在，现版报告时限到期、原计划和已释放状态。复用相同 ID 重新提交整段语音，转写文本和 token 序列与预热对照一致。调度测试另覆盖仍在等待取消确认、主存中持有检查点、取消期间进程退出、旧回执还未读时复用 ID。原生 HTTP 的包外输入测试检查 504 和响应正文。[前后对照](../evidence/small-gpu/stream-deadline.json) · [音频回放](../tests/stream_deadline.py) · [HTTP 回归](../tests/http_boundaries.py)
+
+```sh
+python3 tests/stream_deadline.py "$OUT/encoders.json" "$JFK_WAV" "$OUT/expiry.json"
+```
+
+同卡内存竞争的另一次回放使用 Whisper、两个外部权重缓存实例和扩散请求。在 2204 MiB 逻辑额度下，旧版向等待输入的语音会话回收 4 MiB。新策略在语音持有 5 秒时限时向两个实例各回收 2 MiB。去掉语音时限，或为借入方设更早的 1 秒时限，选择恢复为由语音实例归还 4 MiB。所有带时限请求均按时完成，这组回放验证了出借对象的选择。[四实例对照](../evidence/small-gpu/deadline-reclaim.json)

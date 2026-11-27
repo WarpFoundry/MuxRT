@@ -50,6 +50,20 @@ def probe():
     )
 
 
+def bind_package(queue, target, release):
+    options = target["provider_options"]
+    if "native_worker" in target or set(options) != {"checkpoint_weights"}:
+        raise ValueError("expected Python CUDA checkpoint_weights provider options")
+    policy = options["checkpoint_weights"]
+    if set(policy) != {"cache_mib", "stream_mib"}:
+        raise ValueError("checkpoint_weights requires cache_mib and stream_mib")
+    cache, window = policy["cache_mib"], policy["stream_mib"]
+    from runtime.checkpoint_weights import check_weight_budgets
+    check_weight_budgets(target, queue["id"], cache, window)
+    return None, None, dict(package_context=str(Path(__file__).with_name("weight_context.py")),
+                            weight_cache_mib=cache, weight_stream_mib=window)
+
+
 if __name__ == "__main__":
     if "--queues" in sys.argv:
         print(json.dumps({"cuda:" + uuid.strip(): {"ready": True} for (uuid,) in gpu_rows("uuid")}))

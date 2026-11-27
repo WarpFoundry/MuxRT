@@ -26,10 +26,6 @@ def load(plan):
     architecture = load_module(module)
     root = Path(plan["options"]["weights"])
     options = plan["options"]
-    resident = plan["resident_mib"][device]
-    cache = options.get("weight_cache_mib", resident)
-    if not 0 <= cache <= resident:
-        raise ValueError("weight cache exceeds the GPU resident plan")
     window = options.get("weight_stream_mib", 0)
     transfers = Transfers()
     managed = None
@@ -37,17 +33,17 @@ def load(plan):
         if window:
             from runtime.checkpoint_weights import CheckpointWeights
             live = getattr(architecture.Model, "max_live_weight_lookups", 0)
-            work = [plan["work_mib"], *plan.get("phase_work_mib", {}).values()]
-            if live < 1 or window < 0 or any(row.get(device, 0) < window for row in work):
-                raise ValueError("streaming weights require a model lookup bound and device workspace")
             # These CPU views keep the original mapped checkpoint alive across path replacements.
             sources = {name: checkpoint.get_tensor(name) for name in checkpoint.keys()}
             sizes = {name: tensor.numel() * tensor.element_size() for name, tensor in sources.items()}
-            managed = CheckpointWeights(device, sizes, lambda name: transfers.move(sources[name], "cuda", "weights"),
-                                        cache * 1048576, window * 1048576 // live)
+            managed = CheckpointWeights.from_plan(plan, sizes, lambda name: transfers.move(sources[name], "cuda", "weights"), live)
             weights = managed
             storage = managed.storage
         else:
+            resident = plan["resident_mib"][device]
+            cache = options.get("weight_cache_mib", resident)
+            if not 0 <= cache <= resident:
+                raise ValueError("weight cache exceeds the GPU resident plan")
             storage = WeightResidency({"cuda": cache * 1048576})
             weights = {}
             for name in checkpoint.keys():

@@ -2,16 +2,48 @@
 
 from collections.abc import Mapping
 
-import torch
-
-from runtime.placement import WeightResidency
 from runtime.weight_renewal import MIB, WeightRenewal
+
+
+def check_weight_budgets(plan, domain, cache, window):
+    def capacity(row):
+        return row.get("$device", row.get(domain, 0))
+
+    work = [
+        plan["work_mib"],
+        *plan.get("phase_work_mib", {}).values(),
+        *plan.get("batch_work_mib", []),
+    ]
+    if type(cache) is not int or not 0 <= cache <= capacity(plan["resident_mib"]):
+        raise ValueError("checkpoint weight cache exceeds the resident budget")
+    if (
+        type(window) is not int
+        or window <= 0
+        or any(capacity(row) < window for row in work)
+    ):
+        raise ValueError(
+            "checkpoint weight stream window exceeds the dispatch workspace"
+        )
 
 
 class CheckpointWeights(Mapping):
     """The caller owns reconstruction and bounds the number of live temporary weights."""
 
+    @classmethod
+    def from_plan(cls, plan, sizes, materialize, max_live):
+        (domain,) = plan["compute"]
+        options = plan["options"]
+        cache = options.get("weight_cache_mib", plan["resident_mib"][domain])
+        window = options["weight_stream_mib"]
+        check_weight_budgets(plan, domain, cache, window)
+        if type(max_live) is not int or max_live < 1:
+            raise ValueError("streaming weights require a positive model lookup bound")
+        return cls(domain, sizes, materialize, cache * MIB, window * MIB // max_live)
+
     def __init__(self, domain, sizes, materialize, budget, max_stream_tensor):
+        import torch
+        from runtime.placement import WeightResidency
+
         self.domain = domain
         self.sizes = dict(sizes)
         self.materialize = materialize
@@ -29,10 +61,19 @@ class CheckpointWeights(Mapping):
             if size <= max_stream_tensor and size <= self.storage.remaining["cuda"]:
                 self._retain(key)
 
-    def _retain(self, key):
+    def _load(self, key):
         tensor = self.materialize(key)
-        if tensor.untyped_storage().nbytes() != self.sizes[key]:
-            raise ValueError(f"checkpoint storage size differs for {key}")
+        if (
+            tensor.device.type != "cuda"
+            or tensor.untyped_storage().nbytes() != self.sizes[key]
+        ):
+            raise ValueError(
+                f"expected {self.sizes[key]} bytes of CUDA storage for {key}"
+            )
+        return tensor
+
+    def _retain(self, key):
+        tensor = self._load(key)
         if not self.storage.retain("cuda", key, {"weight": tensor}):
             raise ValueError(f"checkpoint weight exceeds remaining budget: {key}")
 
@@ -52,7 +93,7 @@ class CheckpointWeights(Mapping):
         if entry is not None:
             return entry["weight"]
         self.renewal.record_miss("cuda", key)
-        return self.materialize(key)
+        return self._load(key)
 
     def begin_step(self):
         self.renewal.step_misses.clear()

@@ -16,11 +16,12 @@ from service import ROOT, call
 
 
 @contextmanager
-def serve(folder, config, env):
+def serve(folder, config, env, *, binary=ROOT / "target/release/edge"):
     path, sock = folder / "catalog.json", folder / "engine.sock"
     path.write_text(json.dumps(config))
     proc = subprocess.Popen(
-        [ROOT / "target/release/edge", "serve", path, sock],
+        [binary, "serve", path, sock],
+        cwd=folder,
         env=env,
         start_new_session=True,
     )

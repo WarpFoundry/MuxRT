@@ -13,6 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from package_checkpoints import serve
 from service import ROOT, call
 
 
@@ -161,7 +162,8 @@ def load_model(context):
             )
         )
         with minimal_catalog.open() as f:
-            (minimal_plan,) = json.load(f)["plans"]
+            minimal_config = json.load(f)
+            (minimal_plan,) = minimal_config["plans"]
         assert minimal_plan["id"] == original["id"]
         minimal_result = json.loads(
             subprocess.check_output(
@@ -173,6 +175,17 @@ def load_model(context):
                 timeout=120,
             )
         )
+        sdk_binary = install / "stream_input"
+        shutil.copy2(ROOT / "target/release/examples/stream_input", sdk_binary)
+        minimal_sdk = json.loads(subprocess.check_output(
+            [sdk_binary, minimal_catalog, minimal_plan["id"]],
+            input=json.dumps(job) + "\n", text=True, cwd=install,
+            env=env | {"EDGE_CACHE": str(root / "minimal-sdk-cache")}, timeout=120,
+        ))
+        with serve(install, minimal_config, env | {"EDGE_CACHE": str(root / "minimal-service-cache")},
+                   binary=binary) as minimal_sock:
+            minimal_service = call(minimal_sock, job)
+        assert minimal_sdk["ok"] == minimal_service["ok"] == minimal_result["ok"]
         sock = root / "edge.sock"
         proc = subprocess.Popen(
             [ROOT / "target/release/edge", "serve", path, sock],
@@ -331,6 +344,7 @@ def load_model(context):
                 "noise": job["input"]["noise"],
                 "runs": results,
                 "standalone_install_without_builtin_models": True,
+                "standalone_entrypoints_verified": ["cli", "sdk", "service"],
                 "single_forward_score": 42,
                 "denoise_batches": batches,
                 "terminal_max_width": max_width,

@@ -254,6 +254,11 @@ def build_target(
                 if task not in tasks or type(width) is not int or width < 1:
                     raise ValueError(f"{model}: invalid {field} width for {task}")
             plan[field] = limits
+    if "worker_timeout_ms" in target:
+        timeout = target["worker_timeout_ms"]
+        if type(timeout) is not int or not 0 < timeout < 1 << 64:
+            raise ValueError(f"{model}: worker_timeout_ms must be a positive uint64")
+        plan["options"]["worker_timeout_ms"] = timeout
     for field in ("step_ms", "load_ms"):
         if field in target:
             value = target[field]

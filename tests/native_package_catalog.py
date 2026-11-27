@@ -22,7 +22,8 @@ def trial():
             "targets": {
                 "linux-host": [
                     dict(target, profile="python"),
-                    dict(target, profile="native", native_worker="program"),
+                    dict(target, profile="native", native_worker="program", worker_timeout_ms=850),
+                    dict(target, profile="bad-timeout", worker_timeout_ms=0),
                     dict(
                         target,
                         profile="missing",
@@ -61,11 +62,14 @@ def trial():
         plans = {p["profile"]: p for p in result["plans"]}
         assert set(plans) == {"python", "native"}, result
         native = plans["native"]
+        assert native["options"]["worker_timeout_ms"] == 850
+        assert "worker_timeout_ms" not in plans["python"]["options"]
         assert native["options"]["revision"] == plans["python"]["options"]["revision"]
         assert native["release"]["program"]["executable"]
         assert not plans["python"]["release"]["program"].get("executable")
         assert result["plugins"][native["plugin"]]["program"] == "@release/program"
         errors = result["device_probe_errors"]
+        assert "worker_timeout_ms" in errors[f"cpu:0@profile=bad-timeout/{root.name}"]
         assert "target files" in errors[f"cpu:0@profile=missing/{root.name}"]
         assert "does not implement bind_package" in errors[f"cpu:0@profile=unbound/{root.name}"]
         (root / "program").write_bytes(b"different compiled artifact")

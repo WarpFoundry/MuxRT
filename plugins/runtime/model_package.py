@@ -62,7 +62,7 @@ def budget(declared, device, domains):
     return amounts
 
 
-def describe(folder, args, queues, root, binders):
+def describe_targets(folder, args, queues, root, binders):
     source = (folder / ENTRY).read_bytes()
     spec = definition(source)
     if not spec["tasks"] or not spec["targets"]:
@@ -84,7 +84,8 @@ def describe(folder, args, queues, root, binders):
                 continue
             try:
                 worker, command, options = bind(queue, target, release)
-            except (ValueError, KeyError, TypeError) as error:
+            except Exception as error:
+                # A provider error applies only to this device's candidate.
                 rejected[device] = str(error)
                 continue
         else:
@@ -141,3 +142,9 @@ def describe(folder, args, queues, root, binders):
             plan["quality"] = quality
         plans.append(plan)
     return workers, plans, rejected, spec["targets"].keys()
+
+
+def describe(folder, args, queues, root):
+    """Return the worker/plan pair used by standalone ABI 1 catalog clients."""
+    workers, plans, _, _ = describe_targets(folder, args, queues, root, {})
+    return workers, plans

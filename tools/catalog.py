@@ -54,7 +54,7 @@ def build(args):
                 choices.append(matched)
                 break
         if packaged and not choices:
-            workers, candidates, rejected, package_targets = model_package.describe(
+            workers, candidates, rejected, package_targets = model_package.describe_targets(
                 folder.resolve(), args, queues, ROOT, package_binders
             )
             choices.append((workers, candidates))

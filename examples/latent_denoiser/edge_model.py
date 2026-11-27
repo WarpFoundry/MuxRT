@@ -16,6 +16,13 @@ EDGE_MODEL = {
             "resident_mib": {"$device": 384, "cpu:0": 768},
             "session_mib": {"$device": 1},
             "work_mib": {"$device": 32},
+            "step_batch": {"sample-latent": 4},
+            "batch_work_mib": [
+                {"$device": 8},
+                {"$device": 16},
+                {"$device": 24},
+                {"$device": 32},
+            ],
         }
     },
 }
@@ -64,23 +71,43 @@ class Sampler:
         return State(data["noise"])
 
     def step(self, state):
-        index = state.index
+        return self.advance([state])[0]
+
+    def step_batch(self, states):
+        return [{"ok": row} for row in self.advance(states)]
+
+    def advance(self, states):
+        index = states[0].index
+        if any(state.index != index for state in states):
+            raise ValueError("denoising timesteps must match")
         alpha, following = ALPHAS[index : index + 2]
-        w, x = self.weights, state.x
-        hidden = torch.tanh(w[:, :2] @ x + w[:, 2] * (1 - alpha) + w[:, 3])
-        eps = w[:, 4:].T @ hidden
+        w = self.weights
+        x = torch.stack([s.x for s in states])
+        hidden = torch.tanh(x @ w[:, :2].T + w[:, 2] * (1 - alpha) + w[:, 3])
+        eps = hidden @ w[:, 4:]
         clean = (x - math.sqrt(1 - alpha) * eps) / math.sqrt(alpha)
-        state.x = math.sqrt(following) * clean + math.sqrt(1 - following) * eps
-        state.index += 1
+        updated = math.sqrt(following) * clean + math.sqrt(1 - following) * eps
+        for state, latent in zip(states, updated.unbind(), strict=True):
+            state.x.copy_(latent)
+            state.index += 1
         torch.cuda.current_stream().synchronize()
-        result = {"phase": "denoise", "work": {"unit": "noise_steps", "count": 1}}
-        if state.index == len(ALPHAS) - 1:
-            result["output"] = {
-                "latent": state.x.tolist(),
-                "device": str(state.x.device),
-                "hidden_channels": w.shape[0],
+        results = []
+        for state in states:
+            result = {
+                "phase": "denoise",
+                "work": {"unit": "noise_steps", "count": 1},
+                "telemetry": {"batch_requests": len(states), "noise_step": index},
             }
-        return result
+            if state.index == len(ALPHAS) - 1:
+                result["output"] = {
+                    "latent": state.x.tolist(),
+                    "device": str(state.x.device),
+                    "hidden_channels": w.shape[0],
+                }
+            else:
+                result["batch_key"] = f"noise-step-{state.index}"
+            results.append(result)
+        return results
 
 
 def load_model(context):

@@ -65,6 +65,11 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint")}
                     if checkpoint is not None:
                         result = dict(result or {}, snapshot_group=checkpoint.group, snapshot_protocol=checkpoint.protocol, host_checkpoint="directory-v1")
+            elif op == "revoke_pool":
+                result = {"revoked_mib": backend.revoke_pool(req["domain"], req["mib"])}
+            elif op == "grow_cache":
+                backend.grow_cache(req["domain"], req["mib"])
+                result = {"granted_mib": req["mib"]}
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "open":
@@ -125,7 +130,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
             else:
                 raise ValueError(f"unknown worker operation {op}")
             if read_pools is not None:
-                if op in ("load", "warmup", "restore", "cancel"):
+                if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache"):
                     result = dict(result or {}, resident_pool_bytes=read_pools())
                 elif op == "tick":
                     result.setdefault("telemetry", {})["resident_pool_bytes"] = read_pools()

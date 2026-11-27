@@ -556,6 +556,15 @@ impl Dispatcher {
                     });
                     break 'requests;
                 }
+                // Another compatible plan may be waiting on a busy queue. Evicting its
+                // siblings cannot make an oversized cold deployment fit this machine.
+                if cold
+                    && !Ledger::new(&self.catalog.devices)
+                        .shortage(&required)
+                        .is_empty()
+                {
+                    continue;
+                }
                 if trim.is_none() && shortage.len() == 1 {
                     let domain = &shortage[0];
                     let extra = required.iter().fold(0u64, |total, amount| {

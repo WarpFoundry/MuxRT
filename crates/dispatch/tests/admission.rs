@@ -1120,3 +1120,29 @@ fn wait_for_a_measured_short_tail_or_park_when_the_estimate_is_missing_or_too_sl
         }
     }
 }
+
+#[test]
+fn oversized_cold_alternative_cannot_retire_a_healthy_idle_worker() {
+    let mut c = catalog();
+    c.plans[1].model = "portable".into();
+    c.plans[1].resident_mib.insert("gpu".into(), 100);
+    let mut portable = c.plans[2].clone();
+    portable.id = "portable-cpu".into();
+    portable.model = "portable".into();
+    c.plans.push(portable);
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    d.add(job("healthy", "large", 0)).unwrap();
+    let gpu = step(&mut d, "healthy");
+    done(&mut d, &gpu, true);
+    d.add(job("occupying", "small", 0)).unwrap();
+    let busy = step(&mut d, "occupying");
+    d.add(job("target", "portable", 5)).unwrap();
+    assert!(d.next_action().is_none());
+    assert_eq!(d.instances()["instances"]["large"]["state"], "ready");
+    done(&mut d, &busy, true);
+    // Only the feasible CPU candidate can trigger retirement for this job.
+    let release = d.next_action().unwrap();
+    assert!(matches!(release, Action::Unload { plan: 2 }));
+    done(&mut d, &release, false);
+    assert_eq!(step(&mut d, "target").plan(), 3);
+}

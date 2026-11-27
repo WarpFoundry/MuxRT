@@ -240,7 +240,7 @@ fn retire(
         // Unbound requests still have their original queue position and deadline.
         return;
     }
-    for (id, reason) in core.take_unroutable() {
+    for (id, reason) in core.take_unroutable_after_loss(plan) {
         deliver(journal, clients, &id, json!({"error":reason}));
     }
 }

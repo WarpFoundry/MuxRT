@@ -179,10 +179,19 @@ impl Dispatcher {
 
     /// Bound sessions are settled by lost(). Evaluate alternate plans for queued work first.
     pub fn take_unroutable(&mut self) -> Vec<(String, String)> {
+        self.take_unroutable_matching(None)
+    }
+
+    pub fn take_unroutable_after_loss(&mut self, plan: usize) -> Vec<(String, String)> {
+        self.take_unroutable_matching(Some(plan))
+    }
+
+    fn take_unroutable_matching(&mut self, failed_plan: Option<usize>) -> Vec<(String, String)> {
         let denied: Vec<_> = self
             .entries
             .iter()
             .filter(|(_, e)| e.bound.is_none() && e.parked.is_none())
+            .filter(|(_, e)| failed_plan.is_none_or(|i| self.catalog.plans[i].accepts(&e.job)))
             .filter_map(|(id, e)| {
                 self.check_routes(&e.job, &e.failed_preparations)
                     .err()

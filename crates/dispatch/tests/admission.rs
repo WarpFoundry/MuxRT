@@ -2344,6 +2344,8 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     let peer = step(&mut d, "peer");
     done(&mut d, &peer, true);
 
+    d.lost(peer.plan(), "unrelated host worker exited", 1.);
+    assert!(d.take_unroutable_after_loss(peer.plan()).is_empty());
     d.observe_queues("accelerator", sample(true));
     done(&mut d, &old, false);
     assert!(d.next_action().is_none());

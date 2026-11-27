@@ -34,6 +34,77 @@ def build(context):
 """
 
 
+def profile_entries(root, manifest, spec, command, job, env, expected):
+    # Keep the same weights and algorithm. The two factories expose different safe points.
+    manifest_dir = root / "profiles"
+    manifest_dir.mkdir()
+    base = spec["targets"]["cuda"]
+    common = {k: v for k, v in base.items() if k != "input_max_items"}
+    stepped = dict(
+        common,
+        profile="steps",
+        tasks=["sample-latent"],
+        entrypoint="network.sampler:load_model",
+        files=["network/sampler.py", "weights.bin"],
+    )
+    opaque = dict(base, profile="whole", tasks=["apply"])
+    missing = dict(stepped, profile="missing", files=["weights.bin"])
+    manifest.write_text(
+        json.dumps(
+            dict(
+                spec,
+                tasks=["apply", "sample-latent"],
+                targets={"cuda": [opaque, stepped, missing]},
+            )
+        )
+    )
+    catalog = json.loads(subprocess.check_output(command))
+    profiles = {p["profile"]: p for p in catalog["plans"]}
+    assert set(profiles) == {"whole", "steps"}
+    (revision,) = {p["options"]["revision"] for p in profiles.values()}
+    assert any(
+        "missing from target files" in e
+        for e in catalog["device_probe_errors"].values()
+    )
+    reports = {}
+    with serve(manifest_dir, catalog, env) as sock:
+        for name, plan in profiles.items():
+            (task,) = plan["tasks"]
+            request = dict(
+                job,
+                id=name,
+                task=task,
+                input=job["input"] if name == "whole" else {"noise": job["input"]},
+            )
+            response = call(sock, request)
+            assert response["plan"] == plan["id"], response
+            sdk = json.loads(
+                subprocess.check_output(
+                    [
+                        ROOT / "target/release/examples/stream_input",
+                        manifest_dir / "catalog.json",
+                        plan["id"],
+                    ],
+                    input=json.dumps(request) + "\n",
+                    text=True,
+                    env=env,
+                    timeout=120,
+                )
+            )
+            assert sdk["ok"] == response["ok"]
+            latent = sdk["ok"] if name == "whole" else sdk["ok"]["latent"]
+            assert latent == expected
+            steps = len(response["trace"])
+            assert steps == (1 if name == "whole" else 3)
+            reports[name] = dict(
+                entry=plan["options"]["package_module"],
+                steps=steps,
+                latent=latent,
+                sdk_matches_service=True,
+            )
+    return dict(revision=revision, profiles=reports, rejected_incomplete_profile=True)
+
+
 def trial(python, whole_call=False):
     example = ROOT / "examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as temporary:
@@ -113,6 +184,9 @@ def trial(python, whole_call=False):
                 assert instances[plan["id"]]["state"] == "unloaded"
             result = call(sock, job)
             assert "ok" in result, result
+        profiles = None
+        if whole_call:
+            profiles = profile_entries(root, manifest, spec, command, job, env, result["ok"])
         shutil.rmtree(model)
         sdk = json.loads(
             subprocess.check_output(
@@ -149,7 +223,7 @@ def trial(python, whole_call=False):
             model_name_declared="model" in spec,
             service=result["ok"],
             sdk=sdk["ok"],
-            **({"oversized_array_rejected_while_cold": True} if whole_call else {}),
+            **({"oversized_array_rejected_while_cold": True, "same_revision": profiles} if whole_call else {}),
             steps=len(result["trace"]),
             work_unit=unit,
             reference=expected,

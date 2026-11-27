@@ -424,6 +424,8 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 
 独立清单与 `edge_model.py` 同时存在时，通用目录生成器使用独立清单。清单自身自动参与内容版本计算，入口模块、辅助源码与权重均列入 `files`。选择目标专属文件子集时，使用 Python 入口的目标也须包含入口模块和它的依赖。包内模块使用 Python 相对导入（例如 `from ..sampler import load_model`），第三方依赖由目标解释器提供。若现有代码通过包根目录的 `__init__.py` 导出模型或注册自定义算子，将该文件列入目标文件后，工作进程会先执行包初始化，再加载入口模块。包作者可用薄适配函数把现有构造方法和输入输出映射到下面的约定。[GPU 验收](evidence/small-gpu/manifest-model.json)
 
+使用通用 Python 工作进程时，设备目标或具名计划可以填写自己的 `entrypoint`。例如包级入口为 `network.api:build`，某个 CUDA 计划可指定 `network.sampler:load_model` 并在自己的 `files` 中列入 `network/sampler.py` 和权重。省略时继承独立清单的包级入口，单文件声明则沿用 `edge_model.py` 的 `load_model`。这样，同一版本的不同计划可以各自绑定普通前向、逐步执行或专用算子实现。执行入口随计划选择，模型作者可以按计划交付所需文件。原生工作进程和设备插件直接执行的制品使用各自的启动入口。
+
 | 包作者提供的内容 | 调用约定 |
 |---|---|
 | 代码与权重 | `files` 列出相对包目录的权重分片、辅助模块、配置或算子库。入口文件自动纳入版本。辅助 Python 文件支持相对导入。系统解释器、算子库及驱动按部署环境提供 |

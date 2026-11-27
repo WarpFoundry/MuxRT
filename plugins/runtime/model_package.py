@@ -164,6 +164,8 @@ def build_target(
                 elif path not in input_equals:
                     optional.add(path)
                 input_equals[path] = expected
+    if "entrypoint" in target and (worker is not None or "native_worker" in target):
+        raise ValueError("a Python entrypoint requires the Python package worker")
     if "native_worker" in target:
         program = target["native_worker"]
         if not isinstance(program, str) or program == declaration or program not in release:
@@ -185,8 +187,8 @@ def build_target(
             "env": queue.get("worker_env", {}),
         }
         options = dict(options, entry=f"@release/{declaration}")
-        if declaration == MANIFEST:
-            module, factory = manifest_entry(spec)
+        if "entrypoint" in target or declaration == MANIFEST:
+            module, factory = manifest_entry(target if "entrypoint" in target else spec)
             path = module.replace(".", "/")
             if not any(name in release for name in (path + ".py", path + "/__init__.py")):
                 raise ValueError(f"entrypoint module {module} is missing from target files")

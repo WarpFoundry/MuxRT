@@ -48,6 +48,30 @@
       -0.2756262421607971
     ],
     "oversized_array_rejected_while_cold": true,
+    "same_revision": {
+      "revision": "4ec6ed6af711236e8645e3175aff014dfb701b9e3fcc89a8f52ab9dc073dcc69",
+      "profiles": {
+        "whole": {
+          "entry": "network.api",
+          "steps": 1,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ],
+          "sdk_matches_service": true
+        },
+        "steps": {
+          "entry": "network.sampler",
+          "steps": 3,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ],
+          "sdk_matches_service": true
+        }
+      },
+      "rejected_incomplete_profile": true
+    },
     "steps": 1,
     "work_unit": "calls",
     "reference": [

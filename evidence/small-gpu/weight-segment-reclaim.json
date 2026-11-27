@@ -1,0 +1,28 @@
+{
+  "no_other_segment": {
+    "removed_page_bytes": 0,
+    "page_released_mib": 0,
+    "kv_budget_bytes": 1048576,
+    "evicted_prefix_entries": 0,
+    "prefix_budget_bytes": 0,
+    "removed_prefix_bytes": 0,
+    "confirmed_prefix_bytes": 0,
+    "removed_weight_bytes": 1048576,
+    "segment_weight_bytes": 0,
+    "allocator_returned_bytes": 0,
+    "released_mib": 0
+  },
+  "independent_segment": {
+    "removed_page_bytes": 0,
+    "page_released_mib": 0,
+    "kv_budget_bytes": 1048576,
+    "evicted_prefix_entries": 0,
+    "prefix_budget_bytes": 0,
+    "removed_prefix_bytes": 0,
+    "confirmed_prefix_bytes": 0,
+    "removed_weight_bytes": 3145728,
+    "segment_weight_bytes": 2097152,
+    "allocator_returned_bytes": 20971520,
+    "released_mib": 3
+  }
+}

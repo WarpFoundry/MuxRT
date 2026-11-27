@@ -1321,7 +1321,7 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
+                json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();

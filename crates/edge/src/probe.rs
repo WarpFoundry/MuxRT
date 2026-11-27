@@ -37,3 +37,35 @@ pub fn available(devices: &Memory) -> Memory {
     }
     result
 }
+
+/// A provider emits one JSON map of physical-domain IDs to available MiB.
+/// GNU timeout also bounds the lifetime of helper processes used by vendor tools.
+pub fn provider_sample(
+    probe: &contracts::MemoryProbe,
+    root: &std::path::Path,
+) -> anyhow::Result<Memory> {
+    use anyhow::{bail, Context};
+    use std::process::Stdio;
+
+    let out = Command::new("timeout")
+        .args(["--kill-after=0.2s", "--", "2s"])
+        .arg(&probe.command.program)
+        .args(&probe.command.args)
+        .envs(&probe.command.env)
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .output()
+        .context("launch memory probe")?;
+    if !out.status.success() {
+        if out.status.code() == Some(124) {
+            bail!("memory probe timed out after 2s");
+        }
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        bail!(
+            "memory probe {}: {}",
+            out.status,
+            stderr.trim().chars().take(512).collect::<String>()
+        );
+    }
+    Ok(serde_json::from_slice(&out.stdout).context("invalid memory probe result")?)
+}

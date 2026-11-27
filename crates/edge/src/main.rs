@@ -37,6 +37,7 @@ enum Event {
     Done(Action, Outcome, f64, Option<(f64, Value)>),
     Drain,
     Headroom(Instant, contracts::Memory),
+    ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
 fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
@@ -209,6 +210,9 @@ fn event(
 ) {
     match e {
         Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::ProviderHeadroom(provider, start, sample) => {
+            core.observe_provider(&provider, start, sample)
+        }
         Event::Observability(reply) => {
             let _ = reply.send(journal.status());
         }
@@ -377,6 +381,29 @@ fn drive(
     let mut drain = false;
     let journal = Journal::from_env();
     if cat.live_probe {
+        core.begin_memory_probes()?;
+        for provider in cat.memory_probes.iter().flat_map(|probes| probes.keys()) {
+            let provider = provider.clone();
+            let catalog = cat.clone();
+            let events = tx.clone();
+            let root = root.clone();
+            thread::spawn(move || {
+                let probe = &catalog.memory_probes.as_ref().unwrap()[&provider];
+                loop {
+                    let started = Instant::now();
+                    let sample = probe::provider_sample(probe, &root).map_err(|e| format!("{e:#}"));
+                    if events
+                        .send(Event::ProviderHeadroom(provider.clone(), started, sample))
+                        .is_err()
+                    {
+                        break;
+                    }
+                    thread::sleep(std::time::Duration::from_secs(1));
+                }
+            });
+        }
+    }
+    if cat.live_probe && cat.memory_probes.is_none() {
         if !cat.prewarm.is_empty() {
             core.observe_headroom(Instant::now(), probe::available(&cat.devices));
         }

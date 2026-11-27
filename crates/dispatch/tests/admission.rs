@@ -540,3 +540,73 @@ fn batch_workspace_bounds_cover_each_domain_and_grow_monotonically() {
         assert!(!p.valid_batch_workspace());
     }
 }
+
+#[test]
+fn observed_cost_selects_width_once_per_dispatch_and_ages_the_queue_once() {
+    let mut cat = catalog();
+    cat.batch_slice_ms = std::num::NonZeroU64::new(35);
+    cat.plans[0].resident_mib.insert("gpu".into(), 20);
+    cat.plans[0].step_batch.insert("test".into(), 4);
+    cat.plans[0].step_ms = 30;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let ready = || {
+        serde_json::from_value(
+            json!({"phase":"anything","batch_key":"project","work":{"unit":"frames","count":1}}),
+        )
+        .unwrap()
+    };
+    for id in ["a", "b", "c", "d"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for id in ["a", "b", "c", "d"] {
+        let a = step(&mut d, id);
+        d.complete(&a, ready(), 1000.);
+    }
+    // Opening and projecting use different profiles. Start with the plan's 30 ms hint.
+    let next = step(&mut d, "a");
+    let single = d.coalesce(next);
+    assert!(matches!(&single, Action::Step { .. }));
+    d.complete(&single, ready(), 10.);
+    // At 10 ms per row the next three fit. Measure the actual trip just once.
+    let next = step(&mut d, "b");
+    let three = d.coalesce(next);
+    assert!(matches!(&three,Action::Batch{jobs,..} if jobs.len()==3));
+    d.finish_batch(&three, (0..3).map(|_| Ok(ready())).collect(), 21.);
+    let next = step(&mut d, "a");
+    let four = d.coalesce(next);
+    assert!(matches!(&four,Action::Batch{jobs,..} if jobs.len()==4));
+    let replies = d.finish_batch(
+        &four,
+        (0..4)
+            .map(|_| Ok(serde_json::from_value(json!({"phase":"end","output":1})).unwrap()))
+            .collect(),
+        30.,
+    );
+    for (_, row) in replies {
+        let t = row["trace"].as_array().unwrap().last().unwrap();
+        assert_eq!(t["estimated_step_ms"], 28.);
+        assert_eq!(t["batch_window_ms"], 35.);
+        assert_eq!(t["turn"], 7);
+    }
+}
+
+#[test]
+fn earliest_member_deadline_and_cold_load_limit_terminal_batch() {
+    for (deadline, expected_batch) in [(6000, false), (20000, true)] {
+        let mut cat = catalog();
+        let p = &mut cat.plans[0];
+        p.batch.insert("test".into(), 2);
+        p.step_ms = 2000;
+        p.load_ms = 3000;
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("lead", "large", 0)).unwrap();
+        let mut peer = job("peer", "large", 0);
+        peer.deadline_ms = Some(deadline);
+        d.add(peer).unwrap();
+        let next = step(&mut d, "lead");
+        assert_eq!(
+            matches!(d.coalesce(next), Action::Batch { .. }),
+            expected_batch
+        );
+    }
+}

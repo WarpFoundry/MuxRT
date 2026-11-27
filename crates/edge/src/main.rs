@@ -1,6 +1,6 @@
 mod probe;
 use anyhow::{anyhow, bail, ensure, Context, Result};
-use contracts::{Catalog, InputChunk, Progress, Request};
+use contracts::{Catalog, InputChunk, Request};
 use dispatch::{
     policy::{Interactive, Policy, RoundRobin},
     queue::{Action, Dispatcher},
@@ -159,28 +159,13 @@ fn event(
                     }
                 }
                 outcome => {
-                    let (progress, rejection) = match outcome {
-                        Outcome::Advanced(p) => (p, None),
-                        Outcome::Rejected(e) => (
-                            Progress {
-                                batch_key: None,
-                                work: None,
-                                input_boundary: None,
-                                next_phase: None,
-                                telemetry: Default::default(),
-                                phase: "rejected".into(),
-                                tokens: 0,
-                                output: Some(Value::Null),
-                            },
-                            Some(e),
-                        ),
+                    let settled = match outcome {
+                        Outcome::Advanced(p) => core.complete(&a, p, ms),
+                        Outcome::Rejected(error) => core.rejected(&a, error, ms),
                         _ => unreachable!(),
                     };
-                    if let Some((id, mut v)) = core.complete(&a, progress, ms) {
+                    if let Some((id, mut v)) = settled {
                         if let Some(c) = clients.remove(&id) {
-                            if let Some(e) = rejection {
-                                v = json!({"error":e});
-                            }
                             v["id"] = json!(id);
                             let _ = c.send(v);
                         }

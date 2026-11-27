@@ -7,10 +7,16 @@ pub trait Policy: Send {
     fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
         (last_used, 0)
     }
+    fn batch_window_ms(&self, _slice: Option<f64>, _until_deadline: Option<f64>) -> Option<f64> {
+        None
+    }
     fn plan_cost(&self, plan: &Plan, warm: bool, measured_ms: Option<f64>) -> u64;
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn batch_window_ms(&self, slice: Option<f64>, until_deadline: Option<f64>) -> Option<f64> {
+        slice.into_iter().chain(until_deadline).reduce(f64::min)
+    }
     fn eviction_key(&self, plan: &Plan, last_used: u64) -> (u64, u64) {
         (
             last_used.saturating_add(plan.load_ms / plan.step_ms.max(1)),

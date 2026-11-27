@@ -1,4 +1,8 @@
-use crate::{ledger::Ledger, policy::Policy};
+use crate::{
+    ledger::Ledger,
+    policy::Policy,
+    timing::{Point, Stage, Timings},
+};
 use anyhow::{bail, ensure, Result};
 use contracts::{Catalog, InputChunk, Memory, Plan, Progress, Request, ABI};
 use serde_json::{json, Value};
@@ -27,6 +31,25 @@ struct Entry {
     history: Vec<Value>,
 }
 impl Entry {
+    fn stage(&self, opening: bool) -> Stage {
+        let point = if opening {
+            Point::Open
+        } else if let Some(key) = &self.batch_key {
+            Point::Compatible(key.clone())
+        } else {
+            Point::Phase(self.next_phase.clone())
+        };
+        Stage {
+            task: self.job.task.clone(),
+            point,
+        }
+    }
+    fn remaining_ms(&self, now: Instant) -> Option<f64> {
+        self.job.deadline_ms.map(|ms| {
+            (ms as f64 - now.duration_since(self.submitted).as_secs_f64() * 1000.).max(0.)
+        })
+    }
+
     fn workspace<'a>(&self, plan: &'a Plan) -> &'a Memory {
         if plan.step_batch_limit(&self.job.task) <= 1 && plan.batch.is_empty() {
             if let Some(budget) = self
@@ -51,6 +74,9 @@ impl Entry {
 #[derive(Default)]
 struct Resident {
     dispatched_us: u128,
+    dispatch_width: usize,
+    estimate_ms: Option<f64>,
+    batch_window_ms: Option<f64>,
     first_ack: Option<Instant>,
     busy: Option<String>,
     maintenance: bool,
@@ -128,7 +154,7 @@ pub struct Dispatcher {
     tick: u64,
     sequence: u64,
     origin: Instant,
-    measured: BTreeMap<usize, f64>,
+    measured: BTreeMap<usize, Timings>,
     lifecycle: BTreeMap<usize, Value>,
     pub headroom: Memory,
     probe_started: Instant,
@@ -361,11 +387,14 @@ impl Dispatcher {
                         && e.bound.is_none_or(|owner| owner == *i)
                 })
                 .collect();
+            let stage = e.stage(e.bound.is_none());
             candidates.sort_by_key(|(i, p)| {
                 self.policy.plan_cost(
                     p,
                     self.residents.contains_key(i),
-                    self.measured.get(i).copied(),
+                    self.measured
+                        .get(i)
+                        .and_then(|profile| profile.estimate(&stage, 1)),
                 )
             });
             let mut trim = None;
@@ -581,6 +610,12 @@ impl Dispatcher {
                 } else {
                     e.workspace(&self.catalog.plans[*plan]).clone()
                 };
+                r.dispatch_width = 1;
+                r.estimate_ms = self
+                    .measured
+                    .get(plan)
+                    .and_then(|profile| profile.estimate(&e.stage(e.bound.is_none()), 1));
+                r.batch_window_ms = None;
                 e.bound = Some(*plan);
                 r.busy = Some(id.clone());
                 r.dispatched_us = self.origin.elapsed().as_micros();
@@ -637,8 +672,44 @@ impl Dispatcher {
         let free = self.available_for_grants();
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[plan].workspace;
+        let now = Instant::now();
+        let mut deadline = first.remaining_ms(now);
+        let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
+        let stage = first.stage(!resume);
+        let estimate = |width| {
+            self.measured
+                .get(plan)
+                .and_then(|profile| profile.estimate(&stage, width))
+                .or_else(|| (p.step_ms > 0).then_some(p.step_ms as f64 * width as f64))
+        };
+        // Loading occupies this same dispatch. The configured warm slice and a request's
+        // remaining end-to-end deadline have different clocks.
+        let load_ms = if *cold {
+            self.lifecycle
+                .get(plan)
+                .and_then(|v| v["last_load_ms"].as_f64())
+                .unwrap_or(p.load_ms as f64)
+        } else {
+            0.
+        };
+        let window = |deadline: Option<f64>| {
+            self.policy
+                .batch_window_ms(slice, deadline.map(|ms| (ms - load_ms).max(0.)))
+        };
+        let mut selected_window = window(deadline);
         for peer in peers.into_iter().take(limit - 1) {
             let width = jobs.len() + 1;
+            let candidate_deadline = deadline
+                .into_iter()
+                .chain(peer.remaining_ms(now))
+                .reduce(f64::min);
+            let candidate_window = window(candidate_deadline);
+            if candidate_window
+                .zip(estimate(width))
+                .is_some_and(|(budget, ms)| ms > budget)
+            {
+                break;
+            }
             let mut extra = Memory::new();
             for (domain, mib) in p.batch_workspace(width) {
                 extra.insert(
@@ -660,11 +731,18 @@ impl Dispatcher {
                 break;
             }
             jobs.push(peer.job.clone());
+            deadline = candidate_deadline;
+            selected_window = candidate_window;
         }
+        let ms = estimate(jobs.len());
+        let r = self.residents.get_mut(plan).unwrap();
+        r.dispatch_width = jobs.len();
+        r.estimate_ms = ms;
+        r.batch_window_ms = selected_window;
         if jobs.len() == 1 {
             return action;
         }
-        self.residents.get_mut(plan).unwrap().workspace = p.batch_workspace(jobs.len()).clone();
+        r.workspace = p.batch_workspace(jobs.len()).clone();
         if !resume {
             for job in &jobs[1..] {
                 let e = self.entries.get_mut(&job.id).unwrap();
@@ -686,11 +764,26 @@ impl Dispatcher {
         ms: f64,
     ) -> Vec<(String, Value)> {
         let Action::Batch {
-            plan, jobs, cold, ..
+            plan,
+            jobs,
+            cold,
+            resume,
         } = action
         else {
             return Vec::new();
         };
+        if !*cold
+            && items
+                .iter()
+                .all(|item| item.as_ref().is_ok_and(Self::advanced))
+        {
+            let stage = self.entries[&jobs[0].id].stage(!resume);
+            self.measured
+                .entry(*plan)
+                .or_default()
+                .observe(stage, jobs.len(), ms);
+        }
+        self.tick += 1;
         let mut replies = Vec::new();
         for (job, item) in jobs.iter().zip(items) {
             self.residents.get_mut(plan).unwrap().busy = Some(job.id.clone());
@@ -700,28 +793,11 @@ impl Dispatcher {
                 start: None,
                 cold: *cold,
             };
-            let (progress, error) = match item {
-                Ok(p) => (p, None),
-                Err(e) => (
-                    Progress {
-                        batch_key: None,
-                        work: None,
-                        input_boundary: None,
-                        next_phase: None,
-                        phase: "rejected".into(),
-                        tokens: 0,
-                        telemetry: Value::Null,
-                        output: Some(Value::Null),
-                    },
-                    Some(e),
-                ),
+            let result = match item {
+                Ok(progress) => self.complete_row(&step, progress, ms),
+                Err(error) => self.reject_row(&step, error, ms),
             };
-            if let Some((id, mut answer)) = self.complete(&step, progress, ms) {
-                if let Some(e) = error {
-                    if answer.get("error").is_none() {
-                        answer = json!({"error":e})
-                    }
-                }
+            if let Some((id, answer)) = result {
                 replies.push((id, answer));
             }
         }
@@ -730,9 +806,56 @@ impl Dispatcher {
     pub fn loaded(&mut self, index: usize, ms: f64) {
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);
     }
-    pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
-        let plan = a.plan();
+    fn advanced(p: &Progress) -> bool {
+        p.output.is_some()
+            || p.tokens > 0
+            || p.work.is_some()
+            || p.input_boundary.is_some()
+            || p.next_phase.is_some()
+            || p.batch_key.is_some()
+    }
+    pub fn rejected(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
         self.tick += 1;
+        self.reject_row(a, error, ms)
+    }
+    fn reject_row(&mut self, a: &Action, error: String, ms: f64) -> Option<(String, Value)> {
+        let p = Progress {
+            phase: "rejected".into(),
+            tokens: 0,
+            output: Some(Value::Null),
+            work: None,
+            next_phase: None,
+            batch_key: None,
+            input_boundary: None,
+            telemetry: Value::Null,
+        };
+        let (id, mut answer) = self.complete_row(a, p, ms)?;
+        if answer.get("error").is_none() {
+            answer = json!({"error": error});
+        }
+        Some((id, answer))
+    }
+    pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
+        if let Action::Step {
+            cold: false,
+            plan,
+            start,
+            id,
+        } = a
+        {
+            if Self::advanced(&progress) {
+                let stage = self.entries.get(id)?.stage(start.is_some());
+                self.measured
+                    .entry(*plan)
+                    .or_default()
+                    .observe(stage, 1, ms);
+            }
+        }
+        self.tick += 1;
+        self.complete_row(a, progress, ms)
+    }
+    fn complete_row(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
+        let plan = a.plan();
         if let Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;
@@ -790,15 +913,6 @@ impl Dispatcher {
                 .collect();
         }
         resident.first_ack.get_or_insert_with(Instant::now);
-        if matches!(a, Action::Step { cold: false, .. })
-            && !matches!(
-                progress.phase.as_str(),
-                "rejected" | "cache_wait" | "split_batch"
-            )
-        {
-            let previous = self.measured.entry(plan).or_insert(ms);
-            *previous = 0.8 * *previous + 0.2 * ms;
-        }
         let e = self.entries.get_mut(&id)?;
         e.first_ack.get_or_insert_with(Instant::now);
         e.cache_wait = progress.telemetry["cache_wait_domain"]
@@ -821,7 +935,7 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();

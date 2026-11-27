@@ -164,6 +164,8 @@ impl Instance {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     telemetry: Default::default(),
                     phase: "cancel".into(),
@@ -180,6 +182,8 @@ impl Instance {
                     "worker did not confirm cache grant"
                 );
                 return Ok(Outcome::Advanced(Progress {
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     phase: "grow_cache".into(),
                     tokens: 0,
@@ -209,6 +213,8 @@ impl Instance {
                     Err(error) => json!({"error":error}),
                 };
                 return Ok(Outcome::Advanced(Progress {
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     phase: op.into(),
                     tokens: 0,
@@ -219,6 +225,8 @@ impl Instance {
             Action::Unload { .. } => {
                 p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     telemetry: Default::default(),
                     phase: "unload".into(),

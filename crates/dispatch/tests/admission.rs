@@ -31,6 +31,8 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
     d.complete(
         a,
         Progress {
+            work: None,
+            input_boundary: None,
             next_phase: None,
             telemetry: Default::default(),
             phase: "step".into(),
@@ -175,6 +177,8 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
         &encode,
         Progress {
             phase: "encode".into(),
+            work: None,
+            input_boundary: None,
             next_phase: Some("decode".into()),
             tokens: 0,
             telemetry: Value::Null,
@@ -191,6 +195,8 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
             &decode,
             Progress {
                 phase: "decode".into(),
+                work: None,
+                input_boundary: None,
                 next_phase: None,
                 tokens: 1,
                 telemetry: Value::Null,
@@ -236,6 +242,8 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                 &first,
                 Progress {
                     phase: "prefill".into(),
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     tokens: 1,
                     output: None,
@@ -260,6 +268,8 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                 &trim,
                 Progress {
                     phase: "trim_weights".into(),
+                    work: None,
+                    input_boundary: None,
                     next_phase: None,
                     tokens: 0,
                     output: None,
@@ -288,6 +298,8 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
         let report = |phase: &str, telemetry| Progress {
             phase: phase.into(),
             tokens: 0,
+            work: None,
+            input_boundary: None,
             next_phase: None,
             output: None,
             telemetry,
@@ -371,11 +383,15 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
     d.add(job("mic", "large", 0)).unwrap();
     let open = step(&mut d, "mic");
     let progress = || Progress {
-        phase: "await_input".into(),
+        phase: "checkpoint".into(),
         tokens: 0,
+        work: None,
+        input_boundary: Some(contracts::InputBoundary {
+            update: json!({"accepted":4}),
+        }),
         next_phase: None,
         output: None,
-        telemetry: json!({"input_update":{"accepted":4}}),
+        telemetry: Default::default(),
     };
     let (_, ready) = d.complete(&open, progress(), 0.1).unwrap();
     assert_eq!(ready["next_sequence"], 0);

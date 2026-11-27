@@ -137,13 +137,30 @@ pub struct Catalog {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkAmount {
+    pub unit: String,
+    pub count: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct InputBoundary {
+    #[serde(default)]
+    pub update: Value,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Progress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorkAmount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_boundary: Option<InputBoundary>,
     pub phase: String,
     /// Expected phase after this safe point. Missing or unknown phases use the full workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_phase: Option<String>,
     #[serde(default)]
     pub telemetry: Value,
+    #[serde(default)]
     pub tokens: usize,
     /// Some(value) completes the request, after executor-owned state is released.
     pub output: Option<Value>,

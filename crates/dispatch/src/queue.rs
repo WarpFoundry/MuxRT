@@ -695,6 +695,8 @@ impl Dispatcher {
                 Ok(p) => (p, None),
                 Err(e) => (
                     Progress {
+                        work: None,
+                        input_boundary: None,
                         next_phase: None,
                         phase: "rejected".into(),
                         tokens: 0,
@@ -807,17 +809,20 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
-        if !released && progress.phase == "await_input" && !e.cancelled {
+        if let Some(boundary) = progress
+            .input_boundary
+            .filter(|_| !released && !e.cancelled)
+        {
             e.input_wait = true;
             e.batch_ready = false;
             return Some((
                 id,
                 json!({"await_input":true,"next_sequence":e.next_input,
-                                    "partial":progress.telemetry["input_update"]}),
+                                    "partial":boundary.update}),
             ));
         }
         if released {

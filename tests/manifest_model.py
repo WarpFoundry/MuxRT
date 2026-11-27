@@ -15,7 +15,26 @@ from packaged_models import reference
 from service import ROOT, call
 
 
-def trial(python):
+# This deployment exports one ordinary callable. Its internal iterations never
+# cross the worker protocol and require no phase or batching declarations.
+WHOLE_CALL = """from ..sampler import load_model
+
+def build(context):
+    sampler = load_model(context)
+    def predict(task, data):
+        state = sampler.open(task, data)
+        try:
+            while True:
+                progress = sampler.step(state)
+                if "output" in progress:
+                    return progress["output"]
+        finally:
+            state.close()
+    return predict
+"""
+
+
+def trial(python, whole_call=False):
     example = ROOT / "examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -35,9 +54,14 @@ def trial(python):
         (source / "sampler.py").write_text("".join(lines))
         (source / "api").mkdir()
         entry = source / "api/__init__.py"
-        entry.write_text("from ..sampler import load_model as build\n")
+        api = WHOLE_CALL if whole_call else "from ..sampler import load_model as build\n"
+        entry.write_text(api)
         shutil.copyfile(example / "weights.bin", model / "weights.bin")
         files = ["network/api/__init__.py", "network/sampler.py", "weights.bin"]
+        if whole_call:
+            spec["tasks"] = ["apply"]
+            for key in ("phase_work_mib", "step_batch", "batch_work_mib"):
+                del spec["targets"]["cuda"][key]
         spec.update(entrypoint="network.api:build", files=files)
         # Keep the legacy declaration unselected when both are present.
         (model / "edge_model.py").write_text(
@@ -60,7 +84,7 @@ def trial(python):
         entry.write_text(entry.read_text() + "# another revision\n")
         changed = json.loads(subprocess.check_output(command))["plans"][0]
         assert changed["id"] != plan["id"]
-        entry.write_text("from ..sampler import load_model as build\n")
+        entry.write_text(api)
         spec["targets"]["cuda"]["files"] = ["weights.bin"]
         manifest.write_text(json.dumps(spec))
         invalid = subprocess.run(command, text=True, capture_output=True)
@@ -70,7 +94,7 @@ def trial(python):
 
         job = {
             "id": "sample",
-            "task": "sample-latent",
+            "task": "apply" if whole_call else "sample-latent",
             "input": {"noise": [0.5, -0.25]},
             "trace": True,
         }
@@ -100,7 +124,10 @@ def trial(python):
             abs(a - b) for a, b in zip(result["ok"]["latent"], expected, strict=True)
         )
         assert error < 1e-6 and result["ok"] == sdk["ok"]
-        assert len(result["trace"]) == 3 and result["ok"]["device"].startswith("cuda")
+        work = [row["work"] for row in result["trace"]]
+        unit, turns = ("calls", 1) if whole_call else ("noise_steps", 3)
+        assert work == [{"unit": unit, "count": 1}] * turns
+        assert result["ok"]["device"].startswith("cuda")
         return dict(
             compute=plan["compute"],
             revision=plan["options"]["revision"],
@@ -108,6 +135,7 @@ def trial(python):
             service=result["ok"],
             sdk=sdk["ok"],
             steps=len(result["trace"]),
+            work_unit=unit,
             reference=expected,
             max_abs_error=error,
             sdk_from_installed_release=True,
@@ -120,6 +148,8 @@ if __name__ == "__main__":
     parser.add_argument("python", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    args.output.write_text(
-        json.dumps(trial(str(args.python.resolve())), indent=2) + "\n"
-    )
+    python = str(args.python.resolve())
+    result = trial(python)
+    result["opaque_forward"] = trial(python, whole_call=True)
+    assert result["service"] == result["opaque_forward"]["service"]
+    args.output.write_text(json.dumps(result, indent=2) + "\n")

@@ -773,3 +773,7 @@ python3 tests/concurrent_install.py /tmp/npu-install.json --mnist "$MNIST_NPU_FI
 两个预算下，允许自动选路的请求在下载期间都由热实例完成。113 MiB 时另行取消冷请求并复用请求 ID，一项 80 ms 时限的冷请求在首次派发前到期。允许 HTTP 传输完成后查到冷计划已安装、实例尚未加载，再次调用才启动该实例。每组回放均只有一次 GET。[真机记录](../evidence/intel-npu/staged-activation.json) · [复现脚本](../tests/staged_activation.py)
 
 调度器回归还验证了一个工作步已经占用设备时开始安装、安装成功后按当时的额度重新准入，以及安装失败后固定计划返回错误、自动路由改选兼容计划。可用的备选计划全部失败时，零退避设置下的单次请求也会结束。预热安装失败有独立回执，预热队列可继续推进。[调度器回归](../crates/dispatch/tests/admission.rs)
+
+## 扩散采样作为普通前向或可调度步骤
+
+在 RTX 5060 Ti 上，将相同的两通道、3 bit 权重和三步 DDIM 计算分别封装为两个外部模型包入口。普通前向只对外声明任务 `apply`，把迭代和状态清理全部留在模型内部。协作入口在每个时间步交回执行权。两者分别经共享服务运行，随后删除源目录，由独立 SDK 进程加载已安装的版本。四次调用均得到相同的两个 latent 坐标，与独立双精度参考值的最大绝对误差为 9.14 × 10⁻⁸ 以内。服务轨迹分别为 1 个 `calls` 单位和 3 个 `noise_steps` 单位。这个小型回归模型验证模型包边界和调度粒度。[模型包回放](../tests/manifest_model.py) · [GPU 输出和参考值](../evidence/small-gpu/manifest-model.json)

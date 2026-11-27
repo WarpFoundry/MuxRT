@@ -19,6 +19,19 @@ use std::{
 };
 use worker::{Instance, Outcome};
 
+/// A shared service worker failed. The receipt includes any published stream boundary.
+#[derive(Debug)]
+pub struct WorkerFailure {
+    pub response: Value,
+}
+
+impl std::fmt::Display for WorkerFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.response["error"].as_str().unwrap_or("worker failure"))
+    }
+}
+impl std::error::Error for WorkerFailure {}
+
 pub struct Client(pub PathBuf);
 impl Client {
     fn exchange(&self, value: Value) -> Result<Value> {
@@ -30,6 +43,8 @@ impl Client {
         if let Some(error) = reply["error"].as_str() {
             return Err(if reply["error_kind"] == "model_output_error" {
                 RequestFailure::ModelOutput(error.to_owned()).into()
+            } else if reply["error_kind"] == "worker_failure" {
+                WorkerFailure { response: reply }.into()
             } else {
                 anyhow!("{error}")
             });

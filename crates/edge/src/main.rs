@@ -228,13 +228,8 @@ fn retire(
         || json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms}),
     );
     let device_loss = core.device_invalidated(plan);
-    for id in core.lost(plan, &error, ms) {
-        deliver(
-            journal,
-            clients,
-            &id,
-            json!({"error":error,"error_kind":"worker_failure"}),
-        );
+    for (id, response) in core.lost_replies(plan, &error, ms) {
+        deliver(journal, clients, &id, response);
     }
     if device_loss {
         // Unbound requests still have their original queue position and deadline.
@@ -417,11 +412,11 @@ fn event(
                     .downcast_ref::<dispatch::queue::StreamDeadline>()
                     .map(|expiry| expiry.response.clone())
                     .unwrap_or_else(|| json!({"error":e.to_string()}));
-                response["id"] = json!(id);
                 if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
-                    response["error_kind"] = json!("worker_failure");
-                    response["plan"] = json!(loss.plan);
+                    response = loss.response();
+                    response["error"] = json!(e.to_string());
                 }
+                response["id"] = json!(id);
                 let _ = reply.send(response);
             }
         },

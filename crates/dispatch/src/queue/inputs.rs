@@ -5,6 +5,21 @@ use super::*;
 pub struct StreamLoss {
     pub plan: String,
     pub reason: String,
+    pub last_boundary_next_sequence: Option<u64>,
+    pub unconfirmed_input_sequence: Option<u64>,
+}
+
+impl StreamLoss {
+    pub fn response(&self) -> Value {
+        let mut reply = json!({"error":self.reason,"error_kind":"worker_failure","plan":self.plan});
+        if let Some(seq) = self.last_boundary_next_sequence {
+            reply["last_boundary_next_sequence"] = json!(seq);
+        }
+        if let Some(seq) = self.unconfirmed_input_sequence {
+            reply["unconfirmed_input_sequence"] = json!(seq);
+        }
+        reply
+    }
 }
 
 impl std::fmt::Display for StreamLoss {

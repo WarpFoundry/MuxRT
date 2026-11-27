@@ -93,6 +93,7 @@ struct Entry {
     batch_group: Option<StepBatchGroup>,
     input_wait: bool,
     next_input: u64,
+    last_boundary_next_sequence: Option<u64>,
     pending_input: Option<InputChunk>,
     cache_wait: Option<(String, u64)>,
     optional_cache_growth: Option<(String, u64)>,
@@ -678,6 +679,7 @@ impl Dispatcher {
                 batch_group: None,
                 input_wait: false,
                 next_input: 0,
+                last_boundary_next_sequence: None,
                 pending_input: None,
                 cache_wait: None,
                 optional_cache_growth: None,
@@ -1950,6 +1952,7 @@ impl Dispatcher {
             .filter(|_| !released && !e.cancelled)
         {
             e.input_wait = true;
+            e.last_boundary_next_sequence = Some(e.next_input);
             e.batch_group = None;
             return Some((
                 id,
@@ -1999,6 +2002,14 @@ impl Dispatcher {
     }
     /// Called only after the instance process exits and its resources are released.
     pub fn lost(&mut self, plan: usize, reason: &str, ms: f64) -> Vec<String> {
+        self.lost_replies(plan, reason, ms)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
+    }
+
+    /// Fault replies identify the last published stream boundary, including for a chunk in flight.
+    pub fn lost_replies(&mut self, plan: usize, reason: &str, ms: f64) -> Vec<(String, Value)> {
         if !self.device_invalidated(plan) {
             self.record_failure(plan);
         }
@@ -2027,24 +2038,30 @@ impl Dispatcher {
             .filter(|(_, e)| e.bound == Some(plan))
             .map(|(id, _)| id.clone())
             .collect();
-        for id in &ids {
-            if let Some(e) = self.entries.remove(id).filter(|e| e.input_wait) {
-                let now = Instant::now();
-                if e.remaining_ms(now) == Some(0.) {
-                    self.stream_receipts
-                        .remember(id, e.stream_deadline(&self.catalog, now, false));
-                } else if !e.cancelled {
-                    self.stream_receipts.remember(
-                        id,
-                        StreamLoss {
-                            plan: self.catalog.plans[plan].id.clone(),
-                            reason: reason.to_owned(),
-                        },
-                    );
+        ids.into_iter()
+            .map(|id| {
+                let e = self.entries.remove(&id).unwrap();
+                let loss = StreamLoss {
+                    plan: self.catalog.plans[plan].id.clone(),
+                    reason: reason.to_owned(),
+                    last_boundary_next_sequence: e.last_boundary_next_sequence,
+                    unconfirmed_input_sequence: e
+                        .last_boundary_next_sequence
+                        .filter(|&seq| seq < e.next_input),
+                };
+                let reply = loss.response();
+                if e.input_wait {
+                    let now = Instant::now();
+                    if e.remaining_ms(now) == Some(0.) {
+                        self.stream_receipts
+                            .remember(&id, e.stream_deadline(&self.catalog, now, false));
+                    } else if !e.cancelled {
+                        self.stream_receipts.remember(&id, loss);
+                    }
                 }
-            }
-        }
-        ids
+                (id, reply)
+            })
+            .collect()
     }
     pub fn idle(&self) -> bool {
         self.entries.is_empty()

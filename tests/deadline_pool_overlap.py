@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -32,10 +33,45 @@ def wait_at_open(self, task, data):
     return open_lookup(self, task, data)
 
 PathScore.open = wait_at_open
+
+base_load = load_model
+def load_model(context):
+    import os
+    model = base_load(context)
+    if os.environ["TEST_POOL_GENERATION"] == "0":
+        read = model.resident_pool_bytes
+        def unversioned():
+            pools = read()
+            for row in pools.values():
+                row.pop("allocation_generation", None)
+            return pools
+        model.resident_pool_bytes = unversioned
+    return model
 """
 
 
-def replay(root, cfg, engine, recovered, expect_success):
+DELAYED_PROBE = """
+import sys, time
+from pathlib import Path
+root = Path(sys.argv[1])
+if (root / "slow").exists():
+    (root / "probe-entered").touch()
+    time.sleep(0.35)
+print((root / "reading").read_text())
+"""
+
+
+def replay(
+    root,
+    cfg,
+    engine,
+    next_mib,
+    expect_success,
+    *,
+    generation=False,
+    overlap_mib=34,
+    slow_followup=False,
+):
     donor, target = cfg["plans"]
     (device,) = target["compute"]
     marker = root / "gate"
@@ -53,9 +89,20 @@ def replay(root, cfg, engine, recovered, expect_success):
         "plan": donor["id"],
         "input": {"indices": [124083]},
     }
+    slow = root / "slow"
+    slow_entered = root / "probe-entered"
+    slow.unlink(missing_ok=True)
+    slow_entered.unlink(missing_ok=True)
     reading(cfg["devices"][device])
     with serve(
-        root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}, binary=engine
+        root,
+        cfg,
+        os.environ
+        | {
+            "EDGE_CACHE": str(root / "cache"),
+            "TEST_POOL_GENERATION": str(int(generation)),
+        },
+        binary=engine,
     ) as sock:
         expected = call(sock, request)["ok"]
         expected_score = call(sock, lookup)["ok"]
@@ -72,6 +119,7 @@ def replay(root, cfg, engine, recovered, expect_success):
                 wait_for(entered.exists, bool)
                 # Submit shortly before a periodic reading, leaving time for a second sample.
                 wait_domain(sock, device, lambda row: 880 <= row["probe_age_ms"] <= 940)
+                reading(overlap_mib)
                 timed = clients.submit(
                     call, sock, request | {"id": "timed", "deadline_ms": 250}
                 )
@@ -89,12 +137,18 @@ def replay(root, cfg, engine, recovered, expect_success):
                     if o["kind"] == "resident" and o["plan"] == donor["id"]
                 )
                 assert pool["allocated"] == 2 << 20 and pool["sampled_allocated"] == 0
-                assert overlap["observed_free_mib"] == 34 and not timed.done()
-                reading(34 if recovered else 31)
+                assert ("allocation_generation" in pool) == generation
+                assert overlap["observed_free_mib"] == overlap_mib and not timed.done()
+                if slow_followup:
+                    slow.touch()
+                reading(next_mib)
             finally:
                 marker.touch()
             assert running.result()["ok"] == expected_score
             result = timed.result()
+        if slow_followup and not generation:
+            assert slow_entered.exists()
+        slow.unlink(missing_ok=True)
         assert (result.get("ok") == expected) == expect_success, result
         if not expect_success:
             assert (
@@ -107,8 +161,10 @@ def replay(root, cfg, engine, recovered, expect_success):
             o["kind"] == "resident" for o in call(sock, {"resources": True})["owners"]
         )
         return {
-            "observed_mib": 34,
-            "next_mib": 34 if recovered else 31,
+            "followup_delay_ms": 350 if slow_followup else 0,
+            "observed_mib": overlap_mib,
+            "allocation_generation": pool.get("allocation_generation"),
+            "next_mib": next_mib,
             "required_mib": 33,
             "overlapping_sample_credit_bytes": pool["sampled_allocated"],
             "backing_bytes": pool["allocated"],
@@ -150,10 +206,23 @@ if __name__ == "__main__":
         result = {}
         if args.baseline_engine:
             result["baseline"] = replay(
-                root, cfg, args.baseline_engine.resolve(), True, False
+                root, cfg, args.baseline_engine.resolve(), 34, False
             )
-        for name, recovered in (("after", True), ("insufficient", False)):
+        engine = ROOT / "target/release/edge"
+        result["after"] = replay(root, cfg, engine, 34, True)
+        result["insufficient"] = replay(root, cfg, engine, 31, False)
+        # Once the overlapping sample returns, subsequent reads report only 31.
+        # Only the confirmed 34 MiB reading can admit the 33 MiB request.
+        result["stable"] = replay(root, cfg, engine, 31, True, generation=True)
+        result["stable_low"] = replay(
+            root, cfg, engine, 31, False, generation=True, overlap_mib=31
+        )
+        cfg["memory_probes"]["cuda"]["command"] = {
+            "program": sys.executable,
+            "args": ["-c", DELAYED_PROBE, str(root)],
+        }
+        for name, enabled in (("delayed_legacy", False), ("delayed_stable", True)):
             result[name] = replay(
-                root, cfg, ROOT / "target/release/edge", recovered, recovered
+                root, cfg, engine, 34, enabled, generation=enabled, slow_followup=True
             )
     args.output.write_text(json.dumps(result, indent=2) + "\n")

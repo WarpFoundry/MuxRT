@@ -1,0 +1,358 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "cold": {
+    "asr": {
+      "cache_mib": 82,
+      "pool": {
+        "allocated": 85848576,
+        "quota": 85848576,
+        "revocable_mib": 0
+      },
+      "repeated_request_weight_transfer_bytes": 729925632,
+      "total_weight_transfer_bytes": 1545699840
+    },
+    "embedding": {
+      "cache_mib": 48,
+      "pool": {
+        "allocated": 49682432,
+        "quota": 49682432,
+        "revocable_mib": 0
+      },
+      "repeated_request_weight_transfer_bytes": 45088768,
+      "total_weight_transfer_bytes": 139859968
+    }
+  },
+  "asr_sdk": {
+    "object": "weight/model.decoder.embed_positions.weight",
+    "granted_mib": 1,
+    "trim": {
+      "allocator_returned_bytes": 23068672,
+      "released_mib": 1,
+      "released_objects_mib": {
+        "weight/model.decoder.embed_positions.weight": 1
+      },
+      "removed_weight_bytes": 1056768,
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 149985792,
+          "quota": 149993984,
+          "revocable_mib": 0
+        }
+      },
+      "segment_weight_bytes": 0
+    },
+    "output_equal": true,
+    "overgrant_and_duplicate_rejected": true
+  },
+  "embedding_service": {
+    "budget_mib": 1348,
+    "cycles": [
+      [
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": null,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": null,
+          "demand": null
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": null,
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.972469999396708
+          }
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": null,
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.9433669983991422
+          }
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": null,
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.8846030032145791
+          }
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 4194304,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        }
+      ],
+      [
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.7215200021164492
+          }
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.7054150046315044
+          }
+        },
+        {
+          "peer_active": true,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 91625472,
+          "transfer_bytes": 4194304,
+          "loan": {
+            "weight/encoder.layer.3.output.dense.weight": 4
+          },
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 3.837043,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "object": "weight/encoder.layer.3.output.dense.weight",
+            "setup_ms": 0.7653739958186634
+          }
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 4194304,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 4.010496,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 4.010496,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 4.010496,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 4.010496,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        },
+        {
+          "peer_active": false,
+          "trim_mib": 4,
+          "physical_bytes": 4194304,
+          "backed_bytes": 95819776,
+          "transfer_bytes": 0,
+          "loan": {},
+          "grant": {
+            "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+            "grant_and_step_ms": 4.010496,
+            "granted_mib": 4,
+            "object": "weight/encoder.layer.3.output.dense.weight"
+          },
+          "demand": null
+        }
+      ]
+    ],
+    "reference_vector_sha256": "8e9a9acf49601bd4782ca2d1bfd3d2b2e05ba4ad840c374f036b6b2e2be2159b"
+  },
+  "independent_reference": {
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "embedding_max_abs_error": 0.0,
+    "embedding_shape": [
+      3,
+      512
+    ],
+    "reference_text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "engine_text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+  }
+}

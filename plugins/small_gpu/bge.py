@@ -7,7 +7,7 @@ from transformers import AutoTokenizer
 
 
 class Encoder:
-    task = "embedding"
+    entries = {"embedding": "steps"}
 
     def __init__(self, root, weights, transfers):
         self.transfers = transfers
@@ -54,4 +54,8 @@ class Encoder:
             ff = F.gelu(self.linear(x, prefix+"intermediate.dense"))
             x = self.norm(x + self.linear(ff, prefix+"output.dense"), prefix+"output.LayerNorm")
         vectors = F.normalize(x[:, 0], dim=-1)
-        yield "embedding", count, {"samples":len(texts)}, {"vectors":vectors.tolist()}
+        yield dict(phase="embedding", tokens=count, work=dict(unit="texts", count=len(texts)),
+                   telemetry=dict(samples=len(texts)), output=dict(vectors=vectors.tolist()))
+
+
+Model = Encoder

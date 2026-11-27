@@ -104,8 +104,10 @@ def build(args):
                                   compute=[device], context=c["max_position_embeddings"] if embedding else c["max_target_positions"], chunk=1,
                                   resident_mib={device: 640, "cpu:0": 1024},
                                   session_mib={device: 32, "cpu:0": 16}, work_mib={device: 256},
-                                  options=dict(weights=str(d))))
+                                  options=dict(weights=str(d), architecture_module=str(ROOT / "plugins/small_gpu" /
+                                      ("bge.py" if embedding else "whisper.py")))))
                 if whisper:
+                    plans[-1]["tasks"].append("asr-stream")
                     plans[-1]["phase_work_mib"] = {"asr_decode": {device: 64}}
             continue
         text = c.get("text_config", c)

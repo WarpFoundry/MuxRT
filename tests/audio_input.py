@@ -1,0 +1,96 @@
+"""Replay ordered microphone chunks and another task on the same deployed GPU."""
+import argparse
+import base64
+import json
+from pathlib import Path
+import os
+import signal
+import subprocess
+import tempfile
+import time
+import wave
+
+from four_gpu_tasks import requests, EVIDENCE
+from service import ROOT, call
+
+
+def open_voice(ident, interval=4000):
+    return dict(id=ident, task="asr-stream", model="whisper-tiny", trace=True,
+                input=dict(sample_rate=16000, language="en", preview_interval_ms=interval, max_tokens=96))
+
+
+def piece(ident, sequence, start, pcm, end):
+    return dict(append_input=ident, chunk=dict(sequence=sequence, end=end,
+                data=dict(start_sample=start, pcm_s16le=base64.b64encode(pcm).decode())))
+
+
+def replay(catalog, wav):
+    ref = json.loads((EVIDENCE / "reference.json").read_text())
+    _, speech, embed, _ = requests(wav, ref)
+    with wave.open(str(wav)) as audio:
+        pcm = audio.readframes(audio.getnframes())
+    with tempfile.TemporaryDirectory() as temp:
+        sock = Path(temp) / "edge.sock"
+        server = subprocess.Popen([ROOT/"target/release/edge", "serve", catalog, sock], start_new_session=True)
+        try:
+            for _ in range(500):
+                if sock.exists() or server.poll() is not None:
+                    break
+                time.sleep(0.01)
+            control = call(sock, speech)["ok"]
+            baseline = call(sock, embed)["ok"]
+            ident = "microphone"
+            ready = call(sock, open_voice(ident))
+            assert ready["await_input"] and ready["next_sequence"] == 0
+            bad_seq = call(sock, piece(ident, 1, 0, pcm[:64000], False))
+            assert "expected input sequence 0" in bad_seq["error"]
+            partials = []
+            start = time.perf_counter()
+            for seq, offset in enumerate(range(0, len(pcm), 64000)):
+                block = pcm[offset:offset+64000]
+                final = offset + len(block) == len(pcm)
+                reply = call(sock, piece(ident, seq, offset//2, block, final))
+                if final:
+                    break
+                assert reply["next_sequence"] == seq + 1, reply
+                update = reply["partial"]
+                assert update["accepted_samples"] == (offset+len(block))//2
+                partials.append(dict(ms=(time.perf_counter()-start)*1000, **update))
+                if seq == 0:
+                    peer = call(sock, dict(embed, id="while-parked"))
+                    assert peer["ok"] == baseline
+            assert any(p["text"] for p in partials) and reply["ok"]["text"] == ref["asr"]["transcript"]
+            assert reply["ok"]["token_ids"] == control["token_ids"]
+            assert reply["ok"]["audio_samples"] == len(pcm)//2
+            trace = reply["trace"]
+            boundaries = [t["turn"] for t in trace if t["phase"] == "asr_listen"]
+            assert boundaries[1] < peer["trace"][0]["turn"] < boundaries[2]
+            assert len(boundaries) == len(partials)+1
+            for t in trace:
+                if t["phase"] == "asr_encode":
+                    assert list(t["reserved_work_mib"].values()) == [256]
+                    assert t["work"]["unit"] == "audio_samples"
+            assert call(sock, open_voice("cancelled"))["await_input"]
+            assert call(sock, {"cancel":"cancelled"})["cancel_requested"]
+            assert "error" in call(sock, piece("cancelled", 0, 0, pcm[:20], True))
+            assert call(sock, open_voice("offset"))["await_input"]
+            rejected = call(sock, piece("offset", 0, 100, pcm[:20], True))
+            assert "audio offset" in rejected["error"]
+            assert call(sock, dict(speech, id="healthy"))["ok"] == control
+            return dict(audio_sha256=ref["asr"]["audio_sha256"], device=reply["plan"], audio_samples=len(pcm)//2,
+                        partials=partials, final=reply["ok"], matches_one_shot_tokens=True,
+                        sequence_error=bad_seq["error"], offset_error=rejected["error"],
+                        embedding_turn=peer["trace"][0]["turn"], boundary_turns=boundaries,
+                        encoded_samples=[t["work"]["count"] for t in trace if t["phase"]=="asr_encode"])
+        finally:
+            if server.poll() is None:
+                os.killpg(server.pid, signal.SIGTERM)
+            server.wait(timeout=20)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("catalog", "wav", "report"):
+        p.add_argument(name, type=Path)
+    args = p.parse_args()
+    args.report.write_text(json.dumps(replay(args.catalog, args.wav), indent=2) + "\n")

@@ -328,6 +328,11 @@ class Instance:
                 else:
                     h, s["state"] = self.graph.forward([word], s["state"])
                     s["next"] = self.graph.weights.vocabulary(h[-1]).argmax().item()
+        if output is not None and s["task"] == "chat" and s["data"].get("return_usage"):
+            output.update(
+                usage=dict(input_tokens=len(s["ids"]), output_tokens=len(s["out"])),
+                finish_reason="length" if len(s["out"]) == s["limit"] else "stop",
+            )
         if self.device == "cuda":
             self.torch.cuda.synchronize()
         return dict(phase=phase, tokens=count, output=output, telemetry=self.telemetry(s),

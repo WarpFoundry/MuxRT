@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 
-from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, schema_id, resolve_storage
+from qwen.layout import TensorIndex, describe as describe_layers, memory_plan, page_capacity_error, schema_id, resolve_storage
 
 
 def describe(d, args, capacity, features, root):
@@ -136,16 +136,26 @@ def describe(d, args, capacity, features, root):
             for budget in mixed.get("batch_work_mib", []):
                 budget["cpu:0"] = budget[device]
             plans.append(mixed)
+    eligible, rejected = [], {}
     for plan in plans:
         gpu = plan["compute"][0]
         kinds = plan["options"].get("placement", [gpu.split(":")[0]] * len(layout))
         domains = [gpu if kind == "cuda" else "cpu:0" for kind in kinds]
         page_width = plan["options"].get("kv_page_tokens",0)
-        effective = resolve_storage(layout,domains,page_width,kv_format)
+        try:
+            effective = resolve_storage(layout, domains, page_width, kv_format)
+        except ValueError as exc:
+            rejected[plan["id"]] = str(exc)
+            continue
         plan["options"]["state_schema_sha256"] = schema_id(effective)
         costs = memory_plan(effective, domains, plan["context"], page_width)
+        if reason := page_capacity_error(costs, plan["options"].get("kv_pool_mib", 0)):
+            rejected[plan["id"]] = reason
+            continue
         for domain, amount in costs.items():
             required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
             plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)
         plan["lazy_session_domains"] = list(plan["session_mib"])
-    return {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}, plans
+        eligible.append(plan)
+    workers = {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}
+    return (workers, eligible, rejected) if rejected else (workers, eligible)

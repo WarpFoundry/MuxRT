@@ -51,7 +51,13 @@ def build(args):
         for path in adapter_paths(overrides, packaged):
             matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:
-                choices.append(matched)
+                workers, candidates, *diagnostics = matched
+                choices.append((workers, candidates))
+                if diagnostics:
+                    (rejected,) = diagnostics
+                    for target, reason in rejected.items():
+                        errors[f"{target}/{folder.name}"] = reason
+                        backend_errors.append(f"{target}: {reason}")
                 break
         if packaged and not choices:
             workers, candidates, rejected, package_targets = model_package.describe_targets(

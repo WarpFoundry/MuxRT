@@ -54,11 +54,13 @@ class Instance:
             opts.get("kv_pool_mib", 0),
             opts.get("kv_format", "native"),
         )
-        from layout import grouped, memory_plan, schema_id
+        from layout import grouped, memory_plan, page_capacity_error, schema_id
         layers = self.graph.layers
         signature = schema_id(layers)
         domains = [accelerator if name == "cuda" else "cpu:0" for name in self.graph.placement]
         costs = memory_plan(layers, domains, plan["context"], opts.get("kv_page_tokens",0))
+        if reason := page_capacity_error(costs, opts.get("kv_pool_mib", 0)):
+            raise ValueError(reason)
         if "state_schema_sha256" in opts:
             if opts["state_schema_sha256"] != signature:
                 raise ValueError("plan state schema disagrees with the installed artifact")

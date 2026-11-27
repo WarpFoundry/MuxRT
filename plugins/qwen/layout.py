@@ -204,6 +204,16 @@ def memory_plan(layers, placement, context, page_width):
     return budgets
 
 
+def page_capacity_error(costs, pool_mib):
+    maximum = pool_mib * 1048576
+    for domain, row in costs.items():
+        group_bytes = row["page_bytes_per_block"]
+        if group_bytes > maximum:
+            return (f"one KV page group on {domain} requires {group_bytes} bytes, "
+                    f"pool ceiling is {maximum} bytes")
+    return None
+
+
 def schema_id(layers):
     schema = []
     for layer in layers:

@@ -246,7 +246,7 @@ impl Dispatcher {
                 }
                 let cost = (
                     staging_mib.saturating_mul(rows.len() as u64),
-                    self.policy.eviction_key(src, resident.last),
+                    self.retirement_key(source, resident.last),
                     self.policy.plan_cost(dst, true, None),
                 );
                 if best.is_none_or(|old| cost < old) {

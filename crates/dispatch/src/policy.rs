@@ -7,6 +7,18 @@ pub trait Policy: Send {
     fn eviction_key(&self, _plan: &Plan, last_used: u64) -> (u64, u64) {
         (last_used, 0)
     }
+    fn retirement_key(&self, plan: &Plan, last_used: u64, _load_ms: Option<f64>) -> (u64, u64) {
+        self.eviction_key(plan, last_used)
+    }
+    fn route_key(
+        &self,
+        plan: &Plan,
+        warm: bool,
+        step_ms: Option<f64>,
+        _load_ms: Option<f64>,
+    ) -> u64 {
+        self.plan_cost(plan, warm, step_ms)
+    }
     fn batch_window_ms(&self, _slice: Option<f64>, _until_deadline: Option<f64>) -> Option<f64> {
         None
     }
@@ -18,10 +30,22 @@ impl Policy for Interactive {
         slice.into_iter().chain(until_deadline).reduce(f64::min)
     }
     fn eviction_key(&self, plan: &Plan, last_used: u64) -> (u64, u64) {
+        self.retirement_key(plan, last_used, None)
+    }
+    fn retirement_key(&self, plan: &Plan, last_used: u64, load_ms: Option<f64>) -> (u64, u64) {
+        let reload_ms = load_ms.unwrap_or(plan.load_ms as f64);
         (
-            last_used.saturating_add(plan.load_ms / plan.step_ms.max(1)),
+            last_used.saturating_add((reload_ms / plan.step_ms.max(1) as f64) as u64),
             last_used,
         )
+    }
+    fn route_key(&self, p: &Plan, warm: bool, step_ms: Option<f64>, load_ms: Option<f64>) -> u64 {
+        let reload = if warm {
+            0.0
+        } else {
+            load_ms.unwrap_or(p.load_ms as f64)
+        };
+        ((step_ms.unwrap_or(p.step_ms as f64) + reload) * 1000.).round() as u64
     }
     fn rank(&self, r: &Request, waited: u64) -> i64 {
         i64::from(r.priority.clamp(-32, 32)) * 8 + (waited / 4).min(i64::MAX as u64) as i64

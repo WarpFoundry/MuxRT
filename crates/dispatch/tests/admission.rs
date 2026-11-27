@@ -1026,3 +1026,38 @@ fn independent_plugin_queues_share_one_physical_host_budget() {
         }
     }
 }
+
+#[test]
+fn observed_reload_changes_routing_and_idle_retirement_after_cold_starts() {
+    let mut c = catalog();
+    let mut replica = c.plans[0].clone();
+    replica.id = "replica".into();
+    replica.resident_mib.insert("gpu".into(), 25);
+    replica.load_ms = 100;
+    c.plans[0].resident_mib = replica.resident_mib.clone();
+    c.plans[0].load_ms = 1;
+    c.plans.push(replica);
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    for (id, plan, observed) in [("a", "large", 350.), ("b", "replica", 12.)] {
+        let mut req = job(id, "large", 0);
+        req.plan = Some(plan.into());
+        d.add(req).unwrap();
+        let a = step(&mut d, id);
+        d.loaded(a.plan(), observed, json!({}));
+        done(&mut d, &a, true);
+    }
+    d.add(job("pressure", "other", 1)).unwrap();
+    let first = d.next_action().unwrap();
+    assert!(matches!(first, Action::Unload { plan: 3 }));
+    done(&mut d, &first, false);
+    let second = d.next_action().unwrap();
+    assert!(matches!(second, Action::Unload { plan: 0 }));
+    done(&mut d, &second, false);
+    let pressure = step(&mut d, "pressure");
+    done(&mut d, &pressure, true);
+    d.add(job("routed", "large", 0)).unwrap();
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 1 }));
+    done(&mut d, &unload, false);
+    assert_eq!(step(&mut d, "routed").plan(), 3);
+}

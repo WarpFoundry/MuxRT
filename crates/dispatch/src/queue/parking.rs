@@ -156,7 +156,7 @@ impl Dispatcher {
             {
                 continue;
             }
-            let cost = (all, self.policy.eviction_key(p, r.last));
+            let cost = (all, self.retirement_key(i, r.last));
             if best.is_none_or(|old| cost < old) {
                 best = Some(cost);
                 chosen = Some(Park {

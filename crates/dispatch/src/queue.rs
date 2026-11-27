@@ -255,6 +255,13 @@ impl Dispatcher {
             probe_started: Instant::now(),
         })
     }
+    fn last_load_ms(&self, plan: usize) -> Option<f64> {
+        self.lifecycle.get(&plan)?.get("last_load_ms")?.as_f64()
+    }
+    fn retirement_key(&self, plan: usize, last: u64) -> (u64, u64) {
+        self.policy
+            .retirement_key(&self.catalog.plans[plan], last, self.last_load_ms(plan))
+    }
     pub fn add(&mut self, job: Request) -> Result<()> {
         ensure!(
             !self.entries.contains_key(&job.id),
@@ -442,12 +449,13 @@ impl Dispatcher {
                 .as_ref()
                 .map_or_else(|| e.stage(e.bound.is_none()), |chunk| e.input_stage(chunk));
             candidates.sort_by_key(|(i, p)| {
-                self.policy.plan_cost(
+                self.policy.route_key(
                     p,
                     self.residents.contains_key(i),
                     self.measured
                         .get(i)
                         .and_then(|profile| profile.estimate(&stage, 1)),
+                    self.last_load_ms(*i),
                 )
             });
             let mut trim = None;
@@ -630,9 +638,7 @@ impl Dispatcher {
                                     .iter()
                                     .any(|d| r.charged.get(d).copied().unwrap_or(0) > 0)
                         })
-                        .min_by_key(|(j, r)| {
-                            self.policy.eviction_key(&self.catalog.plans[**j], r.last)
-                        })
+                        .min_by_key(|(j, r)| self.retirement_key(**j, r.last))
                         .map(|(&k, _)| k);
                 }
                 if self.catalog.pressure_migration
@@ -820,10 +826,7 @@ impl Dispatcher {
         // Loading occupies this same dispatch. The configured warm slice and a request's
         // remaining end-to-end deadline have different clocks.
         let load_ms = if *cold {
-            self.lifecycle
-                .get(plan)
-                .and_then(|v| v["last_load_ms"].as_f64())
-                .unwrap_or(p.load_ms as f64)
+            self.last_load_ms(*plan).unwrap_or(p.load_ms as f64)
         } else {
             0.
         };

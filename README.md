@@ -453,6 +453,8 @@ Qwen 分页插件在接纳第二个及以后的会话时，用各分页层的实
 
 共享服务在新的物理余量样本覆盖该会话的稳定分配后，才抵扣这部分已经被样本反映的存储。剩余额度从可用量中扣除，按物理域向上取整到 MiB；逻辑账本另外约束总额。查询 `resources` 时，会话行的 `reserved_mib` 是额度，`session_allocated_bytes` 是最近报告，`sampled_session_bytes` 是目前可以抵扣的部分。原先在打开时一次分配的域可保留原声明。[流式 ASR 与 embedding 的准入对照](evidence/small-gpu/private-session-pressure.json)
 
+对于 Qwen 文本插件生成的单 CUDA 分页计划，会话预算从实际层结构计算。私有递归状态、可能由卷积尾部保留的输入窗口和决策头需跨步保存的隐向量计入会话；共享 KV 页由实例的页池承担。修改剪枝结构、上下文或块长后重新生成目录即可得到相应预算。离线 SDK 和共享服务继续读取计划内的额度。[满上下文实测](evidence/small-gpu/paged-session-bounds.json)
+
 Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决策头保留的张量，在只被一个会话持有时计入该会话。页数据及页内量化比例因子计入物理页池；Radix 索引另外保留的递归张量计入实例的前缀预算。实例的 `resident_pool_bytes` 按域合计两种预算与实际分配。移除索引后，如果两个会话仍共同持有一块存储，实例用 `shared_session_bytes` 上报它的绝对字节数，每块计一次。该字段用于观察；授额时仍分别保护每个活动会话的预留。只剩一个持有者后，工作进程在该会话下一个安全点报告独占字节。
 
 会话迁移成功时，直连 SDK 和调度服务都返回目标的 `destination` 与源的 `source_release`。文本插件在目标的 `placement` 中分别报告 `private_destination_bytes` 和 `pooled_destination_bytes`。分配私有张量前校验会话额度，恢复完整 KV 页时使用目标已经获准的池容量。[真机回放](evidence/small-gpu/text-storage-owners.json) · [迁移回执](evidence/small-gpu/text-storage-transfer.json)

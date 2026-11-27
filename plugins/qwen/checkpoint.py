@@ -160,11 +160,15 @@ def restore(worker, ident, source, staging_bytes=None):
             page_layers[i] = [tensors[key] for key in keys]
             for key in keys:
                 del targets[key]
-    if pooled and worker.elastic_cache and worker.prefixes:
+    if pooled:
+        needed = sum(pooled.values())
         pool = worker.graph.pages
-        worker.use_idle_prefix_quota(pool.growth_mib(sum(pooled.values())))
-    if pooled and sum(pooled.values()) > worker.graph.pages.budget:
-        raise ValueError(f"checkpoint_restore needs {sum(pooled.values())} KV page bytes, pool quota {worker.graph.pages.budget}")
+        if worker.elastic_cache and worker.prefixes and needed <= pool.maximum:
+            growth = pool.growth_mib(needed)
+            if growth <= worker.prefixes.revocable_mib():
+                worker.use_idle_prefix_quota(growth)
+        if needed > pool.budget:
+            raise ValueError(f"checkpoint_restore needs {needed} KV page bytes, pool quota {pool.budget}")
     placed, placement = worker.graph.transfers.place_group(
         {key: tensors[key] for key in targets}, targets, "checkpoint_restore", limits
     )

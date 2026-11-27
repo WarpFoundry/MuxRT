@@ -160,7 +160,7 @@ def execute(plan, scope=None):
         quota = plan["session_mib"].get(worker.accelerator, 0) << 20
         if worker.elastic_cache and placement["destination_bytes"]["cuda"] > quota:
             assert placement["private_destination_bytes"]["cuda"] <= quota
-            # An empty page allowance must still reject this image before any private tensor copy.
+            # Without a grant in either pool, refuse before any private copy.
             denied = Instance(
                 dict(
                     plan,
@@ -169,6 +169,10 @@ def execute(plan, scope=None):
                     },
                 )
             )
+            domain = worker.accelerator
+            zero_page_plan = denied.plan
+            if denied.prefixes:
+                denied.revoke_pool(domain, denied.prefixes.revocable_mib())
             before = denied.graph.transfers.report()
             try:
                 checkpoint.restore(denied, "first", tmp)
@@ -180,6 +184,16 @@ def execute(plan, scope=None):
             assert not denied.sessions and denied.graph.pages.allocated == 0
             assert denied.graph.transfers.report() == before
             del denied
+            if worker.prefixes:
+                receiver = Instance(zero_page_plan)
+                original = receiver.pool_report()["resident_pool_bytes"][domain]["quota"]
+                rebound = checkpoint.restore(receiver, "first", tmp)["placement"]
+                assert rebound["pooled_destination_bytes"] == placement["pooled_destination_bytes"]
+                assert receiver.graph.pages.budget == receiver.prefixes.lent_mib << 20
+                assert receiver.graph.pages.budget > 0
+                assert receiver.pool_report()["resident_pool_bytes"][domain]["quota"] == original
+                timeline["pool_rebalanced_for_restore_mib"] = receiver.prefixes.lent_mib
+                del receiver
         worker.index_session(worker.sessions["first"])
         restored = record("restored")
         assert restored["private"]["first"] > 0

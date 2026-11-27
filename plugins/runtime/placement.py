@@ -64,7 +64,9 @@ class WeightResidency:
                 break
             if domain == device:
                 released += self.release(domain, key)
-        self.remaining[device] -= released
+        # Pressure revokes unused headroom too. Resume by streaming dropped groups.
+        if released:
+            self.remaining[device] = 0
         return released
 
 

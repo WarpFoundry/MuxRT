@@ -1,0 +1,71 @@
+"""Reclaim GPU weights from a live generation session to run a second model."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+from service import ROOT, call, chat
+
+
+def run(catalog):
+    config = json.loads(catalog.read_text())
+    plans = {p["model"]: p for p in config["plans"]}
+    source = plans["Qwen3.5-0.8B"]
+    target = plans["kev-0.8b"]
+    device, = source["compute"]
+    assert target["compute"] == [device] and device.startswith("cuda:")
+    # Leave a 96 MiB deficit while the first session is live.
+    cap = sum(target[k][device] for k in ("resident_mib", "session_mib", "work_mib"))
+    cap += source["resident_mib"][device] + source["session_mib"][device] - 96
+    config["devices"][device] = cap
+    prompt = "Copy these words exactly: " + "red blue green gold " * 16
+    background = chat("background", prompt, 48)
+    decision = dict(id="decision", model=target["model"], task="classify", priority=8, trace=True,
+                    input=dict(state="The parcel was delivered to Marie.", question="Who received the parcel?",
+                               options=["David", "Marie"]))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "catalog.json"
+        path.write_text(json.dumps(config))
+        sock = Path(tmp) / "edge.sock"
+        server = subprocess.Popen([ROOT / "target/release/edge", "serve", path, sock])
+        try:
+            for _ in range(500):
+                if sock.exists() or server.poll() is not None:
+                    break
+                time.sleep(0.01)
+            reference = call(sock, dict(background, id="alone"))
+            assert "ok" in reference, reference
+            with ThreadPoolExecutor(1) as clients:
+                future = clients.submit(call, sock, background)
+                time.sleep(0.10)
+                front = call(sock, decision)
+                resumed = future.result()
+        finally:
+            server.terminate()
+            server.wait(timeout=20)
+    assert resumed["ok"] == reference["ok"]
+    assert front["ok"]["option_index"] == 1
+    life = front["instance_lifecycle"][source["id"]]
+    trim = life["last_weight_trim"]
+    assert "last_unload" not in life and trim["confirmed_mib"] > 0, life
+    assert trim["report"]["allocator_returned_bytes"] >= trim["confirmed_mib"] * 1048576
+    assert resumed["trace"][0]["turn"] < front["trace"][0]["turn"] < resumed["trace"][-1]["turn"]
+    before = reference["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
+    after = resumed["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
+    assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
+    return dict(device=device, budget_mib=cap, deficit_mib=96, background_tokens=resumed["ok"]["token_ids"],
+                matches_independent=True, decision=front["ok"], trim=trim,
+                first_turn=resumed["trace"][0]["turn"], decision_turn=front["trace"][0]["turn"],
+                last_turn=resumed["trace"][-1]["turn"],
+                before=reference["trace"][-1]["resources"], after=resumed["trace"][-1]["resources"])
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("catalog", type=Path)
+    p.add_argument("output", type=Path)
+    args = p.parse_args()
+    args.output.write_text(json.dumps(run(args.catalog), indent=2)+"\n")

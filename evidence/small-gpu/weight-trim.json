@@ -1,0 +1,119 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "budget_mib": 4348,
+  "deficit_mib": 96,
+  "background_tokens": [
+    1114,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414,
+    2438,
+    6105,
+    5983,
+    6414
+  ],
+  "matches_independent": true,
+  "decision": {
+    "option_index": 1,
+    "probabilities": [
+      0.02423813007771969,
+      0.9757618308067322
+    ]
+  },
+  "trim": {
+    "confirmed_mib": 117,
+    "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "ms": 1.4161110000000001,
+    "remaining_mib": 1595,
+    "report": {
+      "allocator_returned_bytes": 157286400,
+      "released_mib": 117,
+      "removed_weight_bytes": 122927296
+    }
+  },
+  "first_turn": 56,
+  "decision_turn": 64,
+  "last_turn": 113,
+  "before": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1016.1767578125,
+    "decode_batch_ready": false,
+    "process_peak_rss_mib": 2201.7890625,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+    },
+    "retained_weight_bytes": {
+      "cuda": 996229824
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 262144,
+        "weights": 25407081152
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 25407343296
+      }
+    }
+  },
+  "after": {
+    "activation_transfer_bytes": 0,
+    "cuda_peak_allocated_mib": 1016.1767578125,
+    "decode_batch_ready": false,
+    "process_peak_rss_mib": 2201.94140625,
+    "reclaimable_weight_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 832
+    },
+    "retained_weight_bytes": {
+      "cuda": 873302528
+    },
+    "transfers": {
+      "bytes_by_role": {
+        "embedding_rows": 524288,
+        "weights": 55595513344
+      },
+      "bytes_by_route": {
+        "cpu->cuda:0": 55596037632
+      }
+    }
+  }
+}

@@ -91,3 +91,11 @@ mkdir -p runs
 python tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} --bases /path/to/bases --gpu-only --chunk 12 > runs/four.json
 python tests/four_gpu_tasks.py runs/four.json /path/to/jfk.wav runs/four-result.json
 ```
+
+### 在不中断会话的情况下归还设备容量
+
+Qwen/Kev 共享的文本执行器可在安全点释放可重载的 CUDA 权重。整机调度器按相同内存域的缺额选择实例，通过执行器确认更新额度。确认量取移除的去重权重存储字节和 CUDA 分配器实际归还字节两者的较小值，向下取整到 MiB。保留投影图引用的实例暂不提供此类回收。低于所需额度的确认只能释放实际确认部分；没有足够权重可回收时仍可执行原有卸载策略。
+
+本机 4348 MiB 显存预算下，保留后台会话给前台决策准入还差 96 MiB。一次回收移除 122927296 字节权重，CUDA 分配器归还 157286400 字节，整机账本确认 117 MiB。后台继续运行后，权重驻留从 996229824 字节降至 873302528 字节，48 个输出 token 与独立运行相同。该路径按需从权重文件重新装入，累计传输量也随执行轨迹记录。[原始结果](../evidence/small-gpu/weight-trim.json)
+
+复现使用仅含两个 0.8B 模型的单 GPU 清单，执行 `python tests/weight_trim.py CATALOG /tmp/weight-trim.json`。Rust 准入用例覆盖等待回收确认、部分确认和零确认。

@@ -20,7 +20,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 type Reply = Sender<Value>;
@@ -219,6 +219,44 @@ fn retire(
     }
 }
 
+// Only inspect acknowledged workers between commands. An executing command or migration
+// settles its own result before a process exit can invalidate other sessions on the plan.
+fn reap_idle_workers(
+    journal: &Journal,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+) {
+    let mut exits = Vec::new();
+    for (&index, actor) in actors.iter() {
+        if !core.between_commands(index) {
+            continue;
+        }
+        let Ok(mut slot) = actor.slot.try_lock() else {
+            continue;
+        };
+        let Some(instance) = slot.as_mut() else {
+            continue;
+        };
+        let start = Instant::now();
+        if let Ok(Some(status)) = instance.try_wait() {
+            drop(slot.take());
+            exits.push((index, status, start.elapsed().as_secs_f64() * 1000.));
+        }
+    }
+    for (index, status, ms) in exits {
+        retire(
+            journal,
+            core,
+            clients,
+            actors,
+            index,
+            format!("worker exited between commands ({status})"),
+            ms,
+        );
+    }
+}
+
 fn event(
     e: Event,
     core: &mut Dispatcher,
@@ -338,7 +376,12 @@ fn event(
                 clients.insert(id, reply);
             }
             Err(e) => {
-                let _ = reply.send(json!({"id":id,"error":e.to_string()}));
+                let mut response = json!({"id":id,"error":e.to_string()});
+                if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
+                    response["error_kind"] = json!("worker_failure");
+                    response["plan"] = json!(loss.plan);
+                }
+                let _ = reply.send(response);
             }
         },
         Event::Cancel(id, reply) => {
@@ -488,12 +531,18 @@ fn drive(
             thread::sleep(std::time::Duration::from_secs(1));
         });
     }
-    let mut last_cache_probe = Instant::now();
+    let probe_interval = Duration::from_millis(250);
+    let mut last_probe = Instant::now();
     loop {
-        let first = if core.idle() {
+        let idle = core.idle();
+        let first = if idle && actors.is_empty() {
             Some(rx.recv()?)
         } else {
-            let poll = std::time::Duration::from_millis(25);
+            let poll = if idle {
+                probe_interval.saturating_sub(last_probe.elapsed())
+            } else {
+                Duration::from_millis(25)
+            };
             let wait = core.next_deadline_in().map_or(poll, |left| left.min(poll));
             match rx.recv_timeout(wait) {
                 Ok(ev) => Some(ev),
@@ -530,11 +579,12 @@ fn drive(
                 &journal,
             );
         }
-        if last_cache_probe.elapsed() >= std::time::Duration::from_millis(250) {
+        if last_probe.elapsed() >= probe_interval {
+            reap_idle_workers(&journal, &mut core, &mut clients, &mut actors);
             for i in core.waiting_release_alternatives() {
                 core.observe_release(i, probes[i].sample());
             }
-            last_cache_probe = Instant::now();
+            last_probe = Instant::now();
         }
         if drain {
             core.close_input_on_eof();

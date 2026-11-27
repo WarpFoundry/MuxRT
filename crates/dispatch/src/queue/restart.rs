@@ -14,7 +14,51 @@ impl Failure {
     }
 }
 
+/// A stream can lose its worker after the caller received an input boundary.
+#[derive(Debug)]
+pub struct StreamLoss {
+    pub plan: String,
+    pub reason: String,
+}
+
+impl std::fmt::Display for StreamLoss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "stream lost its worker on {}: {}",
+            self.plan, self.reason
+        )
+    }
+}
+
+impl std::error::Error for StreamLoss {}
+
 impl Dispatcher {
+    pub fn between_commands(&self, index: usize) -> bool {
+        self.residents
+            .get(&index)
+            .is_some_and(|r| r.first_ack.is_some() && r.busy.is_none() && !r.maintenance)
+    }
+
+    pub(super) fn take_stream_loss(&mut self, id: &str) -> Option<StreamLoss> {
+        let index = self.stream_losses.iter().position(|(key, _)| key == id)?;
+        self.stream_losses.remove(index).map(|(_, loss)| loss)
+    }
+
+    pub(super) fn remember_stream_loss(&mut self, id: &str, index: usize, reason: &str) {
+        // These one-shot receipts hold no session state or device reservation.
+        if self.stream_losses.len() == 256 {
+            self.stream_losses.pop_front();
+        }
+        self.stream_losses.push_back((
+            id.to_owned(),
+            StreamLoss {
+                plan: self.catalog.plans[index].id.clone(),
+                reason: reason.to_owned(),
+            },
+        ));
+    }
+
     pub(super) fn record_failure(&mut self, index: usize) {
         let count = self
             .failures

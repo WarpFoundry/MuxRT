@@ -187,6 +187,10 @@ pub struct Instance {
     peer: Peer,
 }
 impl Instance {
+    /// Nonblocking status of this specific child. Some means the OS has reaped it.
+    pub fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+        self.peer.child.try_wait()
+    }
     pub fn load_report(&self) -> &Value {
         &self.peer.load_report
     }

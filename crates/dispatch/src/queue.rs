@@ -15,6 +15,7 @@ use crate::{
 };
 use anyhow::{bail, ensure, Result};
 use contracts::{Catalog, InputChunk, Memory, Plan, Progress, ReleaseAvailability, Request, ABI};
+pub use restart::StreamLoss;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -374,6 +375,7 @@ pub struct Dispatcher {
     pub catalog: Catalog,
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
+    stream_losses: VecDeque<(String, StreamLoss)>,
     pending_warm: VecDeque<usize>,
     prepared: BTreeSet<usize>,
     preparing: BTreeMap<usize, Instant>,
@@ -441,6 +443,7 @@ impl Dispatcher {
             catalog,
             policy,
             entries: BTreeMap::new(),
+            stream_losses: VecDeque::new(),
             residents: BTreeMap::new(),
             relocations: BTreeMap::new(),
             tick: 0,
@@ -488,6 +491,7 @@ impl Dispatcher {
             job.id
         );
         self.check_routes(&job, &BTreeSet::new())?;
+        self.take_stream_loss(&job.id);
         self.sequence += 1;
         self.entries.insert(
             job.id.clone(),
@@ -525,6 +529,9 @@ impl Dispatcher {
         Ok(())
     }
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<()> {
+        if let Some(loss) = self.take_stream_loss(id) {
+            return Err(loss.into());
+        }
         let e = self
             .entries
             .get_mut(id)
@@ -1719,7 +1726,13 @@ impl Dispatcher {
             .map(|(id, _)| id.clone())
             .collect();
         for id in &ids {
-            self.entries.remove(id);
+            if self
+                .entries
+                .remove(id)
+                .is_some_and(|e| e.input_wait && !e.cancelled)
+            {
+                self.remember_stream_loss(id, plan, reason);
+            }
         }
         ids
     }

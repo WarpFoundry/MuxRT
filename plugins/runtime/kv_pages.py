@@ -30,6 +30,7 @@ class KVPagePool:
         self.retired = []
         self.reuses = 0
         self.tail_copies = 0
+        self.evict_prefix = None
 
     def acquire(self, template, device=None):
         heads, _, dim = template.shape
@@ -50,7 +51,8 @@ class KVPagePool:
                 self.trim()
             if self.allocated + size <= self.budget:
                 break
-            raise MemoryError("KV page pool exhausted")
+            if self.evict_prefix is None or not self.evict_prefix():
+                raise MemoryError("KV page pool exhausted")
         tensor = template.new_empty(shape, device=device)
         self.allocated += size
         return Page(self, tensor)

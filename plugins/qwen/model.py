@@ -86,6 +86,13 @@ class TextGraph:
     def paged_layer(self, layer):
         return self.pages is not None and self.placement[layer] == "cuda" and self.types[layer] == "full_attention"
 
+    def state_tensors(self, state):
+        for i, block in enumerate(state[1]):
+            if self.paged_layer(i):
+                yield from (p.tensor for p in block.pages)
+            else:
+                yield from block
+
     def prepare_paged(self, x, w, past, cos, sin, offset):
         table = past or self.empty_table
         if table.length != offset:

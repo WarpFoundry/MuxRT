@@ -60,6 +60,9 @@ def build(args):
     gpu_only = getattr(args, "gpu_only", False)
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
+    prefix_budget = getattr(args, "prefix_cache_mib", 0)
+    if prefix_budget < 0 or (prefix_budget and not (args.kv_page_tokens and args.prefix_share_scope)):
+        raise ValueError("prefix reuse needs --kv-page-tokens and --prefix-share-scope")
     plans = []
     plugins = {"text": dict(program=args.python, args=[str(ROOT / "plugins/qwen/runner.py")])}
     for folder in args.models:
@@ -153,6 +156,9 @@ def build(args):
                     raise ValueError("KV page pool must have a positive budget")
                 p["resident_mib"][device] += pool
                 p["options"].update(kv_page_tokens=width, kv_pool_mib=pool)
+                if prefix_budget:
+                    p["resident_mib"][device] += prefix_budget
+                    p["options"].update(prefix_cache_mib=prefix_budget, prefix_share_scope=args.prefix_share_scope)
             if not dec and args.decode_batch > 1:
                 p["decode_batch"] = args.decode_batch
                 p["work_mib"][device] *= args.decode_batch
@@ -174,8 +180,8 @@ def build(args):
                     keep_mib={"cpu": cpu_cache, "cuda": gpu_cache},
                 )
                 mixed["resident_mib"] = {
-                    device: gpu_cache + 512 + p["options"].get("kv_pool_mib", 0),
-                    "cpu:0": cpu_cache + reserve["cpu:0"],
+                    device: gpu_cache + 512 + p["options"].get("kv_pool_mib", 0) + prefix_budget,
+                    "cpu:0": cpu_cache + reserve["cpu:0"] + prefix_budget,
                 }
                 mixed["session_mib"]["cpu:0"] = mixed["session_mib"][device]
                 mixed["work_mib"]["cpu:0"] = mixed["work_mib"][device]
@@ -209,6 +215,8 @@ if __name__ == "__main__":
     )
     p.add_argument("--kv-page-tokens", type=int, choices=(8, 16, 32, 64), help="enable paged CUDA full attention")
     p.add_argument("--kv-pool-mib", type=int, default=32, help="per-instance physical KV page budget")
+    p.add_argument("--prefix-cache-mib", type=int, default=0, help="cap retained hybrid prefix snapshots")
+    p.add_argument("--prefix-share-scope", help="trusted deployment group allowed to share this instance")
     p.add_argument("--chunk", type=int, default=32)
     p.add_argument(
         "--decode-batch",

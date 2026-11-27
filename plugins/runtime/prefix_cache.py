@@ -1,0 +1,108 @@
+"""Bounded compressed token trie of immutable execution snapshots, private to one instance."""
+from collections import Counter, OrderedDict
+
+from runtime.placement import storages
+
+
+class Node:
+    def __init__(self, edge, parent=None):
+        self.edge = edge
+        self.parent = parent
+        self.children = {}
+        self.state = None
+        self.allocations = None
+
+
+class PrefixCache:
+    def __init__(self, budget):
+        self.budget = budget
+        self.root = Node(())
+        self.lru = OrderedDict()
+        self.references = Counter()
+        self.used = 0
+        self.evictions = 0
+
+    def lookup(self, tokens, limit):
+        node = self.root
+        at = 0
+        hit = None
+        while at < limit:
+            node = node.children.get(tokens[at])
+            if node is None or at + len(node.edge) > limit:
+                break
+            end = at + len(node.edge)
+            if tuple(tokens[at:end]) != node.edge:
+                break
+            at = end
+            if node.state is not None:
+                hit = node
+        if hit is not None:
+            self.lru.move_to_end(hit)
+            return hit.state
+        return None
+
+    def _insert(self, tokens):
+        node = self.root
+        at = 0
+        while at < len(tokens):
+            first = tokens[at]
+            child = node.children.get(first)
+            if child is None:
+                leaf = Node(tokens[at:], node)
+                node.children[first] = leaf
+                return leaf
+            edge = child.edge
+            length = 1
+            while length < len(edge) and at+length < len(tokens) and edge[length] == tokens[at+length]:
+                length += 1
+            if length == len(edge):
+                node = child
+            else:
+                node = Node(edge[:length], node)
+                node.parent.children[first] = node
+                child.edge = edge[length:]
+                child.parent = node
+                node.children[child.edge[0]] = child
+            at += length
+        return node
+
+    def remember(self, tokens, state, tensors):
+        allocations = storages(tensors)
+        if sum(allocations.values()) > self.budget:
+            return
+        node = self._insert(tuple(tokens))
+        if node.state is not None:
+            self.lru.move_to_end(node)
+            return
+        node.state = state
+        node.allocations = allocations
+        self.used += sum(size for key, size in allocations.items() if key not in self.references)
+        self.references.update(allocations.keys())
+        self.lru[node] = None
+        while self.used > self.budget:
+            self.evict_one()
+
+    def evict_one(self):
+        if not self.lru:
+            return False
+        node, _ = self.lru.popitem(last=False)
+        for key, size in node.allocations.items():
+            self.references[key] -= 1
+            if not self.references[key]:
+                self.used -= size
+                del self.references[key]
+        node.state = node.allocations = None
+        while node.parent is not None and node.state is None and len(node.children) < 2:
+            parent = node.parent
+            if node.children:
+                child = next(iter(node.children.values()))
+                child.edge = node.edge + child.edge
+                child.parent = parent
+                parent.children[node.edge[0]] = child
+            else:
+                del parent.children[node.edge[0]]
+            node.children.clear()
+            node.parent = None
+            node = parent
+        self.evictions += 1
+        return True

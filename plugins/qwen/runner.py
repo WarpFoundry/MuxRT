@@ -46,6 +46,13 @@ class Instance:
             opts.get("kv_page_tokens", 0),
             opts.get("kv_pool_mib", 0),
         )
+        self.prefixes = None
+        if opts.get("prefix_cache_mib", 0):
+            from runtime.prefix_cache import PrefixCache
+            if self.graph.pages is None or not opts.get("prefix_share_scope"):
+                raise ValueError("prefix reuse requires paged KV and an explicit plan sharing scope")
+            self.prefixes = PrefixCache(opts["prefix_cache_mib"] * 1048576)
+            self.graph.pages.evict_prefix = self.prefixes.evict_one
         if opts.get("mlp_operator"):
             self.graph.register_mlp(opts["mlp_operator"])
         if opts.get("engram"):
@@ -157,6 +164,18 @@ class Instance:
             next=None,
         )
 
+        if self.can_share_prefix(task, data):
+            session = self.sessions[req["id"]]
+            # Leave the final token to compute the task's own output head.
+            state = self.prefixes.lookup(ids, len(ids)-1)
+            session["prefix_hit_tokens"] = 0
+            if state is not None:
+                session.update(state=state, at=state[0], prefix_hit_tokens=state[0])
+
+    def can_share_prefix(self, task, data):
+        return (self.prefixes is not None and task in ("chat", "next-token")
+                and data.get("prefix_share_scope") == self.plan["options"]["prefix_share_scope"])
+
     def readout(self, s):
         torch = self.torch
         h = torch.stack(s["hidden"]).float()
@@ -205,6 +224,8 @@ class Instance:
             h, s["state"] = self.graph.forward(chunk, s["state"])
             count = len(chunk)
             s["at"] += count
+            if self.can_share_prefix(s["task"], s["data"]) and s["at"] < len(s["ids"]):
+                self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"]))
             if s["task"] == "classify":
                 s["hidden"].extend(
                     h[i - start].clone() for i in s["marks"] if start <= i < s["at"]
@@ -322,6 +343,9 @@ class Instance:
         }
         if self.graph.pages is not None:
             telemetry["kv_pages"] = self.graph.pages.metrics()
+        if self.can_share_prefix(s["task"], s["data"]):
+            telemetry.update(prefix_hit_tokens=s.get("prefix_hit_tokens", 0), prefix_entries=len(self.prefixes.lru),
+                             prefix_snapshot_bytes=self.prefixes.used, prefix_evictions=self.prefixes.evictions)
         if self.device == "cuda":
             storage = self.graph.weights.storage
             reclaimable = storage.reclaimable("cuda", self.pinned_weights())

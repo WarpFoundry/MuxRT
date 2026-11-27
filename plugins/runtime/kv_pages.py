@@ -19,6 +19,8 @@ class Page:
         self.pool = pool
         self.buffer = buffer
         self.event = None
+        self.written = 0
+        self.partial_views = 0
 
     @property
     def tensor(self):
@@ -32,6 +34,31 @@ class Page:
 class PageTable:
     pages: tuple
     length: int
+
+    @property
+    def partial_tail(self):
+        if self.pages and self.length % self.pages[-1].pool.width:
+            return self.pages[-1]
+        return None
+
+    def __post_init__(self):
+        if tail := self.partial_tail:
+            tail.partial_views += 1
+
+    def __del__(self):
+        if tail := self.partial_tail:
+            tail.partial_views -= 1
+
+    def fork(self):
+        """Give another logical owner an independent view of the same physical pages."""
+        return PageTable(self.pages, self.length) if self.partial_tail else self
+
+    def __copy__(self):
+        return self.fork()
+
+    def can_extend_tail(self):
+        tail = self.partial_tail
+        return tail is not None and tail.partial_views == 1 and tail.written == self.length % tail.pool.width
 
 
 class KVPagePool:
@@ -47,6 +74,7 @@ class KVPagePool:
         self.retired = []
         self.reuses = 0
         self.tail_copies = 0
+        self.tail_extensions = 0
         self.evict_prefix = None
 
     def acquire(self, template, device=None):
@@ -95,11 +123,10 @@ class KVPagePool:
     def required_bytes(self, append_bytes):
         return self.allocated - self.idle_bytes() + append_bytes
 
-    def append_capacity(self, length, page_group_bytes):
-        """Positions writable from this immutable table using the current grant."""
+    def append_capacity(self, length, page_group_bytes, reusable_tail_bytes=0):
+        """Positions writable under the current grant, including exclusively held tail storage."""
         free = self.budget - self.required_bytes(0)
-        groups = free // page_group_bytes
-        # A partial tail needs a fresh page alongside the still-referenced original.
+        groups = (free + reusable_tail_bytes) // page_group_bytes
         return max(0, groups * self.width - length % self.width)
 
     def growth_mib(self, append_bytes):
@@ -139,26 +166,30 @@ class KVPagePool:
             page.tensor.record_stream(stream)
             page.event = event
 
-    def append(self, past, key, value):
-        # Inputs have [KV heads, new positions, head width]. Only a partial tail is copied.
+    def append(self, past, key, value, *, consume=False):
+        # The default preserves the source for branching. A consuming caller owns the
+        # logical table and forks it before handing another reader a persistent view.
         pages = list(past.pages)
         start = past.length % self.width
         stream = torch.cuda.current_stream(key.device)
         written = []
         read = []
         pos = 0
+        extended = None
         try:
             while pos < key.shape[1]:
-                page = self.acquire(key)
+                old = pages.pop() if start else None
+                extend = old is not None and consume and past.can_extend_tail()
+                page = old if extend else self.acquire(key)
                 written.append(page)
-                if start:
-                    old = pages.pop()
-                    read.append(old)
+                if old is not None:
                     self.wait([old], stream)
-                    page.tensor[:, :, :start].copy_(old.tensor[:, :, :start])
-                    if self.quantized:
-                        page.buffer.scales[:,:,:start].copy_(old.buffer.scales[:,:,:start])
-                    self.tail_copies += 1
+                    if not extend:
+                        read.append(old)
+                        page.tensor[:, :, :start].copy_(old.tensor[:, :, :start])
+                        if self.quantized:
+                            page.buffer.scales[:, :, :start].copy_(old.buffer.scales[:, :, :start])
+                        self.tail_copies += 1
                 count = min(self.width - start, key.shape[1] - pos)
                 for plane, source in enumerate((key,value)):
                     part = source[:,pos:pos+count]
@@ -169,11 +200,19 @@ class KVPagePool:
                         part = (values / scale.unsqueeze(-1)).round().clamp(-127,127).to(torch.int8)
                         page.buffer.scales[plane,:,start:start+count].copy_(scale)
                     page.tensor[plane,:,start:start+count].copy_(part)
+                if extend:
+                    extended = page, start + count
+                else:
+                    page.written = start + count
                 pages.append(page)
                 pos += count
                 start = 0
         finally:
             self.record(read + written, stream)
+        if extended is not None:
+            page, end = extended
+            page.written = end
+            self.tail_extensions += 1
         return PageTable(tuple(pages), past.length + pos)
 
     @torch.inference_mode()
@@ -187,6 +226,7 @@ class KVPagePool:
                 page = self.acquire(key, stream.device)
                 pages.append(page)
                 end = min(start + self.width, key.shape[1])
+                page.written = end - start
                 for plane, tensor in enumerate((key, value)):
                     transfers.copy_into(page.tensor[plane, :, :end-start], tensor[:, start:end], "checkpoint_restore")
                 for plane, tensor in enumerate(scales):
@@ -220,4 +260,4 @@ class KVPagePool:
         idle = self.idle_bytes()
         return dict(allocated_bytes=self.allocated, unreferenced_bytes=idle,
                     live_bytes=self.allocated-idle, budget_bytes=self.budget,
-                    page_reuses=self.reuses, tail_copies=self.tail_copies)
+                    page_reuses=self.reuses, tail_copies=self.tail_copies, tail_extensions=self.tail_extensions)

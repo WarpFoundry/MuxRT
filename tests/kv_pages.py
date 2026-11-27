@@ -1,4 +1,5 @@
 """Check physical sharing, causal outputs, cross-stream use, and pool exhaustion on CUDA."""
+from copy import copy
 import gc
 import sys
 from pathlib import Path
@@ -89,12 +90,73 @@ def restore_retired_inference_page(layout):
     address = table.pages[0].tensor.data_ptr()
     del table
     restored = pool.restore(*snapshot[:2], "cuda", transfers, snapshot[2:])
+    assert restored.can_extend_tail()
     assert restored.pages[0].tensor.data_ptr() == address and pool.reuses == 1
     for actual, expected in zip(pool.export(restored, transfers), snapshot, strict=True):
         assert torch.equal(actual, expected)
 
 
+
+@torch.inference_mode()
+def private_partial_tail(layout):
+    from runtime.placement import Transfers
+
+    torch.manual_seed(7)
+    key = torch.randn(1, 12, 16, dtype=torch.bfloat16, device="cuda")
+    value = torch.randn_like(key)
+    width = 8
+    size = 2 * width * (20 if layout == "int8-token-head" else 32)
+    pool = KVPagePool(width, size, layout)
+    empty = PageTable((), 0)
+    transfers = Transfers()
+    reference_pool = KVPagePool(width, 4 * size, layout)
+
+    def check(table, indices):
+        reference = reference_pool.append(empty, key[:, indices], value[:, indices])
+        for actual, expected in zip(pool.export(table, transfers),
+                                    reference_pool.export(reference, transfers), strict=True):
+            assert torch.equal(actual, expected)
+
+    table = pool.append(empty, key[:, :3], value[:, :3])
+    assert pool.append_capacity(3, size, size) == 5
+    sibling = copy(table)
+    for end in (5, 12):
+        try:
+            pool.append(table, key[:, 3:end], value[:, 3:end], consume=True)
+        except MemoryError:
+            pass
+        else:
+            raise AssertionError("append should exceed the one-page grant")
+        check(table, slice(0, 3))
+        if end == 5:
+            assert not table.can_extend_tail()
+            del sibling
+        assert table.can_extend_tail()
+
+    stream = torch.cuda.Stream()
+    stream.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(stream):
+        table = pool.append(table, key[:, 3:6], value[:, 3:6], consume=True)
+    old = table
+    table = pool.append(table, key[:, 6:8], value[:, 6:8], consume=True)
+    assert not old.can_extend_tail()
+    check(table, slice(0, 8))
+    check(old, slice(0, 6))
+    assert pool.allocated == size and pool.tail_extensions == 2 and pool.tail_copies == 0
+
+    pool = KVPagePool(width, 2 * size, layout)
+    table = pool.append(empty, key[:, :3], value[:, :3])
+    sibling = table.fork()
+    table = pool.append(table, key[:, 3:5], value[:, 3:5], consume=True)
+    assert sibling.can_extend_tail() and table.pages[-1] is not sibling.pages[-1]
+    sibling = pool.append(sibling, key[:, 8:10], value[:, 8:10], consume=True)
+    check(table, slice(0, 5))
+    check(sibling, [0, 1, 2, 8, 9])
+    assert pool.tail_copies == 1 and pool.tail_extensions == 1
+
+
 if __name__ == "__main__":
     for layout in ["native","int8-token-head"]:
+        private_partial_tail(layout)
         run(layout)
         restore_retired_inference_page(layout)

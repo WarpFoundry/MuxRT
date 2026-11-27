@@ -216,6 +216,61 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
 }
 
 #[test]
+fn input_workspace_applies_only_to_matching_single_opens() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.input_workspace = serde_json::from_value(json!({"test":{"array":"/x~1y","tiers":[
+        {"max_items":2,"work_mib":{"gpu":1}}]}}))
+    .unwrap();
+    let mut small = job("first", "large", 0);
+    small.input = json!({"x/y":[1,2]});
+    for data in [json!({"x/y":[1,2,3]}), json!({}), json!({"x/y":1})] {
+        let mut request = small.clone();
+        request.input = data;
+        assert_eq!(p.opening_workspace(&request)["gpu"], 5);
+    }
+    p.batch.insert("test".into(), 2);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(small.clone()).unwrap();
+    let cold = step(&mut d, "first");
+    let (_, reply) = d
+        .complete(
+            &cold,
+            serde_json::from_value(json!({"phase":"apply","output":1})).unwrap(),
+            1.,
+        )
+        .unwrap();
+    // An unspecified cold load retains its previous single-row peak.
+    assert_eq!(reply["trace"][0]["reserved_work_mib"]["gpu"], 5);
+    small.id = "second".into();
+    d.add(small.clone()).unwrap();
+    small.id = "peer".into();
+    d.add(small).unwrap();
+    let later = step(&mut d, "second");
+    d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 0)].into());
+    assert!(matches!(d.coalesce(later.clone()), Action::Step { .. }));
+    done(&mut d, &later, false);
+    d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 1)].into());
+    // The next step has no new estimate. Its original input cannot reduce the full 5 MiB again.
+    assert!(d.next_action().is_none());
+}
+
+#[test]
+fn input_workspace_requires_unambiguous_thresholds_and_complete_physical_bounds() {
+    for rule in [
+        json!({"array":"x","tiers":[{"max_items":2,"work_mib":{"gpu":1}}]}),
+        json!({"array":"","tiers":[]}),
+        json!({"array":"","tiers":[{"max_items":2,"work_mib":{"gpu":1}},{"max_items":2,"work_mib":{"gpu":3}}]}),
+        json!({"array":"","tiers":[{"max_items":2,"work_mib":{}}]}),
+        json!({"array":"","tiers":[{"max_items":2,"work_mib":{"gpu":6}}]}),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].input_workspace = serde_json::from_value(json!({"test":rule})).unwrap();
+        assert!(Dispatcher::new(cat, Box::new(Interactive)).is_err());
+    }
+}
+
+#[test]
 fn current_row_workspace_requires_a_complete_estimate_within_the_single_row_limit() {
     let mut cat = catalog();
     let plan = &mut cat.plans[0];

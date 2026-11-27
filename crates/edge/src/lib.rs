@@ -122,6 +122,10 @@ impl Executor {
             .find(|p| p.id == id)
             .ok_or_else(|| anyhow!("unknown plan"))?;
         ensure!(plan.compatible(catalog), "incompatible device or ABI");
+        ensure!(
+            plan.valid_input_workspace(),
+            "invalid input workspace in plan {id}"
+        );
         let plugin = catalog
             .plugins
             .get(&plan.plugin)

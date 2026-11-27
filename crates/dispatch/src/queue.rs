@@ -145,6 +145,9 @@ impl Entry {
 
     fn workspace<'a>(&'a self, plan: &'a Plan) -> &'a Memory {
         // Admit one row first. Coalescing rechecks the full multi-row bound against every domain.
+        if self.bound.is_none() && self.parked.is_none() {
+            return plan.opening_workspace(&self.job);
+        }
         if self.bound.is_some() {
             if let Some(work) = &self.next_work_mib {
                 return work;
@@ -566,6 +569,7 @@ impl Dispatcher {
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
                     && p.valid_batch_workspace()
+                    && p.valid_input_workspace()
                     && p.lazy_session_domains
                         .iter()
                         .all(|d| p.session_mib.contains_key(d))

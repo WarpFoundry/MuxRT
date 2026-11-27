@@ -89,6 +89,18 @@ pub struct Quality {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InputWorkspace {
+    pub array: String,
+    pub tiers: Vec<WorkspaceTier>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct WorkspaceTier {
+    pub max_items: usize,
+    pub work_mib: Memory,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,6 +158,9 @@ pub struct Plan {
     /// Applies to any task and step at that width, including opening a single session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_work_mib: Vec<Memory>,
+    /// Single-row first-turn bounds selected by the length of a package-defined input array.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub input_workspace: BTreeMap<String, InputWorkspace>,
     /// Optional single-row workspace for the next phase. Wider batches reserve their width bound.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub phase_work_mib: BTreeMap<String, Memory>,
@@ -247,17 +262,56 @@ impl Plan {
         self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
     }
 
+    pub fn opening_workspace(&self, job: &Request) -> &Memory {
+        self.input_workspace
+            .get(&job.task)
+            .and_then(|rule| {
+                let len = job.input.pointer(&rule.array)?.as_array()?.len();
+                rule.tiers
+                    .iter()
+                    .find(|tier| len <= tier.max_items)
+                    .map(|tier| &tier.work_mib)
+            })
+            .unwrap_or_else(|| self.batch_workspace(1))
+    }
+
+    pub fn valid_input_workspace(&self) -> bool {
+        let maximum = self.batch_workspace(1);
+        self.input_workspace.iter().all(|(task, rule)| {
+            self.tasks.contains(task)
+                && valid_input_pointer(&rule.array)
+                && !rule.tiers.is_empty()
+                && rule
+                    .tiers
+                    .windows(2)
+                    .all(|pair| pair[0].max_items < pair[1].max_items)
+                && rule.tiers.iter().all(|tier| {
+                    tier.work_mib.keys().eq(maximum.keys())
+                        && tier
+                            .work_mib
+                            .iter()
+                            .all(|(domain, size)| size <= &maximum[domain])
+                })
+        })
+    }
+
     /// Loading completes before the first execution step. Reserve their per-domain maximum.
     pub fn dispatch_workspace<'a>(
         &self,
         cold: bool,
         work: &'a Memory,
     ) -> std::borrow::Cow<'a, Memory> {
-        if !cold || self.load_work_mib.is_empty() {
+        if !cold || (self.load_work_mib.is_empty() && self.input_workspace.is_empty()) {
             return std::borrow::Cow::Borrowed(work);
         }
         let mut peak = work.clone();
-        for (domain, size) in &self.load_work_mib {
+        // An input-specific forward bound says nothing about the cost of loading weights.
+        let load = if self.load_work_mib.is_empty() {
+            self.batch_workspace(1)
+        } else {
+            &self.load_work_mib
+        };
+        for (domain, size) in load {
             let bound = peak.entry(domain.clone()).or_default();
             *bound = (*bound).max(*size);
         }

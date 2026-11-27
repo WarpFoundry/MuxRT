@@ -258,6 +258,32 @@ def build_target(
             budget(row, device, queue["memory_domains"])
             for row in target["batch_work_mib"]
         ]
+    if "input_workspace" in target:
+        profiles = {}
+        single = (plan.get("batch_work_mib") or [plan["work_mib"]])[0]
+        for task, rule in target["input_workspace"].items():
+            if (
+                task not in tasks
+                or not valid_pointer(rule["array"])
+                or not rule["tiers"]
+            ):
+                raise ValueError(f"invalid input_workspace for {task}")
+            tiers = []
+            previous = -1
+            for tier in rule["tiers"]:
+                limit = tier["max_items"]
+                work = budget(tier["work_mib"], device, queue["memory_domains"])
+                if (
+                    type(limit) is not int
+                    or not previous < limit < 2**64
+                    or work.keys() != single.keys()
+                    or any(n > single[d] for d, n in work.items())
+                ):
+                    raise ValueError(f"invalid input_workspace tier for {task}")
+                tiers.append({"max_items": limit, "work_mib": work})
+                previous = limit
+            profiles[task] = {"array": rule["array"], "tiers": tiers}
+        plan["input_workspace"] = profiles
     if "phase_work_mib" in target:
         plan["phase_work_mib"] = {
             phase: budget(row, device, queue["memory_domains"])

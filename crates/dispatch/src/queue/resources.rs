@@ -70,7 +70,14 @@ impl Dispatcher {
                 Owner::Workspace(i)=>json!({"kind":"workspace","plan":plans[i].id}),
                 Owner::Session(i,id)=>{
                     let mut row = json!({"kind":"session","plan":plans[i].id,"request":id});
-                    for (domain, state) in &self.entries[id].session_backing {
+                    let entry = &self.entries[id];
+                    if !entry.in_step && !entry.input_wait && !entry.cancelled
+                        && entry.parked.is_none() && !self.relocations.contains_key(id) {
+                        if let Some(next) = &entry.next_work_mib {
+                            row["next_work_mib"] = json!(next);
+                        }
+                    }
+                    for (domain, state) in &entry.session_backing {
                         row["session_allocated_bytes"][domain] = json!(state.allocated);
                         row["sampled_session_bytes"][domain] = json!(state.sampled);
                     }

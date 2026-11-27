@@ -1551,7 +1551,7 @@ fn overlapping_pool_sample_requires_the_same_backing_on_both_sides() {
     let pool = |generation, allocated| json!({"quota":bytes, "allocated":allocated, "allocation_generation":generation});
     let progress = |row: Value, wait| {
         serde_json::from_value(json!({
-            "phase":"work", "telemetry":{"resident_pool_bytes":{"gpu":row}},
+            "phase":"work", "telemetry":{"resident_pool_bytes":{"gpu":row,"cpu":pool(Some(1),bytes)}},
             "input_boundary": if wait {json!({"update":1})} else {Value::Null}
         }))
         .unwrap()
@@ -1599,6 +1599,7 @@ fn overlapping_pool_sample_requires_the_same_backing_on_both_sides() {
         ] {
             let mut cat = catalog();
             cat.plans[0].resident_mib.insert("gpu".into(), 30);
+            cat.plans[0].resident_mib.insert("cpu".into(), 30);
             cat.plans[1].resident_mib.insert("gpu".into(), 10);
             cat.memory_probes = Some(
                 serde_json::from_value(json!({
@@ -1613,6 +1614,7 @@ fn overlapping_pool_sample_requires_the_same_backing_on_both_sides() {
             let open = step(&mut d, "owner");
             d.loaded(0, 1., json!({}));
             d.complete(&open, progress(initial, false), 1.);
+            d.observe_provider("card", Instant::now(), Ok([("gpu".to_owned(), 100)].into()));
             let active = step(&mut d, "owner");
             let mut peer = job("timed", "other", 8);
             peer.deadline_ms = Some(5000);
@@ -1635,6 +1637,7 @@ fn overlapping_pool_sample_requires_the_same_backing_on_both_sides() {
                     .iter()
                     .find(|row| row["kind"] == "resident")
                     .unwrap();
+                assert_eq!(donor["resident_pool_bytes"]["cpu"]["sampled_allocated"], 0);
                 donor["resident_pool_bytes"]["gpu"]["sampled_allocated"]
                     .as_u64()
                     .unwrap()

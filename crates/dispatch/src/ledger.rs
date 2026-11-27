@@ -20,6 +20,13 @@ impl<'a> Ledger<'a> {
             *total = total.saturating_add(*mib);
         }
     }
+    pub fn deficit(&self, domain: &str, additions: &[&Memory]) -> u64 {
+        let used = self.used.get(domain).copied().unwrap_or(0);
+        let projected = additions.iter().fold(used, |total, amount| {
+            total.saturating_add(amount.get(domain).copied().unwrap_or(0))
+        });
+        projected.saturating_sub(self.capacity.get(domain).copied().unwrap_or(0))
+    }
     pub fn shortage(&self, additions: &[&Memory]) -> Vec<String> {
         let mut projected = self.used.clone();
         for amount in additions {

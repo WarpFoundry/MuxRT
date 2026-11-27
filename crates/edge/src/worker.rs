@@ -150,6 +150,19 @@ impl Instance {
                     output: None,
                 }));
             }
+            Action::TrimWeights { domain, mib, .. } => {
+                let report = match p.call(json!({"op":"trim_weights","domain":domain,"mib":mib}))? {
+                    Ok(report) => report,
+                    Err(error) => json!({"error":error}),
+                };
+                return Ok(Outcome::Advanced(Progress {
+                    next_phase: None,
+                    phase: "trim_weights".into(),
+                    tokens: 0,
+                    output: None,
+                    telemetry: report,
+                }));
+            }
             Action::Unload { .. } => {
                 p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {

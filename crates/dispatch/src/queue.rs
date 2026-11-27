@@ -41,7 +41,9 @@ struct Resident {
     dispatched_us: u128,
     first_ack: Option<Instant>,
     busy: Option<String>,
-    unloading: bool,
+    maintenance: bool,
+    charged: Memory,
+    reclaimable: Memory,
     workspace: Memory,
     last: u64,
 }
@@ -64,6 +66,11 @@ pub enum Action {
         plan: usize,
         id: String,
     },
+    TrimWeights {
+        plan: usize,
+        domain: String,
+        mib: u64,
+    },
     Unload {
         plan: usize,
     },
@@ -74,6 +81,7 @@ impl Action {
             Self::Batch { plan, .. }
             | Self::Step { plan, .. }
             | Self::Cancel { plan, .. }
+            | Self::TrimWeights { plan, .. }
             | Self::Unload { plan } => *plan,
         }
     }
@@ -177,9 +185,8 @@ impl Dispatcher {
     }
     fn ledger(&self) -> Ledger<'_> {
         let mut l = Ledger::new(&self.catalog.devices);
-        for (&i, r) in &self.residents {
-            let p = &self.catalog.plans[i];
-            l.charge(&p.resident_mib);
+        for r in self.residents.values() {
+            l.charge(&r.charged);
             if r.busy.is_some() {
                 l.charge(&r.workspace);
             }
@@ -208,12 +215,12 @@ impl Dispatcher {
                 }
             }
         };
-        for (i, resident) in &self.residents {
+        for resident in self.residents.values() {
             if resident
                 .first_ack
                 .is_none_or(|ack| ack >= self.probe_started)
             {
-                reserve(&self.catalog.plans[*i].resident_mib);
+                reserve(&resident.charged);
             }
             if resident.busy.is_some() {
                 reserve(&resident.workspace);
@@ -258,7 +265,7 @@ impl Dispatcher {
         let busy: BTreeSet<_> = self
             .residents
             .iter()
-            .filter(|(_, r)| r.busy.is_some() || r.unloading)
+            .filter(|(_, r)| r.busy.is_some() || r.maintenance)
             .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
             .collect();
         let ledger = self.ledger();
@@ -283,6 +290,7 @@ impl Dispatcher {
                     self.measured.get(i).copied(),
                 )
             });
+            let mut trim = None;
             let mut possible_eviction = None;
             for (i, p) in candidates {
                 if p.compute.iter().any(|d| busy.contains(d)) {
@@ -330,6 +338,40 @@ impl Dispatcher {
                     });
                     break 'requests;
                 }
+                if trim.is_none() && shortage.len() == 1 {
+                    let domain = &shortage[0];
+                    let extra = required.iter().fold(0u64, |total, amount| {
+                        total.saturating_add(amount.get(domain).copied().unwrap_or(0))
+                    });
+                    let missing =
+                        ledger
+                            .deficit(domain, &required)
+                            .max(extra.saturating_sub(
+                                available.get(domain).copied().unwrap_or(u64::MAX),
+                            ));
+                    if let Some((&owner, _)) = self
+                        .residents
+                        .iter()
+                        .filter(|(owner, r)| {
+                            **owner != i
+                                && !r.maintenance
+                                && r.busy.is_none()
+                                && r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
+                                && r.charged.get(domain).copied().unwrap_or(0) >= missing
+                                && self.catalog.plans[**owner]
+                                    .compute
+                                    .iter()
+                                    .all(|d| !busy.contains(d))
+                        })
+                        .min_by_key(|(_, r)| r.last)
+                    {
+                        trim = Some(Action::TrimWeights {
+                            plan: owner,
+                            domain: domain.clone(),
+                            mib: missing,
+                        });
+                    }
+                }
                 if possible_eviction.is_none() {
                     possible_eviction = self
                         .residents
@@ -337,16 +379,11 @@ impl Dispatcher {
                         .filter(|(k, r)| {
                             **k != i
                                 && r.busy.is_none()
-                                && !r.unloading
+                                && !r.maintenance
                                 && !self.entries.values().any(|j| j.bound == Some(**k))
-                                && shortage.iter().any(|d| {
-                                    self.catalog.plans[**k]
-                                        .resident_mib
-                                        .get(d)
-                                        .copied()
-                                        .unwrap_or(0)
-                                        > 0
-                                })
+                                && shortage
+                                    .iter()
+                                    .any(|d| r.charged.get(d).copied().unwrap_or(0) > 0)
                         })
                         .min_by_key(|(j, r)| {
                             self.policy.eviction_key(&self.catalog.plans[**j], r.last)
@@ -354,16 +391,23 @@ impl Dispatcher {
                         .map(|(&k, _)| k);
                 }
             }
+            if trim.is_some() {
+                action = trim;
+                break;
+            }
             if let Some(i) = possible_eviction {
                 action = Some(Action::Unload { plan: i });
                 break;
             }
         }
         let a = action?;
-        let r = self.residents.entry(a.plan()).or_default();
+        let r = self.residents.entry(a.plan()).or_insert_with(|| Resident {
+            charged: self.catalog.plans[a.plan()].resident_mib.clone(),
+            ..Resident::default()
+        });
         match &a {
             Action::Batch { .. } => unreachable!(),
-            Action::Unload { .. } => r.unloading = true,
+            Action::TrimWeights { .. } | Action::Unload { .. } => r.maintenance = true,
             Action::Step { plan, id, .. } | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
                 e.first_dispatch_ms
@@ -530,15 +574,39 @@ impl Dispatcher {
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         let plan = a.plan();
         self.tick += 1;
+        if let Action::TrimWeights { domain, .. } = a {
+            let r = self.residents.get_mut(&plan)?;
+            let confirmed = progress.telemetry["released_mib"]
+                .as_u64()
+                .unwrap_or(0)
+                .min(r.reclaimable.get(domain).copied().unwrap_or(0));
+            let charge = r.charged.get_mut(domain)?;
+            *charge = charge.saturating_sub(confirmed);
+            r.reclaimable.remove(domain);
+            r.maintenance = false;
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_weight_trim"] = json!({"domain":domain,"ms":ms,"confirmed_mib":confirmed,"remaining_mib":charge,"report":progress.telemetry});
+            return None;
+        }
         if let Action::Unload { .. } = a {
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_unload"] =
-                json!({"ms":ms,"released_reservation_mib":self.catalog.plans[plan].resident_mib});
+                json!({"ms":ms,"released_reservation_mib":self.residents.get(&plan)?.charged});
             self.residents.remove(&plan);
             return None;
         }
         let resident = self.residents.get_mut(&plan)?;
         let id = resident.busy.take()?;
         resident.last = self.tick;
+        if let Some(values) = progress.telemetry["reclaimable_weight_mib"].as_object() {
+            resident.reclaimable = values
+                .iter()
+                .filter_map(|(domain, size)| {
+                    Some((
+                        domain.clone(),
+                        size.as_u64()?.min(*resident.charged.get(domain)?),
+                    ))
+                })
+                .collect();
+        }
         resident.first_ack.get_or_insert_with(Instant::now);
         if matches!(a, Action::Step { cold: false, .. }) && progress.phase != "rejected" {
             let previous = self.measured.entry(plan).or_insert(ms);

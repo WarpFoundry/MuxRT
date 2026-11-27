@@ -1,0 +1,81 @@
+{
+  "model": "mnist-12",
+  "revision": "a9e41d6e378c1d6653b4ae72edc1068914e6c1f4407f163ceefe7b38791bcbe5",
+  "onnx_sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
+  "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+  "input_sha256": "d44b08082c3ded89e081f699a9d604239818c805ee8b5d03cd80f338e641c720",
+  "reference": [
+    -37.045936584472656,
+    -5.500681400299072,
+    24.384777069091797,
+    62.737464904785156,
+    35.51966094970703,
+    33.866981506347656,
+    -29.0888671875,
+    38.01200485229492,
+    -45.072669982910156,
+    -71.5939712524414
+  ],
+  "sdk": {
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+      "scores": [
+        -37.04595184326172,
+        -5.500669479370117,
+        24.38475799560547,
+        62.73746871948242,
+        35.519676208496094,
+        33.866973876953125,
+        -29.088855743408203,
+        38.01200485229492,
+        -45.07266616821289,
+        -71.59394836425781
+      ],
+      "max_abs": 2.288818359375e-05,
+      "atol": 0.0001,
+      "rtol": 1e-05
+    },
+    "npu:0000:00:0b.0": {
+      "scores": [
+        -37.03125,
+        -5.484375,
+        24.390625,
+        62.71875,
+        35.53125,
+        33.84375,
+        -29.109375,
+        38.0,
+        -45.125,
+        -71.5625
+      ],
+      "max_abs": 0.05233001708984375,
+      "atol": 0.1,
+      "rtol": 0.02,
+      "busy_delta_us": 988
+    }
+  },
+  "predicted": 3,
+  "routing": {
+    "initial": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "under_pressure": "npu:0000:00:0b.0",
+    "npu_busy_delta_us": 974,
+    "gpu_admission_mib": 65,
+    "before": {
+      "grantable_mib": 417,
+      "limit_mib": 801,
+      "observed_free_mib": 15609,
+      "reserved_mib": 384,
+      "unreserved_mib": 417
+    },
+    "under_load": {
+      "grantable_mib": 32,
+      "limit_mib": 801,
+      "observed_free_mib": 15409,
+      "reserved_mib": 769,
+      "unreserved_mib": 32
+    },
+    "npu_cold_cost_hint_ms": 5000,
+    "active_gpu_session_completed": true,
+    "pinned_npu_matches": true
+  },
+  "incompatible_target": "requires PCI ID in ['0xffff:0xffff'] and graph extension >= 1.0 within major 1"
+}

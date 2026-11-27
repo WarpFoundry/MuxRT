@@ -15,6 +15,7 @@ struct Entry {
     first_ack: Option<Instant>,
     cancelled: bool,
     batch_ready: bool,
+    cache_wait: Option<(String, u64)>,
     next_phase: Option<String>,
     submitted: Instant,
     first_dispatch_ms: Option<f64>,
@@ -45,6 +46,7 @@ struct Resident {
     charged: Memory,
     reclaimable: Memory,
     trim_memory: bool,
+    cache_debt: Memory,
     workspace: Memory,
     last: u64,
 }
@@ -67,6 +69,11 @@ pub enum Action {
         plan: usize,
         id: String,
     },
+    GrowCache {
+        plan: usize,
+        domain: String,
+        mib: u64,
+    },
     TrimMemory {
         plan: usize,
         domain: String,
@@ -87,6 +94,7 @@ impl Action {
             Self::Batch { plan, .. }
             | Self::Step { plan, .. }
             | Self::Cancel { plan, .. }
+            | Self::GrowCache { plan, .. }
             | Self::TrimMemory { plan, .. }
             | Self::TrimWeights { plan, .. }
             | Self::Unload { plan } => *plan,
@@ -169,6 +177,7 @@ impl Dispatcher {
                 first_ack: None,
                 cancelled: false,
                 batch_ready: false,
+                cache_wait: None,
                 next_phase: None,
                 submitted: Instant::now(),
                 first_dispatch_ms: None,
@@ -318,8 +327,21 @@ impl Dispatcher {
                 if e.bound.is_none() {
                     required.push(&p.session_mib);
                 }
+                let mut growth = Memory::new();
+                if let Some((domain, target)) = &e.cache_wait {
+                    let debt = self
+                        .residents
+                        .get(&i)
+                        .and_then(|r| r.cache_debt.get(domain))
+                        .copied()
+                        .unwrap_or(0);
+                    if debt > *target {
+                        growth.insert(domain.clone(), debt - target);
+                        required.push(&growth);
+                    }
+                }
                 let mut shortage = ledger.shortage(&required);
-                if e.bound.is_none() || !p.phase_work_mib.is_empty() {
+                if e.bound.is_none() || !growth.is_empty() || !p.phase_work_mib.is_empty() {
                     let mut waiting_for_grant = false;
                     for (device, free) in &available {
                         let extra = required
@@ -337,6 +359,14 @@ impl Dispatcher {
                     }
                 }
                 if shortage.is_empty() {
+                    if let Some((domain, &mib)) = growth.first_key_value() {
+                        action = Some(Action::GrowCache {
+                            plan: i,
+                            domain: domain.clone(),
+                            mib,
+                        });
+                        break 'requests;
+                    }
                     action = Some(Action::Step {
                         plan: i,
                         id: e.job.id.clone(),
@@ -422,6 +452,12 @@ impl Dispatcher {
         });
         match &a {
             Action::Batch { .. } => unreachable!(),
+            Action::GrowCache { domain, mib, .. } => {
+                // Publish the commitment before sending the grant to the worker.
+                *r.charged.entry(domain.clone()).or_default() += mib;
+                r.first_ack = None;
+                r.maintenance = true;
+            }
             Action::TrimMemory { .. } | Action::TrimWeights { .. } | Action::Unload { .. } => {
                 r.maintenance = true
             }
@@ -591,6 +627,14 @@ impl Dispatcher {
     pub fn complete(&mut self, a: &Action, progress: Progress, ms: f64) -> Option<(String, Value)> {
         let plan = a.plan();
         self.tick += 1;
+        if let Action::GrowCache { domain, mib, .. } = a {
+            let r = self.residents.get_mut(&plan)?;
+            *r.cache_debt.get_mut(domain)? -= mib;
+            r.first_ack = Some(Instant::now());
+            r.maintenance = false;
+            self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_cache_grant"] = json!({"domain":domain,"granted_mib":mib,"remaining_debt_mib":r.cache_debt[domain],"ms":ms});
+            return None;
+        }
         if let Action::TrimMemory { domain, .. } | Action::TrimWeights { domain, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             let confirmed = progress.telemetry["released_mib"]
@@ -599,6 +643,12 @@ impl Dispatcher {
                 .min(r.reclaimable.get(domain).copied().unwrap_or(0));
             let charge = r.charged.get_mut(domain)?;
             *charge = charge.saturating_sub(confirmed);
+            if matches!(a, Action::TrimMemory { .. }) {
+                let pages = progress.telemetry["page_released_mib"]
+                    .as_u64()
+                    .unwrap_or(0);
+                *r.cache_debt.entry(domain.clone()).or_default() += pages.min(confirmed);
+            }
             r.reclaimable.remove(domain);
             r.maintenance = false;
             let label = if r.trim_memory {
@@ -640,6 +690,14 @@ impl Dispatcher {
         }
         let e = self.entries.get_mut(&id)?;
         e.first_ack.get_or_insert_with(Instant::now);
+        e.cache_wait = progress.telemetry["cache_wait_domain"]
+            .as_str()
+            .and_then(|domain| {
+                Some((
+                    domain.to_owned(),
+                    progress.telemetry["cache_debt_target_mib"].as_u64()?,
+                ))
+            });
         e.next_phase = progress.next_phase;
         e.working_ms += ms;
         e.batch_ready = progress.telemetry["decode_batch_ready"]
@@ -656,6 +714,10 @@ impl Dispatcher {
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();
         if released {
             let e = self.entries.remove(&id)?;
+            // A sibling may now fit the existing pool without borrowing more memory.
+            for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
+                peer.cache_wait = None;
+            }
             let result = if e
                 .job
                 .deadline_ms

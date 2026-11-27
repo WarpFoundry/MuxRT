@@ -25,7 +25,7 @@ class KVPagePool:
         if width not in (8, 16, 32, 64) or budget_bytes <= 0:
             raise ValueError("KV pool requires a positive budget and page width 8, 16, 32 or 64")
         self.width = width
-        self.budget = budget_bytes
+        self.maximum = self.budget = budget_bytes
         self.allocated = 0
         self.retired = []
         self.reuses = 0
@@ -65,6 +65,22 @@ class KVPagePool:
             else:
                 self.allocated -= tensor.numel() * tensor.element_size()
         self.retired = retained
+
+    def growth_mib(self, append_bytes):
+        if self.budget == self.maximum:
+            return 0
+        live = self.allocated - self.idle_bytes()
+        needed = min(self.maximum, live + append_bytes) - self.budget
+        return max(0, (needed + 1048575) // 1048576)
+
+    def grow(self, mib):
+        new = self.budget + mib * 1048576
+        if mib <= 0 or new > self.maximum:
+            raise ValueError("KV grant exceeds the plan ceiling")
+        self.budget = new
+
+    def idle_bytes(self):
+        return sum(t.numel() * t.element_size() for t, _ in self.retired)
 
     @staticmethod
     def wait(pages, stream):
@@ -138,7 +154,7 @@ class KVPagePool:
         return result
 
     def metrics(self):
-        idle = sum(t.numel() * t.element_size() for t, _ in self.retired)
+        idle = self.idle_bytes()
         return dict(allocated_bytes=self.allocated, unreferenced_bytes=idle,
                     live_bytes=self.allocated-idle, budget_bytes=self.budget,
                     page_reuses=self.reuses, tail_copies=self.tail_copies)

@@ -168,7 +168,9 @@ def restore(worker, ident, source, staging_bytes=None):
         blocks = []
         for i, count in enumerate(counts):
             if i in page_layers:
-                blocks.append(worker.graph.pages.restore(*page_layers[i], worker.graph.placement[i], worker.graph.transfers))
+                table = worker.graph.pages.restore(*page_layers[i], worker.graph.placement[i], worker.graph.transfers)
+                worker.graph.layer_page_bytes[i] = table.pages[0].tensor.untyped_storage().nbytes()
+                blocks.append(table)
             else:
                 blocks.append([placed[f"b.{i}.{j}"] for j in range(count)])
         state = at, blocks, history

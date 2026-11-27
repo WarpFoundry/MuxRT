@@ -36,6 +36,7 @@ class TextGraph:
         self.mlp_kernels = {}
         self.memory = None
         self.pages = None
+        self.layer_page_bytes = {}
         if kv_page_tokens:
             from runtime.kv_pages import KVPagePool, PageTable
             from devices.paged_attention import attend
@@ -94,12 +95,14 @@ class TextGraph:
             else:
                 yield from block
 
-    def prepare_paged(self, x, w, past, cos, sin, offset):
+    def prepare_paged(self, layer, x, w, past, cos, sin, offset):
         table = past or self.empty_table
         if table.length != offset:
             raise ValueError("KV page table disagrees with the committed position")
         q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.shape, cos, sin, self.eps)
         table = self.pages.append(table, k, v)
+        if layer not in self.layer_page_bytes:
+            self.layer_page_bytes[layer] = table.pages[0].tensor.untyped_storage().nbytes()
         mixed = self.attend(q, table, self.pages)
         residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
         return residual, norm, table
@@ -137,7 +140,7 @@ class TextGraph:
                 kind == "full_attention",
             )
             if self.paged_layer(i):
-                residual, norm, cell = self.prepare_paged(x, weights, old[i], local_cos, local_sin, offset)
+                residual, norm, cell = self.prepare_paged(i, x, weights, old[i], local_cos, local_sin, offset)
                 kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
                 x = residual + kernel(norm, weights)
             elif i in self.mlp_kernels:
@@ -177,7 +180,7 @@ class TextGraph:
             for j, state in enumerate(states):
                 row, rot_cos, rot_sin = x[j:j+1], local_cos[j:j+1], local_sin[j:j+1]
                 if self.paged_layer(i):
-                    residual, norm, cell = self.prepare_paged(row, w, state[1][i], rot_cos, rot_sin, state[0])
+                    residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0])
                 else:
                     residual, norm, cell = torch.ops.edge_native.prepare(
                         row, w, state[1][i], self.shape, rot_cos, rot_sin, self.eps, kind == "full_attention")

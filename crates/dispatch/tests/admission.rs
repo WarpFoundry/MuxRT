@@ -278,3 +278,89 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
         }
     }
 }
+
+#[test]
+fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
+    for cancel in [false, true] {
+        let mut cat = catalog();
+        cat.plans[1].resident_mib.insert("gpu".into(), 35);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let report = |phase: &str, telemetry| Progress {
+            phase: phase.into(),
+            tokens: 0,
+            next_phase: None,
+            output: None,
+            telemetry,
+        };
+        d.add(job("gen", "large", 0)).unwrap();
+        let first = step(&mut d, "gen");
+        d.complete(
+            &first,
+            report("prefill", json!({"reclaimable_mib":{"gpu":40}})),
+            1.,
+        );
+        d.add(job("other", "other", 8)).unwrap();
+        let trim = d.next_action().unwrap();
+        assert!(matches!(trim, Action::TrimMemory { mib: 30, .. }));
+        d.complete(
+            &trim,
+            report(
+                "trim_memory",
+                json!({"released_mib":30,"page_released_mib":25}),
+            ),
+            1.,
+        );
+        let other = step(&mut d, "other");
+        done(&mut d, &other, true);
+        let resumed = step(&mut d, "gen");
+        d.complete(
+            &resumed,
+            report(
+                "cache_wait",
+                json!({"cache_wait_domain":"gpu","cache_debt_target_mib":10}),
+            ),
+            1.,
+        );
+        let unload = d.next_action().unwrap();
+        assert!(matches!(unload, Action::Unload { plan: 1 }));
+        d.complete(&unload, report("unload", json!({})), 1.);
+        // Growth needs 15 MiB plus the next 5 MiB of work. The host only has 19.
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 19)].into());
+        assert!(d.next_action().is_none());
+        if cancel {
+            assert!(!d.cancel("gen").unwrap());
+            let stop = d.next_action().unwrap();
+            assert!(matches!(stop, Action::Cancel { .. }));
+            done(&mut d, &stop, false);
+        } else {
+            d.observe_headroom(std::time::Instant::now(), [("gpu".into(), 20)].into());
+            let grant = d.next_action().unwrap();
+            assert!(matches!(
+                grant,
+                Action::GrowCache {
+                    plan: 0,
+                    mib: 15,
+                    ..
+                }
+            ));
+            assert!(d.next_action().is_none());
+            d.complete(&grant, report("grow_cache", json!({"granted_mib":15})), 1.);
+            let resume = step(&mut d, "gen");
+            let (_, result) = d
+                .complete(
+                    &resume,
+                    Progress {
+                        output: Some(json!(true)),
+                        ..report("decode", json!({}))
+                    },
+                    1.,
+                )
+                .unwrap();
+            assert_eq!(
+                result["instance_lifecycle"]["large"]["last_cache_grant"]["remaining_debt_mib"],
+                10
+            );
+        }
+        assert!(d.idle());
+    }
+}

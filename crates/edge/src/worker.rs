@@ -163,6 +163,22 @@ impl Instance {
                     output: None,
                 }));
             }
+            Action::GrowCache { domain, mib, .. } => {
+                let report = p
+                    .call(json!({"op":"grow_cache","domain":domain,"mib":mib}))?
+                    .map_err(|s| anyhow!(s))?;
+                ensure!(
+                    report["granted_mib"].as_u64() == Some(*mib),
+                    "worker did not confirm cache grant"
+                );
+                return Ok(Outcome::Advanced(Progress {
+                    next_phase: None,
+                    phase: "grow_cache".into(),
+                    tokens: 0,
+                    output: None,
+                    telemetry: report,
+                }));
+            }
             Action::TrimWeights { domain, mib, .. } | Action::TrimMemory { domain, mib, .. } => {
                 let op = if matches!(a, Action::TrimMemory { .. }) {
                     "trim_memory"

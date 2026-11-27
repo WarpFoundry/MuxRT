@@ -10,7 +10,7 @@ import time
 from service import ROOT, call, chat
 
 
-def run(catalog, graphs=False, prefix=False):
+def run(catalog, graphs=False, prefix=False, pages=False):
     config = json.loads(catalog.read_text())
     plans = {p["model"]: p for p in config["plans"]}
     source = plans["Qwen3.5-0.8B"]
@@ -24,10 +24,17 @@ def run(catalog, graphs=False, prefix=False):
     if prefix:
         source["options"].update(kv_page_tokens=8, kv_pool_mib=32, prefix_cache_mib=200, prefix_share_scope="test")
         source["resident_mib"][device] += 232
+    if pages:
+        deficit = 3
+        source["context"] = 768
+        source["options"].update(kv_page_tokens=8, kv_pool_mib=8)
+        source["resident_mib"][device] += 8
     cap = sum(target[k][device] for k in ("resident_mib", "session_mib", "work_mib"))
     cap += source["resident_mib"][device] + source["session_mib"][device] - deficit
     config["devices"][device] = cap
     prompt = "Copy these words exactly: " + "red blue green gold " * 16
+    if pages:
+        prompt = "Copy these words exactly: " + "red blue green gold " * 140
     background = chat("background", prompt, 48)
     decision = dict(id="decision", model=target["model"], task="classify", priority=8, trace=True,
                     input=dict(state="The parcel was delivered to Marie.", question="Who received the parcel?",
@@ -59,13 +66,24 @@ def run(catalog, graphs=False, prefix=False):
     assert resumed["ok"] == reference["ok"]
     assert front["ok"]["option_index"] == 1
     life = front["instance_lifecycle"][source["id"]]
-    trim = life["last_memory_trim" if prefix else "last_weight_trim"]
+    trim = life["last_memory_trim" if prefix or pages else "last_weight_trim"]
     assert "last_unload" not in life and trim["confirmed_mib"] > 0, life
     assert trim["report"]["allocator_returned_bytes"] >= trim["confirmed_mib"] * 1048576
     assert resumed["trace"][0]["turn"] < front["trace"][0]["turn"] < resumed["trace"][-1]["turn"]
     before = reference["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
     after = resumed["trace"][-1]["resources"]["retained_weight_bytes"]["cuda"]
-    if prefix:
+    grant = None
+    waits = []
+    if pages:
+        grant = resumed["instance_lifecycle"][source["id"]]["last_cache_grant"]
+        waits = [t for t in resumed["trace"] if t["phase"] == "cache_wait"]
+        assert all(t["tokens"] == 0 for t in waits) and waits, resumed
+        assert trim["report"]["page_released_mib"] >= deficit, trim
+        assert trim["report"]["removed_weight_bytes"] == 0 and before == after, trim
+        assert grant["granted_mib"] > 0 and grant["remaining_debt_mib"] < trim["report"]["page_released_mib"]
+        final_budget = resumed["trace"][-1]["resources"]["kv_pages"]["budget_bytes"]
+        assert final_budget == (8 - grant["remaining_debt_mib"]) * 1048576
+    elif prefix:
         report = trim["report"]
         assert report["confirmed_prefix_bytes"] > 0 and report["evicted_prefix_entries"] > 0, trim
         assert report["confirmed_prefix_bytes"] <= 200 * 1048576 - report["prefix_budget_bytes"]
@@ -80,6 +98,7 @@ def run(catalog, graphs=False, prefix=False):
         assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
     return dict(device=device, budget_mib=cap, deficit_mib=deficit, background_tokens=resumed["ok"]["token_ids"],
                 matches_independent=True, decision=front["ok"], trim=trim,
+                **(dict(grant=grant, waits=waits) if pages else {}),
                 first_turn=resumed["trace"][0]["turn"], decision_turn=front["trace"][0]["turn"],
                 last_turn=resumed["trace"][-1]["turn"],
                 before=reference["trace"][-1]["resources"], after=resumed["trace"][-1]["resources"])
@@ -90,6 +109,8 @@ if __name__ == "__main__":
     p.add_argument("catalog", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--graphs", action="store_true")
-    p.add_argument("--prefix", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--prefix", action="store_true")
+    mode.add_argument("--pages", action="store_true")
     args = p.parse_args()
-    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix), indent=2)+"\n")
+    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix, args.pages), indent=2)+"\n")

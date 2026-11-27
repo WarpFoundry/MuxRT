@@ -51,6 +51,13 @@ def run(kv_format):
     expected = scaled_dot_product_attention(query, x.repeat_interleave(4, 0),
                                             value.repeat_interleave(4, 0), is_causal=True)
     torch.testing.assert_close(observed, expected[:, 13:], atol=0.02, rtol=0.02)
+    for mapping in ([1, 0, 1, 1, 0, 1, 0], [1]):
+        indices = torch.tensor(mapping, device=query.device)
+        subset = query[:len(mapping)]
+        mapped = attend(subset[:, 13:], child, pool, indices)
+        direct = scaled_dot_product_attention(subset, x.index_select(0, indices),
+                                              value.index_select(0, indices), is_causal=True)
+        torch.testing.assert_close(mapped, direct[:, 13:], atol=0.02, rtol=0.02)
     parent_output = attend(query[:, :13], first, pool)
     torch.testing.assert_close(parent_output, expected[:, :13], atol=0.02, rtol=0.02)
     try:

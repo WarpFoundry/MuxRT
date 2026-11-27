@@ -90,12 +90,17 @@ def layer_layout(number, kind, config, override, weights):
 
     check("input_layernorm.weight", (hidden,))
     check("post_attention_layernorm.weight", (hidden,))
+    head_map = None
     if kind == "full_attention":
-        if min(q,kv,dim) <= 0 or q % kv:
-            raise ValueError(f"layer {number} requires regular grouped-query attention")
-        mapping = [i // (q // kv) for i in range(q)]
-        if override.get("q_to_kv",mapping) != mapping:
-            raise ValueError(f"layer {number} has an unsupported Q-to-KV head mapping")
+        if min(q, kv, dim) <= 0:
+            raise ValueError(f"layer {number} requires positive attention dimensions")
+        regular = [i // (q // kv) for i in range(q)] if q % kv == 0 else None
+        mapping = override.get("q_to_kv", regular)
+        if (not isinstance(mapping, list) or len(mapping) != q
+                or any(type(i) is not int or not 0 <= i < kv for i in mapping)):
+            raise ValueError(f"layer {number} needs one valid KV head index for each query head")
+        if mapping != regular:
+            head_map = mapping
         for role, shape in {"q_proj":(2*q*dim,hidden), "k_proj":(kv*dim,hidden), "v_proj":(kv*dim,hidden),
                             "o_proj":(hidden,q*dim), "q_norm":(dim,), "k_norm":(dim,)}.items():
             check(f"self_attn.{role}.weight", shape)
@@ -133,14 +138,16 @@ def layer_layout(number, kind, config, override, weights):
         formats[name] = item.dtype
     return dict(layer=number, kind=kind, operator_shape=dims, states=states, activation_dtype=dtype,
                 intermediate_size=intermediate, mlp_layout="gate_up_packed" if fused else "separate",
-                mlp_storage=formats)
+                mlp_storage=formats, **({"q_to_kv": head_map} if head_map is not None else {}))
 
 
 def describe(config, index):
     kinds = config["layer_types"]
     if set(index.layers) != set(range(len(kinds))):
         raise ValueError("checkpoint layers do not match the model configuration")
-    overrides = {**config.get("layer_shapes",{}), **index.variant.get("layer_shapes",{})}
+    overrides = dict(config.get("layer_shapes", {}))
+    for number, changes in index.variant.get("layer_shapes", {}).items():
+        overrides[number] = {**overrides.get(number, {}), **changes}
     if overrides.keys() - {str(i) for i in range(len(kinds))}:
         raise ValueError("layer override outside the text tower")
     return [layer_layout(i, kind, config, overrides.get(str(i),{}), index.layers[i]) for i,kind in enumerate(kinds)]
@@ -198,7 +205,13 @@ def memory_plan(layers, placement, context, page_width):
 
 
 def schema_id(layers):
-    schema = [(layer["kind"], layer["operator_shape"], layer["states"]) for layer in layers]
+    schema = []
+    for layer in layers:
+        row = (layer["kind"], layer["operator_shape"], layer["states"])
+        # Preserve the existing signature for regular grouped-query checkpoints.
+        if "q_to_kv" in layer:
+            row += (layer["q_to_kv"],)
+        schema.append(row)
     return hashlib.sha256(json.dumps(schema,sort_keys=True).encode()).hexdigest()
 
 

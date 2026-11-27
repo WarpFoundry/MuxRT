@@ -3,6 +3,7 @@
 #include <ATen/ATen.h>
 #include <torch/library.h>
 #include <cmath>
+#include <optional>
 #include <string>
 
 namespace {
@@ -55,12 +56,13 @@ std::tuple<Tensor,Tensor> paged_output(const Tensor& input, const Weights& w,
 
 std::tuple<Tensor, Cache> attention(const Tensor& x, const Weights& w, const Cache& past,
                                     at::IntArrayRef shape, const Tensor& cos, const Tensor& sin,
-                                    double eps) {
+                                    double eps, const std::optional<Tensor>& head_map) {
     const auto n=x.size(0), h=shape[0], k_heads=shape[1], d=shape[2];
     auto [q,k,v,gate] = attention_inputs(x,w,shape,cos,sin,eps);
     const auto offset=past.empty()?0:past[0].size(1);
     if (!past.empty()) { k=at::cat({past[0],k},1); v=at::cat({past[1],v},1); }
-    auto kk=k.repeat_interleave(h/k_heads,0), vv=v.repeat_interleave(h/k_heads,0);
+    auto kk = head_map ? k.index_select(0, *head_map) : k.repeat_interleave(h/k_heads,0);
+    auto vv = head_map ? v.index_select(0, *head_map) : v.repeat_interleave(h/k_heads,0);
     auto scores=at::matmul(q,kk.transpose(-2,-1)).to(at::kFloat)/std::sqrt(double(d));
     auto future=at::ones({n,k.size(1)},x.options().dtype(at::kBool)).triu(offset+1);
     auto probabilities=at::softmax(scores.masked_fill(future,-INFINITY),-1).to(v.scalar_type());
@@ -105,9 +107,9 @@ std::tuple<Tensor, Cache> delta(const Tensor& x,const Weights& w,const Cache& pa
 
 std::tuple<Tensor,Tensor,Cache> prepare(const Tensor& input,const Weights& w,const Cache& past,
                                at::IntArrayRef shape,const Tensor& cos,const Tensor& sin,
-                               double eps,bool full) {
+                               double eps,bool full,const std::optional<Tensor>& head_map) {
     auto x=rms(input,w.at("input_layernorm.weight"),eps,true);
-    auto [update,state]=full?attention(x,w,past,shape,cos,sin,eps):delta(x,w,past,shape,eps);
+    auto [update,state]=full?attention(x,w,past,shape,cos,sin,eps,head_map):delta(x,w,past,shape,eps);
     auto residual=input+update;
     auto norm=rms(residual,w.at("post_attention_layernorm.weight"),eps,true);
     return {residual,norm,state};
@@ -125,8 +127,8 @@ Tensor mlp(const Tensor& norm,const Weights& w) {
 
 std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache& past,
                                at::IntArrayRef shape,const Tensor& cos,const Tensor& sin,
-                               double eps,bool full) {
-    auto [residual,norm,state] = prepare(input,w,past,shape,cos,sin,eps,full);
+                               double eps,bool full,const std::optional<Tensor>& head_map) {
+    auto [residual,norm,state] = prepare(input,w,past,shape,cos,sin,eps,full,head_map);
     return {residual+mlp(norm,w),state};
 }
 } // namespace
@@ -134,6 +136,6 @@ TORCH_LIBRARY(edge_native, m) {
     m.def("paged_inputs(Tensor input, Dict(str, Tensor) weights, int[] shape, Tensor cos, Tensor sin, float eps) -> (Tensor, Tensor, Tensor, Tensor)", paged_inputs);
     m.def("paged_output(Tensor input, Dict(str, Tensor) weights, Tensor mixed, Tensor gate, float eps) -> (Tensor, Tensor)", paged_output);
     m.def("mlp(Tensor norm, Dict(str, Tensor) weights) -> Tensor",mlp);
-    m.def("prepare(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor, Tensor[])", prepare);
-    m.def("block(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full) -> (Tensor, Tensor[])", block);
+    m.def("prepare(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full, Tensor? head_map=None) -> (Tensor, Tensor, Tensor[])", prepare);
+    m.def("block(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full, Tensor? head_map=None) -> (Tensor, Tensor[])", block);
 }

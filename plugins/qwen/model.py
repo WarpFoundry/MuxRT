@@ -37,6 +37,10 @@ class TextGraph:
         ):
             raise ValueError("layer placement and physical device budgets disagree")
         self.layers = resolve_storage(self.layers,self.placement,kv_page_tokens,kv_format)
+        self.head_maps = {
+            i: torch.tensor(layer["q_to_kv"], dtype=torch.long, device=self.placement[i])
+            for i, layer in enumerate(self.layers) if "q_to_kv" in layer
+        }
         self.mlp_kernels = {}
         self.memory = None
         self.pages = None
@@ -112,13 +116,20 @@ class TextGraph:
             elif include_private:
                 yield from block
 
+    def block_args(self, layer, x, weights, past, cos, sin):
+        args = (x, weights, past, self.layers[layer]["operator_shape"], cos, sin,
+                self.eps, self.types[layer] == "full_attention")
+        if layer in self.head_maps:
+            return args + (self.head_maps[layer],)
+        return args
+
     def prepare_paged(self, layer, x, w, past, cos, sin, offset):
         table = past or self.empty_table
         if table.length != offset:
             raise ValueError("KV page table disagrees with the committed position")
         q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.layers[layer]["operator_shape"], cos, sin, self.eps)
         table = self.pages.append(table, k, v)
-        mixed = self.attend(q, table, self.pages)
+        mixed = self.attend(q, table, self.pages, self.head_maps.get(layer))
         residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
         return residual, norm, table
 
@@ -132,24 +143,14 @@ class TextGraph:
         pos = torch.arange(offset, offset + len(ids), device=self.device)
         phases = self.rotations(pos,x.dtype)
         updated = []
-        for i, kind in enumerate(self.types):
-            target = self.placement[i]
+        for i, target in enumerate(self.placement):
             if x.device.type != target:
                 x = self.transfers.move(x, target, "activation")
             if i in tickets:
                 x = self.memory.apply(i, x, tickets[i])
             local_cos, local_sin = phases[i]
             weights = self.weights.block(i, target)
-            args = (
-                x,
-                weights,
-                old[i],
-                self.layers[i]["operator_shape"],
-                local_cos,
-                local_sin,
-                self.eps,
-                kind == "full_attention",
-            )
+            args = self.block_args(i, x, weights, old[i], local_cos, local_sin)
             if self.paged_layer(i):
                 residual, norm, cell = self.prepare_paged(i, x, weights, old[i], local_cos, local_sin, offset)
                 kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
@@ -176,8 +177,7 @@ class TextGraph:
         positions = torch.tensor([state[0] for state in states], device=self.device)
         phases = self.rotations(positions,x.dtype)
         cells = [[] for _ in states]
-        for i, kind in enumerate(self.types):
-            device = self.placement[i]
+        for i, device in enumerate(self.placement):
             if device != x.device.type:
                 x = self.transfers.move(x, device, "activation")
             local_cos, local_sin = phases[i]
@@ -189,8 +189,8 @@ class TextGraph:
                 if self.paged_layer(i):
                     residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0])
                 else:
-                    residual, norm, cell = torch.ops.edge_native.prepare(
-                        row, w, state[1][i], self.layers[i]["operator_shape"], rot_cos, rot_sin, self.eps, kind == "full_attention")
+                    args = self.block_args(i, row, w, state[1][i], rot_cos, rot_sin)
+                    residual, norm, cell = torch.ops.edge_native.prepare(*args)
                 residuals.append(residual)
                 norms.append(norm)
                 cells[j].append(cell)

@@ -823,15 +823,16 @@ impl Dispatcher {
                         action = Some(Action::Restore(r));
                         break 'requests;
                     }
-                    action = growth
-                        .first_key_value()
-                        .map(|(d, n)| Action::GrowAndStep {
-                            id: e.job.id.clone(),
-                            plan: i,
-                            domain: d.clone(),
-                            mib: *n,
-                        })
-                        .or_else(|| self.optional_growth(e, i, &ledger, &available, &required));
+                    action = self
+                        .optional_growth(e, i, &ledger, &available, &required)
+                        .or_else(|| {
+                            growth.first_key_value().map(|(d, n)| Action::GrowAndStep {
+                                id: e.job.id.clone(),
+                                plan: i,
+                                domain: d.clone(),
+                                mib: *n,
+                            })
+                        });
                     if action.is_some() {
                         break 'requests;
                     }

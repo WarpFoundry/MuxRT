@@ -325,36 +325,48 @@ impl Dispatcher {
         available: &Memory,
         required: &[&Memory],
     ) -> Option<Action> {
-        if entry.pending_input.is_some() || entry.cache_wait.is_some() {
+        if entry.pending_input.is_some() {
             return None;
         }
         let resident = self.residents.get(&plan)?;
-        let fits = |domain: &str, mib: u64| {
-            let increment = Memory::from([(domain.to_string(), mib)]);
-            let mut combined = required.to_vec();
-            combined.push(&increment);
-            let total = combined.iter().fold(0u64, |n, row| {
+        let spare = |domain: &str| {
+            if self.unobserved(domain, false) {
+                return 0;
+            }
+            let total = required.iter().fold(0u64, |n, row| {
                 n.saturating_add(row.get(domain).copied().unwrap_or(0))
             });
-            total <= available.get(domain).copied().unwrap_or(u64::MAX)
-                && ledger.deficit(domain, &combined) == 0
-                && !self.unobserved_domains(&[&increment], false)
+            ledger
+                .unreserved(domain)
+                .min(available.get(domain).copied().unwrap_or(u64::MAX))
+                .saturating_sub(total)
         };
         if let Some((domain, target)) = &entry.optional_cache_growth {
-            let mib = resident
-                .cache_debt
-                .get(domain)
-                .copied()
-                .unwrap_or(0)
-                .saturating_sub(*target);
-            if mib > 0 && fits(domain, mib) {
+            let debt = resident.cache_debt.get(domain).copied().unwrap_or(0);
+            let mib = debt.saturating_sub(*target);
+            // The mandatory portion is already in `required`. A combined grant
+            // must use the same pool and charge only the additional headroom.
+            let grant = match &entry.cache_wait {
+                Some((waiting_domain, minimum_target)) if waiting_domain == domain => {
+                    let minimum = debt.saturating_sub(*minimum_target);
+                    let extra = mib.saturating_sub(minimum).min(spare(domain));
+                    minimum + extra
+                }
+                Some(_) => return None,
+                None if mib <= spare(domain) => mib,
+                None => 0,
+            };
+            if grant > 0 {
                 return Some(Action::GrowAndStep {
                     id: entry.job.id.clone(),
                     plan,
                     domain: domain.clone(),
-                    mib,
+                    mib: grant,
                 });
             }
+        }
+        if entry.cache_wait.is_some() {
+            return None;
         }
         let ObjectDemand {
             domain,
@@ -371,7 +383,7 @@ impl Dispatcher {
         }
         let mib = *resident.object_loans.get(domain)?.get(object)?;
         // Recapture needs a higher water mark than eviction. The extra margin stays free.
-        fits(domain, mib.saturating_mul(2)).then(|| Action::RenewAndStep {
+        (mib.saturating_mul(2) <= spare(domain)).then(|| Action::RenewAndStep {
             start: entry.bound.is_none().then(|| entry.job.clone()),
             id: entry.job.id.clone(),
             plan,
@@ -383,18 +395,20 @@ impl Dispatcher {
 
     pub(super) fn unobserved_domains(&self, required: &[&Memory], pending_only: bool) -> bool {
         required.iter().any(|amount| {
-            amount.iter().any(|(domain, mib)| {
-                *mib > 0
-                    && self
-                        .domain_probes
-                        .get(domain)
-                        .is_some_and(|probe| match &probe.result {
-                            None => true,
-                            Some(Err(_)) => !pending_only,
-                            Some(Ok(())) => false,
-                        })
-            })
+            amount
+                .iter()
+                .any(|(domain, mib)| *mib > 0 && self.unobserved(domain, pending_only))
         })
+    }
+
+    fn unobserved(&self, domain: &str, pending_only: bool) -> bool {
+        self.domain_probes
+            .get(domain)
+            .is_some_and(|probe| match &probe.result {
+                None => true,
+                Some(Err(_)) => !pending_only,
+                Some(Ok(())) => false,
+            })
     }
 
     // A newer probe can settle an in-flight allocation, but never an unused pool promise.

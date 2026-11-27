@@ -18,6 +18,13 @@ impl<'a> Ledger<'a> {
     pub(crate) fn reserved(&self, domain: &str) -> u64 {
         self.used.get(domain).copied().unwrap_or(0)
     }
+    pub(crate) fn unreserved(&self, domain: &str) -> u64 {
+        self.capacity
+            .get(domain)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.reserved(domain))
+    }
 
     pub fn charge(&mut self, amount: &Memory) {
         for (id, mib) in amount {

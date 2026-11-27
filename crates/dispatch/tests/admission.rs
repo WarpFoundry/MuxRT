@@ -391,6 +391,31 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
 }
 
 #[test]
+fn mandatory_pool_growth_accepts_a_larger_grant_only_with_spare_headroom() {
+    for (capacity, observed, grant) in [(100, 7, 2), (100, 14, 9), (100, 15, 10), (92, 15, 2)] {
+        let mut cat = catalog();
+        cat.devices.insert("gpu".into(), capacity);
+        cat.plans[0].cache_growth_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("row", "large", 0)).unwrap();
+        let open = step(&mut d, "row");
+        let progress = serde_json::from_value(json!({
+            "phase":"cache_wait", "tokens":0, "telemetry":{
+                "cache_wait_domain":"gpu","cache_debt_target_mib":8,
+                "optional_cache_growth":{"domain":"gpu","debt_target_mib":0}
+            }
+        }))
+        .unwrap();
+        d.complete(&open, progress, 1.);
+        d.observe_headroom(std::time::Instant::now(), [("gpu".into(), observed)].into());
+        let run = d.next_action().unwrap();
+        assert!(matches!(run, Action::GrowAndStep { mib, .. } if mib == grant));
+        done(&mut d, &run, true);
+        assert!(d.idle());
+    }
+}
+
+#[test]
 fn optional_pool_growth_runs_the_step_even_when_only_workspace_fits() {
     for (observed, grant) in [(5, false), (14, false), (15, true)] {
         let mut cat = catalog();

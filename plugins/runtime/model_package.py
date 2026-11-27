@@ -47,6 +47,21 @@ def artifacts(folder, filenames, source):
     return objects, revision
 
 
+def budget(declared, device, domains):
+    amounts = {}
+    for domain, mib in declared.items():
+        domain = device if domain == "$device" else domain
+        if (
+            domain not in domains
+            or domain in amounts
+            or type(mib) is not int
+            or mib < 0
+        ):
+            raise ValueError(f"invalid MiB budget for {domain} on {device}")
+        amounts[domain] = mib
+    return amounts
+
+
 def describe(folder, args, queues, root):
     source = (folder / ENTRY).read_bytes()
     spec = definition(source)
@@ -79,26 +94,15 @@ def describe(folder, args, queues, root):
             "options": {"entry": f"@release/{ENTRY}", "revision": revision},
         }
 
-        def budget(declared):
-            amounts = {}
-            for domain, mib in declared.items():
-                domain = device if domain == "$device" else domain
-                if (
-                    domain not in queue["memory_domains"]
-                    or domain in amounts
-                    or type(mib) is not int
-                    or mib < 0
-                ):
-                    raise ValueError(f"{model}: invalid MiB budget for {domain}")
-                amounts[domain] = mib
-            return amounts
-
         for field in ("resident_mib", "work_mib", "session_mib", "load_work_mib"):
             if field == "load_work_mib" and field not in target:
                 continue
-            plan[field] = budget(target[field])
+            plan[field] = budget(target[field], device, queue["memory_domains"])
         if "batch_work_mib" in target:
-            plan["batch_work_mib"] = [budget(row) for row in target["batch_work_mib"]]
+            plan["batch_work_mib"] = [
+                budget(row, device, queue["memory_domains"])
+                for row in target["batch_work_mib"]
+            ]
         for field in ("batch", "step_batch"):
             if field in target:
                 limits = target[field]

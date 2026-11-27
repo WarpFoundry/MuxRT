@@ -1,0 +1,148 @@
+{
+  "cuda": {
+    "device": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "underfunded": {
+      "reason": "published output exceeds checkpoint allowance",
+      "saved": false
+    },
+    "published": {
+      "bytes": 279,
+      "saved": true
+    },
+    "saved_owners": {
+      "active": {
+        "cpu:0": 1
+      },
+      "waiting": {
+        "cpu:0": 1
+      }
+    },
+    "source_reaped": true,
+    "healthy_peer_matches": true,
+    "final": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.9338979125022888,
+        0.5155261754989624
+      ]
+    },
+    "in_flight_trace": [
+      "denoise",
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise"
+    ],
+    "waiting_trace": [
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise",
+      "denoise"
+    ],
+    "remaining_request_owners": 0,
+    "warm_alternate": {
+      "source": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "target": [
+        "npu:0000:00:0b.0"
+      ],
+      "max_abs_error": {
+        "source": 0.00018209218978881836,
+        "target": 0.001434326171875
+      },
+      "output": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.9337158203125,
+          0.5156097412109375
+        ]
+      },
+      "phases": [
+        "denoise",
+        "denoise",
+        "stream_recovery",
+        "restore",
+        "denoise"
+      ]
+    }
+  },
+  "npu": {
+    "device": [
+      "npu:0000:00:0b.0"
+    ],
+    "underfunded": {
+      "reason": "published output exceeds checkpoint allowance",
+      "saved": false
+    },
+    "published": {
+      "bytes": 279,
+      "saved": true
+    },
+    "saved_owners": {
+      "active": {
+        "cpu:0": 1
+      },
+      "waiting": {
+        "cpu:0": 1
+      }
+    },
+    "source_reaped": true,
+    "healthy_peer_matches": true,
+    "final": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.935150146484375,
+        0.515472412109375
+      ]
+    },
+    "in_flight_trace": [
+      "denoise",
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise"
+    ],
+    "waiting_trace": [
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise",
+      "denoise"
+    ],
+    "remaining_request_owners": 0,
+    "warm_alternate": {
+      "source": [
+        "npu:0000:00:0b.0"
+      ],
+      "target": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "max_abs_error": {
+        "source": 0.00033396482467651367,
+        "target": 0.000918269157409668
+      },
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.9348161816596985,
+          0.5155389308929443
+        ]
+      },
+      "phases": [
+        "denoise",
+        "denoise",
+        "stream_recovery",
+        "restore",
+        "denoise"
+      ]
+    }
+  }
+}

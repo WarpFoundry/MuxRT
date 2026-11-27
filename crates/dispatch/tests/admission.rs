@@ -3829,3 +3829,111 @@ fn an_unavailable_alternate_release_preserves_a_request_waiting_for_a_live_peer(
     done(&mut d, &resumed, true);
     assert!(d.idle());
 }
+
+fn stream_at_first_boundary(host_mib: u64, deadline: Option<u64>) -> Dispatcher {
+    let mut cat = catalog();
+    cat.devices.insert("cpu:0".into(), host_mib);
+    cat.restart.backoff_ms = vec![0];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut request = job("protected", "large", 0);
+    request.stream_checkpoint_bytes = 4096.try_into().ok();
+    request.deadline_ms = deadline;
+    d.add(request).unwrap();
+    let a = step(&mut d, "protected");
+    d.loaded(
+        a.plan(),
+        1.,
+        json!({"verified_input_snapshot":true,
+        "snapshot_protocol":"test-v1","snapshot_group":"weights"}),
+    );
+    let hold =
+        serde_json::from_value(json!({"phase":"ready","input_boundary":{"update":1}})).unwrap();
+    assert!(d.complete(&a, hold, 1.).is_none());
+    assert!(d.next_action().is_none());
+    d
+}
+
+#[test]
+fn service_checkpoint_capacity_and_cancellation_release_capture_workspace() {
+    use dispatch::queue::BoundaryWork;
+    let mut small = stream_at_first_boundary(2, None);
+    let Some(BoundaryWork::Reply(_, reply)) = small.next_boundary_work() else {
+        panic!("capacity refusal")
+    };
+    assert_eq!(
+        reply["checkpoint"],
+        json!({"saved":false,"reason":"capacity"})
+    );
+    assert_eq!(reply["next_sequence"], 0);
+    for deadline in [None, Some(150)] {
+        let mut d = stream_at_first_boundary(3, deadline);
+        let Some(BoundaryWork::Capture(capture)) = d.next_boundary_work() else {
+            panic!("expected capture")
+        };
+        assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 3);
+        if let Some(ms) = deadline {
+            std::thread::sleep(std::time::Duration::from_millis(ms + 1));
+        } else {
+            assert!(!d.cancel("protected").unwrap());
+        }
+        assert!(d
+            .finish_boundary_capture(capture, Err("cancelled export".into()))
+            .is_none());
+        assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
+        let cancel = d.next_action().unwrap();
+        assert!(matches!(cancel, Action::Cancel { .. }));
+        done(&mut d, &cancel, false);
+        assert!(d.idle());
+    }
+}
+
+#[test]
+fn service_checkpoint_replays_a_private_step_once_and_releases_failed_restore() {
+    use dispatch::queue::{BoundaryWork, SavedBoundary};
+    let mut d = stream_at_first_boundary(3, None);
+    let Some(BoundaryWork::Capture(capture)) = d.next_boundary_work() else {
+        panic!("capture")
+    };
+    let receipt = d
+        .finish_boundary_capture(
+            capture,
+            Ok(SavedBoundary {
+                image: test_image(),
+                partial: std::sync::Arc::from(&b"1"[..]),
+            }),
+        )
+        .unwrap();
+    assert_eq!(receipt.1["checkpoint"]["saved"], true);
+    d.append_input(
+        "protected",
+        contracts::InputChunk {
+            sequence: 0,
+            end: true,
+            data: json!([7]),
+        },
+    )
+    .unwrap();
+    let append = d.next_action().unwrap();
+    assert!(matches!(append, Action::Input { .. }));
+    done(&mut d, &append, false);
+    d.keep_stream_input(append);
+    let private = step(&mut d, "protected");
+    assert!(d
+        .lost_replies(private.plan(), "worker lost during private step", 1.)
+        .is_empty());
+    let Some(Action::Restore(restore)) = d.next_action() else {
+        panic!("expected cold restore")
+    };
+    d.restored(&restore, 1.);
+    let replay = d.next_action().unwrap();
+    assert!(
+        matches!(&replay, Action::Input { chunk, .. } if chunk.sequence == 0 && chunk.end && chunk.data == json!([7]))
+    );
+    let plan = replay.plan();
+    d.keep_stream_input(replay);
+    let failed = d.lost_replies(plan, "replay worker lost", 1.);
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].1["unconfirmed_input_sequence"], 0);
+    assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
+    assert!(d.idle());
+}

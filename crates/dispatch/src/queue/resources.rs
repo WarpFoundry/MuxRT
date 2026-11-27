@@ -60,6 +60,9 @@ impl Dispatcher {
                     for (d, pool) in &resident.pools {
                         owner["resident_pool_bytes"][d] = json!({"quota":pool.quota,"allocated":pool.allocated,
                             "sampled_allocated":pool.sampled_allocated});
+                        if let Some(generation) = &pool.generation {
+                            owner["resident_pool_bytes"][d]["allocation_generation"] = json!(generation.id);
+                        }
                         if pool.revocable_mib > 0 { owner["resident_pool_bytes"][d]["revocable_mib"] = json!(pool.revocable_mib); }
                     }
                     owner

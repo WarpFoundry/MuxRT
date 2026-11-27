@@ -1545,6 +1545,120 @@ fn timed_admission_resamples_backing_settled_after_both_submission_and_probe() {
 }
 
 #[test]
+fn overlapping_pool_sample_requires_the_same_backing_on_both_sides() {
+    use std::time::Instant;
+    let bytes = 24 << 20;
+    let pool = |generation, allocated| json!({"quota":bytes, "allocated":allocated, "allocation_generation":generation});
+    let progress = |row: Value, wait| {
+        serde_json::from_value(json!({
+            "phase":"work", "telemetry":{"resident_pool_bytes":{"gpu":row}},
+            "input_boundary": if wait {json!({"update":1})} else {Value::Null}
+        }))
+        .unwrap()
+    };
+    for receipt_first in [false, true] {
+        for (initial, end, reading, credited, admits) in [
+            (
+                pool(Some(1), bytes),
+                pool(Some(1), bytes),
+                Some(38),
+                bytes,
+                true,
+            ),
+            (
+                pool(Some(1), bytes),
+                pool(Some(1), bytes),
+                Some(18),
+                bytes,
+                false,
+            ),
+            (pool(Some(1), bytes), pool(Some(1), bytes), None, 0, false),
+            (pool(None, bytes), pool(Some(1), bytes), Some(38), 0, false),
+            (
+                pool(Some(1), bytes),
+                pool(Some(2), bytes),
+                Some(38),
+                0,
+                false,
+            ),
+            (pool(Some(1), bytes), pool(None, bytes), Some(38), 0, false),
+            (
+                pool(Some(1), bytes),
+                pool(Some(1), bytes / 2),
+                Some(38),
+                0,
+                false,
+            ),
+            (
+                pool(Some(1), bytes),
+                pool(Some(1), bytes + 1),
+                Some(38),
+                0,
+                false,
+            ),
+        ] {
+            let mut cat = catalog();
+            cat.plans[0].resident_mib.insert("gpu".into(), 30);
+            cat.plans[1].resident_mib.insert("gpu".into(), 10);
+            cat.memory_probes = Some(
+                serde_json::from_value(json!({
+                    "card":{"domains":["gpu"],"command":{"program":"unused"}}
+                }))
+                .unwrap(),
+            );
+            let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+            d.begin_memory_probes().unwrap();
+            d.observe_provider("card", Instant::now(), Ok([("gpu".to_owned(), 100)].into()));
+            d.add(job("owner", "large", 0)).unwrap();
+            let open = step(&mut d, "owner");
+            d.loaded(0, 1., json!({}));
+            d.complete(&open, progress(initial, false), 1.);
+            let active = step(&mut d, "owner");
+            let mut peer = job("timed", "other", 8);
+            peer.deadline_ms = Some(5000);
+            d.add(peer).unwrap();
+            let start = Instant::now();
+            let observe = |d: &mut Dispatcher| {
+                d.observe_provider(
+                    "card",
+                    start,
+                    reading
+                        .map(|v| [("gpu".to_owned(), v)].into())
+                        .ok_or("no reading".into()),
+                )
+            };
+            let credit = |d: &Dispatcher| {
+                let r = d.resources();
+                let donor = r["owners"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["kind"] == "resident")
+                    .unwrap();
+                donor["resident_pool_bytes"]["gpu"]["sampled_allocated"]
+                    .as_u64()
+                    .unwrap()
+            };
+            if !receipt_first {
+                observe(&mut d);
+                assert_eq!(credit(&d), 0);
+                assert!(d.next_action().is_none());
+            }
+            d.complete(&active, progress(end, true), 1.);
+            if receipt_first {
+                observe(&mut d);
+            }
+            assert_eq!(credit(&d), credited);
+            if admits {
+                step(&mut d, "timed");
+            } else {
+                assert!(d.next_action().is_none());
+            }
+        }
+    }
+}
+
+#[test]
 fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
     let mib = 1 << 20;
     let pool = |quota, allocated| json!({"gpu":{"quota":quota*mib,"allocated":allocated*mib,"revocable_mib":20}});

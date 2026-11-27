@@ -159,12 +159,48 @@ struct GrowthCharge {
 
 const MIB: u64 = 1 << 20;
 
+struct AllocationGeneration {
+    id: u64,
+    since: Instant,
+}
+
 struct ResidentPool {
     quota: u64,
     allocated: u64,
     sampled_allocated: u64,
+    generation: Option<AllocationGeneration>,
+    last_sample: Option<Instant>,
     revocable_mib: u64,
     acknowledged: Instant,
+}
+
+impl ResidentPool {
+    fn forget_backing(&mut self) {
+        self.allocated = 0;
+        self.sampled_allocated = 0;
+        self.revocable_mib = 0;
+        self.generation = None;
+        self.last_sample = None;
+    }
+
+    fn confirm(&mut self, bytes: u64, generation: Option<u64>, now: Instant) {
+        let previous = self.generation.as_ref().map(|g| g.id);
+        if generation != previous || (previous.is_some() && bytes != self.allocated) {
+            self.generation = generation.map(|id| AllocationGeneration { id, since: now });
+            self.sampled_allocated = 0;
+        }
+        self.allocated = bytes;
+        self.sampled_allocated = self.sampled_allocated.min(bytes);
+        // The probe already returned. The receipt now confirms continuous backing
+        // from before that probe started through the end of the model operation.
+        if self.last_sample.is_some_and(|at| self.covers_probe(at)) {
+            self.sampled_allocated = bytes;
+        }
+    }
+
+    fn covers_probe(&self, start: Instant) -> bool {
+        self.generation.as_ref().is_some_and(|g| g.since < start)
+    }
 }
 
 #[derive(Default)]
@@ -239,47 +275,57 @@ impl Resident {
                 .collect();
         }
         let now = Instant::now();
-        for pool in self.pools.values_mut() {
+        let rows = &report["resident_pool_bytes"];
+        for (domain, pool) in &mut self.pools {
             pool.acknowledged = now;
+            if pool.generation.is_some() && rows.get(domain).is_none() {
+                pool.forget_backing();
+            }
         }
-        let Some(domains) = report["resident_pool_bytes"].as_object() else {
+        let Some(domains) = rows.as_object() else {
             return;
         };
         for (domain, pool) in domains {
-            let (Some(quota), Some(allocated), Some(limit)) = (
-                pool["quota"].as_u64(),
-                pool["allocated"].as_u64(),
-                self.charged.get(domain),
-            ) else {
+            let bounds = pool["quota"].as_u64().zip(pool["allocated"].as_u64());
+            let Some((quota, allocated)) = bounds.filter(|(quota, allocated)| {
+                allocated <= quota
+                    && self
+                        .charged
+                        .get(domain)
+                        .is_some_and(|limit| quota.div_ceil(MIB) <= *limit)
+            }) else {
+                if let Some(state) = self
+                    .pools
+                    .get_mut(domain)
+                    .filter(|p| p.generation.is_some())
+                {
+                    state.forget_backing();
+                }
                 continue;
             };
-            if allocated > quota || quota.div_ceil(MIB) > *limit {
-                continue;
-            }
             self.unreported_objects.remove(domain);
             let state = self.pools.entry(domain.clone()).or_insert(ResidentPool {
                 quota,
                 allocated,
                 sampled_allocated: 0,
+                generation: None,
+                last_sample: None,
                 revocable_mib: 0,
                 acknowledged: now,
             });
             state.quota = quota;
-            state.allocated = allocated;
+            state.confirm(allocated, pool["allocation_generation"].as_u64(), now);
             state.revocable_mib = pool["revocable_mib"]
                 .as_u64()
                 .unwrap_or(0)
                 .min((quota - allocated) / MIB);
-            state.sampled_allocated = state.sampled_allocated.min(allocated);
         }
     }
 
     fn forget_pool_backing(&mut self) {
         self.shared_session_bytes.clear();
         for pool in self.pools.values_mut() {
-            pool.revocable_mib = 0;
-            pool.allocated = 0;
-            pool.sampled_allocated = 0;
+            pool.forget_backing();
         }
     }
 
@@ -334,7 +380,11 @@ impl Resident {
         let stable = self.pool_stable();
         if let Some(pool) = self.pools.get_mut(domain) {
             // A probe overlapping an operation can observe a transient dip in backing.
-            pool.sampled_allocated = if stable && sampled.is_some_and(|start| pool.acknowledged < start) {
+            pool.last_sample = sampled;
+            pool.sampled_allocated = if stable
+                && sampled
+                    .is_some_and(|start| pool.acknowledged < start || pool.covers_probe(start))
+            {
                 pool.allocated
             } else {
                 0

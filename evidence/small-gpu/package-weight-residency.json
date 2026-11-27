@@ -36,6 +36,22 @@
   ],
   "sdk": {
     "granted_mib": 2,
+    "initial": {
+      "reclaim_reload_ms_per_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 10.204867001448292
+      },
+      "reclaimable_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2
+      },
+      "resident_pool_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 2097152,
+          "allocation_generation": 0,
+          "quota": 2097152,
+          "revocable_mib": 0
+        }
+      }
+    },
     "object": "weight/lookup",
     "ordinary": {
       "reclaimable_mib": {
@@ -44,6 +60,7 @@
       "resident_pool_bytes": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
           "allocated": 0,
+          "allocation_generation": 1,
           "quota": 0,
           "revocable_mib": 0
         }
@@ -52,12 +69,16 @@
     "output_equal": true,
     "overgrant_and_duplicate_rejected": true,
     "resumed": {
+      "reclaim_reload_ms_per_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5.200269752094755
+      },
       "reclaimable_mib": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2
       },
       "resident_pool_bytes": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
           "allocated": 2097152,
+          "allocation_generation": 4,
           "quota": 2097152,
           "revocable_mib": 0
         }
@@ -65,6 +86,9 @@
     },
     "trim": {
       "allocator_returned_bytes": 20971520,
+      "reclaimable_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+      },
       "released_mib": 2,
       "released_objects_mib": {
         "weight/lookup": 2
@@ -73,6 +97,7 @@
       "resident_pool_bytes": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
           "allocated": 0,
+          "allocation_generation": 1,
           "quota": 0,
           "revocable_mib": 0
         }

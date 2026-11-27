@@ -51,6 +51,11 @@ def replay(python):
             assert resources["reclaimable_mib"] == {domain: 2}
             pool = resources["resident_pool_bytes"][domain]
             assert pool["allocated"] == pool["quota"] == 2 << 20
+            assert all(
+                t["resources"]["resident_pool_bytes"][domain]["allocation_generation"]
+                == pool["allocation_generation"]
+                for t in row["trace"]
+            )
         raw = subprocess.run(
             [
                 ROOT / "target/release/examples/renew_resident",
@@ -69,6 +74,12 @@ def replay(python):
         assert sdk["output_equal"] and sdk["overgrant_and_duplicate_rejected"]
         assert sdk["ordinary"]["resident_pool_bytes"][domain]["allocated"] == 0
         assert sdk["resumed"]["resident_pool_bytes"][domain]["allocated"] == 2 << 20
+        trimmed = sdk["ordinary"]["resident_pool_bytes"][domain][
+            "allocation_generation"
+        ]
+        rebuilt = sdk["resumed"]["resident_pool_bytes"][domain]["allocation_generation"]
+        initial = sdk["initial"]["resident_pool_bytes"][domain]["allocation_generation"]
+        assert initial < trimmed < rebuilt
         entry = package / "edge_model.py"
         # The provider must account for even the narrowest declared phase's workspace.
         entry.write_text(

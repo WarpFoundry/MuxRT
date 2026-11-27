@@ -45,6 +45,8 @@ class CheckpointWeights(Mapping):
         import torch
         from runtime.placement import WeightResidency
 
+        # Only trim and renewal can replace a published cache allocation.
+        self.allocation_generation = 0
         self.domain = domain
         self.sizes = dict(sizes)
         self.materialize = materialize
@@ -116,6 +118,7 @@ class CheckpointWeights(Mapping):
         if domain != self.domain or mib <= 0:
             raise ValueError("weight release unavailable for this domain")
         before = self.renewal.sizes_before_trim()
+        self.allocation_generation += 1
         report = self.storage.trim_cuda_weights(mib, self.pinned)
         self.renewal.record_release(before, report)
         report.update(self.reclaim_report())
@@ -126,6 +129,7 @@ class CheckpointWeights(Mapping):
             return False
         allocated = self.storage.bytes_by_device["cuda"]
         started = perf_counter()
+        self.allocation_generation += 1
         if not self.renewal.renew(name.removeprefix("weight/"), mib, self.materialize):
             return False
         # Renewal synchronizes before publishing. Include a successful live reconstruction
@@ -139,7 +143,10 @@ class CheckpointWeights(Mapping):
         quota, restored = self.renewal.pool_bytes() or (0, 0)
         return {
             self.domain: dict(
-                quota=allocated + quota - restored, allocated=allocated, revocable_mib=0
+                quota=allocated + quota - restored,
+                allocated=allocated,
+                revocable_mib=0,
+                allocation_generation=self.allocation_generation,
             )
         }
 

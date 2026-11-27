@@ -49,7 +49,7 @@ fn main() -> Result<()> {
             ensure!(output == expected, "output differs after the grant");
             println!(
                 "{}",
-                json!({"object":object,"granted_mib":mib,"trim":trim,"ordinary":ordinary.telemetry,
+                json!({"object":object,"granted_mib":mib,"initial":first.telemetry,"trim":trim,"ordinary":ordinary.telemetry,
                 "resumed":resumed.telemetry,"output_equal":true,"overgrant_and_duplicate_rejected":true})
             );
             return Ok(());

@@ -144,7 +144,7 @@ Rust 的 `Client::instances()` 或本机服务请求 `{"instances":true}` 返回
 
 ### 查询整机内存额度
 
-Rust 的 `Client::resources()` 和本机服务请求 `{"resources":true}` 读取同一时刻的调度账本。返回值中的 `domains` 按物理内存域给出配置上限、已预留和未预留 MiB。`observed_free_mib` 是最近一次设备探测的空闲量，`probe_age_ms` 给出样本年龄。`grantable_mib` 取未预留额度与扣除在途承诺后探测余量的较小值。未配置实时采样的域以账本剩余额度为准。已注册采样器的域在首次样本到达前或故障期间显示 `observed_free_mib=null` 和 `grantable_mib=0`。一次具体派发仍需同时满足其涉及的全部内存域和计算设备条件。
+Rust 的 `Client::resources()` 和本机服务请求 `{"resources":true}` 读取同一时刻的调度账本。返回值中的 `domains` 按物理内存域给出配置上限、已预留和未预留 MiB。`observed_free_mib` 是最近一次设备探测的空闲量，`probe_age_ms` 给出样本年龄。`grantable_mib` 取未预留额度与扣除在途承诺和已授予但尚未体现在采样中的池额度后探测余量的较小值。未配置实时采样的域以账本剩余额度为准。已注册采样器的域在首次样本到达前或故障期间显示 `observed_free_mib=null` 和 `grantable_mib=0`。一次具体派发仍需同时满足其涉及的全部内存域和计算设备条件。
 
 `owners` 列出实例常驻额度、当前执行步或预热的工作区、已绑定会话和在途迁移各自占用的额度。迁移行记录源与目标，源会话行一直保留到恢复确认。所有持有者在每域的预留量相加等于该域的 `reserved_mib`。这些字段可以在请求执行中查询，无需打开 `trace`。
 
@@ -276,6 +276,10 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 装载 | `load_model(context)` 接收已安装的包目录 `root`、物理计算设备 ID `device`、内容版本 `revision` 和计划 `plan`。自行读取权重和配置，构造能够在该设备执行的模型。CUDA 工作进程只暴露所分配的 GPU |
 | 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
 | 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，状态提供 `close()`。每步交回阶段、工作单位及数量；最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
+
+使用按需分配的常驻池时，包可在模型对象或单次前向函数上提供 `resident_pool_bytes()`。它按物理内存域返回绝对字节数，例如 `{"cpu:0":{"quota":8388608,"allocated":1048576}}`。`quota` 是已计入该实例常驻预算的总池额度，`allocated` 是池实际持有的底层存储，包含仍占内存的空闲块。多个池按域合计，共享引用的底层存储只计一次。普通固定内存模型可省略这个方法。设备插件也可在装载和步骤遥测中提供相同字段。池容量的增加需经过资源准入。
+
+`resources` 的 resident 所有者行展示上述两个数和 `sampled_allocated`。后者表示已由后续设备采样覆盖、可从预留额度中抵扣的底层字节数。对一次无重叠采样，调度器从观测余量扣除 `ceil((quota − sampled_allocated) / 1048576)` MiB；采样与工作重叠时保守扣除池的全部额度。设备报告的是整卡余量，包保留自己的张量和算子实现。[两种模型竞争同一显存域的回放](evidence/small-gpu/pool-commitments.json)
 
 包的每个设备目标可以按任务选择两种合批方式。省略配置时，调度器逐个调用原来的入口。
 

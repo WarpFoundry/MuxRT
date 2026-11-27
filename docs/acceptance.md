@@ -340,3 +340,9 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 此处两个整卡读数的差额包含独立进程的 CUDA 上下文等设备开销。运行 `python3 tests/device_headroom.py CUDA_PYTHON RESULT_JSON` 可复现两轮外部占用。多个提供方从命令启动时分别计时，`resources` 的域级采样年龄可用于观察采样延迟。设备占用在相邻样本间仍可变化。[数值和逐域资源记录](../evidence/small-gpu/device-headroom.json) · [工作区及在途承诺实现](../crates/dispatch/src/queue/headroom.rs)
 
 使用目录工具为 Whisper Tiny、BGE、Kev 0.8B 和 Qwen3.5-0.8B 重新生成清单，启用物理域插件采样和 `--decode-batch 4`，运行 `tests/live_mixture.py CATALOG JFK_WAV RESULT_JSON --clips 4`。44 秒到达窗口中执行了 4 段流式转写、30 个生成、63 个决策和 40 个嵌入请求；积压排空后，所有结果均与独立执行相符。实测决策、嵌入和生成请求的端到端 P95 分别为 132 ms、102 ms 和 6.07 秒，窗口内生成 1323 个后台 token。另行用 nvidia-smi 每 100 ms 取样，共 483 次，整卡峰值为 3687 MiB。这是一次固定到达顺序回归，未施加额外显存负载。[混合回放原始记录](../evidence/small-gpu/provider-live-mixture.json)
+
+### 架构无关的接入和资源竞争
+
+精简安装只包含通用包加载器、设备插件和执行入口。给它一个带 3 bit 权重及两个保留通道的模型包，CLI、独立 Rust SDK 和共享服务在 CUDA 上返回相同的三步 DDIM 结果。每个安全点的工作单位为 `noise_steps`。与包外独立标量参考相比，最大绝对误差为 9.14 × 10⁻⁸ 以内。另用四通道浮点版本检查同一任务名下不同制品的选择。覆盖范围为小型去噪图；完整文生图管线和该模型的 NPU 部署仍需单独实测。[模型包回放](../evidence/small-gpu/model-package-batches.json)
+
+同卡预热 Qwen3.5-0.8B，将测试采样器报告的显存余量设为 520 MiB。其页池已获 256 MiB、底层存储仍为 0，所以可继续授予 264 MiB。到达的扩散请求冷启动需要 393 MiB，调度器卸载空闲 Qwen 实例后才派发。恢复采样余量后，Qwen 再次装载并执行 next-token 请求，页池实际持有 786432 字节。两种前向均在 RTX 5060 Ti 上执行。520 MiB 是为复现准入边界注入的观测值。[测试脚本](../tests/pool_commitments.py) · [原始数值](../evidence/small-gpu/pool-commitments.json)

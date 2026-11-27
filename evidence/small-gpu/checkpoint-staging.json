@@ -1,0 +1,71 @@
+{
+  "relocate_baseline": {
+    "host_budget_mib": 1537,
+    "device_session_mib": 32,
+    "admitted": false,
+    "measured_bytes": null,
+    "reported_bound_bytes": null,
+    "phases": [],
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    }
+  },
+  "relocate_current": {
+    "host_budget_mib": 1537,
+    "device_session_mib": 32,
+    "admitted": true,
+    "measured_bytes": 279,
+    "reported_bound_bytes": 279,
+    "phases": [
+      "relocate"
+    ],
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    }
+  },
+  "park_baseline": {
+    "host_budget_mib": 770,
+    "device_session_mib": 32,
+    "admitted": false,
+    "measured_bytes": null,
+    "reported_bound_bytes": null,
+    "phases": [],
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    }
+  },
+  "park_current": {
+    "host_budget_mib": 770,
+    "device_session_mib": 32,
+    "admitted": true,
+    "measured_bytes": 279,
+    "reported_bound_bytes": 279,
+    "phases": [
+      "park",
+      "restore"
+    ],
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        1.0691144466400146,
+        0.6552677154541016
+      ]
+    }
+  }
+}

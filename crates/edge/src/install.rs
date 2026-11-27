@@ -6,18 +6,69 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
-    io::{self, Read, Seek},
+    io::{self, Read, Write},
+    num::NonZeroU32,
     os::unix::fs::PermissionsExt,
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
 };
 use tempfile::Builder;
 
-fn hash(mut r: impl Read) -> Result<String> {
+fn copy_digest(mut source: impl Read, stage: &mut fs::File) -> io::Result<String> {
     let mut digest = Sha256::new();
-    io::copy(&mut r, &mut digest)?;
+    let mut buf = [0u8; 65536];
+    loop {
+        match source.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                stage.write_all(&buf[..n])?;
+                digest.update(&buf[..n]);
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
     Ok(format!("{:x}", digest.finalize()))
 }
+
+fn download(url: &str, stage: &mut fs::File) -> Result<String> {
+    let stall = env::var("EDGE_FETCH_STALL_SECS")
+        .unwrap_or_else(|_| "30".into())
+        .parse::<NonZeroU32>()
+        .context("EDGE_FETCH_STALL_SECS must be a positive number of seconds")?
+        .to_string();
+    let mut child = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "--connect-timeout",
+            &stall,
+            "--speed-limit",
+            "1",
+            "--speed-time",
+            &stall,
+            "--",
+            url,
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let result = copy_digest(child.stdout.take().expect("piped curl stdout"), stage);
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let digest = result?;
+    ensure!(
+        status.code() != Some(28),
+        "artifact transfer timed out (connection or low speed for {stall} s)"
+    );
+    ensure!(status.success(), "fetch failed ({status})");
+    Ok(digest)
+}
+
 fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
     ensure!(
         item.sha256.len() == 64
@@ -59,28 +110,15 @@ fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
         .suffix(".part")
         .rand_bytes(0)
         .tempfile_in(&transfers)?;
-    if item.source.starts_with("https://") || item.source.starts_with("http://") {
-        let status = Command::new("curl")
-            .args([
-                "-fsSL",
-                "--proto",
-                "=http,https",
-                "--proto-redir",
-                "=http,https",
-                "--",
-                &item.source,
-            ])
-            .stdout(Stdio::from(stage.reopen()?))
-            .status()?;
-        ensure!(status.success(), "fetch failed");
+    let digest = if item.source.starts_with("https://") || item.source.starts_with("http://") {
+        download(&item.source, stage.as_file_mut())?
     } else {
-        io::copy(&mut fs::File::open(root.join(&item.source))?, &mut stage)?;
-    }
-    stage.as_file_mut().rewind()?;
-    ensure!(
-        hash(stage.as_file_mut())? == item.sha256,
-        "artifact digest mismatch"
-    );
+        copy_digest(
+            fs::File::open(root.join(&item.source))?,
+            stage.as_file_mut(),
+        )?
+    };
+    ensure!(digest == item.sha256, "artifact digest mismatch");
     stage
         .as_file()
         .set_permissions(fs::Permissions::from_mode(if item.executable {
@@ -139,7 +177,10 @@ pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin,
         .unwrap_or_else(|| root.join(".edge-cache"));
     let objects = cache.join("objects");
     fs::create_dir_all(&objects)?;
-    let release = cache.join(hash(serde_json::to_vec(&plan.release)?.as_slice())?);
+    let release = cache.join(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&plan.release)?)
+    ));
     if !release.is_dir() {
         let mut installed = Vec::with_capacity(plan.release.len());
         for (path, obj) in &plan.release {

@@ -441,10 +441,18 @@ fn cache_requester_can_trim_its_own_storage_while_a_peer_holds_a_session() {
             ));
         }
         let reclaimed = serde_json::from_value(json!({
-            "phase":"trimmed", "tokens":0, "telemetry":{"released_mib":2}
+            "phase":"trimmed", "tokens":0, "telemetry":{"released_mib":2,"released_objects_mib":{"weights":2}}
         }))
         .unwrap();
         d.complete(&action, reclaimed, 1.);
+        let view = d.resources();
+        let owner = view["owners"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["kind"] == "resident" && r["plan"] == "large")
+            .unwrap();
+        assert_eq!(owner["released_objects_mib"]["gpu"]["weights"], 2);
         let grant = d.next_action().unwrap();
         assert!(matches!(
             grant,

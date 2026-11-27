@@ -941,10 +941,9 @@ impl Dispatcher {
                         .min_by_key(|(_, r)| r.last)
                     {
                         trim = Some(donor.trim_action(owner, domain, missing, false));
-                    } else if growth.contains_key(domain) {
-                        // Before displacing another active model, try a different
-                        // object class in the requesting instance at this safe point.
-                        let requester = &self.residents[&i];
+                    } else if let Some(requester) = self.residents.get(&i) {
+                        // A warm instance can lend its reloadable storage for its
+                        // own session, workspace or cache without displacing a peer.
                         if can_lend(requester) {
                             trim = Some(requester.trim_action(i, domain, missing, true));
                         }
@@ -1559,22 +1558,25 @@ impl Dispatcher {
             let charge = r.charged.get_mut(domain)?;
             *charge = charge.saturating_sub(confirmed);
             let remaining = *charge;
-            if matches!(a, Action::TrimMemory { .. }) {
+            let pages = if matches!(a, Action::TrimMemory { .. }) {
                 let pages = progress.telemetry["page_released_mib"]
                     .as_u64()
                     .unwrap_or(0);
                 let pages = pages.min(confirmed);
                 *r.cache_debt.entry(domain.clone()).or_default() += pages;
-                if r.record_object_loans(
-                    domain,
-                    &progress.telemetry["released_objects_mib"],
-                    confirmed - pages,
-                ) {
-                    r.next_open_objects.clear();
-                    // Another session may still carry demand from before this release.
-                    for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
-                        peer.wanted_object = None;
-                    }
+                pages
+            } else {
+                0
+            };
+            if r.record_object_loans(
+                domain,
+                &progress.telemetry["released_objects_mib"],
+                confirmed - pages,
+            ) {
+                r.next_open_objects.clear();
+                // Another session may still carry demand from before this release.
+                for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
+                    peer.wanted_object = None;
                 }
             }
             r.physical_release.clear();

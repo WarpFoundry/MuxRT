@@ -1,0 +1,86 @@
+{
+  "old-both": {
+    "host_budget_mib": 209,
+    "device": "npu:0000:00:0b.0",
+    "cold_state_during_get": "starting",
+    "owners_during_get": [
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "resident"
+      ],
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "workspace"
+      ],
+      [
+        "resident",
+        "resident"
+      ],
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "session"
+      ]
+    ],
+    "resident_finished_before_release": false,
+    "cancel_and_deadline_checked": false,
+    "auto_routed_during_install": null,
+    "http_gets": 1,
+    "scores_match": true
+  },
+  "new-both": {
+    "host_budget_mib": 209,
+    "device": "npu:0000:00:0b.0",
+    "cold_state_during_get": "installing",
+    "owners_during_get": [
+      [
+        "resident",
+        "resident"
+      ]
+    ],
+    "resident_finished_before_release": true,
+    "cancel_and_deadline_checked": false,
+    "auto_routed_during_install": "resident",
+    "http_gets": 1,
+    "scores_match": true
+  },
+  "old-one": {
+    "host_budget_mib": 113,
+    "device": "npu:0000:00:0b.0",
+    "cold_state_during_get": "starting",
+    "owners_during_get": [
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "resident"
+      ],
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "workspace"
+      ],
+      [
+        "mnist-12@npu:0000:00:0b.0",
+        "session"
+      ]
+    ],
+    "resident_finished_before_release": false,
+    "cancel_and_deadline_checked": false,
+    "auto_routed_during_install": null,
+    "http_gets": 1,
+    "scores_match": true
+  },
+  "new-one": {
+    "host_budget_mib": 113,
+    "device": "npu:0000:00:0b.0",
+    "cold_state_during_get": "installing",
+    "owners_during_get": [
+      [
+        "resident",
+        "resident"
+      ]
+    ],
+    "resident_finished_before_release": true,
+    "cancel_and_deadline_checked": true,
+    "auto_routed_during_install": "resident",
+    "http_gets": 1,
+    "scores_match": true
+  }
+}

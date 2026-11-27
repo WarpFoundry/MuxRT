@@ -1032,3 +1032,11 @@ RTX 5060 Ti 上使用 Qwen3.5-4B，页长 64，输入为 64 个 token，每轮�
 启用前缀共享后，两个 2 MiB 场景均在下一步前淘汰一次快照，累计三次，随后复用当前会话的尾页。双分支 CUDA 回归覆盖另一读者仍然持有旧视图的情形，并逐项核对分支的键、值及量化缩放因子。0.8B 的两个 201-token 请求在固定 5 MiB 池内直接双路解码，另两个 208-token 请求在额度被收回后先拆批，重新获授后恢复双路解码，两组输出均与各自的逐请求执行相同。这里计量页池分配与输出；总显存还包括权重、工作区和其他状态。[原始数值](../evidence/small-gpu/private-page-tail.json) · [4B 回放](../tests/private_page_tail.py) · [CUDA 分支与跨流测试](../tests/kv_pages.py)
 
 参考了 vLLM v0.6.6 使用物理块引用计数判断写时复制的条件。本项目的可写条件还核对页表可见长度与页上已写位置，处理已封满的页仍有较短历史视图的情况。该行为由使用分页存储的模型插件选择。[vLLM 块管理实现](https://github.com/vllm-project/vllm/blob/v0.6.6/vllm/core/block/common.py#L88-L111)
+
+## 模型输出的精度与逐请求错误隔离
+
+在 RTX 5060 Ti 上，通过原生 HTTP 给三步 DDIM 包输入两个有限的 JSON 数值 `[3e38, -3e38]`。模型使用 FP32，去噪计算产生了无穷大。基线 `31d54b5` 的工作进程在编码回执时退出，另一条已完成一步、正等待输入的扩散会话也丢失了。修复后，同一请求返回 HTTP 500 和 `model_output_error`。等待中的会话在原进程完成，输出与独立运行逐值相同，错误请求的 ID 可立即复用。另一次四请求合批包含一个相同的溢出输入，其他三个成员都交付独立执行的结果。Rust SDK 在同一执行器中也能区分输出错误、继续其他会话并复用原请求 ID。[GPU 与 HTTP 回放](../tests/package_result_isolation.py) · [直接 SDK 回归](../crates/edge/tests/sdk_model_output.rs)
+
+另外用仓库外的双精度 GPU 模型包测试正常数值。模型返回收到的输入位模式，并独立从权重文件读取另一组数值作为输出。使用 1,024 个有限的 binary64 值，涵盖正负零、次正规数、相邻浮点数与最大有限值。旧解析配置在 SDK 和原生 HTTP 的输入、输出两个方向上各出现 304 个位模式不一致。启用现有 serde_json 1.0.154 的 `float_roundtrip` 后，四项均为零。输入来自可往返的十进制表示，输出按浮点位模式比较。[GPU 往返回归](../tests/package_float_transport.py) · [serde_json 配置](https://github.com/serde-rs/json/blob/v1.0.154/Cargo.toml#L67-L74)
+
+本机同一 CPU 核上，对一条含 768 个数值的 15,905 字节 JSON 消息做单独解析。两个版本均预热 100 次，每轮连续解析 4,000 次，七轮交替执行。每次解析耗时的轮均值中位数从 19.313 µs 增至 20.669 µs。该测量仅包含 Rust JSON 解析。模型运行与协议回放的原始结果、逐轮耗时已落盘。[实测数据](../evidence/small-gpu/package-output.json)

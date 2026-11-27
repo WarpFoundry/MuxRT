@@ -1,0 +1,120 @@
+{
+  "output_isolation": {
+    "baseline_commit": "31d54b5",
+    "before": {
+      "start": {
+        "partial": {
+          "completed_noise_steps": 1
+        }
+      },
+      "bad": {
+        "error": "worker closed its reply channel during tick",
+        "error_kind": "worker_failure"
+      },
+      "resume": {
+        "error": "stream lost its worker on latent-denoiser@14de1b50c5f8d3ebcce4196c03ba7c4e6266830983f122d21d9f69536fad9e1f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: worker closed its reply channel during tick",
+        "error_kind": "worker_failure"
+      }
+    },
+    "after": {
+      "model": "latent-denoiser",
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "input": {
+        "noise": [
+          3e+38,
+          -3e+38
+        ]
+      },
+      "http_status": 500,
+      "failure": "model_output_error",
+      "diagnostic": "worker result cannot be encoded as JSON: Out of range float values are not JSON compliant: inf",
+      "same_service_worker": true,
+      "resumed": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "independent": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "mixed_batch_ids": [
+        "a",
+        "overflow",
+        "b",
+        "c"
+      ],
+      "healthy_batch_outputs_match": 3,
+      "retry_same_id": true,
+      "sdk_reported_output_error": true,
+      "session_owners_after_completion": 0
+    }
+  },
+  "finite_binary64": {
+    "baseline_commit": "d196ba9",
+    "precision_commit": "2ddb114",
+    "before": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "finite_binary64_values": 1024,
+      "http": {
+        "input_bit_mismatches": 304,
+        "output_bit_mismatches": 304
+      },
+      "sdk": {
+        "input_bit_mismatches": 304,
+        "output_bit_mismatches": 304
+      }
+    },
+    "after": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "finite_binary64_values": 1024,
+      "http": {
+        "input_bit_mismatches": 0,
+        "output_bit_mismatches": 0
+      },
+      "sdk": {
+        "input_bit_mismatches": 0,
+        "output_bit_mismatches": 0
+      }
+    }
+  },
+  "rust_json_parse_only": {
+    "input_bytes": 15905,
+    "coordinates": 768,
+    "parses_per_trial": 4000,
+    "warmup_parses": 100,
+    "trials": 7,
+    "cpu": 0,
+    "mean_us_per_parse_by_trial": {
+      "before": [
+        19.176,
+        19.12,
+        20.039,
+        19.371,
+        19.444,
+        19.262,
+        19.313
+      ],
+      "after": [
+        21.087,
+        20.555,
+        20.969,
+        20.669,
+        20.658,
+        20.559,
+        20.845
+      ]
+    },
+    "median_us_per_parse": {
+      "before": 19.313,
+      "after": 20.669
+    }
+  }
+}

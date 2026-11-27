@@ -1,0 +1,35 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "torch": "2.8.0+cu128",
+  "asr": {
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "audio_s": 11.0,
+    "inference_s": 0.5818588669999372,
+    "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e"
+  },
+  "embedding": {
+    "text": [
+      "为这个句子生成表示以用于检索相关文章：如何查询快递物流？",
+      "输入运单号可以查询包裹的配送进度。",
+      "今天的菜谱是番茄炒蛋。"
+    ],
+    "dimension": 512,
+    "similarities": [
+      0.677396833896637,
+      0.2076704502105713
+    ],
+    "inference_s": 0.029445050000049378
+  },
+  "models": {
+    "BAAI/bge-small-zh-v1.5": {
+      "revision": "7999e1d3359715c523056ef9478215996d62a620",
+      "weights_bytes": 95827648,
+      "weights_sha256": "354763b9b1357bc9c44f62c6be2276321081ed2567773608c0d0785b61d5a026"
+    },
+    "openai/whisper-tiny": {
+      "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+      "weights_bytes": 151061672,
+      "weights_sha256": "7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395"
+    }
+  }
+}

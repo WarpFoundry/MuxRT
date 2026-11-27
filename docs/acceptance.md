@@ -51,3 +51,13 @@
 | 每轮剪枝或量化快速反馈 | 生成候选、固定教师快筛、调用方指定门槛、记录判定，只有验收通过才能走候选发布。单独量化与单独剪枝分别实测 | `122dcad`、`6382d5c`、`c6589bd`、`ff95aa9`、`6a62908` |
 | 独立多领域、Agent 轨迹及模板评测 | 复用同级 prefill-bank-v2 的独立 Git 历史及快测／确认／保留／长上下文面板；冻结模型对应的可见历史、工具、目标区间和教师缓存 | 评测仓库 `cc2ef49`；本仓库 `122dcad`、`57820c8` |
 | 三路 4B 数值、计时和准确率 | 120 条／4,749 位置，保存 KL、PPL、模型前向、观测、算术与协议评分时间。另测普通生成冷／热态、精确匹配与工具闭环 | `22e063a`、`0a6221e`、`c54d86e`、`a54fafd`、`053b400`、`ab2d17d`、`4614fc1`、`f5259f6`、`a99013f` |
+
+## 单 GPU 小模型首轮记录
+
+下载的多语种 Whisper Tiny 与中文 BGE-small-zh-v1.5 均使用 safetensors，保存在本机模型目录。逐文件校验上游固定修订；权重 SHA-256、修订和单次推理结果见[离线参考记录](../evidence/small-gpu/reference.json)。[Whisper 模型卡](https://huggingface.co/openai/whisper-tiny) · [BGE 模型卡](https://huggingface.co/BAAI/bge-small-zh-v1.5)
+
+参考程序在 CUDA 上运行 Transformers 的已发布模型，用于后续自研插件核对。Whisper 使用 16 kHz 单声道整段录音，BGE 使用中文查询、相关和无关候选，以 CLS 池化后归一化。计时包含 GPU 同步，排除装载和输入预处理。流式 ASR、模型质量面板及两种模型的引擎插件仍待验证。[音频样本](https://github.com/ggml-org/whisper.cpp/blob/master/samples/jfk.wav)
+
+```bash
+HF_HUB_OFFLINE=1 python tests/reference_small_models.py ~/models /path/to/jfk.wav /tmp/reference.json
+```

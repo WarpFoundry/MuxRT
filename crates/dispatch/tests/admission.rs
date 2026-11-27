@@ -2904,3 +2904,98 @@ fn a_running_session_cannot_move_to_a_profile_that_declined_its_input() {
     assert_eq!(resume.plan(), other.plan());
     done(&mut d, &resume, true);
 }
+
+#[test]
+fn a_temporarily_full_instance_runs_the_holder_before_retrying_the_open() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("holder", "large", 0)).unwrap();
+    let a = step(&mut d, "holder");
+    done(&mut d, &a, false);
+    d.add(job("waiting", "large", 8)).unwrap();
+    let b = step(&mut d, "waiting");
+    assert!(d
+        .open_busy(&b, "holder".into(), "full".into(), 1.)
+        .is_none());
+    let a = step(&mut d, "holder");
+    assert!(d.next_action().is_none());
+    done(&mut d, &a, true);
+    let b = step(&mut d, "waiting");
+    assert!(matches!(b, Action::Step { start: Some(_), .. }));
+    done(&mut d, &b, true);
+    assert!(d.idle());
+}
+
+#[test]
+fn a_waiter_can_use_a_second_instance_or_cancel_while_a_peer_still_holds_the_first() {
+    for pin in [false, true] {
+        let mut cat = catalog();
+        cat.plans[2].model = "large".into();
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut holder = job("holder", "large", 0);
+        holder.plan = Some("large".into());
+        d.add(holder).unwrap();
+        let a = step(&mut d, "holder");
+        done(&mut d, &a, false);
+        let mut request = job("new", "large", 8);
+        if pin {
+            request.plan = Some("large".into());
+        }
+        d.add(request).unwrap();
+        let first = step(&mut d, "new");
+        assert_eq!(first.plan(), 0);
+        assert!(d
+            .open_busy(&first, "holder".into(), "occupied".into(), 1.)
+            .is_none());
+        if pin {
+            assert!(d.cancel("new").unwrap());
+        } else {
+            let next = step(&mut d, "new");
+            assert_eq!(next.plan(), 2);
+            done(&mut d, &next, true);
+        }
+        let a = step(&mut d, "holder");
+        done(&mut d, &a, true);
+        assert!(d.idle());
+    }
+}
+
+#[test]
+fn deferred_restore_keeps_its_host_image_until_the_peer_releases() {
+    let mut d = host_park_case(15);
+    let Some(Action::Park(p)) = d.next_action() else {
+        panic!("expected park")
+    };
+    d.parked(&p, vec![test_image()], 1.);
+    let foreground = step(&mut d, "foreground");
+    done(&mut d, &foreground, true);
+    let evict = d.next_action().unwrap();
+    assert!(matches!(evict, Action::Unload { plan: 1 }));
+    done(&mut d, &evict, false);
+    d.add(job("holder", "large", 8)).unwrap();
+    let holder = step(&mut d, "holder");
+    d.complete(
+        &holder,
+        serde_json::from_value(json!({"phase":"await","input_boundary":{"update":1}})).unwrap(),
+        1.,
+    );
+    let restore = d.next_action().unwrap();
+    assert!(matches!(restore, Action::Restore(_)));
+    assert!(d
+        .open_busy(&restore, "holder".into(), "occupied".into(), 1.)
+        .is_none());
+    assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 1);
+    assert!(d.next_action().is_none());
+    assert!(!d.cancel("holder").unwrap());
+    let cancel = d.next_action().unwrap();
+    assert!(matches!(cancel, Action::Cancel { .. }));
+    done(&mut d, &cancel, false);
+    let Some(Action::Restore(retry)) = d.next_action() else {
+        panic!("expected restore to resume")
+    };
+    assert_eq!(retry.checkpoint.bytes(), 4);
+    d.restored(&retry, 1.);
+    let continuation = step(&mut d, "active");
+    done(&mut d, &continuation, true);
+    assert!(d.idle());
+    assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
+}

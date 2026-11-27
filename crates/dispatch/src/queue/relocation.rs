@@ -163,13 +163,7 @@ impl Dispatcher {
             } else {
                 source.report_pools(source_release);
             }
-            for peer in self
-                .entries
-                .values_mut()
-                .filter(|e| e.bound == Some(grant.source))
-            {
-                peer.cache_wait = None;
-            }
+            self.wake_peer_waiters(grant.source);
         }
         if !restored {
             if let Some(waiter) = grant.waiting.as_ref().and_then(|w| self.entries.get_mut(w)) {

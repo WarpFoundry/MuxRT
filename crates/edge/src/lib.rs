@@ -66,6 +66,23 @@ struct SessionAdmission {
     array_lengths: BTreeMap<String, usize>,
 }
 
+/// A direct caller can advance or cancel the owner, then retry the original start.
+#[derive(Debug)]
+pub struct SessionBusy {
+    pub owner: String,
+    pub reason: String,
+}
+impl std::fmt::Display for SessionBusy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "instance busy with session {}: {}",
+            self.owner, self.reason
+        )
+    }
+}
+impl std::error::Error for SessionBusy {}
+
 pub struct Executor {
     instance: Instance,
     step_slice_ms: Option<std::num::NonZeroU64>,
@@ -164,6 +181,7 @@ impl Executor {
                 }
                 Err(anyhow!("{e}"))
             }
+            Outcome::SessionBusy { owner, reason } => Err(SessionBusy { owner, reason }.into()),
             Outcome::OpenDeclined(e) | Outcome::InputRejected(e) | Outcome::Lost(e) => {
                 Err(anyhow!("{e}"))
             }

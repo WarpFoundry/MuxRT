@@ -5,7 +5,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime.extension import PlanInputMismatch, load_module
+from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
 def forward_result(output):
@@ -161,6 +161,10 @@ def serve(load, *, output=None, checkpoint_factory=None):
             reply = {"error": str(exc)}
             if op == "open" and isinstance(exc, PlanInputMismatch):
                 reply["error_kind"] = "plan_input_mismatch"
+            elif isinstance(exc, SessionBusy) and (op == "open" or (op == "restore" and req["id"] not in sessions)):
+                owner = exc.owner or next(iter(sessions), None)
+                if owner is not None:
+                    reply.update(error_kind="session_busy", owner=owner)
         print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=output, flush=True)
         if op == "unload":
             break

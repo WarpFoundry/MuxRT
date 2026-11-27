@@ -8,6 +8,14 @@ class PlanInputMismatch(ValueError):
     """Raised by open before creating state when this plan cannot serve the input."""
 
 
+class SessionBusy(ValueError):
+    """Open can be retried after this instance releases the named peer session."""
+
+    def __init__(self, reason, *, owner=None):
+        super().__init__(reason)
+        self.owner = owner
+
+
 def load_module(path):
     path = Path(path).resolve()
     name = f"_edge_plugin_{abs(hash(path))}_{path.stem}"

@@ -20,6 +20,7 @@ use std::{
 struct ReplyMetadata {
     batch_report: Option<Value>,
     plan_input_mismatch: bool,
+    session_owner: Option<String>,
 }
 
 struct Peer {
@@ -147,6 +148,9 @@ impl Peer {
         let mut v: Value = serde_json::from_str(&s)?;
         if let Some(error) = v["error"].as_str() {
             report.plan_input_mismatch = v["error_kind"] == "plan_input_mismatch";
+            if v["error_kind"] == "session_busy" {
+                report.session_owner = v["owner"].as_str().map(str::to_owned);
+            }
             return Ok(Err(error.into()));
         }
         ensure!(v.get("ok").is_some(), "malformed worker reply");
@@ -190,6 +194,7 @@ pub enum Outcome {
     ReportedBatch(Vec<Result<Progress, String>>, Value),
     Advanced(Progress),
     OpenDeclined(String),
+    SessionBusy { owner: String, reason: String },
     Rejected(String),
     InputRejected(String),
     Lost(String),
@@ -286,13 +291,32 @@ impl Instance {
         directory: &Path,
         staging_bytes: Option<u64>,
     ) -> Result<Result<Value, String>> {
+        self.snapshot_reported(
+            op,
+            id,
+            directory,
+            staging_bytes,
+            &mut ReplyMetadata::default(),
+        )
+    }
+
+    fn snapshot_reported(
+        &mut self,
+        op: &str,
+        id: &str,
+        directory: &Path,
+        staging_bytes: Option<u64>,
+        metadata: &mut ReplyMetadata,
+    ) -> Result<Result<Value, String>> {
         if staging_bytes.is_some() && !self.peer.bounded_staging {
             return Ok(Err(
                 "worker does not support bounded snapshot staging".into()
             ));
         }
-        self.peer
-            .call(json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}))
+        self.peer.call_reported(
+            json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}),
+            metadata,
+        )
     }
     pub fn renew_resident(&mut self, domain: &str, object: &str, mib: u64) -> Result<bool> {
         let ack = self
@@ -401,15 +425,20 @@ impl Instance {
                         )))
                     }
                 };
+                let mut metadata = ReplyMetadata::default();
                 return Ok(
-                    match self.snapshot_command(
+                    match self.snapshot_reported(
                         "restore",
                         &task.id,
                         dir.path(),
                         Some(task.checkpoint.bytes()),
+                        &mut metadata,
                     )? {
                         Ok(report) => Outcome::Restored(report),
-                        Err(reason) => Outcome::Rejected(reason),
+                        Err(reason) => match metadata.session_owner {
+                            Some(owner) => Outcome::SessionBusy { owner, reason },
+                            None => Outcome::Rejected(reason),
+                        },
                     },
                 );
             }
@@ -458,6 +487,8 @@ impl Instance {
                     {
                         return Ok(if metadata.plan_input_mismatch {
                             Outcome::OpenDeclined(reason)
+                        } else if let Some(owner) = metadata.session_owner {
+                            Outcome::SessionBusy { owner, reason }
                         } else {
                             Outcome::Rejected(reason)
                         });

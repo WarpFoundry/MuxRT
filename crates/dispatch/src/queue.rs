@@ -27,6 +27,13 @@ use std::{
 
 type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
 
+#[derive(PartialEq, Eq)]
+enum RowResult {
+    Advanced,
+    Failed,
+    Unopened,
+}
+
 struct ObjectDemand {
     domain: String,
     object: String,
@@ -68,6 +75,7 @@ struct Entry {
     parked: Option<parking::Parked>,
     refused_parks: BTreeSet<usize>,
     excluded_plans: BTreeMap<usize, PlanExclusion>,
+    open_blockers: BTreeSet<usize>,
 }
 impl Entry {
     fn can_restore_input(&self, index: usize, plan: &Plan) -> bool {
@@ -586,6 +594,7 @@ impl Dispatcher {
                 parked: None,
                 refused_parks: BTreeSet::new(),
                 excluded_plans: BTreeMap::new(),
+                open_blockers: BTreeSet::new(),
             },
         );
         Ok(())
@@ -602,6 +611,23 @@ impl Dispatcher {
         e.cancelled = true;
         Ok(false)
     }
+    fn wake_peer_waiters(&mut self, plan: usize) {
+        for entry in self.entries.values_mut() {
+            entry.open_blockers.remove(&plan);
+            if entry.bound == Some(plan) {
+                entry.cache_wait = None;
+            }
+        }
+    }
+
+    fn has_session_owner(&self, id: &str, owner: &str, plan: usize) -> bool {
+        id != owner
+            && self
+                .entries
+                .get(owner)
+                .is_some_and(|e| e.bound == Some(plan))
+    }
+
     pub fn next_action(&mut self) -> Option<Action> {
         let order: Vec<_> = self
             .entries
@@ -1228,6 +1254,7 @@ impl Dispatcher {
                     } else {
                         e.bound.is_none()
                             && !e.excluded_plans.contains_key(plan)
+                            && !e.open_blockers.contains(plan)
                             && p.accepts(&e.job)
                     }
             })
@@ -1388,7 +1415,7 @@ impl Dispatcher {
                 cold: *cold,
             };
             let result = match item {
-                Ok(progress) => self.complete_row(&step, progress, ms, true),
+                Ok(progress) => self.complete_row(&step, progress, ms, RowResult::Advanced),
                 Err(error) => self.reject_row(&step, error, ms),
             };
             if let Some((id, answer)) = result {
@@ -1427,6 +1454,33 @@ impl Dispatcher {
         reason: String,
         ms: f64,
     ) -> Option<(String, Value)> {
+        self.settle_open(a, None, reason, ms)
+    }
+
+    pub fn open_busy(
+        &mut self,
+        a: &Action,
+        owner: String,
+        reason: String,
+        ms: f64,
+    ) -> Option<(String, Value)> {
+        if let Action::Restore(task) = a {
+            if !self.has_session_owner(&task.id, &owner, task.plan) {
+                return self.rejected(a, reason, ms);
+            }
+            self.restore_busy(task, owner, reason, ms);
+            return None;
+        }
+        self.settle_open(a, Some(owner), reason, ms)
+    }
+
+    fn settle_open(
+        &mut self,
+        a: &Action,
+        owner: Option<String>,
+        reason: String,
+        ms: f64,
+    ) -> Option<(String, Value)> {
         let (Action::Step {
             id, start: Some(_), ..
         }
@@ -1437,17 +1491,39 @@ impl Dispatcher {
             return self.rejected(a, reason, ms);
         };
         let plan = a.plan();
-        let entry = self.entries.get_mut(id)?;
-        entry
-            .excluded_plans
-            .insert(plan, PlanExclusion::InputMismatch);
+        let (phase, error_kind, telemetry) = if let Some(peer) = owner {
+            if !self.has_session_owner(id, &peer, plan) {
+                return self.rejected(
+                    a,
+                    format!("worker named no live peer for admission: {peer}"),
+                    ms,
+                );
+            }
+            self.entries.get_mut(id)?.open_blockers.insert(plan);
+            (
+                "open_wait",
+                "session_busy",
+                json!({"reason": reason, "owner": peer}),
+            )
+        } else {
+            self.entries
+                .get_mut(id)?
+                .excluded_plans
+                .insert(plan, PlanExclusion::InputMismatch);
+            (
+                "open_declined",
+                "plan_input_mismatch",
+                json!({"reason": reason}),
+            )
+        };
         let entry = &self.entries[id];
+        let rank = (entry.ticket, entry.since);
         let retry = !entry.cancelled
             && entry.remaining_ms(Instant::now()) != Some(0.)
             && self.check_routes(&entry.job, &entry.excluded_plans).is_ok();
         let progress = Progress {
-            phase: "open_declined".into(),
-            telemetry: json!({"reason":reason}),
+            phase: phase.into(),
+            telemetry,
             tokens: 0,
             output: (!retry).then_some(Value::Null),
             work: None,
@@ -1458,18 +1534,19 @@ impl Dispatcher {
         };
         self.tick += 1;
         // Account for a preceding grant, elapsed time, trace, and released workspace as usual.
-        let result = self.complete_row(a, progress, ms, false);
+        let result = self.complete_row(a, progress, ms, RowResult::Unopened);
         if retry {
             let entry = self.entries.get_mut(id)?;
             entry.bound = None;
             entry.first_ack = None;
+            (entry.ticket, entry.since) = rank;
             return None;
         }
         let (id, mut reply) = result?;
         if let Some(fields) = reply.as_object_mut().filter(|row| row.contains_key("ok")) {
             fields.remove("ok");
             fields.insert("error".into(), json!(reason));
-            fields.insert("error_kind".into(), json!("plan_input_mismatch"));
+            fields.insert("error_kind".into(), json!(error_kind));
         }
         Some((id, reply))
     }
@@ -1490,7 +1567,7 @@ impl Dispatcher {
             input_boundary: None,
             telemetry: Value::Null,
         };
-        let (id, mut answer) = self.complete_row(a, p, ms, false)?;
+        let (id, mut answer) = self.complete_row(a, p, ms, RowResult::Failed)?;
         if answer.get("error").is_none() {
             answer = json!({"error": error,"error_kind":"invalid_request"});
         }
@@ -1509,14 +1586,14 @@ impl Dispatcher {
             }
         }
         self.tick += 1;
-        self.complete_row(a, progress, ms, true)
+        self.complete_row(a, progress, ms, RowResult::Advanced)
     }
     fn complete_row(
         &mut self,
         a: &Action,
         progress: Progress,
         ms: f64,
-        success: bool,
+        outcome: RowResult,
     ) -> Option<(String, Value)> {
         let plan = a.plan();
         let resident = self.residents.get_mut(&plan)?;
@@ -1528,9 +1605,9 @@ impl Dispatcher {
                        "report":progress.telemetry});
             return None;
         }
-        if success {
+        if outcome == RowResult::Advanced {
             resident.report_pools(&progress.telemetry);
-        } else {
+        } else if outcome == RowResult::Failed || matches!(a, Action::RenewAndStep { .. }) {
             resident.forget_pool_backing();
         }
         if let Action::RenewAndStep {
@@ -1659,6 +1736,9 @@ impl Dispatcher {
         resident.first_ack.get_or_insert_with(Instant::now);
         let e = self.entries.get_mut(&id)?;
         e.in_step = false;
+        if outcome == RowResult::Advanced {
+            e.open_blockers.clear();
+        }
         let now = Instant::now();
         e.first_ack.get_or_insert(now);
         let deadline_expired = e.remaining_ms(now) == Some(0.);
@@ -1687,7 +1767,7 @@ impl Dispatcher {
                     object: object.to_owned(),
                     setup_ms: hint["setup_ms"].as_f64().filter(|v| *v >= 0.),
                 });
-        if progress.output.is_some() {
+        if progress.output.is_some() && outcome != RowResult::Unopened {
             if let Some(wanted) = e.wanted_object.take() {
                 resident
                     .next_open_objects
@@ -1733,8 +1813,8 @@ impl Dispatcher {
         if released {
             let e = self.entries.remove(&id)?;
             // A sibling may now fit the existing pool without borrowing more memory.
-            for peer in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
-                peer.cache_wait = None;
+            if outcome != RowResult::Unopened {
+                self.wake_peer_waiters(plan);
             }
             let result = if deadline_expired {
                 if e.input_wait {
@@ -1751,7 +1831,7 @@ impl Dispatcher {
                 "plan":self.catalog.plans[plan].id,"elapsed_ms":e.submitted.elapsed().as_secs_f64()*1000.0,
                 "first_dispatch_ms":e.first_dispatch_ms,"work_ms":e.working_ms,"trace":e.history})
             };
-            if success && result.get("ok").is_some() {
+            if outcome == RowResult::Advanced && result.get("ok").is_some() {
                 self.failures.remove(&plan);
             }
             let mut result = result;

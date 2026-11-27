@@ -307,6 +307,28 @@ impl Dispatcher {
         e.first_ack = None;
     }
 
+    pub(super) fn restore_busy(&mut self, task: &Restore, owner: String, reason: String, ms: f64) {
+        self.tick += 1;
+        let now = Instant::now();
+        let resident = self.residents.get_mut(&task.plan).unwrap();
+        resident.busy = None;
+        resident.last = self.tick;
+        resident.first_ack.get_or_insert(now);
+        for domain in task.growth.keys() {
+            resident.recent_growth.get_mut(domain).unwrap().last_ack = Some(now);
+        }
+        let entry = self.entries.get_mut(&task.id).unwrap();
+        entry.open_blockers.insert(task.plan);
+        entry.bound = None;
+        entry.working_ms += ms;
+        if entry.job.trace {
+            entry.history.push(json!({"turn":self.tick,"phase":"restore_wait","plan":self.catalog.plans[task.plan].id,
+                "tokens":0,"ms":ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros(),
+                "resources":{"owner":owner,"reason":reason,"checkpoint_bytes":task.checkpoint.bytes()}}));
+        }
+        // Unbound parked requests keep the ordinary expiry and cancellation paths.
+    }
+
     pub fn restored(&mut self, t: &Restore, ms: f64) {
         self.restored_with_report(t, ms, &Value::Null);
     }
@@ -340,6 +362,7 @@ impl Dispatcher {
         r.reclaimable.clear();
         let e = self.entries.get_mut(&t.id).unwrap();
         e.parked = None;
+        e.open_blockers.clear();
         e.first_ack = Some(now);
         e.report_session_backing(&self.catalog.plans[t.plan], report);
         e.working_ms += ms;

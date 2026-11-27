@@ -12,19 +12,35 @@ from package_checkpoints import serve
 from service import ROOT, call
 
 MODEL = """
-from runtime.extension import PlanInputMismatch
+from runtime.extension import PlanInputMismatch, SessionBusy
+
+class Held:
+    def __init__(self, model):
+        self.model = model
+
+    def close(self):
+        self.model.held = False
+
 
 class Model:
     def __init__(self, context):
+        self.held = False
         self.limit = {"small": 2, "large": 4}[context["plan"]["profile"]]
 
     def open(self, task, data):
+        if self.held:
+            raise SessionBusy("workspace held until input completes")
+        if data == "hold":
+            self.held = True
+            return Held(self)
         values = bytes.fromhex(data)
         if len(values) > self.limit:
             raise PlanInputMismatch(f"{len(values)} decoded bytes exceed {self.limit}")
         return values
 
     def step(self, values):
+        if isinstance(values, Held):
+            return {"phase":"pending", "input_boundary":{"update":0}}
         if not values:
             raise PlanInputMismatch("raised after open")
         return {"phase": "sum", "output": sum(values)}
@@ -76,6 +92,14 @@ def run():
                 and late["error"] == "raised after open"
             )
             assert call(sock, job("another", "02", plan=small))["ok"] == 2
+
+        with serve(root, config, os.environ.copy()) as sock:
+            assert call(sock, job("holder", "hold", plan=small))["await_input"]
+            routed = call(sock, job("alternate", "02"))
+            assert routed["ok"] == 2 and routed["plan"] == large
+            wait = routed["trace"][0]
+            assert wait["phase"] == "open_wait" and wait["resources"]["owner"] == "holder"
+            assert call(sock, {"cancel": "holder"})["cancel_requested"]
 
         sdk = subprocess.run(
             [

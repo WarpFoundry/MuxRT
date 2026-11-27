@@ -187,6 +187,7 @@ impl Dispatcher {
     }
 
     pub(super) fn remove_resident(&mut self, plan: usize) -> Option<Resident> {
+        self.wake_peer_waiters(plan);
         let resident = self.residents.remove(&plan)?;
         self.invalidated.remove(&plan);
         self.prepared.remove(&plan);

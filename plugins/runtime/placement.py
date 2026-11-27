@@ -1,5 +1,6 @@
 """Physical storage ownership and synchronous transfers for an executor instance."""
 from collections import Counter
+from bisect import bisect_right
 
 import torch
 
@@ -112,12 +113,19 @@ class WeightResidency:
 
     def shrink(self, device, target_bytes, protected=frozenset()):
         """Lower the retained-weight ceiling without invalidating live session state."""
+        if target_bytes <= 0:
+            return 0
+        candidates = [(sum(allocations.values()), key) for (domain, key), (_, allocations)
+                      in self.groups.items() if domain == device and protected.isdisjoint(allocations)]
+        # Prefer the largest reload unit that fits the outstanding request. If
+        # every unit is larger, take the smallest. Counts below use actual frees
+        # because aliases in other groups may still own the same storage.
+        candidates.sort(key=lambda entry: entry[0])
         released = 0
-        for domain, key in reversed(tuple(self.groups)):
-            if released >= target_bytes:
-                break
-            if domain == device and protected.isdisjoint(self.groups[domain, key][1]):
-                released += self.release(domain, key)
+        while released < target_bytes and candidates:
+            end = bisect_right(candidates, target_bytes - released, key=lambda entry: entry[0])
+            _, key = candidates.pop(max(0, end - 1))
+            released += self.release(device, key)
         # Pressure revokes unused headroom too. Resume by streaming dropped groups.
         if released:
             self.remaining[device] = 0

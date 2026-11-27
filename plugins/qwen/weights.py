@@ -69,14 +69,15 @@ class Weights:
 
     def block(self, number, device=None):
         device = device or self.device
-        cached = self.storage.get(device, number)
-        if cached is not None:
-            return cached
         values = {}
         for name in self.layers[number]:
             if name.endswith(".scale"):
                 continue
             key = f"layers.{number}.{name}"
+            cached = self.storage.get(device, key)
+            if cached is not None:
+                values[name] = cached["weight"]
+                continue
             weight = self.transfers.move(self.get(key), device, "weights")
             if weight.dtype == torch.int8:
                 scale = self.transfers.move(self.get(key + ".scale"), device, "weights")
@@ -106,7 +107,7 @@ class Weights:
                     alpha=self.scale,
                 ).to(weight.dtype)
             values[name] = weight
-        self.storage.retain(device, number, values)
+            self.storage.retain(device, key, {"weight": weight})
         return values
 
     def dequant_report(self):

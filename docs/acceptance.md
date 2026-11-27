@@ -656,3 +656,25 @@ python3 tests/deadline_outcomes.py "$MODEL_PYTHON" "$OUT/deadlines.json" --basel
 ```sh
 python3 tests/placement_cost.py "$MODEL_PYTHON" "$OUT/placement-cost.json" --baseline "$BASELINE_EDGE"
 ```
+
+## 常驻副本之间的跨设备自动选路
+
+实现提交 `22bdc06`，真机回放和原始结果提交 `66d4cb1`。参考 llama.cpp 的设备插件接口，算子可执行性和缓冲区类型兼容性由具体后端判定。本项目由模型包与设备插件声明计划和快照兼容性，全局调度器在可行副本之间比较整组状态搬运样本。[llama.cpp b12723 设备接口](https://github.com/ggml-org/llama.cpp/blob/b12723/ggml/src/ggml-backend.cpp#L948-L955)
+
+RTX 5060 Ti 的逻辑预算为 850 MiB。源 CUDA 实例上有一个待输入会话，另一个 CUDA 实例和 Intel NPU 实例各持有一个固定会话。前台模型需要同一张 GPU。每次测试用独立会话校准指定方向的导出、导入和源状态释放耗时，再通过相同到达顺序触发自动迁移。各候选都是同一版本的三步去噪模型，默认顺序优先第二个 CUDA 实例。下表中的 600 ms 为测试加在目标快照导入中的可控等待。
+
+| 回放 | 本地 CUDA 搬运估时 | NPU 搬运估时 | 实际迁入 | 前台首次派发 |
+|---|---:|---:|---|---:|
+| 旧版 `32c4215`，本地慢 | 未比较 | 未比较 | CUDA | 874 ms |
+| 新版，两端正常 | 0.99 ms | 0.59 ms | NPU | 266 ms |
+| 新版，本地增加 600 ms | 602.08 ms | 1.37 ms | NPU | 274 ms |
+| 新版，NPU 增加 600 ms | 0.87 ms | 600.99 ms | CUDA | 282 ms |
+| 新版，本地增加 600 ms，仅校准 NPU | 无样本 | 0.66 ms | CUDA | 875 ms |
+
+每组都核对了三个去噪时间步的执行计划、设备和最终数值。受控慢 CUDA 时，活动会话先在源 GPU 执行第一步，迁入 NPU 完成余下两步；续算窗口内 NPU 的硬件忙计数增加 1556 µs。与独立标量参考相比，NPU 续算最大绝对误差为 0.000584 以内，CUDA 续算为 9.14e-8 以内。结束时会话、主存快照和在途搬运归属全部释放。本机测试权限已恢复。Rust 回归另覆盖组内两个不同阶段、部分样本缺失以及有历史样本但剩余会话名额不足的目标。同卡的主存换出与副本迁移成本回放也重新通过。[跨设备真机记录](../evidence/intel-npu/automatic-replica-routing.json)
+
+复现时使用包含 CUDA 和 Intel NPU 兼容目标的 DDIM 包、已配置设备依赖的模型解释器和前一版服务二进制。
+
+```sh
+python3 tests/replica_routing.py "$PACKAGE" "$MODEL_PYTHON" "$OUT/replicas.json" --baseline "$BASELINE_EDGE"
+```

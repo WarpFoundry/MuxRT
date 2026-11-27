@@ -147,4 +147,5 @@ def describe(d, args, capacity, features, root):
         for domain, amount in costs.items():
             required_mib = (amount["session_state_bytes"] + 1048575) // 1048576
             plan["session_mib"][domain] = max(plan["session_mib"].get(domain,0), required_mib)
+        plan["lazy_session_domains"] = list(plan["session_mib"])
     return {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")])}, plans

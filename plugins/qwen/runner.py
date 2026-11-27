@@ -1,5 +1,6 @@
 """Local execution instance. Each tick owns at most one chunk or decode position."""
 
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,8 @@ class Instance:
         from transformers import AutoTokenizer
         from model import TextGraph
 
+        from runtime.placement import SessionStorage
+        self.session_storage = SessionStorage()
         self.torch = torch
         torch.set_num_threads(opts.get("threads", 4))
         self.device = "cuda" if accelerator else "cpu"
@@ -73,13 +76,13 @@ class Instance:
             if not self.elastic_cache or not 0 < allowance * 1048576 <= pool.maximum:
                 raise ValueError("initial CUDA cache quota exceeds the plan ceiling")
             pool.budget = pool.maximum - allowance * 1048576
-        self.load_report.update(self.pool_report())
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):
                 raise ValueError("prefix reuse requires paged KV and an explicit plan sharing scope")
             self.prefixes = PrefixCache(opts["prefix_cache_mib"] * 1048576)
             self.graph.pages.evict_prefix = self.prefixes.evict_one
+        self.load_report.update(self.pool_report())
         if opts.get("mlp_operator"):
             self.graph.register_mlp(opts["mlp_operator"])
         if opts.get("engram"):
@@ -199,6 +202,27 @@ class Instance:
             if state is not None:
                 session.update(state=state, at=state[0], prefix_hit_tokens=state[0])
 
+        self.index_session(self.sessions[req["id"]])
+
+    def index_session(self, session):
+        if self.prefixes is not None or self.plan.get("lazy_session_domains"):
+            state = session["state"]
+            recurrent_or_dense = self.graph.state_tensors(state, include_pages=False) if state is not None else ()
+            self.session_storage.replace(id(session), chain(recurrent_or_dense, session["hidden"]))
+
+    def release_session(self, ident):
+        session = self.sessions.pop(ident, None)
+        if session is not None:
+            self.session_storage.remove(id(session))
+
+    def session_report(self, session):
+        domains = self.plan.get("lazy_session_domains")
+        if not domains:
+            return {}
+        measured = self.session_storage.private_bytes(id(session), self.prefixes.references if self.prefixes else ())
+        private = {domain: measured["cuda:0" if domain == self.accelerator else "cpu"] for domain in domains}
+        return {"session_allocated_bytes": private}
+
     def can_share_prefix(self, task, data):
         return (self.prefixes is not None and task in ("chat", "next-token")
                 and data.get("prefix_share_scope") == self.plan["options"]["prefix_share_scope"])
@@ -266,7 +290,7 @@ class Instance:
             debt_after = (pool.maximum - pool.budget) // 1048576 - growth
             return dict(phase="cache_wait", tokens=0, output=None,
                         telemetry=dict(cache_wait_domain=self.accelerator, cache_debt_target_mib=debt_after,
-                                       requested_cache_mib=growth, **self.pool_report()))
+                                       requested_cache_mib=growth, **self.pool_report(), **self.session_report(session)))
 
     def tick(self, ident):
         s = self.sessions[ident]
@@ -286,7 +310,8 @@ class Instance:
             count = len(chunk)
             s["at"] += count
             if self.can_share_prefix(s["task"], s["data"]) and s["at"] < len(s["ids"]):
-                self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"]))
+                self.prefixes.remember(s["ids"][:s["at"]], s["state"], self.graph.state_tensors(s["state"], include_pages=False),
+                                       pooled=self.graph.state_tensors(s["state"], include_private=False))
             if s["task"] == "classify":
                 s["hidden"].extend(
                     h[i - start].clone() for i in s["marks"] if start <= i < s["at"]
@@ -336,6 +361,7 @@ class Instance:
             )
         if self.device == "cuda":
             self.torch.cuda.synchronize()
+        self.index_session(s)
         return dict(phase=phase, tokens=count, output=output, telemetry=self.telemetry(s),
                     **(self.decode_tail(s) if output is None else {}))
 
@@ -370,18 +396,18 @@ class Instance:
         if pool and pool.required_bytes(sum(self.append_bytes(s) for s in sessions)) > pool.budget:
             # Let each request compete for its own growth and deadline independently.
             return [dict(id=ident, ok=self.cache_wait(s) or
-                         dict(phase="split_batch", tokens=0, output=None, telemetry={}))
+                         dict(phase="split_batch", tokens=0, output=None, telemetry=self.session_report(s)))
                     for ident, s in zip(ids, sessions)]
         tokens = [s["next"] for s in sessions]
         next_ids, states = self.graph.decode_many(
             tokens, [s["state"] for s in sessions]
         )
         replies = []
-        for ident, s, word, following, state in zip(
-            ids, sessions, tokens, next_ids, states
-        ):
+        for s, word, following, state in zip(sessions, tokens, next_ids, states):
             s["out"].append(word)
             s.update(state=state, next=following)
+            self.index_session(s)
+        for ident, s in zip(ids, sessions):
             metrics = self.telemetry(s)
             metrics["batch_requests"] = len(ids)
             replies.append(
@@ -411,15 +437,10 @@ class Instance:
                     released_mib=min(owned, returned) // 1048576)
 
     def reclaimable_prefix_bytes(self):
-        from runtime.placement import storages
-
-        # A conservative lower bound excludes the entire page pool and all live
-        # recurrent tensors, including ones no snapshot actually references.
-        if self.prefixes is None or not self.prefixes.used:
+        if not self.prefixes:
             return 0
-        live = storages(t for session in self.sessions.values() if session["state"] is not None
-                        for t in self.graph.state_tensors(session["state"], include_pages=False))
-        return max(0, self.prefixes.used - self.graph.pages.allocated - sum(live.values()))
+        active = self.session_storage.references
+        return sum(size for key, size in self.prefixes.owned.items() if key not in active)
 
     def trim_memory(self, domain, mib, keep_page_quota=False):
         if not self.elastic_cache or domain != self.accelerator or mib <= 0:
@@ -428,13 +449,27 @@ class Instance:
         return trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib, keep_page_quota)
 
     def pool_report(self):
-        if not self.elastic_cache:
-            return {}
         pool = self.graph.pages
-        return {"resident_pool_bytes": {
-            self.accelerator: {"quota": pool.budget, "allocated": pool.allocated,
-                               "revocable_mib": pool.revocable_mib()}
-        }}
+        report = {}
+        domains = self.plan.get("lazy_session_domains")
+        if domains:
+            measured = self.session_storage.shared_bytes(self.prefixes.references if self.prefixes else ())
+            report["shared_session_bytes"] = {
+                d: measured["cuda:0" if d == self.accelerator else "cpu"] for d in domains
+            }
+        if pool is None:
+            return report
+        rows = {self.accelerator: {"quota": pool.budget, "allocated": pool.allocated,
+                                   "revocable_mib": pool.revocable_mib() if self.elastic_cache else 0}}
+        if self.prefixes:
+            for placement in set(self.graph.placement):
+                domain = self.accelerator if placement == "cuda" else "cpu:0"
+                storage_device = "cuda:0" if placement == "cuda" else "cpu"
+                row = rows.setdefault(domain, {"quota": 0, "allocated": 0})
+                row["quota"] += self.prefixes.budget
+                row["allocated"] += self.prefixes.owned_by_device[storage_device]
+        report["resident_pool_bytes"] = rows
+        return report
 
     def telemetry(self, s):
         telemetry = {
@@ -470,6 +505,7 @@ class Instance:
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )
+        telemetry.update(self.session_report(s))
         telemetry.update(self.pool_report())
         return telemetry
 
@@ -509,16 +545,20 @@ def serve():
             elif op == "tick":
                 value = worker.tick(r["id"])
                 if value["output"] is not None:
-                    del worker.sessions[r["id"]]
+                    worker.release_session(r["id"])
+                    value["telemetry"].update(worker.pool_report())
             elif op in ("export", "restore"):
                 import checkpoint
 
                 handler = checkpoint.export if op == "export" else checkpoint.restore
                 value = handler(worker, r["id"], r["directory"], r.get("staging_bytes"))
                 if op == "restore":
+                    session = worker.sessions[r["id"]]
+                    worker.index_session(session)
+                    value.update(worker.session_report(session))
                     value.update(worker.pool_report())
             elif op == "cancel":
-                worker.sessions.pop(r["id"], None)
+                worker.release_session(r["id"])
                 value = worker.pool_report()
             elif op == "unload":
                 worker = None

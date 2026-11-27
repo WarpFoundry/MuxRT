@@ -58,7 +58,14 @@ impl Dispatcher {
                     owner
                 },
                 Owner::Workspace(i)=>json!({"kind":"workspace","plan":plans[i].id}),
-                Owner::Session(i,id)=>json!({"kind":"session","plan":plans[i].id,"request":id}),
+                Owner::Session(i,id)=>{
+                    let mut row = json!({"kind":"session","plan":plans[i].id,"request":id});
+                    for (domain, state) in &self.entries[id].session_backing {
+                        row["session_allocated_bytes"][domain] = json!(state.allocated);
+                        row["sampled_session_bytes"][domain] = json!(state.sampled);
+                    }
+                    row
+                },
             };
             row["reserved_mib"]=json!(amount);
             owners.push(row);

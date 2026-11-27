@@ -226,6 +226,7 @@ impl Dispatcher {
             e.batch_key = None;
             e.cache_wait = None;
             e.first_ack = None;
+            e.session_backing.clear();
             e.working_ms += ms;
             e.since = self.tick;
             if e.job.trace {
@@ -272,6 +273,7 @@ impl Dispatcher {
         let e = self.entries.get_mut(&t.id).unwrap();
         e.parked = None;
         e.first_ack = Some(now);
+        e.report_session_backing(&self.catalog.plans[t.plan], report);
         e.working_ms += ms;
         if e.job.trace {
             e.history.push(json!({"turn":self.tick,"phase":"restore","tokens":0,"ms":ms,"dispatch_us":r.dispatched_us,

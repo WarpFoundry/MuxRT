@@ -161,6 +161,18 @@ def build_target(
         if field == "load_work_mib" and field not in target:
             continue
         plan[field] = budget(target[field], device, queue["memory_domains"])
+    if "lazy_session_domains" in target:
+        domains = target["lazy_session_domains"]
+        if not isinstance(domains, list):
+            raise ValueError("lazy_session_domains must be a list")
+        resolved = [device if d == "$device" else d for d in domains]
+        if len(set(resolved)) != len(resolved) or any(
+            d not in plan["session_mib"] for d in resolved
+        ):
+            raise ValueError(
+                "lazy_session_domains must name distinct session budget domains"
+            )
+        plan["lazy_session_domains"] = resolved
     if "max_sessions" in target:
         limit = target["max_sessions"]
         if type(limit) is not int or limit < 1:

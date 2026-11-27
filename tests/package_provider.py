@@ -64,6 +64,9 @@ def trial():
         )
         assert result["device_probe_errors"][f"test:0/{root.name}"] == "queue down"
 
+        package["targets"]["linux-host"].update(
+            session_mib={"$device": 8}, lazy_session_domains=["$device"]
+        )
         target = package["targets"]["fixture"]
         package["targets"]["fixture"] = [
             dict(target, profile="single", input_equals={"/n": 1}),
@@ -71,11 +74,21 @@ def trial():
             dict(target, profile="invalid", tasks=["missing"]),
             dict(target, profile="bad-path", input_equals={"/mode~3": "score"}),
             dict(target, profile="unknown-file", files=["absent.blob"]),
+            dict(target, profile="missing-domain", lazy_session_domains=["unknown"]),
         ]
         (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
         result = json.loads(subprocess.check_output(command))
         named = {p["profile"]: p for p in result["plans"] if p.get("profile")}
         assert set(named) == {"single", "double"}
+        assert next(p for p in result["plans"] if p["compute"] == ["cpu:0"])[
+            "lazy_session_domains"
+        ] == ["cpu:0"]
+        assert (
+            "session budget domains"
+            in result["device_probe_errors"][
+                f"test:1@profile=missing-domain/{root.name}"
+            ]
+        )
         assert len({p["id"] for p in named.values()}) == 2
         assert len({p["options"]["revision"] for p in result["plans"]}) == 1
         for name, n in [("single", 1), ("double", 2)]:

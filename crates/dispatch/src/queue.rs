@@ -25,6 +25,7 @@ struct Entry {
     ticket: u64,
     bound: Option<usize>,
     first_ack: Option<Instant>,
+    session_backing: BTreeMap<String, headroom::SessionBacking>,
     cancelled: bool,
     failure: Option<String>,
     batch_key: Option<String>,
@@ -323,6 +324,11 @@ impl Dispatcher {
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
                     && p.valid_batch_workspace()
+                    && p.lazy_session_domains
+                        .iter()
+                        .all(|d| p.session_mib.contains_key(d))
+                    && p.lazy_session_domains.iter().collect::<BTreeSet<_>>().len()
+                        == p.lazy_session_domains.len()
                     && p.cache_growth_mib
                         .keys()
                         .all(|dev| p.resident_mib.contains_key(dev)
@@ -405,6 +411,7 @@ impl Dispatcher {
                 ticket: self.sequence,
                 bound: None,
                 first_ack: None,
+                session_backing: BTreeMap::new(),
                 cancelled: false,
                 failure: None,
                 batch_key: None,
@@ -539,7 +546,7 @@ impl Dispatcher {
             .collect();
         let ledger = self.ledger();
         let available = self.available_for_grants();
-        let eventual = self.headroom_after_pool_commitments();
+        let eventual = self.headroom_after_commitments();
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;
@@ -906,6 +913,7 @@ impl Dispatcher {
             | Action::Input { plan, id, .. }
             | Action::Cancel { plan, id } => {
                 let e = self.entries.get_mut(id)?;
+                e.begin_session_step();
                 if let Action::GrowAndStep { domain, mib, .. } = &a {
                     r.reserve_growth(domain, *mib);
                 }
@@ -1068,9 +1076,10 @@ impl Dispatcher {
         r.workspace = p
             .dispatch_workspace(*cold, p.batch_workspace(jobs.len()))
             .into_owned();
-        if !resume {
-            for job in &jobs[1..] {
-                let e = self.entries.get_mut(&job.id).unwrap();
+        for job in &jobs[1..] {
+            let e = self.entries.get_mut(&job.id).unwrap();
+            e.begin_session_step();
+            if !resume {
                 e.first_dispatch_ms = Some(e.submitted.elapsed().as_secs_f64() * 1000.);
                 e.bound = Some(*plan);
             }
@@ -1271,6 +1280,7 @@ impl Dispatcher {
         resident.first_ack.get_or_insert_with(Instant::now);
         let e = self.entries.get_mut(&id)?;
         e.first_ack.get_or_insert_with(Instant::now);
+        e.report_session_backing(&self.catalog.plans[plan], &progress.telemetry);
         e.cache_wait = progress.telemetry["cache_wait_domain"]
             .as_str()
             .and_then(|domain| {

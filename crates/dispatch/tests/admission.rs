@@ -961,11 +961,19 @@ fn host_park_case(host_mib: u64) -> Dispatcher {
     let mut c = catalog();
     c.devices.insert("cpu:0".into(), host_mib);
     c.restart.backoff_ms = vec![0];
+    c.plans[0].lazy_session_domains = vec!["gpu".into()];
     let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
     d.add(job("active", "large", 0)).unwrap();
     let a = step(&mut d, "active");
     d.loaded(a.plan(), 1., json!({"host_checkpoint":"directory-v1"}));
-    done(&mut d, &a, false);
+    d.complete(
+        &a,
+        serde_json::from_value(json!({"phase":"encode",
+        "telemetry":{"session_allocated_bytes":{"gpu":1048576}}}))
+        .unwrap(),
+        1.,
+    );
+
     d.add(job("foreground", "other", 8)).unwrap();
     d
 }
@@ -1040,6 +1048,15 @@ fn host_image_survives_a_failed_reload_and_is_freed_on_restore_or_cancel() {
                 [1, 2, 3, 4]
             );
             d.restored(&r, 1.);
+            let resources = d.resources();
+            let owner = resources["owners"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["kind"] == "session")
+                .unwrap();
+            assert_eq!(owner["session_allocated_bytes"]["gpu"], 0);
+            assert_eq!(owner["sampled_session_bytes"]["gpu"], 0);
             assert!(matches!(
                 d.next_action(),
                 Some(Action::Step { start: None, .. })
@@ -1554,4 +1571,125 @@ fn initial_input_filters_admission_and_open_batches_on_each_candidate() {
     first.input["sensor/a"]["~scale"] = json!([2, 3]);
     let err = d.add(first).unwrap_err().to_string();
     assert!(err.contains("/sensor~1a/~0scale mismatch"), "{err}");
+}
+
+#[test]
+fn private_session_reservations_follow_only_sampled_backing() {
+    use std::time::Instant;
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.clear();
+    p.session_mib.insert("gpu".into(), 40);
+    p.lazy_session_domains = vec!["gpu".into()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("growing", "large", 1)).unwrap();
+    let step_with_bytes = |d: &mut Dispatcher, bytes: Value| {
+        let action = step(d, "growing");
+        let progress = serde_json::from_value(json!({"phase":"step",
+            "telemetry":{"session_allocated_bytes":{"gpu":bytes}}}))
+        .unwrap();
+        d.complete(&action, progress, 1.);
+    };
+    let sample = |d: &mut Dispatcher, started| {
+        d.observe_headroom(started, [("gpu".into(), 55)].into());
+    };
+    let free = |d: &Dispatcher| {
+        d.resources()["domains"]["gpu"]["grantable_mib"]
+            .as_u64()
+            .unwrap()
+    };
+    let mib = 1u64 << 20;
+    step_with_bytes(&mut d, json!(0));
+    sample(&mut d, Instant::now());
+    assert_eq!(free(&d), 15);
+    let before_growth = Instant::now();
+    step_with_bytes(&mut d, json!(12 * mib + 100));
+    sample(&mut d, before_growth);
+    assert_eq!(free(&d), 15);
+    sample(&mut d, Instant::now());
+    assert_eq!(free(&d), 27);
+    step_with_bytes(&mut d, json!(2 * mib));
+    assert_eq!(free(&d), 17);
+    for invalid in [json!(100 * mib), Value::Null] {
+        step_with_bytes(&mut d, invalid);
+        sample(&mut d, Instant::now());
+        assert_eq!(free(&d), 15);
+    }
+    assert!(!d.cancel("growing").unwrap());
+    let action = d.next_action().unwrap();
+    assert!(matches!(action, Action::Cancel { .. }));
+    assert_eq!(free(&d), 15);
+    done(&mut d, &action, false);
+    assert_eq!(free(&d), 55);
+}
+
+#[test]
+fn batch_sampling_and_transfer_keep_private_backing_with_the_right_session() {
+    use std::time::Instant;
+    let mut source = plan("src", "gpu", 10);
+    source["lazy_session_domains"] = json!(["gpu"]);
+    source["step_batch"] = json!({"test":2});
+    let mut dest = source.clone();
+    dest["id"] = json!("dst");
+    dest["step_ms"] = json!(500);
+    let cat = serde_json::from_value(json!({"version":1,"devices":{"gpu":150,"cpu:0":20},
+        "plugins":{"p":{"program":"unused"}},"plans":[source,dest],"prewarm":["src","dst"]}))
+    .unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for i in 0..2 {
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan }) if plan == i));
+        d.loaded(i, 1., json!({"snapshot_group":"shared"}));
+        d.ready(i, Value::Null);
+    }
+    let mib: u64 = 1 << 20;
+    let row = |size: u64| {
+        serde_json::from_value(json!({"phase":"compute","batch_key":"same",
+        "telemetry":{"session_allocated_bytes":{"gpu":size*mib}}}))
+        .unwrap()
+    };
+    for id in ["a", "b", "c"] {
+        d.add(job(id, "src", 1)).unwrap();
+    }
+    for (i, id) in ["a", "b", "c"].iter().enumerate() {
+        let a = step(&mut d, id);
+        assert_eq!(a.plan(), 0);
+        d.complete(&a, row((i + 1) as u64), 1.);
+    }
+    let sample =
+        |d: &mut Dispatcher| d.observe_headroom(Instant::now(), [("gpu".into(), 100)].into());
+    let owner = |d: &Dispatcher, id: &str| {
+        d.resources()["owners"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["request"] == id && r["kind"] == "session")
+            .unwrap()
+            .clone()
+    };
+    sample(&mut d);
+    let a = step(&mut d, "a");
+    let batch = d.coalesce(a);
+    assert!(matches!(&batch, Action::Batch {jobs, ..} if jobs.len()==2));
+    sample(&mut d);
+    for id in ["a", "b"] {
+        assert_eq!(owner(&d, id)["sampled_session_bytes"]["gpu"], 0);
+    }
+    assert_eq!(owner(&d, "c")["sampled_session_bytes"]["gpu"], 3 * mib);
+    d.finish_batch(&batch, vec![Ok(row(4)), Ok(row(2))], 1.);
+    sample(&mut d);
+    assert_eq!(owner(&d, "a")["sampled_session_bytes"]["gpu"], 4 * mib);
+    assert_eq!(d.reserve_relocation("a", "dst", 1).unwrap(), Some((0, 1)));
+    d.finish_relocation_with_report(
+        "a",
+        true,
+        1.,
+        &json!({"session_allocated_bytes":{"gpu":mib}}),
+    );
+    let moved = owner(&d, "a");
+    assert_eq!(moved["plan"], "dst");
+    assert_eq!(moved["session_allocated_bytes"]["gpu"], mib);
+    assert_eq!(moved["sampled_session_bytes"]["gpu"], 0);
+    sample(&mut d);
+    assert_eq!(owner(&d, "a")["sampled_session_bytes"]["gpu"], mib);
+    assert_eq!(owner(&d, "b")["sampled_session_bytes"]["gpu"], 2 * mib);
 }

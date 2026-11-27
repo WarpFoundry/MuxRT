@@ -7,6 +7,63 @@ pub(super) struct DomainProbe {
     pub result: Option<Result<(), String>>,
 }
 
+pub(super) struct SessionBacking {
+    pub allocated: u64,
+    pub sampled: u64,
+    acknowledged: Option<Instant>,
+}
+
+impl Entry {
+    pub(super) fn begin_session_step(&mut self) {
+        for state in self.session_backing.values_mut() {
+            state.acknowledged = None;
+        }
+    }
+
+    pub(super) fn report_session_backing(&mut self, plan: &Plan, report: &Value) {
+        for domain in &plan.lazy_session_domains {
+            let allocated = report["session_allocated_bytes"][domain]
+                .as_u64()
+                .filter(|n| n.div_ceil(MIB) <= plan.session_mib[domain])
+                .unwrap_or(0);
+            let now = Instant::now();
+            let state = self
+                .session_backing
+                .entry(domain.clone())
+                .or_insert(SessionBacking {
+                    allocated: 0,
+                    sampled: 0,
+                    acknowledged: Some(now),
+                });
+            state.allocated = allocated;
+            state.sampled = state.sampled.min(allocated);
+            state.acknowledged = Some(now);
+        }
+    }
+}
+
+// A peer on the same instance can have stable private storage while a different row executes.
+fn observe_session_backing(
+    entries: &mut BTreeMap<String, Entry>,
+    residents: &BTreeMap<usize, Resident>,
+    domain: &str,
+    started: Instant,
+) {
+    for entry in entries.values_mut() {
+        if let Some(state) = entry.session_backing.get_mut(domain) {
+            let idle = entry
+                .bound
+                .and_then(|i| residents.get(&i))
+                .is_some_and(|r| !r.maintenance);
+            state.sampled = if idle && state.acknowledged.is_some_and(|ack| ack < started) {
+                state.allocated
+            } else {
+                0
+            };
+        }
+    }
+}
+
 impl Resident {
     pub(super) fn confirm_revocation(
         &mut self,
@@ -155,6 +212,7 @@ impl Dispatcher {
             for resident in self.residents.values_mut() {
                 resident.clear_observed_growth(domain, started);
             }
+            observe_session_backing(&mut self.entries, &self.residents, domain, started);
             probe.started = started;
             probe.result = Some(observed.map(|_| ()));
         }
@@ -174,6 +232,7 @@ impl Dispatcher {
                 for resident in self.residents.values_mut() {
                     resident.clear_observed_growth(&domain, started);
                 }
+                observe_session_backing(&mut self.entries, &self.residents, &domain, started);
                 record_drop(
                     &mut self.recent_drops,
                     &domain,
@@ -204,12 +263,26 @@ impl Dispatcher {
     }
 
     // A newer probe can settle an in-flight allocation, but never an unused pool promise.
-    pub(super) fn headroom_after_pool_commitments(&self) -> Memory {
+    pub(super) fn headroom_after_commitments(&self) -> Memory {
         let mut free = self.headroom.clone();
         for resident in self.residents.values() {
             for (domain, pool) in &resident.pools {
                 if let Some(left) = free.get_mut(domain) {
                     *left = left.saturating_sub((pool.quota - pool.allocated).div_ceil(MIB));
+                }
+            }
+        }
+        for entry in self.entries.values() {
+            if let Some(i) = entry.bound {
+                let plan = &self.catalog.plans[i];
+                for domain in &plan.lazy_session_domains {
+                    if let Some(left) = free.get_mut(domain) {
+                        let backed = entry
+                            .session_backing
+                            .get(domain)
+                            .map_or(0, |s| s.allocated / MIB);
+                        *left = left.saturating_sub(plan.session_mib[domain] - backed);
+                    }
                 }
             }
         }
@@ -219,45 +292,51 @@ impl Dispatcher {
     /// Each physical domain may have been sampled at a different point in a cold load.
     pub(super) fn available_for_grants(&self) -> Memory {
         let mut free = self.headroom.clone();
-        if free.is_empty() {
-            return free;
-        }
-        let mut reserve = |amount: &Memory, ack: Option<Instant>, resident: Option<&Resident>| {
-            for (domain, mib) in amount {
-                if let Some(left) = free.get_mut(domain) {
-                    let started = self
-                        .domain_probes
-                        .get(domain)
-                        .map_or(self.probe_started, |sample| sample.started);
-                    let unreflected = if ack.is_none_or(|t| t >= started) {
-                        *mib
+        for (domain, left) in &mut free {
+            let started = self
+                .domain_probes
+                .get(domain)
+                .map_or(self.probe_started, |probe| probe.started);
+            let mut reserve = |amount: &Memory, ack: Option<Instant>, unbacked: u64| {
+                if let Some(&mib) = amount.get(domain) {
+                    let held = if ack.is_none_or(|at| at >= started) {
+                        mib
                     } else {
-                        resident
-                            .map_or(0, |r| match r.pools.get(domain) {
-                                Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
-                                None => r.recent_growth.get(domain).map_or(0, |g| g.mib),
-                            })
-                            .min(*mib)
+                        unbacked.min(mib)
                     };
-                    *left = left.saturating_sub(unreflected);
+                    *left = left.saturating_sub(held);
+                }
+            };
+            for grant in self.relocations.values() {
+                reserve(&grant.amount, None, 0);
+            }
+            for resident in self.residents.values() {
+                let pending = match resident.pools.get(domain) {
+                    Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
+                    None => resident.recent_growth.get(domain).map_or(0, |g| g.mib),
+                };
+                reserve(&resident.charged, resident.first_ack, pending);
+                if resident.busy.is_some() || resident.prewarming || resident.parking {
+                    reserve(&resident.workspace, None, 0);
                 }
             }
-        };
-        for grant in self.relocations.values() {
-            reserve(&grant.amount, None, None);
-        }
-        for resident in self.residents.values() {
-            reserve(&resident.charged, resident.first_ack, Some(resident));
-            if resident.busy.is_some() || resident.prewarming || resident.parking {
-                reserve(&resident.workspace, None, None);
-            }
-        }
-        for entry in self.entries.values() {
-            if let Some(parked) = &entry.parked {
-                reserve(&parked.charge, Some(parked.saved_at), None);
-            }
-            if let Some(i) = entry.bound {
-                reserve(&self.catalog.plans[i].session_mib, entry.first_ack, None);
+            for entry in self.entries.values() {
+                if let Some(parked) = &entry.parked {
+                    reserve(&parked.charge, Some(parked.saved_at), 0);
+                }
+                if let Some(i) = entry.bound {
+                    let plan = &self.catalog.plans[i];
+                    let unbacked = if plan.lazy_session_domains.contains(domain) {
+                        let backed = entry
+                            .session_backing
+                            .get(domain)
+                            .map_or(0, |s| s.sampled / MIB);
+                        plan.session_mib[domain] - backed
+                    } else {
+                        0
+                    };
+                    reserve(&plan.session_mib, entry.first_ack, unbacked);
+                }
             }
         }
         free

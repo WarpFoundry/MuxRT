@@ -141,6 +141,8 @@ impl Dispatcher {
         let e = self.entries.get_mut(id).expect("bound transfer session");
         if restored {
             e.bound = Some(grant.target);
+            e.session_backing.clear();
+            e.report_session_backing(&self.catalog.plans[grant.target], report);
             e.first_ack = Some(Instant::now());
             e.batch_key = None;
             e.cache_wait = None;

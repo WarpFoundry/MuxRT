@@ -109,6 +109,9 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warmup: Option<Value>,
     pub session_mib: Memory,
+    /// Session reservations in these domains may become physically backed over several steps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lazy_session_domains: Vec<String>,
     pub work_mib: Memory,
     /// Optional complete per-domain bounds indexed by batch width minus one.
     /// Applies to any task and step at that width, including opening a single session.

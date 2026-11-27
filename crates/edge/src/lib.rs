@@ -140,8 +140,14 @@ impl Executor {
     }
     pub fn start(&mut self, request: Request) -> Result<Progress> {
         ensure!(
-            self.plan.matches_selector(&request),
+            self.plan.matches_deployment(&request),
             "plan cannot serve request"
+        );
+        ensure!(
+            self.plan.tasks.contains(&request.task),
+            "plan cannot serve request: unsupported task {}, expected one of {}",
+            request.task,
+            self.plan.tasks.join(", ")
         );
         if let Some((path, expected)) = self.plan.input_mismatch(&request.input) {
             anyhow::bail!("plan cannot serve request: {path} mismatch, expected {expected}");

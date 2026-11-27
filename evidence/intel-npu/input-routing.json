@@ -52,20 +52,20 @@
       "max_abs": 0.05233001708984375,
       "atol": 0.1,
       "rtol": 0.02,
-      "busy_delta_us": 1034
+      "busy_delta_us": 982
     }
   },
   "predicted": 3,
   "routing": {
     "initial": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
     "under_pressure": "npu:0000:00:0b.0",
-    "npu_busy_delta_us": 1015,
+    "npu_busy_delta_us": 971,
     "gpu_admission_mib": 65,
     "before": {
       "grantable_mib": 417,
       "limit_mib": 801,
       "observed_free_mib": 15609,
-      "probe_age_ms": 845,
+      "probe_age_ms": 842,
       "probe_provider": "cuda",
       "probe_state": "ready",
       "reserved_mib": 384,
@@ -75,7 +75,7 @@
       "grantable_mib": 32,
       "limit_mib": 801,
       "observed_free_mib": 15409,
-      "probe_age_ms": 796,
+      "probe_age_ms": 777,
       "probe_provider": "cuda",
       "probe_state": "ready",
       "reserved_mib": 769,
@@ -113,7 +113,8 @@
         256
       ],
       "projected_logits_max_abs_vs_official": 2.949078330516386e-05,
-      "fixed_npu_refusal": "no compatible plan for task image-features; plan mnist-12@707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864@npu:0000:00:0b.0 supports classify-image"
+      "fixed_npu_refusal": "no compatible plan for task image-features; plan mnist-12@707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864@npu:0000:00:0b.0 supports classify-image",
+      "sdk_fixed_npu_refusal": "Error: plan cannot serve request: unsupported task image-features, expected one of classify-image"
     },
     "cold_pinned_refusal": "no compatible plan for input; plan mnist-12@707f42e65ab3fa1cf75975382fea603ccea61330e3cf99cca1e669322b9c7864@npu:0000:00:0b.0: /tensors/Input3/shape mismatch, expected [1,1,28,28]",
     "owners_after_refusal": [],

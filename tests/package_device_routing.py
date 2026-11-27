@@ -58,7 +58,9 @@ def shape_routing(
         refused_task = call(
             sock, dict(features_job, id="fixed-task", devices=npu["compute"])
         )
-        assert "no compatible plan for task image-features" in refused_task.get("error", ""), refused_task
+        assert "no compatible plan for task image-features" in refused_task.get(
+            "error", ""
+        ), refused_task
         features_row = call(sock, features_job)
         assert features_row["plan"] == gpu["id"]
         features = np.array(features_row["ok"]["features"])
@@ -69,18 +71,26 @@ def shape_routing(
             )
         feature_error = float(abs(projected - reference).max())
         assert feature_error < 1e-4
-        sdk = subprocess.run(
-            [
-                ROOT / "target/release/examples/stream_input",
-                root / "catalog.json",
-                npu["id"],
-            ],
-            input=json.dumps(paired) + "\n",
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=30,
+
+        def direct_npu(job):
+            return subprocess.run(
+                [
+                    ROOT / "target/release/examples/stream_input",
+                    root / "catalog.json",
+                    npu["id"],
+                ],
+                input=json.dumps(job) + "\n",
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=30,
+            )
+
+        task_sdk = direct_npu(features_job)
+        assert (
+            task_sdk.returncode and "unsupported task image-features" in task_sdk.stderr
         )
+        sdk = direct_npu(paired)
         assert sdk.returncode and pointer + " mismatch" in sdk.stderr, sdk
     return {
         "single_shape": image["shape"],
@@ -95,6 +105,7 @@ def shape_routing(
             "feature_shape": list(features.shape),
             "projected_logits_max_abs_vs_official": feature_error,
             "fixed_npu_refusal": refused_task["error"],
+            "sdk_fixed_npu_refusal": task_sdk.stderr.strip(),
         },
         "cold_pinned_refusal": rejected["error"],
         "owners_after_refusal": [],

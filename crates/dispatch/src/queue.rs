@@ -326,14 +326,15 @@ impl Resident {
         growth.last_ack = None;
     }
 
+    fn pool_stable(&self) -> bool {
+        self.busy.is_none() && !self.maintenance && !self.prewarming
+    }
+
     fn clear_observed_growth(&mut self, domain: &str, sampled: Instant) {
+        let stable = self.pool_stable();
         if let Some(pool) = self.pools.get_mut(domain) {
             // A probe overlapping an operation can observe a transient dip in backing.
-            pool.sampled_allocated = if pool.acknowledged < sampled
-                && self.busy.is_none()
-                && !self.maintenance
-                && !self.prewarming
-            {
+            pool.sampled_allocated = if pool.acknowledged < sampled && stable {
                 pool.allocated
             } else {
                 0
@@ -866,11 +867,11 @@ impl Dispatcher {
                         waiting_for_grant = true;
                         if e.job.deadline_ms.is_some() {
                             let release = self.unobserved_release(device);
-                            // A recent credit may already be backed even without a trim. One
-                            // reading after submission can confirm it before a short deadline.
-                            let settlement = (extra <= eventual[device]
-                                && self.last_memory_sample(device) < e.submitted)
-                                .then_some(e.submitted);
+                            let settlement = if extra <= eventual[device] {
+                                self.backing_refresh(device, e.submitted)
+                            } else {
+                                None
+                            };
                             if let Some(after) = release.max(settlement) {
                                 let marker = refreshes.entry(device.clone()).or_insert(after);
                                 *marker = (*marker).max(after);

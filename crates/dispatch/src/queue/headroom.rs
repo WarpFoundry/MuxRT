@@ -211,6 +211,52 @@ impl Dispatcher {
             .map_or(self.probe_started, |probe| probe.started)
     }
 
+    /// Return a watermark for a timed request waiting on backing. A probe may
+    /// have run after submission but before a worker reached its safe point.
+    pub(super) fn backing_refresh(&self, domain: &str, submitted: Instant) -> Option<Instant> {
+        let sampled = self.last_memory_sample(domain);
+        let mut latest = Some(submitted).filter(|at| *at > sampled);
+        for resident in self.residents.values() {
+            if resident.charged.get(domain).copied().unwrap_or(0) == 0 {
+                continue;
+            }
+            latest = latest.max(resident.first_ack.filter(|at| *at >= sampled));
+            if let Some(growth) = resident.recent_growth.get(domain) {
+                latest = latest.max(growth.last_ack.filter(|at| *at >= sampled));
+            }
+            if let Some(pool) = resident.pools.get(domain) {
+                if resident.pool_stable()
+                    && pool.allocated > pool.sampled_allocated
+                    && pool.acknowledged >= sampled
+                {
+                    latest = latest.max(Some(pool.acknowledged));
+                }
+            }
+        }
+        for entry in self.entries.values() {
+            let Some(plan) = entry.bound else {
+                continue;
+            };
+            if self.catalog.plans[plan]
+                .session_mib
+                .get(domain)
+                .copied()
+                .unwrap_or(0)
+                == 0
+            {
+                continue;
+            }
+            latest = latest.max(entry.first_ack.filter(|at| *at >= sampled));
+            if let Some(state) = entry.session_backing.get(domain) {
+                if state.allocated / MIB > state.sampled / MIB && !self.residents[&plan].maintenance
+                {
+                    latest = latest.max(state.acknowledged.filter(|at| *at >= sampled));
+                }
+            }
+        }
+        latest
+    }
+
     pub(super) fn unobserved_release(&self, domain: &str) -> Option<Instant> {
         let sampled = self.last_memory_sample(domain);
         self.released_at

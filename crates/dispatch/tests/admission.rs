@@ -1491,6 +1491,60 @@ fn lazy_pool_only_credits_backing_after_a_settled_sample() {
 }
 
 #[test]
+fn timed_admission_resamples_backing_settled_after_both_submission_and_probe() {
+    use std::time::Instant;
+    for pool in [true, false] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 30);
+        cat.plans[1].resident_mib.insert("gpu".into(), 10);
+        if !pool {
+            cat.plans[0].lazy_session_domains.push("gpu".into());
+            cat.plans[0].session_mib.insert("gpu".into(), 24);
+        }
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let set_sample = |d: &mut Dispatcher| {
+            d.observe_headroom(Instant::now(), [("gpu".to_owned(), 38)].into());
+        };
+        let backing = |bytes| {
+            if pool {
+                json!({"resident_pool_bytes":{"gpu":{"quota":24 << 20,"allocated":bytes}}})
+            } else {
+                json!({"session_allocated_bytes":{"gpu":bytes}})
+            }
+        };
+        let result = |bytes, waiting| {
+            serde_json::from_value(json!({
+                "phase":"work", "telemetry":backing(bytes),
+                "input_boundary": if waiting {json!({"update":true})} else {Value::Null}
+            }))
+            .unwrap()
+        };
+        d.add(job("owner", "large", 0)).unwrap();
+        let open = step(&mut d, "owner");
+        d.loaded(0, 1., backing(0));
+        d.complete(&open, result(0, false), 1.);
+        set_sample(&mut d);
+        let active = step(&mut d, "owner");
+        let mut peer = job("timed", "other", 8);
+        peer.deadline_ms = Some(5000);
+        d.add(peer).unwrap();
+        set_sample(&mut d);
+        assert!(d.next_action().is_none());
+        assert!(d.take_memory_refreshes().is_empty());
+        d.complete(&active, result(24 << 20, true), 1.);
+        assert!(d.next_action().is_none());
+        assert!(
+            d.take_memory_refreshes().contains_key("gpu"),
+            "missing refresh after the worker settled (pool={pool})"
+        );
+        assert_eq!(d.resources()["domains"]["gpu"]["grantable_mib"], 14);
+        set_sample(&mut d);
+        step(&mut d, "timed");
+        assert!(d.take_memory_refreshes().is_empty());
+    }
+}
+
+#[test]
 fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
     let mib = 1 << 20;
     let pool = |quota, allocated| json!({"gpu":{"quota":quota*mib,"allocated":allocated*mib,"revocable_mib":20}});

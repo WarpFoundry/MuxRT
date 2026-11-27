@@ -678,3 +678,11 @@ RTX 5060 Ti 的逻辑预算为 850 MiB。源 CUDA 实例上有一个待输入会
 ```sh
 python3 tests/replica_routing.py "$PACKAGE" "$MODEL_PYTHON" "$OUT/replicas.json" --baseline "$BASELINE_EDGE"
 ```
+
+## 架构无关模型包在三个应用入口的验收
+
+同一份三步 DDIM 包通过原生 HTTP、共享服务和离线 Rust SDK 完成推理。同设备三个入口的输出逐值相等。CUDA 输出与独立标量计算的最大绝对误差为 9.14e-8 以内，Intel NPU 为 0.000584 以内。查询模型列表与实例时两端均保持未装载。测试使用两个 latent 坐标，度量的是推理与调度正确性。完整文生图流水线与图像质量留待对应模型验收。[结果](../evidence/intel-npu/http-model-packages.json)
+
+通过原生 HTTP 在 GPU 完成第一步，保留会话等待引导输入。零暂存额度的迁移按预期遭拒。使用 1 MiB 上限导出 10 字节模型状态后，在 Intel NPU 接受第 0 片输入并完成剩余两步。续算期间设备忙计数增加 1835 µs。核对了错序输入拒绝、最终三步的实际计算设备及结束后的请求资源归属，测试结束时已校验设备节点权限恢复。[硬件回放](../tests/http_model_package.py)
+
+仓库外的增量测试包在聊天任务中请求追加输入。旧网关在 OpenAI 和 Anthropic 两条单次请求端点分别返回 502，各遗留一个活动会话。修正后均返回 422，资源账本中的活动请求归零。原生端点使用自动或应用指定的 ID 均可续算。[协议回归](../tests/http_boundaries.py)

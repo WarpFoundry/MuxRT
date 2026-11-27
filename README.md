@@ -37,7 +37,9 @@ python3 -m venv .venv-http
 | `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块和已有 tool_use、tool_result 历史。 |
 | `POST /v1/embeddings` | 单个字符串或文本数组，返回有序的浮点向量或 base64 编码的小端 float32。 |
 | `POST /v1/audio/transcriptions` | multipart WAV 上传，指定 model、language、file，返回 JSON 转写。当前 Whisper 使用 16 kHz 单声道 PCM16，每句最长 30 秒。 |
-| `GET /edge/v1/models` | 返回逻辑模型与任务名。 |
+| `GET /edge/v1/models` | 查询逻辑模型、任务与已发布的版本。 |
+| `GET /edge/v1/resources`、`GET /edge/v1/instances`、`GET /edge/v1/observability` | 查询共享服务的资源额度与归属、实例状态及日志状态。 |
+| `POST /edge/v1/relocate` | 传入 `id`、已驻留的目标计划 `target` 与暂存预算 `staging_mib`，在兼容安全点迁移会话。 |
 | `POST /edge/v1/infer` | 提交原生任务，包括 Kev 决策、自定义任务、固定计划或设备、优先级和时限。 |
 | `POST /edge/v1/input`、`POST /edge/v1/cancel` | 以 `{"id": "...", "chunk": {...}}` 追加输入，或以 `{"id": "..."}` 取消会话。 |
 
@@ -48,6 +50,8 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 ```
 
 生成端点当前一次返回整条消息。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
+
+原生任务可以返回 `await_input`、会话 ID 和下一片输入的序号。应用用返回的 ID 追加输入或取消。单次请求的 OpenAI、Anthropic 接口遇到这种边界时会取消会话并返回 HTTP 422。
 
 未指定原生请求 ID 时，网关为该调用分配唯一 ID。HTTP 客户端在等待期间断开，网关收到 Rust 服务的提交确认后会发出取消，正在执行的一步可在安全点结束。原生调用者指定 ID 时拥有会话生命周期，可跨连接追加输入和显式取消。断开一个连接后，其他客户端继续使用原有模型实例。
 

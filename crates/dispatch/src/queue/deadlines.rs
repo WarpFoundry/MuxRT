@@ -1,6 +1,32 @@
 //! Forecast only work the plan can describe, up to the next safe point or a declared tail.
 use super::*;
 
+/// The slice starts at the model tick. Competitors' deadlines keep running
+/// while the worker loads weights, opens the session or repays cache debt.
+#[derive(Clone, Copy)]
+pub struct StepBudget {
+    maximum_ms: f64,
+    competitor: Option<(Instant, f64)>,
+}
+
+impl StepBudget {
+    pub fn from_slice(ms: std::num::NonZeroU64) -> Self {
+        Self {
+            maximum_ms: ms.get() as f64,
+            competitor: None,
+        }
+    }
+
+    pub fn remaining_ms(&self) -> f64 {
+        match self.competitor {
+            Some((at, left)) => self
+                .maximum_ms
+                .min((left - at.elapsed().as_secs_f64() * 1000.).max(0.)),
+            None => self.maximum_ms,
+        }
+    }
+}
+
 struct Forecast {
     plan: usize,
     busy_ms: Option<f64>,
@@ -323,6 +349,29 @@ impl Dispatcher {
             .collect();
         margins.sort_by(|a, b| a.0.total_cmp(&b.0));
         margins
+    }
+
+    /// Batched commands have their own width controller. This hint concerns a
+    /// single model-owned step, including a step immediately after an input or grant.
+    pub fn step_budget(&self, action: &Action) -> Option<StepBudget> {
+        let id = match action {
+            Action::Step { id, .. }
+            | Action::Input { id, .. }
+            | Action::GrowAndStep { id, .. }
+            | Action::RenewAndStep { id, .. } => id,
+            _ => return None,
+        };
+        let now = Instant::now();
+        let slice_ms = self.catalog.step_slice_ms.map(|s| s.get() as f64);
+        let first = self.entries.get(id)?;
+        let competitor_ms = self
+            .competing_margins(first, &self.catalog.plans[action.plan()], now)
+            .first()
+            .map(|(ms, _)| *ms);
+        Some(StepBudget {
+            maximum_ms: slice_ms.or(competitor_ms)?,
+            competitor: competitor_ms.map(|left| (now, left)),
+        })
     }
 
     pub(super) fn step_deadline(

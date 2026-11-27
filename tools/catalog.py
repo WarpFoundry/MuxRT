@@ -101,6 +101,7 @@ def build(args):
     plans.sort(key=lambda p: p["compute"][0].startswith("cpu"))
     return dict(
         version=1,
+        **({"step_slice_ms": args.step_slice_ms} if getattr(args, "step_slice_ms", None) else {}),
         live_probe=True,
         memory_probes=memory_probes,
         compute_probes=compute_probes,
@@ -140,6 +141,7 @@ if __name__ == "__main__":
     p.add_argument("--kv-initial-mib", type=int, help="initial single-GPU KV quota; later steps request additional MiB")
     p.add_argument("--prefix-cache-mib", type=int, default=0, help="cap retained hybrid prefix snapshots")
     p.add_argument("--prefix-share-scope", help="trusted deployment group allowed to share this instance")
+    p.add_argument("--step-slice-ms", type=int, help="soft time budget per cooperative model step")
     p.add_argument("--chunk", type=int, default=32)
     p.add_argument(
         "--decode-batch",
@@ -149,6 +151,8 @@ if __name__ == "__main__":
     )
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
+    if a.step_slice_ms is not None and a.step_slice_ms <= 0:
+        p.error("--step-slice-ms must be positive")
     if a.variant and len(a.models) != 1:
         p.error("--variant selects one model root")
     print(json.dumps(build(a), ensure_ascii=False, indent=2))

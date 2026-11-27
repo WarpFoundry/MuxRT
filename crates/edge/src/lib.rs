@@ -67,6 +67,7 @@ struct SessionAdmission {
 
 pub struct Executor {
     instance: Instance,
+    step_slice_ms: Option<std::num::NonZeroU64>,
     plan: Plan,
     candidate_inputs: Vec<(String, Value)>,
     sessions: BTreeMap<String, SessionAdmission>,
@@ -103,6 +104,7 @@ impl Executor {
             .ok_or_else(|| anyhow!("missing plugin"))?;
         ensure!(catalog.version == contracts::ABI, "incompatible catalog");
         Ok(Self {
+            step_slice_ms: catalog.step_slice_ms,
             instance: Instance::load_with_journal(plugin, plan, catalog_root, journal)?,
             plan: plan.clone(),
             candidate_inputs: catalog
@@ -115,7 +117,10 @@ impl Executor {
         })
     }
     fn apply(&mut self, action: Action) -> Result<Progress> {
-        match self.instance.process(&action)? {
+        let budget = self
+            .step_slice_ms
+            .map(dispatch::queue::StepBudget::from_slice);
+        match self.instance.process_with_budget(&action, budget)? {
             Outcome::RenewalDeclined
             | Outcome::Parked(_)
             | Outcome::ParkRejected(_)

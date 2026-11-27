@@ -85,7 +85,7 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
 enum ActorCommand {
-    Run(Action),
+    Run(Action, Option<dispatch::queue::StepBudget>),
     Retire(String),
 }
 struct Actor {
@@ -106,8 +106,8 @@ fn actor(
         for command in rx {
             let mut instance = worker.lock().unwrap();
             let start = Instant::now();
-            let a = match command {
-                ActorCommand::Run(a) => a,
+            let (a, budget) = match command {
+                ActorCommand::Run(a, budget) => (a, budget),
                 ActorCommand::Retire(reason) => {
                     drop(instance.take());
                     let _ = events.send(Event::DeviceRetired(
@@ -138,7 +138,10 @@ fn actor(
                     });
                     *instance = Some(worker);
                 }
-                instance.as_mut().context("missing instance")?.process(&a)
+                instance
+                    .as_mut()
+                    .context("missing instance")?
+                    .process_with_budget(&a, budget)
             })();
             let stop = matches!(a, Action::Unload { .. })
                 || matches!(result, Ok(Outcome::Parked(_)))
@@ -678,6 +681,7 @@ fn drive(
                 continue;
             }
             let a = core.coalesce(a);
+            let budget = core.step_budget(&a);
             actors
                 .entry(a.plan())
                 .or_insert_with(|| {
@@ -690,7 +694,7 @@ fn drive(
                     )
                 })
                 .commands
-                .send(ActorCommand::Run(a))
+                .send(ActorCommand::Run(a, budget))
                 .map_err(|_| anyhow!("instance actor stopped"))?;
         }
         if journal.enabled() {

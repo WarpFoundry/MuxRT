@@ -2358,3 +2358,34 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     assert!(d.instances()["instances"]["large"]["recovery"].is_null());
     step(&mut d, "next");
 }
+
+#[test]
+fn single_step_time_budget_reserves_time_for_a_waiting_peer_on_the_same_queue() {
+    let mut cat = catalog();
+    cat.plans[1].step_ms = 10;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("current", "large", 0)).unwrap();
+    let first = step(&mut d, "current");
+    assert!(d.step_budget(&first).is_none());
+    done(&mut d, &first, false);
+
+    let mut independent = job("elsewhere", "small", 5);
+    independent.deadline_ms = Some(20);
+    d.add(independent).unwrap();
+    let other = step(&mut d, "elsewhere");
+    let current = step(&mut d, "current");
+    assert!(d.step_budget(&current).is_none());
+    done(&mut d, &other, true);
+    done(&mut d, &current, false);
+
+    // This peer needs the GPU memory held by the current session. Its own
+    // estimated work must be subtracted before granting another turn.
+    let mut urgent = job("queued", "other", 5);
+    urgent.deadline_ms = Some(200);
+    d.add(urgent).unwrap();
+    let current = step(&mut d, "current");
+    let left = d.step_budget(&current).unwrap().remaining_ms();
+    assert!(left > 0. && left <= 190., "{left}");
+    d.catalog.step_slice_ms = std::num::NonZeroU64::new(4);
+    assert_eq!(d.step_budget(&current).unwrap().remaining_ms(), 4.);
+}

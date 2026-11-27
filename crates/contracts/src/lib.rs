@@ -386,6 +386,9 @@ pub struct Catalog {
     /// Optional soft wall-clock target for one shared-device batch under interactive scheduling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_slice_ms: Option<std::num::NonZeroU64>,
+    /// Advisory wall time for an individual cooperative tick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     pub live_probe: bool,
     /// None selects legacy Linux/CUDA sampling; an explicit map selects domain owners.

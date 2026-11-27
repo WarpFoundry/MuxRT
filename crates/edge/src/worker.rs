@@ -22,6 +22,7 @@ struct Peer {
     lines: Receiver<std::io::Result<String>>,
     timeout: Duration,
     bounded_staging: bool,
+    step_budget: bool,
     warmup_report: Value,
     load_report: Value,
 }
@@ -55,6 +56,7 @@ impl Peer {
             lines,
             timeout,
             bounded_staging: false,
+            step_budget: false,
             warmup_report: Value::Null,
             load_report: Value::Null,
         };
@@ -63,6 +65,7 @@ impl Peer {
         rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
+        peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         peer.load_report = peer
             .call(json!({"op":"load","plan":plan}))?
@@ -299,6 +302,14 @@ impl Instance {
         }
     }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
+        self.process_with_budget(a, None)
+    }
+
+    pub fn process_with_budget(
+        &mut self,
+        a: &Action,
+        budget: Option<dispatch::queue::StepBudget>,
+    ) -> Result<Outcome> {
         let p = &mut self.peer;
         let id = match a {
             Action::Park(task) => {
@@ -531,7 +542,13 @@ impl Instance {
                 }));
             }
         };
-        match p.call(json!({"op":"tick","id":id}))? {
+        let mut command = json!({"op":"tick","id":id});
+        if p.step_budget {
+            if let Some(budget) = budget {
+                command["budget_ms"] = json!(budget.remaining_ms());
+            }
+        }
+        match p.call(command)? {
             Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
             Err(e) => {
                 p.call(json!({"op":"cancel","id":id}))?

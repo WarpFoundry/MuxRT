@@ -93,6 +93,10 @@ class Pressure:
                     "scheduled_s": at,
                     "submitted_s": start - begin,
                     "expired": expired,
+                    "release_state": reply.get("release_state", "completed"),
+                    "first_dispatch_ms": reply.get("first_dispatch_ms"),
+                    "work_ms": reply.get("work_ms"),
+                    "phases": [step["phase"] for step in reply.get("trace", [])],
                     "elapsed_ms": (time.monotonic() - start) * 1000,
                 }
             )
@@ -118,11 +122,14 @@ class Pressure:
         peak = Counter()
         seen_low = Counter()
         session_peak = Counter()
+        deadline_samples = []
         checks = 0
         peak_pss = pss_samples = 0
         next_pss = 0
         while not self.stopped.is_set():
             sample = call(self.sock, {"resources": True})
+            if sample["deadlines"]:
+                deadline_samples.append({key: sample[key] for key in ("deadlines", "domains", "owners")})
             per_plan = defaultdict(Counter)
             sessions = Counter()
             for owner in sample["owners"]:
@@ -154,6 +161,7 @@ class Pressure:
             self.stopped.wait(0.10)
         return {
             "samples": checks,
+            "deadline_samples": deadline_samples,
             "peak_reserved_mib": peak,
             "max_sessions": session_peak,
             "low_samples": seen_low,

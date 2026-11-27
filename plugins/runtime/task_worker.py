@@ -8,10 +8,48 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
+class ModelOutputError(ValueError):
+    pass
+
+
 def forward_result(output):
     if output is None:
-        raise ValueError("predict must return a JSON result")
+        raise ModelOutputError("predict must return a JSON result")
     return {"phase": "forward", "work": {"unit": "calls", "count": 1}, "output": output}
+
+
+def encode_reply(op, request, reply, release, pool_report=None):
+    def encode(value):
+        return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+    try:
+        return encode(reply)
+    except (TypeError, ValueError, RecursionError) as exc:
+        reason = f"worker result cannot be encoded as JSON: {exc}"
+
+    if op == "tick":
+        release(request["id"])
+    if op not in ("batch", "tick_batch") or "ok" not in reply:
+        return encode({"error": reason, "error_kind": "model_output_error"})
+
+    # Valid batches take one encoding pass. Inspect individual rows only on failure.
+    for index, row in enumerate(reply["ok"]):
+        try:
+            encode(row)
+        except (TypeError, ValueError, RecursionError) as exc:
+            ident = row["id"]
+            if op == "tick_batch":
+                release(ident)
+            reply["ok"][index] = {"id": ident, "error_kind": "model_output_error",
+                                  "error": f"worker result cannot be encoded as JSON: {exc}"}
+
+    if pool_report is not None:
+        report = pool_report()
+        reply["batch_report"] = report
+        for row in reply["ok"]:
+            if "ok" in row:
+                row["ok"].setdefault("telemetry", {}).update(report)
+    return encode(reply)
 
 
 class ActiveSession:
@@ -55,7 +93,12 @@ def serve(load, *, output=None, checkpoint_factory=None):
         if session is not None:
             session.release()
 
-    for line in sys.stdin:
+    def pool_report():
+        return {"resident_pool_bytes": read_pools()}
+
+    def respond(line):
+        nonlocal backend, checkpoint, read_pools, resident_demand
+        req = None
         op = None
         try:
             req = json.loads(line)
@@ -110,7 +153,11 @@ def serve(load, *, output=None, checkpoint_factory=None):
                     if "error" in row:
                         result.append({"id": job["id"], "error": row["error"]})
                     else:
-                        result.append({"id": job["id"], "ok": forward_result(row["ok"])})
+                        try:
+                            item = {"ok": forward_result(row["ok"])}
+                        except ModelOutputError as exc:
+                            item = {"error": str(exc), "error_kind": "model_output_error"}
+                        result.append(dict(item, id=job["id"]))
             elif op == "tick_batch":
                 ids = req["ids"]
                 states = [sessions[i] for i in ids]
@@ -135,7 +182,6 @@ def serve(load, *, output=None, checkpoint_factory=None):
                         raise ValueError("duplicate session")
                     task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"))
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
-                    del state  # The session owns the restored payload between commands.
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":
@@ -157,15 +203,24 @@ def serve(load, *, output=None, checkpoint_factory=None):
             reply = {"ok": result}
             if op in ("batch", "tick_batch") and read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
+            wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)
         except Exception as exc:
             reply = {"error": str(exc)}
-            if op == "open" and isinstance(exc, PlanInputMismatch):
+            if isinstance(exc, ModelOutputError):
+                reply["error_kind"] = "model_output_error"
+            elif op == "open" and isinstance(exc, PlanInputMismatch):
                 reply["error_kind"] = "plan_input_mismatch"
             elif isinstance(exc, SessionBusy) and (op == "open" or (op == "restore" and req["id"] not in sessions)):
                 owner = exc.owner or next(iter(sessions), None)
                 if owner is not None:
                     reply.update(error_kind="session_busy", owner=owner)
-        print(json.dumps(reply, ensure_ascii=False, allow_nan=False), file=output, flush=True)
+            wire = json.dumps(reply, ensure_ascii=False)
+        return op, wire
+
+    for line in sys.stdin:
+        op, wire = respond(line)
+        print(wire, file=output, flush=True)
+        del line, wire
         if op == "unload":
             break
 

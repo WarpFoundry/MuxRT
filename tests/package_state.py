@@ -59,6 +59,42 @@ class Model:
 
 
 class StateTest(unittest.TestCase):
+    def test_unencodable_batch_rows_release_only_their_state(self):
+        class OutputModel(Model):
+            def step_batch(self, states):
+                return [{"ok": {"phase": "wait", "input_boundary": {"update": value}}}
+                        for value in (float("nan"), [1, 2])]
+
+            def predict_batch(self, task, inputs):
+                return [{"ok": value} for value in (float("inf"), None, Payload(), [0, False])]
+
+        model = OutputModel()
+
+        def commands():
+            yield dict(op="load", plan={})
+            yield dict(op="batch", requests=[dict(id=str(i), task="t", input=i) for i in range(4)])
+            for ident in ("bad", "held"):
+                yield dict(op="open", request=dict(id=ident, task="t", input=dict(id=ident, close=True)))
+            yield dict(op="tick_batch", ids=["bad", "held"])
+            self.assertEqual(set(model.live), {"held"})
+            self.assertEqual(model.closed, ["bad"])
+            yield dict(op="tick", id="held")
+            yield dict(op="cancel", id="held")
+
+        out = io.StringIO()
+        with patch.object(sys, "stdin", (json.dumps(cmd) for cmd in commands())):
+            serve(lambda plan: model, output=out)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        terminal = replies[1]["ok"]
+        self.assertEqual([r.get("error_kind") for r in terminal], ["model_output_error"] * 3 + [None])
+        self.assertEqual(terminal[-1]["ok"]["output"], [0, False])
+        batch = replies[4]
+        self.assertEqual(batch["ok"][0]["error_kind"], "model_output_error")
+        self.assertEqual(batch["ok"][1]["ok"]["input_boundary"]["update"], [1, 2])
+        self.assertEqual(batch["batch_report"]["resident_pool_bytes"]["cpu:0"]["allocated"], 1)
+        self.assertEqual(replies[5]["ok"]["phase"], "input_wait")
+        self.assertEqual(model.closed, ["bad", "held"])
+
     def test_release_on_all_paths(self):
         model = Model()
 

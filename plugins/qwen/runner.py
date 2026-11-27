@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.extension import SessionBusy, PlanInputMismatch
+from runtime.task_worker import encode_reply
 
 
 class Instance:
@@ -777,14 +778,17 @@ def serve():
                 worker = None
             else:
                 raise ValueError("unknown operation")
-            response = {"ok": value}
+            wire = encode_reply(op, r, {"ok": value},
+                                worker.release_session if worker else None,
+                                worker.pool_report if worker else None)
         except Exception as err:
             response = {"error": str(err)}
             if op == "open" and isinstance(err, PlanInputMismatch):
                 response["error_kind"] = "plan_input_mismatch"
             elif isinstance(err, SessionBusy) and (op == "open" or (op == "restore" and r["id"] not in worker.sessions)):
                 response.update(error_kind="session_busy", owner=err.owner)
-        print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
+            wire = json.dumps(response, ensure_ascii=False)
+        print(wire, flush=True)
         if op == "unload":
             break
 

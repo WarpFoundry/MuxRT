@@ -35,26 +35,19 @@
     "compute": [
       "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
     ],
-    "revision": "92de43a1f15137a9f9e5e9e5a16f0777fedad169131dae43950432c817fda67e",
+    "revision": "025d45b205df116cb363e424bd348b95b01da4bb0f8d677c6ae070a45a6143b5",
     "entrypoint": "network.api:build",
     "package_root_init": true,
     "model_name_declared": false,
-    "service": {
-      "device": "cuda:0",
-      "hidden_channels": 2,
-      "latent": [
-        0.8653225898742676,
-        -0.2756262421607971
-      ]
-    },
-    "sdk": {
-      "device": "cuda:0",
-      "hidden_channels": 2,
-      "latent": [
-        0.8653225898742676,
-        -0.2756262421607971
-      ]
-    },
+    "service": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ],
+    "sdk": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ],
+    "oversized_array_rejected_while_cold": true,
     "steps": 1,
     "work_unit": "calls",
     "reference": [

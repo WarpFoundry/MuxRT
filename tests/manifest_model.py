@@ -22,12 +22,12 @@ WHOLE_CALL = """from ... import load_model
 def build(context):
     sampler = load_model(context)
     def predict(task, data):
-        state = sampler.open(task, data)
+        state = sampler.open(task, {"noise": data})
         try:
             while True:
                 progress = sampler.step(state)
                 if "output" in progress:
-                    return progress["output"]
+                    return progress["output"]["latent"]
         finally:
             state.close()
     return predict
@@ -64,6 +64,7 @@ def trial(python, whole_call=False):
             files.append("__init__.py")
             del spec["model"]
             spec["tasks"] = ["apply"]
+            spec["targets"]["cuda"]["input_max_items"] = {"apply": {"": 2}}
             for key in ("phase_work_mib", "step_batch", "batch_work_mib"):
                 del spec["targets"]["cuda"][key]
         spec.update(entrypoint="network.api:build", files=files)
@@ -96,14 +97,20 @@ def trial(python, whole_call=False):
         del spec["targets"]["cuda"]["files"]
         manifest.write_text(json.dumps(spec))
 
+        noise = [0.5, -0.25]
         job = {
             "id": "sample",
             "task": "apply" if whole_call else "sample-latent",
-            "input": {"noise": [0.5, -0.25]},
+            "input": noise if whole_call else {"noise": noise},
             "trace": True,
         }
         env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
         with serve(root, catalog, env) as sock:
+            if whole_call:
+                rejected = call(sock, dict(job, id="too-wide", input=noise + [0.0]))
+                assert "at most 2 items" in rejected["error"], rejected
+                instances = call(sock, {"instances": True})["instances"]
+                assert instances[plan["id"]]["state"] == "unloaded"
             result = call(sock, job)
             assert "ok" in result, result
         shutil.rmtree(model)
@@ -123,15 +130,17 @@ def trial(python, whole_call=False):
         rows = [
             [v / 8 for v in row] for row in [(2, -1, 1, 0, 3, -3), (-2, 3, 0, 1, 1, 2)]
         ]
-        expected = reference(rows, job["input"]["noise"])
+        expected = reference(rows, noise)
+        latent = result["ok"] if whole_call else result["ok"]["latent"]
         error = max(
-            abs(a - b) for a, b in zip(result["ok"]["latent"], expected, strict=True)
+            abs(a - b) for a, b in zip(latent, expected, strict=True)
         )
         assert error < 1e-6 and result["ok"] == sdk["ok"]
         work = [row["work"] for row in result["trace"]]
         unit, turns = ("calls", 1) if whole_call else ("noise_steps", 3)
         assert work == [{"unit": unit, "count": 1}] * turns
-        assert result["ok"]["device"].startswith("cuda")
+        if not whole_call:
+            assert result["ok"]["device"].startswith("cuda")
         return dict(
             compute=plan["compute"],
             revision=plan["options"]["revision"],
@@ -140,6 +149,7 @@ def trial(python, whole_call=False):
             model_name_declared="model" in spec,
             service=result["ok"],
             sdk=sdk["ok"],
+            **({"oversized_array_rejected_while_cold": True} if whole_call else {}),
             steps=len(result["trace"]),
             work_unit=unit,
             reference=expected,
@@ -157,5 +167,5 @@ if __name__ == "__main__":
     python = str(args.python.resolve())
     result = trial(python)
     result["opaque_forward"] = trial(python, whole_call=True)
-    assert result["service"] == result["opaque_forward"]["service"]
+    assert result["service"]["latent"] == result["opaque_forward"]["service"]
     args.output.write_text(json.dumps(result, indent=2) + "\n")

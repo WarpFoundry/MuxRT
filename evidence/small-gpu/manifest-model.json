@@ -4,6 +4,8 @@
   ],
   "revision": "08c4e5c49742a10c05f12e66b0d0d708b9ff0f1d31718ad0634f1f9d6d1c0a66",
   "entrypoint": "network.api:build",
+  "package_root_init": false,
+  "model_name_declared": true,
   "service": {
     "device": "cuda:0",
     "hidden_channels": 2,
@@ -33,8 +35,10 @@
     "compute": [
       "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
     ],
-    "revision": "a94db3b787dab423832fca049ef4b2b3f47d01644accd2e10852761ff5d4bdc9",
+    "revision": "92de43a1f15137a9f9e5e9e5a16f0777fedad169131dae43950432c817fda67e",
     "entrypoint": "network.api:build",
+    "package_root_init": true,
+    "model_name_declared": false,
     "service": {
       "device": "cuda:0",
       "hidden_channels": 2,

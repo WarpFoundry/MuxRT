@@ -416,7 +416,7 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 }
 ```
 
-独立清单与 `edge_model.py` 同时存在时，通用目录生成器使用独立清单。清单自身自动参与内容版本计算，入口模块、辅助源码与权重均列入 `files`。选择目标专属文件子集时，使用 Python 入口的目标也须包含入口模块和它的依赖。包内模块使用 Python 相对导入（例如 `from ..sampler import load_model`），第三方依赖由目标解释器提供。包作者可用薄适配函数把现有构造方法和输入输出映射到下面的约定。[GPU 验收](evidence/small-gpu/manifest-model.json)
+独立清单与 `edge_model.py` 同时存在时，通用目录生成器使用独立清单。清单自身自动参与内容版本计算，入口模块、辅助源码与权重均列入 `files`。选择目标专属文件子集时，使用 Python 入口的目标也须包含入口模块和它的依赖。包内模块使用 Python 相对导入（例如 `from ..sampler import load_model`），第三方依赖由目标解释器提供。若现有代码通过包根目录的 `__init__.py` 导出模型或注册自定义算子，将该文件列入目标文件后，工作进程会先执行包初始化，再加载入口模块。包作者可用薄适配函数把现有构造方法和输入输出映射到下面的约定。[GPU 验收](evidence/small-gpu/manifest-model.json)
 
 | 包作者提供的内容 | 调用约定 |
 |---|---|

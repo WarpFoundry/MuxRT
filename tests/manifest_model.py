@@ -17,7 +17,7 @@ from service import ROOT, call
 
 # This deployment exports one ordinary callable. Its internal iterations never
 # cross the worker protocol and require no phase or batching declarations.
-WHOLE_CALL = """from ..sampler import load_model
+WHOLE_CALL = """from ... import load_model
 
 def build(context):
     sampler = load_model(context)
@@ -59,6 +59,10 @@ def trial(python, whole_call=False):
         shutil.copyfile(example / "weights.bin", model / "weights.bin")
         files = ["network/api/__init__.py", "network/sampler.py", "weights.bin"]
         if whole_call:
+            # This model exposes its constructor through its package initializer.
+            (model / "__init__.py").write_text("from .network.sampler import load_model\n")
+            files.append("__init__.py")
+            del spec["model"]
             spec["tasks"] = ["apply"]
             for key in ("phase_work_mib", "step_batch", "batch_work_mib"):
                 del spec["targets"]["cuda"][key]
@@ -132,6 +136,8 @@ def trial(python, whole_call=False):
             compute=plan["compute"],
             revision=plan["options"]["revision"],
             entrypoint=spec["entrypoint"],
+            package_root_init="__init__.py" in files,
+            model_name_declared="model" in spec,
             service=result["ok"],
             sdk=sdk["ok"],
             steps=len(result["trace"]),

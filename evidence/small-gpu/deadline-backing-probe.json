@@ -1,0 +1,35 @@
+{
+  "before": {
+    "last_raw_mib": 400,
+    "next_raw_mib": 400,
+    "grantable_before_mib": 15,
+    "request_mib": 33,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.062142,
+    "first_dispatch_ms": null,
+    "held_output_matches": true
+  },
+  "after": {
+    "last_raw_mib": 400,
+    "next_raw_mib": 400,
+    "grantable_before_mib": 15,
+    "request_mib": 33,
+    "deadline_ms": 250,
+    "completed": true,
+    "elapsed_ms": 3.6531919999999998,
+    "first_dispatch_ms": 1.6547969999999999,
+    "held_output_matches": true
+  },
+  "shortage": {
+    "last_raw_mib": 400,
+    "next_raw_mib": 25,
+    "grantable_before_mib": 15,
+    "request_mib": 33,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.06583700000002,
+    "first_dispatch_ms": null,
+    "held_output_matches": true
+  }
+}

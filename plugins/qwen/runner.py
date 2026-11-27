@@ -11,7 +11,7 @@ import time
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime.extension import PlanInputMismatch
+from runtime.extension import SessionBusy, PlanInputMismatch
 
 
 class Instance:
@@ -203,7 +203,7 @@ class Instance:
             raise PlanInputMismatch(f"request exceeds context of {self.plan['context']} positions")
         if len(ids) > self.max_input_positions:
             raise PlanInputMismatch(f"prompt has {len(ids)} positions, KV page pool can hold at most {self.max_input_positions}")
-        self.sessions[req["id"]] = dict(
+        session = dict(
             task=task,
             ids=ids,
             at=0,
@@ -217,14 +217,57 @@ class Instance:
         )
 
         if self.can_share_prefix(task, data):
-            session = self.sessions[req["id"]]
             # Leave the final token to compute the task's own output head.
             state = self.prefixes.lookup(ids, len(ids)-1)
             session["prefix_hit_tokens"] = 0
             if state is not None:
                 session.update(state=state, at=state[0], prefix_hit_tokens=state[0])
 
-        self.index_session(self.sessions[req["id"]])
+        self.check_page_admission(session)
+        self.sessions[req["id"]] = session
+        self.index_session(session)
+
+    def check_page_admission(self, incoming):
+        pool = self.graph.pages
+        layers = self.graph.layer_page_bytes
+        if not pool or not layers or not self.sessions:
+            return
+        # All current sessions may keep their final pages. Only one scalar step runs at once.
+        # A decode batch that cannot fit its simultaneous writes is split before execution.
+        group = sum(layers.values())
+        width = pool.width
+        sessions = [*self.sessions.values(), incoming]
+        committed = 0
+        scratch = 0
+        for session in sessions:
+            generated = session["limit"] if self.verifier else max(0, session["limit"] - 1)
+            positions = len(session["ids"]) + generated
+            committed += (positions + width - 1) // width
+            # Copy-on-write may keep one partial tail alongside the replacement.
+            extra = 1
+            if self.verifier and generated > 1:
+                # Verification may retain the proposed suffix during rollback.
+                extra += (min(self.plan["chunk"], generated) + width - 1) // width + 1
+            scratch = max(scratch, extra)
+        needed = (committed + scratch) * group
+        if needed <= pool.maximum:
+            return
+        # Sealed full pages in common prefixes stay shared as either session advances.
+        seen = set()
+        for session in sessions:
+            state = session.get("state")
+            if state is None:
+                continue
+            sealed = state[0] // width
+            for layer, page_bytes in layers.items():
+                for page in state[1][layer].pages[:sealed]:
+                    if page in seen:
+                        needed -= page_bytes
+                    else:
+                        seen.add(page)
+        if needed > pool.maximum:
+            owner = next(iter(self.sessions))
+            raise SessionBusy(f"overlapping sessions require up to {needed} KV bytes, pool ceiling is {pool.maximum}", owner=owner)
 
     def index_session(self, session):
         if self.prefixes is not None or self.plan.get("lazy_session_domains"):
@@ -736,6 +779,8 @@ def serve():
             response = {"error": str(err)}
             if op == "open" and isinstance(err, PlanInputMismatch):
                 response["error_kind"] = "plan_input_mismatch"
+            elif isinstance(err, SessionBusy) and (op == "open" or (op == "restore" and r["id"] not in worker.sessions)):
+                response.update(error_kind="session_busy", owner=err.owner)
         print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
         if op == "unload":
             break

@@ -121,6 +121,7 @@ def restore(worker, ident, source, staging_bytes=None):
         or len(s["ids"]) + s["limit"] > worker.plan["context"]
     ):
         raise ValueError("session does not fit destination")
+    worker.check_page_admission(s)
     tensors = load_file(folder / "state.safetensors")
     targets = {f"h.{i}": worker.device for i in range(data["hidden"])}
     cache = s.pop("cache", None)

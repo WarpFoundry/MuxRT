@@ -1,0 +1,55 @@
+{
+  "configured_host_limit_mib": 898,
+  "deadline_ms": 500,
+  "cuda": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "npu": [
+    "npu:0000:00:0b.0"
+  ],
+  "before": {
+    "npu_busy_delta_us": 0,
+    "result": "expired_before_dispatch",
+    "cuda_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "npu_control": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    }
+  },
+  "after": {
+    "npu_busy_delta_us": 2067,
+    "host_grants_mib": [
+      1,
+      1,
+      1
+    ],
+    "max_abs_error": 0.0005830805133769656,
+    "cuda_output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "npu_control": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    }
+  }
+}

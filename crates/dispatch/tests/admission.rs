@@ -391,6 +391,74 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
 }
 
 #[test]
+fn cache_requester_can_trim_its_own_storage_while_a_peer_holds_a_session() {
+    for general_trim in [false, true] {
+        let mut cat = catalog();
+        cat.devices.insert("gpu".into(), 107);
+        cat.plans[1].resident_mib.insert("gpu".into(), 10);
+        cat.plans[0].cache_growth_mib.insert("gpu".into(), 10);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("peer", "other", 0)).unwrap();
+        let first = step(&mut d, "peer");
+        let progress = serde_json::from_value(json!({
+            "phase":"await-input", "tokens":0, "input_boundary":{"update":null}
+        }))
+        .unwrap();
+        d.complete(&first, progress, 1.);
+        d.add(job("text", "large", 0)).unwrap();
+        let first = step(&mut d, "text");
+        let field = if general_trim {
+            "reclaimable_mib"
+        } else {
+            "reclaimable_weight_mib"
+        };
+        let waiting = serde_json::from_value(json!({
+            "phase":"cache_wait", "tokens":0, "telemetry":{
+                "cache_wait_domain":"gpu", "cache_debt_target_mib":6, field:{"gpu":4}
+            }
+        }))
+        .unwrap();
+        d.complete(&first, waiting, 1.);
+        let action = d.next_action().unwrap();
+        if general_trim {
+            assert!(matches!(
+                action,
+                Action::TrimMemory {
+                    plan: 0,
+                    mib: 2,
+                    keep_page_quota: true,
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(
+                action,
+                Action::TrimWeights {
+                    plan: 0,
+                    mib: 2,
+                    ..
+                }
+            ));
+        }
+        let reclaimed = serde_json::from_value(json!({
+            "phase":"trimmed", "tokens":0, "telemetry":{"released_mib":2}
+        }))
+        .unwrap();
+        d.complete(&action, reclaimed, 1.);
+        let grant = d.next_action().unwrap();
+        assert!(matches!(
+            grant,
+            Action::GrowAndStep {
+                plan: 0,
+                mib: 4,
+                ..
+            }
+        ));
+        done(&mut d, &grant, true);
+    }
+}
+
+#[test]
 fn mandatory_pool_growth_accepts_a_larger_grant_only_with_spare_headroom() {
     for (capacity, observed, grant) in [(100, 7, 2), (100, 14, 9), (100, 15, 10), (92, 15, 2)] {
         let mut cat = catalog();

@@ -152,6 +152,23 @@ struct Resident {
 }
 
 impl Resident {
+    fn trim_action(&self, plan: usize, domain: &str, mib: u64, keep_page_quota: bool) -> Action {
+        if self.trim_memory {
+            Action::TrimMemory {
+                plan,
+                domain: domain.to_owned(),
+                mib,
+                keep_page_quota,
+            }
+        } else {
+            Action::TrimWeights {
+                plan,
+                domain: domain.to_owned(),
+                mib,
+            }
+        }
+    }
+
     fn report_pools(&mut self, report: &Value) {
         if let Some(shared) = report["shared_session_bytes"].as_object() {
             self.shared_session_bytes = shared
@@ -915,27 +932,22 @@ impl Dispatcher {
                     if shortage.len() != 1 {
                         continue;
                     }
+                    let can_lend = |r: &Resident| {
+                        r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
+                            && r.charged.get(domain).copied().unwrap_or(0) >= missing
+                    };
                     if let Some((&owner, donor)) = donors
-                        .filter(|(_, r)| {
-                            r.reclaimable.get(domain).copied().unwrap_or(0) >= missing
-                                && r.charged.get(domain).copied().unwrap_or(0) >= missing
-                        })
+                        .filter(|(_, r)| can_lend(r))
                         .min_by_key(|(_, r)| r.last)
                     {
-                        trim = Some(if donor.trim_memory {
-                            Action::TrimMemory {
-                                keep_page_quota: false,
-                                plan: owner,
-                                domain: domain.clone(),
-                                mib: missing,
-                            }
-                        } else {
-                            Action::TrimWeights {
-                                plan: owner,
-                                domain: domain.clone(),
-                                mib: missing,
-                            }
-                        });
+                        trim = Some(donor.trim_action(owner, domain, missing, false));
+                    } else if growth.contains_key(domain) {
+                        // Before displacing another active model, try a different
+                        // object class in the requesting instance at this safe point.
+                        let requester = &self.residents[&i];
+                        if can_lend(requester) {
+                            trim = Some(requester.trim_action(i, domain, missing, true));
+                        }
                     }
                 }
                 if let Some((domain, &extra_cache)) = growth.first_key_value() {
@@ -947,12 +959,7 @@ impl Dispatcher {
                     let missing = single.saturating_sub(self.catalog.devices[domain]);
                     if missing > 0 && resident.reclaimable.get(domain).copied().unwrap_or(0) > 0 {
                         // Reduce another object class in this same worker without revoking KV again.
-                        trim = Some(Action::TrimMemory {
-                            plan: i,
-                            domain: domain.clone(),
-                            mib: missing,
-                            keep_page_quota: true,
-                        });
+                        trim = Some(resident.trim_action(i, domain, missing, true));
                     } else if missing > 0
                         && self
                             .entries

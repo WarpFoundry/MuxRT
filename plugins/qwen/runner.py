@@ -96,7 +96,14 @@ class Instance:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "devices"))
             from cuda_graph import ProjectionGraphs
 
-            self.graph.weights.graphs = ProjectionGraphs(opts["cuda_graph_buckets"])
+            reservations = opts.get("cuda_graph_bucket_mib")
+            available = None
+            if reservations is not None:
+                pool = self.pool_report().get("resident_pool_bytes", {}).get(accelerator, {})
+                storage = self.graph.weights.storage
+                available = (plan["resident_mib"][accelerator] * 1048576 - pool.get("quota", 0)
+                             - storage.remaining["cuda"] - storage.bytes_by_device["cuda"])
+            self.graph.weights.graphs = ProjectionGraphs(opts["cuda_graph_buckets"], reservations, available)
         self.tok = AutoTokenizer.from_pretrained(
             opts.get("tokenizer", opts["weights"]),
             local_files_only=True,
@@ -475,10 +482,34 @@ class Instance:
         return sum(size for key, size in self.prefixes.owned.items() if key not in active)
 
     def trim_memory(self, domain, mib, keep_page_quota=False):
-        if not self.elastic_cache or domain != self.accelerator or mib <= 0:
+        graphs = self.graph.weights.graphs
+        if (not self.elastic_cache and not graphs) or domain != self.accelerator or mib <= 0:
             raise ValueError("memory release unavailable for this domain")
-        from runtime.placement import trim_cuda_memory
-        return trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage, self.pinned_weights(), mib, keep_page_quota)
+        graph_report = None
+        if graphs and graphs.owned_bytes:
+            weights = self.graph.weights.storage.reclaimable("cuda", self.pinned_weights())
+            other = weights
+            if self.elastic_cache:
+                other += self.graph.pages.idle_bytes() + self.reclaimable_prefix_bytes()
+            target = mib * 1048576
+            if graphs.owned_bytes >= target or other < target:
+                # If graph buffers alone cannot satisfy pressure, dropping all
+                # graph references also makes the vocabulary weight evictable.
+                graph_report = graphs.trim(target)
+                mib -= graph_report["released_mib"]
+                if mib <= 0:
+                    return dict(graph_report, removed_weight_bytes=0)
+        if self.elastic_cache:
+            from runtime.placement import trim_cuda_memory
+            report = trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage,
+                                      self.pinned_weights(), mib, keep_page_quota)
+        else:
+            report = self.trim_weights(domain, mib)
+        if graph_report:
+            for key in ("released_mib", "allocator_returned_bytes"):
+                report[key] += graph_report.pop(key)
+            report.update(graph_report)
+        return report
 
     def pool_report(self):
         pool = self.graph.pages
@@ -542,7 +573,16 @@ class Instance:
             )
         graphs = self.graph.weights.graphs
         if graphs:
+            if graphs.entries:
+                # All retained weights are eligible once their graph references retire.
+                total = storage.bytes_by_device["cuda"] + graphs.owned_bytes
+                if self.elastic_cache:
+                    total += prefix_bytes + self.graph.pages.idle_bytes()
+                telemetry["reclaimable_mib"] = {self.accelerator: total // 1048576}
             telemetry.update(
+                cuda_graph_owned_bytes=graphs.owned_bytes,
+                cuda_graph_buckets=graphs.bucket_report(),
+                cuda_graph_disabled_buckets=sorted(graphs.disabled),
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )

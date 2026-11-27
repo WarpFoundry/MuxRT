@@ -10,18 +10,23 @@ import time
 from service import ROOT, call, chat
 
 
-def run(catalog, graphs=False, prefix=False, pages=False):
+def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, baseline_runner=None):
     config = json.loads(catalog.read_text())
     plans = {p["model"]: p for p in config["plans"]}
     source = plans["Qwen3.5-0.8B"]
     target = plans["kev-0.8b"]
+    if baseline_runner:
+        config["plugins"][source["plugin"]]["args"] = [str(baseline_runner.resolve())]
     device, = source["compute"]
     assert target["compute"] == [device] and device.startswith("cuda:")
-    if graphs:
+    if graphs or graph_only:
         source["options"].update(keep_mib=2200, cuda_graph_buckets=[1])
         source["resident_mib"][device] = 2712
     # Force physical reclamation even after the scheduler borrows all unused prefix/page quota.
     deficit = 212 if prefix else 96
+    if graph_only:
+        deficit = 1
+        source["options"]["cuda_graph_bucket_mib"] = {"1": 3}
     if prefix:
         source["options"].update(kv_page_tokens=8, kv_pool_mib=32, prefix_cache_mib=200, prefix_share_scope="test")
         source["resident_mib"][device] += 232
@@ -67,7 +72,7 @@ def run(catalog, graphs=False, prefix=False, pages=False):
     assert resumed["ok"] == reference["ok"]
     assert front["ok"]["option_index"] == 1
     life = front["instance_lifecycle"][source["id"]]
-    trim = life["last_memory_trim" if prefix or pages else "last_weight_trim"]
+    trim = life["last_memory_trim" if prefix or pages or (graphs or graph_only) and not baseline_runner else "last_weight_trim"]
     assert "last_unload" not in life and trim["confirmed_mib"] > 0, life
     assert trim["report"]["allocator_returned_bytes"] >= trim["confirmed_mib"] * 1048576
     assert resumed["trace"][0]["turn"] < front["trace"][0]["turn"] < resumed["trace"][-1]["turn"]
@@ -89,9 +94,17 @@ def run(catalog, graphs=False, prefix=False, pages=False):
         assert report["confirmed_prefix_bytes"] > 0 and report["evicted_prefix_entries"] > 0, trim
         assert report["confirmed_prefix_bytes"] <= 200 * 1048576 - report["prefix_budget_bytes"]
         assert report["confirmed_prefix_bytes"] + before - after >= trim["confirmed_mib"] * 1048576
+    elif graph_only and not baseline_runner:
+        report = trim["report"]
+        initial, final = [r["trace"][-1]["resources"] for r in (reference, resumed)]
+        assert report["evicted_graph_buckets"] == [1] and initial["cuda_graph_owned_bytes"] >= 1048576
+        assert final["cuda_graph_owned_bytes"] == 0 and final["cuda_graph_disabled_buckets"] == [1]
+        assert final["graph_pinned_weight_bytes"] == 0 < initial["graph_pinned_weight_bytes"]
+        assert report["removed_weight_bytes"] == 0 and after == before
+        assert final["cuda_graph_capture_ms"] == initial["cuda_graph_capture_ms"]
     else:
         assert before - after >= trim["confirmed_mib"] * 1048576, (before, after, trim)
-    if graphs:
+    if graphs or baseline_runner:
         initial = reference["trace"][-1]["resources"]
         final = resumed["trace"][-1]["resources"]
         assert final["graph_pinned_weight_bytes"] == initial["graph_pinned_weight_bytes"] > 0
@@ -113,5 +126,9 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--prefix", action="store_true")
     mode.add_argument("--pages", action="store_true")
+    mode.add_argument("--graph-only", action="store_true")
+    p.add_argument("--baseline-runner", type=Path, help="old Qwen worker for the graph-only comparison")
     args = p.parse_args()
-    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix, args.pages), indent=2)+"\n")
+    if args.baseline_runner and not args.graph_only or args.graph_only and args.graphs:
+        p.error("--baseline-runner requires --graph-only; --graph-only already enables graphs")
+    args.output.write_text(json.dumps(run(args.catalog, args.graphs, args.prefix, args.pages, args.graph_only, args.baseline_runner), indent=2)+"\n")

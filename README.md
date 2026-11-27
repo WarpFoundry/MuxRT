@@ -67,6 +67,8 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。第四项可选，填写设备制品要求的 `input_equals` 字典。目录工具将其与模型目标声明的条件合并，同一位置的值冲突时报告该设备候选无法绑定。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
 
+设备插件也可返回 `(None, None, options)`，沿用通用模型包工作进程和用户选择的 Python 解释器。`options["package_context"]` 指向该设备插件的入口文件，其中的 `load_context(plan)` 在当前模型进程中构造运行资源，并通过 `context["provider"]` 交给包的 `load_model`。这让厂商图提交和包内控制流可以独立演进。
+
 已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。Linux 主存和 CUDA 显存各有独立的运行期采样命令。Intel 集成 NPU 的分配计入已注册的主存域。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
 
 设备提供方可以在 `probe()` 的发现结果中加入 `memory_probe`。其格式与其他受信启动命令相同，包含 `program` 和可选的 `args`、`env`。目录工具将该命令绑定到本提供方注册的物理内存域。每次采样运行一次命令，标准输出为 JSON 对象，例如 `{"vram:card0":3840}`，单位为 MiB。共享域由注册该域的提供方统一采样。第三方设备仅使用主存时，直接声明自己的队列引用 `cpu:0` 即可。
@@ -92,6 +94,12 @@ PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture
 ```
 
 只部署 NPU 时可在生成目录时指定 `--device npu:0000:00:0b.0`。运行多设备服务时纳入各自的计划，通过请求的 `devices` 或 `plan` 固定执行设备。可用 `EDGE_INTEL_NPU_WORKER` 替换 worker 路径，或用 `--disable-device-plugin intel-npu` 禁用整个后端。运行期无需修改调度器。
+
+多步模型可以在 Intel NPU 目标的 `provider_options.graphs` 中按名称登记多张图。每项沿用单图的 `blob`、`ports`、`pci_ids` 和 `min_graph_version`，对应图文件列入该目标的制品。目录生成器按设备校验每张图。应用传给模型的输入由包定义；内部图端口属于模型实现。
+
+在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持连续的本机 FP32 缓冲区，输出是该次调用独有的平坦 `array("f")`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
+
+每张图加载一次，活跃会话共用已加载的图并各自持有输出。在共享主存域 `cpu:0` 为图文件、已绑定的设备可见端口、驱动和包自身开销预留常驻额度；每个会话的中间结果按会话预算计。插件会在创建设备图之前核对图文件和端口的字节数下界，可从 `context["provider"]["storage"]` 读取这两项。驱动分配和进程 RSS 另行观测。[三步去噪包](tests/models/npu_denoiser/sampler.py) · [同版本 GPU 与 NPU 的迁移记录](evidence/intel-npu/cooperative-denoiser.json)
 
 ## 接入不同架构
 

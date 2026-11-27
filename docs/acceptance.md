@@ -485,3 +485,30 @@ RTX 5060 Ti 上先让 Qwen3.5-0.8B 处理 53 个 token。前缀树和页池共�
 ```sh
 python3 tests/prefix_commitments.py "$MODELS" "$BASES" "$MODEL_PYTHON" /tmp/diffusion-cache.json --diffusion
 ```
+
+## 同一扩散模型包在 GPU 与 NPU 间续算
+
+一个模型版本提供 RTX 5060 Ti 的 CUDA 前向和 Intel Arrow Lake NPU 的三张原生图。两种制品来自同一份两通道、3 bit 打包权重。测试在离线构建时展开权重并编译 NPU 去噪图；GPU 路径沿用包内已有前向。NPU 上的噪声预测和 latent 更新都在图内执行，宿主负责选图、提交和保存会话状态。测试模型的输入是两个坐标，验收范围是多步模型执行和调度。
+
+| 路径 | 实际完成三步的设备顺序 | 与独立参考计算的最大绝对误差 |
+|---|---|---:|
+| SDK 直接加载 GPU | GPU、GPU、GPU | 9.14 × 10⁻⁸ 以内 |
+| SDK 直接加载 NPU | NPU、NPU、NPU | 0.000584 以内 |
+| 服务迁移到 GPU | NPU、GPU、GPU | 0.000261 以内 |
+| 服务迁移到 NPU | GPU、NPU、NPU | 0.000584 以内 |
+
+表中使用相同起始噪声。两次迁移均在第一步完成且会话正等待追加输入时发起，传输 10 字节模型载荷，含协议元数据共 277 字节。目标从第二步继续计算。测试逐步核对实际计划与时间步，并检查硬件忙碌计数。另用三个不同输入，在同一 NPU 实例上交错运行独立会话，最大绝对误差为 0.001999 以内。
+
+双方预热后，两个客户端分别向 GPU 和 NPU 提交 8 个请求，各执行 24 个去噪步。本次服务记录的跨设备派发区间合计重叠 3.352 ms，NPU 硬件忙碌计数增加 16.365 ms。派发时间包含进程通信、宿主代码与设备等待。此数值用于验收独立进展，硬件算子之间的重叠时间另需设备级追踪。
+
+三张 NPU 图常驻的制品数据共 232,488 字节，绑定的输入输出端口共 48 字节。常驻主存预算为零的计划在创建图之前返回额度错误。驱动和运行时还有额外开销，计划按 128 MiB 常驻上限测试。原有 MNIST-12 的 NPU 单图与双样本图已重新通过路由回归。[实测数据](../evidence/intel-npu/cooperative-denoiser.json) · [双向迁移与并发回放](../tests/npu_model_steps.py)
+
+复现时，构建解释器需要 NumPy 和 OpenVINO，模型工作进程需要可加载 CUDA 前向的 PyTorch 解释器以及可访问的 Intel NPU 节点。`OUT` 为工作目录，`NPU_INCLUDE` 和 `NPU_LIB` 分别含 Intel 离线编译器头文件与库。采用系统已安装的 Level Zero 依赖时可省略 `--sysroot`。运行时由设备插件直接提交图。
+
+```sh
+mkdir -p "$OUT"
+python3 tools/build_intel_npu.py --sysroot "$NPU_SYSROOT"
+g++ -std=c++17 -I"$NPU_INCLUDE" tests/models/mnist12/compile_fixture.cpp -L"$NPU_LIB" -Wl,-rpath-link,"$NPU_LIB" -lnpu_driver_compiler -o "$OUT/compile_fixture"
+LD_LIBRARY_PATH="$NPU_LIB" "$BUILD_PYTHON" tests/models/npu_denoiser/build_fixture.py "$OUT/package" "$OUT/compile_fixture"
+EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/npu_model_steps.py "$OUT/package" "$MODEL_PYTHON" "$OUT/result.json"
+```

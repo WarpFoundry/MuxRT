@@ -15,7 +15,7 @@ from package_checkpoints import serve
 from service import ROOT, call
 
 
-def trial(fixture):
+def trial(fixture, native_worker=None):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -56,6 +56,12 @@ def trial(fixture):
             files=[spec["blob"]],
             targets={"intel-npu": profiles},
         )
+        if native_worker:
+            (root / "bin").mkdir()
+            shutil.copyfile(native_worker, root / "bin/classify")
+            declaration["files"].append("bin/classify")
+            for profile in profiles:
+                profile["native_worker"] = "bin/classify"
         (root / "edge_model.json").write_text(json.dumps(declaration))
         config = json.loads(
             subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", root])
@@ -105,6 +111,16 @@ def trial(fixture):
                 info["completed_submissions"] == 2
                 and info["worker_pid"] == receipt["worker_pid"]
             )
+            if native_worker:
+                installed = Path(f"/proc/{info['worker_pid']}/exe").resolve(strict=True)
+                assert (
+                    installed.is_relative_to(root / "cache")
+                    and installed.name == "classify"
+                )
+                assert sha(installed) == sha(native_worker)
+                assert good["input_equals"] and good["input_optional"]
+                (root / "bin/classify").unlink()
+                (root / spec["blob"]).unlink()
             values = result["ok"]["tensors"][score_name]["values"]
             assert len(values) == len(expected) and all(
                 abs(a - b) <= 0.1 + 0.02 * abs(b) for a, b in zip(values, expected)
@@ -133,6 +149,9 @@ def trial(fixture):
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
             sdk_matches_service=True,
+            **(
+                {"installed_worker_sha256": sha(native_worker)} if native_worker else {}
+            ),
         )
 
 
@@ -140,5 +159,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("fixture", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--native-worker", type=Path)
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker), indent=2) + "\n")

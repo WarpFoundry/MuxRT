@@ -31,7 +31,7 @@ def trial():
                     ),
                     dict(
                         target,
-                        profile="ambiguous",
+                        profile="unbound",
                         native_worker="program",
                         provider_options={},
                     ),
@@ -67,7 +67,7 @@ def trial():
         assert result["plugins"][native["plugin"]]["program"] == "@release/program"
         errors = result["device_probe_errors"]
         assert "target files" in errors[f"cpu:0@profile=missing/{root.name}"]
-        assert "provider binding" in errors[f"cpu:0@profile=ambiguous/{root.name}"]
+        assert "does not implement bind_package" in errors[f"cpu:0@profile=unbound/{root.name}"]
         (root / "program").write_bytes(b"different compiled artifact")
         updated = catalog()["plans"]
         assert all(

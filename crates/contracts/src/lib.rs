@@ -37,6 +37,9 @@ pub struct Request {
     pub deadline_ms: Option<u64>,
     #[serde(default)]
     pub plan: Option<String>,
+    /// Select the same artifact revision across all eligible device plans.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     #[serde(default)]
     pub devices: Vec<String>,
     #[serde(default)]
@@ -201,8 +204,17 @@ impl Plan {
                     .is_some_and(|have| tags.iter().all(|t| have.contains(t)))
             })
     }
+    pub fn revision(&self) -> Option<&str> {
+        self.options["revision"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+    }
+
     pub fn accepts(&self, r: &Request) -> bool {
         r.model.as_ref().is_none_or(|m| m == &self.model)
+            && r.revision
+                .as_deref()
+                .is_none_or(|id| self.revision() == Some(id))
             && r.plan.as_ref().is_none_or(|id| id == &self.id)
             && (r.devices.is_empty() || self.compute.iter().all(|id| r.devices.contains(id)))
             && self.tasks.contains(&r.task)

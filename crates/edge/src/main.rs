@@ -217,6 +217,7 @@ fn event(
         }
         Event::Models(reply) => {
             let mut models = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+            let mut revisions = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
             for plan in core
                 .catalog
                 .plans
@@ -224,8 +225,11 @@ fn event(
                 .filter(|p| p.compatible(&core.catalog))
             {
                 models.entry(&plan.model).or_default().extend(&plan.tasks);
+                if let Some(revision) = plan.revision() {
+                    revisions.entry(&plan.model).or_default().insert(revision);
+                }
             }
-            let _ = reply.send(json!({"models":models}));
+            let _ = reply.send(json!({"models":models,"revisions":revisions}));
         }
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());

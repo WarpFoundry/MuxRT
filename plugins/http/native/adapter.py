@@ -6,7 +6,7 @@ HTTP_ABI = 1
 
 
 async def infer(service, body):
-    fields(body, {"id","task","model","plan","devices","input","priority","deadline_ms","quality","trace"})
+    fields(body, {"id","task","model","plan","revision","devices","input","priority","deadline_ms","quality","trace"})
     name(body, "task")
     return await service.submit(body)
 

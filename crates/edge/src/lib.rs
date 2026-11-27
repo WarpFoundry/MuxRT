@@ -153,6 +153,10 @@ impl Executor {
                 != Some(false),
             "incompatible snapshot protocol or group"
         );
+        ensure!(
+            self.plan.revision() == target.plan.revision(),
+            "different model artifact revisions"
+        );
         let folder = tempfile::tempdir()?;
         let written = self
             .instance

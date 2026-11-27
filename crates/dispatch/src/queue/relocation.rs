@@ -56,6 +56,10 @@ impl Dispatcher {
             ) != Some(false),
             "incompatible snapshot protocol or group"
         );
+        ensure!(
+            src.revision() == dst.revision(),
+            "different model artifact revisions"
+        );
         let amount = transfer_budget(src, dst, staging_mib)
             .ok_or_else(|| anyhow::anyhow!("reservation overflow"))?;
         let shortage = self.ledger().shortage(&[&amount]);
@@ -207,6 +211,7 @@ impl Dispatcher {
                 if source == target
                     || !self.at_safe_point(target)
                     || src.model != dst.model
+                    || src.revision() != dst.revision()
                     || !contracts::snapshot_compatibility(&resident.load_report, &other.load_report)
                         .unwrap_or(
                             src.plugin == dst.plugin

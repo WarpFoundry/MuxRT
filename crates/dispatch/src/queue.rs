@@ -17,7 +17,9 @@ use crate::{
     timing::{Point, Stage, Timings},
 };
 use anyhow::{bail, ensure, Result};
-use contracts::{Catalog, InputChunk, Memory, Plan, Progress, ReleaseAvailability, Request, ABI};
+use contracts::{
+    Catalog, InputChunk, Memory, Plan, Progress, ReleaseAvailability, Request, StepBatchGroup, ABI,
+};
 pub use inputs::StreamLoss;
 use serde_json::{json, Value};
 use std::{
@@ -84,7 +86,7 @@ struct Entry {
     in_step: bool,
     risk_reported: bool,
     failure: Option<String>,
-    batch_key: Option<String>,
+    batch_group: Option<StepBatchGroup>,
     input_wait: bool,
     next_input: u64,
     pending_input: Option<InputChunk>,
@@ -112,8 +114,8 @@ impl Entry {
     fn stage(&self, opening: bool) -> Stage {
         let point = if opening {
             Point::Open
-        } else if let Some(key) = &self.batch_key {
-            Point::Compatible(key.clone())
+        } else if let Some(group) = &self.batch_group {
+            Point::Compatible(group.clone())
         } else {
             Point::Phase(self.next_phase.clone())
         };
@@ -657,7 +659,7 @@ impl Dispatcher {
                 in_step: false,
                 risk_reported: false,
                 failure: None,
-                batch_key: None,
+                batch_group: None,
                 input_wait: false,
                 next_input: 0,
                 pending_input: None,
@@ -1317,7 +1319,7 @@ impl Dispatcher {
         let p = &self.catalog.plans[*plan];
         let resume = start.is_none();
         let limit = if resume {
-            if first.batch_key.is_none() {
+            if first.batch_group.is_none() {
                 return action;
             }
             p.step_batch_limit(&first.job.task)
@@ -1342,7 +1344,7 @@ impl Dispatcher {
                     && e.job.task == first.job.task
                     && if resume {
                         e.bound == Some(*plan)
-                            && e.batch_key == first.batch_key
+                            && e.batch_group == first.batch_group
                             && !e.input_wait
                             && e.cache_wait.is_none()
                             && e.pending_input.is_none()
@@ -1901,11 +1903,8 @@ impl Dispatcher {
         e.next_phase = progress.next_phase;
         e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;
-        e.batch_key = progress.batch_key.or_else(|| {
-            (self.catalog.plans[plan].decode_batch > 1
-                && progress.telemetry["decode_batch_ready"] == true)
-                .then(|| "legacy_decode".into())
-        });
+        e.batch_group =
+            self.catalog.plans[plan].step_batch_group(progress.batch_key, &progress.telemetry);
         self.sequence += 1;
         e.ticket = self.sequence;
         e.since = self.tick;
@@ -1925,7 +1924,7 @@ impl Dispatcher {
             .filter(|_| !released && !e.cancelled)
         {
             e.input_wait = true;
-            e.batch_key = None;
+            e.batch_group = None;
             return Some((
                 id,
                 json!({"await_input":true,"next_sequence":e.next_input,

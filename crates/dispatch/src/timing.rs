@@ -1,10 +1,11 @@
 //! Warm dispatch costs. A sample measures one trip to a particular worker.
+use contracts::StepBatchGroup;
 use std::collections::VecDeque;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Point {
     Open,
-    Compatible(String),
+    Compatible(StepBatchGroup),
     Input { end: bool, phase: Option<String> },
     Phase(Option<String>),
 }
@@ -56,7 +57,7 @@ mod tests {
     fn timings_keep_width_stage_and_update_frequency_distinct() {
         let stage = Stage {
             task: "signal".into(),
-            point: Point::Compatible("integrate".into()),
+            point: Point::Compatible(StepBatchGroup::Key("integrate".into())),
         };
         let mut profile = Timings::default();
         profile.observe(stage.clone(), 2, 30.);

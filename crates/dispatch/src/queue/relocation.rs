@@ -176,7 +176,7 @@ impl Dispatcher {
             e.session_backing.clear();
             e.report_session_backing(&self.catalog.plans[grant.target], report);
             e.first_ack = Some(Instant::now());
-            e.batch_key = None;
+            e.batch_group = None;
             e.cache_wait = None;
             e.optional_cache_growth = None;
             e.wanted_object = None;

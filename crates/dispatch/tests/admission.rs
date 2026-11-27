@@ -603,6 +603,40 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
 }
 
 #[test]
+fn package_batch_keys_and_legacy_readiness_have_independent_groups() {
+    for first_is_named in [true, false] {
+        let mut cat = catalog();
+        cat.plans[0].decode_batch = 4;
+        cat.plans[0].resident_mib.insert("gpu".into(), 20);
+        let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+        for id in ["a", "b", "c"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        for (id, named) in [
+            ("a", first_is_named),
+            ("b", !first_is_named),
+            ("c", first_is_named),
+        ] {
+            let open = step(&mut d, id);
+            let row = json!({"phase":"iterate", "batch_key":named.then_some("legacy_decode"),
+                             "telemetry":{"decode_batch_ready":true}});
+            d.complete(&open, serde_json::from_value(row).unwrap(), 1.);
+        }
+        let action = step(&mut d, "a");
+        let Action::Batch {
+            jobs, resume: true, ..
+        } = d.coalesce(action)
+        else {
+            panic!("expected compatible peers");
+        };
+        assert_eq!(
+            jobs.iter().map(|job| job.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c"]
+        );
+    }
+}
+
+#[test]
 fn dispatch_reuses_the_submitted_input_for_open_and_resumed_batch() {
     let mut cat = catalog();
     cat.plans[0].resident_mib.insert("gpu".into(), 20);

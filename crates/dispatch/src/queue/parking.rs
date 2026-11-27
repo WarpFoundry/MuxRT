@@ -273,7 +273,7 @@ impl Dispatcher {
                 cache_debt: source.cache_debt.clone(),
             });
             e.bound = None;
-            e.batch_key = None;
+            e.batch_group = None;
             e.cache_wait = None;
             e.optional_cache_growth = None;
             e.wanted_object = None;

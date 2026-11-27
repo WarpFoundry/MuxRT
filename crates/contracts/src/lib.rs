@@ -224,7 +224,25 @@ fn read_input_equals<'de, D: serde::Deserializer<'de>>(
     Ok(checks)
 }
 
+/// A model's opaque key and the unkeyed group from older workers are distinct.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StepBatchGroup {
+    Key(String),
+    Unkeyed,
+}
+
 impl Plan {
+    pub fn step_batch_group(
+        &self,
+        key: Option<String>,
+        telemetry: &Value,
+    ) -> Option<StepBatchGroup> {
+        key.map(StepBatchGroup::Key).or_else(|| {
+            (self.decode_batch > 1 && telemetry["decode_batch_ready"] == true)
+                .then_some(StepBatchGroup::Unkeyed)
+        })
+    }
+
     pub fn batch_workspace(&self, width: usize) -> &Memory {
         self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
     }

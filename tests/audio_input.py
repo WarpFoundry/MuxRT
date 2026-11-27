@@ -92,7 +92,7 @@ def replay(catalog, wav):
             assert len(boundaries) == len(partials)+1
             for t in trace:
                 if t["phase"] == "asr_encode":
-                    assert list(t["reserved_work_mib"].values()) == [256]
+                    assert t["reserved_work_mib"] == plan["work_mib"]
                     assert t["work"]["unit"] == "audio_samples"
             assert call(sock, open_voice("cancelled"))["await_input"]
             assert call(sock, {"cancel":"cancelled"})["cancel_requested"]

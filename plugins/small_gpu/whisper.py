@@ -10,6 +10,7 @@ from transformers import WhisperFeatureExtractor, WhisperTokenizerFast
 
 
 class Transcriber:
+    max_live_weight_lookups = 2
     entries = {"asr": "steps", "asr-stream": "stream"}
 
     def __init__(self, root, weights, transfers):
@@ -24,13 +25,18 @@ class Transcriber:
         self.max_target = config["max_target_positions"]
         self.features = WhisperFeatureExtractor.from_pretrained(root, local_files_only=True)
         self.tokenizer = WhisperTokenizerFast.from_pretrained(root, local_files_only=True)
-        self.w = {key.removeprefix("model."): value for key, value in weights.items()}
+        self.w = weights
+        self.names = {key.removeprefix("model."): key for key in weights}
+
+    def weight(self, name):
+        return self.w[self.names[name]]
 
     def norm(self, x, name):
-        return F.layer_norm(x, (x.shape[-1],), self.w[name+".weight"], self.w[name+".bias"])
+        return F.layer_norm(x, (x.shape[-1],), self.weight(name+".weight"), self.weight(name+".bias"))
 
     def linear(self, x, name):
-        return F.linear(x, self.w[name+".weight"], self.w.get(name+".bias"))
+        bias = name+".bias"
+        return F.linear(x, self.weight(name+".weight"), self.weight(bias) if bias in self.names else None)
 
     def heads(self, x, count):
         return x.unflatten(-1, (count, -1)).transpose(1, 2)
@@ -50,8 +56,8 @@ class Transcriber:
 
     def encode(self, x):
         for n, stride in (("encoder.conv1", 1), ("encoder.conv2", 2)):
-            x = F.gelu(F.conv1d(x, self.w[n+".weight"], self.w[n+".bias"], stride=stride, padding=1))
-        x = x.transpose(1, 2) + self.w["encoder.embed_positions.weight"]
+            x = F.gelu(F.conv1d(x, self.weight(n+".weight"), self.weight(n+".bias"), stride=stride, padding=1))
+        x = x.transpose(1, 2) + self.weight("encoder.embed_positions.weight")
         for i in range(self.encoder_layers):
             prefix = f"encoder.layers.{i}."
             a = self.norm(x, prefix+"self_attn_layer_norm")
@@ -63,8 +69,8 @@ class Transcriber:
                 for i in range(self.decoder_layers)]
 
     def decode(self, ids, pos, history, audio):
-        x = self.w["decoder.embed_tokens.weight"][ids]
-        x = x + self.w["decoder.embed_positions.weight"][pos:pos+x.shape[1]]
+        x = self.weight("decoder.embed_tokens.weight")[ids]
+        x = x + self.weight("decoder.embed_positions.weight")[pos:pos+x.shape[1]]
         for i in range(self.decoder_layers):
             prefix = f"decoder.layers.{i}."
             a = self.norm(x, prefix+"self_attn_layer_norm")
@@ -77,7 +83,7 @@ class Transcriber:
             a = self.norm(x, prefix+"encoder_attn_layer_norm")
             x = x + self.attention(a, audio[i], prefix+"encoder_attn", self.decoder_heads)
             x = self.feed_forward(x, prefix)
-        return F.linear(self.norm(x[:, -1], "decoder.layer_norm"), self.w["decoder.embed_tokens.weight"])[0]
+        return F.linear(self.norm(x[:, -1], "decoder.layer_norm"), self.weight("decoder.embed_tokens.weight"))[0]
 
     def steps(self, data):
         pcm = base64.b64decode(data["pcm_s16le"], validate=True)

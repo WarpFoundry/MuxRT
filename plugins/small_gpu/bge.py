@@ -8,6 +8,7 @@ from transformers import AutoTokenizer
 
 
 class Encoder:
+    max_live_weight_lookups = 2
     entries = {"embedding": "steps"}
 
     def __init__(self, root, weights, transfers):

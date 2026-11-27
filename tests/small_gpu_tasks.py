@@ -66,8 +66,9 @@ def verify(models, catalog, wav, out):
     assert asr["ok"]["text"] == transcript, (asr["ok"], transcript)
     encode, *decode = asr["trace"]
     assert encode["phase"] == "asr_encode" and all(step["phase"] == "asr_decode" for step in decode)
-    assert list(encode["reserved_work_mib"].values()) == [256]
-    assert decode and all(list(step["reserved_work_mib"].values()) == [64] for step in decode)
+    plan = next(p for p in json.loads(catalog.read_text())["plans"] if p["id"] == asr["plan"])
+    assert encode["reserved_work_mib"] == plan["work_mib"]
+    assert decode and all(step["reserved_work_mib"] == plan["phase_work_mib"]["asr_decode"] for step in decode)
     report = dict(device=torch.cuda.get_device_name(), embedding_max_abs_error=error,
                   embedding_shape=list(vectors.shape), embedding_trace=emb["trace"], asr=asr,
                   reference_text=transcript)

@@ -6,7 +6,7 @@
   ],
   "runs": {
     "dense": {
-      "revision": "24e07f7a40003d4373a9afc9760b1639fb877258d8a42dc82c4b75b5df66de81",
+      "revision": "8ae1f9cf92ecc3767186813bbc809505a8143e1e568e40539caeb16f1d7ceb2b",
       "expected": [
         0.9026611236227492,
         -0.7361659320245667
@@ -24,7 +24,7 @@
       "sdk_equals_service": true
     },
     "packed": {
-      "revision": "7705b0bcecf0c4f30fa6c83e0a57353144553002d3a55a2de4b4a605ae29ed8d",
+      "revision": "14de1b50c5f8d3ebcce4196c03ba7c4e6266830983f122d21d9f69536fad9e1f",
       "expected": [
         0.865322681205373,
         -0.2756261765166344
@@ -43,6 +43,11 @@
     }
   },
   "standalone_install_without_builtin_models": true,
+  "standalone_entrypoints_verified": [
+    "cli",
+    "sdk",
+    "service"
+  ],
   "single_forward_score": 42,
   "denoise_batches": [
     {

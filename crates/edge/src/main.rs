@@ -163,6 +163,7 @@ fn event(
                         Outcome::Advanced(p) => (p, None),
                         Outcome::Rejected(e) => (
                             Progress {
+                                batch_key: None,
                                 work: None,
                                 input_boundary: None,
                                 next_phase: None,

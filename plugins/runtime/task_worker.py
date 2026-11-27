@@ -64,6 +64,19 @@ def serve(load):
                 except Exception:
                     release(ident)
                     raise
+            elif op == "tick_batch":
+                ids = req["ids"]
+                states = [sessions[i] for i in ids]
+                if any(s.boundary is not None for s in states):
+                    raise ValueError("batched session is waiting for input")
+                rows = backend.step_batch([s.state for s in states])
+                result = []
+                for ident, state, row in zip(ids, states, rows, strict=True):
+                    if "error" in row or row["ok"].get("output") is not None:
+                        release(ident)
+                    else:
+                        state.boundary = row["ok"].get("input_boundary")
+                    result.append(dict(row, id=ident))
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":

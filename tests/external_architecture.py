@@ -62,7 +62,23 @@ def describe(*args):
             trace = replies[-1]["trace"]
             assert [v["work"] for v in trace] == [dict(unit="observations",count=n) for n in [0,2,1,2]]
             assert all(t["phase"]=="filter_update" and t["tokens"]==0 for t in trace)
-            return {"plugin":"external scalar recurrence", "service_equals_sdk":True,"estimates":expected,
+            series = [dict(id=str(i),task="filter-series",trace=True,
+                           input={"initial":0.2,"observations":[0.1,0.7,-0.3,0.6,0.2][:n]})
+                      for i,n in enumerate([3,5,4,5]*3)]
+            stream = "".join(json.dumps(item)+"\n" for item in series)
+            run = subprocess.run([ROOT/"target/release/edge","run",catalog],input=stream,text=True,
+                                 capture_output=True,check=True,timeout=20)
+            sizes = []
+            batch = {v["id"]:v for v in map(json.loads,run.stdout.splitlines())}
+            for job in series:
+                row = batch[job["id"]]
+                value = 0.2
+                for x in job["input"]["observations"]:
+                    value = math.tanh(0.75*x - 0.5*value + 0.125)
+                assert row["ok"]["estimate"] == value
+                sizes.extend(t["resources"]["batch_requests"] for t in row["trace"] if t["resources"])
+            assert sizes and max(sizes) <= 4
+            return {"plugin":"external scalar recurrence", "series_batch_max":max(sizes), "series_verified":len(series),"service_equals_sdk":True,"estimates":expected,
                     "work":[t["work"] for t in trace],"final":replies[-1]["ok"]}
         finally:
             proc.terminate()

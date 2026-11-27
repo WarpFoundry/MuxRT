@@ -57,6 +57,9 @@ pub struct Plan {
     pub batch: BTreeMap<String, usize>,
     #[serde(default)]
     pub decode_batch: usize,
+    /// Compatible next steps per task. The plugin chooses an opaque key at each safe point.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub step_batch: BTreeMap<String, usize>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,
@@ -110,6 +113,12 @@ fn read_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<usize, D::Error>
 }
 
 impl Plan {
+    pub fn step_batch_limit(&self, task: &str) -> usize {
+        self.step_batch
+            .get(task)
+            .copied()
+            .unwrap_or(self.decode_batch)
+    }
     pub fn compatible(&self, catalog: &Catalog) -> bool {
         self.compute
             .iter()
@@ -161,14 +170,16 @@ pub struct WorkAmount {
     pub count: u64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InputBoundary {
     #[serde(default)]
     pub update: Value,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Progress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<WorkAmount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

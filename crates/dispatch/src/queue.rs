@@ -15,7 +15,7 @@ struct Entry {
     first_ack: Option<Instant>,
     cancelled: bool,
     failure: Option<String>,
-    batch_ready: bool,
+    batch_key: Option<String>,
     input_wait: bool,
     next_input: u64,
     pending_input: Option<InputChunk>,
@@ -28,7 +28,7 @@ struct Entry {
 }
 impl Entry {
     fn workspace<'a>(&self, plan: &'a Plan) -> &'a Memory {
-        if plan.decode_batch <= 1 && plan.batch.is_empty() {
+        if plan.step_batch_limit(&self.job.task) <= 1 && plan.batch.is_empty() {
             if let Some(budget) = self
                 .next_phase
                 .as_ref()
@@ -189,7 +189,7 @@ impl Dispatcher {
                 first_ack: None,
                 cancelled: false,
                 failure: None,
-                batch_ready: false,
+                batch_key: None,
                 input_wait: false,
                 next_input: 0,
                 pending_input: None,
@@ -585,8 +585,9 @@ impl Dispatcher {
         } = &action
         {
             let first = &self.entries[id];
-            let limit = self.catalog.plans[*plan].decode_batch;
-            if limit < 2 || !first.batch_ready {
+            let p = &self.catalog.plans[*plan];
+            let limit = p.step_batch_limit(&first.job.task);
+            if limit < 2 || first.batch_key.is_none() {
                 return action;
             }
             let mut peers: Vec<_> = self
@@ -594,7 +595,7 @@ impl Dispatcher {
                 .values()
                 .filter(|e| {
                     e.job.id != *id
-                        && e.batch_ready
+                        && e.batch_key == first.batch_key
                         && !e.input_wait
                         && e.bound == Some(*plan)
                         && !e.cancelled
@@ -701,6 +702,7 @@ impl Dispatcher {
                 Ok(p) => (p, None),
                 Err(e) => (
                     Progress {
+                        batch_key: None,
                         work: None,
                         input_boundary: None,
                         next_phase: None,
@@ -807,9 +809,11 @@ impl Dispatcher {
             });
         e.next_phase = progress.next_phase;
         e.working_ms += ms;
-        e.batch_ready = progress.telemetry["decode_batch_ready"]
-            .as_bool()
-            .unwrap_or(false);
+        e.batch_key = progress.batch_key.or_else(|| {
+            (self.catalog.plans[plan].decode_batch > 1
+                && progress.telemetry["decode_batch_ready"] == true)
+                .then(|| "legacy_decode".into())
+        });
         self.sequence += 1;
         e.ticket = self.sequence;
         e.since = self.tick;
@@ -824,7 +828,7 @@ impl Dispatcher {
             .filter(|_| !released && !e.cancelled)
         {
             e.input_wait = true;
-            e.batch_ready = false;
+            e.batch_key = None;
             return Some((
                 id,
                 json!({"await_input":true,"next_sequence":e.next_input,

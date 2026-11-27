@@ -31,6 +31,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
     d.complete(
         a,
         Progress {
+            batch_key: None,
             work: None,
             input_boundary: None,
             next_phase: None,
@@ -177,6 +178,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
         &encode,
         Progress {
             phase: "encode".into(),
+            batch_key: None,
             work: None,
             input_boundary: None,
             next_phase: Some("decode".into()),
@@ -195,6 +197,7 @@ fn bound_session_rechecks_headroom_with_next_phase_workspace() {
             &decode,
             Progress {
                 phase: "decode".into(),
+                batch_key: None,
                 work: None,
                 input_boundary: None,
                 next_phase: None,
@@ -242,6 +245,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                 &first,
                 Progress {
                     phase: "prefill".into(),
+                    batch_key: None,
                     work: None,
                     input_boundary: None,
                     next_phase: None,
@@ -268,6 +272,7 @@ fn trim_requires_ack_and_only_credits_confirmed_release() {
                 &trim,
                 Progress {
                     phase: "trim_weights".into(),
+                    batch_key: None,
                     work: None,
                     input_boundary: None,
                     next_phase: None,
@@ -298,6 +303,7 @@ fn cache_growth_requires_headroom_and_waiting_session_can_cancel() {
         let report = |phase: &str, telemetry| Progress {
             phase: phase.into(),
             tokens: 0,
+            batch_key: None,
             work: None,
             input_boundary: None,
             next_phase: None,
@@ -385,6 +391,7 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
     let progress = || Progress {
         phase: "checkpoint".into(),
         tokens: 0,
+        batch_key: None,
         work: None,
         input_boundary: Some(contracts::InputBoundary {
             update: json!({"accepted":4}),
@@ -419,4 +426,38 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
     assert!(matches!(cancel, Action::Cancel { .. }));
     done(&mut d, &cancel, false);
     assert!(d.idle());
+}
+
+#[test]
+fn arbitrary_architecture_groups_only_matching_next_steps() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 20);
+    p.step_batch.insert("test".into(), 4);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for id in ["a", "b", "c"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for (id, key) in [("a", "project:32"), ("b", "aggregate"), ("c", "project:32")] {
+        let start = step(&mut d, id);
+        d.complete(
+            &start,
+            serde_json::from_value(json!({
+                "phase":"compute","batch_key":key,"work":{"unit":"observations","count":3}
+            }))
+            .unwrap(),
+            1.,
+        );
+    }
+    let next = step(&mut d, "a");
+    let batch = d.coalesce(next);
+    match batch {
+        Action::Batch {
+            jobs, resume: true, ..
+        } => assert_eq!(
+            jobs.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c"]
+        ),
+        act => panic!("expected compatible step batch, got {act:?}"),
+    }
 }

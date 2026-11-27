@@ -1,0 +1,122 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "kv_pool_bytes": 1048576,
+  "requests": {
+    "q0": {
+      "waits_for": [],
+      "peak_page_bytes": 884736,
+      "logp": [
+        -6.0907182693481445,
+        -6.9032182693481445,
+        -6.8407182693481445
+      ]
+    },
+    "q1": {
+      "waits_for": [
+        "q0"
+      ],
+      "peak_page_bytes": 884736,
+      "logp": [
+        -6.309195041656494,
+        -7.184195041656494,
+        -7.309195041656494
+      ]
+    },
+    "q2": {
+      "waits_for": [
+        "q0",
+        "q1"
+      ],
+      "peak_page_bytes": 884736,
+      "logp": [
+        -10.85811996459961,
+        -11.63936996459961,
+        -12.65499496459961
+      ]
+    }
+  },
+  "long_requests": {
+    "bf16": {
+      "peak_sessions": 1,
+      "intervals": {
+        "q0": {
+          "first_prefill_us": 49141,
+          "final_prefill_us": 3755454,
+          "peak_reported_page_bytes": 884736
+        },
+        "q1": {
+          "first_prefill_us": 3755658,
+          "final_prefill_us": 3953665,
+          "peak_reported_page_bytes": 884736
+        },
+        "q2": {
+          "first_prefill_us": 3954039,
+          "final_prefill_us": 4153920,
+          "peak_reported_page_bytes": 884736
+        }
+      }
+    },
+    "int8_token_head": {
+      "peak_sessions": 2,
+      "intervals": {
+        "q0": {
+          "first_prefill_us": 80510,
+          "final_prefill_us": 3872829,
+          "peak_reported_page_bytes": 848640
+        },
+        "q1": {
+          "first_prefill_us": 3447014,
+          "final_prefill_us": 3980159,
+          "peak_reported_page_bytes": 848640
+        },
+        "q2": {
+          "first_prefill_us": 3872979,
+          "final_prefill_us": 4174351,
+          "peak_reported_page_bytes": 848640
+        }
+      }
+    }
+  },
+  "input_tokens": [
+    72,
+    67,
+    70
+  ],
+  "page_width": 8,
+  "model": "Qwen3.5-0.8B",
+  "three_small_requests_overlap": true,
+  "prefix_hit_tokens": [
+    56,
+    56
+  ],
+  "all_outputs_match_independent_execution": true,
+  "baseline": {
+    "commit": "6b223ba",
+    "kv_format": "native",
+    "requests": {
+      "q1": {
+        "error": "KV page pool exhausted",
+        "error_kind": "invalid_request"
+      },
+      "q0": {
+        "error": "KV page pool exhausted",
+        "error_kind": "invalid_request"
+      },
+      "q2": {
+        "ok": {
+          "ids": [
+            17,
+            18,
+            19
+          ],
+          "logp": [
+            -10.85811996459961,
+            -11.63936996459961,
+            -12.65499496459961
+          ],
+          "tail_logp": -3.0875205993652344e-05
+        }
+      }
+    }
+  }
+}

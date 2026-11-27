@@ -1,13 +1,14 @@
 use crate::{
     journal::{Journal, Level},
     worker_log::WorkerLog,
+    worker_pipe::CommandBudget,
 };
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
 use dispatch::queue::Action;
 use serde_json::{json, Value};
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader},
     path::Path,
     process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver},
@@ -57,6 +58,9 @@ impl Peer {
             warmup_report: Value::Null,
             load_report: Value::Null,
         };
+        let pipe = peer.child.stdin.as_ref().context("missing worker stdin")?;
+        let flags = rustix::fs::fcntl_getfl(pipe)?;
+        rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
@@ -85,27 +89,45 @@ impl Peer {
         q: Value,
         report: &mut Option<Value>,
     ) -> Result<Result<Value, String>> {
-        if !self.log.journal.enabled() {
-            return self.exchange(&q, report);
-        }
+        ensure!(self.child.stdin.is_some(), "worker transport is closed");
         let since = Instant::now();
         let reply = self.exchange(&q, report);
-        self.log.command(self.child.id(), &q, &reply, since);
+        if self.log.journal.enabled() {
+            self.log.command(self.child.id(), &q, &reply, since);
+        }
+        if reply.is_err() {
+            // The child may still execute a partial or timed-out command. Retire this channel
+            // before a caller can issue another command or release its admission.
+            let retiring = Instant::now();
+            self.child.stdin.take();
+            let _ = self.child.kill();
+            self.reap(retiring);
+        }
         reply
     }
     fn exchange(&mut self, q: &Value, report: &mut Option<Value>) -> Result<Result<Value, String>> {
-        let input = self.child.stdin.as_mut().context("worker stdin closed")?;
-        writeln!(input, "{q}")?;
-        input.flush()?;
+        let budget = CommandBudget::new(self.timeout);
         let op = q["op"].as_str().unwrap_or("command");
-        let s = match self.lines.recv_timeout(self.timeout) {
+        let timed_out = || {
+            anyhow!(
+                "worker timed out during {op} after {} ms",
+                self.timeout.as_millis()
+            )
+        };
+        let input = self.child.stdin.as_mut().context("worker stdin closed")?;
+        if let Err(e) = budget.send(input, q) {
+            return Err(if e.kind() == io::ErrorKind::TimedOut {
+                timed_out()
+            } else {
+                e.into()
+            });
+        }
+        let s = match self
+            .lines
+            .recv_timeout(budget.remaining().map_err(|_| timed_out())?)
+        {
             Ok(line) => line?,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                return Err(anyhow!(
-                    "worker timed out during {op} after {} ms",
-                    self.timeout.as_millis()
-                ))
-            }
+            Err(mpsc::RecvTimeoutError::Timeout) => return Err(timed_out()),
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return Err(match self.child.try_wait()? {
                     Some(status) => anyhow!("worker exited during {op} ({status})"),
@@ -124,11 +146,19 @@ impl Peer {
             .map(Value::take);
         Ok(Ok(v["ok"].take()))
     }
+    fn reap(&mut self, since: Instant) {
+        if self.child.wait().is_ok() {
+            self.log
+                .lifecycle("worker_reaped", Some(self.child.id()), Level::Info, since);
+        }
+    }
 }
 impl Drop for Peer {
     fn drop(&mut self) {
         let since = Instant::now();
-        self.child.stdin.take();
+        if self.child.stdin.take().is_none() {
+            return;
+        }
         let until = Instant::now() + Duration::from_millis(500);
         while self.child.try_wait().ok().flatten().is_none() && Instant::now() < until {
             thread::sleep(Duration::from_millis(5));
@@ -136,10 +166,7 @@ impl Drop for Peer {
         if self.child.try_wait().ok().flatten().is_none() {
             let _ = self.child.kill();
         }
-        if self.child.wait().is_ok() {
-            self.log
-                .lifecycle("worker_reaped", Some(self.child.id()), Level::Info, since);
-        }
+        self.reap(since);
     }
 }
 

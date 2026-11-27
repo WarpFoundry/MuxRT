@@ -3,6 +3,7 @@ mod install;
 pub mod journal;
 pub mod worker;
 mod worker_log;
+mod worker_pipe;
 use anyhow::{anyhow, ensure, Context, Result};
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;

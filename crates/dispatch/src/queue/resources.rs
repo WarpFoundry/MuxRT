@@ -5,17 +5,14 @@ enum Owner<'a> {
     Workspace(usize),
     Host(usize, &'a str),
     Session(usize, &'a str),
-    Transfer(&'a str, usize, usize),
+    Transfer(&'a str, &'a relocation::Reservation),
 }
 
 impl Dispatcher {
     // Admission and inspection enumerate the same owners. The hot path never serializes them.
     fn charges(&self, mut visit: impl FnMut(Owner<'_>, &Memory)) {
         for (id, grant) in &self.relocations {
-            visit(
-                Owner::Transfer(id, grant.source, grant.target),
-                &grant.amount,
-            );
+            visit(Owner::Transfer(id, grant), &grant.amount);
         }
         for (&i, r) in &self.residents {
             visit(Owner::Resident(i), &r.charged);
@@ -47,10 +44,13 @@ impl Dispatcher {
             ledger.charge(amount);
             let mut row=match owner {
                 Owner::Host(i,id)=>json!({"kind":"host_checkpoint","plan":plans[i].id,"request":id}),
-                Owner::Transfer(id,src,dst)=>json!({"kind":"transfer","request":id,"source":plans[src].id,"target":plans[dst].id}),
+                Owner::Transfer(id,grant)=>json!({"kind":"transfer","request":id,"source":plans[grant.source].id,"target":plans[grant.target].id,"peak_host_staging_ops":grant.staging_peak}),
                 Owner::Resident(i)=>{
                     let mut owner = json!({"kind":"resident","plan":plans[i].id});
                     let resident = &self.residents[&i];
+                    if resident.staging_peak > 0 {
+                        owner["peak_host_staging_ops"] = json!(resident.staging_peak);
+                    }
                     if !resident.object_loans.is_empty() {
                         owner["released_objects_mib"] = json!(resident.object_loans);
                     }

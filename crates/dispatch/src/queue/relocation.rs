@@ -14,6 +14,7 @@ pub(super) struct Reservation {
     pub(super) source: usize,
     pub(super) target: usize,
     pub(super) amount: Memory,
+    pub(super) staging_peak: usize,
     dispatched_us: u128,
     waiting: Option<String>,
 }
@@ -108,12 +109,14 @@ impl Dispatcher {
     ) {
         self.residents.get_mut(&source).unwrap().maintenance = true;
         self.residents.get_mut(&target).unwrap().maintenance = true;
+        let staging_peak = self.begin_staging();
         self.relocations.insert(
             id.into(),
             Reservation {
                 source,
                 target,
                 amount,
+                staging_peak,
                 dispatched_us: self.origin.elapsed().as_micros(),
                 waiting,
             },
@@ -154,7 +157,11 @@ impl Dispatcher {
         }
         if restored {
             self.transfer_times
-                .entry((grant.source, grant.target))
+                .entry((
+                    grant.source,
+                    grant.target,
+                    StagingLoad::from_peak(grant.staging_peak),
+                ))
                 .or_default()
                 .observe(self.entries[id].transfer_stage(), 1, ms);
             let source = self.residents.get_mut(&grant.source).unwrap();
@@ -193,7 +200,7 @@ impl Dispatcher {
             e.history.push(json!({"turn":self.tick,"phase":"relocate","tokens":0,"ms":ms,
                 "dispatch_us":grant.dispatched_us,"finish_us":self.origin.elapsed().as_micros(),
                 "resources":{"source":self.catalog.plans[grant.source].id,"target":self.catalog.plans[grant.target].id,
-                "waiting_request":grant.waiting,"restored":restored,"reserved_mib":grant.amount}}));
+                "peak_host_staging_ops":grant.staging_peak,"waiting_request":grant.waiting,"restored":restored,"reserved_mib":grant.amount}}));
         }
     }
 }
@@ -238,6 +245,7 @@ impl Dispatcher {
         ledger: &Ledger,
         available: &Memory,
     ) -> Option<PressureMove> {
+        let staging_load = self.next_staging_load();
         let mut choice = None;
         let mut best = None;
         for (&source, resident) in &self.residents {
@@ -325,7 +333,7 @@ impl Dispatcher {
                 if !fits(&projection, &free, required) {
                     continue;
                 }
-                let times = self.transfer_times.get(&(source, target));
+                let times = self.transfer_times.get(&(source, target, staging_load));
                 let group_ms = times.and_then(|samples| {
                     rows.iter()
                         .map(|e| samples.estimate(&e.transfer_stage(), 1))
@@ -370,7 +378,7 @@ impl Dispatcher {
             let targets = (waiting.job.trace && replicas.len() > 1).then(|| {
                 let estimates: BTreeMap<_, _> = replicas.iter().map(|r| (&self.catalog.plans[r.plan].id, r.group_ms)).collect();
                 json!({"waiting_request":waiting.job.id,"sessions":rows.len(),"default":self.catalog.plans[replicas[default].plan].id,
-                    "selected":self.catalog.plans[replicas[selected].plan].id,"group_transfer_ms":estimates})
+                    "selected":self.catalog.plans[replicas[selected].plan].id,"staging_load":staging_load.label(),"group_transfer_ms":estimates})
             });
             let replica = replicas.swap_remove(selected);
             best = Some(cost);

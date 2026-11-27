@@ -11,6 +11,7 @@ mod relocation;
 pub use relocation::PressureMove;
 mod resources;
 mod restart;
+mod staging;
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -22,6 +23,7 @@ use contracts::{
 };
 pub use inputs::StreamLoss;
 use serde_json::{json, Value};
+use staging::StagingLoad;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
@@ -219,6 +221,7 @@ struct Resident {
     busy: Option<String>,
     maintenance: bool,
     parking: bool,
+    staging_peak: usize,
     charged: Memory,
     reclaimable: Memory,
     reclaim_reload_ms_per_mib: BTreeMap<String, f64>,
@@ -524,8 +527,8 @@ pub struct Dispatcher {
     sequence: u64,
     origin: Instant,
     measured: BTreeMap<usize, Timings>,
-    transfer_times: BTreeMap<(usize, usize), Timings>,
-    restore_times: BTreeMap<usize, Timings>,
+    transfer_times: BTreeMap<(usize, usize, StagingLoad), Timings>,
+    restore_times: BTreeMap<(usize, StagingLoad), Timings>,
     lifecycle: BTreeMap<usize, Value>,
     pub headroom: Memory,
     probe_started: Instant,
@@ -1091,21 +1094,21 @@ impl Dispatcher {
                     && consolidation.is_none()
                 {
                     if let Some(m) = self.pressure_move(e, i, &required, &ledger, &available) {
-                        let alternative =
-                            self.transfer_times
-                                .get(&(m.source, m.target))
-                                .and_then(|times| {
-                                    let park = self.pressure_park(
-                                        e,
-                                        i,
-                                        &required,
-                                        &ledger,
-                                        &available,
-                                        Some(m.source),
-                                    )?;
-                                    let cost = self.placement_cost(&park, times, e, i)?;
-                                    Some((park, cost))
-                                });
+                        let alternative = self
+                            .transfer_times
+                            .get(&(m.source, m.target, self.next_staging_load()))
+                            .and_then(|times| {
+                                let park = self.pressure_park(
+                                    e,
+                                    i,
+                                    &required,
+                                    &ledger,
+                                    &available,
+                                    Some(m.source),
+                                )?;
+                                let cost = self.placement_cost(&park, times, e, i)?;
+                                Some((park, cost))
+                            });
                         consolidation = Some((m, alternative));
                     } else if parking.is_none() {
                         parking = self.pressure_park(e, i, &required, &ledger, &available, None);
@@ -1131,7 +1134,7 @@ impl Dispatcher {
                         m.source,
                         json!({"waiting_request":e.job.id,
                         "source":self.catalog.plans[m.source].id,"target":self.catalog.plans[m.target].id,
-                        "sessions":park.sessions.len(),"move_release_ms":cost.move_release_ms,
+                        "staging_load":self.next_staging_load().label(),"sessions":park.sessions.len(),"move_release_ms":cost.move_release_ms,
                         "park_release_ms":cost.park_release_ms,"park_resume_ms":cost.park_resume_ms,
                         "unload_sample_ms":cost.unload_ms,"release_budget_ms":cost.release_budget_ms,
                         "selected":if checkpoint {"park"} else {"relocate"}}),
@@ -1179,9 +1182,11 @@ impl Dispatcher {
             }
         }
         if let Action::Park(p) = &a {
+            let peak = self.begin_staging();
             let r = self.residents.get_mut(&p.plan).unwrap();
             r.maintenance = true;
             r.parking = true;
+            r.staging_peak = peak;
             r.physical_release = r.charged.clone();
             r.workspace = p.peak.clone();
             r.dispatched_us = self.origin.elapsed().as_micros();
@@ -1680,6 +1685,9 @@ impl Dispatcher {
         error: RequestFailure,
         ms: f64,
     ) -> Option<(String, Value)> {
+        if let Action::Restore(restore) = a {
+            self.residents.get_mut(&restore.plan)?.staging_peak = 0;
+        }
         let p = Progress {
             remaining_steps: None,
             phase: "rejected".into(),

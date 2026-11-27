@@ -88,9 +88,10 @@ impl Dispatcher {
         wanted: usize,
     ) -> Option<crate::policy::PlacementCost> {
         let events = self.lifecycle.get(&park.plan)?;
-        let sample = &events["last_park"];
+        let load = self.next_staging_load();
+        let sample = &events["park_costs"][load.label()];
         let count = park.sessions.len();
-        if sample["sessions"].as_array()?.len() != count {
+        if sample["sessions"].as_u64()? != count as u64 {
             return None;
         }
         let unload_ms = events["last_unload"]["ms"]
@@ -100,7 +101,7 @@ impl Dispatcher {
             let forecast = self.costs(waiting, wanted, &waiting.next_stage());
             (left - forecast.map_or(0., |(_, horizon)| horizon)).max(0.)
         });
-        let restores = self.restore_times.get(&park.plan)?;
+        let restores = self.restore_times.get(&(park.plan, load))?;
         let mut move_release_ms = unload_ms;
         let mut park_resume_ms = self.last_load_ms(park.plan)?;
         for id in &park.sessions {
@@ -238,6 +239,7 @@ impl Dispatcher {
         let r = self.residents.get_mut(&p.plan).unwrap();
         r.physical_release.clear();
         r.parking = false;
+        r.staging_peak = 0;
         r.maintenance = false;
         if let Some(e) = self.entries.get_mut(&p.waiting) {
             e.refused_parks.insert(p.plan);
@@ -283,17 +285,22 @@ impl Dispatcher {
             e.since = self.tick;
             if e.job.trace {
                 e.history.push(json!({"turn":self.tick,"phase":"park","tokens":0,"ms":ms,"dispatch_us":source.dispatched_us,"finish_us":finish,
-                    "resources":{"plan":self.catalog.plans[p.plan].id,"waiting_request":p.waiting,"checkpoint_bytes":bytes,"reserved_mib":p.peak}}));
+                    "resources":{"plan":self.catalog.plans[p.plan].id,"waiting_request":p.waiting,"checkpoint_bytes":bytes,"peak_host_staging_ops":source.staging_peak,"reserved_mib":p.peak}}));
             }
         }
-        self.lifecycle.entry(p.plan).or_insert_with(|| json!({}))["last_park"] = json!({"ms":ms,"retirement_ms":retirement_ms,"sessions":p.sessions,"released_reservation_mib":source.charged});
+        let events = self.lifecycle.entry(p.plan).or_insert_with(|| json!({}));
+        events["park_costs"][StagingLoad::from_peak(source.staging_peak).label()] =
+            json!({"ms":ms,"retirement_ms":retirement_ms,"sessions":p.sessions.len()});
+        events["last_park"] = json!({"ms":ms,"peak_host_staging_ops":source.staging_peak,"retirement_ms":retirement_ms,"sessions":p.sessions,"released_reservation_mib":source.charged});
     }
 
     pub(super) fn admit_restore(&mut self, task: &Restore) {
+        let peak = self.begin_staging();
         let r = self
             .residents
             .entry(task.plan)
             .or_insert_with(|| Resident::new(&self.catalog.plans[task.plan]));
+        r.staging_peak = peak;
         for (d, n) in &task.growth {
             *r.cache_debt.get_mut(d).unwrap() -= n;
             r.reserve_growth(d, *n);
@@ -311,6 +318,7 @@ impl Dispatcher {
         self.tick += 1;
         let now = Instant::now();
         let resident = self.residents.get_mut(&task.plan).unwrap();
+        resident.staging_peak = 0;
         resident.busy = None;
         resident.last = self.tick;
         resident.first_ack.get_or_insert(now);
@@ -335,6 +343,7 @@ impl Dispatcher {
 
     pub fn restored_with_report(&mut self, t: &Restore, ms: f64, report: &Value) {
         let r = self.residents.get_mut(&t.plan).unwrap();
+        let peak = std::mem::take(&mut r.staging_peak);
         let load_ms = if r.first_ack.is_none() {
             self.lifecycle
                 .get(&t.plan)
@@ -343,14 +352,12 @@ impl Dispatcher {
             Some(0.)
         };
         if let Some(load) = load_ms {
-            self.restore_times.entry(t.plan).or_default().observe(
-                self.entries[&t.id].transfer_stage(),
-                1,
-                (ms - load).max(0.),
-            );
+            self.restore_times
+                .entry((t.plan, StagingLoad::from_peak(peak)))
+                .or_default()
+                .observe(self.entries[&t.id].transfer_stage(), 1, (ms - load).max(0.));
         }
-        self.lifecycle.entry(t.plan).or_insert_with(|| json!({}))["last_restore"] =
-            json!({"ms":ms,"restore_only_ms":load_ms.map(|load| (ms-load).max(0.))});
+        self.lifecycle.entry(t.plan).or_insert_with(|| json!({}))["last_restore"] = json!({"ms":ms,"peak_host_staging_ops":peak,"restore_only_ms":load_ms.map(|load| (ms-load).max(0.))});
         r.report_pools(report);
         r.busy = None;
         r.last = self.tick;
@@ -368,7 +375,7 @@ impl Dispatcher {
         e.working_ms += ms;
         if e.job.trace {
             e.history.push(json!({"turn":self.tick,"phase":"restore","tokens":0,"ms":ms,"dispatch_us":r.dispatched_us,
-                "finish_us":self.origin.elapsed().as_micros(),"resources":{"plan":self.catalog.plans[t.plan].id,"checkpoint_bytes":t.checkpoint.bytes(),"cache_grant_mib":t.growth}}));
+                "finish_us":self.origin.elapsed().as_micros(),"resources":{"plan":self.catalog.plans[t.plan].id,"checkpoint_bytes":t.checkpoint.bytes(),"peak_host_staging_ops":peak,"cache_grant_mib":t.growth}}));
         }
     }
 

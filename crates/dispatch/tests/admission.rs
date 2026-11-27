@@ -1296,6 +1296,36 @@ fn host_image_survives_a_failed_reload_and_is_freed_on_restore_or_cancel() {
 }
 
 #[test]
+fn a_rejected_restore_releases_the_staging_operation_on_the_resident() {
+    let mut d = host_park_case(10);
+    let Some(Action::Park(p)) = d.next_action() else {
+        panic!("expected park")
+    };
+    d.parked(&p, vec![test_image()], 1.);
+    let foreground = step(&mut d, "foreground");
+    done(&mut d, &foreground, true);
+    let evict = d.next_action().unwrap();
+    assert!(matches!(evict, Action::Unload { plan: 1 }));
+    done(&mut d, &evict, false);
+    let restore = d.next_action().unwrap();
+    assert!(matches!(restore, Action::Restore(_)));
+    assert!(d.resources()["owners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|o| o["peak_host_staging_ops"] == 1));
+    assert!(d
+        .rejected(&restore, "model declined state".into(), 1.)
+        .is_some());
+    assert!(d.resources()["owners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|o| o["kind"] == "resident" && o.get("peak_host_staging_ops").is_none()));
+    assert!(d.idle());
+}
+
+#[test]
 fn independent_plugin_queues_share_one_physical_host_budget() {
     let mut gpu = plan("generation", "gpu-queue", 1);
     let mut npu = plan("encoder", "npu-queue", 1);
@@ -2501,19 +2531,38 @@ fn placement_cost_protects_deadline_slack_and_preserves_policy_choice() {
 
 #[test]
 fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
-    fn hold(d: &mut Dispatcher, id: &str, phase: &str, pin: Option<&str>) {
-        let mut request = job(id, "source", 0);
+    fn hold(d: &mut Dispatcher, model: &str, id: &str, phase: &str, pin: Option<&str>) {
+        let mut request = job(id, model, 0);
         request.plan = pin.map(str::to_owned);
         d.add(request).unwrap();
         let action = step(d, id);
-        assert_eq!(d.catalog.plans[action.plan()].id, pin.unwrap_or("source"));
+        assert_eq!(d.catalog.plans[action.plan()].id, pin.unwrap_or(model));
         let boundary = json!({"phase":"listen", "next_phase":phase, "input_boundary":{}});
         d.complete(&action, serde_json::from_value(boundary).unwrap(), 1.);
     }
-    for (second_remote_sample, limited_slots, expected) in [
-        (false, false, "local"),
-        (true, false, "remote"),
-        (true, true, "local"),
+    fn sample(d: &mut Dispatcher, phase: &str, target: &str, ms: f64) {
+        hold(d, "source", "sample", phase, None);
+        assert!(d.reserve_relocation("sample", target, 5).unwrap().is_some());
+        d.finish_relocation("sample", true, ms);
+        assert!(!d.cancel("sample").unwrap());
+        let cancel = d.next_action().unwrap();
+        assert!(matches!(cancel, Action::Cancel { .. }));
+        done(d, &cancel, false);
+    }
+    fn start_peer(d: &mut Dispatcher) {
+        hold(d, "aux", "peer", "copy", None);
+        assert!(d
+            .reserve_relocation("peer", "aux-target", 5)
+            .unwrap()
+            .is_some());
+    }
+    for (second_remote_sample, limited_slots, train_overlap, busy_at_choice, expected) in [
+        (false, false, false, false, "local"),
+        (true, false, false, false, "remote"),
+        (true, true, false, false, "local"),
+        (true, false, true, false, "remote"),
+        (true, false, true, true, "local"),
+        (true, false, false, true, "local"),
     ] {
         let source = plan("source", "gpu", 30);
         let mut local = plan("local", "gpu", 30);
@@ -2522,11 +2571,15 @@ fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
         let mut remote = plan("remote", "npu", 30);
         remote["model"] = json!("source");
         remote["step_ms"] = json!(60);
+        let aux = plan("aux", "aux-device", 20);
+        let mut aux_target = plan("aux-target", "aux-device", 20);
+        aux_target["model"] = json!("aux");
+        aux_target["step_ms"] = json!(500);
         let fg = plan("voice", "gpu", 35);
-        let cat = serde_json::from_value(json!({"version":1,"devices":{"gpu":105,"npu":100,"cpu:0":100},
-            "plugins":{"p":{"program":"unused"}},"plans":[source,local,remote,fg],"prewarm":["source","local","remote"]})).unwrap();
+        let cat = serde_json::from_value(json!({"version":1,"devices":{"gpu":105,"npu":100,"cpu:0":100,"aux-device":100},
+            "plugins":{"p":{"program":"unused"}},"plans":[source,local,remote,aux,aux_target,fg],"prewarm":["source","local","remote","aux","aux-target"]})).unwrap();
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
-        for i in 0..3 {
+        for i in 0..5 {
             assert!(matches!(d.next_action(),Some(Action::Prewarm{plan}) if plan==i));
             d.loaded(i, 1., json!({"snapshot_group":"same"}));
             d.ready(i, Value::Null);
@@ -2540,18 +2593,28 @@ fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
             if !second_remote_sample && target == "remote" && phase == "beta" {
                 continue;
             }
-            hold(&mut d, "sample", phase, None);
-            assert!(d.reserve_relocation("sample", target, 5).unwrap().is_some());
-            d.finish_relocation("sample", true, ms);
-            assert!(!d.cancel("sample").unwrap());
-            let cancel = d.next_action().unwrap();
-            assert!(matches!(cancel, Action::Cancel { .. }));
-            done(&mut d, &cancel, false);
+            sample(&mut d, phase, target, ms);
         }
-        hold(&mut d, "a", "alpha", None);
-        hold(&mut d, "b", "beta", None);
-        hold(&mut d, "pinned-local", "alpha", Some("local"));
-        hold(&mut d, "pinned-remote", "alpha", Some("remote"));
+        if train_overlap || busy_at_choice {
+            start_peer(&mut d);
+        }
+        if train_overlap {
+            for (target, phase, ms) in [
+                ("local", "alpha", 3.),
+                ("local", "beta", 5.),
+                ("remote", "alpha", 220.),
+                ("remote", "beta", 230.),
+            ] {
+                sample(&mut d, phase, target, ms);
+            }
+            if !busy_at_choice {
+                d.finish_relocation("peer", true, 500.);
+            }
+        }
+        hold(&mut d, "source", "a", "alpha", None);
+        hold(&mut d, "source", "b", "beta", None);
+        hold(&mut d, "source", "pinned-local", "alpha", Some("local"));
+        hold(&mut d, "source", "pinned-remote", "alpha", Some("remote"));
         if limited_slots {
             d.catalog.plans[2].max_sessions = std::num::NonZeroUsize::new(2);
         }
@@ -2567,11 +2630,21 @@ fn replica_choice_requires_directional_samples_for_every_phase_in_the_group() {
             continue;
         }
         assert_eq!(report["sessions"], 2);
-        assert_eq!(report["group_transfer_ms"]["local"], 91.);
+        let (local_ms, remote_ms) = if busy_at_choice {
+            (train_overlap.then_some(8.), train_overlap.then_some(450.))
+        } else {
+            (Some(91.), second_remote_sample.then_some(22.))
+        };
         assert_eq!(
-            report["group_transfer_ms"]["remote"].as_f64(),
-            second_remote_sample.then_some(22.)
+            report["staging_load"],
+            if busy_at_choice {
+                "overlapping"
+            } else {
+                "solo"
+            }
         );
+        assert_eq!(report["group_transfer_ms"]["local"].as_f64(), local_ms);
+        assert_eq!(report["group_transfer_ms"]["remote"].as_f64(), remote_ms);
     }
 }
 

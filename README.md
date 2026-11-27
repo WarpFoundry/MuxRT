@@ -67,7 +67,11 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 模型包目标含 `provider_options` 时，目录生成器调用该设备插件的 `bind_package(queue, target, release)`。其中 `queue["id"]` 为该物理计算队列的标识。插件核对可用队列和制品格式，返回 `(工作进程 ID, 启动命令配置, 计划 options)`。其中 `release` 包含包内文件名、来源和摘要；用 `@release/文件名` 访问校验后安装的制品。目标的常驻、会话、工作区和版本仍由通用目录逻辑生成。设备插件可以报告某一目标不兼容，其他设备继续生成计划。包中显式声明的提供方优先于同目录内该提供方的独立清单。
 
-已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。运行期主存和 CUDA 动态余量采样仍在服务内。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
+已实现 Linux 主机、CUDA、Intel 集成 NPU 的目录发现入口。Intel 插件独立装载预编译图、分配主存张量并通过 Level Zero 提交 NPU 命令。Linux 主存和 CUDA 显存各有独立的运行期采样命令。Intel 集成 NPU 的分配计入已注册的主存域。仓库外设备插件可使用相对导入并发布自己的执行进程，复现命令为 `python3 tests/device_plugins.py`（先构建 release 的二进制和 examples）。[外部插件协议回归与本机硬件清单](evidence/device-plugins.json)
+
+设备提供方可以在 `probe()` 的发现结果中加入 `memory_probe`。其格式与其他受信启动命令相同，包含 `program` 和可选的 `args`、`env`。目录工具将该命令绑定到本提供方注册的物理内存域。每次采样运行一次命令，标准输出为 JSON 对象，例如 `{"vram:card0":3840}`，单位为 MiB。共享域由注册该域的提供方统一采样。第三方设备仅使用主存时，直接声明自己的队列引用 `cpu:0` 即可。
+
+共享服务在独立线程中分别运行采样命令，每次结束约 1 秒后再取样，使用 GNU coreutils 的 `timeout` 将单次执行限为 2 秒。某域缺失时只暂停该域有新增额度的派发；整个命令失败时，其负责的域均暂停。已有请求可取消，健康设备继续运行。下次成功取样自动恢复授额。查看 `resources.domains[域名]` 的 `probe_provider`、`probe_state`、`probe_error` 和 `probe_age_ms` 可定位原因。采样命令所在目录为清单目录。旧清单未声明 `memory_probes` 时沿用原有主存和 CUDA 探测；`live_probe=false` 只启用配置预算。[外部显存占用回放](evidence/small-gpu/device-headroom.json)
 
 ### 部署 Intel NPU 插件
 
@@ -140,7 +144,7 @@ Rust 的 `Client::instances()` 或本机服务请求 `{"instances":true}` 返回
 
 ### 查询整机内存额度
 
-Rust 的 `Client::resources()` 和本机服务请求 `{"resources":true}` 读取同一时刻的调度账本。返回值中的 `domains` 按物理内存域给出配置上限、已预留和未预留 MiB。`observed_free_mib` 是最近一次设备探测的空闲量，`probe_age_ms` 给出样本年龄。`grantable_mib` 取未预留额度与扣除在途承诺后探测余量的较小值。没有探测样本时，观测值为 `null`，可授额度按配置上限计算。一次具体派发仍需同时满足其涉及的全部内存域和计算设备条件。
+Rust 的 `Client::resources()` 和本机服务请求 `{"resources":true}` 读取同一时刻的调度账本。返回值中的 `domains` 按物理内存域给出配置上限、已预留和未预留 MiB。`observed_free_mib` 是最近一次设备探测的空闲量，`probe_age_ms` 给出样本年龄。`grantable_mib` 取未预留额度与扣除在途承诺后探测余量的较小值。未配置实时采样的域以账本剩余额度为准。已注册采样器的域在首次样本到达前或故障期间显示 `observed_free_mib=null` 和 `grantable_mib=0`。一次具体派发仍需同时满足其涉及的全部内存域和计算设备条件。
 
 `owners` 列出实例常驻额度、当前执行步或预热的工作区、已绑定会话和在途迁移各自占用的额度。迁移行记录源与目标，源会话行一直保留到恢复确认。所有持有者在每域的预留量相加等于该域的 `reserved_mib`。这些字段可以在请求执行中查询，无需打开 `trace`。
 

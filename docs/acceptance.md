@@ -27,7 +27,7 @@
 
 | 目标 | 当前证据与待验证范围 |
 |---|---|
-| ASR 与决策、生成共享整机资源 | 已有 Qwen 生成、Kev 决策和 CPU embedding 的执行记录。单 GPU Whisper 片段转写与 BGE 交错运行已验证，证据见下文。增量音频输入及包含生成、决策的四任务混合负载待验收。 |
+| ASR 与决策、生成共享整机资源 | 已有 Qwen 生成、Kev 决策和 CPU embedding 的执行记录。单 GPU Whisper 片段转写与 BGE 交错运行已验证，证据见下文。四类任务在同一服务、同一 GPU 的短混合回放已通过。增量音频和持续混合压力待验收。 |
 | 跨任务选择多种量化变体 | 已有 Qwen 4B MLP 逐行 INT8 的数值和运行记录。更多格式、设备与任务的兼容性、实际算子路径、质量约束和选择结果须按组合验证。 |
 | 优化变体的缓存计划与隔离 | 已有 4B MLP 剪枝与权重量化的质量及耗时记录。分页计划仍待实现。验收需分别覆盖仅改权重精度、仅裁 MLP、改变 KV 头结构、改变 KV 精度，并覆盖组合变体。以该变体独立冷算核对跨页续算和快照恢复，再与原始模型比较质量退化。检查切换变体后相同前缀不会错误命中，并核对页池实际分配与调度估算。 |
 | 多模型并发缓存上限与共享页生命周期 | 已有同设备多实例资源账本。独立运行时缓存模块、Radix 索引与 PagedAttention 共用物理 KV 页待实现。固定设备预算，持续交错创建、分叉、取消并结束多模型会话；验证命中后共享页只计一次、尾页写入隔离、在途页安全、其他模型无错误命中，并分别核对池内空闲和实际归还设备的字节。 |
@@ -77,3 +77,17 @@ python tests/gpu_replay.py /tmp/small-gpu.json /tmp/limited.json --limited
 在 RTX 5060 Ti 上通过共享调度服务运行 BGE-small-zh-v1.5 和 Whisper Tiny。三条变长中文文本输出形状为 3 × 512，与独立参考逐元素最大绝对误差为 0。11 秒英文录音的最终转写与参考文本一致。两个实例都已预热，本次轨迹中 ASR 在第 27 轮编码，在第 52 轮结束；优先级较高的嵌入请求在第 31 轮执行。编码工作区额度为 256 MiB，解码每步为 64 MiB，两者是计划承诺值。Rust 调度回归另覆盖可用容量低于下一步所需额度时等待、恢复后派发。[自研引擎原始轨迹与参考核对](../evidence/small-gpu/task-plugins.json)
 
 复现时先按 README 生成两个模型的 GPU 清单，再执行 `python tests/small_gpu_tasks.py ~/models runs/tasks.json /path/to/jfk.wav /tmp/task-plugins.json`。这组数据覆盖短片段、已知语言、贪心解码和批内不同文本长度。
+
+### 调度器的四类真实工作负载回归
+
+使用一个服务进程和一份 GPU 清单，先串行取得四项输出，再提交后台自回归请求，100 ms 后并发提交 ASR、嵌入和决策请求。三个前台请求均在后台生成开始与结束之间执行完毕；四项结果逐项等于同服务单独派发时的输出。另核对 ASR 参考文本、嵌入维度与相似度、Kev 选项及自回归 token 序列。此处记录预热后的单轮功能回归。[完整派发轨迹与输出摘要](../evidence/small-gpu/four-tasks.json)
+
+调度服务对实时余量携带采样开始时间。在新请求及按阶段授额的工作项准入时，扣除尚在执行的工作区，以及采样时尚未确认的常驻和会话预留；终结任务合批时每个新增会话都计入。这个机制按内存域计算，使用计划授额的 MiB 数。独立 Rust 用例覆盖不同计算设备共用主存、加载期间采样滞后和后续采样恢复准入。
+
+复现时使用 README 指定的模型运行环境和与 Kev 适配器修订匹配的 Base。
+
+```bash
+mkdir -p runs
+python tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} --bases /path/to/bases --gpu-only --chunk 12 > runs/four.json
+python tests/four_gpu_tasks.py runs/four.json /path/to/jfk.wav runs/four-result.json
+```

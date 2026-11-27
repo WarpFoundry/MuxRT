@@ -57,8 +57,10 @@ class GraphBuffers(unittest.TestCase):
             {"a": storage[:4].cast("B").cast("i", [1, 4])},
             {"a": array("f", range(4))},
         ]:
-            with self.subTest(outputs=outputs), self.assertRaises(ValueError):
-                self.graph({"x": self.values}, outputs=outputs)
+            with self.subTest(outputs=outputs):
+                for bind in [self.graph.staging_bytes, self.graph]:
+                    with self.assertRaises(ValueError):
+                        bind({"x": self.values}, outputs=outputs)
         self.graph.library.edge_graph_run.assert_not_called()
         separate = {"a": storage[:4], "b": storage[4:]}
         result = self.graph({"x": self.values}, outputs=separate)

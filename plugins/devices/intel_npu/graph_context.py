@@ -41,6 +41,7 @@ class Graph:
             raise ValueError(f"expected graph inputs {sorted(input_names)}")
         if not outputs.keys() <= self.ports.keys() - input_names:
             raise ValueError("unknown graph output")
+        destinations = []
         for key, port in self.ports.items():
             count = prod(port["shape"])
             code = port_format(port)
@@ -71,6 +72,14 @@ class Graph:
                     )
                 if key in outputs and view.readonly:
                     raise ValueError(f"output {key} requires a writable buffer")
+                if key in outputs and len(outputs) > 1:
+                    address = C.addressof(C.c_ubyte.from_buffer(view))
+                    end = address + view.nbytes
+                    if any(
+                        address < stop and start < end for start, stop in destinations
+                    ):
+                        raise ValueError("graph output buffers overlap")
+                    destinations.append((address, end))
             yield key, code, count, count * width, view
 
     def staging_bytes(self, inputs, *, outputs=None):
@@ -87,7 +96,6 @@ class Graph:
         results = dict(supplied)
         buffers = []
         owners = []
-        destinations = []
         for key, code, count, size, view in self._bindings(inputs, supplied):
             raw = C.c_ubyte * size
             if view is None:
@@ -98,13 +106,6 @@ class Graph:
             else:
                 owner = raw.from_buffer(view)
             address = C.addressof(owner)
-            if key in supplied:
-                if any(
-                    address < end and start < address + size
-                    for start, end in destinations
-                ):
-                    raise ValueError("graph output buffers overlap")
-                destinations.append((address, address + size))
             owners.append(owner)
             buffers.append(Buffer(key.encode(), address, size))
         with self.lock:

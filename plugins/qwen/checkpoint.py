@@ -148,9 +148,7 @@ def restore(worker, ident, source, staging_bytes=None):
     quota = worker.plan.get("session_mib", {})
     limits = {device: quota.get(domain, 0) * 1048576 for device, domain in domains.items()} if "session_mib" in worker.plan else {}
     page_layers = {}
-    required = Counter()
-    for key, device in targets.items():
-        required[device] += tensors[key].numel() * tensors[key].element_size()
+    pooled = Counter()
     if cache is not None:
         for i, count in enumerate(counts):
             if not worker.graph.paged_layer(i):
@@ -158,18 +156,20 @@ def restore(worker, ident, source, staging_bytes=None):
             keys = [f"b.{i}.{j}" for j in range(count)]
             device = worker.graph.placement[i]
             width = worker.graph.pages.width
-            required[device] += (-at % width) * (worker.graph.layer_page_bytes[i] // width)
+            pooled[device] += ((at + width - 1) // width) * worker.graph.layer_page_bytes[i]
             page_layers[i] = [tensors[key] for key in keys]
             for key in keys:
                 del targets[key]
-    for device, size in required.items():
-        if device in limits and size > limits[device]:
-            raise ValueError(f"checkpoint_restore needs {size} bytes in {device}, allowance {limits[device]}")
+    if pooled and sum(pooled.values()) > worker.graph.pages.budget:
+        raise ValueError(f"checkpoint_restore needs {sum(pooled.values())} KV page bytes, pool quota {worker.graph.pages.budget}")
     placed, placement = worker.graph.transfers.place_group(
         {key: tensors[key] for key in targets}, targets, "checkpoint_restore", limits
     )
     placement["source_storage_bytes"] = {"cpu": payload}
-    placement["destination_bytes"] = dict(required)
+    private = placement["destination_bytes"]
+    placement["private_destination_bytes"] = private
+    placement["pooled_destination_bytes"] = dict(pooled)
+    placement["destination_bytes"] = dict(Counter(private) + pooled)
     state = None
     if cache is not None:
         blocks = []

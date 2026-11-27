@@ -1074,3 +1074,9 @@ RTX 5060 Ti 上使用 Qwen3.5-4B，页长 64，输入为 64 个 token，每轮�
 另以 80 轮四会话合批单独计时调度器，不执行模型前向。基线观察到 320 份不同地址的输入数组，累计 1278.88 ms；共享请求后观察到 0 份，累计 0.21 ms。可用 `cargo run --release -p dispatch --example large_inputs` 重放调度器，并用 `python3 tests/large_batch_inputs.py BGE_DIR MODEL_PYTHON OUTPUT --baseline-engine OLD_EDGE` 重放 GPU 对照。[原始数据](../evidence/small-gpu/large-batch-inputs.json) · [模型包与独立参考](../tests/large_batch_inputs.py)
 
 vLLM v0.10.2 的 V1 调度输出区分首次请求和已缓存请求，后续传递会话标识和变化的数据。本项目的调度动作共享任务无关的只读请求，模型进程持有本次推理状态。调度协议无需识别原始数组对应音频、图像还是其他输入。[vLLM 调度输出源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/core/sched/output.py#L107-L117)
+
+## 其他会话已获额度时的热实例保留
+
+同卡运行三个外部 DDIM 计划。一个热实例空闲，另一个等待输入、持有 24 MiB 尚未体现在设备采样中的会话承诺，第三个冷请求需要 473 MiB。测试探针先报告 540 MiB，再报告 485 MiB，可授予的额度对应为 516 和 461 MiB。恢复原采样后，冷请求可以在保留热实例的情况下运行。
+
+基线 `47a1c53` 在低值期间卸载热实例；`f47b7fa` 等到采样回升，保留热实例并完成冷请求。两组的三个模型输出完全一致。为使探针的一秒采样间隔短于重载成本，测试给热实例的启动器加了 1.5 秒延时，实测装载时间分别为 2.39 和 2.37 秒。仅当近期余量恢复后仍可承担当前全部承诺，且等待仍处于实测重载时间内，交互策略才延缓这次卸载。调度器回归同时覆盖了恢复后仍不足的情形。[完整记录](../evidence/small-gpu/warm-session-commitments.json) · [GPU 回放](../tests/warm_session_commitments.py)

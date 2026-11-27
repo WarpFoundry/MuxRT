@@ -1,0 +1,48 @@
+{
+  "before": {
+    "raw_free_mib": [
+      540,
+      485
+    ],
+    "grantable_mib": [
+      516,
+      461
+    ],
+    "cold_request_mib": 473,
+    "injected_donor_start_ms": 1500,
+    "measured_reload_ms": 2387.834098,
+    "donor_states_during_drop": [
+      "maintenance",
+      "ready",
+      "unloaded"
+    ],
+    "donor_resident_after_recovery": false,
+    "all_three_outputs_equal": true,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "after": {
+    "raw_free_mib": [
+      540,
+      485
+    ],
+    "grantable_mib": [
+      516,
+      461
+    ],
+    "cold_request_mib": 473,
+    "injected_donor_start_ms": 1500,
+    "measured_reload_ms": 2372.757263,
+    "donor_states_during_drop": [
+      "ready"
+    ],
+    "donor_resident_after_recovery": true,
+    "all_three_outputs_equal": true,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  }
+}

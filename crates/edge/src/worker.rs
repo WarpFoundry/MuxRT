@@ -136,13 +136,26 @@ impl Instance {
         directory: &Path,
         staging_bytes: Option<u64>,
     ) -> Result<Value> {
-        ensure!(
-            staging_bytes.is_none() || self.peer.bounded_staging,
-            "worker does not support bounded snapshot staging"
-        );
-        self.peer
-            .call(json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}))?
+        self.snapshot_command(op, id, directory, staging_bytes)?
             .map_err(|e| anyhow!("{e}"))
+    }
+
+    /// An inner error is a recoverable protocol rejection. A transport failure
+    /// invalidates the worker, including any other sessions bound to it.
+    pub fn snapshot_command(
+        &mut self,
+        op: &str,
+        id: &str,
+        directory: &Path,
+        staging_bytes: Option<u64>,
+    ) -> Result<Result<Value, String>> {
+        if staging_bytes.is_some() && !self.peer.bounded_staging {
+            return Ok(Err(
+                "worker does not support bounded snapshot staging".into()
+            ));
+        }
+        self.peer
+            .call(json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}))
     }
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         let p = &mut self.peer;

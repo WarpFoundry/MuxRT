@@ -1,4 +1,5 @@
 mod probe;
+mod relocation;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use contracts::{Catalog, InputChunk, Request};
 use dispatch::{
@@ -15,7 +16,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         mpsc::{self, Receiver, Sender},
-        Arc,
+        Arc, Mutex,
     },
     thread,
     time::Instant,
@@ -24,6 +25,8 @@ use std::{
 type Reply = Sender<Value>;
 enum Event {
     Instances(Reply),
+    Relocate(relocation::Move),
+    Moved(relocation::Finished),
     Submit(Request, Reply),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
@@ -35,6 +38,13 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let v: Value = serde_json::from_str(text)?;
     let event = if v["instances"] == true {
         Event::Instances(reply)
+    } else if let Some(id) = v["relocate"].as_str() {
+        Event::Relocate(relocation::Move {
+            id: id.into(),
+            target: v["target"].as_str().context("missing target plan")?.into(),
+            staging_mib: v["staging_mib"].as_u64().context("missing staging_mib")?,
+            reply,
+        })
     } else if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
     } else if let Some(id) = v["append_input"].as_str() {
@@ -48,11 +58,17 @@ fn request(text: &str, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     };
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
-fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) -> Sender<Action> {
+struct Actor {
+    commands: Sender<Action>,
+    slot: Arc<Mutex<Option<Instance>>>,
+}
+fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) -> Actor {
     let (tx, rx) = mpsc::channel::<Action>();
+    let slot = Arc::new(Mutex::new(None));
+    let worker = slot.clone();
     thread::spawn(move || {
-        let mut instance = None;
         for a in rx {
+            let mut instance = worker.lock().unwrap();
             let start = Instant::now();
             let mut loaded = None;
             let result = (|| {
@@ -63,7 +79,7 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
                         start.elapsed().as_secs_f64() * 1000.,
                         worker.load_report().clone(),
                     ));
-                    instance = Some(worker);
+                    *instance = Some(worker);
                 }
                 instance.as_mut().context("missing instance")?.process(&a)
             })();
@@ -86,19 +102,62 @@ fn actor(index: usize, cat: Arc<Catalog>, root: PathBuf, events: Sender<Event>) 
             }
         }
     });
-    tx
+    Actor { commands: tx, slot }
 }
+
+fn retire(
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+    plan: usize,
+    error: String,
+    ms: f64,
+) {
+    actors.remove(&plan);
+    for id in core.lost(plan, &error, ms) {
+        if let Some(reply) = clients.remove(&id) {
+            let _ = reply.send(json!({"id":id,"error":error}));
+        }
+    }
+    for (id, reason) in core.take_unroutable() {
+        if let Some(reply) = clients.remove(&id) {
+            let _ = reply.send(json!({"id":id,"error":reason}));
+        }
+    }
+}
+
 fn event(
     e: Event,
     core: &mut Dispatcher,
     clients: &mut BTreeMap<String, Reply>,
-    actors: &mut BTreeMap<usize, Sender<Action>>,
+    actors: &mut BTreeMap<usize, Actor>,
+    pending: &mut BTreeMap<String, relocation::Move>,
     draining: &mut bool,
 ) {
     match e {
         Event::Headroom(start, m) => core.observe_headroom(start, m),
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());
+        }
+        Event::Relocate(request) => {
+            if pending.contains_key(&request.id) {
+                let _ = request
+                    .reply
+                    .send(json!({"id":request.id,"error":"transfer already pending"}));
+            } else {
+                pending.insert(request.id.clone(), request);
+            }
+        }
+        Event::Moved(done) => {
+            let id = done.request.id;
+            core.finish_relocation(&id, done.result.is_ok(), done.ms);
+            if let Some((plan, error)) = done.fault {
+                retire(core, clients, actors, plan, error, done.ms);
+            }
+            let answer = done
+                .result
+                .unwrap_or_else(|e| json!({"id":id,"error":e.to_string()}));
+            let _ = done.request.reply.send(answer);
         }
         Event::Drain => *draining = true,
         Event::Submit(job, reply) => {
@@ -161,19 +220,7 @@ fn event(
                         }
                     }
                 }
-                Outcome::Lost(error) => {
-                    actors.remove(&a.plan());
-                    for id in core.lost(a.plan(), &error, ms) {
-                        if let Some(c) = clients.remove(&id) {
-                            let _ = c.send(json!({"id":id,"error":error}));
-                        }
-                    }
-                    for (id, reason) in core.take_unroutable() {
-                        if let Some(reply) = clients.remove(&id) {
-                            let _ = reply.send(json!({"id":id,"error":reason}));
-                        }
-                    }
-                }
+                Outcome::Lost(error) => retire(core, clients, actors, a.plan(), error, ms),
                 outcome => {
                     let settled = match outcome {
                         Outcome::Advanced(p) => core.complete(&a, p, ms),
@@ -203,6 +250,7 @@ fn drive(
     let cat: Arc<Catalog> = Arc::new(serde_json::from_slice(&content)?);
     let mut core = Dispatcher::new(serde_json::from_slice(&content)?, policy)?;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
+    let mut pending = BTreeMap::new();
     let mut drain = false;
     if cat.live_probe {
         if !cat.prewarm.is_empty() {
@@ -231,7 +279,14 @@ fn drive(
             }
         };
         for ev in first.into_iter().chain(rx.try_iter()) {
-            event(ev, &mut core, &mut clients, &mut actors, &mut drain);
+            event(
+                ev,
+                &mut core,
+                &mut clients,
+                &mut actors,
+                &mut pending,
+                &mut drain,
+            );
         }
         if drain {
             core.close_input_on_eof();
@@ -241,11 +296,13 @@ fn drive(
                 let _ = reply.send(json!({"id":id,"error":"deadline exceeded"}));
             }
         }
+        relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {
             let a = core.coalesce(a);
             actors
                 .entry(a.plan())
                 .or_insert_with(|| actor(a.plan(), cat.clone(), root.clone(), tx.clone()))
+                .commands
                 .send(a)
                 .map_err(|_| anyhow!("instance actor stopped"))?;
         }

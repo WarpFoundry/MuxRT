@@ -184,3 +184,7 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时服务中正在生成的 Qwen 子进程发送 SIGKILL。生成请求收到执行步通信中断的错误。释放进程后，指定该计划的立即重试报告剩余退避时间。原 Whisper 会话接收剩余样本，176,000 个样本的最终输出与整段独立转写逐 token 相符；同卡 BGE 输出与故障前完全一致。两者均未重新加载。退避结束后，新的 Qwen 请求生成 48 个 token，与独立运行一致。此次使用 1500 ms 的测试退避窗口。整卡驱动重置和在其他实例上恢复已崩溃会话的已提交状态仍待验证。[各实例结果、耗时及返回错误](../evidence/small-gpu/instance-lifecycle.json)
 
 运行 `python tests/gpu_instance_isolation.py FOUR_MODEL_CATALOG jfk.wav RESULT` 可复现。脚本使用自己的临时服务。单元回归另覆盖按清单顺序预热、启动期间主存竞争、复用已加载实例、连续失败后延长退避、保留已排队请求并选用同模型其他健康计划。旧清单和外部插件默认按需装载。[单卡回放程序](../tests/gpu_instance_isolation.py) · [准入与路由测试](../crates/dispatch/tests/admission.rs)
+
+### 共享调度服务的显式会话迁移
+
+单 GPU 上启动两个独立的 Qwen3.5-0.8B 执行实例，用同一个活动请求依次验证超出整机额度、插件拒绝零暂存额度、64 MiB 暂存额度迁移成功。第一个拒绝发生在调度准入，第二个发生在源实例导出前，第三次由目标实例恢复并完成请求。64 个生成 token ID 与单实例对照逐项一致。重放入口为 `python3 tests/service_relocation.py CATALOG REPORT`，结果见 [GPU 回放记录](../evidence/small-gpu/service-relocation.json)。本次覆盖同 GPU、常驻目标、主动发起的迁移。

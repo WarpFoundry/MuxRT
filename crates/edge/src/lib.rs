@@ -31,6 +31,10 @@ impl Client {
     pub fn append_input(&self, id: &str, chunk: &InputChunk) -> Result<Value> {
         self.exchange(json!({"append_input":id, "chunk":chunk}))
     }
+    /// Move a live session at its next safe point to a compatible resident plan.
+    pub fn relocate(&self, id: &str, target: &str, staging_mib: u64) -> Result<Value> {
+        self.exchange(json!({"relocate":id, "target":target, "staging_mib":staging_mib}))
+    }
     pub fn instances(&self) -> Result<Value> {
         self.exchange(json!({"instances":true}))
     }

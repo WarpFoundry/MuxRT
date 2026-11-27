@@ -1,4 +1,5 @@
 mod prewarm;
+mod relocation;
 mod restart;
 use crate::{
     ledger::Ledger,
@@ -181,6 +182,7 @@ pub struct Dispatcher {
     pending_warm: VecDeque<usize>,
     failures: BTreeMap<usize, restart::Failure>,
     residents: BTreeMap<usize, Resident>,
+    relocations: BTreeMap<String, relocation::Reservation>,
     tick: u64,
     sequence: u64,
     origin: Instant,
@@ -228,6 +230,7 @@ impl Dispatcher {
             policy,
             entries: BTreeMap::new(),
             residents: BTreeMap::new(),
+            relocations: BTreeMap::new(),
             tick: 0,
             sequence: 0,
             origin: Instant::now(),
@@ -316,6 +319,9 @@ impl Dispatcher {
     }
     fn ledger(&self) -> Ledger<'_> {
         let mut l = Ledger::new(&self.catalog.devices);
+        for grant in self.relocations.values() {
+            l.charge(&grant.amount);
+        }
         for r in self.residents.values() {
             l.charge(&r.charged);
             if r.busy.is_some() || r.prewarming {
@@ -346,6 +352,9 @@ impl Dispatcher {
                 }
             }
         };
+        for grant in self.relocations.values() {
+            reserve(&grant.amount);
+        }
         for resident in self.residents.values() {
             if resident
                 .first_ack

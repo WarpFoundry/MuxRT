@@ -1,0 +1,74 @@
+{
+  "model": "Qwen3.5-0.8B",
+  "device": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "compared_tokens": 64,
+  "identical_token_ids": true,
+  "final_plan": "text-b",
+  "admission_error": "insufficient transfer capacity [\"cpu:0\"]",
+  "staging_error": "checkpoint_export needs 19832832 bytes in cpu, allowance 0",
+  "transfers": [
+    {
+      "dispatch_us": 10959282,
+      "finish_us": 10960369,
+      "ms": 0.945105,
+      "phase": "relocate",
+      "resources": {
+        "reserved_mib": {
+          "cpu:0": 0,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1560
+        },
+        "restored": false,
+        "source": "text-a",
+        "target": "text-b"
+      },
+      "tokens": 0,
+      "turn": 69
+    },
+    {
+      "dispatch_us": 11036736,
+      "finish_us": 11061399,
+      "ms": 24.377097,
+      "phase": "relocate",
+      "resources": {
+        "reserved_mib": {
+          "cpu:0": 64,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1560
+        },
+        "restored": true,
+        "source": "text-a",
+        "target": "text-b"
+      },
+      "tokens": 0,
+      "turn": 70
+    }
+  ],
+  "worker_reports": {
+    "destination": {
+      "placement": {
+        "destination_bytes": {
+          "cuda": 19881984
+        },
+        "source_storage_bytes": {
+          "cpu": 19881984
+        }
+      },
+      "restore_ms": 5.611988999589812
+    },
+    "id": "moving",
+    "snapshot": {
+      "bytes": 19886552,
+      "export_ms": 15.044422001665223,
+      "placement": {
+        "destination_bytes": {
+          "cpu": 19881984
+        },
+        "source_storage_bytes": {
+          "cuda:0": 19881984
+        }
+      }
+    },
+    "target": "text-b"
+  }
+}

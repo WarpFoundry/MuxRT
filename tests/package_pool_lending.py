@@ -72,6 +72,11 @@ class Model:
     def open(self, task, data):
         return State(data["value"])
 
+    def step_with_budget(self, state, budget_ms):
+        result = self.step(state)
+        result.setdefault("telemetry", {})["received_ms"] = budget_ms
+        return result
+
     def step(self, state):
         if not state.ready:
             return {"phase":"await", "input_boundary":{"update": state.value}}
@@ -98,6 +103,7 @@ def run():
         cat = catalog("--device", DOMAIN, "--python", sys.executable, donor, peer)
         # Active donor (32+1) plus cold peer (18+1+1) exceed the ledger by 14 MiB.
         cat["devices"][DOMAIN] = 39
+        cat["step_slice_ms"] = 2
         with serve(root, cat, os.environ.copy()) as sock:
             initial = call(
                 sock,
@@ -133,6 +139,7 @@ def run():
                 },
             )
             assert end["ok"] == 42
+            assert end["trace"][-1]["resources"]["received_ms"] == 2
             history = end["instance_lifecycle"][row["plan"]]
             assert history["last_pool_revocation"]["revoked_mib"] == 14
             assert history["last_cache_grant"]["granted_mib"] == 18

@@ -9,6 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from deadline_outcomes import wait_for
 from device_headroom import catalog
 from package_checkpoints import serve
 from package_pool_lending import DOMAIN, MIB, package
@@ -84,9 +85,16 @@ def run():
         )
         cat = catalog("--device", DOMAIN, "--python", sys.executable, donor, peer)
         cat["devices"][DOMAIN] = 63
+        cat["step_slice_ms"] = 2
         next(p for p in cat["plans"] if p["model"] == "peer")["work_mib"][DOMAIN] = 24
         marker = root / "entered"
-        env = dict(os.environ, EDGE_TEST_RENEW_BARRIER=str(marker))
+        env = dict(
+            os.environ,
+            EDGE_TEST_RENEW_BARRIER=str(marker),
+            EDGE_LOG_DIR=str(root),
+            EDGE_LOG_LEVEL="debug",
+            EDGE_LOG_SAMPLE_EVERY="1",
+        )
         with serve(root, cat, env) as sock:
 
             def lookup(ident):
@@ -137,7 +145,24 @@ def run():
                 "last_unload" not in history
                 and history["last_resident_grant"]["object"] == "buckets"
             )
+
+            def restored_tick():
+                for line in (root / "edge.jsonl").read_text().splitlines():
+                    if not line.endswith("}"):
+                        continue
+                    row = json.loads(line)
+                    fields = row["fields"]
+                    if (
+                        row["event"] == "worker_command"
+                        and fields.get("op") == "tick"
+                        and fields.get("request_id") == "restored"
+                    ):
+                        return fields
+
+            tick = wait_for(restored_tick, bool)
+            assert tick.get("budget_ms") == 2, tick
             return dict(
+                renewed_tick_budget_ms=tick["budget_ms"],
                 lent=lent,
                 restored=ready,
                 original=before["ok"],

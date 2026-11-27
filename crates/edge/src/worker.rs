@@ -380,12 +380,15 @@ impl Instance {
                 if !self.renew_resident(domain, object, *mib)? {
                     return Ok(Outcome::RenewalDeclined);
                 }
-                return self.process(&Action::Step {
-                    plan: *plan,
-                    id: id.clone(),
-                    start: start.clone(),
-                    cold: false,
-                });
+                return self.process_with_budget(
+                    &Action::Step {
+                        plan: *plan,
+                        id: id.clone(),
+                        start: start.clone(),
+                        cold: false,
+                    },
+                    budget,
+                );
             }
             Action::GrowAndStep {
                 plan,
@@ -399,12 +402,15 @@ impl Instance {
                     domain: domain.clone(),
                     mib: *mib,
                 })?;
-                return self.process(&Action::Step {
-                    plan: *plan,
-                    id: id.clone(),
-                    start: None,
-                    cold: false,
-                });
+                return self.process_with_budget(
+                    &Action::Step {
+                        plan: *plan,
+                        id: id.clone(),
+                        start: None,
+                        cold: false,
+                    },
+                    budget,
+                );
             }
             Action::Restore(task) => {
                 for (domain, mib) in &task.growth {

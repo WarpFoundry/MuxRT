@@ -3,7 +3,7 @@ mod install;
 pub mod journal;
 pub mod worker;
 mod worker_log;
-use anyhow::{anyhow, ensure, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use dispatch::queue::Action;
 use serde_json::{json, Value};
@@ -124,6 +124,22 @@ impl Executor {
         }
         Ok(progress.telemetry)
     }
+    /// Return only unused pool quota. The caller keeps physical memory samples unchanged.
+    pub fn revoke_pool(&mut self, domain: &str, mib: u64) -> Result<u64> {
+        let progress = self.apply(Action::RevokePool {
+            plan: 0,
+            domain: domain.into(),
+            mib,
+        })?;
+        if let Some(message) = progress.telemetry["error"].as_str() {
+            return Err(anyhow!("{message}"));
+        }
+        progress.telemetry["revoked_mib"]
+            .as_u64()
+            .filter(|n| *n <= mib)
+            .context("worker did not confirm the revoked quota")
+    }
+
     /// Grant cache capacity up to the plan ceiling after the host has reserved it.
     pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
         self.apply(Action::GrowCache {

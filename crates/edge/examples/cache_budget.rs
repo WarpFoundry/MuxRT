@@ -23,6 +23,12 @@ fn main() -> Result<()> {
         "input":{"input_ids":(40..650).collect::<Vec<u32>>(),"select_ids":[17,18,19]}}))?;
     let plan_id = plan.id.clone();
     let mut exec = Executor::load(&catalog, &plan_id, path.parent().context("invalid path")?)?;
+    let unused = exec.revoke_pool(&domain, pool + 1)?;
+    ensure!(
+        unused == pool && exec.revoke_pool(&domain, 1)? == 0,
+        "unexpected unused quota"
+    );
+    exec.grant_cache(&domain, unused)?;
     let mut step = exec.start(request.clone())?;
     let reference = loop {
         if let Some(output) = step.output {
@@ -67,7 +73,7 @@ fn main() -> Result<()> {
     );
     println!(
         "{}",
-        json!({"trim":report,"granted_mib":grants,"equal":true,"output":output})
+        json!({"revoked_unused_mib":unused,"trim":report,"granted_mib":grants,"equal":true,"output":output})
     );
     Ok(())
 }

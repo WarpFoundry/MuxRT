@@ -350,11 +350,13 @@ impl Instance {
                     telemetry: report,
                 }));
             }
-            Action::TrimWeights { domain, mib, .. } | Action::TrimMemory { domain, mib, .. } => {
-                let op = if matches!(a, Action::TrimMemory { .. }) {
-                    "trim_memory"
-                } else {
-                    "trim_weights"
+            Action::RevokePool { domain, mib, .. }
+            | Action::TrimWeights { domain, mib, .. }
+            | Action::TrimMemory { domain, mib, .. } => {
+                let op = match a {
+                    Action::RevokePool { .. } => "revoke_pool",
+                    Action::TrimMemory { .. } => "trim_memory",
+                    _ => "trim_weights",
                 };
                 let keep_pages = matches!(
                     a,
@@ -401,8 +403,7 @@ impl Instance {
         match p.call(json!({"op":"tick","id":id}))? {
             Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
             Err(e) => {
-                let report = p
-                    .call(json!({"op":"cancel","id":id}))?
+                p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 Ok(Outcome::Rejected(e))
             }

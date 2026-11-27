@@ -12,4 +12,5 @@ contracts = { path = "../contracts" }
 dispatch = { path = "../dispatch" }
 sha2 = "0.10"
 tempfile = "3"
+rustix = { version = "1", features = ["fs"] }
 host-state = { path = "../host-state" }

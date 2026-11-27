@@ -1,5 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
+pub mod journal;
 pub mod worker;
 use anyhow::{anyhow, ensure, Result};
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};

@@ -87,6 +87,7 @@ dependencies = [
  "contracts",
  "dispatch",
  "host-state",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

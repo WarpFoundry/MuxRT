@@ -1,0 +1,38 @@
+{
+  "periodic": {
+    "raw_mib_before": 31,
+    "next_raw_mib": 33,
+    "required_mib": 33,
+    "allocator_returned_bytes": 23068672,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.061988,
+    "first_dispatch_ms": null,
+    "work_ms": 0.0,
+    "recovered_outputs_equal": true
+  },
+  "recovered": {
+    "raw_mib_before": 31,
+    "next_raw_mib": 33,
+    "required_mib": 33,
+    "allocator_returned_bytes": 23068672,
+    "deadline_ms": 250,
+    "completed": true,
+    "elapsed_ms": 13.925689,
+    "first_dispatch_ms": 9.149047000000001,
+    "work_ms": 3.9382559999999995,
+    "recovered_outputs_equal": true
+  },
+  "still_low": {
+    "raw_mib_before": 31,
+    "next_raw_mib": 31,
+    "required_mib": 33,
+    "allocator_returned_bytes": 23068672,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.072107,
+    "first_dispatch_ms": null,
+    "work_ms": 0.0,
+    "recovered_outputs_equal": true
+  }
+}

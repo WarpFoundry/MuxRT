@@ -138,6 +138,7 @@ fn event(
                         Outcome::Advanced(p) => (p, None),
                         Outcome::Rejected(e) => (
                             Progress {
+                                next_phase: None,
                                 telemetry: Default::default(),
                                 phase: "rejected".into(),
                                 tokens: 0,

@@ -143,6 +143,7 @@ impl Instance {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    next_phase: None,
                     telemetry: Default::default(),
                     phase: "cancel".into(),
                     tokens: 0,
@@ -152,6 +153,7 @@ impl Instance {
             Action::Unload { .. } => {
                 p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
                 return Ok(Outcome::Advanced(Progress {
+                    next_phase: None,
                     telemetry: Default::default(),
                     phase: "unload".into(),
                     tokens: 0,

@@ -55,6 +55,9 @@ pub struct Plan {
     pub resident_mib: Memory,
     pub session_mib: Memory,
     pub work_mib: Memory,
+    /// Optional per-phase workspace within work_mib. Batch plans retain their full batch budget.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub phase_work_mib: BTreeMap<String, Memory>,
     pub context: usize,
     pub chunk: usize,
     #[serde(default)]
@@ -124,6 +127,9 @@ pub struct Catalog {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Progress {
     pub phase: String,
+    /// Expected phase after this safe point. Missing or unknown phases use the full workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_phase: Option<String>,
     #[serde(default)]
     pub telemetry: Value,
     pub tokens: usize,

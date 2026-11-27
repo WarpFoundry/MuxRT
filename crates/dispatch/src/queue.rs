@@ -1,6 +1,6 @@
 use crate::{ledger::Ledger, policy::Policy};
 use anyhow::{bail, ensure, Result};
-use contracts::{Catalog, Progress, Request, ABI};
+use contracts::{Catalog, Memory, Plan, Progress, Request, ABI};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -14,16 +14,33 @@ struct Entry {
     bound: Option<usize>,
     cancelled: bool,
     batch_ready: bool,
+    next_phase: Option<String>,
     submitted: Instant,
     first_dispatch_ms: Option<f64>,
     working_ms: f64,
     history: Vec<Value>,
 }
+impl Entry {
+    fn workspace<'a>(&self, plan: &'a Plan) -> &'a Memory {
+        if plan.decode_batch <= 1 && plan.batch.is_empty() {
+            if let Some(budget) = self
+                .next_phase
+                .as_ref()
+                .and_then(|phase| plan.phase_work_mib.get(phase))
+            {
+                return budget;
+            }
+        }
+        &plan.work_mib
+    }
+}
+
 #[derive(Default)]
 struct Resident {
     dispatched_us: u128,
     busy: Option<String>,
     unloading: bool,
+    workspace: Memory,
     last: u64,
 }
 
@@ -83,7 +100,10 @@ impl Dispatcher {
                     && catalog.plugins.contains_key(&p.plugin)
                     && p.context > 0
                     && p.chunk > 0
-                    && !p.compute.is_empty(),
+                    && !p.compute.is_empty()
+                    && p.phase_work_mib.values().all(|budget| budget.iter().all(
+                        |(domain, size)| p.work_mib.get(domain).is_some_and(|limit| size <= limit)
+                    )),
                 "invalid plan {}",
                 p.id
             );
@@ -129,6 +149,7 @@ impl Dispatcher {
                 bound: None,
                 cancelled: false,
                 batch_ready: false,
+                next_phase: None,
                 submitted: Instant::now(),
                 first_dispatch_ms: None,
                 working_ms: 0.0,
@@ -155,7 +176,7 @@ impl Dispatcher {
             let p = &self.catalog.plans[i];
             l.charge(&p.resident_mib);
             if r.busy.is_some() {
-                l.charge(&p.work_mib);
+                l.charge(&r.workspace);
             }
         }
         for i in self.entries.values().filter_map(|e| e.bound) {
@@ -229,7 +250,7 @@ impl Dispatcher {
                     break 'requests;
                 }
                 let cold = !self.residents.contains_key(&i);
-                let mut required = vec![&p.work_mib];
+                let mut required = vec![e.workspace(p)];
                 if cold {
                     required.push(&p.resident_mib);
                 }
@@ -237,7 +258,7 @@ impl Dispatcher {
                     required.push(&p.session_mib);
                 }
                 let mut shortage = ledger.shortage(&required);
-                if e.bound.is_none() {
+                if e.bound.is_none() || !p.phase_work_mib.is_empty() {
                     for (device, free) in &self.headroom {
                         let extra = required
                             .iter()
@@ -295,6 +316,11 @@ impl Dispatcher {
                 let e = self.entries.get_mut(id)?;
                 e.first_dispatch_ms
                     .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
+                r.workspace = if matches!(&a, Action::Cancel { .. }) {
+                    Memory::new()
+                } else {
+                    e.workspace(&self.catalog.plans[*plan]).clone()
+                };
                 e.bound = Some(*plan);
                 r.busy = Some(id.clone());
                 r.dispatched_us = self.origin.elapsed().as_micros();
@@ -432,6 +458,7 @@ impl Dispatcher {
                 Ok(p) => (p, None),
                 Err(e) => (
                     Progress {
+                        next_phase: None,
                         phase: "rejected".into(),
                         tokens: 0,
                         telemetry: Value::Null,
@@ -471,6 +498,7 @@ impl Dispatcher {
             *previous = 0.8 * *previous + 0.2 * ms;
         }
         let e = self.entries.get_mut(&id)?;
+        e.next_phase = progress.next_phase;
         e.working_ms += ms;
         e.batch_ready = progress.telemetry["decode_batch_ready"]
             .as_bool()
@@ -480,7 +508,7 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             e.history.push(
-                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"resources":progress.telemetry,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
+                json!({"turn":self.tick,"phase":progress.phase,"tokens":progress.tokens,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()}),
             );
         }
         let released = matches!(a, Action::Cancel { .. }) || progress.output.is_some();

@@ -31,6 +31,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
     d.complete(
         a,
         Progress {
+            next_phase: None,
             telemetry: Default::default(),
             phase: "step".into(),
             tokens: 1,
@@ -158,4 +159,46 @@ fn retirement_policy_can_favor_expensive_to_reload_instances() {
     use dispatch::policy::Policy;
     assert!(Interactive.eviction_key(&expensive, 1) > Interactive.eviction_key(&cheap, 4));
     assert!(RoundRobin.eviction_key(&expensive, 1) < RoundRobin.eviction_key(&cheap, 4));
+}
+
+#[test]
+fn bound_session_rechecks_headroom_with_next_phase_workspace() {
+    let mut cat = catalog();
+    let domain = "gpu".to_string();
+    cat.plans[0]
+        .phase_work_mib
+        .insert("decode".into(), [(domain.clone(), 2)].into());
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("asr", "large", 0)).unwrap();
+    let encode = step(&mut d, "asr");
+    d.complete(
+        &encode,
+        Progress {
+            phase: "encode".into(),
+            next_phase: Some("decode".into()),
+            tokens: 0,
+            telemetry: Value::Null,
+            output: None,
+        },
+        1.,
+    );
+    d.headroom.insert(domain.clone(), 1);
+    assert!(d.next_action().is_none());
+    d.headroom.insert(domain.clone(), 2);
+    let decode = step(&mut d, "asr");
+    let (_, result) = d
+        .complete(
+            &decode,
+            Progress {
+                phase: "decode".into(),
+                next_phase: None,
+                tokens: 1,
+                telemetry: Value::Null,
+                output: Some(json!(true)),
+            },
+            1.,
+        )
+        .unwrap();
+    assert_eq!(result["trace"][0]["reserved_work_mib"][&domain], 5);
+    assert_eq!(result["trace"][1]["reserved_work_mib"][&domain], 2);
 }

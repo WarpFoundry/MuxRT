@@ -10,6 +10,7 @@ from transformers import WhisperFeatureExtractor, WhisperTokenizerFast
 
 class Transcriber:
     task = "asr"
+    next_phase = "asr_decode"
 
     def __init__(self, root, weights):
         config = json.loads((root / "config.json").read_text())

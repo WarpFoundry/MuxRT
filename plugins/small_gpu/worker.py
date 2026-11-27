@@ -56,6 +56,8 @@ def serve():
                                    cuda_peak_allocated_mib=torch.cuda.max_memory_allocated()/1048576,
                                    process_peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024)
                     result = dict(phase=phase, tokens=tokens, telemetry=metrics, output=output)
+                    if output is None:
+                        result["next_phase"] = model.next_phase
                 except Exception:
                     sessions.pop(key, None)
                     raise

@@ -99,6 +99,8 @@ def build(args):
                                   resident_mib={device: 640, "cpu:0": 1024},
                                   session_mib={device: 32, "cpu:0": 16}, work_mib={device: 256},
                                   options=dict(weights=str(d))))
+                if whisper:
+                    plans[-1]["phase_work_mib"] = {"asr_decode": {device: 64}}
             continue
         text = c.get("text_config", c)
         if text["model_type"] != "qwen3_5_text":

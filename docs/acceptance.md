@@ -552,3 +552,30 @@ EDGE_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 tests/deadline_routing.py "$OUT/p
 ```
 
 调度回归另外覆盖热实例无空位、时限太短、无需等待、在途步超出估时、其他设备继续工作、同级请求按最迟启动时间排序及批宽为后续工作留时。未声明剩余步数的包只能预测下一安全点。完整流水线延迟与吞吐需要用对应业务负载另行测量。
+
+
+### CUDA 图桶与同卡模型的显存借用
+
+RTX 5060 Ti 上，Qwen3.5-0.8B 在 5443 MiB 逻辑显存上限内运行 48 token 的后台生成。前台 Kev-0.8B 在同卡提交决策请求，还需要 1 MiB 额度。对照使用同一个调度服务、同一份计划和权重，替换 Qwen/Kev 工作进程代码。两版都在后台生成中途执行了决策，答案为 Marie，后台生成与各自独立回放及跨版本对照逐 token 一致。[回放代码](../tests/weight_trim.py) · [原始记录](../evidence/small-gpu/graph-pressure.json)
+
+| 指标 | `e01b375` 模型进程 | 图缓存可回收的模型进程 |
+| --- | ---: | ---: |
+| 移出常驻权重 | 36,705,280 B | 0 B |
+| 调度器确认可再分配 | 35 MiB | 2 MiB |
+| 回收前后 Qwen 常驻权重 | 1,504,789,184 → 1,468,083,904 B | 1,504,789,184 → 1,504,789,184 B |
+
+本次回收的单行图含 2,048 B 静态输入和 2 MiB 分配器私有池。分配器保留量实际下降 4 MiB，账本按图所拥有的空间向下取整确认 2 MiB。图原先引用的 508,559,360 B 权重解除固定后仍由权重缓存持有。将缺口改为 96 MiB 时，执行器保留热图，回收 117 MiB 权重额度。还回放了分页池独立回收以及前缀缓存与图并存的路径。
+
+通过服务和 SDK 检查了四档配置。单行桶设 0 MiB 时直接执行普通投影；设 1 MiB 时张量下界允许试捕获，实测私有池超额后销毁；设 3 MiB 时执行八次重放。三者返回同样八个 token。设 600 MiB 超过计划扣除权重额度后的空间，SDK 在装载时报错。设备插件测试还验证了两个不同桶共享权重时的回收顺序、最后一个读者退出后的解除固定、历史输出和模拟捕获 OOM 后的普通计算。[额度回放](../tests/graph_admission.py)
+
+复现使用本机四个小模型清单中的 CUDA 文本计划和已构建的原生算子。以下命令在项目根目录运行，`MODEL_PYTHON` 需包含 CUDA 版 PyTorch，`OUT` 指向空的结果目录。
+
+```sh
+git archive e01b375 plugins | tar -x -C "$OUT"
+python3 tests/weight_trim.py "$CATALOG" "$OUT/old.json" --graph-only --baseline-runner "$OUT/plugins/qwen/runner.py"
+python3 tests/weight_trim.py "$CATALOG" "$OUT/new.json" --graph-only
+python3 tests/weight_trim.py "$CATALOG" "$OUT/weights.json" --graphs
+"$MODEL_PYTHON" tests/graph_admission.py "$CATALOG" "$OUT/buckets.json"
+```
+
+本版覆盖词表投影的独立图池和单进程单卡执行。各桶额度针对常驻分配器空间，捕获时的临时工作区和驱动对象仍需包含在部署计划整体预算中。

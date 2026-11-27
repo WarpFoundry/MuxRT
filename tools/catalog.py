@@ -46,6 +46,7 @@ def build(args):
     for folder in args.models:
         choices = []
         backend_errors = []
+        package_targets = ()
         packaged = (folder / model_package.ENTRY).is_file()
         for path in adapter_paths(overrides, packaged):
             matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
@@ -53,7 +54,7 @@ def build(args):
                 choices.append(matched)
                 break
         if packaged and not choices:
-            workers, candidates, rejected = model_package.describe(
+            workers, candidates, rejected, package_targets = model_package.describe(
                 folder.resolve(), args, queues, ROOT, package_binders
             )
             choices.append((workers, candidates))
@@ -61,6 +62,8 @@ def build(args):
                 errors[f"{device}/{folder.name}"] = reason
                 backend_errors.append(f"{device}: {reason}")
         for provider, resolve in backends:
+            if provider in package_targets:
+                continue
             owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
             if owned:
                 try:

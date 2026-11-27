@@ -46,6 +46,34 @@ def probe():
     return dict(domains={}, compute=compute)
 
 
+def minimum_version(spec):
+    minimum = tuple(int(v) for v in spec["min_graph_version"].split("."))
+    if len(minimum) != 2 or minimum[0] != 1:
+        raise ValueError("requires a major.minor v1 graph extension version")
+    if not spec["ports"]:
+        raise ValueError("artifact must declare its named tensor ports")
+    return minimum
+
+
+def graph_options(spec, queue, minimum, blob, digest):
+    version = tuple(map(int, queue["graph_version"].split(".")))
+    if queue["pci_id"] not in spec["pci_ids"] or version[0] != minimum[0] or version < minimum:
+        raise ValueError(f"requires PCI ID in {spec['pci_ids']} and graph extension >= {spec['min_graph_version']} within major {minimum[0]}")
+    return dict(blob=blob, sha256=digest, ports=spec["ports"],
+                min_graph_version=list(minimum), pci_id=queue["pci_id"])
+
+
+def bind_package(queue, target, release):
+    spec = target["provider_options"]
+    name = spec["blob"]
+    if name not in release:
+        raise ValueError(f"graph {name} must be declared in package files")
+    if any(width > 1 for field in ("batch", "step_batch") for width in target.get(field, {}).values()):
+        raise ValueError("native graph worker accepts a single request per dispatch")
+    options = graph_options(spec, queue, minimum_version(spec), f"@release/{name}", release[name]["sha256"])
+    return PLUGIN_ID, worker(), options
+
+
 def plans(folder, args, queues, root):
     manifest = folder / "intel-npu.json"
     if not manifest.exists():
@@ -55,21 +83,15 @@ def plans(folder, args, queues, root):
         raise ValueError("unsupported Intel NPU manifest version")
     model = spec.get("model", folder.name)
     blob = (folder / spec["blob"]).resolve(strict=True)
-    minimum = tuple(int(v) for v in spec["min_graph_version"].split("."))
-    if len(minimum) != 2 or minimum[0] != 1:
-        raise ValueError("requires a major.minor v1 graph extension version")
-    if not spec["ports"]:
-        raise ValueError("artifact must declare its named tensor ports")
+    minimum = minimum_version(spec)
     candidates = []
     for device, queue in queues.items():
-        if queue["pci_id"] not in spec["pci_ids"]:
-            continue
-        if tuple(map(int, queue["graph_version"].split("."))) < minimum:
+        try:
+            options = graph_options(spec, queue, minimum, str(blob), spec["sha256"])
+        except ValueError:
             continue
         plan = dict(id=f"{model}@{device}", model=model, tasks=spec["tasks"], compute=[device],
-                    plugin=PLUGIN_ID, requires={device: ["native-graph-v1"]},
-                    options=dict(blob=str(blob), sha256=spec["sha256"], ports=spec["ports"],
-                                 min_graph_version=list(minimum), pci_id=queue["pci_id"]))
+                    plugin=PLUGIN_ID, requires={device: ["native-graph-v1"]}, options=options)
         for field in ("resident_mib", "session_mib", "work_mib"):
             amount = spec[field]
             if type(amount) != int or amount < 0:

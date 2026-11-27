@@ -139,4 +139,4 @@ def describe(folder, args, queues, root, binders):
         if "quality" in spec:
             plan["quality"] = spec["quality"]
         plans.append(plan)
-    return workers, plans, rejected
+    return workers, plans, rejected, spec["targets"].keys()

@@ -13,7 +13,7 @@ mod resources;
 mod restart;
 mod staging;
 mod stream_checkpoint;
-pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary};
+pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary, SavedPosition};
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -2032,11 +2032,7 @@ impl Dispatcher {
             event["error"] = json!(reason);
             event["elapsed_ms"] = json!(ms);
         }
-        if self.catalog.plans[plan].compatible(&self.catalog) {
-            for e in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
-                e.recover_saved_boundary(plan);
-            }
-        }
+        self.recover_streams(plan);
         // A cold worker can die before acknowledging restore. The host still owns the image.
         for e in self.entries.values_mut().filter(|e| e.bound == Some(plan)) {
             if let Some(h) = &mut e.parked {

@@ -26,7 +26,7 @@ pub struct Restore {
     pub plan: usize,
     pub id: String,
     pub checkpoint: HostCheckpoint,
-    pub boundary: Option<(u64, Arc<[u8]>)>,
+    pub boundary: Option<SavedPosition>,
     pub growth: Memory,
     pub(super) workspace: Memory,
 }
@@ -34,7 +34,7 @@ pub struct Restore {
 pub(super) struct Parked {
     pub plan: usize,
     pub(super) checkpoint: HostCheckpoint,
-    pub(super) boundary: Option<(u64, Arc<[u8]>)>,
+    pub(super) boundary: Option<SavedPosition>,
     pub charge: Memory,
     pub saved_at: Instant,
     pub retried: bool,

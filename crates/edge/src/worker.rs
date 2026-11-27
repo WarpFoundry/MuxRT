@@ -16,6 +16,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+struct BoundaryOutput {
+    bytes: Vec<u8>,
+    limit: u64,
+}
+
+impl io::Write for BoundaryOutput {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > self.limit.saturating_sub(self.bytes.len() as u64) {
+            return Err(io::Error::other(
+                "published output exceeds checkpoint allowance",
+            ));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 struct ReplyMetadata {
     batch_report: Option<Value>,
@@ -319,6 +340,17 @@ impl Instance {
         &mut self,
         task: &dispatch::queue::BoundaryCapture,
     ) -> Result<Result<dispatch::queue::SavedBoundary, String>> {
+        if !self.peer.bounded_staging {
+            return Ok(Err("worker cannot bound checkpoint staging".into()));
+        }
+        let mut partial = BoundaryOutput {
+            bytes: Vec::new(),
+            limit: task.bytes,
+        };
+        if let Err(e) = serde_json::to_writer(&mut partial, task.partial.as_ref()) {
+            return Ok(Err(e.to_string()));
+        }
+        let partial = partial.bytes.into();
         let dir = match tempfile::tempdir() {
             Ok(dir) => dir,
             Err(e) => return Ok(Err(e.to_string())),
@@ -331,15 +363,7 @@ impl Instance {
         }
         let saved = (|| -> Result<_> {
             let image = host_state::HostCheckpoint::capture(dir.path(), task.bytes)?;
-            let partial = serde_json::to_vec(task.partial.as_ref())?;
-            ensure!(
-                partial.len() as u64 <= task.bytes,
-                "published output exceeds checkpoint allowance"
-            );
-            Ok(dispatch::queue::SavedBoundary {
-                image,
-                partial: partial.into(),
-            })
+            Ok(dispatch::queue::SavedBoundary { image, partial })
         })();
         Ok(saved.map_err(|e| e.to_string()))
     }
@@ -523,45 +547,34 @@ impl Instance {
                         ))))
                     }
                 };
-                if let Some((seq, wire)) = &task.boundary {
-                    let partial: Value = serde_json::from_slice(wire)?;
-                    if self.load_report()["verified_input_snapshot"] != true {
+                let mut command = json!({"op":"restore","id":task.id,
+                    "directory":dir.path(),"staging_bytes":task.checkpoint.bytes()});
+                if !self.peer.bounded_staging {
+                    return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
+                        "worker does not support bounded snapshot staging".into(),
+                    )));
+                }
+                if let Some(position) = &task.boundary {
+                    if self.load_report()["verified_input_snapshot"] != true
+                        || contracts::snapshot_compatibility(&position.codec, self.load_report())
+                            != Some(true)
+                    {
                         return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
-                            "destination does not support verified input checkpoints".into(),
+                            "destination has incompatible verified input checkpoint codec".into(),
                         )));
                     }
-                    let mut metadata = ReplyMetadata::default();
-                    return Ok(
-                        match self.peer.call_reported(
-                            json!({"op":"restore","id":task.id,
-                        "directory":dir.path(),"staging_bytes":task.checkpoint.bytes(),
-                        "expected_boundary":{"next_sequence":seq,"partial":partial}}),
-                            &mut metadata,
-                        )? {
-                            Ok(report) => Outcome::Restored(report),
-                            Err(reason) => match metadata.session_owner {
-                                Some(owner) => Outcome::SessionBusy { owner, reason },
-                                None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
-                            },
-                        },
-                    );
+                    let partial: Value = serde_json::from_slice(&position.partial)?;
+                    command["expected_boundary"] =
+                        json!({"next_sequence":position.sequence,"partial":partial});
                 }
                 let mut metadata = ReplyMetadata::default();
-                return Ok(
-                    match self.snapshot_reported(
-                        "restore",
-                        &task.id,
-                        dir.path(),
-                        Some(task.checkpoint.bytes()),
-                        &mut metadata,
-                    )? {
-                        Ok(report) => Outcome::Restored(report),
-                        Err(reason) => match metadata.session_owner {
-                            Some(owner) => Outcome::SessionBusy { owner, reason },
-                            None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
-                        },
+                return Ok(match self.peer.call_reported(command, &mut metadata)? {
+                    Ok(report) => Outcome::Restored(report),
+                    Err(reason) => match metadata.session_owner {
+                        Some(owner) => Outcome::SessionBusy { owner, reason },
+                        None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
                     },
-                );
+                });
             }
             Action::Prepare { .. } => {
                 return Err(anyhow!("release preparation belongs to the host"))

@@ -9,7 +9,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/qwen"))
 from weights import Weights
-from runtime.placement import storages
+from runtime.kv_pages import KVPagePool
+from runtime.placement import storages, trim_cuda_memory
 
 
 def trial(root, variant):
@@ -22,7 +23,21 @@ def trial(root, variant):
     protected = set(storages(v for k, v in block.items() if k != name))
     size = block[name].untyped_storage().nbytes()
     del block
-    assert weights.storage.shrink("cuda", size, protected) == size
+    sizes = weights.renewal.sizes_before_trim()
+    unit = 1048576
+    report = trim_cuda_memory(
+        KVPagePool(16, unit),
+        None,
+        weights.storage,
+        protected,
+        max(1, size // unit),
+        True,
+    )
+    assert report["removed_weight_bytes"] == size
+    weights.renewal.record_release(sizes, report)
+    grant = report["released_objects_mib"]["weight/" + key]
+    reserved = weights.renewal.loans[key].retained_quota
+    assert grant * unit + reserved == size
     before = weights.transfers.bytes_by_role["weights"]
     block = weights.block(0)
     moved = weights.transfers.bytes_by_role["weights"] - before
@@ -33,6 +48,19 @@ def trial(root, variant):
         payload += scale.numel() * scale.element_size()
     assert moved == payload and torch.equal(block[name].cpu(), expected)
     assert all(block[k].data_ptr() == address for k, address in peers.items())
+    del block
+    assert weights.renewal.demand() is None
+    weights.renewal.step_misses.clear()
+    weights.block(0)
+    assert weights.renewal.demand()["object"] == "weight/" + key
+    before = weights.transfers.bytes_by_role["weights"]
+    assert not weights.renewal.renew(key, grant + 1, weights.load_cuda_weight)
+    assert weights.renewal.renew(key, grant, weights.load_cuda_weight)
+    assert not weights.renewal.renew(key, grant, weights.load_cuda_weight)
+    block = weights.block(0)
+    assert weights.transfers.bytes_by_role["weights"] - before == payload
+    assert torch.equal(block[name].cpu(), expected)
+    assert all(block[k].data_ptr() == address for k, address in peers.items())
     return dict(
         recipe=weights.catalog.variant["recipe"],
         parameter=key,
@@ -41,6 +69,9 @@ def trial(root, variant):
         materialized_bytes=size,
         retained_peers=len(peers),
         restored_exactly=True,
+        renewed_mib=grant,
+        retained_quota_bytes=reserved,
+        post_grant_transfer_bytes=0,
     )
 
 

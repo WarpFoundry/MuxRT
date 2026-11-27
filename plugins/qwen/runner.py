@@ -354,6 +354,7 @@ class Instance:
             return dict(phase="cache_wait", tokens=0, output=None, telemetry=telemetry)
 
     def tick(self, ident, budget_ms=None):
+        self.graph.weights.renewal.step_misses.clear()
         if self.graph.weights.graphs:
             self.graph.weights.graphs.missed_this_step.clear()
         s = self.sessions[ident]
@@ -467,6 +468,7 @@ class Instance:
         )
 
     def tick_batch(self, ids):
+        self.graph.weights.renewal.step_misses.clear()
         if self.graph.weights.graphs:
             self.graph.weights.graphs.missed_this_step.clear()
         sessions = [self.sessions[ident] for ident in ids]
@@ -516,11 +518,14 @@ class Instance:
         before = cuda.memory_reserved()
         allocated = cuda.memory_allocated()
         target = mib * 1048576
+        before_weights = self.graph.weights.renewal.sizes_before_trim()
         owned, segment_bytes = self.graph.weights.storage.shrink_cuda(target, self.pinned_weights(), before - target)
         returned = max(0, before - cuda.memory_reserved())
         freed = max(0, allocated - cuda.memory_allocated())
-        return dict(removed_weight_bytes=owned, segment_weight_bytes=segment_bytes,
+        report = dict(removed_weight_bytes=owned, segment_weight_bytes=segment_bytes,
                     allocator_returned_bytes=returned, released_mib=min(owned, returned, freed) // 1048576)
+        self.graph.weights.renewal.record_release(before_weights, report)
+        return report
 
     def reclaimable_prefix_bytes(self):
         if not self.prefixes:
@@ -548,11 +553,14 @@ class Instance:
                     return dict(graph_report, removed_weight_bytes=0)
         if self.elastic_cache:
             from runtime.placement import trim_cuda_memory
+            before_weights = self.graph.weights.renewal.sizes_before_trim()
             report = trim_cuda_memory(self.graph.pages, self.prefixes, self.graph.weights.storage,
                                       self.pinned_weights(), mib, keep_page_quota)
+            self.graph.weights.renewal.record_release(before_weights, report)
         else:
             report = self.trim_weights(domain, mib)
         if graph_report:
+            report.setdefault("released_objects_mib", {}).update(graph_report.pop("released_objects_mib", {}))
             for key in ("released_mib", "allocator_returned_bytes"):
                 report[key] += graph_report.pop(key)
             report.update(graph_report)
@@ -576,6 +584,12 @@ class Instance:
             row = rows.setdefault(self.accelerator, {"quota": 0, "allocated": 0, "revocable_mib": 0})
             row["quota"] += graphs.pool_quota_bytes()
             row["allocated"] += graphs.owned_bytes
+        renewed = self.graph.weights.renewal.pool_bytes()
+        if renewed is not None:
+            row = rows.setdefault(self.accelerator, {"quota": 0, "allocated": 0, "revocable_mib": 0})
+            quota, backed = renewed
+            row["quota"] += quota
+            row["allocated"] += backed
         if not rows:
             return report
         if self.prefixes:
@@ -615,6 +629,9 @@ class Instance:
             }
         if self.device == "cuda":
             storage = self.graph.weights.storage
+            demand = self.graph.weights.renewal.demand()
+            if demand:
+                telemetry["optional_resident_object"] = dict(domain=self.accelerator, **demand)
             reclaimable = storage.reclaimable("cuda", self.pinned_weights())
             telemetry["reclaimable_weight_mib"] = {self.accelerator: reclaimable // 1048576}
             if self.elastic_cache:
@@ -667,10 +684,18 @@ def serve():
                 value = worker.revoke_pool(r["domain"], r["mib"])
             elif op == "renew_resident":
                 graphs = worker.graph.weights.graphs
-                if r["domain"] != worker.accelerator or graphs is None:
+                if r["domain"] != worker.accelerator:
                     raise ValueError("no resident object on the requested domain")
-                graphs.renew(r["object"], r["mib"])
-                value = dict(object=r["object"], granted_mib=r["mib"], **worker.pool_report())
+                grant = r["mib"]
+                if r["object"].startswith("weight/"):
+                    weights = worker.graph.weights
+                    if not weights.renewal.renew(r["object"].removeprefix("weight/"), grant, weights.load_cuda_weight):
+                        grant = 0
+                elif graphs is not None:
+                    graphs.renew(r["object"], grant)
+                else:
+                    raise ValueError("unknown resident object")
+                value = dict(object=r["object"], granted_mib=grant, **worker.pool_report())
             elif op == "grow_cache":
                 value = worker.grow_cache(r["domain"], r["mib"])
             elif op == "trim_memory":
@@ -678,6 +703,7 @@ def serve():
                 value.update(worker.pool_report())
             elif op == "trim_weights":
                 value = worker.trim_weights(r["domain"], r["mib"])
+                value.update(worker.pool_report())
             elif op == "tick_batch":
                 value = worker.tick_batch(r["ids"])
             elif op == "tick":

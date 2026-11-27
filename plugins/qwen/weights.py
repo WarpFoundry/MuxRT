@@ -13,6 +13,7 @@ from layout import TensorIndex
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.placement import Transfers, WeightResidency
+from runtime.weight_renewal import WeightRenewal
 
 
 def source_hashes(directory):
@@ -33,6 +34,7 @@ class Weights:
         self.storage = WeightResidency({name: value * 1048576 for name, value in budgets.items()})
         self.transfers = Transfers()
         self.graphs = None
+        self.renewal = WeightRenewal(self.storage, "cuda", torch.cuda.synchronize)
         self.dequantized_bytes = 0
         self.quantized_source_bytes = 0
         self.dequant_ms = 0.
@@ -78,37 +80,48 @@ class Weights:
             if cached is not None:
                 values[name] = cached["weight"]
                 continue
-            weight = self.transfers.move(self.get(key), device, "weights")
-            if weight.dtype == torch.int8:
-                scale = self.transfers.move(self.get(key + ".scale"), device, "weights")
-                activation = self.layers[number]["input_layernorm.weight"].dtype
-                target_dtype = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32}[activation]
-                self.quantized_source_bytes += weight.numel() + scale.numel()*scale.element_size()
-                if weight.is_cuda:
-                    begin, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
-                    begin.record()
-                else:
-                    start = perf_counter()
-                weight = (weight.float() * scale[:, None]).to(target_dtype)
-                if weight.is_cuda:
-                    end.record()
-                    self.dequant_events.append((begin,end))
-                else:
-                    self.dequant_ms += (perf_counter()-start)*1000
-                self.dequantized_bytes += weight.numel()*weight.element_size()
-            prefix = key.removesuffix(".weight")
-            left = self.deltas.get(prefix + ".lora_A.weight")
-            if left is not None:
-                right = self.deltas[prefix + ".lora_B.weight"]
-                weight = torch.addmm(
-                    weight.float(),
-                    self.transfers.move(right, device, "weights").float(),
-                    self.transfers.move(left, device, "weights").float(),
-                    alpha=self.scale,
-                ).to(weight.dtype)
+            self.renewal.record_miss(device, key)
+            weight = self.materialize(key, device)
             values[name] = weight
             self.storage.retain(device, key, {"weight": weight})
         return values
+
+    def materialize(self, key, device):
+        weight = self.transfers.move(self.get(key), device, "weights")
+        if weight.dtype == torch.int8:
+            scale = self.transfers.move(self.get(key + ".scale"), device, "weights")
+            number = int(key.split(".", 2)[1])
+            activation = self.layers[number]["input_layernorm.weight"].dtype
+            target_dtype = {"BF16":torch.bfloat16,"F16":torch.float16,"F32":torch.float32}[activation]
+            self.quantized_source_bytes += weight.numel() + scale.numel()*scale.element_size()
+            if weight.is_cuda:
+                begin, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+                begin.record()
+            else:
+                start = perf_counter()
+            weight = (weight.float() * scale[:, None]).to(target_dtype)
+            if weight.is_cuda:
+                end.record()
+                self.dequant_events.append((begin,end))
+            else:
+                self.dequant_ms += (perf_counter()-start)*1000
+            self.dequantized_bytes += weight.numel()*weight.element_size()
+        prefix = key.removesuffix(".weight")
+        left = self.deltas.get(prefix + ".lora_A.weight")
+        if left is not None:
+            right = self.deltas[prefix + ".lora_B.weight"]
+            weight = torch.addmm(
+                weight.float(),
+                self.transfers.move(right, device, "weights").float(),
+                self.transfers.move(left, device, "weights").float(),
+                alpha=self.scale,
+            ).to(weight.dtype)
+        return weight
+
+    def load_cuda_weight(self, key):
+        if key.startswith("layers."):
+            return self.materialize(key, "cuda")
+        return self.transfers.move(self.get(key), "cuda", "weights")
 
     def dequant_report(self):
         pending = []
@@ -129,6 +142,7 @@ class Weights:
         )
         cached = self.storage.get(self.device, key)
         if cached is None:
+            self.renewal.record_miss(self.device, key)
             source = self.get(key)
             if source.numel() * source.element_size() <= self.storage.remaining[self.device]:
                 full = self.transfers.move(source, self.device, "weights")

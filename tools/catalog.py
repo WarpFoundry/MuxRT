@@ -35,6 +35,7 @@ def build(args):
     plans, plugins = [], {}
     for folder in args.models:
         choices = []
+        backend_errors = []
         for describe in adapters:
             matched = describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:
@@ -47,6 +48,7 @@ def build(args):
                     match = resolve(folder.resolve(), args, owned, ROOT)
                 except Exception as error:
                     errors[f"{provider}/{folder.name}"] = str(error)
+                    backend_errors.append(f"{provider}: {error}")
                     continue
                 if match is not None:
                     workers, candidates = match
@@ -54,6 +56,8 @@ def build(args):
                         raise ValueError(f"backend {provider} emitted a plan outside its queues")
                     choices.append((workers,candidates))
         if not choices:
+            if backend_errors:
+                raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))
             raise ValueError(f"no catalog adapter recognized {folder}")
         start = len(plans)
         for workers, candidates in choices:

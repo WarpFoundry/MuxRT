@@ -76,4 +76,7 @@ def plans(folder, args, queues, root):
                 raise ValueError(f"{field} must be a nonnegative MiB budget")
             plan[field] = {"cpu:0": amount}
         candidates.append(plan)
+    if not candidates:
+        raise ValueError(f"artifact requires PCI ID in {spec['pci_ids']} and graph extension "
+                         f">= {spec['min_graph_version']}")
     return {PLUGIN_ID: worker()}, candidates

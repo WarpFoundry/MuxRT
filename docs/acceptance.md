@@ -607,3 +607,14 @@ python3 tests/weight_trim.py "$CATALOG" "$OUT/hold.json" --graph-only --hold-gra
 "$MODEL_PYTHON" tests/graph_admission.py "$CATALOG" "$OUT/admission.json"
 python3 tests/package_resident_grant.py "$OUT/package.json"
 ```
+
+## 独立部署清单加载多文件模型
+
+需求提交 `eff75bc`，实现与回归提交 `dd5c800`。目录生成器通过 `edge_model.json` 的 `entrypoint` 找到模型包内的工厂函数。回归包将 GPU 去噪器、入口和权重分开存放，包内通过跨目录相对导入调用前向实现。模型代码中没有部署声明。
+
+在 RTX 5060 Ti 上，独立服务执行了三个 DDIM 时间步。删除临时源模型目录后，直连 Rust SDK 从已安装制品复算，两个入口得到相同 latent。相对独立标量参考计算的最大绝对误差为 `9.14e-8` 以内。更改入口源码会生成新版本，CUDA 计划的文件子集漏列入口时，目录生成失败并给出原因。另已复跑原有 ABI 1 单文件声明、精简安装及合批测试。此次独立清单实测覆盖 CUDA 小型去噪图。[GPU 结果](../evidence/small-gpu/manifest-model.json)
+
+```sh
+python3 tests/manifest_model.py "$MODEL_PYTHON" "$OUT/manifest-model.json"
+python3 tests/packaged_models.py "$MODEL_PYTHON" "$OUT/legacy-models.json"
+```

@@ -1,0 +1,31 @@
+{
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "revision": "08c4e5c49742a10c05f12e66b0d0d708b9ff0f1d31718ad0634f1f9d6d1c0a66",
+  "entrypoint": "network.api:build",
+  "service": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "sdk": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "steps": 3,
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "max_abs_error": 9.133110545622714e-08,
+  "sdk_from_installed_release": true,
+  "missing_target_entry_rejected": true
+}

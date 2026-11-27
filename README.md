@@ -285,7 +285,28 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 ## 通用模型包
 
-把模型实现放进 `edge_model.py`，在同一目录放对应权重。入口文件中的 `EDGE_MODEL` 是可静态读取的字典，声明 ABI、任务、随包文件及各目标设备的内存预算。目录生成器读取声明、计算文件摘要，从设备插件返回的队列选择目标。代码在获准启动的实例进程中执行。多个模型可以有相同任务名，调用方可固定计划或按模型与设备路由。调度器无需登记新架构或量化方法。
+模型作者可在 `edge_model.py` 中声明字典 `EDGE_MODEL` 和装载函数 `load_model`，也可在包根目录提供独立清单 `edge_model.json`，指向已有 Python 模块的装载函数。两种形式均声明 ABI、任务、随包文件及各目标设备的内存预算。目录生成器读取声明、计算文件摘要，从设备插件返回的队列选择目标。代码在获准启动的实例进程中执行。多个模型可以有相同任务名，调用方可固定计划或按模型与设备路由。调度器无需登记新架构或量化方法。
+
+例如，下列独立清单把三步去噪模型部署到 CUDA。目录生成器静态读取清单，实例启动时才从已安装的包中导入 `network.api` 并调用 `build(context)`。该函数可以返回一次前向，也可以返回支持逐步调度的模型对象。
+
+```json
+{
+  "abi": 1,
+  "model": "latent-denoiser",
+  "tasks": ["sample-latent"],
+  "entrypoint": "network.api:build",
+  "files": ["network/api/__init__.py", "network/sampler.py", "weights.bin"],
+  "targets": {
+    "cuda": {
+      "resident_mib": {"$device": 384, "cpu:0": 768},
+      "session_mib": {"$device": 1},
+      "work_mib": {"$device": 32}
+    }
+  }
+}
+```
+
+独立清单与 `edge_model.py` 同时存在时，通用目录生成器使用独立清单。清单自身自动参与内容版本计算，入口模块、辅助源码与权重均列入 `files`。选择目标专属文件子集时，使用 Python 入口的目标也须包含入口模块和它的依赖。包内模块使用 Python 相对导入（例如 `from ..sampler import load_model`），第三方依赖由目标解释器提供。包作者可用薄适配函数把现有构造方法和输入输出映射到下面的约定。[GPU 验收](evidence/small-gpu/manifest-model.json)
 
 | 包作者提供的内容 | 调用约定 |
 |---|---|
@@ -295,7 +316,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 单次调用 | 返回可调用对象 `predict(task, input)`，它可包装现有模型前向，返回可用 JSON 表示的非空值。输入和输出字段由任务定义 |
 | 多步调用 | 返回具有 `open(task, input)` 和 `step(state)` 的对象，`state` 可以是字典、张量或自定义对象。结束或取消时驱动释放会话引用，有 `close()` 时调用一次。每步交回阶段、工作单位及数量，最后一步用 `output` 交付结果。需要等待输入时返回 `input_boundary`，状态用 `append(chunk)` 接收追加输入。设备工作在所报告的安全点应已完成 |
 
-同一设备提供多种实现时，把 `targets[设备插件 ID]` 写成列表。每项是一份完整的设备目标，加上在该列表中唯一的 `profile` 名称。例如单图和双图目标分别声明 `input_equals` 为 `{"/tensors/Input3/shape":[1,1,28,28]}` 和 `{"/tensors/Input3/shape":[2,1,28,28]}`。目标中的可选 `files` 从顶层清单选取其权重、代码依赖或编译图，入口文件始终随计划安装。省略时安装整包。生成目录时用整包所有文件计算共同版本，运行时只取所选计划的文件。已有的单目标字典写法继续生成原来的计划 ID。共享服务的 `{"models":true}` 或 Rust 客户端 `Client::models()` 可在启动实例前查询 `plans`，其中按计划 ID 列出模型、版本、具名计划、任务、计算设备及输入条件。
+同一设备提供多种实现时，把 `targets[设备插件 ID]` 写成列表。每项是一份完整的设备目标，加上在该列表中唯一的 `profile` 名称。例如单图和双图目标分别声明 `input_equals` 为 `{"/tensors/Input3/shape":[1,1,28,28]}` 和 `{"/tensors/Input3/shape":[2,1,28,28]}`。目标中的可选 `files` 从顶层清单选取其权重、代码依赖或编译图，声明文件始终随计划安装。省略时安装整包。生成目录时用整包所有文件计算共同版本，运行时只取所选计划的文件。已有的单目标字典写法继续生成原来的计划 ID。共享服务的 `{"models":true}` 或 Rust 客户端 `Client::models()` 可在启动实例前查询 `plans`，其中按计划 ID 列出模型、版本、具名计划、任务、计算设备及输入条件。
 
 通用工作进程中，具名计划的可迁移会话状态默认限于原计划。模型实现了快照编解码后，可在模型对象上设置非空字符串 `checkpoint_compatibility`。仅当模型名、内容版本、快照协议、`checkpoint_format` 和兼容标识全部匹配时，两个显式声明的计划才可交换快照。标识表示续算语义兼容，包括中间张量布局、单位和步进位置；由模型作者定义。自有设备工作进程通过装载报告中的快照协议和分组表达同一约束。[CUDA 去噪会话迁移回放](tests/profile_checkpoints.py)
 

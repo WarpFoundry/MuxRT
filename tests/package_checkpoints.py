@@ -1,0 +1,207 @@
+"""Exercise opt-in package snapshots through the GPU service and the direct Rust SDK."""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from service import ROOT, call
+
+
+@contextmanager
+def serve(folder, config, env):
+    path, sock = folder / "catalog.json", folder / "engine.sock"
+    path.write_text(json.dumps(config))
+    proc = subprocess.Popen(
+        [ROOT / "target/release/edge", "serve", path, sock],
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        for _ in range(1000):
+            if sock.exists():
+                break
+            assert proc.poll() is None
+            time.sleep(0.01)
+        yield sock
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=20)
+        sock.unlink(missing_ok=True)
+
+
+def job(ident):
+    return {
+        "id": ident,
+        "model": "latent-denoiser",
+        "task": "guided-latent",
+        "trace": True,
+        "input": {"noise": [0.5, -0.25]},
+    }
+
+
+def feed(sock, ident, seq, offset):
+    return call(
+        sock,
+        {
+            "append_input": ident,
+            "chunk": {"sequence": seq, "end": seq == 1, "data": {"offset": offset}},
+        },
+    )
+
+
+def to_second_boundary(sock, request):
+    first = call(sock, request)
+    assert first.get("partial") == {"completed_noise_steps": 1}, first
+    next_row = feed(sock, request["id"], 0, [0.25, 0.5])
+    assert (
+        next_row.get("partial") == {"completed_noise_steps": 2}
+        and next_row["next_sequence"] == 1
+    ), next_row
+
+
+def replay(python):
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        source = ROOT / "examples/latent_denoiser"
+        variant = folder / "variant"
+        shutil.copytree(source, variant)
+        weights = variant / "weights.bin"
+        data = bytearray(weights.read_bytes())
+        data[2] ^= 3
+        weights.write_bytes(data)
+        cat = json.loads(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    ROOT / "tools/catalog.py",
+                    source,
+                    variant,
+                    "--gpu-only",
+                    "--python",
+                    python,
+                ]
+            )
+        )
+        a, b = cat["plans"]
+        (device,) = a["compute"]
+        env = os.environ | {
+            "EDGE_CACHE": str(folder / "cache"),
+            "EDGE_POLICY": "interactive",
+        }
+        sdk_config = folder / "sdk.json"
+        sdk_config.write_text(json.dumps(cat))
+        normal_job = dict(job("standalone"), task="sample-latent")
+        request = folder / "request.json"
+        request.write_text(json.dumps(normal_job))
+        sdk = json.loads(
+            subprocess.check_output(
+                [
+                    ROOT / "target/release/examples/relocate",
+                    sdk_config,
+                    a["id"],
+                    a["id"],
+                    request,
+                    "--check-staging",
+                ],
+                env=env,
+                text=True,
+                timeout=120,
+            )
+        )
+        assert sdk["equal"] and sdk["transfer"]["snapshot"]["payload_bytes"] == 10
+        small = dict(
+            cat, pressure_migration=True, devices=cat["devices"] | {device: 425}
+        )
+        with serve(folder, small, env) as sock:
+            to_second_boundary(sock, dict(job("reference"), plan=a["id"]))
+            reference = feed(sock, "reference", 1, [-0.125, 0.25])["ok"]
+            for ident in ("keep", "drop"):
+                to_second_boundary(sock, dict(job(ident), plan=a["id"]))
+            foreground = call(
+                sock, dict(normal_job, id="foreground", plan=b["id"], priority=10)
+            )
+            assert "ok" in foreground, foreground
+            owners = call(sock, {"resources": True})["owners"]
+            images = [r for r in owners if r["kind"] == "host_checkpoint"]
+            assert {r["request"] for r in images} == {"keep", "drop"}
+            assert not any(
+                r["kind"] == "resident" and r["plan"] == a["id"] for r in owners
+            )
+            assert call(sock, {"cancel": "drop"})["cancel_requested"]
+            assert all(
+                r.get("request") != "drop"
+                for r in call(sock, {"resources": True})["owners"]
+            )
+            bad = feed(sock, "keep", 1, [0.25])
+            assert "error" in bad and bad["next_sequence"] == 1, bad
+            resumed = feed(sock, "keep", 1, [-0.125, 0.25])
+            assert resumed.get("ok") == reference, resumed
+            parked, restored = [
+                s for s in resumed["trace"] if s["phase"] in ("park", "restore")
+            ]
+            fg_start = foreground["trace"][0]["dispatch_us"]
+            assert parked["finish_us"] <= fg_start < restored["dispatch_us"]
+            assert (
+                parked["resources"]["checkpoint_bytes"]
+                == restored["resources"]["checkpoint_bytes"]
+            )
+            assert all(
+                r["kind"] != "host_checkpoint"
+                for r in call(sock, {"resources": True})["owners"]
+            )
+        # Run two revisions concurrently. Leave plan unpinned so the worker verifies the revision.
+        with serve(folder, cat, env) as sock:
+            call(sock, dict(normal_job, id="warm", plan=a["id"]))
+            to_second_boundary(sock, job("moving"))
+            (source_id,) = [
+                r["plan"]
+                for r in call(sock, {"resources": True})["owners"]
+                if r.get("request") == "moving"
+            ]
+            assert source_id == a["id"]
+            assert "ok" in call(sock, dict(normal_job, id="warm-other", plan=b["id"]))
+            wrong = call(
+                sock, {"relocate": "moving", "target": b["id"], "staging_mib": 1}
+            )
+            assert "incompatible model package checkpoint" in wrong.get("error", ""), (
+                wrong
+            )
+            surviving = feed(sock, "moving", 1, [-0.125, 0.25])
+            assert surviving["ok"] == reference and surviving["plan"] == a["id"]
+        return {
+            "device": device,
+            "gpu_budget_mib": 425,
+            "source_revision": a["options"]["revision"],
+            "other_revision": b["options"]["revision"],
+            "reference": reference,
+            "sdk": sdk,
+            "host_images": images,
+            "serialized_bytes": parked["resources"]["checkpoint_bytes"],
+            "park_finished_us": parked["finish_us"],
+            "foreground_started_us": fg_start,
+            "restore_started_us": restored["dispatch_us"],
+            "cancelled_image_released": True,
+            "retried_sequence": bad["next_sequence"],
+            "restored_equals_reference": True,
+            "revision_refusal": wrong["error"],
+            "original_survived_refusal": True,
+        }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("python", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    args.output.write_text(
+        json.dumps(replay(str(args.python.resolve())), indent=2) + "\n"
+    )

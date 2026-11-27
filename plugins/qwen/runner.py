@@ -25,6 +25,7 @@ class Instance:
         if not set(placement) <= available:
             raise ValueError("placement uses an undeclared compute device")
         accelerator = next((x for x in plan["compute"] if x.startswith("cuda:")), None)
+        self.accelerator = accelerator
         if accelerator:
             os.environ["CUDA_VISIBLE_DEVICES"] = accelerator.split(":", 1)[1]
         import torch
@@ -292,14 +293,32 @@ class Instance:
             )
         return replies
 
+    def trim_weights(self, domain, mib):
+        if domain != self.accelerator or self.graph.weights.graphs is not None or mib <= 0:
+            raise ValueError("weight release unavailable for this domain")
+        cuda = self.torch.cuda
+        cuda.synchronize()
+        before = cuda.memory_reserved()
+        owned = self.graph.weights.storage.shrink("cuda", mib * 1048576)
+        cuda.empty_cache()
+        returned = max(0, before - cuda.memory_reserved())
+        return dict(removed_weight_bytes=owned, allocator_returned_bytes=returned,
+                    released_mib=min(owned, returned) // 1048576)
+
     def telemetry(self, s):
         telemetry = {
             "decode_batch_ready": self.ready(s),
             "process_peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
             / 1024,
             "activation_transfer_bytes": self.graph.transfer_bytes,
+            "retained_weight_bytes": dict(self.graph.weights.storage.bytes_by_device),
+            "transfers": self.graph.transfers.report(),
         }
         if self.device == "cuda":
+            if self.graph.weights.graphs is None:
+                telemetry["reclaimable_weight_mib"] = {
+                    self.accelerator: self.graph.weights.storage.bytes_by_device["cuda"] // 1048576
+                }
             telemetry["cuda_peak_allocated_mib"] = (
                 self.torch.cuda.max_memory_allocated() / 1048576
             )
@@ -326,6 +345,8 @@ def serve():
                 worker = Instance(r["plan"])
             elif op == "open":
                 worker.open(r["request"])
+            elif op == "trim_weights":
+                value = worker.trim_weights(r["domain"], r["mib"])
             elif op == "tick_batch":
                 value = worker.tick_batch(r["ids"])
             elif op == "tick":

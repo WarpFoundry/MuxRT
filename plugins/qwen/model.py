@@ -28,12 +28,12 @@ class TextGraph:
         self.types = c["layer_types"]
         self.placement = placement or [device] * len(self.types)
         if len(self.placement) != len(self.types) or not set(self.placement) <= set(
-            self.weights.free_bytes
+            self.weights.storage.remaining
         ):
             raise ValueError("layer placement and physical device budgets disagree")
         self.mlp_kernels = {}
         self.memory = None
-        self.transfer_bytes = 0
+        self.transfers = self.weights.transfers
         if set(self.weights.layers) != set(range(len(self.types))):
             raise ValueError("checkpoint layers do not match the model configuration")
         self.shape = [
@@ -49,12 +49,16 @@ class TextGraph:
             )
         ]
         self.eps = c["rms_norm_eps"]
-        self.gain = self.weights.get("norm.weight").to(device).float() + 1
+        self.gain = self.transfers.move(self.weights.get("norm.weight"), device, "weights").float() + 1
         rope = c["rope_parameters"]
         width = int(self.shape[2] * rope["partial_rotary_factor"])
         self.frequencies = rope["rope_theta"] ** (
             -torch.arange(0, width, 2, device=device).float() / width
         )
+
+    @property
+    def transfer_bytes(self):
+        return self.transfers.bytes_by_role["activation"]
 
     def register_mlp(self, config):
         spec = importlib.util.spec_from_file_location(
@@ -83,12 +87,11 @@ class TextGraph:
         for i, kind in enumerate(self.types):
             target = self.placement[i]
             if x.device.type != target:
-                self.transfer_bytes += x.numel() * x.element_size()
-                x = x.to(target)
+                x = self.transfers.move(x, target, "activation")
             if i in tickets:
                 x = self.memory.apply(i, x, tickets[i])
             if target not in phases:
-                phases[target] = tuple(value.to(target) for value in (cos, sin))
+                phases[target] = tuple(self.transfers.move(value, target, "rotary") for value in (cos, sin))
             local_cos, local_sin = phases[target]
             weights = self.weights.block(i, target)
             args = (
@@ -108,8 +111,7 @@ class TextGraph:
                 x, cell = torch.ops.edge_native.block(*args)
             updated.append(cell)
         if x.device.type != self.device:
-            self.transfer_bytes += x.numel() * x.element_size()
-            x = x.to(self.device)
+            x = self.transfers.move(x, self.device, "activation")
         h = x.float()
         norm = (
             h * torch.rsqrt(h.square().mean(-1, keepdim=True) + self.eps) * self.gain
@@ -129,10 +131,9 @@ class TextGraph:
         for i, kind in enumerate(self.types):
             device = self.placement[i]
             if device != x.device.type:
-                self.transfer_bytes += x.numel() * x.element_size()
-                x = x.to(device)
+                x = self.transfers.move(x, device, "activation")
             if device not in phases:
-                phases[device] = (cos.to(device), sin.to(device))
+                phases[device] = tuple(self.transfers.move(v, device, "rotary") for v in (cos, sin))
             local_cos, local_sin = phases[device]
             w = self.weights.block(i, device)
             residuals = []
@@ -154,8 +155,7 @@ class TextGraph:
             kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
             x = torch.cat(residuals) + kernel(torch.cat(norms), w)
         if x.device.type != self.device:
-            self.transfer_bytes += x.numel() * x.element_size()
-            x = x.to(self.device)
+            x = self.transfers.move(x, self.device, "activation")
         h = x.float()
         h = (
             h * torch.rsqrt(h.square().mean(-1, keepdim=True) + self.eps) * self.gain

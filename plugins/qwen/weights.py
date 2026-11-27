@@ -2,10 +2,15 @@
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import torch
 from safetensors import safe_open
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.placement import Transfers, WeightResidency
 
 
 def source_hashes(directory):
@@ -23,8 +28,8 @@ class Weights:
         budgets = (
             resident_mib if isinstance(resident_mib, dict) else {device: resident_mib}
         )
-        self.free_bytes = {name: value * 1048576 for name, value in budgets.items()}
-        self.resident = {}
+        self.storage = WeightResidency({name: value * 1048576 for name, value in budgets.items()})
+        self.transfers = Transfers()
         self.graphs = None
         self.index = {}
         self.layers = {}
@@ -72,26 +77,27 @@ class Weights:
 
     def lookup(self, ids):
         table = self.get("embed_tokens.weight")
-        return table[torch.tensor(ids, dtype=torch.long)].to(self.device)
+        return self.transfers.move(table[torch.tensor(ids, dtype=torch.long)], self.device, "embedding_rows")
 
     def block(self, number, device=None):
         device = device or self.device
-        if number in self.resident:
-            return self.resident[number]
+        cached = self.storage.get(device, number)
+        if cached is not None:
+            return cached
         values = {}
         for name in self.layers[number]:
             if self.variant and name.startswith("mlp."):
                 continue
             key = f"layers.{number}.{name}"
-            weight = self.get(key).to(device)
+            weight = self.transfers.move(self.get(key), device, "weights")
             prefix = key.removesuffix(".weight")
             left = self.deltas.get(prefix + ".lora_A.weight")
             if left is not None:
                 right = self.deltas[prefix + ".lora_B.weight"]
                 weight = torch.addmm(
                     weight.float(),
-                    right.to(device).float(),
-                    left.to(device).float(),
+                    self.transfers.move(right, device, "weights").float(),
+                    self.transfers.move(left, device, "weights").float(),
                     alpha=self.scale,
                 ).to(weight.dtype)
             values[name] = weight
@@ -100,17 +106,14 @@ class Weights:
                 for name in f.keys():
                     if name.endswith(".scale"):
                         continue
-                    tensor = f.get_tensor(name).to(device)
+                    tensor = self.transfers.move(f.get_tensor(name), device, "weights")
                     if tensor.dtype == torch.int8:
-                        scale = f.get_tensor(name + ".scale").to(device)
+                        scale = self.transfers.move(f.get_tensor(name + ".scale"), device, "weights")
                         tensor = (tensor.float() * scale[:, None]).to(
                             values["input_layernorm.weight"].dtype
                         )
                     values[name] = tensor
-        size = sum(t.numel() * t.element_size() for t in values.values())
-        if size <= self.free_bytes[device]:
-            self.free_bytes[device] -= size
-            self.resident[number] = values
+        self.storage.retain(device, number, values)
         return values
 
     def vocabulary(self, hidden):
@@ -119,20 +122,19 @@ class Weights:
             if "lm_head.weight" in self.index
             else "embed_tokens.weight"
         )
-        if key not in self.resident:
-            weight = self.get(key)
-            size = weight.numel() * weight.element_size()
-            if size <= self.free_bytes[self.device]:
-                self.resident[key] = weight.to(self.device)
-                self.free_bytes[self.device] -= size
-            else:
-                return torch.cat(
-                    [
-                        torch.nn.functional.linear(hidden, part.to(self.device))
-                        for part in weight.split(8192)
-                    ],
-                    dim=-1,
-                )
+        cached = self.storage.get(self.device, key)
+        if cached is None:
+            source = self.get(key)
+            if source.numel() * source.element_size() <= self.storage.remaining[self.device]:
+                full = self.transfers.move(source, self.device, "weights")
+                if self.storage.retain(self.device, key, {"weight": full}):
+                    cached = {"weight": full}
+            if cached is None:
+                logits = [
+                    torch.nn.functional.linear(hidden, self.transfers.move(part, self.device, "weights"))
+                    for part in source.split(8192)
+                ]
+                return torch.cat(logits, dim=-1)
         if self.graphs is not None:
-            return self.graphs.project(hidden, self.resident[key])
-        return torch.nn.functional.linear(hidden, self.resident[key])
+            return self.graphs.project(hidden, cached["weight"])
+        return torch.nn.functional.linear(hidden, cached["weight"])

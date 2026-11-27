@@ -55,10 +55,10 @@ def export(worker, ident, destination):
         at, blocks, history = state
         for i, block in enumerate(blocks):
             for j, t in enumerate(block):
-                tensors[f"b.{i}.{j}"] = t.to("cpu").contiguous().clone()
+                tensors[f"b.{i}.{j}"] = worker.graph.transfers.move(t, "cpu", "checkpoint_export").contiguous().clone()
         meta["cache"] = [at, [len(b) for b in blocks], history]
     for i, t in enumerate(session["hidden"]):
-        tensors[f"h.{i}"] = t.to("cpu").contiguous().clone()
+        tensors[f"h.{i}"] = worker.graph.transfers.move(t, "cpu", "checkpoint_export").contiguous().clone()
     data = dict(
         format=1,
         id=ident,
@@ -101,14 +101,14 @@ def restore(worker, ident, source):
         state = (
             at,
             [
-                [tensors[f"b.{i}.{j}"].to(worker.graph.placement[i]) for j in range(n)]
+                [worker.graph.transfers.move(tensors[f"b.{i}.{j}"], worker.graph.placement[i], "checkpoint_restore") for j in range(n)]
                 for i, n in enumerate(counts)
             ],
             history,
         )
     s.update(
         state=state,
-        hidden=[tensors[f"h.{i}"].to(worker.device) for i in range(data["hidden"])],
+        hidden=[worker.graph.transfers.move(tensors[f"h.{i}"], worker.device, "checkpoint_restore") for i in range(data["hidden"])],
     )
     if worker.device == "cuda":
         worker.torch.cuda.synchronize()

@@ -1,3 +1,4 @@
+mod artifacts;
 mod deadlines;
 mod headroom;
 mod parking;
@@ -56,6 +57,7 @@ struct Entry {
     refused_moves: BTreeSet<(usize, usize)>,
     parked: Option<parking::Parked>,
     refused_parks: BTreeSet<usize>,
+    failed_preparations: BTreeSet<usize>,
 }
 impl Entry {
     fn stage(&self, opening: bool) -> Stage {
@@ -276,6 +278,9 @@ impl Resident {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    Prepare {
+        plan: usize,
+    },
     Park(Park),
     Restore(Restore),
     Consolidate(PressureMove),
@@ -348,7 +353,8 @@ impl Action {
             Self::Consolidate(m) => m.source,
             Self::Park(p) => p.plan,
             Self::Restore(r) => r.plan,
-            Self::Prewarm { plan }
+            Self::Prepare { plan }
+            | Self::Prewarm { plan }
             | Self::Batch { plan, .. }
             | Self::Step { plan, .. }
             | Self::Input { plan, .. }
@@ -369,6 +375,8 @@ pub struct Dispatcher {
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
     pending_warm: VecDeque<usize>,
+    prepared: BTreeSet<usize>,
+    preparing: BTreeSet<usize>,
     failures: BTreeMap<usize, restart::Failure>,
     residents: BTreeMap<usize, Resident>,
     relocations: BTreeMap<String, relocation::Reservation>,
@@ -425,6 +433,8 @@ impl Dispatcher {
         }
         Ok(Self {
             pending_warm,
+            prepared: BTreeSet::new(),
+            preparing: BTreeSet::new(),
             failures: BTreeMap::new(),
             catalog,
             policy,
@@ -475,7 +485,7 @@ impl Dispatcher {
             "duplicate live request {}",
             job.id
         );
-        self.check_routes(&job)?;
+        self.check_routes(&job, &BTreeSet::new())?;
         self.sequence += 1;
         self.entries.insert(
             job.id.clone(),
@@ -507,6 +517,7 @@ impl Dispatcher {
                 refused_moves: BTreeSet::new(),
                 parked: None,
                 refused_parks: BTreeSet::new(),
+                failed_preparations: BTreeSet::new(),
             },
         );
         Ok(())
@@ -655,11 +666,23 @@ impl Dispatcher {
                 )
             });
             let mut trim = None;
+            let awaiting_artifacts = candidates.iter().any(|(i, _)| self.preparing.contains(i));
+            let mut prepare = None;
             let mut possible_eviction = None;
             let mut consolidation = None;
             let mut parking = None;
             for (i, p) in candidates {
+                // While a compatible release is in flight, an already resident
+                // alternative can serve this request without a second cold start.
+                if awaiting_artifacts && !self.residents.contains_key(&i) {
+                    continue;
+                }
                 if p.compute.iter().any(|d| busy.contains(d)) {
+                    // A busy compute queue does not prevent installation. Prefer
+                    // an immediately runnable alternative if the request has one.
+                    if self.needs_release(i) && self.fits_alone(i, p, &e.job) {
+                        prepare.get_or_insert(i);
+                    }
                     continue;
                 }
                 if e.cancelled {
@@ -728,6 +751,10 @@ impl Dispatcher {
                     continue;
                 }
                 if shortage.is_empty() {
+                    if restore.is_some() && self.needs_release(i) {
+                        prepare = Some(i);
+                        break;
+                    }
                     if restore.is_some() {
                         let peak = workspace.into_owned();
                         let mut r = restore.unwrap();
@@ -755,6 +782,10 @@ impl Dispatcher {
                         }
                         continue 'requests;
                     }
+                    if self.needs_release(i) {
+                        prepare = Some(i);
+                        break;
+                    }
                     action = Some(Action::Step {
                         plan: i,
                         id: e.job.id.clone(),
@@ -763,6 +794,9 @@ impl Dispatcher {
                     });
                     break 'requests;
                 }
+                if awaiting_artifacts {
+                    continue;
+                }
                 // Another compatible plan may be waiting on a busy queue. Evicting its
                 // siblings cannot make an oversized cold deployment fit this machine.
                 if cold
@@ -770,6 +804,12 @@ impl Dispatcher {
                         .shortage(&required)
                         .is_empty()
                 {
+                    continue;
+                }
+                if self.needs_release(i) {
+                    // Look for another route that fits before preparing a release
+                    // which would require trimming or evicting an existing instance.
+                    prepare.get_or_insert(i);
                     continue;
                 }
                 for domain in &shortage {
@@ -922,6 +962,10 @@ impl Dispatcher {
                     }
                 }
             }
+            if let Some(plan) = prepare {
+                action = Some(Action::Prepare { plan });
+                break;
+            }
             if trim.is_some() {
                 action = trim;
                 break;
@@ -969,6 +1013,9 @@ impl Dispatcher {
         let Some(mut a) = action else {
             return self.next_prewarm();
         };
+        if let Action::Prepare { plan } = a {
+            return Some(self.start_preparation(plan));
+        }
         if let Some((source, report)) = placement_report {
             self.lifecycle.entry(source).or_insert_with(|| json!({}))["last_placement_choice"] =
                 report;
@@ -1025,6 +1072,7 @@ impl Dispatcher {
             | Action::Restore(_)
             | Action::Consolidate(_)
             | Action::Batch { .. }
+            | Action::Prepare { .. }
             | Action::Prewarm { .. } => {
                 unreachable!()
             }
@@ -1147,7 +1195,9 @@ impl Dispatcher {
                             && e.cache_wait.is_none()
                             && e.pending_input.is_none()
                     } else {
-                        e.bound.is_none() && p.accepts(&e.job)
+                        e.bound.is_none()
+                            && !e.failed_preparations.contains(plan)
+                            && p.accepts(&e.job)
                     }
             })
             .collect();
@@ -1639,6 +1689,7 @@ impl Dispatcher {
     pub fn idle(&self) -> bool {
         self.entries.is_empty()
             && self.pending_warm.is_empty()
+            && self.preparing.is_empty()
             && !self.residents.values().any(|r| r.prewarming)
     }
 }

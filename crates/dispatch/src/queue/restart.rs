@@ -45,7 +45,7 @@ impl Dispatcher {
         Some(json!({"consecutive_failures":failure.count,"retry_after_ms":failure.remaining_ms()}))
     }
 
-    fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
+    pub(super) fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
         plan.compatible(&self.catalog)
             && plan.accepts(job)
             && Ledger::new(&self.catalog.devices)
@@ -60,14 +60,14 @@ impl Dispatcher {
                 .is_empty()
     }
 
-    pub(super) fn check_routes(&self, job: &Request) -> Result<()> {
+    pub(super) fn check_routes(&self, job: &Request, excluded: &BTreeSet<usize>) -> Result<()> {
         let mut earliest = None;
         for (i, p) in self
             .catalog
             .plans
             .iter()
             .enumerate()
-            .filter(|(i, p)| self.fits_alone(*i, p, job))
+            .filter(|(i, p)| !excluded.contains(i) && self.fits_alone(*i, p, job))
         {
             let wait = self.retry_ms(i);
             if wait == 0 {
@@ -126,7 +126,7 @@ impl Dispatcher {
             .iter()
             .filter(|(_, e)| e.bound.is_none() && e.parked.is_none())
             .filter_map(|(id, e)| {
-                self.check_routes(&e.job)
+                self.check_routes(&e.job, &e.failed_preparations)
                     .err()
                     .map(|error| (id.clone(), error.to_string()))
             })

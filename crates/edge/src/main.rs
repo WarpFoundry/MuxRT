@@ -39,6 +39,7 @@ enum Event {
     Submit(Request, Reply, bool),
     Append(String, InputChunk, Reply),
     Cancel(String, Reply),
+    Prepared(usize, Result<(), String>, f64),
     Done(Action, Outcome, f64, Option<Startup>, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
@@ -100,7 +101,7 @@ fn actor(
             let result = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
-                    let worker = Instance::load_with_journal(
+                    let worker = Instance::load_prepared(
                         &cat.plugins[&p.plugin],
                         p,
                         &root,
@@ -160,7 +161,10 @@ fn deliver(
     } else {
         response["error_kind"].as_str().unwrap_or("failed")
     };
-    let level = if matches!(status, "worker_failure" | "failed" | "input_rejected") {
+    let level = if matches!(
+        status,
+        "artifact_failure" | "worker_failure" | "failed" | "input_rejected"
+    ) {
         Level::Error
     } else {
         Level::Info
@@ -293,6 +297,19 @@ fn event(
                 .unwrap_or_else(|e| json!({"id":id,"error":e.to_string()}));
             if let Some(reply) = done.request.reply {
                 let _ = reply.send(answer);
+            }
+        }
+        Event::Prepared(plan, result, ms) => {
+            let error = result.err();
+            journal.record(if error.is_some() {Level::Error} else {Level::Info}, "artifacts_prepared", ||
+                json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms,"success":error.is_none()}));
+            for id in core.finish_preparation(plan, error.as_deref(), ms) {
+                deliver(
+                    journal,
+                    clients,
+                    &id,
+                    json!({"error":error,"error_kind":"artifact_failure","plan":core.catalog.plans[plan].id}),
+                );
             }
         }
         Event::Drain => *draining = true,
@@ -505,6 +522,20 @@ fn drive(
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
         while let Some(a) = core.next_action() {
+            if let Action::Prepare { plan } = a {
+                let (catalog, root, events) = (cat.clone(), root.clone(), tx.clone());
+                thread::spawn(move || {
+                    let start = Instant::now();
+                    let result = edge::prepare_release(&catalog.plans[plan], &root)
+                        .map_err(|e| format!("{e:#}"));
+                    let _ = events.send(Event::Prepared(
+                        plan,
+                        result,
+                        start.elapsed().as_secs_f64() * 1000.,
+                    ));
+                });
+                continue;
+            }
             if let Action::Consolidate(m) = a {
                 let request = relocation::Move {
                     id: m.id,

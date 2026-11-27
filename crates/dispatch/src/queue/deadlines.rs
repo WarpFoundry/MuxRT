@@ -242,6 +242,7 @@ impl Dispatcher {
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         p.compatible(&self.catalog)
             && p.accepts(&entry.job)
+            && !entry.failed_preparations.contains(&i)
             && self.retry_ms(i) == 0
             && entry.parked.as_ref().is_none_or(|h| h.plan == i)
             && entry.bound.is_none_or(|owner| owner == i)

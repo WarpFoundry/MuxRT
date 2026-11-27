@@ -390,6 +390,9 @@ impl Instance {
                     },
                 );
             }
+            Action::Prepare { .. } => {
+                return Err(anyhow!("release preparation belongs to the host"))
+            }
             Action::Consolidate(_) => {
                 return Err(anyhow!("migration requires two admitted workers"))
             }

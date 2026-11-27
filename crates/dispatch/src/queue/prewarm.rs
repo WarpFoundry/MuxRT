@@ -44,6 +44,13 @@ impl Dispatcher {
                     shortage.push(domain);
                 }
             }
+            if p.compatible(&self.catalog) && shortage.is_empty() && self.needs_release(index) {
+                if self.preparing.contains(&index) {
+                    self.pending_warm.rotate_left(1);
+                    continue;
+                }
+                return Some(self.start_preparation(index));
+            }
             self.pending_warm.pop_front();
             let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));
             if !p.compatible(&self.catalog) {
@@ -97,6 +104,7 @@ impl Dispatcher {
                     Some(r) if r.first_ack.is_none() => "starting",
                     Some(r) if r.busy.is_some() => "busy",
                     Some(_) => "ready",
+                    None if self.preparing.contains(&i) => "installing",
                     None if self.retry_ms(i) > 0 => "backoff",
                     None if self.pending_warm.contains(&i) => "pending",
                     None => "unloaded",

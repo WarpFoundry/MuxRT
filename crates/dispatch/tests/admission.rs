@@ -2210,3 +2210,112 @@ fn a_post_batch_sample_can_restore_credit_even_if_every_row_failed() {
     assert_eq!(pool["revocable_mib"], 3);
     assert_eq!(pool["sampled_allocated"], 0);
 }
+
+fn remote_plan(id: &str) -> Value {
+    let mut p = plan(id, "gpu", 70);
+    p["model"] = json!("cold");
+    p["release"] = json!({"weights":{"source":"unused","sha256":"unused"}});
+    p
+}
+
+#[test]
+fn installation_overlaps_an_occupied_queue_and_dispatch_rechecks_capacity() {
+    let mut cat = catalog();
+    cat.plans[1] = serde_json::from_value(remote_plan("cold")).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let active = step(&mut d, "active");
+    d.add(job("waiting", "cold", 0)).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 1 })));
+    assert!(d.next_action().is_none());
+    assert!(d.finish_preparation(1, None, 20.).is_empty());
+    assert!(d.next_action().is_none());
+    done(&mut d, &active, true);
+    assert!(matches!(d.next_action(), Some(Action::Unload { plan: 0 })));
+}
+
+#[test]
+fn failed_releases_try_each_compatible_route_once_with_zero_backoff() {
+    let mut cat = catalog();
+    cat.plans = ["first", "second"]
+        .iter()
+        .map(|id| serde_json::from_value(remote_plan(id)).unwrap())
+        .collect();
+    cat.restart.backoff_ms = vec![0];
+    cat.restart.cooldown_ms = 0;
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    d.add(job("auto", "cold", 0)).unwrap();
+    let first = match d.next_action().unwrap() {
+        Action::Prepare { plan } => plan,
+        _ => panic!("expected installation"),
+    };
+    let mut pinned = job("fixed", "cold", 0);
+    pinned.plan = Some(d.catalog.plans[first].id.clone());
+    d.add(pinned).unwrap();
+    assert_eq!(
+        d.finish_preparation(first, Some("missing file"), 2.),
+        ["fixed"]
+    );
+    let second = match d.next_action().unwrap() {
+        Action::Prepare { plan } => plan,
+        _ => panic!("expected alternate"),
+    };
+    assert_ne!(first, second);
+    assert_eq!(
+        d.finish_preparation(second, Some("digest mismatch"), 2.),
+        ["auto"]
+    );
+    assert!(d.idle());
+    d.add(job("fresh", "cold", 0)).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { .. })));
+}
+
+#[test]
+fn prewarm_prepares_once_and_records_installation_failure_without_a_resident() {
+    let mut cat = catalog();
+    cat.plans[0] = serde_json::from_value(remote_plan("warm")).unwrap();
+    cat.prewarm = vec!["warm".into()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 0 })));
+    d.add(job("also", "cold", 0)).unwrap();
+    assert!(d.next_action().is_none());
+    assert_eq!(d.finish_preparation(0, Some("bad artifact"), 5.), ["also"]);
+    let report = d.instances();
+    assert_eq!(
+        report["instances"]["warm"]["lifecycle"]["prewarm"]["error"],
+        "bad artifact"
+    );
+    assert!(report["instances"]["warm"]["load_report"].is_null());
+    assert!(d.idle());
+}
+
+#[test]
+fn pending_release_can_be_bypassed_by_a_resident_compatible_route() {
+    let mut cat = catalog();
+    let mut remote = remote_plan("remote");
+    remote["step_ms"] = json!(1);
+    let mut local = plan("local", "gpu", 10);
+    local["model"] = json!("cold");
+    local["step_ms"] = json!(40);
+    cat.plans = serde_json::from_value(json!([remote, local])).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut first = job("first", "cold", 0);
+    first.plan = Some("local".into());
+    d.add(first).unwrap();
+    let active = step(&mut d, "first");
+    done(&mut d, &active, true);
+    let mut fixed = job("fixed", "cold", 1);
+    fixed.plan = Some("remote".into());
+    d.add(fixed).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 0 })));
+    d.add(job("automatic", "cold", 0)).unwrap();
+    assert!(matches!(
+        step(&mut d, "automatic"),
+        Action::Step {
+            plan: 1,
+            cold: false,
+            ..
+        }
+    ));
+    assert!(d.next_action().is_none());
+}

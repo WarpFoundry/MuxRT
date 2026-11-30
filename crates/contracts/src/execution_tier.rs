@@ -26,6 +26,7 @@ pub struct TierObservation {
     pub after_mib: u64,
     pub tensor_growth_mib: u64,
     pub elapsed_ms: f64,
+    pub warm_ms: Option<f64>,
 }
 
 impl ExecutionTier {
@@ -42,6 +43,13 @@ impl ExecutionTier {
 }
 
 impl Plan {
+    pub fn forget_tier_measurements(&mut self) {
+        for tier in &mut self.execution_tiers {
+            tier.observed = None;
+            tier.probe_error = None;
+        }
+    }
+
     pub fn valid_execution_tiers(&self) -> bool {
         let mut ids = BTreeSet::new();
         if self.execution_tiers.is_empty() {

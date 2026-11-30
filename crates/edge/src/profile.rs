@@ -503,6 +503,7 @@ pub fn measure_dispatch(
             after_mib: after.driver_mib,
             tensor_growth_mib: tensor_growth,
             elapsed_ms,
+            warm_ms: None,
         })),
     ))
 }

@@ -208,10 +208,7 @@ impl Dispatcher {
     pub(super) fn remove_resident(&mut self, plan: usize) -> Option<Resident> {
         self.wake_peer_waiters(plan);
         let resident = self.residents.remove(&plan)?;
-        for tier in &mut self.catalog.plans[plan].execution_tiers {
-            tier.observed = None;
-            tier.probe_error = None;
-        }
+        self.catalog.plans[plan].forget_tier_measurements();
         self.invalidated.remove(&plan);
         self.prepared.remove(&plan);
         let finished = Instant::now();

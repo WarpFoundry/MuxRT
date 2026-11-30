@@ -1463,7 +1463,9 @@ impl Dispatcher {
                     .chain(foreign)
                     .reduce(f64::min),
             );
-            let cost = measured.map(|m| m.elapsed_ms).or_else(|| estimate(width));
+            let cost = measured
+                .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
+                .or_else(|| estimate(width));
             if foreign.is_some() && cost.is_none() {
                 break;
             }
@@ -1517,7 +1519,7 @@ impl Dispatcher {
         let jobs: Vec<_> = candidates.into_iter().cloned().collect();
         let ms = tier
             .and_then(|t| t.observed.as_ref())
-            .map(|m| m.elapsed_ms)
+            .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
             .or_else(|| estimate(accepted));
         let r = self.residents.get_mut(plan).unwrap();
         r.dispatch_width = accepted;
@@ -1596,6 +1598,26 @@ impl Dispatcher {
         }
     }
 
+    fn observe_warm_tier(&mut self, plan: usize, elapsed_ms: f64) {
+        let Some(decision) = &self.residents[&plan].tier_decision else {
+            return;
+        };
+        if decision["source"] != "measured" {
+            return;
+        }
+        let tier = self.catalog.plans[plan]
+            .execution_tiers
+            .iter_mut()
+            .find(|t| Some(t.id.as_str()) == decision["id"].as_str());
+        if let Some(sample) = tier.and_then(|t| t.observed.as_mut()) {
+            sample.warm_ms = Some(
+                sample
+                    .warm_ms
+                    .map_or(elapsed_ms, |previous| previous * 0.8 + elapsed_ms * 0.2),
+            );
+        }
+    }
+
     pub fn finish_batch(
         &mut self,
         action: &Action,
@@ -1640,6 +1662,9 @@ impl Dispatcher {
                 .iter()
                 .all(|item| item.as_ref().is_ok_and(Self::advanced))
         {
+            if !resume {
+                self.observe_warm_tier(*plan, ms);
+            }
             let stage = self.entries[&jobs[0].id].stage(!resume);
             self.measured
                 .entry(*plan)
@@ -1851,6 +1876,9 @@ impl Dispatcher {
             && Self::advanced(&progress)
         {
             let index = a.plan();
+            if matches!(a, Action::Step { start: Some(_), .. }) && progress.output.is_some() {
+                self.observe_warm_tier(index, ms);
+            }
             if let Some(stage) = self.residents.get_mut(&index)?.stage.take() {
                 self.measured
                     .entry(index)
@@ -1873,6 +1901,9 @@ impl Dispatcher {
         if let Action::RevokePool { domain, mib, .. } = a {
             resident.pending_revocation = None;
             let confirmed = resident.confirm_revocation(domain, *mib, &progress.telemetry);
+            if confirmed > 0 {
+                self.catalog.plans[plan].forget_tier_measurements();
+            }
             resident.maintenance = false;
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_pool_revocation"] = json!({"domain":domain,"requested_mib":mib,"revoked_mib":confirmed,"ms":ms,
                        "report":progress.telemetry});
@@ -1890,6 +1921,7 @@ impl Dispatcher {
             ..
         } = a
         {
+            self.catalog.plans[plan].forget_tier_measurements();
             // The actor checked the grant acknowledgement before it sent the step.
             let loans = resident.object_loans.get_mut(domain)?;
             loans.remove(object);
@@ -1905,6 +1937,7 @@ impl Dispatcher {
         if let Action::GrowAndStep { domain, mib, .. } | Action::GrowCache { domain, mib, .. } = a {
             let r = self.residents.get_mut(&plan)?;
             *r.cache_debt.get_mut(domain)? -= mib;
+            self.catalog.plans[plan].forget_tier_measurements();
             r.recent_growth.get_mut(domain)?.last_ack = Some(Instant::now());
             r.maintenance = false;
             let mut grant = json!({"domain":domain,"granted_mib":mib,"remaining_debt_mib":r.cache_debt[domain]});
@@ -1952,6 +1985,7 @@ impl Dispatcher {
             }
             r.physical_release.clear();
             if confirmed > 0 {
+                self.catalog.plans[plan].forget_tier_measurements();
                 self.released_at.insert(domain.clone(), Instant::now());
             }
             r.reclaimable.remove(domain);

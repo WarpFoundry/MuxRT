@@ -1,0 +1,105 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "first_free_mib": 15609,
+  "after_first_mib": 15315,
+  "models": {
+    "bge-small-zh-v1.5": {
+      "report": {
+        "cases": [
+          {
+            "before_mib": 230,
+            "executed_steps": 1,
+            "increase_mib": 56,
+            "peak_mib": 286,
+            "sample": {
+              "cuda_version": "12.8",
+              "driver_mib": 286,
+              "peak_reserved_bytes": 130023424,
+              "peak_tensor_bytes": 106791424,
+              "reserved_bytes": 130023424,
+              "tensor_bytes": 105109504,
+              "torch_version": "2.8.0+cu128"
+            },
+            "task": "embedding",
+            "tensor_increase_bytes": 10201600,
+            "width": 1
+          }
+        ],
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "forward_extra_mib": 0,
+        "key": "160db22693559b342f6c0826ab7d607ec7e3f9feacb9320c4d630cf0a0d2029b",
+        "load": {
+          "cuda_version": "12.8",
+          "driver_mib": 230,
+          "peak_reserved_bytes": 106954752,
+          "peak_tensor_bytes": 96589824,
+          "reserved_bytes": 106954752,
+          "tensor_bytes": 96589824,
+          "torch_version": "2.8.0+cu128"
+        },
+        "load_peak_mib": 230,
+        "resident_mib": 286,
+        "source": "measured"
+      },
+      "grant_mib": 329,
+      "bootstrap_mib": 640
+    },
+    "latent-denoiser": {
+      "report": {
+        "cases": [
+          {
+            "before_mib": 130,
+            "executed_steps": 3,
+            "increase_mib": 54,
+            "peak_mib": 184,
+            "sample": {
+              "cuda_version": "12.8",
+              "driver_mib": 184,
+              "peak_reserved_bytes": 23068672,
+              "peak_tensor_bytes": 8524288,
+              "reserved_bytes": 23068672,
+              "tensor_bytes": 8520192,
+              "torch_version": "2.8.0+cu128"
+            },
+            "task": "sample-latent",
+            "tensor_increase_bytes": 8523776,
+            "width": 1
+          }
+        ],
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "forward_extra_mib": 0,
+        "key": "279deb2b293068ef6b94a28ff1176d1e3cc90dee4f3a3bf95440362701ae11ef",
+        "load": {
+          "cuda_version": "12.8",
+          "driver_mib": 130,
+          "peak_reserved_bytes": 2097152,
+          "peak_tensor_bytes": 512,
+          "reserved_bytes": 2097152,
+          "tensor_bytes": 512,
+          "torch_version": "2.8.0+cu128"
+        },
+        "load_peak_mib": 130,
+        "resident_mib": 184,
+        "source": "measured"
+      },
+      "grant_mib": 212,
+      "bootstrap_mib": 384
+    }
+  },
+  "cache_reused": true,
+  "constrained": {
+    "empty_free_mib": 15609,
+    "after_ddim_free_mib": 15417,
+    "reserve_mib": 14984,
+    "independent_sdk_refusal": "Error: GPU admission denied for bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: need 593 MiB, free 15417 MiB, reserve 14984 MiB, device budget 15609 MiB",
+    "service_refused": true,
+    "healthy_ddim_unchanged": true
+  },
+  "transient_regression": {
+    "batch_width": 2,
+    "transient_peak_mib": 40,
+    "first_real_call": 1,
+    "failed_profile_released_grants": true,
+    "failed_profile_cached": false
+  }
+}

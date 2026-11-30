@@ -143,25 +143,29 @@ def test_failed_prefix_writeback_preserves_source_and_budget():
 def test_host_candidates():
     from runtime.prefix_cache import HostPrefixCache
 
+    from mmap import PAGESIZE
+    from runtime.host_image import HostImageLayout
+
     class Codec:
         limit = 2
 
         def restore_limit(self, limit):
             return min(self.limit, limit)
 
-        def payload_bytes(self, state):
-            return state.numel()
+        def layout(self, state):
+            return HostImageLayout([[(state.dtype, state.shape)]])
 
-        def to_host(self, state):
-            assert cache.index.used + state.numel() <= cache.index.budget
-            snapshot = state.clone()
+        def to_host(self, state, layout):
+            assert cache.index.used + layout.allocation_bytes <= cache.index.budget
+            [[snapshot]] = layout.allocate()
+            snapshot.copy_(state)
             return snapshot, [snapshot]
 
         def from_host(self, state):
             return state.clone()
 
     codec = Codec()
-    cache = HostPrefixCache(12, codec)
+    cache = HostPrefixCache(3 * PAGESIZE, codec)
     hot = PrefixCache(4, cache.save)
     prefix = torch.arange(4, dtype=torch.uint8)
     for i in range(1, 4):
@@ -177,15 +181,55 @@ def test_host_candidates():
     match, info = cache.resolve(tokens, 3, cold, (1, 0.1))
     assert match.state is None and info["host_skipped"] == "recompute_cheaper"
     # Oversize images leave the previous index intact. Capacity pressure drops only LRU images.
-    cache.save([7], torch.empty(13, dtype=torch.uint8))
-    assert len(cache.index.lru) == 3 and cache.index.used == 12
+    cache.save([7], torch.empty(3 * PAGESIZE + 1, dtype=torch.uint8))
+    assert len(cache.index.lru) == 3 and cache.index.used == 3 * PAGESIZE
+    assert info["estimated_restore_ms"] == 4.
     cache.save([8], prefix)
-    assert cache.index.used == 12 and cache.index.lookup([8], 1) is not None
+    assert cache.index.used == 3 * PAGESIZE and cache.index.lookup([8], 1) is not None
+
+
+def test_host_image_alignment_and_loan():
+    from mmap import PAGESIZE
+    from runtime.host_image import HostImageLayout
+    from runtime.prefix_cache import HostPrefixCache
+
+    layout = HostImageLayout([[(torch.int8, (3,)), (torch.float32, (1,))]])
+    left, right = layout.allocate()[0]
+    left.fill_(7)
+    right.fill_(1.5)
+    assert left.tolist() == [7] * 3 and right.item() == 1.5
+    assert right.data_ptr() - left.data_ptr() == 4
+    assert layout.payload_bytes == 7 and layout.allocation_bytes == PAGESIZE
+    assert left.untyped_storage().data_ptr() == right.untyped_storage().data_ptr()
+
+    class Codec:
+        def layout(self, size):
+            return HostImageLayout([[(torch.int8, (size,))]])
+
+        def to_host(self, size, layout):
+            ((tensor,),) = layout.allocate()
+            return tensor, [tensor]
+
+    mib = 1 << 20
+    cache = HostPrefixCache(3 * mib, Codec())
+    cache.save([1], mib)
+    assert cache.lend(3) == 2
+    cache.save([2], 4 * mib)
+    assert cache.growth_target() is None
+    cache.save([2], 2 * mib)
+    assert cache.growth_target() == 0 and cache.index.used == mib
+    cache.index.repay(2)
+    cache.save([2], 2 * mib)
+    assert cache.growth_target() is None and cache.index.used == 3 * mib
+    report = cache.trim(1)
+    assert report["unmapped_bytes"] == mib and report["cache_released_mib"] == 1
+    assert cache.index.lookup([1], 1) is None and cache.index.lookup([2], 1) is not None
 
 
 if __name__ == "__main__":
     test_failed_prefix_writeback_preserves_source_and_budget()
     test_host_candidates()
+    test_host_image_alignment_and_loan()
     test_radix()
     test_partial_edge_and_complete_checkpoint()
     test_storage_owners()

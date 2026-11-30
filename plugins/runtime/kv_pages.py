@@ -279,10 +279,12 @@ class KVPagePool:
             layout += [(torch.float32, (heads, table.length))] * 2
         return layout
 
-    def export(self, table, transfers, *, role="checkpoint_export"):
+    def export(self, table, transfers, *, role="checkpoint_export", destination=None):
         # Store only valid tokens in the portable, contiguous checkpoint layout.
         first = table.pages[0].tensor
-        result = [torch.empty(shape, dtype=dtype) for dtype, shape in self.export_layout(table)]
+        result = destination
+        if result is None:
+            result = [torch.empty(shape, dtype=dtype) for dtype, shape in self.export_layout(table)]
         stream = torch.cuda.current_stream(first.device)
         self.wait(table.pages, stream, read_only=True)
         try:

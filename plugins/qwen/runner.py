@@ -394,6 +394,9 @@ class Instance:
         return (pool.maximum - pool.budget) // 1048576
 
     def revoke_pool(self, domain, mib):
+        if domain == "cpu:0" and self.host_prefixes and mib > 0:
+            amount = self.host_prefixes.lend(mib)
+            return dict(revoked_mib=amount, host_prefix_mib=amount, **self.pool_report())
         if domain != self.accelerator or not self.elastic_cache or mib <= 0:
             raise ValueError("no revocable pool for this domain")
         prefix = self.prefixes.lend(mib) if self.prefixes else 0
@@ -401,6 +404,9 @@ class Instance:
         return dict(revoked_mib=prefix + pages, prefix_mib=prefix, page_mib=pages, **self.pool_report())
 
     def grow_cache(self, domain, mib):
+        if domain == "cpu:0" and self.host_prefixes and mib > 0:
+            self.host_prefixes.index.repay(mib)
+            return dict(granted_mib=mib, host_prefix_mib=mib, **self.pool_report())
         if domain != self.accelerator or not self.elastic_cache or mib <= 0:
             raise ValueError("cache grant unavailable for this domain")
         pages = min(mib, self.page_debt_mib())
@@ -623,6 +629,8 @@ class Instance:
         return sum(size for key, size in self.prefixes.owned.items() if key not in active)
 
     def trim_memory(self, domain, mib, keep_page_quota=False):
+        if domain == "cpu:0" and self.host_prefixes and mib > 0:
+            return self.host_prefixes.trim(mib)
         graphs = self.graph.weights.graphs
         if (not self.elastic_cache and not graphs) or domain != self.accelerator or mib <= 0:
             raise ValueError("memory release unavailable for this domain")
@@ -692,7 +700,7 @@ class Instance:
                 row["allocated"] += self.prefixes.owned_by_device[storage_device]
         if self.host_prefixes:
             index = self.host_prefixes.index
-            rows["cpu:0"] = {"quota": index.budget, "allocated": index.used}
+            rows["cpu:0"] = {"quota": index.budget, "allocated": index.used, "revocable_mib": index.revocable_mib()}
             report["host_prefix_cache"] = dict(entries=len(index.lru), writebacks=self.host_prefixes.writes,
                 written_bytes=self.host_prefixes.written_bytes, write_ms=self.host_prefixes.write_ms)
         report["resident_pool_bytes"] = rows
@@ -724,6 +732,11 @@ class Instance:
                 "domain": self.accelerator,
                 "debt_target_mib": max(0, self.prefixes.lent_mib - wanted),
             }
+        if (self.host_prefixes and "optional_cache_growth" not in telemetry
+                and self.can_share_prefix(s["task"], s["data"])):
+            target = self.host_prefixes.growth_target()
+            if target is not None:
+                telemetry["optional_cache_growth"] = {"domain": "cpu:0", "debt_target_mib": target}
         if self.device == "cuda":
             storage = self.graph.weights.storage
             demand = self.graph.weights.renewal.demand()
@@ -757,6 +770,8 @@ class Instance:
                 cuda_graph_replays=graphs.replays,
                 cuda_graph_capture_ms=graphs.capture_ms,
             )
+        if self.host_prefixes:
+            telemetry.setdefault("reclaimable_mib", {})["cpu:0"] = self.host_prefixes.index.used // 1048576
         telemetry.update(self.session_report(s))
         telemetry.update(self.pool_report())
         return telemetry
@@ -802,6 +817,8 @@ def serve():
                 value = worker.grow_cache(r["domain"], r["mib"])
             elif op == "trim_memory":
                 value = worker.trim_memory(r["domain"], r["mib"], r.get("keep_page_quota", False))
+                if worker.host_prefixes:
+                    value.setdefault("reclaimable_mib", {})["cpu:0"] = worker.host_prefixes.index.used // 1048576
                 value.update(worker.pool_report())
             elif op == "trim_weights":
                 value = worker.trim_weights(r["domain"], r["mib"])

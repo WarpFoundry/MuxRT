@@ -192,8 +192,13 @@ class PrefixCache:
             node.parent = None
             node = parent
 
+
 class HostPrefixCache:
-    """An instance-private host tier. The model codec owns the representation and transfer."""
+    """Private LRU of complete images, each owning its mapping until eviction.
+
+    The codec copies into a fresh HostImageLayout and restores into device-owned state.
+    The worker serializes restores, eviction and quota changes at operation boundaries.
+    """
 
     def __init__(self, budget, codec):
         self.index = PrefixCache(budget)
@@ -202,21 +207,52 @@ class HostPrefixCache:
         self.written_bytes = 0
         self.write_ms = 0.
         self.last_read = None
+        self.desired_budget = 0
+
+    def lend(self, mib):
+        self.desired_budget = 0
+        return self.index.lend(mib)
+
+    def growth_target(self):
+        """Outstanding debt after granting enough space for the observed writeback."""
+        shortage = max(0, self.desired_budget - self.index.budget)
+        if shortage and self.index.lent_mib:
+            return max(0, self.index.lent_mib - (shortage + 1048575) // 1048576)
+        return None
 
     def save(self, tokens, state):
         if self.index.match(tokens, len(tokens)).restored_tokens == len(tokens):
             return
-        size = self.codec.payload_bytes(state)
+        layout = self.codec.layout(state)
+        size = layout.allocation_bytes
+        ceiling = self.index.budget + self.index.lent_mib * 1048576
+        if size <= ceiling and self.index.lent_mib:
+            self.desired_budget = min(ceiling, self.index.used + size)
         if size > self.index.budget:
             return
         while self.index.used + size > self.index.budget:
             self.index.evict_one()
         start = perf_counter()
-        image, tensors = self.codec.to_host(state)
-        self.index.remember(tokens, image, tensors)
+        image, tensors = self.codec.to_host(state, layout)
+        self.index.remember(tokens, (image, layout.payload_bytes), tensors)
         self.writes += 1
-        self.written_bytes += size
+        self.written_bytes += layout.payload_bytes
         self.write_ms += (perf_counter() - start) * 1000
+
+    def trim(self, mib):
+        """At a worker safe point, release whole private mappings in LRU order."""
+        before = self.index.used
+        entries = len(self.index.lru)
+        while before - self.index.used < mib * 1048576 and self.index.evict_one():
+            pass
+        removed = before - self.index.used
+        returned = self.lend(min(mib, removed // 1048576))
+        return dict(
+            released_mib=returned,
+            cache_released_mib=returned,
+            unmapped_bytes=removed,
+            evicted_host_prefixes=entries - len(self.index.lru),
+        )
 
     def resolve(self, tokens, limit, device, prefill):
         info = {"source": "device" if device.state is not None else "miss", "restore_ms": 0.}
@@ -226,7 +262,7 @@ class HostPrefixCache:
         matched = max(device.matched_tokens, host.matched_tokens)
         saved = host.restored_tokens - device.restored_tokens
         if saved > 0:
-            size = sum(host.device_bytes.values())
+            image, size = host.state
             if self.last_read and prefill:
                 read_bytes, read_ms = self.last_read
                 count, prefill_ms = prefill
@@ -236,7 +272,7 @@ class HostPrefixCache:
                     info["host_skipped"] = "recompute_cheaper"
                     return replace(device, matched_tokens=matched), info
             start = perf_counter()
-            state = self.codec.from_host(host.state)
+            state = self.codec.from_host(image)
             elapsed = (perf_counter() - start) * 1000
             if size:
                 self.last_read = size, elapsed

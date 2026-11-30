@@ -157,21 +157,34 @@ def trial(fixture, pair, root):
         try:
             load = invoke("load", plan=dict(plan, options=options))
             storage = load["npu_graph_storage"]
-            assert storage == dict(
-                blob_bytes=pair.stat().st_size
-                + (fixture / "mnist.blob").stat().st_size,
-                port_bytes=(1 + 2) * (784 + 10) * 4,
-            )
-            assert load["batch_graph_sha256"] == {"2": sha(pair)}
+            assert storage == dict(blob_bytes=(fixture / "mnist.blob").stat().st_size,
+                                   port_bytes=(784 + 10) * 4)
+            assert load["deferred_batch_widths"] == [2] and "batch_graph_sha256" not in load
+            pool = load["resident_pool_bytes"]["cpu:0"]
+            assert pool["allocated"] == sum(storage.values()) < pool["quota"]
+            rows = invoke("batch", requests=jobs[:2])
+            assert all(r["ok"]["telemetry"]["graph_prepared_this_turn"] and r["ok"]["telemetry"]["completed_submissions"] == 1 for r in rows)
+            grown = rows[0]["ok"]["telemetry"]["resident_pool_bytes"]["cpu:0"]
+            assert grown["allocated"] == grown["quota"] == pool["quota"]
             bad = jobs[2]
             assert all(
                 "error" in r
                 for r in invoke("batch", requests=[bad, dict(bad, id="other")])
             )
             rows = invoke("batch", requests=jobs[:2])
-            assert all(r["ok"]["telemetry"]["completed_submissions"] == 1 for r in rows)
+            assert all(r["ok"]["telemetry"]["completed_submissions"] == 2 for r in rows)
+            assert not any(r["ok"]["telemetry"]["graph_prepared_this_turn"] for r in rows)
+            # Failure to materialize one declared width leaves the base graph usable.
+            broken = deepcopy(options)
+            broken["batch_graphs"]["2"]["sha256"] = "0" * 64
+            invoke("load", plan=dict(plan, options=broken))
+            failed = invoke("batch", requests=jobs[:2])
+            assert all("digest mismatch" in row["error"] for row in failed)
+            invoke("open", request=jobs[0])
+            assert "output" in invoke("tick", id=jobs[0]["id"])
             record.update(
-                retained_graph_storage=storage, all_invalid_device_submissions=0
+                base_graph_storage=storage, first_batch_graph_bytes=grown["allocated"]-pool["allocated"],
+                repeated_batch_reuses_graph=True, base_survived_wide_load_failure=True, all_invalid_device_submissions=0
             )
         finally:
             invoke("unload")

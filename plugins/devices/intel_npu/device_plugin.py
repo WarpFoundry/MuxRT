@@ -126,8 +126,10 @@ def bind_package(queue, target, release):
             raise ValueError(f"NPU graph for batch width {width} has incompatible ports")
         options.setdefault("batch_graphs", {})[str(width)] = package_graph(graph, queue, release)
         sources.append(graph)
-    resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in sources),
-                     target["resident_mib"].get("cpu:0", 0))
+    storage = resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in sources),
+                               target["resident_mib"].get("cpu:0", 0))
+    if variants:
+        options["deferred_graph_bytes"] = sum(storage.values())
     return PLUGIN_ID, worker(), options, *input_constraints(options["ports"])
 
 

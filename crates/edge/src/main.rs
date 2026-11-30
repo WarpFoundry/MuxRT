@@ -11,21 +11,36 @@ use std::{
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    ensure!(
-        args.len() >= 3,
-        "edge run CATALOG | edge serve CATALOG SOCKET"
-    );
+    let name = env!("CARGO_BIN_NAME");
+    let usage = format!("{name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
+    match args.get(1).map(String::as_str) {
+        Some("--version" | "-V") => {
+            println!("MuxRT {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("--help" | "-h") => {
+            println!("{usage}");
+            return Ok(());
+        }
+        _ => (),
+    }
+    ensure!(args.len() >= 3, "{usage}");
     if args[1] == "stop" {
         let client = edge::Client(PathBuf::from(&args[2]));
         println!(
             "{}",
-            client.stop_model(args.get(3).context("edge stop SOCKET PLAN")?)?
+            client.stop_model(
+                args.get(3)
+                    .with_context(|| format!("{name} stop SOCKET PLAN"))?
+            )?
         );
         return Ok(());
     }
     if args[1] == "start" {
         let client = edge::Client(PathBuf::from(&args[2]));
-        let plan = args.get(3).context("edge start SOCKET PLAN")?;
+        let plan = args
+            .get(3)
+            .with_context(|| format!("{name} start SOCKET PLAN"))?;
         client.start_model(plan)?;
         loop {
             let state = client.instances()?["instances"][plan].clone();

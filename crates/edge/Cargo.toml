@@ -1,5 +1,6 @@
 [package]
 name = "edge"
+default-run = "muxrt"
 version.workspace = true
 edition.workspace = true
 [lints]
@@ -9,8 +10,14 @@ default = ["scheduler"]
 scheduler = ["dep:dispatch"]
 
 [[bin]]
-name = "edge"
+name = "muxrt"
 path = "src/main.rs"
+required-features = ["scheduler"]
+
+[[bin]]
+name = "edge"
+path = "src/bin/edge.rs"
+test = false
 required-features = ["scheduler"]
 
 [[test]]

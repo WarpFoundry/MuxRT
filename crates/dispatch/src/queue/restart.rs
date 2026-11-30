@@ -52,7 +52,7 @@ impl Dispatcher {
     }
 
     pub(super) fn single_session_fits(&self, plan: &Plan, cold: bool, job: &Request) -> bool {
-        if cold && plan.memory_profile.is_some() {
+        if cold && plan.needs_memory_profile() {
             return Ledger::new(&self.catalog.devices)
                 .shortage(&[&plan.resident_mib, &plan.load_work_mib])
                 .is_empty();

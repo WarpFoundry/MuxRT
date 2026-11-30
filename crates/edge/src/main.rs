@@ -101,7 +101,7 @@ struct Actor {
 fn actor(
     index: usize,
     need: contracts::Memory,
-    profiling: bool,
+    plan: contracts::Plan,
     cat: Arc<Catalog>,
     root: PathBuf,
     events: Sender<Event>,
@@ -147,7 +147,7 @@ fn actor(
                     break;
                 }
             };
-            if profiling {
+            if plan.needs_memory_profile() {
                 let result = edge::profile::calibrate(
                     &cat,
                     &cat.plans[index],
@@ -178,11 +178,10 @@ fn actor(
             let mut loaded = None;
             let result: Result<Outcome> = (|| {
                 if instance.is_none() {
-                    let p = &cat.plans[index];
-                    let _grant = edge::profile::launch_grant(&cat, p, &need, &root)?;
+                    let _grant = edge::profile::launch_grant(&cat, &plan, &need, &root)?;
                     let worker = Instance::load_prepared(
-                        &cat.plugins[&p.plugin],
-                        p,
+                        &cat.plugins[&plan.plugin],
+                        &plan,
                         &root,
                         journal.clone(),
                     )?;
@@ -198,14 +197,13 @@ fn actor(
                 }
                 let instance = instance.as_mut().context("missing instance")?;
                 if let Some(id) = tier_id {
-                    let plan = &cat.plans[index];
                     let tier = plan
                         .execution_tiers
                         .iter()
                         .find(|t| t.id == id)
                         .context("missing execution tier")?;
                     let (out, observed) =
-                        edge::profile::measure_dispatch(instance, plan, tier, &a, budget)?;
+                        edge::profile::measure_dispatch(instance, &plan, tier, &a, budget)?;
                     if let Some(sample) = observed {
                         let _ = events.send(Event::TierMeasured(index, id, sample));
                     }
@@ -842,7 +840,7 @@ fn drive(
                     actor(
                         a.plan(),
                         core.launch_need(a.plan()),
-                        core.catalog.plans[a.plan()].memory_profile.is_some(),
+                        core.catalog.plans[a.plan()].clone(),
                         cat.clone(),
                         root.clone(),
                         tx.clone(),

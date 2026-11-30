@@ -156,7 +156,7 @@ impl Executor {
             .ok_or_else(|| anyhow!("missing plugin"))?;
         ensure!(catalog.version == contracts::ABI, "incompatible catalog");
         crate::prepare_release(plan, catalog_root)?;
-        let effective = if plan.memory_profile.is_some() {
+        let effective = if plan.needs_memory_profile() {
             let report = match profile::cached(catalog, plan, catalog_root)? {
                 Some(r) => r,
                 None => profile::calibrate(catalog, plan, catalog_root, journal.clone(), None)?,
@@ -167,14 +167,14 @@ impl Executor {
         };
         let _grant = profile::launch_grant(
             catalog,
-            plan,
+            &effective,
             &profile::startup_need(&effective),
             catalog_root,
         )?;
         Ok(Self {
             step_slice_ms: catalog.step_slice_ms,
-            instance: Instance::load_prepared(plugin, plan, catalog_root, journal)?,
-            plan: plan.clone(),
+            instance: Instance::load_prepared(plugin, &effective, catalog_root, journal)?,
+            plan: effective,
             candidate_inputs: catalog
                 .plans
                 .iter()

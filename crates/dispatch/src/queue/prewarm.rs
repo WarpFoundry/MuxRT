@@ -18,7 +18,7 @@ impl Dispatcher {
             "instance {id} in restart backoff"
         );
         let plan = &self.catalog.plans[index];
-        if !self.residents.contains_key(&index) || plan.memory_profile.is_some() {
+        if !self.residents.contains_key(&index) || plan.needs_memory_profile() {
             if !self.pending_warm.contains(&index) {
                 self.pending_warm.push_back(index);
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
@@ -142,7 +142,7 @@ impl Dispatcher {
                 }
                 return Some(self.start_preparation(index));
             }
-            if !p.compatible(&self.catalog) || !shortage.is_empty() || p.memory_profile.is_none() {
+            if !p.compatible(&self.catalog) || !shortage.is_empty() || !p.needs_memory_profile() {
                 self.pending_warm.pop_front();
             }
             let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));

@@ -951,7 +951,7 @@ impl Dispatcher {
                     .parked
                     .as_ref()
                     .map(|h| h.restore(&e.job.id, p, self.residents.get(&i)));
-                let calibrating = cold && p.memory_profile.is_some();
+                let calibrating = cold && p.needs_memory_profile();
                 let workspace = if calibrating {
                     std::borrow::Cow::Borrowed(&p.load_work_mib)
                 } else {
@@ -1251,7 +1251,7 @@ impl Dispatcher {
         let i = a.plan();
         if matches!(a, Action::Step { cold: true, .. } | Action::Restore(_))
             && !self.residents.contains_key(&i)
-            && self.catalog.plans[i].memory_profile.is_some()
+            && self.catalog.plans[i].needs_memory_profile()
         {
             let plan = &self.catalog.plans[i];
             let mut slot = Resident::new(plan);

@@ -315,7 +315,7 @@ pub fn cached(cat: &Catalog, plan: &Plan, root: &Path) -> Result<Option<Report>>
 
 pub fn apply(plan: &Plan, r: &Report) -> Plan {
     let mut p = plan.clone();
-    let cfg = p.memory_profile.take().expect("profiled plan");
+    let cfg = plan.memory_profile.as_ref().expect("profiled plan");
     let padded = |n: u64| n.saturating_mul(100 + cfg.margin_percent).div_ceil(100);
     let d = &r.device;
     // Deferred shapes can acquire persistent graph/private allocator pools after base calibration.

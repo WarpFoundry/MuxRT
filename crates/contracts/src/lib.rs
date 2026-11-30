@@ -136,6 +136,7 @@ pub struct MemoryProfile {
 pub struct Plan {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub execution_tiers: Vec<ExecutionTier>,
+    /// Present per measured domain, including a zero margin. Local runtime state, never a catalog claim.
     /// A profiled grant can cover lazy allocations and safety margin absent from physical samples.
     #[serde(skip)]
     pub profiled_headroom_mib: Memory,
@@ -289,6 +290,11 @@ pub enum StepBatchGroup {
 }
 
 impl Plan {
+    /// Applied profiles retain the deployment settings for the worker and future tier measurements.
+    pub fn needs_memory_profile(&self) -> bool {
+        self.memory_profile.is_some() && self.profiled_headroom_mib.is_empty()
+    }
+
     pub fn step_batch_group(
         &self,
         key: Option<String>,

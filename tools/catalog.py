@@ -47,6 +47,8 @@ def build(args):
     overrides = getattr(args, "catalog_adapter", [])
     plans, plugins, prewarm = [], {}, []
     models, settings = read_deployment(getattr(args, "deployment", None), args.models)
+    if getattr(args, "variant", None) and len(models) != 1:
+        raise ValueError("--variant selects one model root")
     if not models:
         raise ValueError("provide at least one model")
     legacy = getattr(args, "legacy_elastic", False)
@@ -97,6 +99,11 @@ def build(args):
             if backend_errors:
                 raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))
             raise ValueError(f"no catalog adapter recognized {folder}")
+        if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
+            # A model assigned to a device class starts on one physical queue.
+            selected = sorted({p["compute"][0] for _, candidates in choices for p in select(candidates, row)})
+            if selected:
+                row = {**row, "device": selected[0]}
         start = len(plans)
         for workers, candidates in choices:
             candidates = [p for p in candidates if not gpu_only or all(dev.startswith("cuda:") for dev in p["compute"])]

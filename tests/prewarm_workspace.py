@@ -12,7 +12,7 @@ import tempfile
 
 from compute_health import wait_for
 from device_headroom import cap_provider, set_control
-from intel_npu import tensor
+from intel_npu import classify_sample
 from package_checkpoints import serve
 from service import ROOT, call
 
@@ -26,11 +26,6 @@ def replay(root, config, sample, binary, baseline=False, external_pressure=False
     gpu["work_mib"][host] = 64
     config["devices"][host] = 896
     cap = cap_provider(root, config, host)
-    counter = (
-        Path("/sys/bus/pci/devices")
-        / npu["compute"][0].split(":", 1)[1]
-        / "npu_busy_time_us"
-    )
     with (
         serve(
             root,
@@ -86,27 +81,7 @@ def replay(root, config, sample, binary, baseline=False, external_pressure=False
             start()
             start_count += 1
         wait_for(instance, lambda row: row["state"] == "ready")
-        before = int(counter.read_text())
-        reply = call(
-            sock,
-            {
-                "plan": npu["id"],
-                "id": "image",
-                "task": npu["tasks"][0],
-                "input": {"tensors": tensor(sample / "input_0.pb")},
-            },
-        )
-        ((name, expected),) = tensor(sample / "output_0.pb").items()
-        out = reply["ok"]["tensors"][name]
-        delta = int(counter.read_text()) - before
-        values, oracle = out["values"], expected["values"]
-        assert delta > 0 and out["shape"] == expected["shape"]
-        assert all(
-            abs(a - b) <= 0.1 + 0.02 * abs(b)
-            for a, b in zip(values, oracle, strict=True)
-        )
-        digit = values.index(max(values))
-        assert digit == oracle.index(max(oracle))
+        digit, delta = classify_sample(sock, npu, sample)
         return dict(
             status_during_gpu=status,
             host_budget_mib=896,

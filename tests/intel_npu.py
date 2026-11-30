@@ -23,6 +23,36 @@ def tensor(path):
     return {t.name: dict(shape=list(t.dims), values=numpy_helper.to_array(t).flatten().tolist())}
 
 
+def classify_sample(sock, npu, sample):
+    counter = (
+        Path("/sys/bus/pci/devices")
+        / npu["compute"][0].split(":", 1)[1]
+        / "npu_busy_time_us"
+    )
+    before = int(counter.read_text())
+    reply = call(
+        sock,
+        {
+            "plan": npu["id"],
+            "id": "image",
+            "task": npu["tasks"][0],
+            "input": {"tensors": tensor(sample / "input_0.pb")},
+        },
+    )
+    ((name, expected),) = tensor(sample / "output_0.pb").items()
+    out = reply["ok"]["tensors"][name]
+    delta = int(counter.read_text()) - before
+    values, oracle = out["values"], expected["values"]
+    assert delta > 0 and out["shape"] == expected["shape"]
+    assert all(
+        abs(a - b) <= 0.1 + 0.02 * abs(b)
+        for a, b in zip(values, oracle, strict=True)
+    )
+    digit = values.index(max(values))
+    assert digit == oracle.index(max(oracle))
+    return digit, delta
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

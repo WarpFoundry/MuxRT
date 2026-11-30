@@ -1,0 +1,22 @@
+{
+  "before": {
+    "host_budget_mib": 930,
+    "host_reserved_before_receipt_mib": 900,
+    "prewarm_before_receipt": "skipped_capacity",
+    "npu_start_requests": 2,
+    "host_reserved_after_inference_mib": 864,
+    "replacement_matches_control": true,
+    "npu_class": 3,
+    "npu_busy_delta_us": 1010
+  },
+  "after": {
+    "host_budget_mib": 930,
+    "host_reserved_before_receipt_mib": 900,
+    "prewarm_before_receipt": "waiting_release",
+    "npu_start_requests": 1,
+    "host_reserved_after_inference_mib": 864,
+    "replacement_matches_control": true,
+    "npu_class": 3,
+    "npu_busy_delta_us": 1133
+  }
+}

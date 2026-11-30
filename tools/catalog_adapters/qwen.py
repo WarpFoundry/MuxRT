@@ -101,7 +101,7 @@ def describe(d, args, capacity, features, root):
             options=dict(
                 weights=str(base),
                 tokenizer=str(d),
-                library=str(root / "build/edge_native.so"),
+                library=str(root / "build/muxrt_native.so"),
                 keep_mib=keep,
                 threads=args.threads,
                 **extra,

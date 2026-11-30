@@ -23,6 +23,7 @@ class TextGraph:
         kv_format="native",
     ):
         torch.ops.load_library(str(Path(library).resolve()))
+        self.ops = torch.ops.muxrt_native if hasattr(torch.ops.muxrt_native, "block") else torch.ops.edge_native
         config = json.loads((Path(directory) / "config.json").read_text())
         self.config = c = config.get("text_config", config)
         if c["model_type"] != "qwen3_5_text":
@@ -95,7 +96,7 @@ class TextGraph:
 
     def register_mlp(self, config):
         spec = importlib.util.spec_from_file_location(
-            "edge_mlp_operator", config["path"]
+            "muxrt_mlp_operator", config["path"]
         )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -143,10 +144,10 @@ class TextGraph:
         table = past or self.empty_table
         if table.length != offset:
             raise ValueError("KV page table disagrees with the committed position")
-        q, k, v, gate = torch.ops.edge_native.paged_inputs(x, w, self.layers[layer]["operator_shape"], cos, sin, self.eps)
+        q, k, v, gate = self.ops.paged_inputs(x, w, self.layers[layer]["operator_shape"], cos, sin, self.eps)
         table = self.pages.append(table, k, v, consume=consume)
         mixed = self.attend(q, table, self.pages, self.head_maps.get(layer))
-        residual, norm = torch.ops.edge_native.paged_output(x, w, mixed, gate, self.eps)
+        residual, norm = self.ops.paged_output(x, w, mixed, gate, self.eps)
         return residual, norm, table
 
     @torch.inference_mode()
@@ -169,13 +170,13 @@ class TextGraph:
             args = self.block_args(i, x, weights, old[i], local_cos, local_sin)
             if self.paged_layer(i):
                 residual, norm, cell = self.prepare_paged(i, x, weights, old[i], local_cos, local_sin, offset, consume)
-                kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
+                kernel = self.mlp_kernels.get(i, self.ops.mlp)
                 x = residual + kernel(norm, weights)
             elif i in self.mlp_kernels:
-                residual, norm, cell = torch.ops.edge_native.prepare(*args)
+                residual, norm, cell = self.ops.prepare(*args)
                 x = residual + self.mlp_kernels[i](norm, weights)
             else:
-                x, cell = torch.ops.edge_native.block(*args)
+                x, cell = self.ops.block(*args)
             updated.append(cell)
         if x.device.type != self.device:
             x = self.transfers.move(x, self.device, "activation")
@@ -206,11 +207,11 @@ class TextGraph:
                     residual, norm, cell = self.prepare_paged(i, row, w, state[1][i], rot_cos, rot_sin, state[0], consume)
                 else:
                     args = self.block_args(i, row, w, state[1][i], rot_cos, rot_sin)
-                    residual, norm, cell = torch.ops.edge_native.prepare(*args)
+                    residual, norm, cell = self.ops.prepare(*args)
                 residuals.append(residual)
                 norms.append(norm)
                 cells[j].append(cell)
-            kernel = self.mlp_kernels.get(i, torch.ops.edge_native.mlp)
+            kernel = self.mlp_kernels.get(i, self.ops.mlp)
             x = torch.cat(residuals) + kernel(torch.cat(norms), w)
         if x.device.type != self.device:
             x = self.transfers.move(x, self.device, "activation")

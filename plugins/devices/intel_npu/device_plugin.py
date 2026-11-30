@@ -13,10 +13,14 @@ DEVICE_ABI = 1
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def setting(suffix, default=None):
+    return os.environ.get("MUXRT_" + suffix, os.environ.get("EDGE_" + suffix, default))
+
+
 def worker():
-    binary = os.environ.get("EDGE_INTEL_NPU_WORKER", str(ROOT / "build/edge_npu"))
+    binary = setting("INTEL_NPU_WORKER", str(ROOT / "build/muxrt_npu"))
     env = {}
-    if libraries := os.environ.get("EDGE_INTEL_NPU_LIBRARY_PATH"):
+    if libraries := setting("INTEL_NPU_LIBRARY_PATH"):
         env["LD_LIBRARY_PATH"] = libraries
     return dict(program=binary, args=[], env=env)
 
@@ -94,7 +98,7 @@ def bind_package(queue, target, release):
         graphs = spec["graphs"]
         if not isinstance(graphs, dict) or not graphs or "blob" in spec or "batch_graphs" in spec:
             raise ValueError("expected a nonempty map of model-callable graphs")
-        library = Path(os.environ.get("EDGE_INTEL_NPU_GRAPH_LIBRARY", ROOT / "build/edge_npu.so")).resolve()
+        library = Path(setting("INTEL_NPU_GRAPH_LIBRARY", ROOT / "build/muxrt_npu.so")).resolve()
         if not library.is_file():
             raise ValueError(f"missing model-callable graph library: {library}")
         options = {

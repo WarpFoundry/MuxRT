@@ -136,7 +136,8 @@ def calibrate(plan, deployment_worker, native, margin):
 
 if __name__ == "__main__":
     library, bdf = sys.argv[1:]
-    entry = ctypes.CDLL(library).edge_graph_profile
+    lib = ctypes.CDLL(library)
+    entry = getattr(lib, "muxrt_graph_profile", None) or lib.edge_graph_profile
     entry.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_char_p)]
     entry.restype = ctypes.c_char_p
     output = ctypes.c_char_p()

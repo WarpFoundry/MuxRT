@@ -1,4 +1,4 @@
-"""Serve installed HTTP protocol adapters on loopback using an existing edge service."""
+"""Serve installed HTTP protocol adapters on loopback using a running MuxRT service."""
 import argparse
 import json
 from pathlib import Path

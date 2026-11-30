@@ -1,5 +1,5 @@
 // Each byte contains one retained matrix column: low nibble = row 0, high nibble = row 1.
-#include <edge/forward_worker.hpp>
+#include <muxrt/forward_worker.hpp>
 #include <cublas_v2.h>
 #include <cuda_runtime_api.h>
 
@@ -31,7 +31,7 @@ struct Blas {
     ~Blas() { cublasDestroy(handle); }
 };
 
-class Projection final : public edge::ForwardModel, public edge::RequestBatch, public edge::StepBatch {
+class Projection final : public muxrt::ForwardModel, public muxrt::RequestBatch, public muxrt::StepBatch {
     Blas blas;
     Buffer weights, input, output;
     std::string device;
@@ -58,15 +58,15 @@ class Projection final : public edge::ForwardModel, public edge::RequestBatch, p
     }
     // Compact valid requests into columns of X and launch one W*X for the dispatch.
     template<class Finish>
-    edge::BatchRows project_batch(const std::vector<const edge::Json*>& readings, Finish finish) {
+    muxrt::BatchRows project_batch(const std::vector<const muxrt::Json*>& readings, Finish finish) {
         std::vector<float> compact;
         std::vector<size_t> positions;
-        edge::BatchRows rows(readings.size());
+        muxrt::BatchRows rows(readings.size());
         for (size_t i = 0; i < readings.size(); ++i) {
             try {
                 gather(readings[i]->get<std::vector<float>>(), compact);
                 positions.push_back(i);
-            } catch (const edge::Json::exception& e) {
+            } catch (const muxrt::Json::exception& e) {
                 rows[i] = std::string(e.what());
             } catch (const std::invalid_argument& e) {
                 rows[i] = std::string(e.what());
@@ -83,7 +83,7 @@ class Projection final : public edge::ForwardModel, public edge::RequestBatch, p
                          &alpha, weights.data, 2, x.data, columns.size(), &beta, y.data, 2));
         std::vector<Scores> scores(positions.size());
         check(cudaMemcpy(scores.data(), y.data, scores.size()*sizeof(Scores), cudaMemcpyDeviceToHost));
-        edge::Json telemetry = {{"gemm_call", ++gemm_calls}, {"gemm_rows", positions.size()}};
+        muxrt::Json telemetry = {{"gemm_call", ++gemm_calls}, {"gemm_rows", positions.size()}};
         for (size_t i = 0; i < positions.size(); ++i) {
             auto progress = finish(positions[i], scores[i]);
             progress["telemetry"] = telemetry;
@@ -91,21 +91,21 @@ class Projection final : public edge::ForwardModel, public edge::RequestBatch, p
         }
         return rows;
     }
-    class Readings final : public edge::Session {
+    class Readings final : public muxrt::Session {
         Projection& model;
-        edge::Json samples;
+        muxrt::Json samples;
         size_t index = 0;
         Scores total{};
         bool streaming;
     public:
-        Readings(Projection& model, edge::Json data, bool streaming)
+        Readings(Projection& model, muxrt::Json data, bool streaming)
             : model(model), samples(std::move(data)), streaming(streaming) {
             if (!samples.is_array() || samples.empty()) throw std::invalid_argument("expected readings");
         }
-        const edge::Json& current() const { return samples.at(index); }
-        edge::Json commit(const Scores& score) {
+        const muxrt::Json& current() const { return samples.at(index); }
+        muxrt::Json commit(const Scores& score) {
             for (size_t i = 0; i < total.size(); ++i) total[i] += score[i];
-            edge::Json progress = {{"phase", "project"}, {"work", {{"unit", "readings"}, {"count", 1}}}};
+            muxrt::Json progress = {{"phase", "project"}, {"work", {{"unit", "readings"}, {"count", 1}}}};
             if (++index < samples.size()) {
                 progress["next_phase"] = "project";
                 progress["batch_key"] = "projection";
@@ -113,19 +113,19 @@ class Projection final : public edge::ForwardModel, public edge::RequestBatch, p
             else progress["output"] = total;
             return progress;
         }
-        edge::Json step() override { return commit(model.project(current().get<std::vector<float>>())); }
-        void append(const edge::Json& chunk) override {
+        muxrt::Json step() override { return commit(model.project(current().get<std::vector<float>>())); }
+        void append(const muxrt::Json& chunk) override {
             auto next = chunk.at("data").get<std::vector<float>>();
             if (next.size() != static_cast<size_t>(model.width)) throw std::runtime_error("input width mismatch");
             streaming = !chunk.at("end").get<bool>();
-            samples = edge::Json::array({std::move(next)});
+            samples = muxrt::Json::array({std::move(next)});
             index = 0;
         }
     };
 public:
     Projection(const std::filesystem::path& root, std::string device) : device(std::move(device)) {
         std::ifstream file(root / "weights.json");
-        edge::Json spec = edge::Json::parse(file);
+        muxrt::Json spec = muxrt::Json::parse(file);
         width = spec.at("input_width").get<int>();
         columns = spec.at("columns").get<std::vector<size_t>>();
         const auto packed = spec.at("packed_rows").get<std::vector<unsigned>>();
@@ -145,48 +145,48 @@ public:
         check(cudaMemcpy(weights.data, matrix.data(), matrix.size()*sizeof(float), cudaMemcpyHostToDevice));
         std::cout << "loaded packed projection\n" << std::flush;
     }
-    std::unique_ptr<edge::Session> open(std::string task, edge::Json input) override {
+    std::unique_ptr<muxrt::Session> open(std::string task, muxrt::Json input) override {
         if (task == "project-series")
-            return std::make_unique<Readings>(*this, edge::Json::array({std::move(input)}), true);
+            return std::make_unique<Readings>(*this, muxrt::Json::array({std::move(input)}), true);
         if (task == "project-window")
             return std::make_unique<Readings>(*this, std::move(input), false);
         return ForwardModel::open(std::move(task), std::move(input));
     }
-    edge::BatchRows predict_batch(const std::string&, const std::vector<edge::Json>& inputs) override {
-        std::vector<const edge::Json*> readings;
+    muxrt::BatchRows predict_batch(const std::string&, const std::vector<muxrt::Json>& inputs) override {
+        std::vector<const muxrt::Json*> readings;
         for (const auto& input : inputs) readings.push_back(&input);
         return project_batch(readings, [](size_t, const Scores& scores) {
-            return edge::Json{{"phase", "forward"}, {"work", {{"unit", "calls"}, {"count", 1}}}, {"output", scores}};
+            return muxrt::Json{{"phase", "forward"}, {"work", {{"unit", "calls"}, {"count", 1}}}, {"output", scores}};
         });
     }
-    edge::BatchRows step_batch(const std::vector<edge::Session*>& sessions) override {
-        std::vector<const edge::Json*> readings;
+    muxrt::BatchRows step_batch(const std::vector<muxrt::Session*>& sessions) override {
+        std::vector<const muxrt::Json*> readings;
         for (auto* state : sessions) readings.push_back(&dynamic_cast<Readings&>(*state).current());
         return project_batch(readings, [&](size_t i, const Scores& score) {
             return static_cast<Readings&>(*sessions[i]).commit(score);
         });
     }
-    edge::Json resident_pool_bytes() const override {
+    muxrt::Json resident_pool_bytes() const override {
         // Persistent scalar input/output buffers. Batched X and Y use the granted workspace.
         const size_t bytes = (columns.size() + 2) * sizeof(float);
         return {{device, {{"quota", bytes}, {"allocated", bytes}}}};
     }
-    edge::Json load_report() const override {
+    muxrt::Json load_report() const override {
         int ordinal;
         check(cudaGetDevice(&ordinal));
         cudaDeviceProp props{};
         check(cudaGetDeviceProperties(&props, ordinal));
         return {{"device_name", props.name}, {"worker_pid", getpid()}, {"retained_columns", columns}};
     }
-    edge::Json warmup(const edge::Json&) override {
+    muxrt::Json warmup(const muxrt::Json&) override {
         return {{"zero_projection", project(std::vector<float>(width, 0))}};
     }
-    edge::Json predict(const std::string&, const edge::Json& input) override {
+    muxrt::Json predict(const std::string&, const muxrt::Json& input) override {
         return project(input.get<std::vector<float>>());
     }
 };
-std::unique_ptr<edge::ForwardModel> load(const std::filesystem::path& root, const edge::Json& plan) {
+std::unique_ptr<muxrt::ForwardModel> load(const std::filesystem::path& root, const muxrt::Json& plan) {
     return std::make_unique<Projection>(root, plan.at("compute").at(0).get<std::string>());
 }
 }
-int main() { return edge::serve_forward(load); }
+int main() { return muxrt::serve_forward(load); }

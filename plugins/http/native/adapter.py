@@ -53,7 +53,10 @@ def error_response(exc):
     return exc.details or {"error":str(exc)}
 
 
-routes = [("POST","/edge/v1/infer",infer), ("POST","/edge/v1/input",append),
-          ("POST","/edge/v1/cancel",cancel), ("GET","/edge/v1/models",models),
-          ("GET","/edge/v1/resources",resources), ("GET","/edge/v1/instances",instances),
-          ("GET","/edge/v1/observability",observability), ("POST","/edge/v1/relocate",relocate)]
+routes = [("POST","/muxrt/v1/infer",infer), ("POST","/muxrt/v1/input",append),
+          ("POST","/muxrt/v1/cancel",cancel), ("GET","/muxrt/v1/models",models),
+          ("GET","/muxrt/v1/resources",resources), ("GET","/muxrt/v1/instances",instances),
+          ("GET","/muxrt/v1/observability",observability), ("POST","/muxrt/v1/relocate",relocate)]
+
+# Previously deployed local clients still use the ABI 1 route prefix.
+routes += [(method, path.replace("/muxrt/v1/", "/edge/v1/"), handler) for method, path, handler in routes]

@@ -8,7 +8,7 @@ from time import perf_counter
 class Verifier:
     def __init__(self, config):
         spec = importlib.util.spec_from_file_location(
-            "edge_draft_plugin", config["path"]
+            "muxrt_draft_plugin", config["path"]
         )
         plugin = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(plugin)

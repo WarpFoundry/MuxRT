@@ -132,10 +132,13 @@ std::tuple<Tensor,Cache> block(const Tensor& input,const Weights& w,const Cache&
     return {residual+mlp(norm,w),state};
 }
 } // namespace
-TORCH_LIBRARY(edge_native, m) {
+static void register_blocks(torch::Library& m) {
     m.def("paged_inputs(Tensor input, Dict(str, Tensor) weights, int[] shape, Tensor cos, Tensor sin, float eps) -> (Tensor, Tensor, Tensor, Tensor)", paged_inputs);
     m.def("paged_output(Tensor input, Dict(str, Tensor) weights, Tensor mixed, Tensor gate, float eps) -> (Tensor, Tensor)", paged_output);
     m.def("mlp(Tensor norm, Dict(str, Tensor) weights) -> Tensor",mlp);
     m.def("prepare(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full, Tensor? head_map=None) -> (Tensor, Tensor, Tensor[])", prepare);
     m.def("block(Tensor input, Dict(str, Tensor) weights, Tensor[] past, int[] shape, Tensor cos, Tensor sin, float eps, bool full, Tensor? head_map=None) -> (Tensor, Tensor[])", block);
 }
+
+TORCH_LIBRARY(muxrt_native, m) { register_blocks(m); }
+TORCH_LIBRARY(edge_native, m) { register_blocks(m); }

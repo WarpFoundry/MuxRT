@@ -64,7 +64,7 @@ class Engram:
     def __init__(self, path, placements):
         path = Path(path)
         conf = json.loads(path.read_text())
-        if conf["format"] != "edge-ngram-gate-v1":
+        if conf["format"] not in ("muxrt-ngram-gate-v1", "edge-ngram-gate-v1"):
             raise ValueError("unknown memory ABI")
         self.layers = {}
         self.window = 0

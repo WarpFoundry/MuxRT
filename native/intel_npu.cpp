@@ -474,11 +474,11 @@ public:
     }
 };
 
-#ifdef EDGE_GRAPH_LIBRARY
+#ifdef MUXRT_GRAPH_LIBRARY
 // Error text is owned by the calling thread and valid until its next graph operation.
 static thread_local std::string last_error;
 
-extern "C" const char* edge_graph_profile(const char* bdf, const char* options, const char** out) {
+extern "C" const char* muxrt_graph_profile(const char* bdf, const char* options, const char** out) {
     static thread_local std::string receipt;
     try {
         Graph graph(discover(bdf));
@@ -488,7 +488,7 @@ extern "C" const char* edge_graph_profile(const char* bdf, const char* options, 
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
-extern "C" const char* edge_graph_open(const char* bdf, const char* options, Graph** out) {
+extern "C" const char* muxrt_graph_open(const char* bdf, const char* options, Graph** out) {
     try {
         auto graph = std::make_unique<Graph>(discover(bdf));
         graph->load(Json::parse(options));
@@ -497,25 +497,34 @@ extern "C" const char* edge_graph_open(const char* bdf, const char* options, Gra
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
-extern "C" const char* edge_graph_fixed_ready(Graph* graph, uint64_t* bytes) {
+extern "C" const char* muxrt_graph_fixed_ready(Graph* graph, uint64_t* bytes) {
     try {
         *bytes = graph->warm_fixed();
         return nullptr;
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
-extern "C" const char* edge_graph_run(Graph* graph, GraphBuffer* buffers, size_t count) {
+extern "C" const char* muxrt_graph_run(Graph* graph, GraphBuffer* buffers, size_t count) {
     try {
         graph->run_buffers(buffers, count);
         return nullptr;
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
-extern "C" void edge_graph_copy_bytes(const Graph* graph, uint64_t* input, uint64_t* output) {
+extern "C" void muxrt_graph_copy_bytes(const Graph* graph, uint64_t* input, uint64_t* output) {
     graph->copy_bytes(input, output);
 }
 
-extern "C" void edge_graph_close(Graph* graph) { delete graph; }
+extern "C" void muxrt_graph_close(Graph* graph) { delete graph; }
+// Keep the exported ABI for graph clients deployed before the MuxRT rename.
+extern "C" {
+const char* edge_graph_profile(const char* d, const char* o, const char** r) { return muxrt_graph_profile(d, o, r); }
+const char* edge_graph_open(const char* d, const char* o, Graph** g) { return muxrt_graph_open(d, o, g); }
+const char* edge_graph_fixed_ready(Graph* g, uint64_t* b) { return muxrt_graph_fixed_ready(g, b); }
+const char* edge_graph_run(Graph* g, GraphBuffer* b, size_t n) { return muxrt_graph_run(g, b, n); }
+void edge_graph_copy_bytes(const Graph* g, uint64_t* i, uint64_t* o) { muxrt_graph_copy_bytes(g, i, o); }
+void edge_graph_close(Graph* g) { muxrt_graph_close(g); }
+}
 #else
 static void serve() {
     std::unique_ptr<Graph> graph;
@@ -704,7 +713,7 @@ int main(int argc, char** argv) {
             Graph graph(discover(argv[2]));
             std::cout << graph.profile(spec).dump() << '\n';
         } else if (argc == 1) serve();
-        else throw runtime_error("usage: edge_npu [--probe PCI_BDF | --profile-graph PCI_BDF]");
+        else throw runtime_error("usage: muxrt_npu [--probe PCI_BDF | --profile-graph PCI_BDF]");
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
 #endif

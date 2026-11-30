@@ -57,11 +57,11 @@ class Graph:
         self.lock = Lock()
         self.generation = 0
         checked(
-            library.edge_graph_open(
+            library.muxrt_graph_open(
                 bdf.encode(), json.dumps(options).encode(), C.byref(self.handle)
             )
         )
-        finalize(self, library.edge_graph_close, self.handle)
+        finalize(self, library.muxrt_graph_close, self.handle)
 
     def _bindings(self, inputs, outputs, borrowed):
         input_names = {
@@ -131,7 +131,7 @@ class Graph:
         read = C.c_uint64()
         written = C.c_uint64()
         with self.lock:
-            self.library.edge_graph_copy_bytes(
+            self.library.muxrt_graph_copy_bytes(
                 self.handle, C.byref(read), C.byref(written)
             )
         return {"input": read.value, "output": written.value}
@@ -182,7 +182,7 @@ class Graph:
                 buffers.append(Buffer(key.encode(), address, size))
             ports = (Buffer * len(buffers))(*buffers)
             self.generation += 1
-            checked(self.library.edge_graph_run(self.handle, ports, len(ports)))
+            checked(self.library.muxrt_graph_run(self.handle, ports, len(ports)))
             for key, port in zip(self.ports, ports):
                 if key in borrowed:
                     results[key] = _BorrowedOutput(self, self.ports[key], port)
@@ -197,15 +197,22 @@ def load_context(plan):
         plan["resident_mib"].get("cpu:0", 0),
     )
     library = C.CDLL(options["library"])
-    library.edge_graph_open.argtypes = [C.c_char_p, C.c_char_p, C.POINTER(C.c_void_p)]
-    library.edge_graph_open.restype = C.c_char_p
-    library.edge_graph_run.argtypes = [C.c_void_p, C.POINTER(Buffer), C.c_size_t]
-    library.edge_graph_run.restype = C.c_char_p
-    if copy_bytes := getattr(library, "edge_graph_copy_bytes", None):
+    # Bind the ABI of older externally supplied graph libraries to the current names.
+    for operation in ("open", "run", "close", "copy_bytes", "fixed_ready"):
+        symbol = "muxrt_graph_" + operation
+        if not hasattr(library, symbol):
+            legacy = getattr(library, "edge_graph_" + operation, None)
+            if legacy is not None:
+                setattr(library, symbol, legacy)
+    library.muxrt_graph_open.argtypes = [C.c_char_p, C.c_char_p, C.POINTER(C.c_void_p)]
+    library.muxrt_graph_open.restype = C.c_char_p
+    library.muxrt_graph_run.argtypes = [C.c_void_p, C.POINTER(Buffer), C.c_size_t]
+    library.muxrt_graph_run.restype = C.c_char_p
+    if copy_bytes := getattr(library, "muxrt_graph_copy_bytes", None):
         copy_bytes.argtypes = [C.c_void_p, C.POINTER(C.c_uint64), C.POINTER(C.c_uint64)]
         copy_bytes.restype = None
-    library.edge_graph_close.argtypes = [C.c_void_p]
-    library.edge_graph_close.restype = None
+    library.muxrt_graph_close.argtypes = [C.c_void_p]
+    library.muxrt_graph_close.restype = None
     (device,) = plan["compute"]
     kind, bdf = device.split(":", 1)
     if kind != "npu":
@@ -213,7 +220,7 @@ def load_context(plan):
     loaded = {key: Graph(library, bdf, spec) for key, spec in graphs.items()}
     context = {"storage": storage, "graphs": loaded}
     if plan.get("fixed_memory") is not None:
-        warm = library.edge_graph_fixed_ready
+        warm = library.muxrt_graph_fixed_ready
         warm.argtypes = [C.c_void_p, C.POINTER(C.c_uint64)]
         warm.restype = C.c_char_p
         total = 0

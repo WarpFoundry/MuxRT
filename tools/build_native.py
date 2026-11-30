@@ -7,7 +7,7 @@ import torch
 
 root = Path(__file__).resolve().parents[1]
 sdk = Path(torch.__file__).parent
-out = root / "build" / "edge_native.so"
+out = root / "build" / "muxrt_native.so"
 out.parent.mkdir(exist_ok=True)
 subprocess.run(
     [
@@ -31,3 +31,8 @@ subprocess.run(
 )
 torch.ops.load_library(str(out))
 print(out)
+
+# Retain executable and library paths embedded in previously generated catalogs.
+legacy = out.with_name("edge_native.so")
+if not legacy.exists() and not legacy.is_symlink():
+    legacy.symlink_to(out.name)

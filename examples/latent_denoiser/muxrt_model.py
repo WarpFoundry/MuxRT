@@ -5,7 +5,7 @@ import struct
 
 import torch
 
-EDGE_MODEL = {
+MUXRT_MODEL = {
     "abi": 1,
     "model": "latent-denoiser",
     "tasks": ["sample-latent", "guided-latent"],

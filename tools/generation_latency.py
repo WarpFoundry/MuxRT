@@ -14,7 +14,7 @@ from runner import Instance
 def measure(base, variant):
     start = perf_counter()
     options = dict(
-        weights=str(base), library=str(root / "build/edge_native.so"), keep_mib=9500
+        weights=str(base), library=str(root / "build/muxrt_native.so"), keep_mib=9500
     )
     if variant:
         options["variant"] = str(variant)

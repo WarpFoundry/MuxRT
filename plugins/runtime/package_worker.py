@@ -60,7 +60,7 @@ def load(plan):
         if initializer.is_file():
             namespace = load_module(initializer)
         else:
-            namespace = ModuleType(f"_edge_release_{entry.parent.name}")
+            namespace = ModuleType(f"_muxrt_release_{entry.parent.name}")
             namespace.__path__ = [str(entry.parent)]
             sys.modules[namespace.__name__] = namespace
         if module == "__init__" and initializer.is_file():

@@ -32,7 +32,7 @@ for path in args.models:
         task = "classify" if is_kev else "chat"
         options = dict(
             weights=str(weights),
-            library=str(repo / "build/edge_native.so"),
+            library=str(repo / "build/muxrt_native.so"),
             keep_mib=args.keep_mib,
             tokenizer=str(path),
         )

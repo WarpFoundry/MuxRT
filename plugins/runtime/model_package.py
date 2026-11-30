@@ -9,13 +9,13 @@ from urllib.parse import quote
 
 from runtime.session_checkpoint import PackageCheckpoint
 
-ENTRY = "edge_model.py"
-MANIFEST = "edge_model.json"
+ENTRY = "muxrt_model.py"
+MANIFEST = "muxrt_model.json"
 
 
 def package_file(folder):
     # An explicit deployment manifest takes precedence over an embedded declaration.
-    for name in (MANIFEST, ENTRY):
+    for name in (MANIFEST, "edge_model.json", ENTRY, "edge_model.py"):
         if (folder / name).is_file():
             return name
     return None
@@ -33,13 +33,13 @@ def manifest_entry(spec):
 def definition(source):
     for node in ast.parse(source, filename=ENTRY).body:
         if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "EDGE_MODEL" for t in node.targets
+            isinstance(t, ast.Name) and t.id in ("MUXRT_MODEL", "EDGE_MODEL") for t in node.targets
         ):
             spec = ast.literal_eval(node.value)
             if spec["abi"] != 1:
-                raise ValueError("unsupported EDGE_MODEL ABI")
+                raise ValueError("unsupported MUXRT_MODEL ABI")
             return spec
-    raise ValueError(f"{ENTRY} must declare an EDGE_MODEL dictionary literal")
+    raise ValueError(f"{ENTRY} must declare a MUXRT_MODEL dictionary literal")
 
 
 def artifacts(folder, declaration, filenames, source):
@@ -181,11 +181,11 @@ def build_target(
         launch = command if worker is not None else {}
         env = {**queue.get("worker_env", {}), **launch.get("env", {})}
         command = dict(launch, program=f"@release/{program}", env=env)
-        worker = (f"edge-native-v1@{revision}@{candidate}" if "provider_options" in target
-                  else f"edge-native-v1@{device}@{quote(program, safe='')}")
+        worker = (f"muxrt-native-v1@{revision}@{candidate}" if "provider_options" in target
+                  else f"muxrt-native-v1@{device}@{quote(program, safe='')}")
         options = dict(options, entry=f"@release/{declaration}")
     elif worker is None:
-        worker = f"edge-model-v1@{device}"
+        worker = f"muxrt-model-v1@{device}"
         command = {
             "program": args.python,
             "args": [str(root / "plugins/runtime/package_worker.py")],
@@ -193,7 +193,7 @@ def build_target(
             "env": queue.get("worker_env", {}),
         }
         options = dict(options, entry=f"@release/{declaration}")
-        if "entrypoint" in target or declaration == MANIFEST:
+        if "entrypoint" in target or declaration.endswith(".json"):
             module, factory = manifest_entry(target if "entrypoint" in target else spec)
             path = module.replace(".", "/")
             if not any(name in release for name in (path + ".py", path + "/__init__.py")):
@@ -352,7 +352,7 @@ def describe_targets(folder, args, queues, root, binders):
     if declaration is None:
         raise ValueError(f"missing model package declaration in {folder}")
     source = (folder / declaration).read_bytes()
-    if declaration == MANIFEST:
+    if declaration.endswith(".json"):
         spec = json.loads(source)
         if spec["abi"] != 1:
             raise ValueError("unsupported model manifest ABI")

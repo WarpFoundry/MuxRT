@@ -18,7 +18,7 @@ class SessionBusy(ValueError):
 
 def load_module(path):
     path = Path(path).resolve()
-    name = f"_edge_plugin_{abs(hash(path))}_{path.stem}"
+    name = f"_muxrt_plugin_{abs(hash(path))}_{path.stem}"
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[str(path.parent)])

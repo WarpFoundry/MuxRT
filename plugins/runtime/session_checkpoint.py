@@ -24,6 +24,7 @@ class PayloadWriter:
 
 
 class PackageCheckpoint:
+    # Persisted ABI identifier also participates in the snapshot compatibility digest.
     protocol = "edge-model-checkpoint-v1"
     verified_input_snapshot = True
 

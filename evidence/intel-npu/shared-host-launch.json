@@ -1,0 +1,16 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "startup_need_mib": 112,
+  "sdk_at_lower_reading": "Error: memory admission denied for mnist-12@npu:0000:00:0b.0-peer on cpu:0: need 112 MiB, free 111 MiB, reserve 0 MiB, device budget 336 MiB",
+  "service_at_lower_reading": "memory admission denied for mnist-12@npu:0000:00:0b.0-peer on cpu:0: need 112 MiB, free 111 MiB, reserve 0 MiB, device budget 336 MiB",
+  "sdk_at_exact_reading": "reference matched",
+  "sdk_at_lower_configured_ceiling": "Error: memory admission denied for mnist-12@npu:0000:00:0b.0-peer on cpu:0: need 112 MiB, free 112 MiB, reserve 0 MiB, device budget 111 MiB",
+  "original_worker_preserved": true,
+  "after_denial_service_charge_mib": 96,
+  "final_two_instance_charge_mib": 192,
+  "prewarm_status": "skipped_capacity",
+  "restart_backoff_recorded": false,
+  "request_error_kind": "launch_capacity_denied",
+  "http_status_under_pressure": 503,
+  "service_retry_after_recovery": "reference matched"
+}

@@ -1401,3 +1401,18 @@ RTX 5060 Ti 上的一个外部 CUDA 包在双行前向申请并释放 40 MiB。�
 另一个包声明 96 MiB 常驻池。装载时驱动占 168 MiB，池已分配 16 MiB。代表性前向结束时驱动占 184 MiB，池已分配 32 MiB。两个阶段计入未分配额度后均为 248 MiB；加 20% 余量后授予 298 MiB。正式实例随后填满整个池，六个真实 CUDA 缓冲区的校验和为 42，常驻授额保持 298 MiB。复验使用 `python3 tests/gpu_profiled_pool.py MODEL_PYTHON /tmp/pool.json`。[CUDA 池的逐阶段回执](../evidence/small-gpu/profiled-resident-pool.json)
 
 Qwen3.5-0.8B 同时开启 8 MiB KV 页池和 104 MiB 前缀缓存。BF16 和逐 token、逐头 INT8 KV 计划分别校准，实测阶段末最高进程占用均为 1,268 MiB，含尚未分配池容量的上界均为 1,380 MiB，15% 余量后授予 1,587 MiB。两份计划均通过原有前缀分叉、精确边界和共享域隔离回放。输入在第 53 个 token 分叉时，从位置 40 恢复，输出与各自冷启动一致。复验在原两份前缀回放清单上为 `next-token` 增加代表输入（token ID 42 至 65，选取 ID 42 至 46，最多 10 步）及部署版本，再运行 `tests/prefix_boundaries.py`。[Qwen 两种布局的完整回放](../evidence/small-gpu/profiled-qwen-prefix.json)
+
+### Whisper 启动期间的分层前缀缓存
+
+RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服务的 GPU 可用额度设为 3302 MiB，ASR 加载工作区申报为 900 MiB 以触发资源争用。Qwen 每 20 个 token 保存完整状态，先用 63 个 token 建立三个快照，再用 41 个 token 触发一次位置 40 的复用。Whisper 冷启动处理 100 ms 音频后，Qwen 收到一个长度为 59、共享前 53 个 token 的分叉请求。每种 KV 布局和每种策略各运行三次，轮换顺序。下表是端到端耗时中位数，Qwen 列测量返回 next-token 评分的完整请求。
+
+| KV 布局 | 写回条件 | 每轮写回字节 | Whisper 请求 ms | Qwen 分叉请求 ms | 实际重算 token |
+| --- | --- | ---: | ---: | ---: | ---: |
+| BF16 | 关闭 | 0 | 1515 | 187 | 59 |
+| BF16 | 全部 | 60,088,320 | 1511 | 112 | 19 |
+| BF16 | 曾复用 | 20,029,440 | 1510 | 113 | 19 |
+| INT8 逐 token 逐头 | 关闭 | 0 | 1485 | 180 | 59 |
+| INT8 逐 token 逐头 | 全部 | 59,362,560 | 1514 | 110 | 19 |
+| INT8 逐 token 逐头 | 曾复用 | 19,787,520 | 1530 | 118 | 19 |
+
+三种策略均保持 Qwen 实例存活，分叉请求评分与独立共享域冷算结果逐项相同，Whisper 输出也相同。两种写回策略均从位置 40 恢复。只保留曾复用位置使写回量降到三分之一；三次试验不足以判断 Whisper 启动耗时是否稳定受益。主存额度为 96 MiB，统计的字节包括 KV、INT8 布局的缩放张量和非分页递归状态。复验时，Qwen 清单使用 `--gpu-only --chunk 12 --kv-page-tokens 8 --kv-pool-mib 8 --prefix-cache-mib 104 --prefix-checkpoint-tokens 20 --prefix-share-scope local-regression --prefix-host-mib 96`，分别设置 `--kv-format native` 与 `--kv-format int8-token-head`。运行 `python3 tests/host_prefix_asr.py QWEN_CATALOG WHISPER_CATALOG OUTPUT --pairs 3`。[BF16 回执](../evidence/small-gpu/host-prefix-asr-bf16.json) · [INT8 回执](../evidence/small-gpu/host-prefix-asr-int8.json)

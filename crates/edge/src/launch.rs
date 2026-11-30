@@ -59,8 +59,12 @@ pub(super) fn domain_path(d: &str) -> Result<PathBuf> {
 
 pub(crate) fn launch_locks(domains: &Memory) -> Result<Vec<fs::File>> {
     let mut locks = Vec::new();
-    for d in domains.keys() {
-        let path = domain_path(d)?;
+    // The same order applies to SDK, services and temporary profiling workers. Hardware
+    // queues can be distinct while their initialization transients still share host RAM.
+    let serial = domain_path("serial-initialization")?.with_extension("lock");
+    let paths = std::iter::once(Ok(serial)).chain(domains.keys().map(|d| domain_path(d)));
+    for path in paths {
+        let path = path?;
         let lock = fs::OpenOptions::new()
             .create(true)
             .truncate(false)

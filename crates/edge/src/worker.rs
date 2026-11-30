@@ -106,6 +106,26 @@ impl Peer {
                 .call(json!({"op":"warmup","config":config}))?
                 .map_err(|error| anyhow!("warmup failed: {error}"))?;
         }
+        if !plan.plugin_warmups.is_empty() {
+            let mut receipts = serde_json::Map::new();
+            for (plugin, config) in &plan.plugin_warmups {
+                let receipt = self
+                    .checked(json!({"op":"warmup_plugin","plugin":plugin,"config":config}))
+                    .with_context(|| {
+                        format!("startup probe failed for plugin {plugin} in {}", plan.id)
+                    })?;
+                ensure!(
+                    receipt["ready"] == true,
+                    "plugin {plugin} did not confirm readiness for {}",
+                    plan.id
+                );
+                receipts.insert(plugin.clone(), receipt);
+            }
+            if !self.load_report.is_null() && !self.load_report.is_object() {
+                self.load_report = json!({"model_report": self.load_report});
+            }
+            self.load_report["plugin_warmups"] = Value::Object(receipts);
+        }
         Ok(())
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {

@@ -26,6 +26,7 @@ class SingleForward:
         self.predict = predict
         self.load_report = getattr(predict, "load_report", None)
         self.warmup = getattr(predict, "warmup", None)
+        self.plugin_warmups = getattr(predict, "plugin_warmups", {})
         self.fixed_memory_receipt = getattr(predict, "fixed_memory_receipt", None)
         self.fixed_warmup = getattr(predict, "fixed_warmup", None)
         self.resident_pool_bytes = getattr(predict, "resident_pool_bytes", None)
@@ -79,6 +80,12 @@ def load(plan):
                 "load_model must return predict(task, input) or an object with open and step"
             )
         model = SingleForward(model)
+    declared = plan.get("plugin_warmups", {})
+    active = getattr(model, "plugin_warmups", {})
+    if not isinstance(active, dict) or declared.keys() != active.keys() or not all(
+        callable(probe) for probe in active.values()
+    ):
+        raise ValueError(f"plugin warmup registrations must match the plan: declared={list(declared)}, registered={active!r}")
     if plan.get("warmup") is not None and not callable(getattr(model, "warmup", None)):
         raise TypeError("package declares warmup but does not implement warmup(config)")
     for field, method in (("batch", "predict_batch"), ("step_batch", "step_batch")):

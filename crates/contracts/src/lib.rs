@@ -201,6 +201,9 @@ pub struct Plan {
     /// Optional adapter-defined work run once after loading, before declaring the instance ready.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warmup: Option<Value>,
+    /// Enabled execution plugins run their own probes before the worker can serve requests.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugin_warmups: BTreeMap<String, Value>,
     pub session_mib: Memory,
     /// Session reservations in these domains may become physically backed over several steps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

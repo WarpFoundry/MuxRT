@@ -210,6 +210,11 @@ def build_target(
         "options": dict(options, revision=revision),
     }
 
+    if "plugin_warmups" in target:
+        probes = target["plugin_warmups"]
+        if not isinstance(probes, dict) or any(not name.strip() for name in probes):
+            raise ValueError("plugin_warmups requires an object keyed by plugin ID")
+        plan["plugin_warmups"] = probes
     if "execution_tiers" in target:
         plan["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:

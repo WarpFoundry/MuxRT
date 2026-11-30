@@ -36,7 +36,7 @@ impl WorkerLog {
         // snapshot_command is public. A caller-supplied operation name is not a log field.
         let op = match q["op"].as_str() {
             Some(
-                op @ ("hello" | "load" | "warmup" | "unload" | "open" | "tick" | "input" | "cancel"
+                op @ ("hello" | "load" | "warmup_plugin" | "warmup" | "unload" | "open" | "tick" | "input" | "cancel"
                 | "batch" | "tick_batch" | "revoke_pool" | "grow_cache" | "renew_resident" | "trim_memory"
                 | "trim_weights" | "export" | "restore"),
             ) => op,

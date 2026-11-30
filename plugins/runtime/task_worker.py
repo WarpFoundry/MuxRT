@@ -192,6 +192,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
             elif op == "grow_cache":
                 backend.grow_cache(req["domain"], req["mib"])
                 result = {"granted_mib": req["mib"]}
+            elif op == "warmup_plugin":
+                result = backend.plugin_warmups[req["plugin"]](req["config"])
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "open":

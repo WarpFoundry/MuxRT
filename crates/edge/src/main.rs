@@ -34,6 +34,7 @@ enum Event {
     Models(Reply),
     StartModel(String, Reply),
     Profiled(usize, contracts::Plan, edge::profile::Report),
+    TierMeasured(usize, String, Result<contracts::TierObservation, String>),
     Instances(Reply),
     Resources(Reply),
     Observability(Reply),
@@ -89,7 +90,7 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
 }
 enum ActorCommand {
     Capture(BoundaryCapture),
-    Run(Action, Option<dispatch::queue::StepBudget>),
+    Run(Action, Option<dispatch::queue::StepBudget>, Option<String>),
     Retire(String),
 }
 struct Actor {
@@ -112,8 +113,8 @@ fn actor(
         for command in rx {
             let mut instance = worker.lock().unwrap();
             let start = Instant::now();
-            let (a, budget) = match command {
-                ActorCommand::Run(a, budget) => (a, budget),
+            let (a, budget, tier_id) = match command {
+                ActorCommand::Run(a, budget, tier_id) => (a, budget, tier_id),
                 ActorCommand::Capture(task) => {
                     let result = instance
                         .as_mut()
@@ -189,10 +190,23 @@ fn actor(
                     });
                     *instance = Some(worker);
                 }
-                instance
-                    .as_mut()
-                    .context("missing instance")?
-                    .process_with_budget(&a, budget)
+                let instance = instance.as_mut().context("missing instance")?;
+                if let Some(id) = tier_id {
+                    let plan = &cat.plans[index];
+                    let tier = plan
+                        .execution_tiers
+                        .iter()
+                        .find(|t| t.id == id)
+                        .context("missing execution tier")?;
+                    let (out, observed) =
+                        edge::profile::measure_dispatch(instance, plan, tier, &a, budget)?;
+                    if let Some(sample) = observed {
+                        let _ = events.send(Event::TierMeasured(index, id, sample));
+                    }
+                    Ok(out)
+                } else {
+                    instance.process_with_budget(&a, budget)
+                }
             })();
             let stop = matches!(a, Action::Unload { .. })
                 || matches!(result, Ok(Outcome::Parked(_)))
@@ -400,6 +414,7 @@ fn event(
                 deliver(journal, clients, &id, json!({"error":cause}));
             }
         }
+        Event::TierMeasured(i, id, sample) => core.observe_tier(i, &id, sample),
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());
         }
@@ -792,6 +807,7 @@ fn drive(
             }
             let a = core.coalesce(a);
             let budget = core.step_budget(&a);
+            let tier = core.pending_tier(&a);
             actors
                 .entry(a.plan())
                 .or_insert_with(|| {
@@ -806,7 +822,7 @@ fn drive(
                     )
                 })
                 .commands
-                .send(ActorCommand::Run(a, budget))
+                .send(ActorCommand::Run(a, budget, tier))
                 .map_err(|_| anyhow!("instance actor stopped"))?;
         }
         if journal.enabled() {

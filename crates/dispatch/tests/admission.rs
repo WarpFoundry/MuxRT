@@ -3937,3 +3937,66 @@ fn service_checkpoint_replays_a_private_step_once_and_releases_failed_restore() 
     assert_eq!(d.resources()["domains"]["cpu:0"]["reserved_mib"], 0);
     assert!(d.idle());
 }
+
+#[test]
+fn terminal_tiers_require_disjoint_exact_dimensions_and_bounded_bootstrap() {
+    let device = "cuda:GPU-test";
+    let mut raw = plan("model", device, 10);
+    raw["batch"] = json!({"test":4});
+    let tier = json!({"task":"test","id":"three","width":1,"floor_mib":4,"lengths":{"/text":3}});
+    raw["execution_tiers"] = json!([tier]);
+    let parse = |raw: &Value| serde_json::from_value::<contracts::Plan>(raw.clone()).unwrap();
+    let p = parse(&raw);
+    assert!(p.valid_execution_tiers());
+    let mut request = job("one", "model", 0);
+    request.input = json!({"text":"中"});
+    assert_eq!(
+        p.execution_tier(1, std::iter::once(&request)).unwrap().id,
+        "three"
+    );
+    request.input = json!({"text":"no"});
+    assert!(p.execution_tier(1, std::iter::once(&request)).is_none());
+    for patch in [
+        json!({"id":"other","lengths":{"/unrelated":2}}),
+        json!({"width":0}),
+        json!({"floor_mib":6}),
+    ] {
+        let mut other = tier.clone();
+        other
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        raw["execution_tiers"] = if other["id"] == "other" {
+            json!([tier, other])
+        } else {
+            json!([other])
+        };
+        assert!(!parse(&raw).valid_execution_tiers());
+    }
+}
+
+#[test]
+fn a_failed_tier_probe_keeps_the_declared_workspace_until_reload() {
+    let device = "cuda:GPU-test";
+    let mut raw = plan("model", device, 10);
+    raw["execution_tiers"] =
+        json!([{"task":"test","id":"small","width":1,"lengths":{},"floor_mib":1}]);
+    let mut cat = catalog();
+    cat.devices.insert(device.into(), 100);
+    cat.plans = vec![serde_json::from_value(raw).unwrap()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("first", "model", 0)).unwrap();
+    let a = step(&mut d, "first");
+    assert_eq!(d.pending_tier(&a).as_deref(), Some("small"));
+    d.observe_tier(0, "small", Err("counter unavailable".into()));
+    done(&mut d, &a, true);
+    d.add(job("again", "model", 0)).unwrap();
+    let a = step(&mut d, "again");
+    assert!(d.pending_tier(&a).is_none());
+    assert_eq!(
+        d.catalog.plans[0].opening_workspace(&job("x", "model", 0))[device],
+        5
+    );
+    d.lost(0, "crash", 1.);
+    assert!(d.catalog.plans[0].execution_tiers[0].probe_error.is_none());
+}

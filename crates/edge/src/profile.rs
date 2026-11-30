@@ -287,7 +287,13 @@ pub fn apply(plan: &Plan, r: &Report) -> Plan {
     let cfg = p.memory_profile.take().expect("profiled plan");
     let padded = |n: u64| n.saturating_mul(100 + cfg.margin_percent).div_ceil(100);
     let d = &r.device;
-    let resident = padded(r.resident_mib).max(cfg.resident_floor_mib);
+    // Deferred shapes can acquire persistent graph/private allocator pools after base calibration.
+    let resident_floor = if !plan.execution_tiers.is_empty() && cfg.resident_floor_mib == 0 {
+        plan.resident_mib.get(d).copied().unwrap_or(0)
+    } else {
+        cfg.resident_floor_mib
+    };
+    let resident = padded(r.resident_mib).max(resident_floor);
     p.resident_mib.insert(d.clone(), resident);
     p.profiled_headroom_mib
         .insert(d.clone(), resident.saturating_sub(r.load.driver_mib));
@@ -430,4 +436,73 @@ pub fn calibrate(
     tmp.flush()?;
     tmp.persist(file)?;
     Ok(report)
+}
+
+/// One terminal user dispatch, sampled in the worker that owns its allocations.
+pub fn measure_dispatch(
+    instance: &mut crate::worker::Instance,
+    plan: &Plan,
+    tier: &contracts::ExecutionTier,
+    a: &dispatch::queue::Action,
+    budget: Option<dispatch::queue::StepBudget>,
+) -> Result<(
+    crate::worker::Outcome,
+    Option<Result<contracts::TierObservation, String>>,
+)> {
+    use crate::worker::Outcome;
+    let domain = &plan.compute[0];
+    let before = match sample(&mut instance.peer, domain, true) {
+        Ok(v) => v,
+        Err(e) => {
+            return Ok((
+                instance.process_with_budget(a, budget)?,
+                Some(Err(format!("{e:#}"))),
+            ))
+        }
+    };
+    let start = std::time::Instant::now();
+    let result = instance.process_with_budget(a, budget)?;
+    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.;
+    let terminal = match &result {
+        Outcome::Advanced(p) => p.output.is_some(),
+        Outcome::Batch(rows) | Outcome::ReportedBatch(rows, _) => rows
+            .iter()
+            .all(|v| v.as_ref().is_ok_and(|p| p.output.is_some())),
+        _ => false,
+    };
+    if !terminal {
+        return Ok((result, None));
+    }
+    let after = match sample(&mut instance.peer, domain, false) {
+        Ok(v) => v,
+        Err(e) => return Ok((result, Some(Err(format!("{e:#}"))))),
+    };
+    let peak = after.peak_since(&before);
+    let tensor_growth = after
+        .peak_tensor_bytes
+        .saturating_sub(before.tensor_bytes)
+        .div_ceil(MIB);
+    let margin = plan
+        .memory_profile
+        .as_ref()
+        .map_or(15, |m| m.margin_percent);
+    let work = peak
+        .saturating_sub(before.driver_mib)
+        .max(tensor_growth)
+        .saturating_mul(100 + margin)
+        .div_ceil(100)
+        .max(tier.floor_mib);
+    let mut workspace = plan.batch_workspace(tier.width).clone();
+    workspace.insert(domain.clone(), work);
+    Ok((
+        result,
+        Some(Ok(contracts::TierObservation {
+            workspace,
+            peak_mib: peak,
+            before_mib: before.driver_mib,
+            after_mib: after.driver_mib,
+            tensor_growth_mib: tensor_growth,
+            elapsed_ms,
+        })),
+    ))
 }

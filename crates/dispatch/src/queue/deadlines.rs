@@ -334,7 +334,7 @@ impl Dispatcher {
             // A fresh cold start needs the model, session and startup workspace together.
             // Warm sessions and checkpoint restores follow their own reservation paths.
             && (entry.parked.is_some() || self.residents.contains_key(&i)
-                || self.single_session_fits(p, true))
+                || self.single_session_fits(p, true, &entry.job))
     }
 
     fn step_cost(&self, i: usize, stage: &Stage) -> Option<f64> {

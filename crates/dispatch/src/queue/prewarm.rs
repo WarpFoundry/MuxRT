@@ -199,7 +199,7 @@ impl Dispatcher {
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"resident_mib":plan.resident_mib,"load_work_mib":plan.load_work_mib,"work_mib":plan.work_mib,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"execution_tiers":plan.execution_tiers.iter().map(|t|(&t.id,t.probe_error.as_ref().map_or_else(||json!(&t.observed), |e|json!({"probe_error":e})))).collect::<BTreeMap<_,_>>(),"resident_mib":plan.resident_mib,"load_work_mib":plan.load_work_mib,"work_mib":plan.work_mib,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

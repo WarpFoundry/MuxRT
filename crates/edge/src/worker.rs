@@ -233,7 +233,7 @@ pub enum Outcome {
     Lost(String),
 }
 pub struct Instance {
-    peer: Peer,
+    pub(crate) peer: Peer,
 }
 impl Instance {
     pub(crate) fn terminate(&mut self) {

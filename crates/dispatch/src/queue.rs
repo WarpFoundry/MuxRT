@@ -231,6 +231,7 @@ struct Resident {
     estimate_ms: Option<f64>,
     stage: Option<Stage>,
     batch_window_ms: Option<f64>,
+    tier_decision: Option<Value>,
     first_ack: Option<Instant>,
     busy: Option<String>,
     maintenance: bool,
@@ -573,6 +574,7 @@ impl Dispatcher {
                 ids.insert(&p.id)
                     && catalog.plugins.contains_key(&p.plugin)
                     && !p.compute.is_empty()
+                    && p.valid_execution_tiers()
                     && p.valid_batch_workspace()
                     && p.valid_input_workspace()
                     && p.lazy_session_domains
@@ -1334,6 +1336,7 @@ impl Dispatcher {
                     )
                     .into_owned()
                 };
+                r.tier_decision = None;
                 r.dispatch_width = 1;
                 r.stage = match &a {
                     Action::Input { chunk, .. } => Some(e.input_stage(chunk)),
@@ -1379,7 +1382,7 @@ impl Dispatcher {
                 .unwrap_or(1)
                 .min(self.free_session_slots(*plan).saturating_add(1))
         };
-        if limit < 2 {
+        if limit < 2 && (resume || p.execution_tiers.is_empty()) {
             return action;
         }
         let mut peers: Vec<_> = self
@@ -1406,7 +1409,11 @@ impl Dispatcher {
             })
             .collect();
         peers.sort_by_key(|e| e.ticket);
-        let mut jobs = vec![first.job.clone()];
+        let eligible_width = limit.min(peers.len() + 1);
+        let mut candidates = vec![&first.job];
+        let mut accepted = 1;
+        let mut blocked = None;
+        let mut accepted_work = self.residents[plan].workspace.clone();
         let ledger = self.ledger();
         let free = self.available_for_grants();
         // next_action already reserved the first row and its workspace.
@@ -1436,7 +1443,12 @@ impl Dispatcher {
         };
         let mut selected_window = window(deadline);
         for peer in peers.into_iter().take(limit - 1) {
-            let width = jobs.len() + 1;
+            candidates.push(&peer.job);
+            let width = candidates.len();
+            let tier = (!resume)
+                .then(|| p.execution_tier(width, candidates.iter().map(|r| r.as_ref())))
+                .flatten();
+            let measured = tier.and_then(|t| t.observed.as_ref());
             let candidate_deadline = deadline
                 .into_iter()
                 .chain(self.step_deadline(peer, *plan, &stage, now))
@@ -1451,51 +1463,77 @@ impl Dispatcher {
                     .chain(foreign)
                     .reduce(f64::min),
             );
-            if foreign.is_some() && estimate(width).is_none() {
+            let cost = measured.map(|m| m.elapsed_ms).or_else(|| estimate(width));
+            if foreign.is_some() && cost.is_none() {
                 break;
             }
             if candidate_window
-                .zip(estimate(width))
+                .zip(cost)
                 .is_some_and(|(budget, ms)| ms > budget)
             {
                 break;
             }
-            let mut extra = Memory::new();
-            for (domain, mib) in p.dispatch_workspace(*cold, p.batch_workspace(width)).iter() {
-                extra.insert(
-                    domain.clone(),
-                    mib.saturating_sub(initial.get(domain).copied().unwrap_or(0)),
-                );
-            }
+            let work = p.dispatch_workspace(
+                *cold,
+                measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
+            );
+            let mut extra = work.as_ref().clone();
             if !resume {
                 for (domain, mib) in &p.session_mib {
                     let value = extra.entry(domain.clone()).or_default();
-                    *value = value.saturating_add(mib.saturating_mul(jobs.len() as u64));
+                    *value = value.saturating_add(mib.saturating_mul((width - 1) as u64));
                 }
             }
-            if !ledger.shortage(&[&extra]).is_empty()
-                || extra.iter().any(|(domain, need)| {
-                    free.get(domain).is_some_and(|available| need > available)
-                })
-            {
-                break;
+            for (domain, amount) in &mut extra {
+                *amount = amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
             }
+            let shortage = extra.iter().find_map(|(domain, &needed)| {
+                let available = ledger
+                    .unreserved(domain)
+                    .min(free.get(domain).copied().unwrap_or(u64::MAX));
+                (needed > available).then_some((domain, needed, available))
+            });
             selected.insert(peer.job.id.as_str());
-            jobs.push(peer.job.clone());
             deadline = candidate_deadline;
+            if let Some((domain, needed, available)) = shortage {
+                if resume || p.execution_tiers.is_empty() {
+                    break;
+                }
+                blocked = Some(
+                    json!({"width":width,"domain":domain,"extra_needed_mib":needed,"extra_available_mib":available}),
+                );
+                // A larger measured tier can cost less than an unmeasured intermediate width.
+                continue;
+            }
+            accepted = width;
+            blocked = None;
+            accepted_work = work.into_owned();
             selected_window = candidate_window;
         }
-        let ms = estimate(jobs.len());
+        candidates.truncate(accepted);
+        let tier = (!resume)
+            .then(|| p.execution_tier(accepted, candidates.iter().map(|r| r.as_ref())))
+            .flatten();
+        let jobs: Vec<_> = candidates.into_iter().cloned().collect();
+        let ms = tier
+            .and_then(|t| t.observed.as_ref())
+            .map(|m| m.elapsed_ms)
+            .or_else(|| estimate(accepted));
         let r = self.residents.get_mut(plan).unwrap();
-        r.dispatch_width = jobs.len();
+        r.dispatch_width = accepted;
         r.estimate_ms = ms;
         r.batch_window_ms = selected_window;
-        if jobs.len() == 1 {
+        if !resume && !p.execution_tiers.is_empty() {
+            r.tier_decision = Some(
+                json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":
+                if tier.is_some_and(|t|t.observed.is_some()) {"measured"} else {"declared"},
+                "blocked_by_memory":blocked}),
+            );
+        }
+        if accepted == 1 {
             return action;
         }
-        r.workspace = p
-            .dispatch_workspace(*cold, p.batch_workspace(jobs.len()))
-            .into_owned();
+        r.workspace = accepted_work;
         for job in &jobs[1..] {
             let e = self.entries.get_mut(&job.id).unwrap();
             e.in_step = true;
@@ -1513,6 +1551,51 @@ impl Dispatcher {
             cold: *cold,
         }
     }
+    pub fn pending_tier(&self, a: &Action) -> Option<String> {
+        let plan = &self.catalog.plans[a.plan()];
+        let tier = match a {
+            Action::Step {
+                start: Some(job), ..
+            } => plan.execution_tier(1, std::iter::once(job.as_ref())),
+            Action::Batch {
+                jobs,
+                resume: false,
+                ..
+            } => plan.execution_tier(jobs.len(), jobs.iter().map(AsRef::as_ref)),
+            _ => None,
+        }?;
+        (tier.observed.is_none() && tier.probe_error.is_none()).then(|| tier.id.clone())
+    }
+
+    pub fn observe_tier(
+        &mut self,
+        i: usize,
+        id: &str,
+        sample: Result<contracts::TierObservation, String>,
+    ) {
+        if let Some(t) = self.catalog.plans[i]
+            .execution_tiers
+            .iter_mut()
+            .find(|t| t.id == id)
+        {
+            let observation = match sample {
+                Ok(observation) => observation,
+                Err(error) => {
+                    t.probe_error = Some(error);
+                    return;
+                }
+            };
+            if let Some(decision) = self
+                .residents
+                .get_mut(&i)
+                .and_then(|r| r.tier_decision.as_mut())
+            {
+                decision["observation"] = json!(&observation);
+            }
+            t.observed = Some(observation);
+        }
+    }
+
     pub fn finish_batch(
         &mut self,
         action: &Action,
@@ -1976,6 +2059,9 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            if let Some(decision) = &resident.tier_decision {
+                row["execution_tier"] = decision.clone();
+            }
             if let Some(wait) = e.route_wait.take() {
                 row["route_wait"] = wait.report(
                     &self.catalog,

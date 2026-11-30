@@ -1416,3 +1416,16 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 | INT8 逐 token 逐头 | 曾复用 | 19,787,520 | 1530 | 118 | 19 |
 
 三种策略均保持 Qwen 实例存活，分叉请求评分与独立共享域冷算结果逐项相同，Whisper 输出也相同。两种写回策略均从位置 40 恢复。只保留曾复用位置使写回量降到三分之一；三次试验不足以判断 Whisper 启动耗时是否稳定受益。主存额度为 96 MiB，统计的字节包括 KV、INT8 布局的缩放张量和非分页递归状态。复验时，Qwen 清单使用 `--gpu-only --chunk 12 --kv-page-tokens 8 --kv-pool-mib 8 --prefix-cache-mib 104 --prefix-checkpoint-tokens 20 --prefix-share-scope local-regression --prefix-host-mib 96`，分别设置 `--kv-format native` 与 `--kv-format int8-token-head`。运行 `python3 tests/host_prefix_asr.py QWEN_CATALOG WHISPER_CATALOG OUTPUT --pairs 3`。[BF16 回执](../evidence/small-gpu/host-prefix-asr-bf16.json) · [INT8 回执](../evidence/small-gpu/host-prefix-asr-int8.json)
+
+### NPU 冷启动时回收另一个模型的主存前缀
+
+在同一服务内运行 Qwen3.5-0.8B、Whisper-tiny 和 Intel NPU 上的 MNIST 分类图。沿用上一节的 3302 MiB CUDA 额度和三个前缀快照，打开全部写回。测试将服务主存容量设为 3821 MiB，给 NPU 冷启动申报 96 MiB 加载工作区，制造 52 MiB 共享主存缺口。执行使用真实权重和硬件。Qwen 全程驻留，Linux 的进程 RSS 从 `/proc/<pid>/smaps_rollup` 读取。
+
+| KV 布局 | 归还未使用额度 | 淘汰后另行归还额度 | 实际解除映射 | Qwen RSS 下降 | 后续写回获批额度 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BF16 | 38 MiB | 14 MiB | 20,275,200 字节 | 19,796 KiB | 14 MiB |
+| INT8 逐 token 逐头 | 39 MiB | 13 MiB | 19,914,752 字节 | 19,448 KiB | 13 MiB |
+
+每次只淘汰一个主存快照，映射按整个快照释放。本次调度只收回缺口所需的整数 MiB。其余两份快照仍可命中。NPU 忙时计数分别增加 1044 和 960 微秒，两次输出均满足参考张量容差。Qwen 随后从位置 40 恢复，对 59 个输入 token 重算 19 个，返回的 next-token 评分与私有域冷算相同。新分叉产生写回需求后，主存额度分别从 44 MiB 回升到 58 和 57 MiB。
+
+在有 NPU 驱动、模型 Python 和 ONNX 的环境中，使用上一节两份 Qwen 清单，分别运行 `python3 tests/host_prefix_npu.py QWEN_CATALOG WHISPER_CATALOG MNIST_FIXTURE OUTPUT`。每种布局记录一次完整的资源借还和正确性验证。[BF16 真机回执](../evidence/intel-npu/host-prefix-bf16.json) · [INT8 真机回执](../evidence/intel-npu/host-prefix-int8.json)

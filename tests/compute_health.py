@@ -15,8 +15,8 @@ from packaged_models import reference
 from service import ROOT, call
 
 
-def wait_for(read, predicate):
-    until = time.monotonic() + 8
+def wait_for(read, predicate, *, timeout=8):
+    until = time.monotonic() + timeout
     while True:
         value = read()
         if predicate(value):

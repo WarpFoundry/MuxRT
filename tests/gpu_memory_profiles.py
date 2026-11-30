@@ -83,7 +83,7 @@ def trial(directory, config):
                 and report["load_peak_mib"] >= report["load"]["driver_mib"]
                 and report["cases"][0]["sample"]["peak_tensor_bytes"] > 0
             )
-            n = (report["resident_mib"] * 115 + 99) // 100
+            n = (report["resident_with_pool_mib"] * 115 + 99) // 100
             assert st["resident_mib"][d] == n
             owners = call(sock, {"resources": True})["owners"]
             assert any(
@@ -169,6 +169,7 @@ def trial(directory, config):
             wait_for(
                 lambda: [p.poll() for p in contenders],
                 lambda codes: any(v is not None for v in codes),
+                timeout=45,  # Two independent cold launches can serialize driver initialization.
             )
             (rejected,) = [p for p in contenders if p.poll() is not None]
             assert (
@@ -353,7 +354,7 @@ def load_model(context):
     (file,) = (cold_cache / "memory-profiles").glob("*.json")
     sdk_report = json.loads(file.read_text())
     assert cold == {
-        "resident_mib": (sdk_report["resident_mib"] * 130 + 99) // 100,
+        "resident_mib": (sdk_report["resident_with_pool_mib"] * 130 + 99) // 100,
         "work_mib": max(
             plan["work_mib"][device],
             (sdk_report["forward_extra_mib"] * 130 + 99) // 100,

@@ -4812,3 +4812,78 @@ fn calibrated_pool_protects_only_remaining_backing_plus_its_non_pool_margin() {
     assert_eq!(sample(&mut d, overlapped), 20);
     assert_eq!(sample(&mut d, Instant::now()), 32);
 }
+
+#[test]
+fn partial_donors_displace_a_full_donor_only_when_their_cost_and_capacity_justify_it() {
+    for (rates, timed, round_robin, actual_first, sequence) in [
+        (
+            [Some(8.), Some(1.), Some(2.)],
+            false,
+            false,
+            2,
+            vec![(1, 2), (2, 2)],
+        ),
+        (
+            [Some(8.), Some(1.), Some(2.)],
+            false,
+            false,
+            1,
+            vec![(1, 2), (0, 3)],
+        ),
+        ([Some(8.), Some(1.), None], false, false, 4, vec![(0, 4)]),
+        ([None, Some(1.), Some(2.)], false, false, 4, vec![(0, 4)]),
+        (
+            [Some(8.), Some(1.), Some(8.)],
+            false,
+            false,
+            4,
+            vec![(0, 4)],
+        ),
+        ([Some(8.), Some(1.), Some(2.)], true, false, 4, vec![(0, 4)]),
+        ([Some(8.), Some(1.), Some(2.)], false, true, 4, vec![(0, 4)]),
+    ] {
+        let names = ["whole", "left", "right", "front"];
+        let plans: Vec<_> = names
+            .iter()
+            .map(|n| {
+                json!({
+                    "id":n, "model":n, "tasks":["test"], "plugin":"p", "compute":["gpu"],
+                    "resident_mib":{"gpu":20}, "work_mib":{}, "session_mib":{}
+                })
+            })
+            .collect();
+        let cat = serde_json::from_value(json!({"version":1, "devices":{"gpu":76},
+            "plugins":{"p":{"program":"unused"}}, "plans":plans}))
+        .unwrap();
+        let policy: Box<dyn dispatch::policy::Policy> = if round_robin {
+            Box::new(RoundRobin)
+        } else {
+            Box::new(Interactive)
+        };
+        let mut d = Dispatcher::new(cat, policy).unwrap();
+        for (i, rate) in rates.iter().enumerate() {
+            let name = names[i];
+            d.add(job(name, name, 0)).unwrap();
+            let a = step(&mut d, name);
+            let capacity = [4, 2, 2][i];
+            let report = json!({"phase":"done","output":true,"tokens":0,
+                "telemetry":{"reclaimable_mib":{"gpu":capacity},"reclaim_reload_ms_per_mib":{"gpu":rate}}});
+            d.complete(&a, serde_json::from_value(report).unwrap(), 1.);
+        }
+        let mut request = job("front", "front", 0);
+        request.deadline_ms = timed.then_some(30000);
+        d.add(request).unwrap();
+        for (i, (owner, amount)) in sequence.iter().enumerate() {
+            let a = d.next_action().unwrap();
+            assert!(
+                matches!(a, Action::TrimMemory{plan,mib,..} if (plan,mib)==(*owner,*amount)),
+                "{a:?}"
+            );
+            assert!(d.next_action().is_none());
+            let confirmed = if i == 0 { actual_first } else { *amount };
+            let report = json!({"phase":"trim","telemetry":{"released_mib":confirmed}});
+            d.complete(&a, serde_json::from_value(report).unwrap(), 1.);
+        }
+        step(&mut d, "front");
+    }
+}

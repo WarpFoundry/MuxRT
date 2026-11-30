@@ -192,21 +192,39 @@ impl Dispatcher {
         if candidates.iter().any(|(id, _, _)| !protected.contains(id)) {
             candidates.retain(|(id, _, _)| !protected.contains(id));
         }
+        let cost = |r: &Resident| {
+            r.reclaim_reload_ms_per_mib
+                .get(domain)
+                .map(|&rate| self.policy.reclaim_cost_key(rate))
+        };
         if candidates.iter().any(|(_, _, n)| *n == missing) {
-            candidates.retain(|(_, _, n)| *n == missing);
+            // A timed admission favors a single receipt: reconstruction rates say
+            // nothing about how long multiple trim commands will delay dispatch.
+            let cheaper_limit = if request.job.deadline_ms.is_some() {
+                None
+            } else {
+                candidates
+                    .iter()
+                    .filter(|(_, _, n)| *n == missing)
+                    .try_fold(u64::MAX, |limit, (_, r, _)| Some(limit.min(cost(r)?)))
+            };
+            let cheap_capacity = |limit| {
+                candidates
+                    .iter()
+                    .filter(|(_, r, _)| cost(r).is_some_and(|key| key < limit))
+                    .fold(0u64, |total, (_, _, n)| total.saturating_add(*n))
+            };
+            if let Some(limit) = cheaper_limit.filter(|&limit| cheap_capacity(limit) >= missing) {
+                candidates.retain(|(_, r, _)| cost(r).is_some_and(|key| key < limit));
+            } else {
+                candidates.retain(|(_, _, n)| *n == missing);
+            }
         }
         // Preserve recency ordering for plugins without comparable estimates.
-        let comparable = candidates
-            .iter()
-            .all(|(_, r, _)| r.reclaim_reload_ms_per_mib.contains_key(domain));
+        let comparable = candidates.iter().all(|(_, r, _)| cost(r).is_some());
         let (id, donor, amount) = candidates.into_iter().min_by_key(|(id, r, n)| {
-            let cost = if comparable {
-                self.policy
-                    .reclaim_cost_key(r.reclaim_reload_ms_per_mib[domain])
-            } else {
-                0
-            };
-            (cost, *id == requester, std::cmp::Reverse(*n), r.last, *id)
+            let key = if comparable { cost(r).unwrap_or(0) } else { 0 };
+            (key, *id == requester, std::cmp::Reverse(*n), r.last, *id)
         })?;
         Some(donor.trim_action(id, domain, amount, id == requester))
     }

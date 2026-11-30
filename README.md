@@ -286,6 +286,17 @@ python tests/paged_model.py runs/paged.json runs/paged-result.json
 
 `--kv-pool-mib` 限制该实例分配的物理 KV 页。全注意力按页表读写 KV，线性注意力保存递归状态。若要跨请求复用，生成清单时另加 `--prefix-cache-mib 104 --prefix-share-scope local`，可信调用方在 `input.prefix_share_scope` 传相同值。该标签表达部署方的共享约定，调用方身份由接入层确认。索引限于单一实例，保留预算按快照引用的唯一底层张量计算。它与页池预算有重叠，静态准入保守预留两项额度。请求的 trace 可查看 `prefix_hit_tokens`、`prefix_snapshot_bytes` 和 `kv_pages`。此路径当前支持生成与 next-token 的前缀恢复。[分页实测](docs/acceptance.md#rtx-5060-ti-上的分页与前缀复用)
 
+共享前缀可用 `--prefix-checkpoint-tokens N` 单独设置完整状态的保存间隔。默认值 0 表示在每个尚有后续输入的 prefill 步结束时尝试保存。正值按输入位置的整倍数保存；执行器可以为此缩短分块。KV 页宽仍由 `--kv-page-tokens` 控制。共享请求首个 prefill 步的 `resources.prefix_lookup` 提供以下字段。
+
+| 字段 | 含义 |
+| --- | --- |
+| `matched_tokens` | 输入与前缀索引一致的 token 数，包含压缩边内部的部分匹配 |
+| `restored_tokens` | 全部相关层均已保存、实际恢复的位置；计算末位输出时保留至少一个输入 token |
+| `matched_tokens_to_replay` / `remaining_prefill_tokens` | 已匹配部分中仍需计算的 token 数，以及整条输入仍需计算的 token 总数 |
+| `resident_bytes` | 这次恢复的快照按物理内存域统计的底层存储字节数。共享页已计入页池，汇总实例内存时须去重 |
+
+`resources.kv_pages` 将已失去逻辑引用的页分为 `pending_device_bytes` 和 `releasable_bytes`。前者还有 GPU 操作在途，同一页池可在依赖事件后复用原址；后者可以从页池移除。调度器以实际归还回执更新设备额度。[分支回放与并发读者实测](docs/acceptance.md#混合前缀的恢复边界与并发读者)
+
 单 GPU 部署可用 `--kv-initial-mib` 单独设置启动时授予的 KV 额度。`--kv-pool-mib` 是该实例可申请的上限。例如下例允许从 0 开始，按下一步的实际层形状、数据类型和尾页占用申请容量。省略初始额度时沿用原先的整池预留行为。
 
 ```bash

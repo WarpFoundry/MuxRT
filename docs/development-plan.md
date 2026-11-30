@@ -203,3 +203,9 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 调度模块用任务、宽度及模型声明的输入维度选择档位。模型执行模块在首次匹配请求上采集 CUDA 进程与分配器计数器，设备插件负责图的物理装载。已测成本在实例存活且资源布局稳定期间有效。基础模型校准的磁盘报告与这些热实例观测各自有不同的生命周期。
 
 参考 sglang-neuron v0.1.0 的 `NeuronGraphRunner` 如何把形状选择、图准备和设备执行分开。本项目的 CUDA 自定义模型仍使用包自己的前向，Intel NPU 宽批图在资源准入后的第一次对应派发才装载。[上游图执行器](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/sglang_neuron/model_executor/graph_runner.py)
+
+### 混合状态的前缀恢复与设备完成事件
+
+sglang-neuron v0.1.0 对 Qwen3.5 的做法体现了一个约束：递归层只能从已保存完整状态的位置续算。这里由模型适配器在全层状态齐备时发布快照，前缀索引同时返回输入匹配长度与可恢复长度，分页后端独立选择页宽。[上游前缀缓存说明](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/README.md#prefix-cache)
+
+上游异步执行把工作提交与结果就绪分开。本项目将完成事件归属到 CUDA 物理页的生产者和各读者；共享索引负责逻辑引用，设备后端负责提交前的依赖，调度器只在确认归还后增加可用额度。当前验收覆盖同一实例内不同流的复用。[上游异步执行设计](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/docs/design/async-scheduling-and-execution.md)

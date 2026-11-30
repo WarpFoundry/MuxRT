@@ -1312,3 +1312,24 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 Intel NPU 使用本机 MNIST 基础图和双行图。启动时基础图和端口共占 113,120 字节，首次宽度 2 的派发使已兑现的图与端口预算增加 146,824 字节。重复派发重用同一图。两个宽度各有 15 条有效样本和 1 条按预期拒绝的输入，有效输出相对单行基线最大绝对差为 0。将宽批图摘要改错后，宽批收到错误，同进程的基础图仍交付输出。测试后设备节点 ACL 已还原。上述字节数为图文件和端口缓冲，驱动的其他占用由设备探针观测。[NPU 回归记录](../evidence/intel-npu/lazy-batch-graphs.json)
 
 GPU 复验按 README 生成带执行档位的 BGE、Whisper 清单后运行 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。NPU 复验使用 `tests/npu_batch.py` 及本机兼容的单行和双行编译制品。两个设备的测量均服务于资源准入。CUDA 首次前向的耗时可能包含初始化，不能直接作为稳态吞吐。
+
+## 混合前缀的恢复边界与并发读者
+
+2026-11-30 在 RTX 5060 Ti 上运行 Qwen3.5-0.8B。KV 页宽 8、prefill 上限 12、完整快照间隔 20。63 个 token 的输入按 12、8、12、8、12、8、3 分步执行，留下位置 20、40、60 的快照。原生 BF16 和逐 token、逐头的 INT8 KV 布局分别与自己的冷启动输出对照。比较项为五个指定 token 的 ID、对数概率和其余词表的合计对数概率。[两种布局实测数据](../evidence/small-gpu/prefix-boundaries.json)
+
+| 请求 | 输入长度 | 索引匹配 | 实际恢复 | 匹配部分重算 | 总 prefill |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 在第 53 个 token 后分叉 | 59 | 53 | 40 | 13 | 19 |
+| 输入正好结束在快照位置 | 40 | 40 | 20 | 20 | 20 |
+| 来自另一共享域的相同分支 | 59 | — | 0 | — | 59 |
+
+前两条请求在各自布局内均与冷算逐项相同。位置 40 的快照在 GPU 上引用 20,029,440 字节（BF16 KV）或 19,787,520 字节（INT8 KV），包含递归状态和引用的分页存储。另以默认快照间隔复跑分页与连续布局对照，并在 1 MiB 页池内让三个请求交错执行，三条结果均与各自独立运行一致。
+
+双读者测试让两个 CUDA 流读取同一页。快读者结束时慢读者仍在执行，此时逐出前缀并尝试回收，128 字节计为设备在途，可释放量为 0。第三条流在同一地址覆写，两位读者都得到旧值，新读取得到新值。最后一条流完成后页池降至 0 字节。两个 KV 布局均通过。[并发实测数据](../evidence/small-gpu/kv-readers.json)
+
+复验时，分别以 `--kv-format native` 和 `--kv-format int8-token-head` 生成两个 GPU 清单，均设置 `--context 160 --chunk 12 --kv-page-tokens 8 --kv-pool-mib 8 --prefix-cache-mib 104 --prefix-share-scope local-regression --prefix-checkpoint-tokens 20`。构建 release 服务后运行以下命令，第二条使用带 CUDA PyTorch 和 Triton 的 Python。
+
+```bash
+python tests/prefix_boundaries.py runs/native.json runs/int8.json runs/boundaries.json
+python tests/kv_readers.py runs/readers.json
+```

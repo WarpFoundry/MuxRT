@@ -1,0 +1,19 @@
+{
+  "queue": "npu:0000:00:0b.0",
+  "memory_domain": "cpu:0",
+  "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+  "startup_required_mib": 104,
+  "controlled_host_probe_cap_mib": 103,
+  "grantable_before_mib": 24180,
+  "denied": {
+    "domains": [
+      "cpu:0"
+    ],
+    "status": "skipped_capacity"
+  },
+  "reserved_after_denial_mib": 0,
+  "retry_prewarm": "ready",
+  "completed_submissions": 1,
+  "class": 3,
+  "max_absolute_error": 0.05233001708984375
+}

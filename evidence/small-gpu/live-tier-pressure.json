@@ -6,10 +6,10 @@
     "short-1": {
       "after_mib": 284,
       "before_mib": 230,
-      "elapsed_ms": 141.874743,
+      "elapsed_ms": 147.029999,
       "peak_mib": 284,
       "tensor_growth_mib": 10,
-      "warm_ms": 1.9795625120000004,
+      "warm_ms": 1.9096858400000003,
       "workspace": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 63
       }
@@ -17,10 +17,10 @@
     "short-4": {
       "after_mib": 284,
       "before_mib": 284,
-      "elapsed_ms": 3.466963,
+      "elapsed_ms": 3.3171820000000003,
       "peak_mib": 284,
       "tensor_growth_mib": 2,
-      "warm_ms": 4.8326391200000005,
+      "warm_ms": 2.8906452000000007,
       "workspace": {
         "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 8
       }

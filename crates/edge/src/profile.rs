@@ -69,6 +69,24 @@ fn launch_locks(domains: &Memory) -> Result<Vec<fs::File>> {
     Ok(locks)
 }
 
+/// A cold launch exceeded the physical reading or configured deployment ceiling.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LaunchDenied {
+    pub domain: String,
+    pub plan: String,
+    #[serde(rename = "error")]
+    message: String,
+    pub last_boundary_next_sequence: Option<u64>,
+    pub unconfirmed_input_sequence: Option<u64>,
+}
+
+impl std::fmt::Display for LaunchDenied {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for LaunchDenied {}
+
 fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memory) -> Result<()> {
     let mut available = Memory::new();
     let mut fallback = domains.clone();
@@ -91,19 +109,26 @@ fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memory) -> Resu
         let budget = cat.devices.get(d).copied().unwrap_or(0);
         let kind = if gpu { "GPU" } else { "memory" };
         let reserve = if gpu { cat.gpu_reserve_mib } else { 0 };
-        if let Some(&free) = available.get(d) {
-            ensure!(n <= budget && reserve <= free && n <= free - reserve,
-                "{kind} admission denied for {} on {d}: need {n} MiB, free {free} MiB, reserve {reserve} MiB, device budget {budget} MiB",
-                plan.id);
+        let reading = if let Some(&free) = available.get(d) {
+            if n <= budget && reserve <= free && n <= free - reserve {
+                continue;
+            }
+            format!(", free {free} MiB, reserve {reserve} MiB")
         } else {
             // Older catalogs can describe a device solely by its static capacity.
             ensure!(!gpu && d != "cpu:0", "missing current free memory for {d}");
-            ensure!(
-                n <= budget,
-                "memory admission denied for {} on {d}: need {n} MiB, device budget {budget} MiB",
-                plan.id
-            );
-        }
+            if n <= budget {
+                continue;
+            }
+            String::new()
+        };
+        return Err(LaunchDenied {
+            domain: d.clone(),
+            plan: plan.id.clone(),
+            last_boundary_next_sequence: None,
+            unconfirmed_input_sequence: None,
+            message: format!("{kind} admission denied for {} on {d}: need {n} MiB{reading}, device budget {budget} MiB", plan.id),
+        }.into());
     }
     Ok(())
 }

@@ -1941,6 +1941,7 @@ impl Dispatcher {
                 failed_boundary = Some(StreamLoss {
                     plan: self.catalog.plans[restore.plan].id.clone(),
                     reason: format!("stream checkpoint restore failed: {error}"),
+                    launch_domain: None,
                     last_boundary_next_sequence: Some(position.sequence),
                     unconfirmed_input_sequence: (position.sequence
                         < self.entries[&restore.id].next_input)
@@ -2278,13 +2279,41 @@ impl Dispatcher {
         if !self.device_invalidated(plan) {
             self.record_failure(plan);
         }
+        self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_failure"] =
+            json!({"error":reason,"elapsed_ms":ms});
+        self.release_failed_launch_or_instance(plan, reason, ms, None)
+    }
+
+    /// No worker was created. Settle its grants without charging a restart failure.
+    pub fn launch_denied(
+        &mut self,
+        plan: usize,
+        domain: &str,
+        reason: &str,
+        ms: f64,
+    ) -> Vec<(String, Value)> {
+        self.lifecycle.entry(plan).or_insert_with(|| json!({}))["last_launch_denial"] =
+            json!({"domain":domain,"error":reason,"elapsed_ms":ms});
+        self.release_failed_launch_or_instance(plan, reason, ms, Some(domain))
+    }
+
+    fn release_failed_launch_or_instance(
+        &mut self,
+        plan: usize,
+        reason: &str,
+        ms: f64,
+        shortage: Option<&str>,
+    ) -> Vec<(String, Value)> {
         let retired = self.remove_resident(plan);
-        let lifecycle = self.lifecycle.entry(plan).or_insert_with(|| json!({}));
-        lifecycle["last_failure"] = json!({"error":reason,"elapsed_ms":ms});
         if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {
             self.pending_warm.retain(|&index| index != plan);
-            let event = &mut lifecycle["prewarm"];
-            event["status"] = json!("failed");
+            let event = &mut self.lifecycle.get_mut(&plan).unwrap()["prewarm"];
+            event["status"] = if let Some(domain) = shortage {
+                event["domains"] = json!([domain]);
+                json!("skipped_capacity")
+            } else {
+                json!("failed")
+            };
             event["error"] = json!(reason);
             event["elapsed_ms"] = json!(ms);
         }
@@ -2310,6 +2339,7 @@ impl Dispatcher {
                 let loss = StreamLoss {
                     plan: self.catalog.plans[plan].id.clone(),
                     reason: reason.to_owned(),
+                    launch_domain: shortage.map(str::to_owned),
                     last_boundary_next_sequence: e.last_boundary_next_sequence,
                     unconfirmed_input_sequence: e
                         .last_boundary_next_sequence

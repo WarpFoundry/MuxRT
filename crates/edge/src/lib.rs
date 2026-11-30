@@ -45,6 +45,8 @@ impl Client {
         if let Some(error) = reply["error"].as_str() {
             return Err(if reply["error_kind"] == "model_output_error" {
                 RequestFailure::ModelOutput(error.to_owned()).into()
+            } else if reply["error_kind"] == "launch_capacity_denied" {
+                serde_json::from_value::<profile::LaunchDenied>(reply)?.into()
             } else if reply["error_kind"] == "worker_failure" {
                 WorkerFailure { response: reply }.into()
             } else {

@@ -13,7 +13,7 @@ class APIError(Exception):
 
 def checked(reply, default_status=400):
     if "error" in reply:
-        status = {"model_output_error": 500, "worker_failure": 503, "deadline": 504, "cancelled": 409}.get(
+        status = {"model_output_error": 500, "worker_failure": 503, "launch_capacity_denied": 503, "deadline": 504, "cancelled": 409}.get(
             reply.get("error_kind"), default_status)
         raise APIError(status, reply["error"], reply)
     return reply

@@ -5,6 +5,7 @@ use super::*;
 pub struct StreamLoss {
     pub plan: String,
     pub reason: String,
+    pub launch_domain: Option<String>,
     pub last_boundary_next_sequence: Option<u64>,
     pub unconfirmed_input_sequence: Option<u64>,
 }
@@ -12,6 +13,10 @@ pub struct StreamLoss {
 impl StreamLoss {
     pub fn response(&self) -> Value {
         let mut reply = json!({"error":self.reason,"error_kind":"worker_failure","plan":self.plan});
+        if let Some(domain) = &self.launch_domain {
+            reply["error_kind"] = json!("launch_capacity_denied");
+            reply["domain"] = json!(domain);
+        }
         if let Some(seq) = self.last_boundary_next_sequence {
             reply["last_boundary_next_sequence"] = json!(seq);
         }
@@ -24,6 +29,9 @@ impl StreamLoss {
 
 impl std::fmt::Display for StreamLoss {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.launch_domain.is_some() {
+            return f.write_str(&self.reason);
+        }
         write!(
             f,
             "stream lost its worker on {}: {}",

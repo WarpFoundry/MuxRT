@@ -53,6 +53,7 @@ enum Event {
         Result<BTreeMap<String, contracts::QueueHealth>, String>,
     ),
     DeviceRetired(usize, String, f64),
+    LaunchDenied(usize, edge::profile::LaunchDenied, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
 fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
@@ -160,6 +161,11 @@ fn actor(
                         edge::profile::apply(&cat.plans[index], &report),
                         report,
                     ),
+                    Err(error) if error.is::<edge::profile::LaunchDenied>() => Event::LaunchDenied(
+                        index,
+                        error.downcast().unwrap(),
+                        start.elapsed().as_secs_f64() * 1000.,
+                    ),
                     Err(error) => Event::DeviceRetired(
                         index,
                         format!("GPU profiling failed: {error:#}"),
@@ -170,7 +176,7 @@ fn actor(
                 break;
             }
             let mut loaded = None;
-            let result = (|| {
+            let result: Result<Outcome> = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
                     let _grant = edge::profile::launch_grant(&cat, p, &need, &root)?;
@@ -208,6 +214,16 @@ fn actor(
                     instance.process_with_budget(&a, budget)
                 }
             })();
+            if let Err(error) = &result {
+                if let Some(denial) = error.downcast_ref::<edge::profile::LaunchDenied>() {
+                    let _ = events.send(Event::LaunchDenied(
+                        index,
+                        denial.clone(),
+                        start.elapsed().as_secs_f64() * 1000.,
+                    ));
+                    break;
+                }
+            }
             let stop = matches!(a, Action::Unload { .. })
                 || matches!(result, Ok(Outcome::Parked(_)))
                 || result.is_err();
@@ -359,6 +375,18 @@ fn event(
         Event::QueueHealth(owner, sample) => core.observe_queues(&owner, sample),
         Event::DeviceRetired(index, reason, ms) => {
             retire(journal, core, clients, actors, index, reason, ms)
+        }
+        Event::LaunchDenied(index, denial, ms) => {
+            actors.remove(&index);
+            let reason = denial.to_string();
+            journal.record(Level::Info, "launch_capacity_denied", || {
+                json!({
+                    "plan":core.catalog.plans[index].id, "domain":denial.domain, "reason":reason,
+                })
+            });
+            for (id, response) in core.launch_denied(index, &denial.domain, &reason, ms) {
+                deliver(journal, clients, &id, response);
+            }
         }
         Event::Headroom(start, m) => core.observe_headroom(start, m),
         Event::ProviderHeadroom(provider, start, sample) => {

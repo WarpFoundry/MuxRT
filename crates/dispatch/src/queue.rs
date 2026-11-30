@@ -553,6 +553,7 @@ pub struct Dispatcher {
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
     stream_receipts: inputs::StreamReceipts,
+    pending_stop: BTreeSet<usize>,
     pending_warm: VecDeque<prewarm::PendingStart>,
     start_waits: BTreeMap<usize, prewarm::StartWait>,
     prepared: BTreeSet<usize>,
@@ -627,6 +628,7 @@ impl Dispatcher {
             }
         }
         Ok(Self {
+            pending_stop: BTreeSet::new(),
             pending_warm,
             start_waits: BTreeMap::new(),
             prepared: BTreeSet::new(),

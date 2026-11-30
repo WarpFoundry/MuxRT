@@ -15,6 +15,14 @@ fn main() -> Result<()> {
         args.len() >= 3,
         "edge run CATALOG | edge serve CATALOG SOCKET"
     );
+    if args[1] == "stop" {
+        let client = edge::Client(PathBuf::from(&args[2]));
+        println!(
+            "{}",
+            client.stop_model(args.get(3).context("edge stop SOCKET PLAN")?)?
+        );
+        return Ok(());
+    }
     if args[1] == "start" {
         let client = edge::Client(PathBuf::from(&args[2]));
         let plan = args.get(3).context("edge start SOCKET PLAN")?;

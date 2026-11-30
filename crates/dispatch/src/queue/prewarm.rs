@@ -49,6 +49,32 @@ impl Dispatcher {
         Ok(json!({"plan": id, "state":self.instances()["instances"][id]["state"]}))
     }
 
+    /// An operator can retire idle fixed instances without terminating active sessions.
+    pub fn stop_model(&mut self, id: &str) -> Result<Value> {
+        let i = self
+            .catalog
+            .plans
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or_else(|| anyhow::anyhow!("unknown plan {id}"))?;
+        ensure!(
+            !self.preparing.contains_key(&i) && !self.pending_warm.iter().any(|s| s.plan == i),
+            "model {id} is starting"
+        );
+        let Some(r) = self.residents.get(&i) else {
+            return Ok(json!({"plan":id,"state":"unloaded"}));
+        };
+        ensure!(
+            r.first_ack.is_some()
+                && r.busy.is_none()
+                && !r.maintenance
+                && !self.entries.values().any(|e| e.bound == Some(i)),
+            "model {id} has active work"
+        );
+        self.pending_stop.insert(i);
+        Ok(json!({"plan":id,"state":"stopping"}))
+    }
+
     fn refresh_start_samples(&mut self, index: usize) {
         if !self.catalog.live_probe {
             return;

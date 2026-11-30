@@ -4940,3 +4940,60 @@ fn oversized_first_forward_rechecks_once_with_ordinary_reserved_capacity() {
         }
     }
 }
+
+#[test]
+fn fixed_instances_charge_peak_once_and_hold_it_when_idle() {
+    let mut cfg = catalog();
+    for plan in &mut cfg.plans[..2] {
+        plan.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+        plan.max_sessions = std::num::NonZeroUsize::new(2);
+    }
+    let peak = cfg.plans[0].fixed_peak();
+    assert_eq!(peak["gpu"], 95);
+    cfg.max_pending_requests = std::num::NonZeroUsize::new(1);
+    let mut d = Dispatcher::new(cfg, Box::new(Interactive)).unwrap();
+    d.add(job("one", "large", 0)).unwrap();
+    assert!(d
+        .add(job("overload", "large", 0))
+        .unwrap_err()
+        .to_string()
+        .contains("queue full"));
+    let run = step(&mut d, "one");
+    let used = |d: &Dispatcher| d.resources()["domains"]["gpu"]["reserved_mib"].clone();
+    assert_eq!(used(&d), 95);
+    done(&mut d, &run, true);
+    assert_eq!(used(&d), 95);
+    d.add(job("cold", "other", 0)).unwrap();
+    let denied = d.fixed_capacity_denials();
+    assert_eq!(denied[0].1["shortfall_mib"], 80);
+    assert!(d.next_action().is_none());
+    d.add(job("again", "large", 0)).unwrap();
+    let a = step(&mut d, "again");
+    assert!(d.stop_model("large").is_err());
+    done(&mut d, &a, true);
+    assert_eq!(used(&d), 95);
+    assert_eq!(d.stop_model("large").unwrap()["state"], "stopping");
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { .. }));
+    assert_eq!(used(&d), 95);
+    done(&mut d, &unload, true);
+    assert_eq!(used(&d), 0);
+}
+
+#[test]
+fn fixed_graphs_and_cache_are_resident_while_load_and_forward_have_distinct_peaks() {
+    let p: contracts::Plan = serde_json::from_value(json!({
+        "id":"two-graphs","model":"example","tasks":["test"],"compute":["device"],"plugin":"p",
+        "resident_mib":{"host":32},"session_mib":{"host":3},"work_mib":{"host":8},
+        "load_work_mib":{"host":30},"batch":{"test":2},"batch_resident_mib":{"2":{"host":7}},
+        "cache_growth_mib":{"host":5},"max_sessions":4,"fixed_memory":{"outside_pool_mib":0}
+    }))
+    .unwrap();
+    assert_eq!(p.fixed_peak()["host"], 74);
+    let accounting = p.for_accounting();
+    assert_eq!(accounting.resident_mib["host"], 74);
+    assert!(accounting.session_mib.is_empty());
+    assert_eq!(accounting.for_worker().session_mib["host"], 3);
+}

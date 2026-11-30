@@ -45,6 +45,7 @@ struct Startup {
 enum Event {
     Models(Reply),
     StartModel(String, Reply),
+    StopModel(String, Reply),
     Profiled(usize, contracts::Plan, edge::profile::Report),
     TierMeasured(usize, String, Result<contracts::TierObservation, String>),
     Instances(Reply),

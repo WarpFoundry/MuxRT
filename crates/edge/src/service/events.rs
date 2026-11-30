@@ -178,6 +178,12 @@ pub(super) fn event(
             }
             let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
         }
+        Event::StopModel(id, reply) => {
+            let result = core
+                .stop_model(&id)
+                .unwrap_or_else(|e| json!({"error": e.to_string()}));
+            let _ = reply.send(result);
+        }
         Event::StartModel(id, reply) => {
             let result = core
                 .start_model(&id)

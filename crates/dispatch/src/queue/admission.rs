@@ -10,6 +10,15 @@ impl Dispatcher {
         &mut self,
         mut observe: impl FnMut(&str, &str, AdmissionObservation<'_>),
     ) -> Option<Action> {
+        while let Some(plan) = self.pending_stop.pop_first() {
+            if self
+                .residents
+                .get(&plan)
+                .is_some_and(|r| r.busy.is_none() && !r.maintenance)
+            {
+                return self.reserve_dispatch(Action::Unload { plan }, None);
+            }
+        }
         let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let now = Instant::now();
         let (ranked, has_deadlines) = self.ranked_entries(now);

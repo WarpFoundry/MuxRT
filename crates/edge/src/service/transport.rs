@@ -15,6 +15,8 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     drop(text);
     let event = if v["models"] == true {
         Event::Models(reply)
+    } else if let Some(id) = v["stop_model"].as_str() {
+        Event::StopModel(id.into(), reply)
     } else if let Some(id) = v["start_model"].as_str() {
         Event::StartModel(id.into(), reply)
     } else if v["instances"] == true {

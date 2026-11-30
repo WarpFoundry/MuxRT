@@ -1,0 +1,82 @@
+{
+  "kv_format": "native",
+  "host_capacity_mib": 3821,
+  "before": {
+    "allocated": 60088320,
+    "quota": 100663296,
+    "revocable_mib": 38,
+    "sampled_allocated": 60088320
+  },
+  "after": {
+    "allocated": 39813120,
+    "quota": 46137344,
+    "revocable_mib": 6,
+    "sampled_allocated": 39813120
+  },
+  "unused_returned_mib": 38,
+  "trim": {
+    "confirmed_mib": 14,
+    "domain": "cpu:0",
+    "ms": 1.177331,
+    "remaining_mib": 2604,
+    "report": {
+      "cache_released_mib": 14,
+      "evicted_host_prefixes": 1,
+      "host_prefix_cache": {
+        "entries": 2,
+        "write_ms": 29.592272971058264,
+        "writebacks": 3,
+        "written_bytes": 60088320
+      },
+      "reclaimable_mib": {
+        "cpu:0": 37
+      },
+      "released_mib": 14,
+      "resident_pool_bytes": {
+        "cpu:0": {
+          "allocated": 39813120,
+          "quota": 46137344,
+          "revocable_mib": 6
+        },
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+          "allocated": 983040,
+          "quota": 2203648,
+          "revocable_mib": 1
+        }
+      },
+      "shared_session_bytes": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+      },
+      "unmapped_bytes": 20275200
+    },
+    "requested_mib": 14
+  },
+  "rss_drop_kib": 19796,
+  "npu_busy_us": 1044,
+  "npu_output_matches": true,
+  "qwen_scores_match": true,
+  "resume": {
+    "matched_tokens": 40,
+    "matched_tokens_to_replay": 0,
+    "remaining_prefill_tokens": 19,
+    "resident_bytes": {
+      "cpu:0": 20029440
+    },
+    "restore_ms": 5.5540240136906505,
+    "restored_bytes": 20029440,
+    "restored_tokens": 40,
+    "source": "host"
+  },
+  "grant": {
+    "domain": "cpu:0",
+    "grant_and_step_ms": 13.742275,
+    "granted_mib": 14,
+    "remaining_debt_mib": 38
+  },
+  "final_pool": {
+    "allocated": 59842560,
+    "quota": 60817408,
+    "sampled_allocated": 39813120
+  },
+  "qwen_worker_pid": 575588
+}

@@ -13,7 +13,7 @@ from package_checkpoints import serve
 from service import call
 
 
-def trial(folder, qwen, speech, policy):
+def pressure_catalog(qwen, speech, policy):
     config = deepcopy(qwen)
     (plan,) = config["plans"]
     (domain,) = plan["compute"]
@@ -36,35 +36,62 @@ def trial(folder, qwen, speech, policy):
         + asr["session_mib"][domain]
         - 94
     )
+    return config
+
+
+def predict(sock, plan, name, tokens, scope):
+    reply = call(
+        sock,
+        {
+            "id": name,
+            "plan": plan["id"],
+            "task": "next-token",
+            "trace": True,
+            "input": {
+                "input_ids": tokens,
+                "select_ids": [42, 43, 44, 45, 46],
+                "prefix_share_scope": scope,
+            },
+        },
+    )
+    assert "ok" in reply, reply
+    steps = [t for t in reply["trace"] if t["phase"] == "prefill"]
+    return reply["ok"], steps[0]["resources"], sum(t["tokens"] for t in steps)
+
+
+def run_speech(sock, asr):
+    return call(
+        sock,
+        {
+            "id": "voice",
+            "plan": asr["id"],
+            "priority": 8,
+            "task": "asr",
+            "trace": True,
+            "input": {
+                "language": "en",
+                "max_tokens": 2,
+                "sample_rate": 16000,
+                "pcm_s16le": base64.b64encode(bytes(3200)).decode(),
+            },
+        },
+    )
+
+
+def trial(folder, qwen, speech, policy):
+    config = pressure_catalog(qwen, speech, policy)
+    plan, asr = config["plans"]
+    host_mib = plan["options"].get("prefix_host_mib", 0)
+    (domain,) = plan["compute"]
     seed = [42 + 13 * i % 709 for i in range(63)]
     branch = seed[:53] + [480, 481, 482, 483, 484, 485]
     scope = plan["options"]["prefix_share_scope"]
     with serve(
         folder, config, os.environ | {"EDGE_CACHE": str(folder / "cache")}
     ) as sock:
-
-        def predict(name, tokens, scope):
-            reply = call(
-                sock,
-                {
-                    "id": name,
-                    "plan": plan["id"],
-                    "task": "next-token",
-                    "trace": True,
-                    "input": {
-                        "input_ids": tokens,
-                        "select_ids": [42, 43, 44, 45, 46],
-                        "prefix_share_scope": scope,
-                    },
-                },
-            )
-            assert "ok" in reply, reply
-            steps = [t for t in reply["trace"] if t["phase"] == "prefill"]
-            return reply["ok"], steps[0]["resources"], sum(t["tokens"] for t in steps)
-
-        oracle, _, _ = predict("cold", branch, "private")
-        predict("seed", seed, scope)
-        _, earlier, _ = predict("reuse", seed[:41], scope)
+        oracle, _, _ = predict(sock, plan, "cold", branch, "private")
+        predict(sock, plan, "seed", seed, scope)
+        _, earlier, _ = predict(sock, plan, "reuse", seed[:41], scope)
         assert earlier["prefix_lookup"]["restored_tokens"] == 40
 
         def load_time():
@@ -74,22 +101,7 @@ def trial(folder, qwen, speech, policy):
 
         loaded_at = load_time()
         start = perf_counter()
-        speech_reply = call(
-            sock,
-            {
-                "id": "voice",
-                "plan": asr["id"],
-                "priority": 8,
-                "task": "asr",
-                "trace": True,
-                "input": {
-                    "language": "en",
-                    "max_tokens": 2,
-                    "sample_rate": 16000,
-                    "pcm_s16le": base64.b64encode(bytes(3200)).decode(),
-                },
-            },
-        )
+        speech_reply = run_speech(sock, asr)
         asr_ms = (perf_counter() - start) * 1000
         assert "ok" in speech_reply, speech_reply
 
@@ -103,7 +115,7 @@ def trial(folder, qwen, speech, policy):
 
         retained = owner()
         start = perf_counter()
-        output, after, prefill = predict("resume", branch, scope)
+        output, after, prefill = predict(sock, plan, "resume", branch, scope)
         resume_ms = (perf_counter() - start) * 1000
         assert output == oracle and load_time() == loaded_at
         lookup = after["prefix_lookup"]
@@ -120,7 +132,9 @@ def trial(folder, qwen, speech, policy):
             assert after["host_prefix_cache"]["writebacks"] == (
                 1 if policy == "reused" else 3
             )
-            _, private, private_work = predict("other-scope", branch, "private")
+            _, private, private_work = predict(
+                sock, plan, "other-scope", branch, "private"
+            )
             assert "prefix_lookup" not in private and private_work == len(branch)
         return {
             "asr": speech_reply["ok"],

@@ -1,0 +1,156 @@
+{
+  "native": {
+    "seed_prefill_widths": [
+      12,
+      8,
+      12,
+      8,
+      12,
+      8,
+      3
+    ],
+    "checkpoint_count": 3,
+    "outside_scope_prefill_tokens": 59,
+    "cases": {
+      "branch": {
+        "matched_tokens": 53,
+        "matched_tokens_to_replay": 13,
+        "remaining_prefill_tokens": 19,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 20029440
+        },
+        "restored_tokens": 40,
+        "prefill_widths": [
+          12,
+          7
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -10.227524757385254,
+            -9.540024757385254,
+            -9.165024757385254,
+            -10.946274757385254,
+            -10.821274757385254
+          ],
+          "tail_logp": -0.0002505779266357422
+        }
+      },
+      "at_checkpoint": {
+        "matched_tokens": 40,
+        "matched_tokens_to_replay": 20,
+        "remaining_prefill_tokens": 20,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19832832
+        },
+        "restored_tokens": 20,
+        "prefill_widths": [
+          12,
+          8
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -8.769254684448242,
+            -7.581754684448242,
+            -8.956754684448242,
+            -9.613004684448242,
+            -9.019254684448242
+          ],
+          "tail_logp": -0.000982522964477539
+        }
+      }
+    }
+  },
+  "int8-token-head": {
+    "seed_prefill_widths": [
+      12,
+      8,
+      12,
+      8,
+      12,
+      8,
+      3
+    ],
+    "checkpoint_count": 3,
+    "outside_scope_prefill_tokens": 59,
+    "cases": {
+      "branch": {
+        "matched_tokens": 53,
+        "matched_tokens_to_replay": 13,
+        "remaining_prefill_tokens": 19,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19787520
+        },
+        "restored_tokens": 40,
+        "prefill_widths": [
+          12,
+          7
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -10.265196800231934,
+            -9.577696800231934,
+            -9.265196800231934,
+            -11.015196800231934,
+            -10.921446800231934
+          ],
+          "tail_logp": -0.00023293495178222656
+        }
+      },
+      "at_checkpoint": {
+        "matched_tokens": 40,
+        "matched_tokens_to_replay": 20,
+        "remaining_prefill_tokens": 20,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19687680
+        },
+        "restored_tokens": 20,
+        "prefill_widths": [
+          12,
+          8
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -8.705633163452148,
+            -7.518133640289307,
+            -8.830633163452148,
+            -9.580633163452148,
+            -8.955633163452148
+          ],
+          "tail_logp": -0.0010533332824707031
+        }
+      }
+    }
+  }
+}

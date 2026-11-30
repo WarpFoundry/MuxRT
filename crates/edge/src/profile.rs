@@ -1,0 +1,398 @@
+//! Device profiling uses the same isolated worker, weights, warmup and task ABI as inference.
+use crate::{install, journal::Journal, probe, worker::Peer, worker_log::WorkerLog};
+use anyhow::{ensure, Context, Result};
+use contracts::{Catalog, Memory, Plan};
+use rustix::fs::{flock, FlockOperation};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    env, fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+const MIB: u64 = 1 << 20;
+
+pub fn startup_need(plan: &Plan) -> Memory {
+    let mut need = plan.resident_mib.clone();
+    let transient = if plan.load_work_mib.is_empty() {
+        plan.batch_workspace(1)
+    } else {
+        &plan.load_work_mib
+    };
+    for (d, n) in transient {
+        *need.entry(d.clone()).or_default() += n;
+    }
+    need
+}
+
+/// Cooperating processes serialize the check through initialization on each physical GPU.
+pub fn launch_grant(
+    cat: &Catalog,
+    plan: &Plan,
+    need: &Memory,
+    root: &Path,
+) -> Result<Vec<fs::File>> {
+    let domains: std::collections::BTreeSet<_> = plan
+        .compute
+        .iter()
+        .filter(|d| d.starts_with("cuda:GPU-"))
+        .collect();
+    let mut locks = Vec::new();
+    for d in &domains {
+        let base = env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+            .context("no user directory for GPU launch coordination")?
+            .join("edge-runtime/launch");
+        fs::create_dir_all(&base)?;
+        let path = base.join(format!("{:x}", Sha256::digest(d.as_bytes())));
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)?;
+        flock(&lock, FlockOperation::LockExclusive)?;
+        locks.push(lock);
+    }
+    if !domains.is_empty() {
+        let devices: Memory = domains.iter().map(|d| ((*d).clone(), 0)).collect();
+        let mut available = Memory::new();
+        let mut fallback = devices;
+        for provider in cat.memory_probes.iter().flat_map(|p| p.values()) {
+            if provider.domains.iter().any(|d| fallback.contains_key(d)) {
+                let sample: Memory =
+                    probe::provider_sample(&provider.command, "launch memory", root)?;
+                for d in &provider.domains {
+                    fallback.remove(d);
+                    if let Some(n) = sample.get(d) {
+                        available.insert(d.clone(), *n);
+                    }
+                }
+            }
+        }
+        available.extend(probe::available(&fallback));
+        for d in domains {
+            let free = available
+                .get(d)
+                .with_context(|| format!("missing current free VRAM for {d}"))?;
+            let n = need.get(d).copied().unwrap_or(0);
+            let budget = cat.devices.get(d).copied().unwrap_or(0);
+            ensure!(n <= budget && n.saturating_add(cat.gpu_reserve_mib) <= *free,
+                "GPU admission denied for {} on {d}: need {n} MiB, free {free} MiB, reserve {} MiB, device budget {budget} MiB",
+                plan.id, cat.gpu_reserve_mib);
+        }
+    }
+    Ok(locks)
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Sample {
+    driver_mib: u64,
+    tensor_bytes: u64,
+    reserved_bytes: u64,
+    peak_reserved_bytes: u64,
+    peak_tensor_bytes: u64,
+    torch_version: String,
+    cuda_version: String,
+}
+impl Sample {
+    fn peak_since(&self, before: &Sample) -> u64 {
+        let overhead = |s: &Sample| s.driver_mib.saturating_sub(s.reserved_bytes / MIB);
+        self.driver_mib.max(
+            self.peak_reserved_bytes
+                .div_ceil(MIB)
+                .saturating_add(overhead(self).max(overhead(before))),
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Report {
+    key: String,
+    pub device: String,
+    pub resident_mib: u64,
+    pub load_peak_mib: u64,
+    pub forward_extra_mib: u64,
+    pub cases: Vec<Value>,
+    load: Sample,
+    #[serde(skip)]
+    reused: bool,
+}
+
+impl Report {
+    pub fn receipt(&self) -> Value {
+        let mut v = json!(self);
+        v["source"] = json!(if self.reused { "cache" } else { "measured" });
+        v
+    }
+}
+
+pub fn bootstrap(plan: &Plan) -> Result<Plan> {
+    let mut p = plan.clone();
+    let Some(cfg) = &plan.memory_profile else {
+        return Ok(p);
+    };
+    ensure!(
+        plan.compute.len() == 1 && plan.compute[0].starts_with("cuda:GPU-"),
+        "memory profile requires a single CUDA GPU"
+    );
+    ensure!(
+        !cfg.cases.is_empty()
+            && cfg.margin_percent <= 100
+            && (plan.revision().is_some() || !cfg.runtime_revision.trim().is_empty()),
+        "memory profile requires cases, margin 0..100, and an immutable model or runtime revision"
+    );
+    let mut transient = if p.load_work_mib.is_empty() {
+        plan.batch_workspace(1).clone()
+    } else {
+        p.load_work_mib.clone()
+    };
+    for case in &cfg.cases {
+        let w = case.inputs.len();
+        ensure!(
+            plan.tasks.contains(&case.task)
+                && case.steps > 0
+                && w > 0
+                && (w == 1
+                    || (case.steps == 1 && plan.batch.get(&case.task).is_some_and(|n| w <= *n))),
+            "unsupported profiling task, steps or batch width for {}",
+            case.task
+        );
+        for input in &case.inputs {
+            let job: contracts::Request =
+                serde_json::from_value(json!({"id":"profile","task":case.task,"input":input}))?;
+            ensure!(
+                plan.accepts(&job),
+                "profiling input is outside the declared plan constraints for {}",
+                case.task
+            );
+        }
+        for d in plan
+            .session_mib
+            .keys()
+            .chain(plan.batch_workspace(w).keys())
+        {
+            let n = plan
+                .batch_workspace(w)
+                .get(d)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(
+                    plan.session_mib
+                        .get(d)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_mul(w as u64),
+                );
+            let v = transient.entry(d.clone()).or_default();
+            *v = (*v).max(n);
+        }
+    }
+    p.load_work_mib = transient;
+    Ok(p)
+}
+
+fn cache_file(cat: &Catalog, plan: &Plan, root: &Path) -> Result<(String, PathBuf)> {
+    let plugin = &cat.plugins[&plan.plugin];
+    let mut hash = Sha256::new();
+    hash.update(serde_json::to_vec(&(
+        3,
+        plan,
+        plugin,
+        &cat.features,
+        root.canonicalize()?,
+    ))?);
+    for name in std::iter::once(plugin.program.as_path()).chain(plugin.args.iter().map(Path::new)) {
+        if let Ok(meta) = root.join(name).metadata() {
+            hash.update(serde_json::to_vec(&(meta.len(), meta.modified()?))?);
+        }
+    }
+    if plugin.args.first().is_some_and(|arg| {
+        [
+            "runtime/package_worker.py",
+            "small_gpu/worker.py",
+            "qwen/runner.py",
+        ]
+        .iter()
+        .any(|s| Path::new(arg).ends_with(s))
+    }) {
+        // Inspect installed metadata without importing torch or creating a device context.
+        let command = contracts::Plugin {
+            program: plugin.program.clone(),
+            args: vec!["-c".into(), "import sys,json,importlib.metadata as m; print(json.dumps([sys.version,m.version('torch')]))".into()],
+            env: plugin.env.clone(),
+        };
+        let fingerprint = probe::provider_sample::<Value>(&command, "runtime version", root).ok();
+        hash.update(serde_json::to_vec(&fingerprint)?);
+    }
+    // A static deployment catalog can outlive a driver upgrade.
+    hash.update(
+        fs::read("/proc/driver/nvidia/version")
+            .context("reading the active CUDA driver version")?,
+    );
+    let key = format!("{:x}", hash.finalize());
+    let dir = env::var_os("EDGE_CACHE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(".edge-cache"));
+    Ok((
+        key.clone(),
+        dir.join("memory-profiles").join(format!("{key}.json")),
+    ))
+}
+
+pub fn cached(cat: &Catalog, plan: &Plan, root: &Path) -> Result<Option<Report>> {
+    if plan.memory_profile.is_none() {
+        return Ok(None);
+    }
+    let (key, file) = cache_file(cat, plan, root)?;
+    match fs::read(file) {
+        Ok(bytes) => {
+            let Ok(mut r) = serde_json::from_slice::<Report>(&bytes) else {
+                return Ok(None);
+            };
+            if r.key != key || plan.compute.first() != Some(&r.device) {
+                return Ok(None);
+            }
+            r.reused = true;
+            Ok(Some(r))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn apply(plan: &Plan, r: &Report) -> Plan {
+    let mut p = plan.clone();
+    let cfg = p.memory_profile.take().expect("profiled plan");
+    let padded = |n: u64| n.saturating_mul(100 + cfg.margin_percent).div_ceil(100);
+    let d = &r.device;
+    let resident = padded(r.resident_mib).max(cfg.resident_floor_mib);
+    p.resident_mib.insert(d.clone(), resident);
+    p.profiled_headroom_mib
+        .insert(d.clone(), resident.saturating_sub(r.load.driver_mib));
+    if p.load_work_mib.is_empty() {
+        p.load_work_mib = p.batch_workspace(1).clone();
+    }
+    let load = p.load_work_mib.entry(d.clone()).or_default();
+    *load = (*load).max(padded(r.load_peak_mib).saturating_sub(resident));
+    // Keep declared bounds for workloads beyond the measured input envelopes.
+    let floor = padded(r.forward_extra_mib);
+    for m in std::iter::once(&mut p.work_mib)
+        .chain(p.batch_work_mib.iter_mut())
+        .chain(p.phase_work_mib.values_mut())
+        .chain(
+            p.input_workspace
+                .values_mut()
+                .flat_map(|v| v.tiers.iter_mut().map(|t| &mut t.work_mib)),
+        )
+    {
+        if floor > 0 {
+            let n = m.entry(d.clone()).or_default();
+            *n = (*n).max(floor);
+        }
+    }
+    p
+}
+
+fn sample(peer: &mut Peer, d: &str, reset: bool) -> Result<Sample> {
+    Ok(serde_json::from_value(peer.checked(
+        json!({"op":"profile_memory","domain":d,"reset":reset}),
+    )?)?)
+}
+
+pub fn calibrate(cat: &Catalog, plan: &Plan, root: &Path, journal: Journal) -> Result<Report> {
+    let initial = bootstrap(plan)?;
+    let _grant = launch_grant(cat, plan, &startup_need(&initial), root)?;
+    if let Some(r) = cached(cat, plan, root)? {
+        return Ok(r);
+    }
+    let cfg = plan
+        .memory_profile
+        .as_ref()
+        .context("missing profile cases")?;
+    let (key, file) = cache_file(cat, plan, root)?;
+    let (program, installed) = install::materialize(&cat.plugins[&plan.plugin], plan, root)?;
+    let mut peer = Peer::start(&program, &installed, root, WorkerLog::new(journal, plan))?;
+    let d = &plan.compute[0];
+    let initial = sample(&mut peer, d, true)?;
+    peer.load_model(&installed)?;
+    let load = sample(&mut peer, d, false)?;
+    let mut report = Report {
+        key,
+        device: d.clone(),
+        resident_mib: load.driver_mib,
+        load_peak_mib: load.peak_since(&initial),
+        forward_extra_mib: 0,
+        reused: false,
+        cases: Vec::new(),
+        load,
+    };
+    let mut highest_forward = report.resident_mib;
+    for (i, case) in cfg.cases.iter().enumerate() {
+        let before = sample(&mut peer, d, true)?;
+        let jobs: Vec<_> = case
+            .inputs
+            .iter()
+            .enumerate()
+            .map(|(row, input)| {
+                json!({
+            "id":format!("profile-{i}-{row}"),"task":case.task,"model":plan.model,"input":input})
+            })
+            .collect();
+        let mut steps = 0;
+        if jobs.len() > 1 {
+            steps = 1;
+            let rows = peer.checked(json!({"op":"batch","requests":jobs}))?;
+            let rows = rows.as_array().context("invalid profiling batch reply")?;
+            ensure!(
+                rows.len() == jobs.len()
+                    && rows
+                        .iter()
+                        .zip(&jobs)
+                        .all(|(r, j)| r["id"] == j["id"] && !r["ok"]["output"].is_null()),
+                "profiling batch failed"
+            );
+        } else {
+            let job = &jobs[0];
+            peer.checked(json!({"op":"open","request":job}))?;
+            let mut done = false;
+            for _ in 0..case.steps {
+                let step = peer.checked(json!({"op":"tick","id":job["id"]}))?;
+                ensure!(
+                    step["telemetry"]["cache_wait_domain"].is_null(),
+                    "dummy forward blocked on cache growth"
+                );
+                steps += 1;
+                done = !step["output"].is_null();
+                if done || !step["input_boundary"].is_null() {
+                    break;
+                }
+            }
+            if !done {
+                peer.checked(json!({"op":"cancel","id":job["id"]}))?;
+            }
+        }
+        let end = sample(&mut peer, d, false)?;
+        let peak = end.peak_since(&before);
+        // Persistent weights, library handles and allocator caches first touched by a forward
+        // remain charged even while the instance waits for its next request.
+        report.resident_mib = report.resident_mib.max(end.driver_mib);
+        highest_forward = highest_forward.max(peak);
+        report
+            .cases
+            .push(json!({"task":case.task,"width":jobs.len(),"executed_steps":steps,"before_mib":before.driver_mib,
+                "peak_mib":peak,"increase_mib":peak.saturating_sub(before.driver_mib),
+                "tensor_increase_bytes":end.peak_tensor_bytes.saturating_sub(before.tensor_bytes),"sample":end}));
+    }
+    report.forward_extra_mib = highest_forward.saturating_sub(report.resident_mib);
+    drop(peer);
+    let dir = file.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut tmp, &report)?;
+    tmp.flush()?;
+    tmp.persist(file)?;
+    Ok(report)
+}

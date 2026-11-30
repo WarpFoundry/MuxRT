@@ -105,6 +105,7 @@ impl Dispatcher {
                     .map_or(remaining, |free| remaining.min(*free));
                 let mut row = json!({"limit_mib":limit,"reserved_mib":reserved,"unreserved_mib":remaining,
                     "observed_free_mib":self.headroom.get(d),"grantable_mib":grantable});
+                if self.gpu_reserve(d) > 0 { row["device_reserve_mib"] = json!(self.gpu_reserve(d)); }
                 if self.headroom.contains_key(d) && self.release_needs_observation(d) {
                     row["release_awaiting_sample"] = json!(true);
                 }

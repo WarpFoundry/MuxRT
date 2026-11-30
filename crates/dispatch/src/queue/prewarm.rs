@@ -1,6 +1,32 @@
 use super::*;
 
 impl Dispatcher {
+    pub fn launch_need(&self, index: usize) -> Memory {
+        let r = &self.residents[&index];
+        let mut need = r.charged.clone();
+        for m in std::iter::once(&r.workspace).chain(
+            self.entries
+                .values()
+                .filter(|e| e.bound == Some(index))
+                .map(|_| &self.catalog.plans[index].session_mib),
+        ) {
+            for (d, n) in m {
+                *need.entry(d.clone()).or_default() += n;
+            }
+        }
+        need
+    }
+
+    pub fn profiled(&mut self, index: usize, plan: Plan, report: Value) {
+        self.remove_resident(index);
+        self.catalog.plans[index] = plan;
+        self.record_memory_profile(index, report);
+    }
+
+    pub fn record_memory_profile(&mut self, index: usize, report: Value) {
+        self.lifecycle.entry(index).or_insert_with(|| json!({}))["memory_profile"] = report;
+    }
+
     /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
     pub(super) fn next_prewarm(&mut self) -> Option<Action> {
         if self.residents.values().any(|r| r.prewarming) {
@@ -55,7 +81,9 @@ impl Dispatcher {
                 }
                 return Some(self.start_preparation(index));
             }
-            self.pending_warm.pop_front();
+            if !p.compatible(&self.catalog) || !shortage.is_empty() || p.memory_profile.is_none() {
+                self.pending_warm.pop_front();
+            }
             let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));
             if !p.compatible(&self.catalog) {
                 status["prewarm"] = json!({"status":"incompatible"});
@@ -115,7 +143,7 @@ impl Dispatcher {
                 };
                 (
                     &plan.id,
-                    json!({"state":state,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
+                    json!({"state":state,"resident_mib":plan.resident_mib,"load_work_mib":plan.load_work_mib,"work_mib":plan.work_mib,"artifact_availability":self.availability.get(&i),"load_report":self.residents.get(&i).map(|r| &r.load_report),"warmup_report":self.residents.get(&i).map(|r| &r.warmup_report),"recovery":self.recovery_status(i),"lifecycle":self.lifecycle.get(&i)}),
                 )
             })
             .collect();

@@ -1,5 +1,7 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
+pub mod probe;
+pub mod profile;
 mod recovery;
 pub use install::{prepare_release, ReleaseProbe};
 pub mod journal;
@@ -148,9 +150,25 @@ impl Executor {
             .get(&plan.plugin)
             .ok_or_else(|| anyhow!("missing plugin"))?;
         ensure!(catalog.version == contracts::ABI, "incompatible catalog");
+        crate::prepare_release(plan, catalog_root)?;
+        let effective = if plan.memory_profile.is_some() {
+            let report = match profile::cached(catalog, plan, catalog_root)? {
+                Some(r) => r,
+                None => profile::calibrate(catalog, plan, catalog_root, journal.clone())?,
+            };
+            profile::apply(plan, &report)
+        } else {
+            plan.clone()
+        };
+        let _grant = profile::launch_grant(
+            catalog,
+            plan,
+            &profile::startup_need(&effective),
+            catalog_root,
+        )?;
         Ok(Self {
             step_slice_ms: catalog.step_slice_ms,
-            instance: Instance::load_with_journal(plugin, plan, catalog_root, journal)?,
+            instance: Instance::load_prepared(plugin, plan, catalog_root, journal)?,
             plan: plan.clone(),
             candidate_inputs: catalog
                 .plans

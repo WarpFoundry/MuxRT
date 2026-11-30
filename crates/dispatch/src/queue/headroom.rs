@@ -579,19 +579,39 @@ impl Dispatcher {
             })
     }
 
-    // A newer probe can settle an in-flight allocation, but never an unused pool promise.
+    pub(super) fn gpu_reserve(&self, domain: &str) -> u64 {
+        if domain.starts_with("cuda:GPU-") {
+            self.catalog.gpu_reserve_mib
+        } else {
+            0
+        }
+    }
+
     pub(super) fn headroom_after_commitments(&self) -> Memory {
         let mut free = self.headroom.clone();
-        for resident in self.residents.values() {
-            for (domain, objects) in &resident.unreported_objects {
-                if let Some(left) = free.get_mut(domain) {
-                    *left = left.saturating_sub(objects.values().sum());
-                }
-            }
-            for (domain, pool) in &resident.pools {
-                if let Some(left) = free.get_mut(domain) {
-                    *left = left.saturating_sub((pool.quota - pool.allocated).div_ceil(MIB));
-                }
+        for (d, n) in &mut free {
+            *n = n.saturating_sub(self.gpu_reserve(d));
+        }
+        for (i, resident) in &self.residents {
+            for (domain, left) in &mut free {
+                let objects: u64 = resident
+                    .unreported_objects
+                    .get(domain)
+                    .map_or(0, |o| o.values().sum());
+                let pool = resident
+                    .pools
+                    .get(domain)
+                    .map_or(0, |p| (p.quota - p.allocated).div_ceil(MIB));
+                let slack = self.catalog.plans[*i]
+                    .profiled_headroom_mib
+                    .get(domain)
+                    .copied()
+                    .unwrap_or(0);
+                *left = left.saturating_sub(
+                    objects
+                        .saturating_add(pool)
+                        .max(slack.min(resident.charged.get(domain).copied().unwrap_or(0))),
+                );
             }
         }
         for entry in self.entries.values() {
@@ -618,7 +638,9 @@ impl Dispatcher {
             .map(|(domain, observed)| {
                 (
                     domain.clone(),
-                    observed.saturating_sub(self.unsampled_commitments_mib(domain)),
+                    observed
+                        .saturating_sub(self.gpu_reserve(domain))
+                        .saturating_sub(self.unsampled_commitments_mib(domain)),
                 )
             })
             .collect()
@@ -643,7 +665,7 @@ impl Dispatcher {
         for grant in self.relocations.values() {
             reserve(&grant.amount, None, 0);
         }
-        for resident in self.residents.values() {
+        for (i, resident) in &self.residents {
             let pending = match resident.pools.get(domain) {
                 Some(pool) => (pool.quota - pool.sampled_allocated).div_ceil(MIB),
                 None => {
@@ -654,7 +676,13 @@ impl Dispatcher {
                             .map_or(0, |objects| objects.values().sum())
                 }
             };
-            reserve(&resident.charged, resident.first_ack, pending);
+            // A free-memory sample cannot see lazy first-forward allocations or the safety margin.
+            let slack = self.catalog.plans[*i]
+                .profiled_headroom_mib
+                .get(domain)
+                .copied()
+                .unwrap_or(0);
+            reserve(&resident.charged, resident.first_ack, pending.max(slack));
             if resident.busy.is_some() || resident.prewarming || resident.parking {
                 reserve(&resident.workspace, None, 0);
             }

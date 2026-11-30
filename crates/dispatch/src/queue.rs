@@ -902,12 +902,17 @@ impl Dispatcher {
                     .parked
                     .as_ref()
                     .map(|h| h.restore(&e.job.id, p, self.residents.get(&i)));
-                let workspace = p.dispatch_workspace(
-                    cold,
-                    restore
-                        .as_ref()
-                        .map_or_else(|| e.workspace(p), |r| &r.workspace),
-                );
+                let calibrating = cold && p.memory_profile.is_some();
+                let workspace = if calibrating {
+                    std::borrow::Cow::Borrowed(&p.load_work_mib)
+                } else {
+                    p.dispatch_workspace(
+                        cold,
+                        restore
+                            .as_ref()
+                            .map_or_else(|| e.workspace(p), |r| &r.workspace),
+                    )
+                };
                 let mut required = vec![workspace.as_ref()];
                 if let Some(r) = &restore {
                     required.push(&r.growth);
@@ -915,7 +920,7 @@ impl Dispatcher {
                 if cold {
                     required.push(&p.resident_mib);
                 }
-                if e.bound.is_none() {
+                if e.bound.is_none() && !calibrating {
                     required.push(&p.session_mib);
                 }
                 let mut growth = Memory::new();
@@ -1193,6 +1198,19 @@ impl Dispatcher {
         };
         if let Action::Prepare { plan } = a {
             return Some(self.start_preparation(plan));
+        }
+        let i = a.plan();
+        if matches!(a, Action::Step { cold: true, .. } | Action::Restore(_))
+            && !self.residents.contains_key(&i)
+            && self.catalog.plans[i].memory_profile.is_some()
+        {
+            let plan = &self.catalog.plans[i];
+            let mut slot = Resident::new(plan);
+            slot.maintenance = true;
+            slot.prewarming = true;
+            slot.workspace = plan.load_work_mib.clone();
+            self.residents.insert(i, slot);
+            return Some(Action::Prewarm { plan: i });
         }
         if let Some((source, report)) = placement_report {
             self.lifecycle.entry(source).or_insert_with(|| json!({}))["last_placement_choice"] =

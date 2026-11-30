@@ -1,5 +1,5 @@
 use dispatch::queue::{BoundaryCapture, BoundaryWork, SavedBoundary};
-mod probe;
+use edge::probe;
 mod relocation;
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use contracts::{Catalog, InputChunk, Request};
@@ -32,6 +32,7 @@ struct Startup {
 }
 enum Event {
     Models(Reply),
+    Profiled(usize, contracts::Plan, edge::profile::Report),
     Instances(Reply),
     Resources(Reply),
     Observability(Reply),
@@ -94,6 +95,8 @@ struct Actor {
 }
 fn actor(
     index: usize,
+    need: contracts::Memory,
+    profiling: bool,
     cat: Arc<Catalog>,
     root: PathBuf,
     events: Sender<Event>,
@@ -139,10 +142,29 @@ fn actor(
                     break;
                 }
             };
+            if profiling {
+                let result =
+                    edge::profile::calibrate(&cat, &cat.plans[index], &root, journal.clone());
+                let event = match result {
+                    Ok(report) => Event::Profiled(
+                        index,
+                        edge::profile::apply(&cat.plans[index], &report),
+                        report,
+                    ),
+                    Err(error) => Event::DeviceRetired(
+                        index,
+                        format!("GPU profiling failed: {error:#}"),
+                        start.elapsed().as_secs_f64() * 1000.,
+                    ),
+                };
+                let _ = events.send(event);
+                break;
+            }
             let mut loaded = None;
             let result = (|| {
                 if instance.is_none() {
                     let p = &cat.plans[index];
+                    let _grant = edge::profile::launch_grant(&cat, p, &need, &root)?;
                     let worker = Instance::load_prepared(
                         &cat.plugins[&p.plugin],
                         p,
@@ -357,6 +379,13 @@ fn event(
             }
             let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
         }
+        Event::Profiled(i, p, report) => {
+            actors.remove(&i);
+            core.profiled(i, p, report.receipt());
+            for (id, cause) in core.take_unroutable_after_loss(i) {
+                deliver(journal, clients, &id, json!({"error":cause}));
+            }
+        }
         Event::Instances(reply) => {
             let _ = reply.send(core.instances());
         }
@@ -558,7 +587,23 @@ fn drive(
     let root = path.parent().context("catalog parent")?.to_owned();
     let content = fs::read(&path)?;
     let cat: Arc<Catalog> = Arc::new(serde_json::from_slice(&content)?);
-    let mut core = Dispatcher::new(serde_json::from_slice(&content)?, policy)?;
+    let mut accounting: Catalog = serde_json::from_slice(&content)?;
+    let mut receipts = Vec::new();
+    for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
+        if raw.memory_profile.is_some() {
+            *p = match edge::profile::cached(&cat, raw, &root)? {
+                Some(report) => {
+                    receipts.push((i, report.receipt()));
+                    edge::profile::apply(raw, &report)
+                }
+                None => edge::profile::bootstrap(raw)?,
+            };
+        }
+    }
+    let mut core = Dispatcher::new(accounting, policy)?;
+    for (i, report) in receipts {
+        core.record_memory_profile(i, report);
+    }
     let probes = cat
         .plans
         .iter()
@@ -731,6 +776,8 @@ fn drive(
                 .or_insert_with(|| {
                     actor(
                         a.plan(),
+                        core.launch_need(a.plan()),
+                        core.catalog.plans[a.plan()].memory_profile.is_some(),
                         cat.clone(),
                         root.clone(),
                         tx.clone(),

@@ -16,7 +16,8 @@ pub fn available(devices: &Memory) -> Memory {
         }
     }
     if devices.keys().any(|d| d.starts_with("cuda:")) {
-        if let Ok(out) = Command::new("nvidia-smi")
+        if let Ok(out) = Command::new("timeout")
+            .args(["--kill-after=0.2s", "--", "2s", "nvidia-smi"])
             .args([
                 "--query-gpu=uuid,memory.free",
                 "--format=csv,noheader,nounits",

@@ -45,7 +45,7 @@ struct ReplyMetadata {
     session_owner: Option<String>,
 }
 
-struct Peer {
+pub(crate) struct Peer {
     child: Child,
     log: WorkerLog,
     lines: Receiver<std::io::Result<String>>,
@@ -56,7 +56,7 @@ struct Peer {
     load_report: Value,
 }
 impl Peer {
-    fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
+    pub(crate) fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
         let mut child = Command::new(&plugin.program)
             .args(&plugin.args)
             .envs(&plugin.env)
@@ -96,22 +96,28 @@ impl Peer {
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
-        peer.load_report = peer
+        Ok(peer)
+    }
+    pub(crate) fn checked(&mut self, command: Value) -> Result<Value> {
+        self.call(command)?.map_err(|reason| anyhow!(reason))
+    }
+    pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
+        self.load_report = self
             .call(json!({"op":"load","plan":plan}))?
             .map_err(|s| anyhow!(s))?;
-        if !peer.bounded_staging {
-            if let Some(report) = peer.load_report.as_object_mut() {
+        if !self.bounded_staging {
+            if let Some(report) = self.load_report.as_object_mut() {
                 report.remove("snapshot_group");
                 report.remove("snapshot_protocol");
                 report.remove("host_checkpoint");
             }
         }
         if let Some(config) = &plan.warmup {
-            peer.warmup_report = peer
+            self.warmup_report = self
                 .call(json!({"op":"warmup","config":config}))?
                 .map_err(|error| anyhow!("warmup failed: {error}"))?;
         }
-        Ok(peer)
+        Ok(())
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
         self.call_reported(q, &mut ReplyMetadata::default())
@@ -282,7 +288,9 @@ impl Instance {
                 crate::prepare_release(plan, root)?;
             }
             let (program, installed) = crate::install::materialize(plugin, plan, root)?;
-            Peer::start(&program, &installed, root, log)
+            let mut peer = Peer::start(&program, &installed, root, log)?;
+            peer.load_model(&installed)?;
+            Ok::<_, anyhow::Error>(peer)
         })();
         match peer {
             Ok(peer) => {

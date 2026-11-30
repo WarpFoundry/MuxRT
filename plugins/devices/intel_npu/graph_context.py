@@ -22,12 +22,40 @@ def checked(error):
         raise RuntimeError(error.decode())
 
 
+class _BorrowedOutput:
+    """One completed graph output in the producer's resident port."""
+
+    def __init__(self, graph, spec, port):
+        self._graph = graph
+        self._generation = graph.generation
+        self._address = port.data
+        self._size = port.bytes
+        self._format = port_format(spec)
+        self._shape = tuple(spec["shape"])
+
+    def _current_address(self):
+        if self._graph.generation != self._generation:
+            raise ValueError("borrowed NPU output expired on a later submission")
+        return self._address
+
+    def copy(self):
+        """Create an independent flat array while this port still holds the result."""
+        with self._graph.lock:
+            address = self._current_address()
+            unit = array(self._format, [0])
+            result = unit * (self._size // unit.itemsize)
+            destination, count = result.buffer_info()
+            C.memmove(destination, address, count * result.itemsize)
+            return result
+
+
 class Graph:
     def __init__(self, library, bdf, options):
         self.library = library
         self.ports = options["ports"]
         self.handle = C.c_void_p()
         self.lock = Lock()
+        self.generation = 0
         checked(
             library.edge_graph_open(
                 bdf.encode(), json.dumps(options).encode(), C.byref(self.handle)
@@ -35,14 +63,16 @@ class Graph:
         )
         finalize(self, library.edge_graph_close, self.handle)
 
-    def _bindings(self, inputs, outputs):
+    def _bindings(self, inputs, outputs, borrowed):
         input_names = {
             k for k, port in self.ports.items() if port["direction"] == "input"
         }
         if inputs.keys() != input_names:
             raise ValueError(f"expected graph inputs {sorted(input_names)}")
-        if not outputs.keys() <= self.ports.keys() - input_names:
+        if not (outputs.keys() | borrowed) <= self.ports.keys() - input_names:
             raise ValueError("unknown graph output")
+        if borrowed & outputs.keys():
+            raise ValueError("output has both a destination and a borrow request")
         destinations = []
         for key, port in self.ports.items():
             count = prod(port["shape"])
@@ -50,7 +80,19 @@ class Graph:
             width = port_width(port)
             view = None
             if key in inputs or key in outputs:
-                view = memoryview(inputs[key] if key in inputs else outputs[key])
+                value = inputs[key] if key in inputs else outputs[key]
+                if key in inputs and isinstance(value, _BorrowedOutput):
+                    if (
+                        value._format != code
+                        or value._shape != tuple(port["shape"])
+                        or value._size != count * width
+                    ):
+                        raise ValueError(
+                            f"borrowed port layout does not match input {key}"
+                        )
+                    yield key, code, count, count * width, value
+                    continue
+                view = memoryview(value)
                 if (
                     view.format
                     not in {
@@ -84,39 +126,66 @@ class Graph:
                     destinations.append((address, end))
             yield key, code, count, count * width, view
 
-    def staging_bytes(self, inputs, *, outputs=None):
+    def copy_bytes(self):
+        """Cumulative host memcpy bytes at the native graph's input and output ports."""
+        read = C.c_uint64()
+        written = C.c_uint64()
+        with self.lock:
+            self.library.edge_graph_copy_bytes(
+                self.handle, C.byref(read), C.byref(written)
+            )
+        return {"input": read.value, "output": written.value}
+
+    def staging_bytes(self, inputs, *, outputs=None, borrow_outputs=()):
         """Additional Python-side tensor data for newly allocated outputs."""
+        borrowed = frozenset(borrow_outputs)
         return sum(
             size
-            for _, _, _, size, view in self._bindings(inputs, outputs or {})
-            if view is None
+            for key, _, _, size, view in self._bindings(inputs, outputs or {}, borrowed)
+            if view is None and key not in borrowed
         )
 
-    def __call__(self, inputs, *, outputs=None):
-        """Run synchronously. Supplied output buffers retain their identity in the result."""
+    def __call__(self, inputs, *, outputs=None, borrow_outputs=()):
+        """Borrowed ports are valid until the producer's next native submission."""
         supplied = {} if outputs is None else outputs
+        borrowed = frozenset(borrow_outputs)
         results = dict(supplied)
         buffers = []
         owners = []
-        with ExitStack() as exports:
-            for key, code, count, size, view in self._bindings(inputs, supplied):
-                raw = C.c_ubyte * size
-                if view is None:
-                    results[key] = array(code, [0]) * count
-                    view = memoryview(results[key])
-                if view.readonly:
-                    address = exports.enter_context(read_address(view))
+        graphs = {self}
+        graphs.update(
+            value._graph
+            for value in inputs.values()
+            if isinstance(value, _BorrowedOutput)
+        )
+        with ExitStack() as stack:
+            # Two threads may forward ports in opposite directions.
+            for graph in sorted(graphs, key=id):
+                stack.enter_context(graph.lock)
+            for key, code, count, size, view in self._bindings(
+                inputs, supplied, borrowed
+            ):
+                if key in borrowed:
+                    address = None
+                elif isinstance(view, _BorrowedOutput):
+                    address = view._current_address()
                 else:
-                    owner = raw.from_buffer(view)
-                    address = C.addressof(owner)
-                    owners.append(owner)
+                    if view is None:
+                        results[key] = array(code, [0]) * count
+                        view = memoryview(results[key])
+                    if view.readonly:
+                        address = stack.enter_context(read_address(view))
+                    else:
+                        owner = (C.c_ubyte * size).from_buffer(view)
+                        address = C.addressof(owner)
+                        owners.append(owner)
                 buffers.append(Buffer(key.encode(), address, size))
-            with self.lock:
-                checked(
-                    self.library.edge_graph_run(
-                        self.handle, (Buffer * len(buffers))(*buffers), len(buffers)
-                    )
-                )
+            ports = (Buffer * len(buffers))(*buffers)
+            self.generation += 1
+            checked(self.library.edge_graph_run(self.handle, ports, len(ports)))
+            for key, port in zip(self.ports, ports):
+                if key in borrowed:
+                    results[key] = _BorrowedOutput(self, self.ports[key], port)
         return results
 
 
@@ -132,6 +201,9 @@ def load_context(plan):
     library.edge_graph_open.restype = C.c_char_p
     library.edge_graph_run.argtypes = [C.c_void_p, C.POINTER(Buffer), C.c_size_t]
     library.edge_graph_run.restype = C.c_char_p
+    if copy_bytes := getattr(library, "edge_graph_copy_bytes", None):
+        copy_bytes.argtypes = [C.c_void_p, C.POINTER(C.c_uint64), C.POINTER(C.c_uint64)]
+        copy_bytes.restype = None
     library.edge_graph_close.argtypes = [C.c_void_p]
     library.edge_graph_close.restype = None
     (device,) = plan["compute"]

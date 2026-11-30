@@ -21,10 +21,10 @@ class _PyBuffer(C.Structure):
     ]
 
 
-_acquire = C.pythonapi.PyObject_GetBuffer
+_acquire = C.pythonapi["PyObject_GetBuffer"]
 _acquire.argtypes = [C.py_object, C.POINTER(_PyBuffer), C.c_int]
 _acquire.restype = C.c_int
-_release = C.pythonapi.PyBuffer_Release
+_release = C.pythonapi["PyBuffer_Release"]
 _release.argtypes = [C.POINTER(_PyBuffer)]
 _release.restype = None
 

@@ -174,7 +174,7 @@ struct Tensor {
     size_t bytes() const { return count * type.width; }
 };
 
-// Named flat buffers are borrowed only for this synchronous submission.
+// A null output destination requests the bound graph port until the next submission.
 struct GraphBuffer {
     const char* name;
     void* data;
@@ -190,6 +190,7 @@ class Graph {
     std::vector<Tensor> tensors;
     std::vector<uint8_t> binary;
     size_t submitted = 0;
+    uint64_t input_copied = 0, output_copied = 0;
     bool calibrated = false;
     uint32_t ordinal = 0;
 
@@ -346,20 +347,36 @@ public:
         return report;
     }
 
-    void run_buffers(const GraphBuffer* buffers, size_t count) {
+    void copy_bytes(uint64_t* input, uint64_t* output) const {
+        *input = input_copied;
+        *output = output_copied;
+    }
+
+    void run_buffers(GraphBuffer* buffers, size_t count) {
         if (count != tensors.size()) throw runtime_error("incorrect number of graph buffers");
-        std::vector<std::pair<const Tensor*, const GraphBuffer*>> outputs;
+        std::vector<std::pair<const Tensor*, GraphBuffer*>> outputs;
         for (const auto& t : tensors) {
-            const auto* port = std::find_if(buffers, buffers + count, [&](const GraphBuffer& b) {
+            auto* port = std::find_if(buffers, buffers + count, [&](const GraphBuffer& b) {
                 return b.name && t.name == b.name;
             });
-            if (port == buffers + count || !port->data || port->bytes != t.bytes())
+            if (port == buffers + count || (t.input && !port->data) || port->bytes != t.bytes())
                 throw runtime_error("invalid buffer for " + t.name);
-            if (t.input) std::memcpy(t.buffer, port->data, port->bytes);
-            else outputs.emplace_back(&t, port);
+            if (t.input) {
+                std::memcpy(t.buffer, port->data, port->bytes);
+                input_copied += port->bytes;
+            } else {
+                outputs.emplace_back(&t, port);
+            }
         }
         execute();
-        for (auto [tensor, port] : outputs) std::memcpy(port->data, tensor->buffer, port->bytes);
+        for (auto [tensor, port] : outputs) {
+            if (port->data) {
+                std::memcpy(port->data, tensor->buffer, port->bytes);
+                output_copied += port->bytes;
+            } else {
+                port->data = tensor->buffer;
+            }
+        }
     }
 
     // Width one preserves the raw port shape, including graphs that already accept N samples.
@@ -472,11 +489,15 @@ extern "C" const char* edge_graph_open(const char* bdf, const char* options, Gra
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
-extern "C" const char* edge_graph_run(Graph* graph, const GraphBuffer* buffers, size_t count) {
+extern "C" const char* edge_graph_run(Graph* graph, GraphBuffer* buffers, size_t count) {
     try {
         graph->run_buffers(buffers, count);
         return nullptr;
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
+}
+
+extern "C" void edge_graph_copy_bytes(const Graph* graph, uint64_t* input, uint64_t* output) {
+    graph->copy_bytes(input, output);
 }
 
 extern "C" void edge_graph_close(Graph* graph) { delete graph; }

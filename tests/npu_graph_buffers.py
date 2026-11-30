@@ -9,7 +9,7 @@ from threading import Lock
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
-from devices.intel_npu.graph_context import Graph
+from devices.intel_npu.graph_context import Buffer, Graph, _BorrowedOutput
 
 
 class GraphBuffers(unittest.TestCase):
@@ -21,6 +21,7 @@ class GraphBuffers(unittest.TestCase):
         }
         self.graph.handle = None
         self.graph.lock = Lock()
+        self.graph.generation = 0
         self.graph.library = Mock()
 
         def copy(handle, buffers, count):
@@ -60,6 +61,49 @@ class GraphBuffers(unittest.TestCase):
             self.graph({"x": span})
         span.release()
         source.append(11)
+
+    def test_borrowed_port_lifetime_and_independent_copy(self):
+        bound = {key: (ctypes.c_int * 4)() for key in ("a", "b")}
+
+        def run(handle, buffers, count):
+            # Native graph snapshots all inputs before it updates the output ports.
+            payload = ctypes.string_at(buffers[0].data, buffers[0].bytes)
+            for port in buffers[1:]:
+                address = ctypes.addressof(bound[port.name.decode()])
+                ctypes.memmove(address, payload, port.bytes)
+                if port.data:
+                    ctypes.memmove(port.data, address, port.bytes)
+                else:
+                    port.data = address
+
+        self.graph.library.edge_graph_run.side_effect = run
+        inputs = {"x": self.values}
+        dest = {"b": self.values}
+        self.assertEqual(
+            self.graph.staging_bytes(inputs, outputs=dest, borrow_outputs=["a"]), 0
+        )
+        result = self.graph(inputs, outputs=dest, borrow_outputs=["a"])
+        port = result["a"]
+        saved = port.copy()
+        with self.assertRaisesRegex(ValueError, "both a destination"):
+            self.graph(inputs, outputs=dest, borrow_outputs=["b"])
+        self.assertEqual(self.graph({"x": port})["a"], self.values)
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.graph({"x": port})
+        with self.assertRaisesRegex(ValueError, "expired"):
+            port.copy()
+        self.assertEqual(saved, self.values)
+        self.assertEqual(self.graph.library.edge_graph_run.call_count, 2)
+
+    def test_reject_incompatible_borrow_before_submit(self):
+        producer = Graph.__new__(Graph)
+        producer.lock = Lock()
+        producer.generation = 1
+        for dtype, shape in [("uint32", [2, 2]), ("int32", [4])]:
+            port = _BorrowedOutput(producer, {"dtype": dtype, "shape": shape}, Buffer(bytes=16))
+            with self.assertRaisesRegex(ValueError, "layout"):
+                self.graph({"x": port})
+        self.graph.library.edge_graph_run.assert_not_called()
 
     def test_bad_destinations_never_submit(self):
         storage = memoryview(array("i", range(8)))

@@ -31,7 +31,9 @@ def load_model(context):
                 if time.monotonic() >= until:
                     raise TimeoutError("arrival gate")
                 time.sleep(0.002)
-        time.sleep(context["plan"]["options"]["duration_ms"] / 1000)
+        options = context["plan"]["options"]
+        delay = options["duration_ms"] + options.get("ms_per_item", 0) * len(data.get("items", []))
+        time.sleep(delay / 1000)
         state = sampler.open(task, data)
         try:
             while True:
@@ -70,6 +72,16 @@ def setup(root, python):
     return config
 
 
+def submit(stack, sock, request):
+    conn = stack.enter_context(socket.socket(socket.AF_UNIX))
+    conn.settimeout(12)
+    conn.connect(str(sock))
+    conn.sendall((json.dumps({"submit": request}) + "\n").encode())
+    replies = stack.enter_context(conn.makefile())
+    assert json.loads(replies.readline())["accepted"]
+    return replies
+
+
 def replay(directory, config, binary, current):
     directory.mkdir()
     marker = directory / "gate"
@@ -90,31 +102,22 @@ def replay(directory, config, binary, current):
         )
 
     with serve(directory, config, env, binary=binary) as sock, ExitStack() as stack:
-
-        def submit(request):
-            conn = stack.enter_context(socket.socket(socket.AF_UNIX))
-            conn.settimeout(12)
-            conn.connect(str(sock))
-            conn.sendall((json.dumps({"submit": request}) + "\n").encode())
-            replies = stack.enter_context(conn.makefile())
-            assert json.loads(replies.readline())["accepted"]
-            return replies
-
         references = [
             call(sock, job("warm-" + p["id"], p["id"]))["ok"] for p in config["plans"]
         ]
         assert references[1:] == references[:-1]
         gate = job("gate", "barrier")
         gate["input"]["gate"] = str(marker)
-        pending_gate = submit(gate)
+        pending_gate = submit(stack, sock, gate)
         until = time.monotonic() + 5
         try:
             while not marker.with_suffix(".entered").exists():
                 assert time.monotonic() < until
                 time.sleep(0.002)
-            handles = [submit(job("older", "ordinary"))]
+            handles = [submit(stack, sock, job("older", "ordinary"))]
             handles.extend(
-                submit(job(k, "timed", deadline_ms=300)) for k in ("due1", "due2")
+                submit(stack, sock, job(k, "timed", deadline_ms=300))
+                for k in ("due1", "due2")
             )
             demand = call(sock, {"resources": True}).get("serial_deadline_queues")
             if current:

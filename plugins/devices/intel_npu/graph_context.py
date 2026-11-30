@@ -3,11 +3,13 @@
 import ctypes as C
 import json
 from array import array
+from contextlib import ExitStack
 from math import prod
 from sys import byteorder
 from threading import Lock
 from weakref import finalize
 
+from .host_buffer import read_address
 from .port_types import port_format, port_width, resident_storage
 
 
@@ -83,11 +85,11 @@ class Graph:
             yield key, code, count, count * width, view
 
     def staging_bytes(self, inputs, *, outputs=None):
-        """Additional data bytes for read-only input copies and newly allocated outputs."""
+        """Additional Python-side tensor data for newly allocated outputs."""
         return sum(
             size
             for _, _, _, size, view in self._bindings(inputs, outputs or {})
-            if view is None or view.readonly
+            if view is None
         )
 
     def __call__(self, inputs, *, outputs=None):
@@ -96,24 +98,25 @@ class Graph:
         results = dict(supplied)
         buffers = []
         owners = []
-        for key, code, count, size, view in self._bindings(inputs, supplied):
-            raw = C.c_ubyte * size
-            if view is None:
-                results[key] = array(code, [0]) * count
-                owner = raw.from_buffer(results[key])
-            elif view.readonly:
-                owner = raw.from_buffer_copy(view)
-            else:
-                owner = raw.from_buffer(view)
-            address = C.addressof(owner)
-            owners.append(owner)
-            buffers.append(Buffer(key.encode(), address, size))
-        with self.lock:
-            checked(
-                self.library.edge_graph_run(
-                    self.handle, (Buffer * len(buffers))(*buffers), len(buffers)
+        with ExitStack() as exports:
+            for key, code, count, size, view in self._bindings(inputs, supplied):
+                raw = C.c_ubyte * size
+                if view is None:
+                    results[key] = array(code, [0]) * count
+                    view = memoryview(results[key])
+                if view.readonly:
+                    address = exports.enter_context(read_address(view))
+                else:
+                    owner = raw.from_buffer(view)
+                    address = C.addressof(owner)
+                    owners.append(owner)
+                buffers.append(Buffer(key.encode(), address, size))
+            with self.lock:
+                checked(
+                    self.library.edge_graph_run(
+                        self.handle, (Buffer * len(buffers))(*buffers), len(buffers)
+                    )
                 )
-            )
         return results
 
 

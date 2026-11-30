@@ -32,10 +32,10 @@ class GraphBuffers(unittest.TestCase):
         self.graph.library.edge_graph_run.side_effect = copy
         self.values = array("i", [1, 2, 3, 4])
 
-    def test_partial_binding_and_readonly_copy(self):
+    def test_partial_binding_and_readonly_input(self):
         x = memoryview(self.values).toreadonly()
         outputs = {"a": self.values}
-        self.assertEqual(self.graph.staging_bytes({"x": x}, outputs=outputs), 32)
+        self.assertEqual(self.graph.staging_bytes({"x": x}, outputs=outputs), 16)
         result = self.graph({"x": x}, outputs=outputs)
         self.assertIs(result["a"], self.values)
         self.assertIsNot(result["b"], self.values)
@@ -45,6 +45,21 @@ class GraphBuffers(unittest.TestCase):
         self.assertEqual(
             self.graph.staging_bytes({"x": self.values}, outputs=result), 0
         )
+
+    def test_borrows_offset_view_and_releases_export_after_error(self):
+        source = array("i", [0, 7, 8, 9, 10])
+        span = memoryview(source)[1:].toreadonly()
+        expected = source.buffer_info()[0] + source.itemsize
+
+        def fail(handle, buffers, count):
+            self.assertEqual(buffers[0].data, expected)
+            return b"failed submission"
+
+        self.graph.library.edge_graph_run.side_effect = fail
+        with self.assertRaisesRegex(RuntimeError, "failed submission"):
+            self.graph({"x": span})
+        span.release()
+        source.append(11)
 
     def test_bad_destinations_never_submit(self):
         storage = memoryview(array("i", range(8)))

@@ -121,14 +121,14 @@ def run(root, cfg, npu, gpu, mode, report, expected):
             )
             assert finish["ok"]["device"].startswith("cuda")
         answer = result.result()
-        assert early == (report and mode == "reuse"), answer
+        assert early == (report and mode in ("reuse", "readonly")), answer
         assert waiting == ({"cpu:0": 2} if report and not early else None), waiting
         delta = int(busy.read_text()) - before
         assert delta > 0
         tick = answer["trace"][-1]
         reserved = tick["reserved_work_mib"]["cpu:0"]
         staging = answer["ok"]["staging_bytes"]
-        assert staging == (0 if mode == "reuse" else 1 << 20)
+        assert staging == (1 << 20 if mode == "fresh" else 0)
         assert reserved == (16 if not report else 1 + (staging >> 20))
         assert staging <= tick["resources"]["python_peak"] < staging + (1 << 20)
         assert answer["ok"]["digest"] == expected and answer["ok"]["same_buffer"] == (

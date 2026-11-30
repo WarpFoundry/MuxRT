@@ -1,6 +1,7 @@
 """Bounded compressed token trie of immutable execution snapshots, private to one instance."""
 from collections import Counter, OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from time import perf_counter
 
 from runtime.placement import storages
 
@@ -11,6 +12,11 @@ class PrefixMatch:
     restored_tokens: int
     state: object
     device_bytes: dict
+    node: object = None
+
+    def confirm_restore(self):
+        if self.node is not None:
+            self.node.restores += 1
 
 
 class Node:
@@ -18,13 +24,16 @@ class Node:
         self.edge = edge
         self.parent = parent
         self.children = {}
+        self.restores = 0
         self.state = None
         self.allocations = None
         self.device_bytes = None
 
 
 class PrefixCache:
-    def __init__(self, budget):
+    def __init__(self, budget, on_evict=None, min_writeback_hits=0):
+        self.min_writeback_hits = min_writeback_hits
+        self.on_evict = on_evict
         self.budget = budget
         self.root = Node(())
         self.lru = OrderedDict()
@@ -76,7 +85,7 @@ class PrefixCache:
         if hit is None:
             return PrefixMatch(at, 0, None, {})
         self.lru.move_to_end(hit)
-        return PrefixMatch(at, restored, hit.state, hit.device_bytes)
+        return PrefixMatch(at, restored, hit.state, hit.device_bytes, hit)
 
     def lookup(self, tokens, limit):
         return self.match(tokens, limit).state
@@ -121,6 +130,7 @@ class PrefixCache:
         if node.state is not None:
             self.lru.move_to_end(node)
             return 0
+        node.restores = 0
         node.state = state
         node.allocations = allocations
         node.device_bytes = Counter()
@@ -135,14 +145,32 @@ class PrefixCache:
             self.owned_by_device[key[0]] += owned[key]
         self.references.update(allocations.keys())
         self.lru[node] = None
-        while self.used > self.budget:
-            self.evict_one()
+        try:
+            while self.used > self.budget:
+                self.evict_one()
+        except Exception:
+            # A failed transfer leaves its source intact. Drop the unpublished replacement.
+            self._remove(node)
+            raise
         return wanted
 
     def evict_one(self):
         if not self.lru:
             return False
-        node, _ = self.lru.popitem(last=False)
+        node = next(iter(self.lru))
+        if self.on_evict and node.restores >= self.min_writeback_hits:
+            edges = []
+            branch = node
+            while branch.parent is not None:
+                edges.append(branch.edge)
+                branch = branch.parent
+            self.on_evict(tuple(token for edge in reversed(edges) for token in edge), node.state)
+        self._remove(node)
+        self.evictions += 1
+        return True
+
+    def _remove(self, node):
+        del self.lru[node]
         for key, size in node.allocations.items():
             self.references[key] -= 1
             if not self.references[key]:
@@ -163,5 +191,55 @@ class PrefixCache:
             node.children.clear()
             node.parent = None
             node = parent
-        self.evictions += 1
-        return True
+
+class HostPrefixCache:
+    """An instance-private host tier. The model codec owns the representation and transfer."""
+
+    def __init__(self, budget, codec):
+        self.index = PrefixCache(budget)
+        self.codec = codec
+        self.writes = 0
+        self.written_bytes = 0
+        self.write_ms = 0.
+        self.last_read = None
+
+    def save(self, tokens, state):
+        if self.index.match(tokens, len(tokens)).restored_tokens == len(tokens):
+            return
+        size = self.codec.payload_bytes(state)
+        if size > self.index.budget:
+            return
+        while self.index.used + size > self.index.budget:
+            self.index.evict_one()
+        start = perf_counter()
+        image, tensors = self.codec.to_host(state)
+        self.index.remember(tokens, image, tensors)
+        self.writes += 1
+        self.written_bytes += size
+        self.write_ms += (perf_counter() - start) * 1000
+
+    def resolve(self, tokens, limit, device, prefill):
+        info = {"source": "device" if device.state is not None else "miss", "restore_ms": 0.}
+        if not self.index.lru:
+            return device, info
+        host = self.index.match(tokens, self.codec.restore_limit(limit))
+        matched = max(device.matched_tokens, host.matched_tokens)
+        saved = host.restored_tokens - device.restored_tokens
+        if saved > 0:
+            size = sum(host.device_bytes.values())
+            if self.last_read and prefill:
+                read_bytes, read_ms = self.last_read
+                count, prefill_ms = prefill
+                info["estimated_restore_ms"] = read_ms * size / read_bytes
+                info["estimated_recompute_ms"] = prefill_ms * saved / count
+                if info["estimated_restore_ms"] >= info["estimated_recompute_ms"]:
+                    info["host_skipped"] = "recompute_cheaper"
+                    return replace(device, matched_tokens=matched), info
+            start = perf_counter()
+            state = self.codec.from_host(host.state)
+            elapsed = (perf_counter() - start) * 1000
+            if size:
+                self.last_read = size, elapsed
+            info.update(source="host", restore_ms=elapsed, restored_bytes=size)
+            return replace(host, state=state, matched_tokens=matched), info
+        return replace(device, matched_tokens=matched), info

@@ -122,7 +122,70 @@ def test_live_pages():
     assert pool.allocated == 0
 
 
+def test_failed_prefix_writeback_preserves_source_and_budget():
+    def fail(tokens, state):
+        raise OSError("copy failed")
+
+    source = torch.arange(4, dtype=torch.uint8)
+    cache = PrefixCache(4, fail)
+    cache.remember([1, 2], source, [source])
+    candidate = source.clone()
+    try:
+        cache.remember([1, 3], candidate, [candidate])
+    except OSError:
+        pass
+    else:
+        raise AssertionError("writeback failure did not reach the caller")
+    assert cache.used == 4 and len(cache.lru) == 1
+    assert cache.lookup([1, 2], 2) is source and cache.lookup([1, 3], 2) is None
+
+
+def test_host_candidates():
+    from runtime.prefix_cache import HostPrefixCache
+
+    class Codec:
+        limit = 2
+
+        def restore_limit(self, limit):
+            return min(self.limit, limit)
+
+        def payload_bytes(self, state):
+            return state.numel()
+
+        def to_host(self, state):
+            assert cache.index.used + state.numel() <= cache.index.budget
+            snapshot = state.clone()
+            return snapshot, [snapshot]
+
+        def from_host(self, state):
+            return state.clone()
+
+    codec = Codec()
+    cache = HostPrefixCache(12, codec)
+    hot = PrefixCache(4, cache.save)
+    prefix = torch.arange(4, dtype=torch.uint8)
+    for i in range(1, 4):
+        state = prefix + i
+        hot.remember(list(range(i)), state, [state])
+    tokens = [0, 1, 2, 4]
+    hot.evict_one()
+    cold = hot.match(tokens, 3)
+    match, info = cache.resolve(tokens, 3, cold, None)
+    assert match.matched_tokens == 3 and match.restored_tokens == 2
+    assert torch.equal(match.state, prefix + 2) and info["source"] == "host"
+    cache.last_read = 4, 4.
+    match, info = cache.resolve(tokens, 3, cold, (1, 0.1))
+    assert match.state is None and info["host_skipped"] == "recompute_cheaper"
+    # Oversize images leave the previous index intact. Capacity pressure drops only LRU images.
+    cache.save([7], torch.empty(13, dtype=torch.uint8))
+    assert len(cache.index.lru) == 3 and cache.index.used == 12
+    cache.save([8], prefix)
+    assert cache.index.used == 12 and cache.index.lookup([8], 1) is not None
+
+
 if __name__ == "__main__":
+    test_failed_prefix_writeback_preserves_source_and_budget()
+    test_host_candidates()
     test_radix()
     test_partial_edge_and_complete_checkpoint()
     test_storage_owners()

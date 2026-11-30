@@ -189,6 +189,7 @@ def build_target(
         command = {
             "program": args.python,
             "args": [str(root / "plugins/runtime/package_worker.py")],
+            "profile_identity_args": [str(root / "plugins/runtime/python_identity.py")],
             "env": queue.get("worker_env", {}),
         }
         options = dict(options, entry=f"@release/{declaration}")

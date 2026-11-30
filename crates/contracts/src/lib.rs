@@ -513,6 +513,9 @@ pub struct Plugin {
     pub args: Vec<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Optional argv for the launcher to print its runtime dependency identity as JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_identity_args: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

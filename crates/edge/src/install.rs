@@ -266,6 +266,7 @@ pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin,
         program: plugin.program.clone(),
         args: plugin.args.clone(),
         env: plugin.env.clone(),
+        profile_identity_args: plugin.profile_identity_args.clone(),
     };
     let mut plan = plan.clone();
     if plan.release.is_empty() {
@@ -274,7 +275,11 @@ pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin,
     let (_, release) = release_paths(&plan, root)?;
     let release = release.canonicalize()?;
     plugin.program = PathBuf::from(resolve(&plugin.program.to_string_lossy(), &release)?);
-    for arg in &mut plugin.args {
+    for arg in plugin
+        .args
+        .iter_mut()
+        .chain(plugin.profile_identity_args.iter_mut().flatten())
+    {
         *arg = resolve(arg, &release)?;
     }
     for value in plugin.env.values_mut() {

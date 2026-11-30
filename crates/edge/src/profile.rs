@@ -1,18 +1,15 @@
 //! Measure model memory usage and translate observations into execution budgets.
+mod identity;
 use crate::launch::{check_free, launch_domains, launch_locks};
+use identity::cache_file;
 // Keep the existing SDK import paths available to callers.
 pub use crate::launch::{launch_grant, startup_need, LaunchDenied};
-use crate::{install, journal::Journal, probe, worker::Peer, worker_log::WorkerLog};
+use crate::{install, journal::Journal, worker::Peer, worker_log::WorkerLog};
 use anyhow::{ensure, Context, Result};
 use contracts::{Catalog, Memory, Plan};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
-use std::{
-    env, fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::{fs, io::Write, path::Path};
 
 const MIB: u64 = 1 << 20;
 
@@ -147,59 +144,14 @@ pub fn bootstrap(plan: &Plan) -> Result<Plan> {
     Ok(p)
 }
 
-fn cache_file(cat: &Catalog, plan: &Plan, root: &Path) -> Result<(String, PathBuf)> {
-    let plugin = &cat.plugins[&plan.plugin];
-    let mut hash = Sha256::new();
-    hash.update(serde_json::to_vec(&(
-        4,
-        plan,
-        plugin,
-        &cat.features,
-        root.canonicalize()?,
-    ))?);
-    for name in std::iter::once(plugin.program.as_path()).chain(plugin.args.iter().map(Path::new)) {
-        if let Ok(meta) = root.join(name).metadata() {
-            hash.update(serde_json::to_vec(&(meta.len(), meta.modified()?))?);
-        }
-    }
-    if plugin.args.first().is_some_and(|arg| {
-        [
-            "runtime/package_worker.py",
-            "small_gpu/worker.py",
-            "qwen/runner.py",
-        ]
-        .iter()
-        .any(|s| Path::new(arg).ends_with(s))
-    }) {
-        // Inspect installed metadata without importing torch or creating a device context.
-        let command = contracts::Plugin {
-            program: plugin.program.clone(),
-            args: vec!["-c".into(), "import sys,json,importlib.metadata as m; print(json.dumps([sys.version,m.version('torch')]))".into()],
-            env: plugin.env.clone(),
-        };
-        let fingerprint = probe::provider_sample::<Value>(&command, "runtime version", root).ok();
-        hash.update(serde_json::to_vec(&fingerprint)?);
-    }
-    // A static deployment catalog can outlive a driver upgrade.
-    hash.update(
-        fs::read("/proc/driver/nvidia/version")
-            .context("reading the active CUDA driver version")?,
-    );
-    let key = format!("{:x}", hash.finalize());
-    let dir = env::var_os("EDGE_CACHE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(".edge-cache"));
-    Ok((
-        key.clone(),
-        dir.join("memory-profiles").join(format!("{key}.json")),
-    ))
-}
-
 pub fn cached(cat: &Catalog, plan: &Plan, root: &Path) -> Result<Option<Report>> {
     if plan.memory_profile.is_none() {
         return Ok(None);
     }
     let (key, file) = cache_file(cat, plan, root)?;
+    let Some(file) = file else {
+        return Ok(None);
+    };
     match fs::read(file) {
         Ok(bytes) => {
             let Ok(mut r) = serde_json::from_slice::<Report>(&bytes) else {
@@ -371,6 +323,9 @@ pub fn calibrate(
     }
     report.forward_extra_mib = highest_forward.saturating_sub(report.resident_mib);
     drop(peer);
+    let Some(file) = file else {
+        return Ok(report);
+    };
     let dir = file.parent().unwrap();
     fs::create_dir_all(dir)?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;

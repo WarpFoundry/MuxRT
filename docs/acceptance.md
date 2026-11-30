@@ -1491,3 +1491,17 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 | GPU 替换模型和 NPU 都执行完成后的常驻额度 | 864 MiB | 864 MiB |
 
 GPU 替换模型的输出与单独执行时相同，NPU 分类均为 3，输出张量满足参考容差。调度回归另覆盖部分回收：申请 30 MiB、实际只返还 10 MiB 时，启动仍受实际额度约束。当释放回执先于调度检查到达，调度器按回执后的采样再次判断。复验使用 `python3 tests/prewarm_release.py MNIST_FIXTURE MODEL_PYTHON OUTPUT --baseline OLD_EDGE`。[真机回执](../evidence/intel-npu/start-release.json)
+
+### 显式启动从其他模型借用空闲缓存额度
+
+RTX 5060 Ti 上的 Qwen3.5-0.8B 保留 96 MiB 主存前缀池额度，其中 39,813,120 字节已经分配给快照。服务主存上限为 2752 MiB。Intel AI Boost 的 MNIST 模型需要 96 MiB 常驻额度和 16 MiB 启动工作区，首个分类请求还需 1 MiB 会话额度。使用共享服务的 `start_model` 单独启动 NPU，比较三条路径。
+
+| 场景 | 启动行为 | NPU 启动请求数 |
+|---|---|---:|
+| 旧版 `4418160`，前台请求已触发 17 MiB 额度回收并取消 | 启动被跳过，回执到达后需再提交 | 2 |
+| 当前版本，同样已有 17 MiB 回收在途 | 等待原回执后启动 | 1 |
+| 当前版本，直接启动 NPU | 调度器主动借用 16 MiB；首个分类请求再借用 1 MiB | 1 |
+
+三条路径归还的都是未分配额度，归还前后的快照占用均为 39,813,120 字节。NPU 分类为 3，张量通过参考容差校验。Qwen 继续使用原实例，从主存恢复同一 43-token 提示的前 40 个 token，只重算 3 个，评分与原始结果相同。调度回归还覆盖跨多个持有者逐笔借用、部分归还、拒绝归还和某个物理域独立不足。配置清单里的自动预热保持尽力执行；只有显式启动主动借用额度。
+
+复验命令为 `python3 tests/prewarm_quota.py QWEN_HOST_PREFIX_CATALOG MNIST_FIXTURE OUTPUT --baseline OLD_EDGE`。测试固定 CUDA worker 的回执窗口，以便观察在途状态。[真机回执](../evidence/intel-npu/start-quota.json)

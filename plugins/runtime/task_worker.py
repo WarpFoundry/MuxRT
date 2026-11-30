@@ -86,6 +86,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
     backend = None
     fixed_pool = None
     device_receipt = None
+    loaded_plan = None
     checkpoint = None
     read_pools = None
     resident_demand = None
@@ -133,7 +134,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
         return {"resident_pool_bytes": read_pools()}
 
     def respond(line):
-        nonlocal fixed_pool, device_receipt, backend, checkpoint, read_pools, resident_demand, next_work
+        nonlocal fixed_pool, device_receipt, loaded_plan, backend, checkpoint, read_pools, resident_demand, next_work
         req = None
         op = None
         try:
@@ -147,9 +148,18 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
                 result = {"prepared": True}
             elif op == "fixed_ready":
+                verify = getattr(backend, "fixed_warmup", None)
+                if fixed_pool is not None and not (verify or loaded_plan.get("memory_profile") or loaded_plan.get("warmup") is not None):
+                    raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
+                boundary = verify(loaded_plan) if verify else None
                 result = fixed_pool.receipt() if fixed_pool is not None else device_receipt
                 if result is None:
-                    raise ValueError("backend does not confirm a fixed device allocation")
+                    report = getattr(backend, "fixed_memory_receipt", None)
+                    if report is None:
+                        raise ValueError("backend does not confirm a fixed device allocation")
+                    result = report()
+                if boundary is not None:
+                    result["boundary"] = boundary
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 result = snapshot(req["domain"], req["reset"])
@@ -157,7 +167,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
                 req["plan"].pop("_fixed_device_receipt", None)
-                backend = load(req["plan"])
+                loaded_plan = req["plan"]
+                backend = load(loaded_plan)
                 device_receipt = req["plan"].get("_fixed_device_receipt")
                 next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)

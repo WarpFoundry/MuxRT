@@ -259,6 +259,39 @@ class Instance:
         self.sessions[req["id"]] = session
         self.index_session(session)
 
+    def fixed_warmup(self):
+        self.verify_fixed_pages()
+        context = self.plan["context"]
+        slots = self.plan["max_sessions"]
+        chunk = self.plan["chunk"]
+        states = []
+        with self.torch.inference_mode():
+            for _ in range(slots):
+                state = None
+                for offset in range(0, max(1, context - 1), chunk):
+                    count = min(chunk, max(1, context - 1) - offset)
+                    hidden, state = self.graph.forward([0] * count, state, consume=True)
+                states.append(state)
+            if self.head is not None:
+                self.readout({"hidden": [hidden[-1]] * max(2, context)})
+            else:
+                width = min(slots, max(1, self.plan.get("decode_batch", 1)))
+                if width > 1 and context > 1:
+                    self.graph.decode_many([0] * width, states[:width], consume=True)
+                else:
+                    self.graph.weights.vocabulary(hidden[-1])
+            graphs = self.graph.weights.graphs
+            if graphs:
+                weights = self.graph.weights
+                key = "lm_head.weight" if "lm_head.weight" in weights.index else "embed_tokens.weight"
+                weight = weights.get(key)
+                for width in graphs.buckets:
+                    values = self.torch.zeros((width, weight.shape[1]), dtype=weight.dtype, device=self.device)
+                    weights.vocabulary(values)
+                if {key[-1] for key in graphs.entries} != set(graphs.buckets):
+                    raise ValueError("fixed plan could not capture all declared CUDA graph widths")
+        return {"context": context, "sessions": slots, "chunk": chunk}
+
     def verify_fixed_pages(self):
         pool = self.graph.pages
         if pool is None:
@@ -807,18 +840,8 @@ def serve():
                 fixed_pool = FixedPool(r["domain"], r["peak_mib"], r["outside_pool_mib"])
                 value = {"prepared": True}
             elif op == "fixed_ready":
-                worker.verify_fixed_pages()
-                graphs = worker.graph.weights.graphs
-                if graphs:
-                    weights = worker.graph.weights
-                    key = "lm_head.weight" if "lm_head.weight" in weights.index else "embed_tokens.weight"
-                    sample_weight = weights.get(key)
-                    for width in graphs.buckets:
-                        hidden = worker.torch.zeros((width, sample_weight.shape[1]), dtype=sample_weight.dtype, device=worker.device)
-                        weights.vocabulary(hidden)
-                    if {key[-1] for key in graphs.entries} != set(graphs.buckets):
-                        raise ValueError("fixed plan could not capture all declared CUDA graph widths")
-                value = fixed_pool.receipt()
+                boundary = worker.fixed_warmup()
+                value = dict(fixed_pool.receipt(), boundary=boundary)
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 value = snapshot(r["domain"], r["reset"])

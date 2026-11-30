@@ -27,6 +27,15 @@ class Encoder:
             result = next(steps)
         return {"texts":result["work"]["count"], "encoded_tokens":result["tokens"]}
 
+    def fixed_warmup(self, plan):
+        width = min(plan["max_sessions"], plan.get("batch", {}).get("embedding", 1))
+        # Each admitted request can contain eight independent texts. Exercise the actual encoder.
+        groups = [{"texts": ["中" * (self.limit - 2)] * 8, "return_usage": True}] * width
+        rows = self.predict_batch("embedding", groups)
+        if any(row["ok"]["usage"]["input_tokens"] != 8 * self.limit for row in rows):
+            raise ValueError("boundary tokenizer input did not fill the declared sequence length")
+        return {"batch": width, "texts": width * 8, "sequence_length": self.limit}
+
     def norm(self, x, name):
         return F.layer_norm(x, (x.shape[-1],), self.w[name+".weight"],
                             self.w[name+".bias"], self.epsilon)

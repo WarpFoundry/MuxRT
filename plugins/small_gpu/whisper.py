@@ -28,6 +28,19 @@ class Transcriber:
         self.w = weights
         self.names = {key.removeprefix("model."): key for key in weights}
 
+    def fixed_warmup(self, plan):
+        audio_samples = 30 * 16000
+        features = self.features(np.zeros(audio_samples, dtype="float32"), sampling_rate=16000,
+                                 return_tensors="pt").input_features
+        audio = self.encode(self.transfers.move(features, "cuda", "audio_features"))
+        first = torch.tensor([[self.gen["decoder_start_token_id"]]], device="cuda")
+        history = [None] * self.decoder_layers
+        self.decode(first, 0, history, audio)
+        for i, pair in enumerate(history):
+            history[i] = tuple(t.expand(-1, -1, self.max_target - 1, -1).contiguous() for t in pair)
+        self.decode(first, self.max_target - 1, history, audio)
+        return {"audio_samples": audio_samples, "decoder_positions": self.max_target}
+
     def weight(self, name):
         return self.w[self.names[name]]
 

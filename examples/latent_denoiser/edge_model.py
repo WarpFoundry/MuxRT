@@ -81,6 +81,17 @@ class Sampler:
     def open(self, task, data):
         return State(data["noise"], task == "guided-latent")
 
+    def fixed_warmup(self, plan):
+        width = min(plan["max_sessions"], plan["step_batch"]["sample-latent"])
+        states = [self.open("sample-latent", {"noise": [0.0, 0.0]}) for _ in range(width)]
+        try:
+            for _ in range(len(ALPHAS) - 1):
+                self.advance(states)
+        finally:
+            for state in states:
+                state.close()
+        return {"batch": width, "steps": len(ALPHAS) - 1}
+
     def checkpoint_size(self, state):
         return self.payload.size
 

@@ -6,6 +6,7 @@ use crate::{
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
 mod command;
+#[cfg(feature = "scheduler")]
 mod scheduled;
 pub(crate) use command::InstanceCommand;
 use contracts::{InputChunk, Request, RequestFailure, StepBudget};
@@ -18,27 +19,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-struct BoundaryOutput {
-    bytes: Vec<u8>,
-    limit: u64,
-}
-
-impl io::Write for BoundaryOutput {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if buf.len() as u64 > self.limit.saturating_sub(self.bytes.len() as u64) {
-            return Err(io::Error::other(
-                "published output exceeds checkpoint allowance",
-            ));
-        }
-        self.bytes.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
 
 #[derive(Default)]
 struct ReplyMetadata {
@@ -344,39 +324,6 @@ impl Instance {
             staging_bytes,
             &mut ReplyMetadata::default(),
         )
-    }
-
-    /// The directory lives only for this export; transfer ownership of the verified image to the scheduler.
-    pub fn capture_service_boundary(
-        &mut self,
-        task: &dispatch::queue::BoundaryCapture,
-    ) -> Result<Result<dispatch::queue::SavedBoundary, String>> {
-        if !self.peer.bounded_staging {
-            return Ok(Err("worker cannot bound checkpoint staging".into()));
-        }
-        let mut partial = BoundaryOutput {
-            bytes: Vec::new(),
-            limit: task.bytes,
-        };
-        if let Err(e) = serde_json::to_writer(&mut partial, task.partial.as_ref()) {
-            return Ok(Err(e.to_string()));
-        }
-        let partial = partial.bytes.into();
-        let dir = match tempfile::tempdir() {
-            Ok(dir) => dir,
-            Err(e) => return Ok(Err(e.to_string())),
-        };
-        let expected = json!({"next_sequence":task.sequence, "partial":task.partial.as_ref()});
-        let command = json!({"op":"export","id":task.id,"directory":dir.path(),"staging_bytes":task.bytes,
-                             "expected_boundary":expected});
-        if let Err(reason) = self.peer.call(command)? {
-            return Ok(Err(reason));
-        }
-        let saved = (|| -> Result<_> {
-            let image = host_state::HostCheckpoint::capture(dir.path(), task.bytes)?;
-            Ok(dispatch::queue::SavedBoundary { image, partial })
-        })();
-        Ok(saved.map_err(|e| e.to_string()))
     }
 
     pub(crate) fn boundary_snapshot(

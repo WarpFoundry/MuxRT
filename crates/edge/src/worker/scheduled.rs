@@ -2,7 +2,61 @@
 use super::*;
 use dispatch::queue::Action;
 
+struct BoundaryOutput {
+    bytes: Vec<u8>,
+    limit: u64,
+}
+
+impl io::Write for BoundaryOutput {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if buf.len() as u64 > self.limit.saturating_sub(self.bytes.len() as u64) {
+            return Err(io::Error::other(
+                "published output exceeds checkpoint allowance",
+            ));
+        }
+        self.bytes.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Instance {
+    /// The directory lives only for this export; transfer ownership of the verified image to the scheduler.
+    pub fn capture_service_boundary(
+        &mut self,
+        task: &dispatch::queue::BoundaryCapture,
+    ) -> Result<Result<dispatch::queue::SavedBoundary, String>> {
+        if !self.peer.bounded_staging {
+            return Ok(Err("worker cannot bound checkpoint staging".into()));
+        }
+        let mut partial = BoundaryOutput {
+            bytes: Vec::new(),
+            limit: task.bytes,
+        };
+        if let Err(e) = serde_json::to_writer(&mut partial, task.partial.as_ref()) {
+            return Ok(Err(e.to_string()));
+        }
+        let partial = partial.bytes.into();
+        let dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(e) => return Ok(Err(e.to_string())),
+        };
+        let expected = json!({"next_sequence":task.sequence, "partial":task.partial.as_ref()});
+        let command = json!({"op":"export","id":task.id,"directory":dir.path(),"staging_bytes":task.bytes,
+                             "expected_boundary":expected});
+        if let Err(reason) = self.peer.call(command)? {
+            return Ok(Err(reason));
+        }
+        let saved = (|| -> Result<_> {
+            let image = host_state::HostCheckpoint::capture(dir.path(), task.bytes)?;
+            Ok(dispatch::queue::SavedBoundary { image, partial })
+        })();
+        Ok(saved.map_err(|e| e.to_string()))
+    }
+
     pub fn process(&mut self, a: &Action) -> Result<Outcome> {
         self.process_with_budget(a, None)
     }
@@ -190,7 +244,7 @@ impl Instance {
                 self.execute(InstanceCommand::RevokePool { domain, mib: *mib }, budget)
             }
             Action::TrimWeights { domain, mib, .. } => {
-                self.execute(InstanceCommand::TrimWeights { domain, mib: *mib }, budget)
+                self.reclaim("trim_weights", domain, *mib, false)
             }
             Action::TrimMemory {
                 domain,
@@ -205,7 +259,20 @@ impl Instance {
                 },
                 budget,
             ),
-            Action::Unload { .. } => self.execute(InstanceCommand::Unload, budget),
+            Action::Unload { .. } => {
+                p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
+                Ok(Outcome::Advanced(Progress {
+                    remaining_steps: None,
+                    batch_key: None,
+                    work: None,
+                    input_boundary: None,
+                    next_phase: None,
+                    telemetry: Default::default(),
+                    phase: "unload".into(),
+                    tokens: 0,
+                    output: None,
+                }))
+            }
         }
     }
 }

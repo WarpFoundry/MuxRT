@@ -498,6 +498,7 @@ pub fn calibrate(
 }
 
 /// One terminal user dispatch, sampled in the worker that owns its allocations.
+#[cfg(feature = "scheduler")]
 pub fn measure_dispatch(
     instance: &mut crate::worker::Instance,
     plan: &Plan,

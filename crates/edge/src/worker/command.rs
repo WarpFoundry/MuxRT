@@ -22,16 +22,11 @@ pub(crate) enum InstanceCommand<'a> {
         domain: &'a str,
         mib: u64,
     },
-    TrimWeights {
-        domain: &'a str,
-        mib: u64,
-    },
     TrimMemory {
         domain: &'a str,
         mib: u64,
         keep_page_quota: bool,
     },
-    Unload,
 }
 
 impl Instance {
@@ -101,55 +96,14 @@ impl Instance {
                     telemetry: report,
                 }));
             }
-            InstanceCommand::RevokePool { domain, mib, .. }
-            | InstanceCommand::TrimWeights { domain, mib, .. }
-            | InstanceCommand::TrimMemory { domain, mib, .. } => {
-                let op = match a {
-                    InstanceCommand::RevokePool { .. } => "revoke_pool",
-                    InstanceCommand::TrimMemory { .. } => "trim_memory",
-                    _ => "trim_weights",
-                };
-                let keep_pages = matches!(
-                    a,
-                    InstanceCommand::TrimMemory {
-                        keep_page_quota: true,
-                        ..
-                    }
-                );
-                let mut command = json!({"op":op,"domain":domain,"mib":mib});
-                if keep_pages {
-                    command["keep_page_quota"] = json!(true);
-                }
-                let report = match p.call(command)? {
-                    Ok(report) => report,
-                    Err(error) => json!({"error":error}),
-                };
-                return Ok(Outcome::Advanced(Progress {
-                    remaining_steps: None,
-                    batch_key: None,
-                    work: None,
-                    input_boundary: None,
-                    next_phase: None,
-                    phase: op.into(),
-                    tokens: 0,
-                    output: None,
-                    telemetry: report,
-                }));
+            InstanceCommand::RevokePool { domain, mib } => {
+                return self.reclaim("revoke_pool", domain, mib, false)
             }
-            InstanceCommand::Unload => {
-                p.call(json!({"op":"unload"}))?.map_err(|s| anyhow!(s))?;
-                return Ok(Outcome::Advanced(Progress {
-                    remaining_steps: None,
-                    batch_key: None,
-                    work: None,
-                    input_boundary: None,
-                    next_phase: None,
-                    telemetry: Default::default(),
-                    phase: "unload".into(),
-                    tokens: 0,
-                    output: None,
-                }));
-            }
+            InstanceCommand::TrimMemory {
+                domain,
+                mib,
+                keep_page_quota,
+            } => return self.reclaim("trim_memory", domain, mib, keep_page_quota),
         };
         let mut command = json!({"op":"tick","id":id});
         if p.step_budget {
@@ -170,5 +124,33 @@ impl Instance {
                 }))
             }
         }
+    }
+
+    pub(super) fn reclaim(
+        &mut self,
+        op: &str,
+        domain: &str,
+        mib: u64,
+        keep_pages: bool,
+    ) -> Result<Outcome> {
+        let mut command = json!({"op":op,"domain":domain,"mib":mib});
+        if keep_pages {
+            command["keep_page_quota"] = json!(true);
+        }
+        let report = match self.peer.call(command)? {
+            Ok(report) => report,
+            Err(error) => json!({"error":error}),
+        };
+        Ok(Outcome::Advanced(Progress {
+            remaining_steps: None,
+            batch_key: None,
+            work: None,
+            input_boundary: None,
+            next_phase: None,
+            phase: op.into(),
+            tokens: 0,
+            output: None,
+            telemetry: report,
+        }))
     }
 }

@@ -1,0 +1,59 @@
+{
+  "multifieldqa_en": {
+    "test": "LongBench English QA F1, historical scorer and SQLite gold, identical prompt digests and EOS protocol",
+    "summary": {
+      "n": 150,
+      "control": 0.5806213763012809,
+      "trial": 0.5274512366824933
+    },
+    "prior_quantized": 0.5274512366824933,
+    "all_150_individual_scores_equal": true
+  },
+  "w8_service": {
+    "exact_match": 0.0,
+    "closed_loop_success": 0.0,
+    "answers": [
+      {
+        "prompt": "What is 6 times 7? Reply with digits only.",
+        "expected": "42",
+        "answer": "42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>\n\n42\n</think>",
+        "correct": false
+      },
+      {
+        "prompt": "What is 13 plus 19? Reply with digits only.",
+        "expected": "32",
+        "answer": "32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>\n\n32\n</think>",
+        "correct": false
+      },
+      {
+        "prompt": "三十减八是多少？只写阿拉伯数字。",
+        "expected": "22",
+        "answer": "20",
+        "correct": false
+      }
+    ],
+    "episodes": [
+      {
+        "order": "R214",
+        "call": "The pickup code for order R214 is 123456.",
+        "valid_call": false,
+        "answer": null,
+        "expected": "682037",
+        "success": false
+      },
+      {
+        "order": "F872",
+        "call": "The pickup code for order F872 is 123456.",
+        "valid_call": false,
+        "answer": null,
+        "expected": "741860",
+        "success": false
+      }
+    ]
+  },
+  "w8_all_answers_and_call_attempts_equal_to_archive": true,
+  "w8_bf16_control": {
+    "exact_match": 1.0,
+    "closed_loop_success": 1.0
+  }
+}

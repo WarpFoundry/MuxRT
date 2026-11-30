@@ -728,6 +728,9 @@ def serve():
             value = None
             if op == "hello":
                 value = {"abi": 1, "bounded_snapshot_staging": True, "step_budget": True}
+            elif op == "profile_memory":
+                from devices.cuda.profile_memory import snapshot
+                value = snapshot(r["domain"], r["reset"])
             elif op == "load":
                 worker = Instance(r["plan"])
                 value = worker.load_report

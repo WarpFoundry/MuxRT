@@ -103,8 +103,40 @@ pub struct WorkspaceTier {
     pub work_mib: Memory,
 }
 
+/// Inputs follow the model package ABI; each row is an independent dummy request.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ProfileCase {
+    pub task: String,
+    pub inputs: Vec<Value>,
+    #[serde(default = "one_profile_step")]
+    pub steps: usize,
+}
+fn one_profile_step() -> usize {
+    1
+}
+fn profile_margin() -> u64 {
+    15
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct MemoryProfile {
+    pub cases: Vec<ProfileCase>,
+    #[serde(default = "profile_margin")]
+    pub margin_percent: u64,
+    /// Lower bound for residency including memory which representative inputs leave lazy.
+    #[serde(default)]
+    pub resident_floor_mib: u64,
+    #[serde(default)]
+    pub runtime_revision: String,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
+    /// A profiled grant can cover lazy allocations and safety margin absent from physical samples.
+    #[serde(skip)]
+    pub profiled_headroom_mib: Memory,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_profile: Option<MemoryProfile>,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
@@ -511,6 +543,8 @@ fn enabled() -> bool {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    #[serde(default)]
+    pub gpu_reserve_mib: u64,
     #[serde(default)]
     pub restart: RestartPolicy,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -140,6 +140,9 @@ def serve(load, *, output=None, checkpoint_factory=None):
             result = None
             if op == "hello":
                 result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+            elif op == "profile_memory":
+                from devices.cuda.profile_memory import snapshot
+                result = snapshot(req["domain"], req["reset"])
             elif op == "load":
                 backend = load(req["plan"])
                 next_work = getattr(backend, "next_work_mib", None)

@@ -87,7 +87,7 @@ def fixtures(base, root):
 
 
 def verify_layout(base, folder):
-    sys.path.insert(0, str(ROOT / "plugins/qwen"))
+    sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
     from layout import TensorIndex, describe, schema_id
 
     config = json.loads((base / "config.json").read_text())["text_config"]
@@ -188,8 +188,8 @@ def verify_batch(sock, plan):
 
 def forced_decode(plan):
     """Observe each native batch row while replaying identical tokens on its private state."""
-    sys.path.insert(0, str(ROOT / "plugins"))
-    sys.path.insert(0, str(ROOT / "plugins/qwen"))
+    sys.path.insert(0, str(ROOT / "src"))
+    sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
     from runner import Instance
 
     model = Instance(plan)

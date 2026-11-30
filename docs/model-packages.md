@@ -2,7 +2,7 @@
 
 ## 接入设备插件
 
-可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
+可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
 
 ```python
 {"domains": {}, "compute": {"demo:0": {
@@ -126,12 +126,12 @@ JSONL
 
 | 入口 | 接口和状态 |
 |---|---|
-| `crates/contracts`、`crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
-| `crates/muxrt` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
-| `native/block.cpp`、`plugins/qwen` | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
-| `plugins/drafts` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
-| `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
-| `plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
+| `src/crates/contracts`、`src/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
+| `src/crates/muxrt` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
+| `src/native/block.cpp`、`src/plugins/models/qwen` | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
+| `src/plugins/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
+| `src/plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
+| `src/plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
@@ -164,7 +164,7 @@ Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪�
 
 Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socket 接受同一控制请求，例如 `{"relocate":"session-7","target":"text-b","staging_mib":64}`。目标计划须已加载、满足请求原有约束，两个执行插件均须支持有界状态快照。服务在计算安全点预留目标会话、两端工作区和主机暂存额度。目标确认恢复后释放源副本，后续输入和取消沿用原会话 ID。预算拒绝或插件拒绝快照时，健康的源实例继续服务。调用方可以指定目标实例。
 
-有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../crates/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../evidence/small-gpu/snapshot-directory-budget.json)
+有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../src/crates/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../evidence/small-gpu/snapshot-directory-budget.json)
 
 
 共享调度服务也能在资源不足时自动合并常驻实例。执行插件通过装载报告的 `snapshot_group` 声明可交换的状态格式和制品身份，并在握手时声明支持有界快照。调度器优先选择直接执行、回收空闲对象或卸载空闲实例。如果高优先级请求仍无法准入，调度器会检查整个源实例上的会话能否转到同一兼容目标，逐次预留搬运峰值，复核源实例卸载后各内存域能否满足等待请求。每次恢复后重新评估队列，正常卸载确认后才归还原实例额度。会话轨迹中的 `relocate.resources.waiting_request` 记录触发该决策的请求。清单顶层设置 `"pressure_migration": false` 可以关闭自动合并，保留显式迁移入口。
@@ -205,7 +205,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的状态快照等操作。 |
 | 依赖设备插件派生执行条件 | 同时提供 `native_worker` 和 `provider_options`。设备插件仍校验制品，提供输入约束、计划选项及启动所需的参数和环境。随包程序需能消费该绑定结果。 |
 
-工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../native/include/muxrt/forward_worker.hpp) · [会话接口](../native/include/muxrt/model_worker.hpp)
+工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../src/native/include/muxrt/forward_worker.hpp) · [会话接口](../src/native/include/muxrt/model_worker.hpp)
 
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../evidence/small-gpu/native-batching.json)
 
@@ -215,7 +215,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 pkg=$(mktemp -d)
 mkdir -p "$pkg/bin"
 cp examples/native_projection/muxrt_model.json examples/native_projection/weights.json "$pkg/"
-c++ -std=c++17 -O2 -Inative/include -I"$CUDA_HOME/include" \
+c++ -std=c++17 -O2 -Isrc/native/include -I"$CUDA_HOME/include" \
     examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
 python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
@@ -268,7 +268,7 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 
 这个回执只适用于首次打开会话。普通输入错误直接返回给调用方，已开始的前向、批次和续算沿用各自的错误处理。整次调用只有一个 `predict` 入口的模型包可以用清单约束，或提供 `open/step` 在计算前做额外检查。[外部包回放](../tests/package_open_routing.py)
 
-当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../crates/muxrt/tests/sdk_session_busy.rs)
+当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../src/crates/muxrt/tests/sdk_session_busy.rs)
 
 Qwen 分页插件在接纳第二个及以后的会话时，用各分页层的实际字节数估算所有会话可能同时保留的页，按前缀共享和草稿验证能力预留可能需要的复制空间。已经共同持有的完整前缀页按物理对象去重。这里使用页池上限做准入估算，设备按实际工作步申请和使用额度。生成很早结束时，这种估算可能让原本能并行的请求等待。直接访问单个实例的应用可据此区分临时占用与固定的输入限制。[1 MiB 页池回放](../tests/page_pool_peers.py)
 
@@ -302,7 +302,7 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 可出借的池在同一条域记录中增加 `revocable_mib`，填写模型允许收回的整 MiB 数。调度器同时按 `floor((quota − allocated) / 1048576)` 限制这个值。出现竞争时，在实例安全点调用 `revoke_pool(domain, mib) -> int`。模型原子降低上限并返回实际撤回量，已分配的缓存、权重、图和活动会话继续保留。执行器随回执提供更新后的绝对额度及底层字节数，调度器据此减少常驻承诺；设备观测余量沿用采样器读数。部分确认可以继续处理剩余缺额，拒绝或不一致的回执保留原账，随后沿用既有回收与卸载路径。
 
-多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../evidence/package-pool-lending.json) · [SDK 示例](../crates/muxrt/examples/cache_budget.rs)
+多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../evidence/package-pool-lending.json) · [SDK 示例](../src/crates/muxrt/examples/cache_budget.rs)
 
 如果扩容只影响后续状态的复用效率，插件可随一次正常步进返回 `telemetry.optional_cache_growth`，例如 `{"domain":"cpu:0","debt_target_mib":0}`。调度器先为下一步检查工作区，再检查该域能否同时容纳整笔增量。可以满足时一次派发包含还款和步进，余量不足时照常推进。插件可在后续安全点根据当时的需求重新报告。相同协议可用于模型包自定义的状态池。
 
@@ -383,7 +383,7 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 
 确认原模型子进程退出后，保留原 `Executor`，创建目标执行器，调用 `source.recover_input_boundary(id, &mut target, next_sequence, &partial)`。成功回执表明目标已经接管，应用可以从该序号追加尚未确认的输入。恢复核对模型版本、输入约束、快照协议、兼容组和输入边界。它只恢复模型进程内的推理状态。应用负责保留待确认的输入和输出位置，宿主进程退出会释放这份内存快照。
 
-通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../crates/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
+通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../src/crates/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
 
 **工作进程命令超时。** 模型包可在各设备目标设置 `worker_timeout_ms`（正整数），目录生成器将它写入对应计划的 `options.worker_timeout_ms`。默认值为 300000 毫秒。每次命令从开始写入请求到收到一行完整回复共用一次计时，适用于模型装载、预热、推理和快照传输命令。超时后执行器结束并回收该工作进程，共享服务结算该实例的请求与资源，直连 SDK 调用方可重新装载实例。模型通过协议主动返回输入错误时，工作进程可以继续服务。业务请求的端到端时限另由调度器管理。[同一 NPU 队列上的故障回放](../evidence/intel-npu/worker-timeout.json)
 
@@ -409,4 +409,4 @@ echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":tr
 | `renew_resident(domain, object_id, mib)` | 检查对象和完整额度后接纳，成功可以返回 `None`。若要保留普通计算路径，可以保持原状态并返回 `False`。服务收到明确拒绝后撤回本次预留。 |
 | `resident_pool_bytes()` | 按域报告包括所有可选对象在内的总额度和实际物理存储。没有池报告时，调度器把已授予且尚未确认归还的对象额度保守地视为未兑现承诺。 |
 
-实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../crates/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../tests/package_resident_grant.py)。
+实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../src/crates/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../tests/package_resident_grant.py)。

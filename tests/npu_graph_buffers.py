@@ -8,8 +8,8 @@ from pathlib import Path
 from threading import Lock
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
-from devices.intel_npu.graph_context import Buffer, Graph, _BorrowedOutput
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from plugins.devices.intel_npu.graph_context import Buffer, Graph, _BorrowedOutput
 
 
 class GraphBuffers(unittest.TestCase):

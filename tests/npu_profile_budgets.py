@@ -5,8 +5,8 @@ from pathlib import Path
 from unittest import TestCase, main
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
-from devices.intel_npu import profiling
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from plugins.devices.intel_npu import profiling
 
 
 def graph(name):

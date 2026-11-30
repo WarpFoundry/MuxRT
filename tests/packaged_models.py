@@ -135,7 +135,7 @@ def load_model(context):
         (install / "tools").mkdir(parents=True)
         for name in ("catalog.py", "deployment.py"):
             shutil.copy2(ROOT / "tools" / name, install / "tools")
-        runtime = install / "plugins/runtime"
+        runtime = install / "src/runtime"
         runtime.mkdir(parents=True)
         for name in [
             "__init__.py",
@@ -147,11 +147,11 @@ def load_model(context):
             "session_checkpoint.py",
             "task_worker.py",
         ]:
-            shutil.copy2(ROOT / "plugins/runtime" / name, runtime)
+            shutil.copy2(ROOT / "src/runtime" / name, runtime)
         for provider in ["cuda", "host"]:
             shutil.copytree(
-                ROOT / "plugins/devices" / provider,
-                install / "plugins/devices" / provider,
+                ROOT / "src/plugins/devices" / provider,
+                install / "src/plugins/devices" / provider,
             )
         binary = install / "muxrt"
         shutil.copy2(ROOT / "target/release/muxrt", binary)

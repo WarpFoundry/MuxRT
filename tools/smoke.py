@@ -10,7 +10,7 @@ parser.add_argument("--bases", type=Path)
 parser.add_argument("--keep-mib", type=int, default=9500)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(repo / "plugins/qwen"))
+sys.path.insert(0, str(repo / "src/plugins/models/qwen"))
 from runner import Instance
 import torch
 

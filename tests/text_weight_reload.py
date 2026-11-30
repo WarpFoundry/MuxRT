@@ -7,7 +7,7 @@ import sys
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/qwen"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/plugins/models/qwen"))
 from weights import Weights
 from runtime.kv_pages import KVPagePool
 from runtime.placement import storages, trim_cuda_memory

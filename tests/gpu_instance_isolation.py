@@ -29,7 +29,7 @@ def qwen_child(server):
     # Only inspect children of this test's private service. No other text plan has been started.
     children = {int(pid) for file in Path(f"/proc/{server.pid}/task").glob("*/children")
                 for pid in file.read_text().split()}
-    workers = [pid for pid in children if b"plugins/qwen/runner.py" in Path(f"/proc/{pid}/cmdline").read_bytes()]
+    workers = [pid for pid in children if b"src/plugins/models/qwen/runner.py" in Path(f"/proc/{pid}/cmdline").read_bytes()]
     worker, = workers
     return worker
 

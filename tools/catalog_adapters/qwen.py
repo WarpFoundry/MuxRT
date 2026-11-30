@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 
-from qwen.layout import (
+from plugins.models.qwen.layout import (
     TensorIndex,
     describe as describe_layers,
     max_input_positions,
@@ -192,6 +192,6 @@ def describe(d, args, capacity, features, root):
                 plan["session_mib"][domain] = max(plan["session_mib"].get(domain, 0), required_mib)
         plan["lazy_session_domains"] = list(plan["session_mib"])
         eligible.append(plan)
-    workers = {"text": dict(program=args.python, args=[str(root / "plugins/qwen/runner.py")],
-                        profile_identity_args=[str(root / "plugins/runtime/python_identity.py")])}
+    workers = {"text": dict(program=args.python, args=[str(root / "src/plugins/models/qwen/runner.py")],
+                        profile_identity_args=[str(root / "src/runtime/python_identity.py")])}
     return (workers, eligible, rejected) if rejected else (workers, eligible)

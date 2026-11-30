@@ -16,8 +16,8 @@ def describe(d, args, capacity, features, root):
                and c.get("vocab_size") == 51865 and c.get("num_mel_bins") == 80)
     if embedding or whisper:
         task = "embedding" if embedding else "asr"
-        plugins[task] = dict(program=args.python, args=[str(root / "plugins/small_gpu/worker.py")],
-                        profile_identity_args=[str(root / "plugins/runtime/python_identity.py")])
+        plugins[task] = dict(program=args.python, args=[str(root / "src/plugins/models/small_gpu/worker.py")],
+                        profile_identity_args=[str(root / "src/runtime/python_identity.py")])
         cuda_devices = [device for device in capacity if device.startswith("cuda:") and device in features]
         # Both forwards acquire at most two weights at once (linear or normalization).
         # Reserve 8 MiB with each dispatch, so tensors larger than 4 MiB stay resident.
@@ -28,7 +28,7 @@ def describe(d, args, capacity, features, root):
                               compute=[device], context=c["max_position_embeddings"] if embedding else c["max_target_positions"], chunk=1,
                               resident_mib={device: 640, "cpu:0": 1024},
                               session_mib={device: 32, "cpu:0": 16}, work_mib={device: 256 + stream_mib},
-                              options=dict(weights=str(d), weight_stream_mib=stream_mib, architecture_module=str(root / "plugins/small_gpu" /
+                              options=dict(weights=str(d), weight_stream_mib=stream_mib, architecture_module=str(root / "src/plugins/models/small_gpu" /
                                   ("bge.py" if embedding else "whisper.py")))))
             if embedding:
                 # Bound a full terminal batch before a more specific shape has been measured.

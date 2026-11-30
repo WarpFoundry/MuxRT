@@ -14,7 +14,7 @@ out = ROOT / "build/muxrt_npu"
 out.parent.mkdir(exist_ok=True)
 common = [args.cxx, "-std=c++17", "-Wall", "-Wextra", "-Wno-missing-field-initializers",
                 "-O2", "-I", prefix/"include", "-L", prefix/"lib"/sysconfig.get_config_var("MULTIARCH"),
-                ROOT/"native/intel_npu.cpp", "-lze_loader", "-lcrypto"]
+                ROOT/"src/native/intel_npu.cpp", "-lze_loader", "-lcrypto"]
 subprocess.run([*common, "-o", out], check=True)
 subprocess.run([*common, "-fPIC", "-shared", "-DMUXRT_GRAPH_LIBRARY", "-o", out.with_suffix(".so")], check=True)
 

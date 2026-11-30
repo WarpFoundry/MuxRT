@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from service import ROOT
 
-sys.path.insert(0, str(ROOT / "plugins/qwen"))
+sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
 import checkpoint
 from runner import Instance
 

@@ -6,8 +6,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
-from devices.intel_npu.device_plugin import bind_package
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from plugins.devices.intel_npu.device_plugin import bind_package
 
 
 class BatchBinding(unittest.TestCase):

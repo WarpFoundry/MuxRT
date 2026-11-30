@@ -16,7 +16,7 @@ from service import ROOT, call
 
 
 def packages(root, python, *, larger_packed=False):
-    sys.path.insert(0, str(ROOT / "plugins"))
+    sys.path.insert(0, str(ROOT / "src"))
     from runtime.model_package import definition
 
     packed = root / "packed"

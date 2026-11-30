@@ -4,7 +4,7 @@ import sys
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from runtime.kv_pages import KVPagePool, PageTable
 from runtime.prefix_cache import PrefixCache
 from runtime.placement import SessionStorage, storages

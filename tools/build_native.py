@@ -19,7 +19,7 @@ subprocess.run(
         "-shared",
         "-D_GLIBCXX_USE_CXX11_ABI=" + str(int(torch._C._GLIBCXX_USE_CXX11_ABI)),
         "-I" + str(sdk / "include"),
-        str(root / "native/block.cpp"),
+        str(root / "src/native/block.cpp"),
         "-L" + str(sdk / "lib"),
         "-Wl,-rpath," + str(sdk / "lib"),
         "-ltorch_cpu",

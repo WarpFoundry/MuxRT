@@ -13,7 +13,7 @@ import tempfile
 from package_checkpoints import job
 from service import ROOT
 
-sys.path.insert(0, str(ROOT / "plugins"))
+sys.path.insert(0, str(ROOT / "src"))
 from runtime.model_package import definition
 
 

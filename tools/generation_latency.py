@@ -7,7 +7,7 @@ import sys
 from time import perf_counter
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / "plugins/qwen"))
+sys.path.insert(0, str(root / "src/plugins/models/qwen"))
 from runner import Instance
 
 

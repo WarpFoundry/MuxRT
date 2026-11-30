@@ -83,7 +83,7 @@ python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 1
 python tests/cache_start.py runs/elastic.json runs/elastic-result.json
 ```
 
-共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../crates/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../evidence/small-gpu/elastic-cache.json)
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../src/crates/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../evidence/small-gpu/elastic-cache.json)
 
 ## 在同一 GPU 运行中文嵌入与语音转写
 
@@ -134,7 +134,7 @@ PYASR
 
 **显存压力解除后的权重恢复。** Qwen 与 Kev 通过运行时的 `WeightRenewal` 登记实际归还的权重额度。两个不同执行步都重读了同一对象时，插件在安全点报告恢复需求。共享调度器先为会话和工作区留出空间，逻辑预算与设备采样均有足够余量时才授额。压力持续时，请求沿原有流式路径完成。授额步从制品重建权重，后续访问可以直接命中 GPU 驻留集。在线请求可通过 `last_resident_grant` 查看对象和额度，离线 SDK 宿主可调用 `Executor::renew_resident`。
 
-模型提供重建单个命名张量的回调。运行时跟踪归还额、重复访问以及已恢复的存储。对非整数 MiB 的权重，账本保留上次释放后仍由实例承担的字节；同批需要合并结算的参数可组成一个对象。逐项重建、核对布局大小并完成设备同步后整组发布。[通用权重恢复模块](../plugins/runtime/weight_renewal.py) · [同卡循环回放与量化制品验收](acceptance.md#压力解除后恢复热权重)
+模型提供重建单个命名张量的回调。运行时跟踪归还额、重复访问以及已恢复的存储。对非整数 MiB 的权重，账本保留上次释放后仍由实例承担的字节；同批需要合并结算的参数可组成一个对象。逐项重建、核对布局大小并完成设备同步后整组发布。[通用权重恢复模块](../src/runtime/weight_renewal.py) · [同卡循环回放与量化制品验收](acceptance.md#压力解除后恢复热权重)
 
 ### 多实例共同出借内存
 

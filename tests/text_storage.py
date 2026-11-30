@@ -11,7 +11,7 @@ import tempfile
 
 from service import ROOT, chat
 
-sys.path.insert(0, str(ROOT / "plugins/qwen"))
+sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
 from runner import Instance
 import checkpoint
 

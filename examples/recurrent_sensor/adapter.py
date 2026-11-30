@@ -8,7 +8,7 @@ def describe(folder, options, devices, features, root):
     weights = folder / "weights.json"
     if not weights.exists() or json.loads(weights.read_text()).get("architecture") != "scalar-recurrent":
         return None
-    plugin = {"program": options.python, "args": [str(root / "plugins/runtime/task_worker.py"), str(Path(__file__).resolve())]}
+    plugin = {"program": options.python, "args": [str(root / "src/runtime/task_worker.py"), str(Path(__file__).resolve())]}
     plan = dict(id=f"{folder.name}@cpu", model=folder.name, plugin="sensor", tasks=["filter","filter-series"], step_batch={"filter-series":4},
                 compute=["cpu:0"], resident_mib={"cpu:0":32}, session_mib={"cpu:0":1}, work_mib={"cpu:0":1},
                 options=dict(weights=str(weights)))

@@ -45,7 +45,7 @@
 - 用限制为 30 MiB 的测试清单强制两个各预留 24 MiB 的真实 CPU 示例进程交替驻留，验证归还额度、卸载和重载时间。此处 24 MiB 是计划预留。多设备总占用来自计划账本；进程 RSS 与 GPU 分配器峰值是执行器实测。[生命周期记录](../evidence/eviction.json)
 - 0.8B 的单层 CPU ＋其余层 GPU 与纯 GPU 在该提示下生成相同的 32 个 token，混合计划记录了 450,560 字节的主激活传输。另一条运行中的请求由 Rust SDK 在纯 GPU 和混合实例间迁移，快照为 19,640,682 字节，导出 20.45 ms、导入 5.67 ms，恢复后答案为 42。[插件实测](../evidence/extensions.json) · [迁移实测](../evidence/relocation.json)
 - 同一提示启用独立 n-gram 草稿及 CUDA 图时，与普通贪心结果一致，本次提议 22 个、接受 22 个，投影图实际重放 11 次。另有强制部分拒绝的缓存回滚回归测试。Engram 类记忆扩展验证了 CPU/CUDA 上测试表的分块等价、缓存容量与同步；真实学习权重的质量验收需要匹配该结构的模型。[插件实测](../evidence/extensions.json)
-- Intel Arrow Lake NPU 的 `intel_vpu` 驱动和设备节点可见，当前账号打开 `/dev/accel/accel0` 返回 `EACCES`。NPU、TPU 已验证调度协议和能力匹配；两者的设备执行后端及真机模型数值尚待验收。本机未发现可用 TPU。[加速器探测记录](../evidence/accelerators.json)
+- Intel Arrow Lake NPU 的 `intel_vpu` 驱动和设备节点可见，当前账号打开 `/dev/accel/accel0` 返回 `EACCES`。该记录反映初次无授权探测。后续已在临时设备授权下运行 Intel NPU 分类和去噪模型，测试结束后恢复原权限。[NPU 实测与双设备调度](acceptance.md#首版-gpu-与-npu-验收矩阵)。本机未发现可用 TPU。[加速器探测记录](../evidence/accelerators.json)
 
 ## 外部 RSI 项目的数据与评分协议
 

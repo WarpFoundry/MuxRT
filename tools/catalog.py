@@ -29,10 +29,10 @@ def adapter_paths(overrides, packaged):
 def build(args):
     if getattr(args, "gpu_reserve_mib", 128) < 0:
         raise ValueError("gpu-reserve-mib must be nonnegative")
-    package_binders, memory_probes, compute_probes = {}, {}, {}
+    package_binders, memory_probes, compute_probes, plan_profilers = {}, {}, {}, {}
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
                                                  getattr(args,"disable_device_plugin",[]),
-                                                 package_binders=package_binders, memory_probes=memory_probes, compute_probes=compute_probes)
+                                                 package_binders=package_binders, memory_probes=memory_probes, compute_probes=compute_probes, plan_profilers=plan_profilers)
     features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))
     for device in allowed:
@@ -120,6 +120,23 @@ def build(args):
                 matched.add(key)
         if matched != set(profiles):
             raise ValueError(f"unmatched {flag}: {sorted(set(profiles) - matched)}")
+    requested = set(getattr(args, "profile_device", ()))
+    if requested:
+        margin = getattr(args, "device_profile_margin_percent", 15)
+        if not 0 <= margin <= 100:
+            raise ValueError("device profiling margin must be between 0 and 100 percent")
+        matched = set()
+        for plan in plans:
+            if len(plan["compute"]) != 1:
+                continue
+            provider = queues[plan["compute"][0]]["provider"]
+            if provider in requested:
+                if provider not in plan_profilers:
+                    raise ValueError(f"{provider} does not provide deployment profiling")
+                plan_profilers[provider](plan, plugins[plan["plugin"]], margin)
+                matched.add(provider)
+        if requested != matched:
+            raise ValueError(f"no eligible profile plan for {sorted(requested - matched)}")
     return dict(
         gpu_reserve_mib=getattr(args, "gpu_reserve_mib", 128),
         version=1,
@@ -152,6 +169,8 @@ if __name__ == "__main__":
         help="optional deployment template, applied to messages and tools by the model tokenizer",
     )
     p.add_argument("--execution-tiers", type=Path, help="terminal CUDA shape tiers keyed by plan ID or model name")
+    p.add_argument("--profile-device", action="append", default=[], metavar="PROVIDER", help="measure eligible plans with the named device plugin while building the catalog")
+    p.add_argument("--device-profile-margin-percent", type=int, default=15, help="margin on measured graph memory")
     p.add_argument("--memory-profiles", type=Path, help="JSON profiles keyed by plan ID or model name")
     p.add_argument("--gpu-reserve-mib", type=int, default=128, help="physical GPU headroom to retain at launch")
     p.add_argument("--context", type=int, default=512)

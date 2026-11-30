@@ -187,3 +187,8 @@ def plans(folder, args, queues, root):
         raise ValueError(f"artifact requires PCI ID in {spec['pci_ids']} and graph extension "
                          f">= {spec['min_graph_version']}")
     return {PLUGIN_ID: worker()}, candidates
+
+
+def profile_plan(plan, deployment_worker, margin):
+    from .profiling import calibrate
+    calibrate(plan, deployment_worker, worker(), margin)

@@ -2,7 +2,7 @@
 from runtime.extension import load_module
 
 
-def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None, compute_probes=None):
+def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None, compute_probes=None, plan_profilers=None):
     paths = sorted((root / "plugins/devices").glob("*/device_plugin.py"))
     providers, errors = {}, {}
     for group in [paths, extensions]:
@@ -47,6 +47,8 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
         compute.update(queues)
         if package_binders is not None and hasattr(module, "bind_package"):
             package_binders[name] = module.bind_package
+        if plan_profilers is not None and hasattr(module, "profile_plan"):
+            plan_profilers[name] = module.profile_plan
         if hasattr(module,"plans"):
             resolvers.append((name,module.plans))
     for queue in compute.values():

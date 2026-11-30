@@ -107,7 +107,15 @@ pub(super) fn outstanding(domain: &str) -> Result<(u64, u64)> {
         };
         match flock(&file, FlockOperation::NonBlockingLockExclusive) {
             Ok(()) => {
-                let _ = fs::remove_file(path);
+                // The SDK/service may have died while its worker still holds device resources.
+                // A live orphan keeps its grant until the kernel confirms its birth ID exited.
+                let record = serde_json::from_reader::<_, Record>(file).ok();
+                match record {
+                    Some(row) if live_birth(row.pid)? == Some(row.birth) => held.push(row),
+                    _ => {
+                        let _ = fs::remove_file(path);
+                    }
+                }
                 continue;
             }
             Err(rustix::io::Errno::WOULDBLOCK) => (),

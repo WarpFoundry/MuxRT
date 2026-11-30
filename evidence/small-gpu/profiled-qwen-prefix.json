@@ -1,0 +1,250 @@
+{
+  "native": {
+    "seed_prefill_widths": [
+      12,
+      8,
+      12,
+      8,
+      12,
+      8,
+      3
+    ],
+    "checkpoint_count": 3,
+    "outside_scope_prefill_tokens": 59,
+    "cases": {
+      "branch": {
+        "matched_tokens": 53,
+        "matched_tokens_to_replay": 13,
+        "remaining_prefill_tokens": 19,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 20029440
+        },
+        "restored_tokens": 40,
+        "prefill_widths": [
+          12,
+          7
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -10.227524757385254,
+            -9.540024757385254,
+            -9.165024757385254,
+            -10.946274757385254,
+            -10.821274757385254
+          ],
+          "tail_logp": -0.0002505779266357422
+        }
+      },
+      "at_checkpoint": {
+        "matched_tokens": 40,
+        "matched_tokens_to_replay": 20,
+        "remaining_prefill_tokens": 20,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19832832
+        },
+        "restored_tokens": 20,
+        "prefill_widths": [
+          12,
+          8
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -8.769254684448242,
+            -7.581754684448242,
+            -8.956754684448242,
+            -9.613004684448242,
+            -9.019254684448242
+          ],
+          "tail_logp": -0.000982522964477539
+        }
+      }
+    },
+    "profile": {
+      "cases": [
+        {
+          "before_mib": 154,
+          "executed_steps": 2,
+          "increase_mib": 1114,
+          "peak_mib": 1268,
+          "sample": {
+            "cuda_version": "12.8",
+            "driver_mib": 1268,
+            "peak_reserved_bytes": 1157627904,
+            "peak_tensor_bytes": 1063808000,
+            "reserved_bytes": 1157627904,
+            "resident_pool": {
+              "allocated": 294912,
+              "quota": 117440512
+            },
+            "tensor_bytes": 1021711872,
+            "torch_version": "2.8.0+cu128"
+          },
+          "task": "next-token",
+          "tensor_increase_bytes": 1063803392,
+          "width": 1
+        }
+      ],
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "forward_extra_mib": 0,
+      "key": "4996c94c90121816329e528be82b26e3f26a7801e57f48490432f267903b65da",
+      "load": {
+        "cuda_version": "12.8",
+        "driver_mib": 154,
+        "peak_reserved_bytes": 2097152,
+        "peak_tensor_bytes": 8192,
+        "reserved_bytes": 2097152,
+        "resident_pool": {
+          "allocated": 0,
+          "quota": 117440512
+        },
+        "tensor_bytes": 4608,
+        "torch_version": "2.8.0+cu128"
+      },
+      "load_peak_mib": 154,
+      "resident_mib": 1268,
+      "resident_with_pool_mib": 1380,
+      "source": "cache"
+    },
+    "resident_grant_mib": 1587
+  },
+  "int8-token-head": {
+    "seed_prefill_widths": [
+      12,
+      8,
+      12,
+      8,
+      12,
+      8,
+      3
+    ],
+    "checkpoint_count": 3,
+    "outside_scope_prefill_tokens": 59,
+    "cases": {
+      "branch": {
+        "matched_tokens": 53,
+        "matched_tokens_to_replay": 13,
+        "remaining_prefill_tokens": 19,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19787520
+        },
+        "restored_tokens": 40,
+        "prefill_widths": [
+          12,
+          7
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -10.265196800231934,
+            -9.577696800231934,
+            -9.265196800231934,
+            -11.015196800231934,
+            -10.921446800231934
+          ],
+          "tail_logp": -0.00023293495178222656
+        }
+      },
+      "at_checkpoint": {
+        "matched_tokens": 40,
+        "matched_tokens_to_replay": 20,
+        "remaining_prefill_tokens": 20,
+        "resident_bytes": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 19687680
+        },
+        "restored_tokens": 20,
+        "prefill_widths": [
+          12,
+          8
+        ],
+        "cold_output_matches": true,
+        "output": {
+          "ids": [
+            42,
+            43,
+            44,
+            45,
+            46
+          ],
+          "logp": [
+            -8.705633163452148,
+            -7.518133640289307,
+            -8.830633163452148,
+            -9.580633163452148,
+            -8.955633163452148
+          ],
+          "tail_logp": -0.0010533332824707031
+        }
+      }
+    },
+    "profile": {
+      "cases": [
+        {
+          "before_mib": 154,
+          "executed_steps": 2,
+          "increase_mib": 1114,
+          "peak_mib": 1268,
+          "sample": {
+            "cuda_version": "12.8",
+            "driver_mib": 1268,
+            "peak_reserved_bytes": 1157627904,
+            "peak_tensor_bytes": 1063677440,
+            "reserved_bytes": 1157627904,
+            "resident_pool": {
+              "allocated": 149760,
+              "quota": 117440512
+            },
+            "tensor_bytes": 1021573632,
+            "torch_version": "2.8.0+cu128"
+          },
+          "task": "next-token",
+          "tensor_increase_bytes": 1063672832,
+          "width": 1
+        }
+      ],
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "forward_extra_mib": 0,
+      "key": "2be8f2d2103e2915250603cb7f2ba005b2e02e5ec4d2564025c7b0df786cfc1e",
+      "load": {
+        "cuda_version": "12.8",
+        "driver_mib": 154,
+        "peak_reserved_bytes": 2097152,
+        "peak_tensor_bytes": 8192,
+        "reserved_bytes": 2097152,
+        "resident_pool": {
+          "allocated": 0,
+          "quota": 117440512
+        },
+        "tensor_bytes": 4608,
+        "torch_version": "2.8.0+cu128"
+      },
+      "load_peak_mib": 154,
+      "resident_mib": 1268,
+      "resident_with_pool_mib": 1380,
+      "source": "cache"
+    },
+    "resident_grant_mib": 1587
+  }
+}

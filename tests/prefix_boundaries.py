@@ -76,12 +76,20 @@ def replay(catalog, root):
             and "prefix_hit_tokens" not in t["resources"]
             for t in private
         )
-        return {
+        result = {
             "seed_prefill_widths": [t["tokens"] for t in original],
             "checkpoint_count": 3,
             "outside_scope_prefill_tokens": sum(t["tokens"] for t in private),
             "cases": cases_report,
         }
+        if plan.get("memory_profile"):
+            state = call(sock, {"instances": True})["instances"][plan["id"]]
+            report = state["lifecycle"]["memory_profile"]
+            assert report["load"]["resident_pool"]["quota"] > 0
+            assert report["resident_with_pool_mib"] > report["resident_mib"]
+            result["profile"] = report
+            result["resident_grant_mib"] = state["resident_mib"][plan["compute"][0]]
+        return result
 
 
 if __name__ == "__main__":

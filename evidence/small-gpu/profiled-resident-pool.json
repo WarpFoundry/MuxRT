@@ -1,0 +1,38 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "pool_quota_mib": 96,
+  "load": {
+    "cuda_version": "12.8",
+    "driver_mib": 168,
+    "peak_reserved_bytes": 16777216,
+    "peak_tensor_bytes": 16777216,
+    "reserved_bytes": 16777216,
+    "resident_pool": {
+      "allocated": 16777216,
+      "quota": 100663296
+    },
+    "tensor_bytes": 16777216,
+    "torch_version": "2.8.0+cu128"
+  },
+  "after_dummy": {
+    "cuda_version": "12.8",
+    "driver_mib": 184,
+    "peak_reserved_bytes": 33554432,
+    "peak_tensor_bytes": 33554432,
+    "reserved_bytes": 33554432,
+    "resident_pool": {
+      "allocated": 33554432,
+      "quota": 100663296
+    },
+    "tensor_bytes": 33554432,
+    "torch_version": "2.8.0+cu128"
+  },
+  "driver_resident_mib": 184,
+  "resident_including_unused_pool_mib": 248,
+  "effective_resident_mib": 298,
+  "margin_percent": 20,
+  "full_pool_result": {
+    "checksum": 42,
+    "grant": 298
+  }
+}

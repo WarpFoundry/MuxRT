@@ -1,0 +1,479 @@
+{
+  "kv_format": "native",
+  "pairs": [
+    {
+      "device": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1518.4724749997258,
+        "resume_ms": 186.91520899301395,
+        "prefill_tokens": 59,
+        "lookup": {
+          "matched_tokens": 0,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 59,
+          "resident_bytes": {},
+          "restored_tokens": 0
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": null,
+        "device_capacity_mib": 3302
+      },
+      "all": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1510.0114140077494,
+        "resume_ms": 107.55963099654764,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 53,
+          "matched_tokens_to_replay": 13,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 5.111667996970937,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 60088320,
+              "quota": 100663296,
+              "sampled_allocated": 60088320
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 3,
+          "write_ms": 31.547536025755107,
+          "writebacks": 3,
+          "written_bytes": 60088320
+        },
+        "device_capacity_mib": 3302
+      },
+      "reused": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1531.5469309862237,
+        "resume_ms": 112.60514101013541,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 40,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 4.756390990223736,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 20029440,
+              "quota": 100663296,
+              "sampled_allocated": 20029440
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 1,
+          "write_ms": 10.288389981724322,
+          "writebacks": 1,
+          "written_bytes": 20029440
+        },
+        "device_capacity_mib": 3302
+      }
+    },
+    {
+      "all": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1561.3387459889054,
+        "resume_ms": 112.11966298287734,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 53,
+          "matched_tokens_to_replay": 13,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 4.777748021297157,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 60088320,
+              "quota": 100663296,
+              "sampled_allocated": 60088320
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 3,
+          "write_ms": 30.652085988549516,
+          "writebacks": 3,
+          "written_bytes": 60088320
+        },
+        "device_capacity_mib": 3302
+      },
+      "reused": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1509.6203930152114,
+        "resume_ms": 110.5805849947501,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 40,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 5.1211520039942116,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 20029440,
+              "quota": 100663296,
+              "sampled_allocated": 20029440
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 1,
+          "write_ms": 10.306120006134734,
+          "writebacks": 1,
+          "written_bytes": 20029440
+        },
+        "device_capacity_mib": 3302
+      },
+      "device": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1515.473715000553,
+        "resume_ms": 187.73229501675814,
+        "prefill_tokens": 59,
+        "lookup": {
+          "matched_tokens": 0,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 59,
+          "resident_bytes": {},
+          "restored_tokens": 0
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": null,
+        "device_capacity_mib": 3302
+      }
+    },
+    {
+      "reused": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1507.1646720170975,
+        "resume_ms": 116.01415000041015,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 40,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 5.5784989963285625,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 20029440,
+              "quota": 100663296,
+              "sampled_allocated": 20029440
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 1,
+          "write_ms": 10.119590006070212,
+          "writebacks": 1,
+          "written_bytes": 20029440
+        },
+        "device_capacity_mib": 3302
+      },
+      "device": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1508.1033059977926,
+        "resume_ms": 165.05582802346908,
+        "prefill_tokens": 59,
+        "lookup": {
+          "matched_tokens": 0,
+          "matched_tokens_to_replay": 0,
+          "remaining_prefill_tokens": 59,
+          "resident_bytes": {},
+          "restored_tokens": 0
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2560,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": null,
+        "device_capacity_mib": 3302
+      },
+      "all": {
+        "asr": {
+          "finish_reason": "eos",
+          "text": "you",
+          "token_ids": [
+            291
+          ]
+        },
+        "asr_ms": 1510.7868040213361,
+        "resume_ms": 111.7488679883536,
+        "prefill_tokens": 19,
+        "lookup": {
+          "matched_tokens": 53,
+          "matched_tokens_to_replay": 13,
+          "remaining_prefill_tokens": 19,
+          "resident_bytes": {
+            "cpu:0": 20029440
+          },
+          "restore_ms": 5.064629978733137,
+          "restored_bytes": 20029440,
+          "restored_tokens": 40,
+          "source": "host"
+        },
+        "after_asr": {
+          "kind": "resident",
+          "plan": "Qwen3.5-0.8B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "reserved_mib": {
+            "cpu:0": 2656,
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1715
+          },
+          "resident_pool_bytes": {
+            "cpu:0": {
+              "allocated": 60088320,
+              "quota": 100663296,
+              "sampled_allocated": 60088320
+            },
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+              "allocated": 983040,
+              "quota": 2203648,
+              "revocable_mib": 1,
+              "sampled_allocated": 983040
+            }
+          },
+          "shared_session_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 0
+          }
+        },
+        "same_qwen_worker": true,
+        "cold_scores_match": true,
+        "host_cache": {
+          "entries": 3,
+          "write_ms": 29.88842799095437,
+          "writebacks": 3,
+          "written_bytes": 60088320
+        },
+        "device_capacity_mib": 3302
+      }
+    }
+  ]
+}

@@ -13,7 +13,6 @@ mod resources;
 mod restart;
 mod staging;
 mod stream_checkpoint;
-pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary, SavedPosition};
 use crate::{
     ledger::Ledger,
     policy::Policy,
@@ -31,6 +30,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
+pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary, SavedPosition};
 
 type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
 
@@ -1709,8 +1709,19 @@ impl Dispatcher {
         error: RequestFailure,
         ms: f64,
     ) -> Option<(String, Value)> {
+        let mut failed_boundary = None;
         if let Action::Restore(restore) = a {
             self.residents.get_mut(&restore.plan)?.staging_peak = 0;
+            if let Some(position) = &restore.boundary {
+                failed_boundary = Some(StreamLoss {
+                    plan: self.catalog.plans[restore.plan].id.clone(),
+                    reason: format!("stream checkpoint restore failed: {error}"),
+                    last_boundary_next_sequence: Some(position.sequence),
+                    unconfirmed_input_sequence: (position.sequence
+                        < self.entries[&restore.id].next_input)
+                        .then_some(position.sequence),
+                });
+            }
         }
         let p = Progress {
             remaining_steps: None,
@@ -1725,7 +1736,10 @@ impl Dispatcher {
         };
         let (id, mut answer) = self.complete_row(a, p, ms, RowResult::Failed)?;
         if answer.get("error").is_none() {
-            answer = json!({"error": error.to_string(),"error_kind":error.kind()});
+            answer = failed_boundary.map_or_else(
+                || json!({"error": error.to_string(),"error_kind":error.kind()}),
+                |loss| loss.response(),
+            );
         }
         Some((id, answer))
     }

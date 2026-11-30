@@ -159,21 +159,60 @@ impl Dispatcher {
                 .min()
                 .map(|(_, i)| i);
             let target = alternate.or_else(|| {
-                if !src.compatible(&self.catalog) || !e.can_restore_input(saved.plan, src) {
-                    return None;
-                }
-                let restore = saved.restore(id, src, None);
-                let cold_work = src.dispatch_workspace(true, &restore.workspace);
-                Ledger::new(&self.catalog.devices)
-                    .shortage(&[
-                        &saved.charge,
-                        &src.resident_mib,
-                        &src.session_mib,
-                        &cold_work,
-                        &restore.growth,
-                    ])
-                    .is_empty()
-                    .then_some(saved.plan)
+                self.catalog
+                    .plans
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, target)| {
+                        let original = i == saved.plan;
+                        if self.residents.contains_key(&i)
+                            || !target.compatible(&self.catalog)
+                            || self.awaiting_queue_probe(target)
+                            || e.excluded_plans.contains_key(&i)
+                            || !e.can_restore_input(i, target)
+                            || (!original
+                                && (src.revision().is_none()
+                                    || target.model != src.model
+                                    || target.revision() != src.revision()
+                                    || contracts::snapshot_compatibility(
+                                        &position.codec,
+                                        &target.options["input_snapshot_codec"],
+                                    ) != Some(true)))
+                        {
+                            return None;
+                        }
+                        let restore = saved.restore(id, target, None);
+                        let cold_work = target.dispatch_workspace(true, &restore.workspace);
+                        let growth = if original {
+                            &restore.growth
+                        } else {
+                            &target.cache_growth_mib
+                        };
+                        if !Ledger::new(&self.catalog.devices)
+                            .shortage(&[
+                                &saved.charge,
+                                &target.resident_mib,
+                                &target.session_mib,
+                                &cold_work,
+                                growth,
+                            ])
+                            .is_empty()
+                        {
+                            return None;
+                        }
+                        let ms = self
+                            .measured
+                            .get(&i)
+                            .and_then(|m| m.estimate(&e.next_stage(), 1));
+                        Some((
+                            !original,
+                            self.policy
+                                .route_key(target, false, ms, self.last_load_ms(i)),
+                            i,
+                        ))
+                    })
+                    .min()
+                    .map(|(_, _, i)| i)
             });
             if let Some(target) = target {
                 routes.push((id.clone(), target));

@@ -22,33 +22,39 @@ pub fn startup_need(plan: &Plan) -> Memory {
     need
 }
 
-/// Cooperating processes serialize the check through initialization on each physical GPU.
+/// Cooperating launchers hold physical-domain locks through worker initialization.
 pub fn launch_grant(
     cat: &Catalog,
     plan: &Plan,
     need: &Memory,
     root: &Path,
 ) -> Result<Vec<fs::File>> {
-    let domains = cuda_domains(plan);
+    let domains = launch_domains(cat, plan, need);
     let locks = launch_locks(&domains)?;
-    check_free(cat, plan, need, root, &domains)?;
+    check_free(cat, plan, root, &domains)?;
     Ok(locks)
 }
 
-fn cuda_domains(plan: &Plan) -> std::collections::BTreeSet<&String> {
-    plan.compute
+fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memory {
+    // A compute queue can use shared host memory or several independently limited domains.
+    let mut domains: Memory = need
         .iter()
-        .filter(|d| d.starts_with("cuda:GPU-"))
-        .collect()
+        .filter(|(d, n)| **n > 0 && cat.devices.contains_key(*d))
+        .map(|(d, n)| (d.clone(), *n))
+        .collect();
+    for d in plan.compute.iter().filter(|d| d.starts_with("cuda:GPU-")) {
+        domains.entry(d.clone()).or_default();
+    }
+    domains
 }
 
-fn launch_locks(domains: &std::collections::BTreeSet<&String>) -> Result<Vec<fs::File>> {
+fn launch_locks(domains: &Memory) -> Result<Vec<fs::File>> {
     let mut locks = Vec::new();
-    for d in domains {
+    for d in domains.keys() {
         let base = env::var_os("HOME")
             .map(|h| PathBuf::from(h).join(".cache"))
             .or_else(|| env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
-            .context("no user directory for GPU launch coordination")?
+            .context("no user directory for model launch coordination")?
             .join("edge-runtime/launch");
         fs::create_dir_all(&base)?;
         let path = base.join(format!("{:x}", Sha256::digest(d.as_bytes())));
@@ -63,39 +69,40 @@ fn launch_locks(domains: &std::collections::BTreeSet<&String>) -> Result<Vec<fs:
     Ok(locks)
 }
 
-fn check_free(
-    cat: &Catalog,
-    plan: &Plan,
-    need: &Memory,
-    root: &Path,
-    domains: &std::collections::BTreeSet<&String>,
-) -> Result<()> {
-    if !domains.is_empty() {
-        let devices: Memory = domains.iter().map(|d| ((*d).clone(), 0)).collect();
-        let mut available = Memory::new();
-        let mut fallback = devices;
-        for provider in cat.memory_probes.iter().flat_map(|p| p.values()) {
-            if provider.domains.iter().any(|d| fallback.contains_key(d)) {
-                let sample: Memory =
-                    probe::provider_sample(&provider.command, "launch memory", root)?;
-                for d in &provider.domains {
-                    fallback.remove(d);
-                    if let Some(n) = sample.get(d) {
-                        available.insert(d.clone(), *n);
-                    }
+fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memory) -> Result<()> {
+    let mut available = Memory::new();
+    let mut fallback = domains.clone();
+    for provider in cat.memory_probes.iter().flat_map(|p| p.values()) {
+        if provider.domains.iter().any(|d| fallback.contains_key(d)) {
+            let sample: Memory = probe::provider_sample(&provider.command, "launch memory", root)?;
+            for d in &provider.domains {
+                if fallback.remove(d).is_some() {
+                    let free = sample
+                        .get(d)
+                        .with_context(|| format!("missing current free memory for {d}"))?;
+                    available.insert(d.clone(), *free);
                 }
             }
         }
-        available.extend(probe::available(&fallback));
-        for &d in domains {
-            let free = available
-                .get(d)
-                .with_context(|| format!("missing current free VRAM for {d}"))?;
-            let n = need.get(d).copied().unwrap_or(0);
-            let budget = cat.devices.get(d).copied().unwrap_or(0);
-            ensure!(n <= budget && n.saturating_add(cat.gpu_reserve_mib) <= *free,
-                "GPU admission denied for {} on {d}: need {n} MiB, free {free} MiB, reserve {} MiB, device budget {budget} MiB",
-                plan.id, cat.gpu_reserve_mib);
+    }
+    available.extend(probe::available(&fallback));
+    for (d, &n) in domains {
+        let gpu = d.starts_with("cuda:GPU-");
+        let budget = cat.devices.get(d).copied().unwrap_or(0);
+        let kind = if gpu { "GPU" } else { "memory" };
+        let reserve = if gpu { cat.gpu_reserve_mib } else { 0 };
+        if let Some(&free) = available.get(d) {
+            ensure!(n <= budget && reserve <= free && n <= free - reserve,
+                "{kind} admission denied for {} on {d}: need {n} MiB, free {free} MiB, reserve {reserve} MiB, device budget {budget} MiB",
+                plan.id);
+        } else {
+            // Older catalogs can describe a device solely by its static capacity.
+            ensure!(!gpu && d != "cpu:0", "missing current free memory for {d}");
+            ensure!(
+                n <= budget,
+                "memory admission denied for {} on {d}: need {n} MiB, device budget {budget} MiB",
+                plan.id
+            );
         }
     }
     Ok(())
@@ -334,20 +341,14 @@ pub fn calibrate(
     managed_need: Option<&Memory>,
 ) -> Result<Report> {
     let initial = bootstrap(plan)?;
-    let domains = cuda_domains(plan);
+    let bootstrap_need = startup_need(&initial);
+    let domains = launch_domains(cat, plan, managed_need.unwrap_or(&bootstrap_need));
     let _locks = launch_locks(&domains)?;
     // A concurrent launcher may have published the same profile while this one waited.
     if let Some(r) = cached(cat, plan, root)? {
         return Ok(r);
     }
-    let bootstrap_need = startup_need(&initial);
-    check_free(
-        cat,
-        plan,
-        managed_need.unwrap_or(&bootstrap_need),
-        root,
-        &domains,
-    )?;
+    check_free(cat, plan, root, &domains)?;
     let cfg = plan
         .memory_profile
         .as_ref()

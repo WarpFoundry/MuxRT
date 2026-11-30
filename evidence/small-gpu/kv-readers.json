@@ -1,0 +1,38 @@
+{
+  "native": {
+    "fast_finished_while_slow_pending": true,
+    "after_eviction": {
+      "allocated_bytes": 128,
+      "unreferenced_bytes": 128,
+      "releasable_bytes": 0,
+      "pending_device_bytes": 128,
+      "live_bytes": 0,
+      "budget_bytes": 128,
+      "page_reuses": 0,
+      "tail_copies": 0,
+      "tail_extensions": 0
+    },
+    "both_readers_match_original": true,
+    "same_address_reused": true,
+    "replacement_matches": true,
+    "final_pool_bytes": 0
+  },
+  "int8-token-head": {
+    "fast_finished_while_slow_pending": true,
+    "after_eviction": {
+      "allocated_bytes": 128,
+      "unreferenced_bytes": 128,
+      "releasable_bytes": 0,
+      "pending_device_bytes": 128,
+      "live_bytes": 0,
+      "budget_bytes": 128,
+      "page_reuses": 0,
+      "tail_copies": 0,
+      "tail_extensions": 0
+    },
+    "both_readers_match_original": true,
+    "same_address_reused": true,
+    "replacement_matches": true,
+    "final_pool_bytes": 0
+  }
+}

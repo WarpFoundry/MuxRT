@@ -1,0 +1,94 @@
+{
+  "native_first_forward_ddr_bytes": 107018,
+  "incompatible_driver_error": "NPU memory profile target changed; regenerate the deployment catalog",
+  "native": {
+    "queue": "npu:0000:00:0b.0",
+    "margin_percent": 15,
+    "base_graph_bytes": 216962,
+    "graphs": {
+      "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2": {
+        "context_ddr_bytes": {
+          "after_forward": 107018,
+          "context_created": 0,
+          "graph_created": 0,
+          "ports_bound": 3176,
+          "queue_created": 0,
+          "ready": 107018
+        },
+        "device": "Intel(R) AI Boost",
+        "driver_version": 1764065408,
+        "graph_version": "1.14",
+        "npu_graph_storage": {
+          "blob_bytes": 109944,
+          "port_bytes": 3176
+        },
+        "queue": "npu:0000:00:0b.0",
+        "queue_ordinal": 0,
+        "sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2"
+      },
+      "248c47b39947dac7c13e45ba17c97992f8043e960b04edf91e8e39ae54ae1b10": {
+        "context_ddr_bytes": {
+          "after_forward": 164098,
+          "context_created": 0,
+          "graph_created": 0,
+          "ports_bound": 6352,
+          "queue_created": 0,
+          "ready": 164098
+        },
+        "device": "Intel(R) AI Boost",
+        "driver_version": 1764065408,
+        "graph_version": "1.14",
+        "npu_graph_storage": {
+          "blob_bytes": 140472,
+          "port_bytes": 6352
+        },
+        "queue": "npu:0000:00:0b.0",
+        "queue_ordinal": 0,
+        "sha256": "248c47b39947dac7c13e45ba17c97992f8043e960b04edf91e8e39ae54ae1b10"
+      }
+    }
+  },
+  "calibrated_width_grants": {
+    "2": {
+      "cpu:0": 1
+    }
+  },
+  "callable": {
+    "queue": "npu:0000:00:0b.0",
+    "margin_percent": 15,
+    "base_graph_bytes": 1301772,
+    "graphs": {
+      "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2": {
+        "context_ddr_bytes": {
+          "after_forward": 107018,
+          "context_created": 0,
+          "graph_created": 0,
+          "ports_bound": 3176,
+          "queue_created": 0,
+          "ready": 107018
+        },
+        "device": "Intel(R) AI Boost",
+        "driver_version": 1764065408,
+        "graph_version": "1.14",
+        "npu_graph_storage": {
+          "blob_bytes": 109944,
+          "port_bytes": 3176
+        },
+        "queue": "npu:0000:00:0b.0",
+        "queue_ordinal": 0,
+        "sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2"
+      }
+    }
+  },
+  "independent_contexts": 6,
+  "declared_resident_mib": 1,
+  "calibrated_resident_mib": 2,
+  "underfunded": {
+    "domains": [
+      "cpu:0"
+    ],
+    "status": "skipped_capacity"
+  },
+  "post_inference_resident_charge_mib": 2,
+  "reference_outputs_checked": 6
+}

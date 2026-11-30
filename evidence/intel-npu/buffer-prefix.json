@@ -1,0 +1,242 @@
+{
+  "plan": "latent-denoiser@389f35b6564cce8ef5d66fae4c421b60bbbaca2866afb78812d9846089518d8f@npu:0000:00:0b.0",
+  "physical_device": "npu:0000:00:0b.0",
+  "sdk": {
+    "steps": [
+      4,
+      4,
+      2,
+      1
+    ],
+    "npu_busy_us": 12514,
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ]
+  },
+  "host_capacity_mib": 276,
+  "oracle": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 4,
+    "lookup": {
+      "copied_bytes": 0,
+      "matched_units": 0,
+      "resident_bytes": {},
+      "restored_units": 0
+    },
+    "pool": {
+      "allocated": 0,
+      "allocation_generation": 0,
+      "quota": 2097152,
+      "revocable_mib": 2
+    },
+    "npu_busy_us": 5127
+  },
+  "seeded": {
+    "output": [
+      [
+        1.16192626953125,
+        -0.30029296875
+      ],
+      [
+        -0.42946624755859375,
+        0.754058837890625
+      ]
+    ],
+    "steps": 4,
+    "lookup": {
+      "copied_bytes": 0,
+      "matched_units": 0,
+      "resident_bytes": {},
+      "restored_units": 0
+    },
+    "pool": {
+      "allocated": 12288,
+      "allocation_generation": 3,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 3996
+  },
+  "branch": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 2,
+    "lookup": {
+      "copied_bytes": 16,
+      "matched_units": 2,
+      "resident_bytes": {
+        "cpu:0": 4096
+      },
+      "restore_ms": 0.018457008991390467,
+      "restored_units": 2
+    },
+    "pool": {
+      "allocated": 16384,
+      "allocation_generation": 4,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 2091
+  },
+  "exact": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 1,
+    "lookup": {
+      "copied_bytes": 16,
+      "matched_units": 3,
+      "resident_bytes": {
+        "cpu:0": 4096
+      },
+      "restore_ms": 0.02299100742675364,
+      "restored_units": 3
+    },
+    "pool": {
+      "allocated": 16384,
+      "allocation_generation": 4,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 1426
+  },
+  "private": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 4,
+    "lookup": {
+      "copied_bytes": 0,
+      "matched_units": 0,
+      "resident_bytes": {},
+      "restored_units": 0
+    },
+    "pool": {
+      "allocated": 16384,
+      "allocation_generation": 4,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 4323
+  },
+  "changed_seed": {
+    "output": [
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ],
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ]
+    ],
+    "steps": 4,
+    "lookup": {
+      "copied_bytes": 0,
+      "matched_units": 0,
+      "resident_bytes": {},
+      "restored_units": 0
+    },
+    "pool": {
+      "allocated": 28672,
+      "allocation_generation": 7,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 4788
+  },
+  "other_instance": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 4,
+    "lookup": {
+      "copied_bytes": 0,
+      "matched_units": 0,
+      "resident_bytes": {},
+      "restored_units": 0
+    },
+    "pool": {
+      "allocated": 12288,
+      "allocation_generation": 3,
+      "quota": 2097152,
+      "revocable_mib": 1
+    },
+    "npu_busy_us": 4936
+  },
+  "revoked_mib": 1,
+  "after_loan": {
+    "output": [
+      [
+        1.165008544921875,
+        -0.29901123046875
+      ],
+      [
+        -0.42681121826171875,
+        0.75799560546875
+      ]
+    ],
+    "steps": 1,
+    "lookup": {
+      "copied_bytes": 16,
+      "matched_units": 3,
+      "resident_bytes": {
+        "cpu:0": 4096
+      },
+      "restore_ms": 0.02055199001915753,
+      "restored_units": 3
+    },
+    "pool": {
+      "allocated": 28672,
+      "allocation_generation": 7,
+      "quota": 1048576,
+      "revocable_mib": 0
+    },
+    "npu_busy_us": 874
+  }
+}

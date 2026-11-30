@@ -1,5 +1,7 @@
 # 模型部署与设备内存配额
 
+Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).
+
 ## 按模型选择设备和固定额度
 
 固定额度按**模型实例、物理内存域**分别计算，单位为 MiB。启动时一次扣除，空闲时继续保留，卸载完成或实例退出后释放。同一用户的共享服务与独立 SDK 共用这份预约记录。重启使用新的计划时重新核算。

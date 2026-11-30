@@ -25,15 +25,6 @@ def wait_for_state(sock, plan_id, condition):
     raise TimeoutError(f"{plan_id}: {row}")
 
 
-def qwen_child(server):
-    # Only inspect children of this test's private service. No other text plan has been started.
-    children = {int(pid) for file in Path(f"/proc/{server.pid}/task").glob("*/children")
-                for pid in file.read_text().split()}
-    workers = [pid for pid in children if b"src/plugins/models/qwen/runner.py" in Path(f"/proc/{pid}/cmdline").read_bytes()]
-    worker, = workers
-    return worker
-
-
 def replay(catalog, wav):
     conf = json.loads(catalog.read_text())
     plan = {p["model"]: p for p in conf["plans"]}
@@ -74,8 +65,12 @@ def replay(catalog, wav):
             assert partial["next_sequence"] == 1 and partial["partial"]["accepted_samples"] == 64000
             with ThreadPoolExecutor(1) as client:
                 future = client.submit(call,sock,generate)
-                wait_for_state(sock,qwen["id"],lambda row:row["state"]=="busy")
-                os.kill(qwen_child(server),signal.SIGKILL)
+                row = wait_for_state(sock, qwen["id"], lambda row: row["state"] == "busy" and "host_cpu" in row)
+                pid = row["host_cpu"]["pid"]
+                children = {int(child) for task in Path(f"/proc/{server.pid}/task").glob("*/children")
+                            for child in task.read_text().split()}
+                assert pid in children
+                os.kill(pid, signal.SIGKILL)
                 lost = future.result()
             assert lost["id"] == generate["id"] and "timed out" not in lost["error"] and "worker" in lost["error"]
             state = call(sock,{"instances":True})["instances"][qwen["id"]]

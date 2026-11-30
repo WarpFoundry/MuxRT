@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -18,15 +19,6 @@ from deployment import read_deployment, select, fix_capacity
 def devices():
     """Physical memory capacities for callers using the original catalog helper."""
     return discover(ROOT)[0]
-
-
-def adapter_paths(overrides, packaged):
-    yield from overrides
-    if not packaged:
-        registry = ROOT / "tools/catalog_adapters/registry.json"
-        if registry.is_file():
-            for filename in json.loads(registry.read_text()):
-                yield registry.parent / filename
 
 
 def build(args):
@@ -47,6 +39,7 @@ def build(args):
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     overrides = getattr(args, "catalog_adapter", [])
+    default_adapters = [Path(p) for p in os.environ.get("MUXRT_CATALOG_ADAPTERS", "").split(os.pathsep) if p]
     plans, plugins, prewarm = [], {}, []
     models, settings = read_deployment(getattr(args, "deployment", None), args.models)
     if getattr(args, "variant", None) and len(models) != 1:
@@ -62,7 +55,9 @@ def build(args):
         backend_errors = []
         package_targets = ()
         packaged = model_package.package_file(folder) is not None
-        for path in adapter_paths(overrides, packaged):
+        # Explicit adapters can override a package. Host defaults only describe raw weights.
+        defaults = () if packaged else default_adapters
+        for path in (*overrides, *defaults):
             matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
             if matched is not None:
                 workers, candidates, *diagnostics = matched

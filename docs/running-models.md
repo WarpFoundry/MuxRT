@@ -34,19 +34,26 @@ Rust 的 `Client::resources()` 和本机服务请求 `{"resources":true}` 读取
 
 ## 运行本地语言或决策模型
 
+The raw checkpoint examples below use the separate `muxrt-model-packages` source distribution. Set `MODEL_PACKAGES` to that checkout and register its adapters once in the shell. For prepared releases, pass the package directory directly.
+
+```sh
+export MUXRT_CATALOG_ADAPTERS="$MODEL_PACKAGES/encoders/adapter.py:$MODEL_PACKAGES/qwen/adapter.py"
+export MUXRT_TEST_MODEL_PACKAGES="$MODEL_PACKAGES"
+```
+
 本机实测环境为 Python 3.12、PyTorch 2.8.0+cu128、Transformers 5.5.4、safetensors 0.8.0、C++17。CPU 和 CUDA 使用同一套前向。GPU 探测使用 nvidia-smi。将下例的模型目录换成本机路径。
 
 ```bash
 export MODEL=/absolute/path/to/Qwen3.5-4B
 mkdir -p runs
-python tools/build_native.py
+python "$MODEL_PACKAGES/tools/build_native.py"
 python tools/catalog.py "$MODEL" --context 2048 --chunk 32 > runs/catalog.json
 echo '{"id":"q1","model":"Qwen3.5-4B","task":"chat","priority":5,"trace":true,"input":{"messages":[{"role":"user","content":"六乘七是多少？只写数字。"}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8}}' | target/release/muxrt run runs/catalog.json
 ```
 
 `tools/catalog.py` 接受多个目录。传 `--decode-batch N` 可让多个就绪的贪心会话一起解码，在保持各自状态的同时共享 MLP 和词表矩阵计算。传 `--gpu-layers N` 可以额外生成最后 N 层在 GPU 的计划。指定 `request.plan` 可复现一份计划，省略 `model` 可按任务能力路由。服务支持相对时限 `deadline_ms`、物理设备列表 `devices` 以及 `quality={"suite":"面板指纹","score":最低分}`。每次只在可暂停边界重新派发，清单中的常驻、会话和工作峰值均以 MiB 计。部署其他上下文长度或批量时，需要相应校准资源预算。
 
-Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训练时的 Base。运行 `python tools/adapter_base.py /path/to/kev-4b /path/to/bases` 可按决策头指定修订下载并核对分片。随后向 catalog 命令传入适配器目录及 `--bases /path/to/bases`。分类请求的 `input` 使用 `state`、`question`、`options`，应答给出从零起算的 `option_index` 和概率。
+Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训练时的 Base。运行 `python "$MODEL_PACKAGES/tools/adapter_base.py" /path/to/kev-4b /path/to/bases` 可按决策头指定修订下载并核对分片。随后向 catalog 命令传入适配器目录及 `--bases /path/to/bases`。分类请求的 `input` 使用 `state`、`question`、`options`，应答给出从零起算的 `option_index` 和概率。
 
 生成请求以原生 `messages` 和顶层工具表 `input.tools` 提交。插件自动应用该模型的 chat template。部署方也可用 `--chat-template FILE` 注册替代模板。历史的 assistant 调用、tool 返回和可见摘要应保留原始角色及字段。
 
@@ -55,7 +62,7 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 重建本项目原生算子后，用带 Triton 的 CUDA PyTorch 环境运行。下面从单个 Qwen3.5-0.8B GPU 部署生成分页计划，回归程序自动构造同权重、同分块的连续布局对照。
 
 ```bash
-python tools/build_native.py
+python "$MODEL_PACKAGES/tools/build_native.py"
 python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
 python -m tests.plugins.paged_model runs/paged.json runs/paged-result.json
 ```

@@ -2,7 +2,7 @@
 
 MuxRT is a modular inference runtime for Linux PCs that need to run several models on the same hardware. Its Rust scheduler decides when each model can run and reserves memory for it on the GPU or NPU. Each model runs in its own worker process.
 
-A model package supplies the code, weights, operators, and device requirements. Applications can drive a model through the Rust SDK or share a scheduler through a local service with native, OpenAI-compatible, and Anthropic-compatible HTTP routes.
+Model implementations are distributed separately. A model package supplies the code, weights, operators, and device requirements. Applications can drive a model through the Rust SDK or share a scheduler through a local service with native, OpenAI-compatible, and Anthropic-compatible HTTP routes.
 
 ## Quick start
 

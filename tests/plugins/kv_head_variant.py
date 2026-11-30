@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from tests.model_sources import load_qwen_sources
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -87,7 +88,7 @@ def fixtures(base, root):
 
 
 def verify_layout(base, folder):
-    sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
+    load_qwen_sources()
     from layout import TensorIndex, describe, schema_id
 
     config = json.loads((base / "config.json").read_text())["text_config"]
@@ -189,7 +190,7 @@ def verify_batch(sock, plan):
 def forced_decode(plan):
     """Observe each native batch row while replaying identical tokens on its private state."""
     sys.path.insert(0, str(ROOT / "src"))
-    sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
+    load_qwen_sources()
     from runner import Instance
 
     model = Instance(plan)

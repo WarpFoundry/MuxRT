@@ -604,7 +604,7 @@ RTX 5060 Ti 上，Qwen3.5-0.8B 在 5443 MiB 逻辑显存上限内运行 48 token
 
 ```sh
 git archive 3d2ddac plugins | tar -x -C "$OUT"
-python3 -m tests.runtime.weight_trim "$CATALOG" "$OUT/old.json" --graph-only --baseline-runner "$OUT/src/plugins/models/qwen/runner.py"
+python3 -m tests.runtime.weight_trim "$CATALOG" "$OUT/old.json" --graph-only --baseline-runner "$OUT/plugins/qwen/runner.py"
 python3 -m tests.runtime.weight_trim "$CATALOG" "$OUT/new.json" --graph-only
 python3 -m tests.runtime.weight_trim "$CATALOG" "$OUT/weights.json" --graphs
 "$MODEL_PYTHON" -m tests.plugins.graph_admission "$CATALOG" "$OUT/buckets.json"
@@ -1018,7 +1018,7 @@ python3 -m tests.scheduler.stream_deadline "$OUT/encoders.json" "$JFK_WAV" "$OUT
 从仓库根目录运行下列命令。`MODEL_PYTHON` 使用本机模型环境，含 PyTorch、safetensors、Transformers、Triton 和与该 Python 版本配套的开发头文件。
 
 ```sh
-"$MODEL_PYTHON" tools/build_native.py
+"$MODEL_PYTHON" "$MODEL_PACKAGES/tools/build_native.py"
 cargo build --release --locked -p muxrt --bins --examples
 "$MODEL_PYTHON" -m tests.runtime.kv_pages
 "$MODEL_PYTHON" -m tests.plugins.kv_head_variant "$QWEN_08B" "$OUT/kv-head-variant.json"

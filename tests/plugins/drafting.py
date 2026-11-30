@@ -1,13 +1,13 @@
 """A forced partial mismatch must roll the target state back before returning from a verification tick."""
 
 from pathlib import Path
-import sys
+from tests.model_sources import load_qwen_sources
 from types import SimpleNamespace
 import torch
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "src/plugins/models/qwen"))
-from tests.plugins.drafting import Verifier
+load_qwen_sources()
+from drafting import Verifier
 
 
 class Graph:

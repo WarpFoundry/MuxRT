@@ -5,13 +5,14 @@ import gc
 import json
 from pathlib import Path
 import sys
+from tests.model_sources import load_qwen_sources
 import tempfile
 
 import torch
 from safetensors.torch import save_file
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "src/plugins/models/qwen"))
+model_sources = load_qwen_sources()
 sys.path.insert(0, str(root / "src/plugins/memory"))
 from runner import Instance
 from engram import Engram
@@ -58,7 +59,7 @@ def run(path, device, options):
         dict(
             options=dict(
                 weights=str(path),
-                library=str(root / "build/muxrt_native.so"),
+                library=str(model_sources / "build/muxrt_native.so"),
                 keep_mib=2200,
             )
             | options,

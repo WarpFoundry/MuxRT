@@ -7,11 +7,12 @@ import json
 import subprocess
 from pathlib import Path
 import sys
+from tests.model_sources import load_qwen_sources
 import tempfile
 
 from tests.integration.service import ROOT, chat
 
-sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
+load_qwen_sources()
 from runner import Instance
 import checkpoint
 

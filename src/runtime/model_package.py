@@ -169,6 +169,10 @@ def build_target(
                 elif path not in input_equals:
                     optional.add(path)
                 input_equals[path] = expected
+    if "python_worker" in target and (
+        "entrypoint" in target or "native_worker" in target or "provider_options" in target
+    ):
+        raise ValueError("python_worker requires its own process entrypoint")
     if "entrypoint" in target and (worker is not None or "native_worker" in target):
         raise ValueError("a Python entrypoint requires the Python package worker")
     if "native_worker" in target:
@@ -184,6 +188,20 @@ def build_target(
         worker = (f"muxrt-native-v1@{revision}@{candidate}" if "provider_options" in target
                   else f"muxrt-native-v1@{device}@{quote(program, safe='')}")
         options = dict(options, entry=f"@release/{declaration}")
+    elif "python_worker" in target:
+        entry = target["python_worker"]
+        if not isinstance(entry, str) or entry == declaration or entry not in release:
+            raise ValueError("python_worker must name a script in the target release")
+        worker = f"muxrt-python-abi-v1@{revision}@{candidate}"
+        command = {
+            "program": args.python,
+            "args": [str(root / "src/runtime/abi_worker.py"), f"@release/{entry}"],
+            "profile_identity_args": [str(root / "src/runtime/python_identity.py")],
+            "env": queue.get("worker_env", {}),
+        }
+        options = target.get("worker_options", {})
+        if not isinstance(options, dict):
+            raise ValueError("worker_options must be a JSON object")
     elif worker is None:
         worker = f"muxrt-model-v1@{device}"
         command = {
@@ -209,6 +227,15 @@ def build_target(
         "release": release,
         "options": dict(options, revision=revision),
     }
+
+    if "worker_options" in target and "python_worker" not in target:
+        raise ValueError("worker_options requires python_worker")
+    for field in ("context", "chunk", "decode_batch"):
+        if field in target:
+            limit = target[field]
+            if type(limit) is not int or limit < 1:
+                raise ValueError(f"{field} must be a positive integer")
+            plan[field] = limit
 
     if "plugin_warmups" in target:
         probes = target["plugin_warmups"]

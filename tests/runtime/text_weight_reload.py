@@ -3,11 +3,11 @@
 import argparse
 import json
 from pathlib import Path
-import sys
+from tests.model_sources import load_qwen_sources
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src/plugins/models/qwen"))
+load_qwen_sources()
 from weights import Weights
 from runtime.kv_pages import KVPagePool
 from runtime.placement import storages, trim_cuda_memory

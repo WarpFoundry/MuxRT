@@ -4,13 +4,13 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-import sys
+from tests.model_sources import load_qwen_sources
 import tempfile
 from unittest.mock import patch
 
 from tests.integration.service import ROOT
 
-sys.path.insert(0, str(ROOT / "src/plugins/models/qwen"))
+load_qwen_sources()
 import checkpoint
 from runner import Instance
 

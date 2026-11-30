@@ -2,17 +2,17 @@
 
 import argparse
 from pathlib import Path
-import sys
+from tests.model_sources import load_qwen_sources
 import torch
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "src/plugins/models/qwen"))
+model_sources = load_qwen_sources()
 from model import TextGraph
 
 p = argparse.ArgumentParser()
 p.add_argument("model", type=Path)
 a = p.parse_args()
-g = TextGraph(a.model, root / "build/muxrt_native.so", "cuda", 2200)
+g = TextGraph(a.model, model_sources / "build/muxrt_native.so", "cuda", 2200)
 ids = [1, 21, 42]
 ref, _ = g.forward(ids)
 g.register_mlp(

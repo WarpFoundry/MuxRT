@@ -1,5 +1,11 @@
 # 模型包与插件
 
+## External model packages
+
+Pass a package directory containing `muxrt_model.json` directly to `tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK.
+
+To regenerate an older catalog from raw checkpoints, register its trusted external descriptor with `--catalog-adapter /path/to/adapter.py` or set `MUXRT_CATALOG_ADAPTERS` to a colon-separated list on Linux. These environment defaults apply only to raw checkpoints. Prepared packages can be deployed without a descriptor checkout. The optional reference source distribution is called `muxrt-model-packages`.
+
 ## 接入设备插件
 
 可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
@@ -128,7 +134,7 @@ JSONL
 |---|---|
 | `src/crates/contracts`、`src/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
 | `src/crates/muxrt` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
-| `src/native/block.cpp`、`src/plugins/models/qwen` | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
+| External Qwen model package and native block | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
 | `src/plugins/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
 | `src/plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
 | `src/plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
@@ -228,7 +234,7 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 
 设备目标可用 `"plugin_warmups": {"dflash": {"case_file": "warmup-case.json"}}` 声明启用插件的启动用例。将用例加入目标的 `files`，Python 模型返回的对象或前向函数在 `plugin_warmups` 字典中注册同名回调。注册项必须与计划一致。实例管理先执行模型预热，再按 ID 调用各插件回调，最后核对固定池回执。每个插件完成设备同步并检查真实执行结果后返回 `{"ready": true, ...}`。服务与直接 SDK 共用此流程，插件回执可在 `load_report.plugin_warmups` 查询。原生 worker 可处理同一条 `warmup_plugin` 命令（包含 `plugin`、`config`）。旧包内部自行调用的隐式插件需要包作者显式注册后才能获得这一检查。
 
-本机 4B 的 DFlash 适配器将原实现与权重绑定到一个插件对象，启动探针和业务请求调用同一个生成方法。测试输入和预期 token 来自已归档的独立预热用例。GPU 私有池与原分配器使用各自的部署计划。[插件](../examples/qwen35_dflash/dflash.py) · [模型包注册](../examples/qwen35_dflash/model.py) · [真机回执](../tests/evidence/4b/dflash-readiness.json)
+本机 4B 的 DFlash 适配器将原实现与权重绑定到一个插件对象，启动探针和业务请求调用同一个生成方法。测试输入和预期 token 来自已归档的独立预热用例。GPU 私有池与原分配器使用各自的部署计划。[真机回执](../tests/evidence/4b/dflash-readiness.json)
 
 ### 交付 Python 模型与权重
 
@@ -367,7 +373,6 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 
 执行器保存任务、请求 ID、下一个输入序号和待输入边界，先核对文件总大小及版本身份，再调用模型的读取函数。调度器选择何时迁移，监管进程持有换出文件和对应的主存额度，目标确认恢复后释放源副本。暂存字节数度量序列化产物；模型编解码所需的临时张量和设备工作区仍需计入目标计划的预算。没有提供这组接口的模型仍能运行和按步让路，其活动会话保留在原实例。[去噪会话回放](../tests/evidence/small-gpu/package-checkpoints.json)
 
-只部署模型包时，目录生成器使用包内声明，无需安装内置 Qwen、BGE 或 Whisper 描述器。传统模型目录按 `tools/catalog_adapters/registry.json` 中的既有顺序查找适配器；调用方显式提供的 `--catalog-adapter` 优先。[精简部署与按额度合批的实测](../tests/evidence/small-gpu/model-package-batches.json)
 
 同一模型的不同剪枝结构或打包格式可保留同一逻辑模型名，包内代码负责权重校验、实际计算以及格式需要的转换。内容版本覆盖入口和全部声明文件；文件不变时搬动目录可生成相同计划 ID，更换代码或权重则产生新 ID。请求携带 `model` 和 `revision` 可固定制品版本，同时允许调度器在该版本的设备计划中选择；`plan` 则固定具体部署计划。模型目录接口 `GET /muxrt/v1/models` 的 `revisions` 字段列出有版本记录的模型及可选版本。初次部署会读取文件计算摘要，并在首次装载时校验和安装，各请求复用已安装的版本。
 

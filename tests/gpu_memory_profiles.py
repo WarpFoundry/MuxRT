@@ -109,7 +109,9 @@ def trial(directory, config):
     single_peak = {
         p["model"]: measured[p["model"]]["grant_mib"]
         + max(
-            (p.get("load_work_mib") or (p.get("batch_work_mib") or [p["work_mib"]])[0])[d],
+            (p.get("load_work_mib") or (p.get("batch_work_mib") or [p["work_mib"]])[0])[
+                d
+            ],
             (measured[p["model"]]["report"]["load_peak_mib"] * 115 + 99) // 100
             - measured[p["model"]]["grant_mib"],
         )
@@ -247,8 +249,19 @@ import torch
 class Model:
     calls = 0
 
+    def __init__(self, context):
+        plan = context["plan"]
+        device = context["device"]
+        self.budget = {
+            "resident_mib": plan["resident_mib"][device],
+            "work_mib": plan["work_mib"][device],
+            "margin_percent": plan["memory_profile"]["margin_percent"],
+        }
+
     def __call__(self, task, data):
         self.calls += 1
+        if data == "budget":
+            return self.budget
         return [self.calls, data] if data is not None else None
 
     def predict_batch(self, task, inputs):
@@ -261,7 +274,7 @@ class Model:
         return [{"ok": value} for value in inputs]
 
 def load_model(context):
-    return Model()
+    return Model(context)
 """
     )
     template = next(p for p in base_catalog["plans"] if p["model"] == "latent-denoiser")
@@ -305,6 +318,48 @@ def load_model(context):
         assert call(
             sock, {"id": "real", "model": "transient", "task": "predict", "input": 9}
         )["ok"] == [1, 9]
+        request = {
+            "id": "budget",
+            "model": "transient",
+            "task": "predict",
+            "input": "budget",
+        }
+        expected = {
+            "resident_mib": state["resident_mib"][device],
+            "work_mib": state["work_mib"][device],
+            "margin_percent": 30,
+        }
+        actual = call(sock, request)["ok"]
+        assert actual == expected, (actual, expected)
+    with serve(folder, config, env) as sock:
+        start(sock)
+        cached_state = call(sock, {"instances": True})["instances"][plan["id"]]
+        assert cached_state["lifecycle"]["memory_profile"]["source"] == "cache"
+        assert call(sock, request)["ok"] == expected
+
+    def sdk_budget(environment):
+        reply = subprocess.check_output(
+            [SDK, folder / "catalog.json", plan["id"]],
+            input=json.dumps(request) + "\n",
+            env=environment,
+            text=True,
+            timeout=45,
+        )
+        return json.loads(reply)["ok"]
+
+    assert sdk_budget(env) == expected
+    cold_cache = folder / "sdk-cache"
+    cold = sdk_budget(env | {"EDGE_CACHE": str(cold_cache)})
+    (file,) = (cold_cache / "memory-profiles").glob("*.json")
+    sdk_report = json.loads(file.read_text())
+    assert cold == {
+        "resident_mib": (sdk_report["resident_mib"] * 130 + 99) // 100,
+        "work_mib": max(
+            plan["work_mib"][device],
+            (sdk_report["forward_extra_mib"] * 130 + 99) // 100,
+        ),
+        "margin_percent": 30,
+    }
     # A changed deployment must recalibrate. A failed dummy case publishes no usable grant.
     plan["memory_profile"]["cases"] = [{"task": "predict", "inputs": [None]}]
     with serve(folder, config, env) as sock:
@@ -316,6 +371,13 @@ def load_model(context):
     return {
         "batch_width": 2,
         "transient_peak_mib": report["forward_extra_mib"],
+        "declared_gpu_budget_mib": {
+            "resident_mib": plan["resident_mib"][device],
+            "work_mib": plan["work_mib"][device],
+        },
+        "service_worker_budget": actual,
+        "cached_sdk_matches_service": True,
+        "cold_sdk_worker_budget": cold,
         "first_real_call": 1,
         "failed_profile_released_grants": True,
         "failed_profile_cached": False,

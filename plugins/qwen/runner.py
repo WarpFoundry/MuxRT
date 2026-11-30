@@ -80,6 +80,9 @@ class Instance:
             self.load_report["host_checkpoint"] = "directory-v1"
             self.load_report["snapshot_group"] = f"qwen-state-v1:{signature}:{identity(self)}"
         self.prefixes = None
+        self.prefix_checkpoint_tokens = opts.get("prefix_checkpoint_tokens", 0)
+        if self.prefix_checkpoint_tokens < 0 or (self.prefix_checkpoint_tokens and not opts.get("prefix_cache_mib")):
+            raise ValueError("prefix checkpoint interval requires a prefix cache and a nonnegative token count")
         self.elastic_cache = self.graph.pages is not None and set(self.graph.placement) == {"cuda"}
         allowance = plan.get("cache_growth_mib", {}).get(accelerator, 0)
         if allowance:
@@ -219,10 +222,20 @@ class Instance:
 
         if self.can_share_prefix(task, data):
             # Leave the final token to compute the task's own output head.
-            state = self.prefixes.lookup(ids, len(ids)-1)
-            session["prefix_hit_tokens"] = 0
-            if state is not None:
-                session.update(state=self.graph.fork_state(state), at=state[0], prefix_hit_tokens=state[0])
+            match = self.prefixes.match(ids, len(ids) - 1)
+            session["prefix_hit_tokens"] = match.restored_tokens
+            session["prefix_lookup"] = {
+                "matched_tokens": match.matched_tokens,
+                "restored_tokens": match.restored_tokens,
+                "matched_tokens_to_replay": match.matched_tokens - match.restored_tokens,
+                "remaining_prefill_tokens": len(ids) - match.restored_tokens,
+                "resident_bytes": {
+                    (self.accelerator if name.startswith("cuda:") else "cpu:0"): amount
+                    for name, amount in match.device_bytes.items()
+                },
+            }
+            if match.state is not None:
+                session.update(state=self.graph.fork_state(match.state), at=match.restored_tokens)
 
         self.check_page_admission(session)
         self.sessions[req["id"]] = session
@@ -421,6 +434,10 @@ class Instance:
         # configured blocks and waits for the pages needed by the whole next block.
         scoring = s["task"] == "classify"
         preferred = self.plan["chunk"] if scoring else self.prefill_width(budget_ms)
+        if (self.prefix_checkpoint_tokens and s["at"] < len(s["ids"])
+                and self.can_share_prefix(s["task"], s["data"])):
+            remaining = self.prefix_checkpoint_tokens - s["at"] % self.prefix_checkpoint_tokens
+            preferred = min(preferred, remaining)
         width = preferred
         pool = self.graph.pages
         if not scoring and pool and self.graph.layer_page_bytes and s["at"] < len(s["ids"]):
@@ -454,7 +471,8 @@ class Instance:
             h, s["state"] = self.graph.forward(chunk, s["state"], consume=True)
             count = len(chunk)
             s["at"] += count
-            if self.can_share_prefix(s["task"], s["data"]) and s["at"] < len(s["ids"]):
+            boundary = not self.prefix_checkpoint_tokens or s["at"] % self.prefix_checkpoint_tokens == 0
+            if boundary and s["at"] < len(s["ids"]) and self.can_share_prefix(s["task"], s["data"]):
                 s["prefix_growth_mib"] = self.prefixes.remember(s["ids"][:s["at"]], self.graph.fork_state(s["state"]), self.graph.state_tensors(s["state"], include_pages=False),
                                        pooled=self.graph.state_tensors(s["state"], include_private=False))
             if s["task"] == "classify":
@@ -671,10 +689,13 @@ class Instance:
         if self.graph.pages is not None:
             telemetry["kv_pages"] = self.graph.pages.metrics()
         if self.can_share_prefix(s["task"], s["data"]):
+            if "prefix_lookup" in s:
+                telemetry["prefix_lookup"] = s.pop("prefix_lookup")
             telemetry.update(prefix_hit_tokens=s.get("prefix_hit_tokens", 0), prefix_entries=len(self.prefixes.lru),
                              prefix_snapshot_bytes=self.prefixes.used, prefix_evictions=self.prefixes.evictions)
         wanted = s.pop("prefix_growth_mib", 0)
-        if wanted and s["at"] + (prefill_width or self.plan["chunk"]) < len(s["ids"]):
+        next_capture = self.prefix_checkpoint_tokens or prefill_width or self.plan["chunk"]
+        if wanted and s["at"] + next_capture < len(s["ids"]):
             # Grants refill the page pool first. Ask only when another snapshot can use the space.
             telemetry["optional_cache_growth"] = {
                 "domain": self.accelerator,

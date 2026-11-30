@@ -165,6 +165,7 @@ if __name__ == "__main__":
     p.add_argument("--kv-pool-mib", type=int, default=32, help="per-instance physical KV page budget")
     p.add_argument("--kv-initial-mib", type=int, help="initial single-GPU KV quota; later steps request additional MiB")
     p.add_argument("--prefix-cache-mib", type=int, default=0, help="cap retained hybrid prefix snapshots")
+    p.add_argument("--prefix-checkpoint-tokens", type=int, default=0, help="spacing of complete hybrid prefix snapshots; zero saves each prefill step")
     p.add_argument("--prefix-share-scope", help="trusted deployment group allowed to share this instance")
     p.add_argument("--step-slice-ms", type=int, help="soft time budget per cooperative model step")
     p.add_argument("--chunk", type=int, default=32)

@@ -37,6 +37,9 @@ def describe(d, args, capacity, features, root):
         extra["adapter"] = str(d)
     c = json.loads((base / "config.json").read_text())
     prefix_budget = getattr(args, "prefix_cache_mib", 0)
+    interval = getattr(args, "prefix_checkpoint_tokens", 0)
+    if interval < 0 or (interval and not prefix_budget):
+        raise ValueError("prefix-checkpoint-tokens requires a prefix cache and a nonnegative interval")
     if prefix_budget < 0 or (prefix_budget and not (args.kv_page_tokens and args.prefix_share_scope)):
         raise ValueError("prefix reuse needs --kv-page-tokens and --prefix-share-scope")
     initial_pool = getattr(args, "kv_initial_mib", None)
@@ -110,6 +113,8 @@ def describe(d, args, capacity, features, root):
             p["options"].update(kv_page_tokens=width, kv_pool_mib=pool, kv_format=kv_format)
             if prefix_budget:
                 p["resident_mib"][device] += prefix_budget
+                if interval:
+                    p["options"]["prefix_checkpoint_tokens"] = interval
                 p["options"].update(prefix_cache_mib=prefix_budget, prefix_share_scope=args.prefix_share_scope)
         if not dec and args.decode_batch > 1:
             p["decode_batch"] = args.decode_batch

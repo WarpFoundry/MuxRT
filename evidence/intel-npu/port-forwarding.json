@@ -1,0 +1,62 @@
+{
+  "npu": [
+    "npu:0000:00:0b.0"
+  ],
+  "gpu": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "host_limit_mib": 899,
+  "reference": "33433e5ec0a74d763fd4b7f120e33d0122eb981365a7e64eb9f28bfef97ecc8f",
+  "trials": [
+    {
+      "mode": "copy-chain",
+      "reports": true,
+      "sdk_matches": true,
+      "finished_before_cuda_release": false,
+      "host_reserved_while_peer_held_mib": 898,
+      "selected_work_mib": 2,
+      "python_peak_bytes": 1058987,
+      "npu_busy_delta_us": 3074,
+      "output": {
+        "digest": "33433e5ec0a74d763fd4b7f120e33d0122eb981365a7e64eb9f28bfef97ecc8f",
+        "native_copy_bytes": {
+          "consumer": {
+            "input": 1048576,
+            "output": 1048576
+          },
+          "producer": {
+            "input": 1048576,
+            "output": 1048576
+          }
+        },
+        "same_buffer": true,
+        "staging_bytes": 1048576
+      }
+    },
+    {
+      "mode": "borrow-chain",
+      "reports": true,
+      "sdk_matches": true,
+      "finished_before_cuda_release": true,
+      "host_reserved_while_peer_held_mib": 896,
+      "selected_work_mib": 1,
+      "python_peak_bytes": 10230,
+      "npu_busy_delta_us": 3232,
+      "output": {
+        "digest": "33433e5ec0a74d763fd4b7f120e33d0122eb981365a7e64eb9f28bfef97ecc8f",
+        "native_copy_bytes": {
+          "consumer": {
+            "input": 1048576,
+            "output": 1048576
+          },
+          "producer": {
+            "input": 1048576,
+            "output": 0
+          }
+        },
+        "same_buffer": true,
+        "staging_bytes": 0
+      }
+    }
+  ]
+}

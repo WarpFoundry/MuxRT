@@ -19,6 +19,7 @@ class Session:
 class Model:
     def __init__(self, context):
         self.graph = context["provider"]["graphs"]["permute"]
+        self.consumer = context["provider"]["graphs"].get("consumer")
 
     def open(self, task, data):
         return Session(data)
@@ -34,8 +35,12 @@ class Model:
         if session.mode == "readonly":
             source = source.toreadonly()
         inputs = {"x": source}
-        outputs = {} if session.mode == "fresh" else {"y": session.values}
-        size = self.graph.staging_bytes(inputs, outputs=outputs)
+        chain = session.mode in ("copy-chain", "borrow-chain")
+        outputs = {} if chain or session.mode == "fresh" else {"y": session.values}
+        borrowed = ("y",) if session.mode == "borrow-chain" else ()
+        size = self.graph.staging_bytes(
+            inputs, outputs=outputs, borrow_outputs=borrowed
+        )
         if not session.prepared:
             session.prepared = True
             telemetry = {}
@@ -47,10 +52,22 @@ class Model:
             return {"phase": "select", "next_phase": "permute", "telemetry": telemetry}
         tracemalloc.start()
         try:
-            result = self.graph(inputs, outputs=outputs)["y"]
+            result = self.graph(inputs, outputs=outputs, borrow_outputs=borrowed)["y"]
+            if chain:
+                result = self.consumer({"x": result}, outputs={"y": session.values})[
+                    "y"
+                ]
             _, peak = tracemalloc.get_traced_memory()
         finally:
             tracemalloc.stop()
+        copies = (
+            {
+                "producer": self.graph.copy_bytes(),
+                "consumer": self.consumer.copy_bytes(),
+            }
+            if chain
+            else None
+        )
         return {
             "phase": "permute",
             "telemetry": {"python_peak": peak},
@@ -58,6 +75,7 @@ class Model:
                 "digest": hashlib.sha256(result).hexdigest(),
                 "same_buffer": result is session.values,
                 "staging_bytes": size,
+                **({"native_copy_bytes": copies} if chain else {}),
             },
         }
 

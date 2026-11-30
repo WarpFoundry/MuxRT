@@ -17,13 +17,13 @@ from package_checkpoints import job, serve
 from service import ROOT, call
 
 
-def build(root, blob, python):
+def build(root, blob, python, *, chain=False, model_file="workspace_model.py"):
     package = root / "permute"
     package.mkdir()
     blob_name = "wide-int32.blob"
     shutil.copyfile(blob, package / blob_name)
     shutil.copyfile(
-        ROOT / "tests/models/npu_integer/workspace_model.py", package / "model.py"
+        ROOT / "tests/models/npu_integer" / model_file, package / "model.py"
     )
     graph = {
         "blob": blob_name,
@@ -41,6 +41,8 @@ def build(root, blob, python):
         "phase_work_mib": {"receive": {"cpu:0": 1}},
         "provider_options": {"graphs": {"permute": graph}},
     }
+    if chain:
+        target["provider_options"]["graphs"]["consumer"] = graph
     spec = {
         "abi": 1,
         "tasks": ["permute"],
@@ -121,19 +123,25 @@ def run(root, cfg, npu, gpu, mode, report, expected):
             )
             assert finish["ok"]["device"].startswith("cuda")
         answer = result.result()
-        assert early == (report and mode in ("reuse", "readonly")), answer
+        assert early == (report and mode in ("reuse", "readonly", "borrow-chain")), (
+            answer
+        )
         assert waiting == ({"cpu:0": 2} if report and not early else None), waiting
         delta = int(busy.read_text()) - before
         assert delta > 0
         tick = answer["trace"][-1]
         reserved = tick["reserved_work_mib"]["cpu:0"]
         staging = answer["ok"]["staging_bytes"]
-        assert staging == (1 << 20 if mode == "fresh" else 0)
+        assert staging == (1 << 20 if mode in ("fresh", "copy-chain") else 0)
         assert reserved == (16 if not report else 1 + (staging >> 20))
         assert staging <= tick["resources"]["python_peak"] < staging + (1 << 20)
         assert answer["ok"]["digest"] == expected and answer["ok"]["same_buffer"] == (
             mode != "fresh"
         )
+        if mode in ("copy-chain", "borrow-chain"):
+            copies = answer["ok"]["native_copy_bytes"]
+            assert copies["producer"] == {"input": 1 << 20, "output": staging}, copies
+            assert copies["consumer"] == {"input": 1 << 20, "output": 1 << 20}, copies
         assert (tick["finish_us"] < finish["trace"][-1]["finish_us"]) == early
     sdk = subprocess.check_output(
         [
@@ -164,21 +172,24 @@ if __name__ == "__main__":
     cli.add_argument("blob", type=Path)
     cli.add_argument("python", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument(
+        "--chain", action="store_true", help="compare two linked graph calls"
+    )
     args = cli.parse_args()
-    expected = hashlib.sha256(
-        array("i", (j * 256 + i for i in range(256) for j in range(1024)))
-    ).hexdigest()
+    indices = [j * 256 + i for i in range(256) for j in range(1024)]
+    expected_values = [indices[n] for n in indices] if args.chain else indices
+    expected = hashlib.sha256(array("i", expected_values)).hexdigest()
+    cases = (
+        [("copy-chain", True), ("borrow-chain", True)]
+        if args.chain
+        else [("reuse", False), ("reuse", True), ("fresh", True), ("readonly", True)]
+    )
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        cfg, npu, gpu = build(root, args.blob, args.python)
+        cfg, npu, gpu = build(root, args.blob, args.python, chain=args.chain)
         rows = [
             run(root / f"{mode}-{report}", cfg, npu, gpu, mode, report, expected)
-            for mode, report in [
-                ("reuse", False),
-                ("reuse", True),
-                ("fresh", True),
-                ("readonly", True),
-            ]
+            for mode, report in cases
         ]
         args.output.write_text(
             json.dumps(

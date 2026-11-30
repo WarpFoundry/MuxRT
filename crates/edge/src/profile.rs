@@ -174,7 +174,9 @@ pub fn apply(plan: &Plan, r: &Report) -> Plan {
     let padded = |n: u64| n.saturating_mul(100 + cfg.margin_percent).div_ceil(100);
     let d = &r.device;
     // Deferred shapes can acquire persistent graph/private allocator pools after base calibration.
-    let resident_floor = if !plan.execution_tiers.is_empty() && cfg.resident_floor_mib == 0 {
+    let resident_floor = if (plan.fixed_memory.is_some() || !plan.execution_tiers.is_empty())
+        && cfg.resident_floor_mib == 0
+    {
         plan.resident_mib.get(d).copied().unwrap_or(0)
     } else {
         cfg.resident_floor_mib
@@ -219,6 +221,61 @@ fn sample(peer: &mut Peer, d: &str, reset: bool) -> Result<Sample> {
     )?)?)
 }
 
+pub(crate) fn run_case(
+    peer: &mut Peer,
+    plan: &Plan,
+    i: usize,
+    case: &contracts::ProfileCase,
+) -> Result<usize> {
+    let jobs: Vec<_> = case
+        .inputs
+        .iter()
+        .enumerate()
+        .map(|(row, input)| {
+            json!({
+            "id":format!("profile-{i}-{row}"),"task":case.task,"model":plan.model,"input":input})
+        })
+        .collect();
+    let mut steps = 0;
+    if jobs.len() > 1 {
+        steps = 1;
+        let mut command = json!({"op":"batch","requests":jobs});
+        if let Some(grant) = plan.batch_resident_mib.get(&jobs.len()) {
+            command["resident_grant_mib"] = json!(grant);
+        }
+        let rows = peer.checked(command)?;
+        let rows = rows.as_array().context("invalid profiling batch reply")?;
+        ensure!(
+            rows.len() == jobs.len()
+                && rows
+                    .iter()
+                    .zip(&jobs)
+                    .all(|(r, j)| r["id"] == j["id"] && !r["ok"]["output"].is_null()),
+            "profiling batch failed"
+        );
+    } else {
+        let job = &jobs[0];
+        peer.checked(json!({"op":"open","request":job}))?;
+        let mut done = false;
+        for _ in 0..case.steps {
+            let step = peer.checked(json!({"op":"tick","id":job["id"]}))?;
+            ensure!(
+                step["telemetry"]["cache_wait_domain"].is_null(),
+                "dummy forward blocked on cache growth"
+            );
+            steps += 1;
+            done = !step["output"].is_null();
+            if done || !step["input_boundary"].is_null() {
+                break;
+            }
+        }
+        if !done {
+            peer.checked(json!({"op":"cancel","id":job["id"]}))?;
+        }
+    }
+    Ok(steps)
+}
+
 pub fn calibrate(
     cat: &Catalog,
     plan: &Plan,
@@ -260,52 +317,7 @@ pub fn calibrate(
     let mut highest_forward = report.resident_mib;
     for (i, case) in cfg.cases.iter().enumerate() {
         let before = sample(&mut peer, d, true)?;
-        let jobs: Vec<_> = case
-            .inputs
-            .iter()
-            .enumerate()
-            .map(|(row, input)| {
-                json!({
-            "id":format!("profile-{i}-{row}"),"task":case.task,"model":plan.model,"input":input})
-            })
-            .collect();
-        let mut steps = 0;
-        if jobs.len() > 1 {
-            steps = 1;
-            let mut command = json!({"op":"batch","requests":jobs});
-            if let Some(grant) = plan.batch_resident_mib.get(&jobs.len()) {
-                command["resident_grant_mib"] = json!(grant);
-            }
-            let rows = peer.checked(command)?;
-            let rows = rows.as_array().context("invalid profiling batch reply")?;
-            ensure!(
-                rows.len() == jobs.len()
-                    && rows
-                        .iter()
-                        .zip(&jobs)
-                        .all(|(r, j)| r["id"] == j["id"] && !r["ok"]["output"].is_null()),
-                "profiling batch failed"
-            );
-        } else {
-            let job = &jobs[0];
-            peer.checked(json!({"op":"open","request":job}))?;
-            let mut done = false;
-            for _ in 0..case.steps {
-                let step = peer.checked(json!({"op":"tick","id":job["id"]}))?;
-                ensure!(
-                    step["telemetry"]["cache_wait_domain"].is_null(),
-                    "dummy forward blocked on cache growth"
-                );
-                steps += 1;
-                done = !step["output"].is_null();
-                if done || !step["input_boundary"].is_null() {
-                    break;
-                }
-            }
-            if !done {
-                peer.checked(json!({"op":"cancel","id":job["id"]}))?;
-            }
-        }
+        let steps = run_case(&mut peer, plan, i, case)?;
         let end = sample(&mut peer, d, false)?;
         let peak = end.peak_since(&before);
         // Persistent weights, library handles and allocator caches first touched by a forward
@@ -317,7 +329,7 @@ pub fn calibrate(
         highest_forward = highest_forward.max(peak);
         report
             .cases
-            .push(json!({"task":case.task,"width":jobs.len(),"executed_steps":steps,"before_mib":before.driver_mib,
+            .push(json!({"task":case.task,"width":case.inputs.len(),"executed_steps":steps,"before_mib":before.driver_mib,
                 "peak_mib":peak,"increase_mib":peak.saturating_sub(before.driver_mib),
                 "tensor_increase_bytes":end.peak_tensor_bytes.saturating_sub(before.tensor_bytes),"sample":end}));
     }

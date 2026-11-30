@@ -278,6 +278,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 owner = exc.owner or next(iter(sessions), None)
                 if owner is not None:
                     reply.update(error_kind="session_busy", owner=owner)
+            if fixed_pool is not None:
+                reply.update(fixed_pool.oom(exc))
             wire = json.dumps(reply, ensure_ascii=False)
         return op, wire
 

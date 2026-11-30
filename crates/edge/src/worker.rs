@@ -41,15 +41,15 @@ pub(crate) struct Peer {
 impl Peer {
     pub(crate) fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
         let mut command = Command::new(&plugin.program);
-        command
-            .args(&plugin.args)
-            .envs(&plugin.env);
+        command.args(&plugin.args).envs(&plugin.env);
         if plan.fixed_memory.is_some() && plan.compute[0].starts_with("cuda:") {
-            command.env("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
+            command
+                .env("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
                 .env("PYTORCH_ALLOC_CONF", "backend:cudaMallocAsync")
                 .env("CUDA_VISIBLE_DEVICES", &plan.compute[0][5..]);
         }
-        let mut child = command.current_dir(root)
+        let mut child = command
+            .current_dir(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -160,6 +160,9 @@ impl Peer {
             }
         };
         let mut v: Value = serde_json::from_str(&s)?;
+        if v["error_kind"] == "fixed_memory_exhausted" {
+            anyhow::bail!("fixed memory exhausted during {op}: {}", v["error"]);
+        }
         if let Some(error) = v["error"].as_str() {
             report.model_output_error = v["error_kind"] == "model_output_error";
             report.plan_input_mismatch = v["error_kind"] == "plan_input_mismatch";
@@ -311,19 +314,40 @@ impl Instance {
                 let peak = installed.fixed_peak();
                 // Deferred pools and graph widths can use their full grant from the first command.
                 for (domain, amount) in std::mem::take(&mut prepared.cache_growth_mib)
-                    .into_iter().chain(std::mem::take(&mut prepared.batch_resident_mib).into_values().flatten()) {
+                    .into_iter()
+                    .chain(
+                        std::mem::take(&mut prepared.batch_resident_mib)
+                            .into_values()
+                            .flatten(),
+                    )
+                {
                     *prepared.resident_mib.entry(domain).or_default() += amount;
                 }
                 let domain = &prepared.compute[0];
                 if domain.starts_with("cuda:") {
-                    peer.checked(json!({"op":"prepare_fixed_pool", "domain":domain, "peak_mib":peak[domain],
-                        "outside_pool_mib":fixed.outside_pool_mib}))?;
+                    peer.checked(
+                        json!({"op":"prepare_fixed_pool", "domain":domain, "peak_mib":peak[domain],
+                        "outside_pool_mib":fixed.outside_pool_mib}),
+                    )?;
                 }
                 peer.load_model(&prepared)?;
+                if let Some(profile) = &prepared.memory_profile {
+                    for (i, case) in profile.cases.iter().enumerate() {
+                        crate::profile::run_case(&mut peer, &prepared, i, case).with_context(
+                            || format!("fixed-memory readiness case {i} for {}", prepared.id),
+                        )?;
+                    }
+                }
                 let receipt = peer.checked(json!({"op":"fixed_ready", "peak_mib":peak}))?;
-                ensure!(receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0), "worker cannot confirm physical backing");
-                if peer.load_report.is_null() { peer.load_report = json!({}); }
-                peer.load_report["fixed_memory"] = json!({"reserved_mib":peak,"device":domain,"receipt":receipt});
+                ensure!(
+                    receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
+                    "worker cannot confirm physical backing"
+                );
+                if peer.load_report.is_null() {
+                    peer.load_report = json!({});
+                }
+                peer.load_report["fixed_memory"] =
+                    json!({"reserved_mib":peak,"device":domain,"receipt":receipt});
             } else {
                 peer.load_model(&installed)?;
             }

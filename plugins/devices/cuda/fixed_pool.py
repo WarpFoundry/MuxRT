@@ -63,6 +63,13 @@ class FixedPool:
         attr = getattr(self.rt.cudaMemPoolAttr, name)
         return int(checked(self.rt.cudaMemPoolGetAttribute(self.pool, attr)))
 
+    def oom(self, exc):
+        import torch
+        if isinstance(exc, torch.OutOfMemoryError) or getattr(exc, "error_code", None) == 2:
+            return {"error_kind": "fixed_memory_exhausted",
+                    "error": f"{exc}; fixed {self.peak} MiB, pool {self.bytes} bytes, peak used {self.attribute('cudaMemPoolAttrUsedMemHigh')} bytes"}
+        return {}
+
     def receipt(self):
         import torch
         torch.cuda.synchronize()

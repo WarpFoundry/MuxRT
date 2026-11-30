@@ -169,7 +169,7 @@ class ProjectionGraphs:
         # in that pool; the static input was allocated outside it. Weights have
         # a separate owner and are pinned only while the graph exists.
         pool = graph.pool()
-        private = sum(
+        private = out.untyped_storage().nbytes() if torch.cuda.get_allocator_backend() == "cudaMallocAsync" else sum(
             s["total_size"]
             for s in torch.cuda.memory_snapshot()
             if s.get("segment_pool_id") == pool and s["device"] == weight.device.index

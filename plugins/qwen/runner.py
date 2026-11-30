@@ -259,6 +259,20 @@ class Instance:
         self.sessions[req["id"]] = session
         self.index_session(session)
 
+    def verify_fixed_pages(self):
+        pool = self.graph.pages
+        if pool is None:
+            return
+        width = pool.width
+        slots = self.plan["max_sessions"]
+        per_session = (self.plan["context"] + width - 1) // width
+        scratch = int(self.prefixes is not None)
+        if self.verifier:
+            scratch = (self.plan["chunk"] + width - 1) // width + 2
+        need = slots * (per_session + scratch) * sum(self.graph.layer_page_bytes.values())
+        if need > pool.maximum:
+            raise ValueError(f"fixed sessions require {need} KV bytes, page pool has {pool.maximum}")
+
     def check_page_admission(self, incoming):
         pool = self.graph.pages
         layers = self.graph.layer_page_bytes
@@ -793,6 +807,17 @@ def serve():
                 fixed_pool = FixedPool(r["domain"], r["peak_mib"], r["outside_pool_mib"])
                 value = {"prepared": True}
             elif op == "fixed_ready":
+                worker.verify_fixed_pages()
+                graphs = worker.graph.weights.graphs
+                if graphs:
+                    weights = worker.graph.weights
+                    key = "lm_head.weight" if "lm_head.weight" in weights.index else "embed_tokens.weight"
+                    sample_weight = weights.get(key)
+                    for width in graphs.buckets:
+                        hidden = worker.torch.zeros((width, sample_weight.shape[1]), dtype=sample_weight.dtype, device=worker.device)
+                        weights.vocabulary(hidden)
+                    if {key[-1] for key in graphs.entries} != set(graphs.buckets):
+                        raise ValueError("fixed plan could not capture all declared CUDA graph widths")
                 value = fixed_pool.receipt()
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
@@ -863,6 +888,8 @@ def serve():
                 response["error_kind"] = "plan_input_mismatch"
             elif isinstance(err, SessionBusy) and (op == "open" or (op == "restore" and r["id"] not in worker.sessions)):
                 response.update(error_kind="session_busy", owner=err.owner)
+            if fixed_pool is not None:
+                response.update(fixed_pool.oom(err))
             wire = json.dumps(response, ensure_ascii=False)
         print(wire, flush=True)
         if op == "unload":

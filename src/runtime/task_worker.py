@@ -5,6 +5,8 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# ABI 1 extensions may import a bundled plugin by its original Python name.
+sys.path.append(str(Path(__file__).resolve().parents[1] / "compat/plugin-paths"))
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 

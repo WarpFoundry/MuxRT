@@ -29,6 +29,11 @@ def describe(d, args, capacity, features, root):
                               session_mib={device: 32, "cpu:0": 16}, work_mib={device: 256 + stream_mib},
                               options=dict(weights=str(d), weight_stream_mib=stream_mib, architecture_module=str(root / "plugins/small_gpu" /
                                   ("bge.py" if embedding else "whisper.py")))))
+            if embedding:
+                # Bound a full terminal batch before a more specific shape has been measured.
+                single = plans[-1]["work_mib"][device]
+                plans[-1].update(batch={task: 4}, work_mib={device: 4 * single},
+                                 batch_work_mib=[{device: n * single} for n in range(1, 5)])
             if whisper:
                 plans[-1]["tasks"].append("asr-stream")
                 plans[-1]["lazy_session_domains"] = [device, "cpu:0"]

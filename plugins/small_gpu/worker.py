@@ -67,6 +67,12 @@ class GPUBackend:
         self.torch = torch
         self.openers = {name: getattr(model, model.entries[name]) for name in tasks}
 
+    def predict_batch(self, task, rows):
+        if self.managed is not None:
+            self.managed.begin_step()
+        with self.torch.inference_mode():
+            return self.model.predict_batch(task, rows)
+
     def warmup(self, config):
         with self.torch.inference_mode():
             result = self.model.warmup(config)

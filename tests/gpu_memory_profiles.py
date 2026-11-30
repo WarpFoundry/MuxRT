@@ -109,7 +109,7 @@ def trial(directory, config):
     single_peak = {
         p["model"]: measured[p["model"]]["grant_mib"]
         + max(
-            p["work_mib"][d],
+            (p.get("load_work_mib") or (p.get("batch_work_mib") or [p["work_mib"]])[0])[d],
             (measured[p["model"]]["report"]["load_peak_mib"] * 115 + 99) // 100
             - measured[p["model"]]["grant_mib"],
         )

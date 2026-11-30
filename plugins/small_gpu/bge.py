@@ -34,14 +34,18 @@ class Encoder:
     def linear(self, x, name):
         return F.linear(x, self.w[name+".weight"], self.w[name+".bias"])
 
-    def steps(self, data):
+    @staticmethod
+    def texts(data):
         texts = data["texts"]
         if not isinstance(texts, list) or not 1 <= len(texts) <= 8 or not all(isinstance(t, str) for t in texts):
             raise ValueError("embedding expects 1 to 8 strings in texts")
+        return texts
+
+    def encode(self, texts):
         batch = self.tokenizer(texts, padding=True, return_tensors="pt")
         if batch.input_ids.shape[1] > self.limit:
             raise ValueError("text exceeds model context")
-        count = int(batch.attention_mask.sum())
+        counts = batch.attention_mask.sum(dim=1).tolist()
         for key, tensor in batch.items():
             batch[key] = self.transfers.move(tensor, "cuda", "encoded_input")
         ids = batch.input_ids
@@ -62,11 +66,42 @@ class Encoder:
             ff = F.gelu(self.linear(x, prefix+"intermediate.dense"))
             x = self.norm(x + self.linear(ff, prefix+"output.dense"), prefix+"output.LayerNorm")
         vectors = F.normalize(x[:, 0], dim=-1)
-        output = dict(vectors=vectors.tolist())
+        return vectors.tolist(), counts
+
+    @staticmethod
+    def output(data, vectors, count):
+        result = {"vectors": vectors}
         if data.get("return_usage"):
-            output["usage"] = dict(input_tokens=count)
-        yield dict(phase="embedding", tokens=count, work=dict(unit="texts", count=len(texts)),
-                   telemetry=dict(samples=len(texts)), output=output)
+            result["usage"] = {"input_tokens": count}
+        return result
+
+    def steps(self, data):
+        texts = self.texts(data)
+        vectors, counts = self.encode(texts)
+        yield dict(phase="embedding", tokens=sum(counts), work=dict(unit="texts", count=len(texts)),
+                   telemetry=dict(samples=len(texts)), output=self.output(data, vectors, sum(counts)))
+
+    def predict_batch(self, task, rows):
+        # Preserve row-local errors, including an overlong sequence rejected by the tokenizer path.
+        try:
+            groups = [self.texts(row) for row in rows]
+            vectors, counts = self.encode([text for group in groups for text in group])
+        except (ValueError, TypeError, KeyError):
+            results = []
+            for row in rows:
+                try:
+                    with closing(self.steps(row)) as steps:
+                        results.append({"ok": next(steps)["output"]})
+                except (ValueError, TypeError, KeyError) as error:
+                    results.append({"error": str(error)})
+            return results
+        results = []
+        offset = 0
+        for row, group in zip(rows, groups, strict=True):
+            end = offset + len(group)
+            results.append({"ok": self.output(row, vectors[offset:end], sum(counts[offset:end]))})
+            offset = end
+        return results
 
 
 Model = Encoder

@@ -44,6 +44,9 @@ def replay(catalog, wav, clips, policy, engine, pressure=None):
         sampler = None
         samples = Path(temp)/"used-mib"
         try:
+            # A concurrent build may replace the deployment path while this server is running.
+            running_engine = Path(f"/proc/{server.pid}/exe")
+            engine_sha256 = hashlib.sha256(running_engine.read_bytes()).hexdigest()
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:
                     break
@@ -158,7 +161,7 @@ def replay(catalog, wav, clips, policy, engine, pressure=None):
                     for key,value in controls.items()}
                 observed["drained_ms"] = max(row["finished_ms"] for group in rows.values() for row in group)
                 observed["drained_ms"] = max(observed["drained_ms"], clips_out[-1]["updates"][-1]["returned_ms"])
-            return dict(**observed, device=gpu, policy=policy, engine_sha256=hashlib.sha256(engine.read_bytes()).hexdigest(), batch_slice_ms=config.get("batch_slice_ms"), timed_decode_by_width=by_width, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
+            return dict(**observed, device=gpu, policy=policy, engine_sha256=engine_sha256, batch_slice_ms=config.get("batch_slice_ms"), timed_decode_by_width=by_width, audio_sha256=ref["asr"]["audio_sha256"], clips=clips_out,
                         audio_s_per_clip=seconds, offered_window_s=duration, background_tokens_from_finished_requests=background_tokens,
                         background_generated_tokens_in_window=sum(r["generated_in_window"] for r in rows["generate"]),
                         device_used_mib=dict(sample_count=len(gpu_mib), peak=max(gpu_mib), minimum=min(gpu_mib)),

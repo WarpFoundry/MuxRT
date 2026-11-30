@@ -9,9 +9,8 @@ pub mod worker;
 mod worker_log;
 mod worker_pipe;
 use anyhow::{anyhow, ensure, Context, Result};
+pub use contracts::RequestFailure;
 pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
-use dispatch::queue::Action;
-pub use dispatch::queue::RequestFailure;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,6 +18,7 @@ use std::{
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
+use worker::InstanceCommand;
 use worker::{Instance, Outcome};
 
 /// A shared service worker failed. The receipt includes any published stream boundary.
@@ -189,11 +189,9 @@ impl Executor {
             sessions: BTreeMap::new(),
         })
     }
-    fn apply(&mut self, action: Action) -> Result<Progress> {
-        let budget = self
-            .step_slice_ms
-            .map(dispatch::queue::StepBudget::from_slice);
-        match self.instance.process_with_budget(&action, budget)? {
+    fn apply(&mut self, action: InstanceCommand<'_>) -> Result<Progress> {
+        let budget = self.step_slice_ms.map(contracts::StepBudget::from_slice);
+        match self.instance.execute(action, budget)? {
             Outcome::RenewalDeclined
             | Outcome::Parked(_)
             | Outcome::ParkRejected(_)
@@ -202,19 +200,19 @@ impl Executor {
             | Outcome::ReportedBatch(_, _)
             | Outcome::Ready(_) => Err(anyhow!("unexpected worker reply to direct request")),
             Outcome::Advanced(progress) => {
-                match &action {
-                    Action::Cancel { id, .. } => {
+                match action {
+                    InstanceCommand::Cancel { id, .. } => {
                         self.sessions.remove(id);
                     }
-                    Action::Step { id, .. } | Action::Input { id, .. }
+                    InstanceCommand::Step { id, .. } | InstanceCommand::Input { id, .. }
                         if progress.output.is_some() =>
                     {
                         self.sessions.remove(id);
                     }
-                    Action::Step {
+                    InstanceCommand::Step {
                         id, start: None, ..
                     }
-                    | Action::Input { id, .. } => {
+                    | InstanceCommand::Input { id, .. } => {
                         if let Some(session) = self.sessions.get_mut(id) {
                             session.checkpoint = None;
                         }
@@ -224,12 +222,12 @@ impl Executor {
                 Ok(progress)
             }
             Outcome::Rejected(e) => {
-                if let Action::Step {
+                if let InstanceCommand::Step {
                     id, start: None, ..
                 }
-                | Action::Input { id, .. } = action
+                | InstanceCommand::Input { id, .. } = action
                 {
-                    self.sessions.remove(&id);
+                    self.sessions.remove(id);
                 }
                 Err(e.into())
             }
@@ -275,11 +273,9 @@ impl Executor {
                 .collect(),
         };
         let id = request.id.clone();
-        let progress = self.apply(Action::Step {
-            plan: 0,
-            id: id.clone(),
-            start: Some(request.into()),
-            cold: false,
+        let progress = self.apply(InstanceCommand::Step {
+            id: &id,
+            start: Some(&request),
         })?;
         if progress.output.is_none() {
             self.sessions.insert(id, admission);
@@ -289,10 +285,9 @@ impl Executor {
     /// Ask an elastic worker to return resident memory at a safe point.
     /// The host may reassign only the confirmed released_mib in the report.
     pub fn trim_memory(&mut self, domain: &str, mib: u64) -> Result<Value> {
-        let progress = self.apply(Action::TrimMemory {
+        let progress = self.apply(InstanceCommand::TrimMemory {
             keep_page_quota: false,
-            plan: 0,
-            domain: domain.into(),
+            domain,
             mib,
         })?;
         if let Some(message) = progress.telemetry["error"].as_str() {
@@ -302,11 +297,7 @@ impl Executor {
     }
     /// Return only unused pool quota. The caller keeps physical memory samples unchanged.
     pub fn revoke_pool(&mut self, domain: &str, mib: u64) -> Result<u64> {
-        let progress = self.apply(Action::RevokePool {
-            plan: 0,
-            domain: domain.into(),
-            mib,
-        })?;
+        let progress = self.apply(InstanceCommand::RevokePool { domain, mib })?;
         if let Some(message) = progress.telemetry["error"].as_str() {
             return Err(anyhow!("{message}"));
         }
@@ -326,11 +317,7 @@ impl Executor {
     }
     /// Grant cache capacity up to the plan ceiling after the host has reserved it.
     pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
-        self.apply(Action::GrowCache {
-            plan: 0,
-            domain: domain.into(),
-            mib,
-        })?;
+        self.apply(InstanceCommand::GrowCache { domain, mib })?;
         Ok(())
     }
     /// Transfer an idle session between two admitted direct executors. Commit on restore acknowledgment.
@@ -355,10 +342,7 @@ impl Executor {
             .transfer("restore", id, folder.path(), staging_bytes)?;
         // The destination now owns a restored session even if source cancellation subsequently fails.
         target.sessions.insert(id.to_owned(), admission);
-        let released = self.apply(Action::Cancel {
-            plan: 0,
-            id: id.into(),
-        });
+        let released = self.apply(InstanceCommand::Cancel { id });
         let mut receipt = json!({"snapshot":written,"destination":restored,"source_release":null});
         if let Some(bytes) = serialized {
             receipt["serialized_bytes"] = bytes.into();
@@ -384,25 +368,13 @@ impl Executor {
         Ok(receipt)
     }
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<Progress> {
-        self.apply(Action::Input {
-            plan: 0,
-            id: id.into(),
-            chunk,
-        })
+        self.apply(InstanceCommand::Input { id, chunk: &chunk })
     }
     pub fn step(&mut self, id: &str) -> Result<Progress> {
-        self.apply(Action::Step {
-            plan: 0,
-            id: id.into(),
-            start: None,
-            cold: false,
-        })
+        self.apply(InstanceCommand::Step { id, start: None })
     }
     pub fn cancel(&mut self, id: &str) -> Result<()> {
-        self.apply(Action::Cancel {
-            plan: 0,
-            id: id.into(),
-        })?;
+        self.apply(InstanceCommand::Cancel { id })?;
         Ok(())
     }
 }

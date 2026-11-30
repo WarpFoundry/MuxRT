@@ -1,0 +1,211 @@
+//! Translate machine-wide scheduling decisions into operations on this worker.
+use super::*;
+use dispatch::queue::Action;
+
+impl Instance {
+    pub fn process(&mut self, a: &Action) -> Result<Outcome> {
+        self.process_with_budget(a, None)
+    }
+
+    pub fn process_with_budget(
+        &mut self,
+        a: &Action,
+        budget: Option<StepBudget>,
+    ) -> Result<Outcome> {
+        let p = &mut self.peer;
+        match a {
+            Action::Park(task) => {
+                let mut images = Vec::with_capacity(task.sessions.len());
+                for (id, allowance) in task.session_budgets() {
+                    let Some(limit) = allowance.checked_mul(1 << 20) else {
+                        return Ok(Outcome::ParkRejected("host image quota overflow".into()));
+                    };
+                    let dir = match tempfile::tempdir() {
+                        Ok(dir) => dir,
+                        Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),
+                    };
+                    if let Err(reason) = self.snapshot_reported(
+                        "export",
+                        id,
+                        dir.path(),
+                        Some(limit),
+                        &mut ReplyMetadata::default(),
+                    )? {
+                        return Ok(Outcome::ParkRejected(reason));
+                    }
+                    match host_state::HostCheckpoint::capture(dir.path(), limit) {
+                        Ok(image) => images.push(image),
+                        Err(e) => return Ok(Outcome::ParkRejected(e.to_string())),
+                    }
+                }
+                // Every image is in supervisor memory. The actor reaps this worker before acknowledgment.
+                return Ok(Outcome::Parked(images));
+            }
+            Action::RenewAndStep {
+                start,
+                id,
+
+                domain,
+                object,
+                mib,
+                ..
+            } => {
+                if !self.renew_resident(domain, object, *mib)? {
+                    return Ok(Outcome::RenewalDeclined);
+                }
+                return self.execute(
+                    InstanceCommand::Step {
+                        id,
+                        start: start.as_deref(),
+                    },
+                    budget,
+                );
+            }
+            Action::GrowAndStep {
+                id, domain, mib, ..
+            } => {
+                self.execute(InstanceCommand::GrowCache { domain, mib: *mib }, None)?;
+                return self.execute(InstanceCommand::Step { id, start: None }, budget);
+            }
+            Action::Restore(task) => {
+                for (domain, mib) in &task.growth {
+                    self.execute(InstanceCommand::GrowCache { domain, mib: *mib }, None)?;
+                }
+                let dir = match tempfile::tempdir().and_then(|dir| {
+                    task.checkpoint
+                        .materialize(dir.path())
+                        .map_err(std::io::Error::other)?;
+                    Ok(dir)
+                }) {
+                    Ok(dir) => dir,
+                    Err(error) => {
+                        return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(format!(
+                            "materializing host checkpoint: {error}"
+                        ))))
+                    }
+                };
+                let mut command = json!({"op":"restore","id":task.id,
+                    "directory":dir.path(),"staging_bytes":task.checkpoint.bytes()});
+                if !self.peer.bounded_staging {
+                    return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
+                        "worker does not support bounded snapshot staging".into(),
+                    )));
+                }
+                if let Some(position) = &task.boundary {
+                    if self.load_report()["verified_input_snapshot"] != true
+                        || contracts::snapshot_compatibility(&position.codec, self.load_report())
+                            != Some(true)
+                    {
+                        return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
+                            "destination has incompatible verified input checkpoint codec".into(),
+                        )));
+                    }
+                    let partial: Value = serde_json::from_slice(&position.partial)?;
+                    command["expected_boundary"] =
+                        json!({"next_sequence":position.sequence,"partial":partial});
+                }
+                let mut metadata = ReplyMetadata::default();
+                return Ok(match self.peer.call_reported(command, &mut metadata)? {
+                    Ok(report) => Outcome::Restored(report),
+                    Err(reason) => match metadata.session_owner {
+                        Some(owner) => Outcome::SessionBusy { owner, reason },
+                        None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
+                    },
+                });
+            }
+            Action::Prepare { .. } => {
+                return Err(anyhow!("release preparation belongs to the host"))
+            }
+            Action::Consolidate(_) => {
+                return Err(anyhow!("migration requires two admitted workers"))
+            }
+            Action::Prewarm { .. } => return Ok(Outcome::Ready(p.warmup_report.clone())),
+            Action::Batch {
+                jobs,
+                resume,
+                resident_grant,
+                ..
+            } => {
+                let mut command = if *resume {
+                    json!({"op":"tick_batch","ids":jobs.iter().map(|j|&j.id).collect::<Vec<_>>()})
+                } else {
+                    json!({"op":"batch","requests":jobs})
+                };
+                if !resident_grant.is_empty() {
+                    command["resident_grant_mib"] = json!(resident_grant);
+                }
+                let mut report = ReplyMetadata::default();
+                let mut raw = p
+                    .call_reported(command, &mut report)?
+                    .map_err(|e| anyhow!("{e}"))?;
+                if !resident_grant.is_empty() {
+                    ensure!(
+                        report
+                            .batch_report
+                            .as_ref()
+                            .and_then(|v| v["batch_resident_ready"].as_bool())
+                            .is_some(),
+                        "missing batch resident grant receipt"
+                    );
+                }
+                let replies = raw
+                    .as_array_mut()
+                    .context("expected one reply per batch member")?;
+                ensure!(jobs.len() == replies.len(), "invalid batch length");
+                let mut items = Vec::with_capacity(jobs.len());
+                for (job, reply) in jobs.iter().zip(replies) {
+                    ensure!(reply["id"] == job.id, "mismatched batch member");
+                    if let Some(e) = reply["error"].as_str() {
+                        items.push(Err(if reply["error_kind"] == "model_output_error" {
+                            RequestFailure::ModelOutput(e.into())
+                        } else {
+                            RequestFailure::InvalidRequest(e.into())
+                        }))
+                    } else {
+                        let p: Progress = serde_json::from_value(reply["ok"].take())?;
+                        ensure!(*resume || p.output.is_some(), "batch work must be terminal");
+                        items.push(Ok(p))
+                    }
+                }
+                return Ok(match report.batch_report {
+                    Some(report) => Outcome::ReportedBatch(items, report),
+                    None => Outcome::Batch(items),
+                });
+            }
+            Action::Step { id, start, .. } => self.execute(
+                InstanceCommand::Step {
+                    id,
+                    start: start.as_deref(),
+                },
+                budget,
+            ),
+            Action::Input { id, chunk, .. } => {
+                self.execute(InstanceCommand::Input { id, chunk }, budget)
+            }
+            Action::Cancel { id, .. } => self.execute(InstanceCommand::Cancel { id }, budget),
+            Action::GrowCache { domain, mib, .. } => {
+                self.execute(InstanceCommand::GrowCache { domain, mib: *mib }, budget)
+            }
+            Action::RevokePool { domain, mib, .. } => {
+                self.execute(InstanceCommand::RevokePool { domain, mib: *mib }, budget)
+            }
+            Action::TrimWeights { domain, mib, .. } => {
+                self.execute(InstanceCommand::TrimWeights { domain, mib: *mib }, budget)
+            }
+            Action::TrimMemory {
+                domain,
+                mib,
+                keep_page_quota,
+                ..
+            } => self.execute(
+                InstanceCommand::TrimMemory {
+                    domain,
+                    mib: *mib,
+                    keep_page_quota: *keep_page_quota,
+                },
+                budget,
+            ),
+            Action::Unload { .. } => self.execute(InstanceCommand::Unload, budget),
+        }
+    }
+}

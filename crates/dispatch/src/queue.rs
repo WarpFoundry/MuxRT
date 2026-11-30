@@ -4,7 +4,8 @@ mod batching;
 mod deadlines;
 mod reservation;
 mod routing;
-pub use deadlines::{StepBudget, StreamDeadline};
+pub use contracts::{RequestFailure, StepBudget};
+pub use deadlines::StreamDeadline;
 mod headroom;
 mod health;
 mod inputs;
@@ -37,31 +38,6 @@ use std::{
 pub use stream_checkpoint::{BoundaryCapture, BoundaryWork, SavedBoundary, SavedPosition};
 
 type QueueRank = (bool, bool, std::cmp::Reverse<i64>);
-
-/// A single request failed while the instance remains available to its other sessions.
-#[derive(Debug)]
-pub enum RequestFailure {
-    InvalidRequest(String),
-    ModelOutput(String),
-}
-
-impl RequestFailure {
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::InvalidRequest(_) => "invalid_request",
-            Self::ModelOutput(_) => "model_output_error",
-        }
-    }
-}
-
-impl std::fmt::Display for RequestFailure {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Self::InvalidRequest(message) | Self::ModelOutput(message)) = self;
-        f.write_str(message)
-    }
-}
-
-impl std::error::Error for RequestFailure {}
 
 #[derive(PartialEq, Eq)]
 enum RowResult {

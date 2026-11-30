@@ -1,4 +1,6 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
+mod execution;
+pub use execution::{RequestFailure, StepBudget};
 mod execution_tier;
 mod plan_validation;
 pub use execution_tier::{ExecutionTier, TierObservation};

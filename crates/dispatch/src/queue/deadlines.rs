@@ -1,32 +1,6 @@
 //! Forecast only work the plan can describe, up to the next safe point or a declared tail.
 use super::*;
 
-/// The slice starts at the model tick. Competitors' deadlines keep running
-/// while the worker loads weights, opens the session or repays cache debt.
-#[derive(Clone, Copy)]
-pub struct StepBudget {
-    maximum_ms: f64,
-    competitor: Option<(Instant, f64)>,
-}
-
-impl StepBudget {
-    pub fn from_slice(ms: std::num::NonZeroU64) -> Self {
-        Self {
-            maximum_ms: ms.get() as f64,
-            competitor: None,
-        }
-    }
-
-    pub fn remaining_ms(&self) -> f64 {
-        match self.competitor {
-            Some((at, left)) => self
-                .maximum_ms
-                .min((left - at.elapsed().as_secs_f64() * 1000.).max(0.)),
-            None => self.maximum_ms,
-        }
-    }
-}
-
 struct SerialMargin<'a> {
     queue: &'a str,
     cutoff: &'a str,
@@ -628,10 +602,10 @@ impl Dispatcher {
             .competing_margins(first, &self.catalog.plans[action.plan()], now)
             .first()
             .map(|(ms, _)| *ms);
-        Some(StepBudget {
-            maximum_ms: slice_ms.or(competitor_ms)?,
-            competitor: competitor_ms.map(|left| (now, left)),
-        })
+        Some(StepBudget::with_competitor(
+            slice_ms.or(competitor_ms)?,
+            competitor_ms.map(|left| (now, left)),
+        ))
     }
 
     pub(super) fn step_deadline(

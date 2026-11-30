@@ -41,6 +41,15 @@ struct Device {
     uint32_t version{};
     std::string name;
     std::string pci_id;
+    std::string bdf;
+
+    Json profile_target() const {
+        ze_driver_properties_t properties{ZE_STRUCTURE_TYPE_DRIVER_PROPERTIES};
+        check(zeDriverGetProperties(driver, &properties), "read NPU driver revision");
+        return {{"queue","npu:" + bdf},{"driver_version",properties.driverVersion},
+                {"graph_version",std::to_string(ZE_MAJOR_VERSION(version)) + "." +
+                                 std::to_string(ZE_MINOR_VERSION(version))}};
+    }
 };
 
 static Device discover(const std::string& bdf) {
@@ -85,7 +94,7 @@ static Device discover(const std::string& bdf) {
                 }
                 if (identical != 1) continue;
             }
-            matches.push_back({driver, handle, nullptr, 0, props.name, "0x8086:" + expected});
+            matches.push_back({driver, handle, nullptr, 0, props.name, "0x8086:" + expected, bdf});
         }
     }
     if (matches.size() != 1) throw runtime_error("cannot uniquely resolve Intel NPU " + bdf);
@@ -181,6 +190,7 @@ class Graph {
     std::vector<Tensor> tensors;
     std::vector<uint8_t> binary;
     size_t submitted = 0;
+    bool calibrated = false;
     uint32_t ordinal = 0;
 
     void execute() {
@@ -227,11 +237,27 @@ public:
         if (context) zeContextDestroy(context);
     }
 
-    Json load(const Json& options, uint64_t budget = UINT64_MAX) {
+    uint64_t context_ddr_bytes() const {
+        // This ABI slot first appeared in the v1.5 extension. The Linux driver reports bytes.
+        if (ZE_MINOR_VERSION(device.version) < 5 || !device.api->pfnQueryContextMemory)
+            throw runtime_error("driver does not support NPU context memory profiling");
+        ze_graph_memory_query_t query{};
+        check(device.api->pfnQueryContextMemory(context, ZE_GRAPH_QUERY_MEMORY_DDR, &query),
+              "query NPU context DDR");
+        return query.allocated;
+    }
+
+    Json load(const Json& options, uint64_t budget = UINT64_MAX, Json* samples = nullptr) {
+        auto sample = [&](const char* phase) {
+            if (samples) (*samples)[phase] = context_ddr_bytes();
+        };
         auto minimum = options.at("min_graph_version").get<std::vector<unsigned>>();
         if (minimum.size() != 2 || ZE_MAJOR_VERSION(device.version) != minimum[0] ||
             ZE_MINOR_VERSION(device.version) < minimum[1] || options.at("pci_id") != device.pci_id)
             throw runtime_error("incompatible device or graph extension version");
+        calibrated = options.contains("memory_profile_target");
+        if (calibrated && options.at("memory_profile_target") != device.profile_target())
+            throw runtime_error("NPU memory profile target changed; regenerate the deployment catalog");
         std::ifstream file(options.at("blob").get<std::string>(), std::ios::binary | std::ios::ate);
         if (!file) throw runtime_error("cannot read NPU graph");
         auto size = file.tellg();
@@ -248,6 +274,7 @@ public:
 
         ze_context_desc_t ctx{ZE_STRUCTURE_TYPE_CONTEXT_DESC};
         check(zeContextCreate(device.driver, &ctx, &context), "create context");
+        sample("context_created");
         uint32_t n = 0;
         check(zeDeviceGetCommandQueueGroupProperties(device.handle, &n, nullptr), "count queue groups");
         std::vector<ze_command_queue_group_properties_t> groups(n, {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_GROUP_PROPERTIES});
@@ -261,11 +288,13 @@ public:
         l.commandQueueGroupOrdinal = ordinal;
         check(zeCommandListCreate(context, device.handle, &l, &list), "create list");
 
+        sample("queue_created");
         ze_graph_desc_t desc{ZE_STRUCTURE_TYPE_GRAPH_DESC};
         desc.format = ZE_GRAPH_FORMAT_NATIVE;
         desc.inputSize = binary.size();
         desc.pInput = binary.data();
         check(device.api->pfnCreate(context, device.handle, &desc, &graph), "load native graph");
+        sample("graph_created");
         ze_graph_properties_t props{ZE_STRUCTURE_TYPE_GRAPH_PROPERTIES};
         check(device.api->pfnGetProperties(graph, &props), "read graph properties");
         Json ports = Json::object();
@@ -289,6 +318,7 @@ public:
             check(device.api->pfnGetProperties2(graph, &extended), "read initialization stages");
             stages = extended.initStageRequired;
         }
+        sample("ports_bound");
         if (stages & ZE_GRAPH_STAGE_INITIALIZE) check(device.api->pfnGraphInitialize(graph), "initialize graph");
         if (stages & ZE_GRAPH_STAGE_COMMAND_LIST_INITIALIZE) {
             check(device.api->pfnAppendGraphInitialize(list, graph, nullptr, 0, nullptr), "record initialization");
@@ -298,8 +328,22 @@ public:
         }
         check(device.api->pfnAppendGraphExecute(list, graph, nullptr, nullptr, 0, nullptr), "record execution");
         check(zeCommandListClose(list), "close execution list");
-        return {{"device",device.name},{"queue_ordinal",ordinal},{"sha256",hex},{"ports",ports},
-                {"npu_graph_storage",{{"blob_bytes",binary.size()},{"port_bytes",port_bytes}}}};
+        sample("ready");
+        Json report = {{"device",device.name},{"queue_ordinal",ordinal},{"sha256",hex},{"ports",ports},
+                       {"npu_graph_storage",{{"blob_bytes",binary.size()},{"port_bytes",port_bytes}}}};
+        if (calibrated) report["npu_context_ddr_bytes"] = context_ddr_bytes();
+        return report;
+    }
+
+    Json profile(const Json& spec) {
+        Json samples = Json::object();
+        auto report = load(spec, UINT64_MAX, &samples);
+        for (const auto& t : tensors) if (t.input) std::memset(t.buffer, 0, t.bytes());
+        execute();
+        samples["after_forward"] = context_ddr_bytes();
+        report["context_ddr_bytes"] = std::move(samples);
+        report.update(device.profile_target());
+        return report;
     }
 
     void run_buffers(const GraphBuffer* buffers, size_t count) {
@@ -344,8 +388,10 @@ public:
         const auto us = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count();
         rusage usage{};
         getrusage(RUSAGE_SELF, &usage);
-        return {{"worker_pid",getpid()},{"worker_peak_rss_kib",usage.ru_maxrss},
+        Json report = {{"worker_pid",getpid()},{"worker_peak_rss_kib",usage.ru_maxrss},
                 {"completed_submissions",++submitted},{"submit_and_wait_us",us},{"queue_ordinal",ordinal}};
+        if (calibrated && submitted == 1) report["npu_context_ddr_bytes"] = context_ddr_bytes();
+        return report;
     }
 
     Json submit_tensors(const Json& inputs) {
@@ -406,6 +452,16 @@ public:
 #ifdef EDGE_GRAPH_LIBRARY
 // Error text is owned by the calling thread and valid until its next graph operation.
 static thread_local std::string last_error;
+
+extern "C" const char* edge_graph_profile(const char* bdf, const char* options, const char** out) {
+    static thread_local std::string receipt;
+    try {
+        Graph graph(discover(bdf));
+        receipt = graph.profile(Json::parse(options)).dump();
+        *out = receipt.c_str();
+        return nullptr;
+    } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
+}
 
 extern "C" const char* edge_graph_open(const char* bdf, const char* options, Graph** out) {
     try {
@@ -598,8 +654,13 @@ int main(int argc, char** argv) {
         if (argc == 3 && std::string(argv[1]) == "--probe") {
             auto d = discover(argv[2]);
             std::cout << Json({{"name",d.name},{"graph_version",std::to_string(ZE_MAJOR_VERSION(d.version))+"."+std::to_string(ZE_MINOR_VERSION(d.version))}}).dump() << '\n';
+        } else if (argc == 3 && std::string(argv[1]) == "--profile-graph") {
+            Json spec;
+            std::cin >> spec;
+            Graph graph(discover(argv[2]));
+            std::cout << graph.profile(spec).dump() << '\n';
         } else if (argc == 1) serve();
-        else throw runtime_error("usage: edge_npu [--probe PCI_BDF]");
+        else throw runtime_error("usage: edge_npu [--probe PCI_BDF | --profile-graph PCI_BDF]");
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
 #endif

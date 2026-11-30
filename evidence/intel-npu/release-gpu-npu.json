@@ -1,0 +1,887 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "driver": {
+    "ready": true,
+    "memory_domains": [
+      "cpu:0"
+    ],
+    "features": [
+      "npu",
+      "intel_vpu",
+      "native-graph-v1"
+    ],
+    "pci_id": "0x8086:0xad1d",
+    "graph_version": "1.14",
+    "name": "Intel(R) AI Boost",
+    "provider": "intel-npu"
+  },
+  "gpu": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "shared_domain": {
+    "cpu:0": 96
+  },
+  "graph_sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2",
+  "upstream": {
+    "mnist-12.onnx": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
+    "input_0.pb": "d44b08082c3ded89e081f699a9d604239818c805ee8b5d03cd80f338e641c720",
+    "output_0.pb": "153a5b1d96f9a544fc398f8c1837b994bbf5f26d3d12a7eff2ec63f7fb2317e1"
+  },
+  "tolerance": {
+    "atol": 0.1,
+    "rtol": 0.02
+  },
+  "output": {
+    "Plus214_Output_0": {
+      "shape": [
+        1,
+        10
+      ],
+      "values": [
+        -37.03125,
+        -5.484375,
+        24.390625,
+        62.71875,
+        35.53125,
+        33.84375,
+        -29.109375,
+        38.0,
+        -45.125,
+        -71.5625
+      ]
+    }
+  },
+  "reference": {
+    "Plus214_Output_0": {
+      "shape": [
+        1,
+        10
+      ],
+      "values": [
+        -37.045936584472656,
+        -5.500681400299072,
+        24.384777069091797,
+        62.737464904785156,
+        35.51966094970703,
+        33.866981506347656,
+        -29.0888671875,
+        38.01200485229492,
+        -45.072669982910156,
+        -71.5939712524414
+      ]
+    }
+  },
+  "predicted": 3,
+  "max_abs": 0.05233001708984375,
+  "sdk_busy_delta_us": 1054,
+  "service_busy_delta_us": 996,
+  "cold_service_elapsed_ms": 30.176855999999997,
+  "cold_service_telemetry": {
+    "completed_submissions": 1,
+    "queue_ordinal": 0,
+    "submit_and_wait_us": 2214,
+    "worker_peak_rss_kib": 28188,
+    "worker_pid": 850910
+  },
+  "auto_plan": "mnist-12@npu:0000:00:0b.0",
+  "invalid_shape_error": "input shape mismatch: Input3",
+  "concurrent": {
+    "requests": 16,
+    "npu_busy_delta_us": 10188,
+    "gpu_tokens": [
+      8160,
+      513,
+      279,
+      5656,
+      314,
+      279,
+      1814,
+      9711,
+      303,
+      80425,
+      1906,
+      25,
+      271,
+      16,
+      13,
+      220,
+      2972,
+      2033,
+      6636,
+      667,
+      332,
+      198,
+      17,
+      13,
+      220,
+      2972,
+      92118,
+      332,
+      198,
+      18,
+      13,
+      220,
+      2972,
+      46435,
+      332,
+      198,
+      19,
+      13,
+      220,
+      2972,
+      32,
+      81887,
+      332,
+      198,
+      20,
+      13,
+      220,
+      2972
+    ],
+    "gpu_matches_reference": true,
+    "gpu_step_resources": {
+      "activation_transfer_bytes": 0,
+      "cuda_peak_allocated_mib": 1014.90869140625,
+      "decode_batch_ready": false,
+      "graph_pinned_weight_bytes": 0,
+      "process_peak_rss_mib": 2209.74609375,
+      "reclaimable_weight_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 950
+      },
+      "retained_weight_bytes": {
+        "cuda": 996229824
+      },
+      "transfers": {
+        "bytes_by_role": {
+          "embedding_rows": 282624,
+          "weights": 49817930432
+        },
+        "bytes_by_route": {
+          "cpu->cuda:0": 49818213056
+        }
+      }
+    },
+    "service_dispatch_overlap_us": 18942,
+    "first_dispatch_p95_ms": 0.0189,
+    "elapsed_p95_ms": 1.9788679999999998,
+    "npu_steps": [
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7320473,
+        "estimated_step_ms": 1.396088,
+        "finish_us": 7322437,
+        "ms": 1.7740570000000002,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 3,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 1146,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 53,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7323213,
+        "estimated_step_ms": 1.4716818,
+        "finish_us": 7324833,
+        "ms": 1.48794,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 4,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 1082,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 54,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7325841,
+        "estimated_step_ms": 1.47493344,
+        "finish_us": 7327438,
+        "ms": 1.452256,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 5,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 1016,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 55,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7328152,
+        "estimated_step_ms": 1.470397952,
+        "finish_us": 7329774,
+        "ms": 1.545638,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 6,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 916,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 56,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7330515,
+        "estimated_step_ms": 1.4854459616,
+        "finish_us": 7332180,
+        "ms": 1.550009,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 7,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 1038,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 57,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7333119,
+        "estimated_step_ms": 1.49835856928,
+        "finish_us": 7334301,
+        "ms": 1.075943,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 8,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 496,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 58,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7335254,
+        "estimated_step_ms": 1.4138754554240003,
+        "finish_us": 7336387,
+        "ms": 1.0915810000000001,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 9,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 497,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 59,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7337277,
+        "estimated_step_ms": 1.3494165643392004,
+        "finish_us": 7338381,
+        "ms": 0.977096,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 10,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 490,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 60,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7339293,
+        "estimated_step_ms": 1.2749524514713606,
+        "finish_us": 7340477,
+        "ms": 1.02155,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 11,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 502,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 61,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7341189,
+        "estimated_step_ms": 1.2242719611770885,
+        "finish_us": 7342152,
+        "ms": 0.8666210000000001,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 12,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 542,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 62,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7342842,
+        "estimated_step_ms": 1.152741768941671,
+        "finish_us": 7343743,
+        "ms": 0.7929620000000001,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 13,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 476,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 63,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7344289,
+        "estimated_step_ms": 1.080785815153337,
+        "finish_us": 7345060,
+        "ms": 0.756933,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 14,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 470,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 64,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7345570,
+        "estimated_step_ms": 1.0160152521226695,
+        "finish_us": 7346359,
+        "ms": 0.7683180000000001,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 15,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 483,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 65,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7346822,
+        "estimated_step_ms": 0.9664758016981356,
+        "finish_us": 7347662,
+        "ms": 0.819961,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 16,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 477,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 66,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7348178,
+        "estimated_step_ms": 0.9371728413585085,
+        "finish_us": 7348959,
+        "ms": 0.769979,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 17,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 482,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 67,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 7349499,
+        "estimated_step_ms": 0.9037340730868069,
+        "finish_us": 7350325,
+        "ms": 0.8089930000000001,
+        "phase": "npu_graph",
+        "plan": "mnist-12@npu:0000:00:0b.0",
+        "reserved_work_mib": {
+          "cpu:0": 16
+        },
+        "resources": {
+          "completed_submissions": 18,
+          "queue_ordinal": 0,
+          "submit_and_wait_us": 534,
+          "worker_peak_rss_kib": 28188,
+          "worker_pid": 850910
+        },
+        "tokens": 0,
+        "turn": 68,
+        "work": {
+          "count": 1,
+          "unit": "graphs"
+        }
+      }
+    ],
+    "gpu_steps": [
+      {
+        "dispatch_us": 7309146,
+        "finish_us": 7398288,
+        "phase": "prefill"
+      },
+      {
+        "dispatch_us": 7398312,
+        "finish_us": 7481432,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7481460,
+        "finish_us": 7559395,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7559448,
+        "finish_us": 7637569,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7637630,
+        "finish_us": 7717975,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7718009,
+        "finish_us": 7796370,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7796424,
+        "finish_us": 7873028,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7873081,
+        "finish_us": 7950140,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 7950193,
+        "finish_us": 8029119,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8029173,
+        "finish_us": 8108566,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8108623,
+        "finish_us": 8185550,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8185603,
+        "finish_us": 8265281,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8265343,
+        "finish_us": 8347826,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8347868,
+        "finish_us": 8428731,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8428790,
+        "finish_us": 8511468,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8511501,
+        "finish_us": 8591556,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8591587,
+        "finish_us": 8677095,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8677146,
+        "finish_us": 8759999,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8760028,
+        "finish_us": 8842352,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8842395,
+        "finish_us": 8928724,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 8928755,
+        "finish_us": 9007600,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9007622,
+        "finish_us": 9090453,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9090488,
+        "finish_us": 9177059,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9177107,
+        "finish_us": 9263975,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9263990,
+        "finish_us": 9349532,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9349581,
+        "finish_us": 9431831,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9431886,
+        "finish_us": 9512680,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9512719,
+        "finish_us": 9590119,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9590152,
+        "finish_us": 9667928,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9667953,
+        "finish_us": 9744592,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9744620,
+        "finish_us": 9822397,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9822424,
+        "finish_us": 9899125,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9899151,
+        "finish_us": 9976919,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 9976948,
+        "finish_us": 10054639,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10054668,
+        "finish_us": 10134823,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10134851,
+        "finish_us": 10211133,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10211146,
+        "finish_us": 10292885,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10292906,
+        "finish_us": 10382283,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10382320,
+        "finish_us": 10466235,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10466260,
+        "finish_us": 10549740,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10549770,
+        "finish_us": 10631296,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10631321,
+        "finish_us": 10713128,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10713159,
+        "finish_us": 10794064,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10794090,
+        "finish_us": 10873065,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10873130,
+        "finish_us": 10950927,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 10950955,
+        "finish_us": 11027452,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 11027465,
+        "finish_us": 11105351,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 11105378,
+        "finish_us": 11182755,
+        "phase": "decode"
+      },
+      {
+        "dispatch_us": 11182782,
+        "finish_us": 11183507,
+        "phase": "decode"
+      }
+    ]
+  },
+  "isolation": {
+    "terminated_npu_pid": 850910,
+    "reloaded_npu_pid": 851175,
+    "errors_before_recovery": [],
+    "inflight_gpu_matches_alone": true,
+    "gpu_worker_error": "worker closed its reply channel during tick",
+    "npu_survived_gpu_exit": true
+  }
+}

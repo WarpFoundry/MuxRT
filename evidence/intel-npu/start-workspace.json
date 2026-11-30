@@ -1,0 +1,35 @@
+{
+  "before": {
+    "status_during_gpu": "skipped_capacity",
+    "host_budget_mib": 896,
+    "reserved_during_gpu_mib": 832,
+    "gpu_workspace_bytes": 67108864,
+    "gpu_score": 256.0,
+    "npu_start_requests": 2,
+    "capped_free_mib_before_retry": null,
+    "npu_class": 3,
+    "npu_busy_delta_us": 978
+  },
+  "after": {
+    "status_during_gpu": "waiting_workspace",
+    "host_budget_mib": 896,
+    "reserved_during_gpu_mib": 832,
+    "gpu_workspace_bytes": 67108864,
+    "gpu_score": 256.0,
+    "npu_start_requests": 1,
+    "capped_free_mib_before_retry": null,
+    "npu_class": 3,
+    "npu_busy_delta_us": 1016
+  },
+  "external_pressure": {
+    "status_during_gpu": "waiting_workspace",
+    "host_budget_mib": 896,
+    "reserved_during_gpu_mib": 832,
+    "gpu_workspace_bytes": 67108864,
+    "gpu_score": 256.0,
+    "npu_start_requests": 2,
+    "capped_free_mib_before_retry": 111,
+    "npu_class": 3,
+    "npu_busy_delta_us": 979
+  }
+}

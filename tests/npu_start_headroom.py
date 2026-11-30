@@ -3,12 +3,11 @@
 import argparse
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 
 from compute_health import wait_for
-from device_headroom import set_control
+from device_headroom import cap_provider, set_control
 from intel_npu import tensor
 from npu_batch import package
 from package_checkpoints import serve
@@ -23,24 +22,7 @@ def trial(root, fixture, pair):
     (device,) = plan["compute"]
     domain = "cpu:0"
     required = plan["resident_mib"][domain] + plan["load_work_mib"][domain]
-    cap = root / "available"
-    set_control(cap, "unlimited")
-    probe = next(
-        p["command"] for p in config["memory_probes"].values() if domain in p["domains"]
-    )
-    wrapper = root / "cap.py"
-    wrapper.write_text("""import json, subprocess, sys
-domain, cap = sys.argv[1:3]
-sample = json.loads(subprocess.check_output(sys.argv[3:]))
-limit = open(cap).read()
-if limit != "unlimited":
-    sample[domain] = min(sample[domain], int(limit))
-print(json.dumps(sample))
-""")
-    probe.update(
-        args=[str(wrapper), domain, str(cap), probe["program"], *probe.get("args", [])],
-        program=sys.executable,
-    )
+    cap = cap_provider(root, config, domain)
     sample = fixture / "test_data_set_0"
     ((out_name, expected),) = tensor(sample / "output_0.pb").items()
     with serve(root, config, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:

@@ -25,6 +25,8 @@ def load_model(context):
 
     def score(task, data):
         gate = Path(data["gate"]) if "gate" in data else None
+        # Touch host pages and keep them live through this step in the shared-domain trial.
+        staging = bytearray([1]) * (64 << 20) if data.get("host_staging") else None
         deadline = monotonic() + 30
         iterations = 0
         while True:
@@ -39,6 +41,9 @@ def load_model(context):
                 break
             if monotonic() >= deadline:
                 raise TimeoutError("GPU queue hold expired")
-        return {"value": result[0, 0].item(), "submissions": iterations}
+        output = {"value": result[0, 0].item(), "submissions": iterations}
+        if staging is not None:
+            output["host_bytes"] = len(staging)
+        return output
 
     return score

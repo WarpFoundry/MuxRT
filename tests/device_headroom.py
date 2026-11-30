@@ -58,6 +58,28 @@ def set_control(path, value):
     tmp.replace(path)
 
 
+def cap_provider(root, config, domain):
+    cap = root / "available"
+    set_control(cap, "unlimited")
+    probe = next(
+        p["command"] for p in config["memory_probes"].values() if domain in p["domains"]
+    )
+    wrapper = root / "cap.py"
+    wrapper.write_text("""import json, subprocess, sys
+domain, cap = sys.argv[1:3]
+sample = json.loads(subprocess.check_output(sys.argv[3:]))
+limit = open(cap).read()
+if limit != "unlimited":
+    sample[domain] = min(sample[domain], int(limit))
+print(json.dumps(sample))
+""")
+    probe.update(
+        args=[str(wrapper), domain, str(cap), probe["program"], *probe.get("args", [])],
+        program=sys.executable,
+    )
+    return cap
+
+
 def plugin_trial(folder):
     provider = folder / "provider.py"
     control = folder / "available"

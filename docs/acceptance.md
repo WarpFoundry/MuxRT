@@ -2,6 +2,14 @@
 
 仓库从 `ca3880c` 独立建立。下表按桌面定稿的需求组织，提交号可以直接用于 `git show <提交号>`。完整顺序用 `git log --reverse --oneline` 查看。源码、真机结果和硬件协议测试分别保留，以便后续迭代单独复测发生变化的模块。
 
+## 固定额度与串行预启动
+
+RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪时 CUDA 私有池已兑现 1504 MiB，边界预热处理 32 条各长 512 token 的输入。Intel NPU 上的两个实例使用同一份 MNIST-12 图，各预约 113 MiB 共享主存。三份并发启动请求的加载区间互不重叠。就绪后完成 36 个混合请求。NPU 的每次结果均与已知参考逐项核对。[启动时间线、设备回执与结果](../evidence/intel-npu/fixed-residency.json)
+
+只给两个 NPU 实例合计 225 MiB 时，第二个缺 1 MiB。共享服务和独立 SDK 都拒绝启动，第一个实例继续返回正确结果。把上限设为 226 MiB，第二个 SDK 实例成功；保持原服务的 225 MiB 上限，显式卸载第一个实例后也能启动第二个。当两个 SDK 同时争用唯一一份 113 MiB 额度时，恰有一个获准。GPU 上也验证了第二个 SDK 缺 1 MiB 的拒绝路径。[复测脚本](../tests/fixed_residency.py)
+
+同一块 GPU 上，Qwen、Kev、Whisper、BGE 分别通过生成、决策、语音识别、嵌入任务的固定额度回放。覆盖范围以报告中的执行计划、输入和并发配置为准。[四模型完整回放，gzip JSON](../evidence/small-gpu/fixed-four-models.json.gz)
+
 ## 首版交付与复测
 
 首版按四层、十个职责模块交付。小模型覆盖生成、决策、ASR、嵌入，原生设备覆盖纯 GPU、纯 NPU 及两个设备并发。模型包定义代码、权重和执行能力。仓库外模型以自定义启动器在 SDK 和服务得到相同结果，精简安装验证了 CLI、SDK、共享服务三个入口。[模型包](../evidence/small-gpu/release-packages.json) · [自定义启动器](../evidence/small-gpu/external-profile-identity.json) · [GPU/NPU 并发及故障隔离](../evidence/intel-npu/release-gpu-npu.json)

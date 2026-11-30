@@ -14,6 +14,32 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
+## 按模型选择设备和固定额度
+
+固定额度按**模型实例、物理内存域**分别计算，单位为 MiB。启动时一次扣除，空闲时继续保留，卸载完成或实例退出后释放。同一用户的共享服务与独立 SDK 共用这份预约记录。重启使用新的计划时重新核算。
+
+例如，将以下内容保存为 `deployment.json`。路径可以相对于这份配置。第一项省略设备后使用 GPU，第二项指定 NPU。也可以用目录发现的具体设备 ID 选择某一块卡。
+
+```json
+{
+  "models": [
+    {"path": "models/bge-small-zh-v1.5", "max_sessions": 4},
+    {"path": "models/mnist-12", "device": "npu", "prewarm": false}
+  ]
+}
+```
+
+```bash
+python3 tools/catalog.py --deployment deployment.json --python "$MODEL_PYTHON" > catalog.json
+target/release/edge serve catalog.json /tmp/edge-runtime.sock
+```
+
+配置文件中的实例默认预启动。`prewarm: false` 表示按需启动，也可用 `edge start SOCKET PLAN_ID` 单独启动。直接把模型路径传给目录生成器时默认按需启动。多个模型的冷启动和标定依次执行，包括分别指定 GPU 和 NPU 的实例。已就绪的实例可以继续推理。`edge stop SOCKET PLAN_ID` 请求卸载空闲实例，返回 `stopping` 后可通过实例状态确认 `unloaded`。
+
+每个域的额度 = 常驻内存 + 允许增长的缓存 + 可同时驻留的额外批量图 + max(加载临时内存，最大前向工作区 + 最大会话数 × 单会话内存)。常驻部分含权重和计划声明的常驻状态。最大批量、序列长度或输入形状决定实际需验证的执行范围。模型包通过资源声明及边界预热表达这些上限。配置 `memory_profile` 后还会用代表性输入测量并校准。启动时既检查已批额度，也重新读取支持探测的设备余量。任一域的额度不足，该实例启动失败。
+
+CUDA 后端依赖 `cuda.bindings` 和 PyTorch 的 `cudaMallocAsync`。它在就绪前实际分配私有池，池容量从总额度扣除已测 CUDA 上下文占用和池外余量后向下对齐。每模型的 `outside_pool_mib` 默认是 192 MiB。插件直接调用其他分配器时仍需自行约束池外开销。Intel NPU 的原生后端提前装载、预热图和端口缓冲，峰值预算计入实际共享的主存域。该预算约束参与同一引擎预约的实例，操作系统和其他应用仍可申请共享主存。[GPU 和 NPU 真机验收](docs/acceptance.md#固定额度与串行预启动)
+
 ## 在服务运行中单独启动模型，并按实测值分配显存
 
 同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `edge start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
@@ -25,7 +51,7 @@ python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 examples/latent_d
 target/release/edge serve catalog.json /tmp/edge-runtime.sock
 ```
 
-启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。若容量缺口可能随另一执行队列的在途工作区释放而消失，实例保持 `pending`，`lifecycle.prewarm` 报告 `waiting_workspace` 和等待的域。`waiting_quota` 表示正在等待缓存池归还未分配的额度。显式启动可向空闲实例发起这项借用，前提是可借额度能覆盖所有不足的物理域，且实际空闲内存足够。调度器逐笔核对回执后重新准入。通过 `resources` 可查看池的 `revocation_pending_mib`。配置中的自动预热可以等待已发出的回收命令。其他实例已经开始卸载或回收常驻内存、预计返还量能覆盖缺口时，`waiting_release` 表示启动请求在等执行器回执。条件变化后，`waiting_sample` 表示正在复查实时余量。通过准入后继续启动；确定容量不足时返回 `skipped_capacity`，之后可以重试。
+启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。若容量缺口可能随另一执行队列的在途工作区释放而消失，实例保持 `pending`，`lifecycle.prewarm` 报告 `waiting_workspace` 和等待的域。`waiting_quota` 表示正在等待缓存池归还未分配的额度。旧版弹性计划可以向允许出借的空闲实例发起这项借用，前提是可借额度能覆盖所有不足的物理域，且实际空闲内存足够。调度器逐笔核对回执后重新准入。通过 `resources` 可查看池的 `revocation_pending_mib`。配置中的自动预热可以等待已发出的回收命令。其他实例已经开始卸载或回收常驻内存、预计返还量能覆盖缺口时，`waiting_release` 表示启动请求在等执行器回执。条件变化后，`waiting_sample` 表示正在复查实时余量。通过准入后继续启动；确定容量不足时返回 `skipped_capacity`，之后可以重试。
 
 如果持有可借额度的实例正在另一设备队列上计算，`waiting_safe_point` 表示它在步末归还工作区并重新报告额度后，启动可能可行。交互策略允许在普通请求的续算前处理这次借用；已选中的限时请求或正优先级请求优先续算。缓存池按所有者实际回执扣减额度。
 
@@ -53,7 +79,7 @@ target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
 
 服务和离线 SDK 都在创建模型 worker 前复查所需物理域的余量。例如 Intel NPU 在 `cpu:0` 申请共享主存，CUDA 模型可以同时申请显存和主存。每个域须同时满足部署上限和设备探针的最新读数。CUDA 域另扣 `gpu_reserve_mib`。仅提供静态容量的外部设备按部署上限校验。首次 CUDA 校准也执行这项检查。
 
-同一用户的引擎进程按物理域加锁，从启动检查持有到 worker 初始化结束。申请同一主存域的冷启动会依次初始化，已有实例的热推理可继续执行。独立 SDK 各自管理运行后的请求，共享服务维护所有托管实例的预约。外部程序仍可在采样后占用内存。
+同一用户的引擎进程通过整机冷启动锁串行初始化，并按物理内存域核对预约。已有实例的热推理可继续执行。独立 SDK 各自管理运行后的请求，共享服务维护所有托管实例的预约。外部程序仍可在采样后占用内存。
 
 启动复查发现容量不足时，单独启动返回 `skipped_capacity`；触发冷启动的请求返回 `error_kind=launch_capacity_denied` 和具体物理域，原生 HTTP 返回 503。实例记录可查 `lifecycle.last_launch_denial`，调用方可在余量恢复后重试。[共享主存真机验收](docs/acceptance.md#离线-sdk-和服务在创建模型进程前复查共享主存)
 
@@ -186,7 +212,7 @@ Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel
 fixture="$(realpath ../../work/npu-sdk)"
 python3 tools/build_intel_npu.py --sysroot "$fixture/sysroot"
 export EDGE_INTEL_NPU_LIBRARY_PATH="$fixture/sysroot/usr/lib/x86_64-linux-gnu"
-python3 tools/catalog.py "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
+python3 tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
   --python "$(realpath ../../work/new-engine)/python" > "$fixture/dual.json"
 PYTHONPATH="$fixture/test-python" python3 tests/intel_npu.py "$fixture/dual.json" "$fixture/mnist-12"
 PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture/dual.json" "$fixture/mnist-12"
@@ -219,7 +245,7 @@ result = head({"hidden": hidden}, outputs={"scores": scores})["scores"]
 
 ```bash
 mkdir -p runs
-python tools/catalog.py examples/recurrent_sensor --catalog-adapter examples/recurrent_sensor/adapter.py > runs/sensor.json
+python tools/catalog.py --legacy-elastic examples/recurrent_sensor --catalog-adapter examples/recurrent_sensor/adapter.py > runs/sensor.json
 cargo build --release --example stream_input --locked
 target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JSONL'
 {"id":"monitor","task":"filter","input":{"initial":0.2}}
@@ -509,7 +535,7 @@ cp examples/native_projection/edge_model.json examples/native_projection/weights
 c++ -std=c++17 -O2 -Inative/include -I"$CUDA_HOME/include" \
     examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
-python3 tools/catalog.py "$pkg" --gpu-only > "$pkg/catalog.json"
+python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
 echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/edge run "$pkg/catalog.json"
 ```
 

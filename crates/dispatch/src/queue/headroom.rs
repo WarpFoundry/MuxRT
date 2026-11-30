@@ -651,6 +651,10 @@ impl Dispatcher {
             .domain_probes
             .get(domain)
             .map_or(self.probe_started, |probe| probe.started);
+        self.commitments_at(domain, started)
+    }
+
+    pub(super) fn commitments_at(&self, domain: &str, started: Instant) -> u64 {
         let mut committed = 0u64;
         let mut reserve = |amount: &Memory, ack: Option<Instant>, unbacked: u64| {
             if let Some(&mib) = amount.get(domain) {

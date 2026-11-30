@@ -157,7 +157,7 @@ impl Executor {
         let effective = if plan.memory_profile.is_some() {
             let report = match profile::cached(catalog, plan, catalog_root)? {
                 Some(r) => r,
-                None => profile::calibrate(catalog, plan, catalog_root, journal.clone())?,
+                None => profile::calibrate(catalog, plan, catalog_root, journal.clone(), None)?,
             };
             profile::apply(plan, &report)
         } else {

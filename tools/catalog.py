@@ -27,6 +27,8 @@ def adapter_paths(overrides, packaged):
 
 
 def build(args):
+    if getattr(args, "gpu_reserve_mib", 128) < 0:
+        raise ValueError("gpu-reserve-mib must be nonnegative")
     package_binders, memory_probes, compute_probes = {}, {}, {}
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
                                                  getattr(args,"disable_device_plugin",[]),

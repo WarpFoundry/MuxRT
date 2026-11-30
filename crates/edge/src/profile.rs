@@ -34,16 +34,25 @@ pub fn launch_grant(
     need: &Memory,
     root: &Path,
 ) -> Result<Vec<fs::File>> {
-    let domains: std::collections::BTreeSet<_> = plan
-        .compute
+    let domains = cuda_domains(plan);
+    let locks = launch_locks(&domains)?;
+    check_free(cat, plan, need, root, &domains)?;
+    Ok(locks)
+}
+
+fn cuda_domains(plan: &Plan) -> std::collections::BTreeSet<&String> {
+    plan.compute
         .iter()
         .filter(|d| d.starts_with("cuda:GPU-"))
-        .collect();
+        .collect()
+}
+
+fn launch_locks(domains: &std::collections::BTreeSet<&String>) -> Result<Vec<fs::File>> {
     let mut locks = Vec::new();
-    for d in &domains {
-        let base = env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+    for d in domains {
+        let base = env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join(".cache"))
+            .or_else(|| env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
             .context("no user directory for GPU launch coordination")?
             .join("edge-runtime/launch");
         fs::create_dir_all(&base)?;
@@ -56,6 +65,16 @@ pub fn launch_grant(
         flock(&lock, FlockOperation::LockExclusive)?;
         locks.push(lock);
     }
+    Ok(locks)
+}
+
+fn check_free(
+    cat: &Catalog,
+    plan: &Plan,
+    need: &Memory,
+    root: &Path,
+    domains: &std::collections::BTreeSet<&String>,
+) -> Result<()> {
     if !domains.is_empty() {
         let devices: Memory = domains.iter().map(|d| ((*d).clone(), 0)).collect();
         let mut available = Memory::new();
@@ -73,7 +92,7 @@ pub fn launch_grant(
             }
         }
         available.extend(probe::available(&fallback));
-        for d in domains {
+        for &d in domains {
             let free = available
                 .get(d)
                 .with_context(|| format!("missing current free VRAM for {d}"))?;
@@ -84,7 +103,7 @@ pub fn launch_grant(
                 plan.id, cat.gpu_reserve_mib);
         }
     }
-    Ok(locks)
+    Ok(())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -302,12 +321,28 @@ fn sample(peer: &mut Peer, d: &str, reset: bool) -> Result<Sample> {
     )?)?)
 }
 
-pub fn calibrate(cat: &Catalog, plan: &Plan, root: &Path, journal: Journal) -> Result<Report> {
+pub fn calibrate(
+    cat: &Catalog,
+    plan: &Plan,
+    root: &Path,
+    journal: Journal,
+    managed_need: Option<&Memory>,
+) -> Result<Report> {
     let initial = bootstrap(plan)?;
-    let _grant = launch_grant(cat, plan, &startup_need(&initial), root)?;
+    let domains = cuda_domains(plan);
+    let _locks = launch_locks(&domains)?;
+    // A concurrent launcher may have published the same profile while this one waited.
     if let Some(r) = cached(cat, plan, root)? {
         return Ok(r);
     }
+    let bootstrap_need = startup_need(&initial);
+    check_free(
+        cat,
+        plan,
+        managed_need.unwrap_or(&bootstrap_need),
+        root,
+        &domains,
+    )?;
     let cfg = plan
         .memory_profile
         .as_ref()

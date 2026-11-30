@@ -146,8 +146,13 @@ fn actor(
                 }
             };
             if profiling {
-                let result =
-                    edge::profile::calibrate(&cat, &cat.plans[index], &root, journal.clone());
+                let result = edge::profile::calibrate(
+                    &cat,
+                    &cat.plans[index],
+                    &root,
+                    journal.clone(),
+                    Some(&need),
+                );
                 let event = match result {
                     Ok(report) => Event::Profiled(
                         index,
@@ -600,12 +605,19 @@ fn drive(
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
         if raw.memory_profile.is_some() {
-            *p = match edge::profile::cached(&cat, raw, &root)? {
-                Some(report) => {
+            *p = match edge::profile::cached(&cat, raw, &root) {
+                Ok(Some(report)) => {
                     receipts.push((i, report.receipt()));
                     edge::profile::apply(raw, &report)
                 }
-                None => edge::profile::bootstrap(raw)?,
+                Ok(None) => edge::profile::bootstrap(raw)?,
+                Err(error) => {
+                    receipts.push((
+                        i,
+                        json!({"source":"unavailable","error":format!("{error:#}")}),
+                    ));
+                    edge::profile::bootstrap(raw)?
+                }
             };
         }
     }

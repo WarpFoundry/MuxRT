@@ -52,6 +52,12 @@ impl Dispatcher {
                 *need.entry(d.clone()).or_default() += n;
             }
         }
+        // An immediate hardware read still needs to protect outstanding promises to other workers.
+        let now = Instant::now();
+        for d in &self.catalog.plans[index].compute {
+            let bound = need.entry(d.clone()).or_default();
+            *bound = (*bound).max(self.commitments_at(d, now));
+        }
         need
     }
 

@@ -1,0 +1,71 @@
+# SDK、HTTP 接口与日志
+
+## 开发者入口
+
+Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/forward_worker.hpp>` 和 `muxrt::` 命名空间。模型包使用 `muxrt_model.json`，或在 `muxrt_model.py` 中声明 `MUXRT_MODEL`。原生 HTTP 接口以 `/muxrt/v1/` 开头。运行时配置使用 `MUXRT_*` 环境变量。CUDA 算子通过 `torch.ops.muxrt_native` 调用，Intel NPU 图接口使用 `muxrt_graph_*`。
+
+已有部署可以继续使用旧 SDK、CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
+
+## 离线 SDK 与本机 HTTP
+
+只嵌入单应用执行器时，可使用 `cargo build --release -p muxrt --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。已有脚本可以继续使用 `edge` 命令。默认构建启用 `scheduler`，同时提供 `muxrt serve` 和 `muxrt run`。
+
+单应用可直接使用 Rust `muxrt::Executor` 装载计划。多应用通过同一个 `muxrt serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
+
+先启动调度服务，`runs/catalog.json` 换成本机目录工具生成的部署清单。
+
+```bash
+cargo build --release --locked --bin muxrt
+target/release/muxrt serve runs/catalog.json /tmp/muxrt.sock
+```
+
+在另一个终端启动 HTTP 接入。首次安装依赖后即可离线运行。
+
+```bash
+python3 -m venv .venv-http
+.venv-http/bin/python -m pip install 'aiohttp>=3.9,<4'
+.venv-http/bin/python tools/http_api.py /tmp/muxrt.sock --port 8080
+```
+
+| HTTP 路径 | 当前已实现的行为 |
+|---|---|
+| `GET /v1/models` | 从正在运行的服务汇总兼容计划的逻辑模型 ID。查询时各模型可保持未加载。 |
+| `POST /v1/chat/completions` | OpenAI 格式的单回复贪心文本生成，支持多轮历史、历史函数调用与结果、生成上限及模型模板参数。 |
+| `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块和已有 tool_use、tool_result 历史。 |
+| `POST /v1/embeddings` | 单个字符串或文本数组，返回有序的浮点向量或 base64 编码的小端 float32。 |
+| `POST /v1/audio/transcriptions` | multipart WAV 上传，指定 model、language、file，返回 JSON 转写。当前 Whisper 使用 16 kHz 单声道 PCM16，每句最长 30 秒。 |
+| `GET /muxrt/v1/models` | 查询逻辑模型、任务与已发布的版本。 |
+| `GET /muxrt/v1/resources`、`GET /muxrt/v1/instances`、`GET /muxrt/v1/observability` | 查询共享服务的资源额度与归属、实例状态及日志状态。 |
+| `POST /muxrt/v1/relocate` | 传入 `id`、已驻留的目标计划 `target` 与暂存预算 `staging_mib`，在兼容安全点迁移会话。 |
+| `POST /muxrt/v1/infer` | 提交原生任务，包括 Kev 决策、自定义任务、固定计划或设备、优先级和时限。 |
+| `POST /muxrt/v1/input`、`POST /muxrt/v1/cancel` | 以 `{"id": "...", "chunk": {...}}` 追加输入，或以 `{"id": "..."}` 取消会话。 |
+
+```bash
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"Qwen3.5-0.8B","messages":[{"role":"user","content":"只回答数字，六乘七是多少？"}],"temperature":0,"max_tokens":16}'
+```
+
+生成端点当前一次返回整条消息。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
+
+原生任务可以返回 `await_input`、会话 ID 和下一片输入的序号。应用用返回的 ID 追加输入或取消。单次请求的 OpenAI、Anthropic 接口遇到这种边界时会取消会话并返回 HTTP 422。
+
+未指定原生请求 ID 时，网关为该调用分配唯一 ID。HTTP 客户端在等待期间断开，网关收到 Rust 服务的提交确认后会发出取消，正在执行的一步可在安全点结束。原生调用者指定 ID 时拥有会话生命周期，可跨连接追加输入和显式取消。断开一个连接后，其他客户端继续使用原有模型实例。
+
+只启用某些协议时重复指定 `--protocol openai --protocol native`。仓库外可信模块通过 `--adapter /path/to/adapter.py` 加载；同 ID 替换内置协议。模块声明 `PLUGIN_ID`、`HTTP_ABI = 1`、`routes` 和 `error_response`。路由是 `(method, path, async_handler)`，处理器接收共享服务客户端和已解析的请求体。上传类端点可通过 `request_readers[(method, path)]` 声明读取方式。[仓库外替换测试](../tests/http_adapters.py) · [四模型 HTTP 回放](../tests/http_api.py)
+
+## 运行日志
+
+SDK 直连和共享服务可将运行事件写入同一目录。启动进程前设置 `MUXRT_LOG_DIR` 即启用，省略时关闭。请求 ID 会原样记录，调用方宜使用独立编号。一次请求在流式会话的各步沿用同一 ID。工作进程事件还包含模型、计划 ID、计划内容的 SHA-256、计划绑定的计算设备、监管进程与工作进程 PID，以及协议往返耗时。计划摘要标识清单内容，本地路径引用的权重若需按内容校验，应使用带摘要的制品清单。
+
+| 环境变量 | 默认值 | 用途 |
+|---|---|---|
+| `MUXRT_LOG_LEVEL` | `info` | `error` 记录失败，`info` 增加准入、加载、完成、资源调整等事件，`debug` 增加中间推理步 |
+| `MUXRT_LOG_SAMPLE_EVERY` | 1 | 每 N 个 debug 事件保留一个，前台不等写盘 |
+| `MUXRT_LOG_QUEUE` | 256 | 每个日志接收器的队列条数，满时丢弃本条并计数 |
+| `MUXRT_LOG_FILE_BYTES` | 1048576 | 单文件字节上限；单条记录还须在 64 KiB 以内 |
+| `MUXRT_LOG_FILES` | 4 | 保留文件数，含当前的 `muxrt.jsonl`，上一份为 `muxrt.1.jsonl` |
+
+多个进程共用目录时使用相同轮转参数。默认配置在新目录中最多保留 4 MiB JSONL。原始输入、输出、错误文本和插件任意遥测字段均排除在文件日志之外。各模型插件自行写入的 stderr 属于插件自身的输出。
+
+共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../crates/muxrt/src/journal.rs) · [实机证据](../evidence/small-gpu/runtime-journal.json)

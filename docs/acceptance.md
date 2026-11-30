@@ -170,11 +170,11 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 | 连续解码，两个不同提示 | 两个 208 token 会话单独可走一步，合批超出 5 MiB 的页池。执行器拆批，未提交 token；单步推进和授额后恢复两行合批，各自 8 个输出 token 与独立生成相同。另用原始上限即为 5 MiB 的计划验证了两条 201 token 输入拆批后均可完成。 |
 | 直连 SDK，宿主管理 | 在同一会话安全点连续两次调用 `step` 均返回零 token 的额度申请。宿主完成授额后继续执行。超过计划上限的授额请求被拒绝，原会话仍可继续。 |
 
-[原始报告](../evidence/small-gpu/elastic-cache.json)收录服务轨迹、设备字节、SDK 与合批结果。使用 [README 的冷启动命令](../README.md#启用分页-kv-与前缀复用)复现。双模型场景运行 `python tests/weight_trim.py GPU_CATALOG RESULT --pages`。SDK 与合批示例使用单 GPU、8 token 页宽、12 token 分块、8 MiB 固定初始池、768 token 上下文的 Qwen3.5-0.8B 清单，分别运行 `cargo run --release --example cache_budget -- CATALOG`、`python tests/paged_batch_pressure.py CATALOG RESULT`。调度单元测试覆盖等待授额时取消和可用量恢复。真机数据来自短回放，长期多模型负载的 P95 与混合放置的弹性授额仍待验证。
+[原始报告](../evidence/small-gpu/elastic-cache.json)收录服务轨迹、设备字节、SDK 与合批结果。使用 [README 的冷启动命令](running-models.md#启用分页-kv-与前缀复用)复现。双模型场景运行 `python tests/weight_trim.py GPU_CATALOG RESULT --pages`。SDK 与合批示例使用单 GPU、8 token 页宽、12 token 分块、8 MiB 固定初始池、768 token 上下文的 Qwen3.5-0.8B 清单，分别运行 `cargo run --release --example cache_budget -- CATALOG`、`python tests/paged_batch_pressure.py CATALOG RESULT`。调度单元测试覆盖等待授额时取消和可用量恢复。真机数据来自短回放，长期多模型负载的 P95 与混合放置的弹性授额仍待验证。
 
 ## 架构插件与增量输入
 
-- 调度器按 `input_boundary` 挂起会话，按 `output` 完成。模型自行命名阶段，定义工作单位、可追加的数据和输出含义。清单可通过外部适配器生成；未使用有界上下文或分块的模型可以省略这两项。多文件插件按相对路径导入自己的实现。[架构接入说明](../README.md#接入不同架构)
+- 调度器按 `input_boundary` 挂起会话，按 `output` 完成。模型自行命名阶段，定义工作单位、可追加的数据和输出含义。清单可通过外部适配器生成；未使用有界上下文或分块的模型可以省略这两项。多文件插件按相对路径导入自己的实现。[架构接入说明](model-packages.md#接入不同架构)
 - 测试把标量递归网络和多文件入口复制到仓库外，在普通 Python 的 CPU 环境中运行。以 2、1、2 个观测值分三次输入，服务和离线 SDK 的每次估计均等于独立递推计算。12 条不同长度的离线序列按插件给出的下一步兼容键合批，最大实际 batch 为 4，每条最终估计均单独核对。这个示例验证插件边界；真机 CUDA 路径另以 Qwen 原 ABI 的连续合批和 Whisper 验证。[外部架构回归](../tests/external_architecture.py)
 - 在 RTX 5060 Ti 上，Whisper Tiny 接收同一段 176,000 样本的录音，预览间隔设为 4 秒。在 64,000 和 128,000 个样本处产生可修订文本，最终转写与同模型整段执行逐 token 一致。等待第二块音频时，另一实例完成 BGE 嵌入。序号错误和样本偏移错误均未推进游标，偏移更正后可继续同一会话。SDK 也验证了发送空块结束已预览语句。Whisper 的本次实现会重新编码累计音频，各自的编码和解码阶段仍由插件声明。[原始结果](../evidence/small-gpu/architecture-and-streams.json) · [GPU 服务回放](../tests/audio_input.py)
 - 本次参考 OpenAI Whisper v20250625 中按已到达的时间范围取音频窗口并填充后解码的实现。这里的预览修订协议和设备派发由本引擎实现，当前支持单句最长 30 秒。录音样本只有一条，质量证据限于该样本。[上游转写源码](https://github.com/openai/whisper/blob/v20250625/whisper/transcribe.py#L245-L270)
@@ -266,7 +266,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 主存不足与取消 | 将共享主存额度设为 2655 MiB，比两个模型的合计常驻额度少 1 MiB。NPU 请求排队，其中一条可取消；另一条等到 GPU 结束并释放额度后才派发。 |
 | 错误输入和制品 | 输入形状错误、制品摘要不符、图端口签名错误及不兼容的图接口版本都返回具体原因。恢复设备原 ACL 后，重新生成固定 NPU 目录报告 `EACCES`，直接加载此前目录也返回设备节点权限错误。 |
 
-该回放覆盖一个官方样本和一次短并发窗口。16 次重放用于确认调度行为；后续分类器精度测试应另用独立样本。GPU 报告自身分配峰值约 1015 MiB，进程 RSS 峰值约 2209 MiB，NPU 进程逐请求报告 RSS 高水位。各资源域的准入额度与进程实测分开存档。[并发、数值与故障记录](../evidence/intel-npu/gpu-npu.json) · [主存准入与排队取消](../evidence/intel-npu/admission.json) · [本机复现方法](../README.md#部署-intel-npu-插件)
+该回放覆盖一个官方样本和一次短并发窗口。16 次重放用于确认调度行为；后续分类器精度测试应另用独立样本。GPU 报告自身分配峰值约 1015 MiB，进程 RSS 峰值约 2209 MiB，NPU 进程逐请求报告 RSS 高水位。各资源域的准入额度与进程实测分开存档。[并发、数值与故障记录](../evidence/intel-npu/gpu-npu.json) · [主存准入与排队取消](../evidence/intel-npu/admission.json) · [本机复现方法](model-packages.md#部署-intel-npu-插件)
 
 ### 用实测冷装载时间选择实例
 
@@ -297,7 +297,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | Kev 决策 | 通过 HTTP 原生任务调用决策头，选项索引和两项概率与 Unix socket 结果一致。 |
 | 取消与隔离 | 显式取消处于输入边界的音频会话。在确认服务已经持有另一个生成会话后断开 HTTP 连接，资源查询在 10.6 ms 后观测到会话额度释放。随后原服务正常完成同一多轮生成。 |
 
-另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../evidence/small-gpu/http-access.json) · [复现与支持范围](../README.md#离线-sdk-与本机-http)
+另用独立仓库外协议文件替换内置 ID，在只启用该协议的配置中调用真实服务，已禁用的路由返回 404。不可用的 Unix socket 返回协议格式的 503。参考 llama.cpp 将各协议处理器绑定到独立路由的设计，本项目通过可选择、可替换的适配器连接共享调度服务。[上游路由入口](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/tools/server/server.cpp) · [实测输出](../evidence/small-gpu/http-access.json) · [复现与支持范围](interfaces.md#离线-sdk-与本机-http)
 
 回放命令为 `python tests/http_api.py CATALOG JFK_WAV RESULT_JSON`，测试环境需要上述两个官方客户端、aiohttp 和本项目 release 可执行文件。测试以实际调度服务产生的会话额度为断线观测依据，单次时延只代表这次回放。
 
@@ -332,7 +332,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 
 预算是调度账本的配置值。扩批按全批宽度重新核对每个物理域，Rust 回归另覆盖主存与显存两者同时受限的情形。参考 MLC 将组好的输入、请求 ID 和行边界一起交给模型批计算的分工。本引擎用模型包提供的兼容键与资源预算决定是否组批。[MLC 批执行入口](https://github.com/mlc-ai/mlc-llm/blob/ca6274826acda36fc87c9f40218a8819318ff6bb/cpp/serve/engine_actions/new_request_prefill.cc#L139-L146)
 
-宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-package-batches.json) · [使用契约](../README.md#通用模型包)
+宿主机的单次前向模型包也通过终结合批验证。12 个请求中，一项返回输入错误，其余 11 项各自得到正确结果，最大批宽为 4。另在临时目录只放 Rust 可执行文件、目录工具、共享 Python 工作进程组件及 CUDA 和主存设备插件，使用同一算子环境装载外部去噪模型包，输出与完整安装逐项相同。复现命令为 `python3 tests/packaged_models.py PYTHON_WITH_CUDA_TORCH RESULT_JSON`。[回放数据](../evidence/small-gpu/model-package-batches.json) · [使用契约](model-packages.md#通用模型包)
 
 ### 通用模型包会话的换出与迁移
 
@@ -615,7 +615,7 @@ python3 tests/weight_trim.py "$CATALOG" "$OUT/weights.json" --graphs
 
 ### 运行中恢复可选常驻对象
 
-调度器为已释放对象分别记录实例、物理域、对象名和确认的整 MiB。授额和下一步共享一次设备派发；申请未获准时按原预算继续计算。工作进程可以明确拒收并保持原状态，此时撤回预留。进程退出时整份实例记录随该实例回收。[接口与使用](../README.md#外部模型包的可选常驻对象)
+调度器为已释放对象分别记录实例、物理域、对象名和确认的整 MiB。授额和下一步共享一次设备派发；申请未获准时按原预算继续计算。工作进程可以明确拒收并保持原状态，此时撤回预留。进程退出时整份实例记录随该实例回收。[接口与使用](model-packages.md#外部模型包的可选常驻对象)
 
 RTX 5060 Ti 上，用相同输入重放 Qwen3.5-0.8B 后台生成和 Kev-0.8B 前台决策，总预算 5443 MiB。三个场景均归还 2 MiB 图额度，Kev 选择 Marie，Qwen 输出的 48 个 token 逐个相同，权重持续驻留。[逐项数据](../evidence/small-gpu/resident-renewal.json)
 
@@ -1335,7 +1335,7 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 合成负载通过普通模型包入口在双行 batch 中短暂申请并释放 40 MiB。测量捕获到完整的 40 MiB 额外前向峰值，配置 30% 余量后有效工作区至少为 52 MiB。正式进程第一次调用的计数为 1。让校准输出无效后，该计划的预约全部释放，也没有发布失败报告。Rust 工作区 116 项测试通过。以上数值来自指定样例；更长上下文、不同形状和额外 KV/图池应单独覆盖。
 
 - 需求及实现提交包括 `8b3fe2a`、`773ca8a`、`8a1920c`、`cb64c57` 和 `cdc25b9`。
-- 复验先按 [README](../README.md) 生成双模型清单，执行 `cargo build --release --workspace --locked --bins --examples`，再运行 `python3 tests/gpu_memory_profiles.py catalog.json /tmp/gpu-memory-profiles.json`。[真机原始记录](../evidence/small-gpu/gpu-memory-profiles.json)
+- 复验先按 [部署说明](deployment.md) 生成双模型清单，执行 `cargo build --release --workspace --locked --bins --examples`，再运行 `python3 tests/gpu_memory_profiles.py catalog.json /tmp/gpu-memory-profiles.json`。[真机原始记录](../evidence/small-gpu/gpu-memory-profiles.json)
 
 ## 终结前向的按需档位与固定宽度 NPU 图
 

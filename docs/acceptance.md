@@ -1517,3 +1517,7 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 保留 96 MiB 主存前缀池额度，其中 39,
 | 交互策略，60 秒时限请求 | 1 | 0 |
 
 旧版首次返回 `skipped_capacity`，新版首次进入 `waiting_safe_point`。三组 GPU 评分一致，NPU 分类都是 3，原 43 token 前缀再次评分时均重算 3 token。该用例验证不同计算队列竞争共享主存时的调度顺序。复现命令为 `python3 tests/prewarm_safe_point.py QWEN_CATALOG NPU_FIXTURE OUTPUT --baseline OLD_EDGE`，使用有权限访问 NPU 的测试环境。[逐组回放记录](../evidence/intel-npu/start-safe-point.json)
+
+### 初版调度架构综合审查
+
+审查按四层十项职责追踪接入、选路、准入、派发、归还与故障恢复。修复了直连 SDK 对全局动作类型的依赖、服务与 SDK 的计划检查差异、观测流量下的派发饥饿，以及形状成本和时限预测之间的不一致。无调度器依赖的 SDK 构建已验证。完整报告含各模块状态归属、四模型串行对照与剩余时限缺口。[架构审查](architecture-review.md)

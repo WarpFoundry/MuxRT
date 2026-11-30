@@ -10,6 +10,7 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 
 - [固定产品需求与总架构图](docs/requirements.md) 涵盖生成、ASR、决策、embedding 和多种量化变体，定义整机调度与自研执行器的边界。
 - [整体研发方案与阶段验收](docs/development-plan.md)
+- [首版架构审查、修复与混合负载对照](docs/architecture-review.md)
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
@@ -71,6 +72,7 @@ target/release/edge serve catalog.json /tmp/edge-runtime.sock
 - 首次派发使用清单原有的工作区上界。只有请求真实到达且通过准入后才在正式 worker 执行并采样一次，采样与用户请求共用同一次前向。只有整批成功且已交付终结输出才登记测量。未匹配形状继续使用原有预算。
 - 后续 GPU 工作区取 `floor_mib` 和“本次进程峰值增量与张量峰值增量中较大者加余量”的最大值。默认加 15%，可随 `memory_profile.margin_percent` 调整。包作者用 `floor_mib` 覆盖同形状但依赖输入值的不同执行路径、权重流式搬运和采样器不可见的工作区。其他内存域沿用清单上界。常驻权重、图池和每会话资源另行记账。与基础显存校准同时使用时，默认保留原清单常驻下限，部署方也可显式设置覆盖所有延迟常驻对象的 `resident_floor_mib`。
 - 调度器在符合优先级、时限与会话约束的请求中检查各宽度的可用量。中间宽度的显存或耗时估计超出预算时，继续检查更宽的档位。各档都须满足所含请求的时限、竞争任务的可等待时间和各内存域的可用量。首次耗时包含首次前向的初始化，随后成功请求更新热态耗时估计。档位测量属于当前实例，确认回收或重新授予相关资源，以及卸载重启后重新测量。暂时无法获取计数器时，仍可按声明预算执行。
+- 调度器预测热实例的新请求时，优先使用匹配输入维度的单请求档位耗时。该耗时参与限时请求排序、同队列可借用的时间和兼容设备选择。续算与恢复使用相应阶段的估计。
 - `Client::instances` 的 `execution_tiers` 给出各档的测量结果。请求启用 `trace` 后，每次派发可查 `execution_tier` 的入选宽度、可合并请求数和预算来源。`blocked_by_memory` 记录因内存不足放弃的宽度和差额，`blocked_by_time` 记录因时间限制放弃的宽度、估计耗时和可用时间窗（毫秒）。首次测量通过 `observation` 给出实际读数。
 
 Intel NPU 的静态图适配器可为一个模型声明多个固定批量图。在包的 Intel NPU target 中设置 `"batch_resident_mib": "auto"` 时，启动只需基础图的常驻和加载额度。目录工具从每个宽批图的文件和输入输出端口计算字节数，分别向上取整到 MiB，写入该宽度的额外常驻预算。若需预留更多驱动开销，可显式指定，例如 `"batch_resident_mib": {"2": {"cpu:0": 3}}`。单行图始终须能放入 `resident_mib`。省略该配置时，能够以原常驻预算容纳所有图的包沿用原额度；仅能容纳基础图的包自动为宽批图推导增量。
@@ -90,6 +92,8 @@ python3 tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
 每个图的常驻估算包含引擎持有的图文件字节和驱动上下文 DDR 占用。端口已计入驱动上下文，取二者较大值。相同制品只测一次，同时驻留的多个上下文分别计费。生成器保留包声明的较高预算，将实测需要的额度分配到基础常驻、按需宽批常驻、加载或执行工作区。余量默认 15%，可用上述参数调整。完整阶段读数保存在计划的 `options.npu_memory_profile`。更换设备或驱动后应重新生成清单。[本机测量与验收](docs/acceptance.md#intel-npu-上下文内存校准)
 
 ## 离线 SDK 与本机 HTTP
+
+只嵌入单应用执行器时，可使用 `cargo build --release -p edge --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。默认构建启用 `scheduler`，同时提供 `edge serve` 和 `edge run`。
 
 单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
 

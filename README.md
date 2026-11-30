@@ -46,6 +46,25 @@ target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
 
 模型的调度额度以 MiB 记账。服务和直接调用 `Executor::load` 的进程在启动 CUDA 子进程前都实时读取物理卡余量，同一用户同卡的引擎启动会串行完成检查与初始化。独立 SDK 各自负责后续请求，共享服务才有所有托管模型的完整预约账本。操作系统上的其他程序仍可在采样后分配显存。本次进程峰值校准适用于提供采样协议的单卡 CUDA worker，NPU 继续使用自己的物理内存域和探针。
 
+### 按当前余量选择执行档位
+
+共享调度服务支持为单卡 CUDA 的终结型前向配置 `execution_tiers`。模型包可以在 target 中声明，也可以生成清单时按模型或计划 ID 指定。每档包含任务、批量、每一行需要匹配的输入维度，以及工作区安全下限。下面的模型示例把一个请求中的文本数和第一个文本的 UTF-8 字节数作为维度，配置 batch 1 和 4。
+
+```bash
+python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 /home/deepin/models/whisper-tiny \
+    --python "$MODEL_PYTHON" --gpu-only \
+    --execution-tiers examples/profiling/embedding-tiers.json > catalog.json
+target/release/edge serve catalog.json /tmp/edge-runtime.sock
+```
+
+- `lengths` 的键是指向模型输入的 JSON Pointer，值是精确长度。数组取元素数，字符串取 UTF-8 字节数。同批每一行都必须匹配。模型作者负责选取确实影响计算的维度，例如音频帧数、张量元素数。字节数和 tokenizer 的 token 数是不同的量。
+- 首次派发使用清单原有的工作区上界。只有请求真实到达且通过准入后才在正式 worker 执行并采样一次，采样与用户请求共用同一次前向。只有整批成功且已交付终结输出才登记测量。未匹配形状继续使用原有预算。
+- 后续 GPU 工作区取 `floor_mib` 和“本次进程峰值增量与张量峰值增量中较大者加余量”的最大值。默认加 15%，可随 `memory_profile.margin_percent` 调整。包作者用 `floor_mib` 覆盖同形状但依赖输入值的不同执行路径、权重流式搬运和采样器不可见的工作区。其他内存域沿用清单上界。常驻权重、图池和每会话资源另行记账。与基础显存校准同时使用时，默认保留原清单常驻下限，部署方也可显式设置覆盖所有延迟常驻对象的 `resident_floor_mib`。
+- 调度器在符合优先级、时限与会话约束的请求中检查各宽度的可用量。中间宽度按清单估计超预算时，仍可选择更宽、已测且能容纳的档位。首次耗时包含首次前向的初始化，随后成功请求更新热态耗时估计。档位测量属于当前实例，确认回收或重新授予相关资源，以及卸载重启后重新测量。暂时无法获取计数器时，仍可按声明预算执行。
+- `Client::instances` 的 `execution_tiers` 给出各档的测量结果。请求启用 `trace` 后，每次派发可查 `execution_tier` 的入选宽度、可合并请求数、预算来源、因显存或主存不足放弃的宽度和差额。首次测量通过 `observation` 给出实际读数。
+
+Intel NPU 的静态单图适配器按包中已校验的 `batch_graphs` 派发。新生成的清单只在加载时打开基础图，首次派发更宽的批次时才打开对应图。主存账本从开始就为所有已声明图预留额度，worker 分别报告总额度和已经实际装载的图及端口字节。宽批图装载失败时，基础图仍可服务请求。文中的 GPU 计数器测量和动态合批属于共享服务，独立 SDK 继续按调用方提交的请求运行。
+
 ## 离线 SDK 与本机 HTTP
 
 单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。

@@ -197,3 +197,9 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 设计参考 vLLM v0.10.2 的 GPU worker 在启动阶段用真实前向测量非 KV 占用。本项目分别计量每个部署计划，按需执行校准，在调度服务运行期间仍要对新增实例重新准入。[vLLM GPU worker 源码](https://github.com/vllm-project/vllm/blob/v0.10.2/vllm/v1/worker/gpu_worker.py)
 
 验收覆盖空机启动、两个模型共卡、两种启动入口、正常推理和故障后账本释放。对未触发的工作路径保留部署方的安全下限。配置和命令见[运行说明](../README.md)。
+
+### 执行档位与设备图的按需准备
+
+调度模块用任务、宽度及模型声明的输入维度选择档位。模型执行模块在首次匹配请求上采集 CUDA 进程与分配器计数器，设备插件负责图的物理装载。已测成本在实例存活且资源布局稳定期间有效。基础模型校准的磁盘报告与这些热实例观测各自有不同的生命周期。
+
+参考 sglang-neuron v0.1.0 的 `NeuronGraphRunner` 如何把形状选择、图准备和设备执行分开。本项目的 CUDA 自定义模型仍使用包自己的前向，Intel NPU 宽批图在资源准入后的第一次对应派发才装载。[上游图执行器](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/sglang_neuron/model_executor/graph_runner.py)

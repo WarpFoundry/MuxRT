@@ -1304,3 +1304,11 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 
 - 需求及实现提交包括 `8b3fe2a`、`773ca8a`、`8a1920c`、`cb64c57` 和 `cdc25b9`。
 - 复验先按 [README](../README.md) 生成双模型清单，执行 `cargo build --release --workspace --locked --bins --examples`，再运行 `python3 tests/gpu_memory_profiles.py catalog.json /tmp/gpu-memory-profiles.json`。[真机原始记录](../evidence/small-gpu/gpu-memory-profiles.json)
+
+## 终结前向的按需档位与固定宽度 NPU 图
+
+2026-11-30 的 RTX 5060 Ti 回归使用真实 BGE 和 Whisper。同一份部署清单同时启动两个实例。BGE 只收到单条请求时只有单行档位有观测，首次实际合批后才出现四行档位的观测。回归在设备提供方的实际空闲显存读数上加临时上限，保持相同进程和模型权重，先后测得最大派发宽度 4 和 1。宽度 2、3 缺少对应档位时沿用原清单的成本。被拒绝的宽度及所差 MiB 可以在请求 trace 中看到。两组 embedding 与各自逐行基线一致，最大绝对误差为 0。Whisper 仍是原实例，收紧预算前后对同一段音频的输出一致。未匹配形状回到清单预算。[GPU 回归记录](../evidence/small-gpu/execution-tiers.json)
+
+Intel NPU 使用本机 MNIST 基础图和双行图。启动时基础图和端口共占 113,120 字节，首次宽度 2 的派发使已兑现的图与端口预算增加 146,824 字节。重复派发重用同一图。两个宽度各有 15 条有效样本和 1 条按预期拒绝的输入，有效输出相对单行基线最大绝对差为 0。将宽批图摘要改错后，宽批收到错误，同进程的基础图仍交付输出。测试后设备节点 ACL 已还原。上述字节数为图文件和端口缓冲，驱动的其他占用由设备探针观测。[NPU 回归记录](../evidence/intel-npu/lazy-batch-graphs.json)
+
+GPU 复验按 README 生成带执行档位的 BGE、Whisper 清单后运行 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。NPU 复验使用 `tests/npu_batch.py` 及本机兼容的单行和双行编译制品。两个设备的测量均服务于资源准入。CUDA 首次前向的耗时可能包含初始化，不能直接作为稳态吞吐。

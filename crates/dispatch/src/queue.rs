@@ -1246,8 +1246,28 @@ impl Dispatcher {
             self.entries.get_mut(&id)?.route_wait = Some(wait);
         }
         let Some(mut a) = action else {
-            return self.next_prewarm();
+            return self.next_prewarm(None);
         };
+        if let Action::Step {
+            plan,
+            ref id,
+            start: None,
+            cold: false,
+        } = a
+        {
+            let entry = &self.entries[id];
+            if entry.pending_input.is_none()
+                && self.policy.yield_for_start_loan(&entry.job)
+                && self
+                    .start_waits
+                    .values()
+                    .any(|w| matches!(w, prewarm::StartWait::DonorBoundary))
+            {
+                if let Some(loan) = self.next_prewarm(Some(plan)) {
+                    return Some(loan);
+                }
+            }
+        }
         if let Action::Prepare { plan } = a {
             return Some(self.start_preparation(plan));
         }

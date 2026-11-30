@@ -21,6 +21,10 @@ pub trait Policy: Send {
     fn schedules_deadlines(&self) -> bool {
         false
     }
+    /// Allow a waiting model to borrow unused quota at a boundary of this resumable request.
+    fn yield_for_start_loan(&self, _request: &Request) -> bool {
+        false
+    }
     fn rank(&self, request: &Request, waiting_turns: u64) -> i64;
     /// Prefer advancing existing work when all routes already have this many runnable peers.
     fn ready_width(&self, _plan: &Plan, _job: &Request) -> Option<usize> {
@@ -71,6 +75,10 @@ pub trait Policy: Send {
 }
 pub struct Interactive;
 impl Policy for Interactive {
+    fn yield_for_start_loan(&self, request: &Request) -> bool {
+        request.deadline_ms.is_none() && request.priority <= 0
+    }
+
     fn schedules_deadlines(&self) -> bool {
         true
     }

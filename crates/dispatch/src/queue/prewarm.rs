@@ -114,7 +114,7 @@ impl Dispatcher {
     }
 
     /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
-    pub(super) fn next_prewarm(&mut self) -> Option<Action> {
+    pub(super) fn next_prewarm(&mut self, yielding: Option<usize>) -> Option<Action> {
         if self.residents.values().any(|r| r.prewarming) {
             return None;
         }
@@ -125,6 +125,13 @@ impl Dispatcher {
             explicit,
         }) = self.pending_warm.get(position)
         {
+            if yielding.is_some()
+                && (!matches!(self.start_waits.get(&index), Some(StartWait::DonorBoundary))
+                    || self.needs_release(index))
+            {
+                position += 1;
+                continue;
+            }
             let p = &self.catalog.plans[index];
             if self.awaiting_start_samples(index) {
                 position += 1;
@@ -205,22 +212,44 @@ impl Dispatcher {
             } else {
                 None
             };
+            // Before redispatching a request, only service a pending loan on that queue.
+            if let Some(active) = yielding {
+                let on_queue = loan.as_ref().is_some_and(|(owner, _, _)| {
+                    self.catalog.plans[*owner]
+                        .compute
+                        .iter()
+                        .any(|d| self.catalog.plans[active].compute.contains(d))
+                });
+                if !on_queue {
+                    position += 1;
+                    continue;
+                }
+            }
             if may_borrow
                 && loan.is_none()
                 && self
                     .start_quota_loan(index, &shortage, &ledger, &required, true)
                     .is_some()
             {
+                if self.needs_release(index) {
+                    if self.preparing.contains_key(&index) {
+                        position += 1;
+                        continue;
+                    }
+                    return Some(self.start_preparation(index));
+                }
                 self.start_waits.insert(index, StartWait::DonorBoundary);
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"waiting_safe_point","domains":shortage});
                 position += 1;
                 continue;
             }
-            let settled = matches!(
-                self.start_waits.get(&index),
-                Some(StartWait::Settlement | StartWait::Loan { .. } | StartWait::DonorBoundary)
-            );
+            // An actionable loan gets its post-receipt sample before model admission.
+            let settled = match self.start_waits.get(&index) {
+                Some(StartWait::Settlement | StartWait::Loan { .. }) => true,
+                Some(StartWait::DonorBoundary) => loan.is_none(),
+                _ => false,
+            };
             if compatible
                 && self.catalog.live_probe
                 && (settled || pending == Some(headroom::CapacityWait::Sample))

@@ -2398,6 +2398,51 @@ fn explicit_start_waits_for_busy_lender_and_rechecks_its_offer_at_the_boundary()
 }
 
 #[test]
+fn waiting_start_can_use_one_ordinary_step_boundary_without_cutting_a_timed_turn() {
+    for (priority, deadline, yields) in
+        [(0, None, true), (0, Some(60_000), false), (3, None, false)]
+    {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("cpu".into(), 90);
+        cat.plans[2].resident_mib.insert("cpu".into(), 15);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut long = job("long", "large", priority);
+        long.deadline_ms = deadline;
+        d.add(long).unwrap();
+        let active = step(&mut d, "long");
+        let pool = |quota| json!({"cpu":{"quota":(quota as u64)<<20,"allocated":4<<20,"revocable_mib":quota-4}});
+        d.loaded(0, 1., json!({"resident_pool_bytes":pool(24)}));
+        d.start_model("small").unwrap();
+        assert!(d.next_action().is_none());
+        done(&mut d, &active, false);
+        if !yields {
+            let continued = step(&mut d, "long");
+            done(&mut d, &continued, true);
+        }
+        let recall = d.next_action().unwrap();
+        assert!(matches!(
+            recall,
+            Action::RevokePool {
+                plan: 0,
+                mib: 10,
+                ..
+            }
+        ));
+        let receipt = serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{
+            "revoked_mib":10,"resident_pool_bytes":pool(14)}}))
+        .unwrap();
+        d.complete(&recall, receipt, 1.);
+        let active = yields.then(|| step(&mut d, "long"));
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+        d.ready(2, json!({}));
+        if let Some(active) = active {
+            done(&mut d, &active, true);
+        }
+        assert!(d.idle());
+    }
+}
+
+#[test]
 fn manual_start_settles_one_loan_at_a_time_across_donors() {
     let mut cat = catalog();
     cat.plans[0].resident_mib.insert("gpu".into(), 40);

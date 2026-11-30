@@ -1623,8 +1623,11 @@ impl Dispatcher {
             Action::Batch {
                 jobs,
                 resume: false,
+                resident_grant,
                 ..
-            } => plan.execution_tier(jobs.len(), jobs.iter().map(AsRef::as_ref)),
+            } if resident_grant.is_empty() => {
+                plan.execution_tier(jobs.len(), jobs.iter().map(AsRef::as_ref))
+            }
             _ => None,
         }?;
         (tier.observed.is_none() && tier.probe_error.is_none()).then(|| tier.id.clone())
@@ -1725,6 +1728,7 @@ impl Dispatcher {
         if !resident_grant.is_empty()
             && report.and_then(|v| v["batch_resident_ready"].as_bool()) != Some(false)
         {
+            self.catalog.plans[*plan].forget_tier_measurements();
             let resident = self.residents.get_mut(plan).unwrap();
             resident
                 .resident_widths
@@ -1740,6 +1744,7 @@ impl Dispatcher {
             }
         }
         if !*cold
+            && resident_grant.is_empty()
             && items
                 .iter()
                 .all(|item| item.as_ref().is_ok_and(Self::advanced))

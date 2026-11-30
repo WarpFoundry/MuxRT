@@ -3,6 +3,129 @@
 use super::*;
 
 impl Dispatcher {
+    pub(super) fn single_session_fits(&self, plan: &Plan, cold: bool, job: &Request) -> bool {
+        if cold && plan.needs_memory_profile() {
+            return Ledger::new(&self.catalog.devices)
+                .shortage(&[&plan.resident_mib, &plan.load_work_mib])
+                .is_empty();
+        }
+        Ledger::new(&self.catalog.devices)
+            .shortage(&[
+                &plan.resident_mib,
+                &plan.session_mib,
+                &plan.dispatch_workspace(
+                    cold,
+                    if plan.execution_tier(1, std::iter::once(job)).is_some() {
+                        plan.opening_workspace(job)
+                    } else {
+                        plan.batch_workspace(1)
+                    },
+                ),
+            ])
+            .is_empty()
+    }
+
+    pub(super) fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
+        plan.compatible(&self.catalog)
+            && plan.accepts(job)
+            && self.single_session_fits(plan, !self.residents.contains_key(&index), job)
+    }
+
+    pub(super) fn check_routes(
+        &self,
+        job: &Request,
+        excluded: &BTreeMap<usize, PlanExclusion>,
+    ) -> Result<()> {
+        let mut earliest = None;
+        for (i, p) in self
+            .catalog
+            .plans
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| !excluded.contains_key(i) && self.fits_alone(*i, p, job))
+        {
+            let wait = self.retry_ms(i);
+            if wait == 0 {
+                return Ok(());
+            }
+            if earliest.is_none_or(|(ms, _)| wait < ms) {
+                earliest = Some((wait, &p.id));
+            }
+        }
+        if let Some((ms, plan)) = earliest {
+            bail!("instance {plan} in restart backoff; retry after {ms} ms");
+        }
+        for id in &job.devices {
+            if let Some(device) = self.catalog.compute_devices.get(id) {
+                if !device.ready && job.devices.iter().all(|d| !self.catalog.compute_ready(d)) {
+                    bail!(
+                        "device {id} unavailable: {}",
+                        device.reason.as_deref().unwrap_or("provider not ready")
+                    );
+                }
+            }
+        }
+        if let Some(plan) = job
+            .plan
+            .as_ref()
+            .and_then(|id| self.catalog.plans.iter().find(|p| &p.id == id))
+        {
+            for key in &plan.compute {
+                if let Some(queue) = self.catalog.compute_devices.get(key).filter(|q| !q.ready) {
+                    bail!(
+                        "device {key} unavailable: {}",
+                        queue.reason.as_deref().unwrap_or("provider not ready")
+                    );
+                }
+            }
+        }
+        let mut deployments = self
+            .catalog
+            .plans
+            .iter()
+            .filter(|p| p.compatible(&self.catalog) && p.matches_deployment(job));
+        let mut mismatches = Vec::new();
+        for plan in deployments.clone().filter(|p| p.tasks.contains(&job.task)) {
+            let Some(reason) = plan.input_error(job) else {
+                bail!("no compatible plan fits physical device capacity");
+            };
+            mismatches.push(format!("plan {}: {reason}", plan.id));
+        }
+        if !mismatches.is_empty() {
+            bail!("no compatible plan for input; {}", mismatches.join("; "));
+        }
+        if let Some(plan) = deployments.next() {
+            bail!(
+                "no compatible plan for task {}; plan {} supports {}",
+                job.task,
+                plan.id,
+                plan.tasks.join(", ")
+            );
+        }
+        bail!("no compatible plan fits physical device capacity")
+    }
+
+    pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
+        (entry.bound.is_some() || !entry.open_blockers.contains(&i))
+            && (self.residents.contains_key(&i) || !self.awaiting_start_samples(i))
+            && self.eligible_route(entry, i, p)
+    }
+
+    pub(super) fn eligible_route(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
+        !self.awaiting_queue_probe(p)
+            && !self.invalidated.contains_key(&i)
+            && (p.compatible(&self.catalog) || (entry.cancelled && entry.bound == Some(i)))
+            && p.accepts(&entry.job)
+            && !entry.excluded_plans.contains_key(&i)
+            && self.retry_ms(i) == 0
+            && entry.parked.as_ref().is_none_or(|h| h.plan == i)
+            && entry.bound.is_none_or(|owner| owner == i)
+            // A fresh cold start needs the model, session and startup workspace together.
+            // Warm sessions and checkpoint restores follow their own reservation paths.
+            && (entry.parked.is_some() || self.residents.contains_key(&i)
+                || self.single_session_fits(p, true, &entry.job))
+    }
+
     pub(super) fn ranked_entries(&self, now: Instant) -> (Vec<(QueueRank, &Entry)>, bool) {
         let order: Vec<_> = self
             .entries
@@ -32,12 +155,7 @@ impl Dispatcher {
                         .plans
                         .iter()
                         .enumerate()
-                        .filter(|(i, plan)| {
-                            !e.excluded_plans.contains_key(i)
-                                && !e.open_blockers.contains(i)
-                                && plan.accepts(&e.job)
-                                && plan.compatible(&self.catalog)
-                        })
+                        .filter(|(i, plan)| self.candidate(e, *i, plan))
                         .all(|(index, plan)| {
                             self.policy.ready_width(plan, &e.job).is_some_and(|width| {
                                 runnable

@@ -2728,6 +2728,10 @@ fn keep_idle_peer_when_active_sessions_prevent_admission_even_after_eviction() {
 fn advance_a_full_runnable_width_before_opening_another_peer() {
     let mut cat = catalog();
     cat.plans[0].step_batch.insert("test".into(), 2);
+    // This alternative implements the same task, but cannot fit even once.
+    // Its lack of a runnable group must not force another open on the GPU.
+    cat.plans[2].model = cat.plans[0].model.clone();
+    cat.plans[2].resident_mib.insert("cpu".into(), 101);
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
     for id in ["one", "two", "three"] {
         d.add(job(id, "large", 0)).unwrap();

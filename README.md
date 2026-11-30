@@ -192,7 +192,16 @@ PYTHONPATH="$fixture/test-python" python3 tests/intel_npu_admission.py "$fixture
 
 在 `load_model(context)` 中，从 `context["provider"]["graphs"]` 取出可调用的图。例如一次去噪可调用 `graphs[name]({"latent": state.latent})["updated"]`。输入支持与端口类型一致的连续本机字节序缓冲区。默认输出是该次调用独有的平坦 Python `array`，FP32 使用 `f`，8、16、32 位有符号整数依次使用 `b/h/i`，无符号使用 `B/H/I`。每次调用等待设备完成，包作者可在图结束后返回调度安全点、保存状态或等待用户输入。图的执行走本项目的 Level Zero 后端。构建脚本同时生成 `build/edge_npu.so`，可用 `EDGE_INTEL_NPU_GRAPH_LIBRARY` 指定安装路径。
 
-包可以用 `graph(inputs, outputs={"updated": state.latent})` 把指定输出写回已有的可写连续缓冲。返回映射保留所给缓冲的对象身份，其余输出照常分配。输入与输出可复用同一块数据，多个输出的写入区域必须互不重叠。`graph.staging_bytes(inputs, outputs=...)` 给出该绑定在 Python 侧额外分配的张量数据字节，包括只读输入的拷贝及新建输出。计算工作区预算时另计包内临时分配与调用开销。原生图继续使用已绑定的设备可见端口，并在设备完成后将结果拷回调用方。
+包可以用 `graph(inputs, outputs={"updated": state.latent})` 把指定输出写回已有的可写连续缓冲。返回映射保留所给缓冲的对象身份，其余输出照常分配。输入与输出可复用同一块数据，多个输出的写入区域必须互不重叠。`graph.staging_bytes(inputs, outputs=...)` 给出该绑定在 Python 侧额外分配的张量数据字节，由新建输出数组产生。连续的只读输入会在同步提交期间借用其原始地址。计算工作区预算时另计包内临时分配与调用开销。普通调用使用图实例绑定的设备可见端口，在设备完成后将结果复制到调用方的输出缓冲。
+
+相邻两张 NPU 图交换同类型、同形状的中间结果时，模型包可借用生产图的输出端口。下例中 `hidden` 只持有端口句柄，消费图将其复制到自己的已绑定输入端口。两图各自持有命令列表和内存预算。
+
+```python
+hidden = encoder({"x": source}, borrow_outputs=("hidden",))["hidden"]
+result = head({"hidden": hidden}, outputs={"scores": scores})["scores"]
+```
+
+生产图的下一次原生提交会使旧句柄过期。若状态需要跨调度安全点保存，可在让出执行前调用 `hidden.copy()` 得到会话自有数组，并把这份分配计入会话预算。`graph.staging_bytes(..., borrow_outputs=...)` 使用与实际调用相同的绑定方式，`graph.copy_bytes()` 返回该图原生适配器累计执行的输入、输出复制字节。更新原生库后可用这两个接口核对执行路径。[真机对照与复验命令](docs/acceptance.md#npu-图间传递与共享主存准入)
 
 每张图加载一次，活跃会话共用已加载的图并各自持有输出。在共享主存域 `cpu:0` 为图文件、已绑定的设备可见端口、驱动和包自身开销预留常驻额度；每个会话的中间结果按会话预算计。插件会在创建设备图之前核对图文件和端口的字节数下界，可从 `context["provider"]["storage"]` 读取这两项。驱动分配和进程 RSS 另行观测。[三步去噪包](tests/models/npu_denoiser/sampler.py) · [同版本 GPU 与 NPU 的迁移记录](evidence/intel-npu/cooperative-denoiser.json)
 

@@ -1207,7 +1207,7 @@ Intel Arrow Lake NPU 对 262,144 个 INT32 元素执行编译好的转置图。R
 | 另建输出数组 | 1 MiB | 2 MiB | 否 |
 | 只读输入，写回原数组 | 1 MiB | 2 MiB | 否 |
 
-原地写回时，新输出复用会话的可写数组。只读输入仍要复制一份，另建输出也需要完整的数据空间。原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。[两设备服务与 SDK 回放](../tests/npu_session_workspace.py) · [硬件结果](../evidence/intel-npu/session-workspace.json)
+原地写回时，新输出复用会话的可写数组。当时的适配器为只读输入额外复制了一份数据，另建输出也需要完整的数据空间。后续版本已验证可在同步调用期间直接借用只读输入。[新版真机回放](#npu-图间传递与共享主存准入)原生图的已绑定设备端口计入实例驻留，提交和完成时仍有主机与设备可见缓冲间的复制。回放用 `tracemalloc` 检查 Python 侧调用峰值，并在 CUDA 会话释放前查询整机账本。这些数字分别对应 Python 分配与调度额度，驱动实际占用另计。[两设备服务与 SDK 回放](../tests/npu_session_workspace.py) · [硬件结果](../evidence/intel-npu/session-workspace.json)
 
 三步 DDIM 扩散包另在 NPU 上把每一去噪步的输出写回本会话的 latent。直接 SDK 在两个 NPU 实例间迁移，目标按恢复后的状态报告 1 MiB，完成后与原实例连续执行逐元素相同。共享服务从 CUDA 迁至 NPU 后，首次追加输入按部署额度授予 16 MiB，下一去噪步按新报告授予 1 MiB。双向迁移的最终 latent 对独立参考的最大绝对误差均小于 0.0006。可使用 `tests/npu_model_steps.py PACKAGE PYTHON OUTPUT --check-workspace` 复现当前去噪包的恢复回执及轨迹。[跨设备回放](../tests/npu_model_steps.py) · [迁移结果](../evidence/intel-npu/denoiser-session-workspace.json)
 
@@ -1445,3 +1445,18 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 两次命中都从一份 4096 字节的映射复制 16 字节到活动会话。分叉与重复的两个输出向量均与私有域冷算逐项相等。共享主存容量设为 276 MiB，第二个 NPU 实例冷启动时，第一个实例的前缀池从 2 MiB 收缩到 1 MiB，已分配的 28672 字节得以保留。离线 SDK 单实例连续执行冷算、建立、分叉和重复请求，步数分别为 4、4、2、1。该回放验证主存可访问的递归状态与同步图调用。
 
 用 `tests/models/npu_denoiser/build_fixture.py` 生成测试图，构建 release 服务和 `stream_input` SDK 示例，在可访问 NPU 节点且已配置 Level Zero 的环境运行 `python3 tests/npu_buffer_prefix.py COMPILED_PACKAGE OUTPUT`。独立的缓冲区校验和按页计费测试为 `python3 -S tests/buffer_prefix.py`。[逐请求真机回执](../evidence/intel-npu/buffer-prefix.json)
+
+### NPU 图间传递与共享主存准入
+
+同一份已编译的转置图在 Intel AI Boost 工作进程内加载成两个独立实例，依次执行，每个实例处理 262,144 个 INT32 元素。一个 RTX 5060 Ti 扩散会话同时等待追加输入，服务共享主存额度固定为 899 MiB。两种路径仅改变中间结果的绑定方式，最后一张图均写回会话原有数组。
+
+| 中间结果 | 原生端口复制总量 | Python 追踪分配峰值 | NPU 单步主存授额 | CUDA 会话释放前完成 |
+| --- | ---: | ---: | ---: | --- |
+| 返回独立数组后传给消费图 | 4 MiB | 1,058,987 字节 | 2 MiB | 否 |
+| 直接传递生产图输出句柄 | 3 MiB | 10,230 字节 | 1 MiB | 是 |
+
+直接传递保留了消费图的 1 MiB 输入复制。生产图省下 1 MiB 的输出复制，两个端口各自计入所属图的常驻预算。端口复制量取自原生适配器的 `memcpy` 字节计数。两种路径在共享服务和直接 SDK 的整块结果均与独立两次转置公式的 SHA-256 一致。单图只读输入也已复验：原地写回时 Python 额外张量暂存为零，单步授额 1 MiB，CUDA 会话释放前完成。[双图回执](../evidence/intel-npu/port-forwarding.json) · [只读输入与三组对照](../evidence/intel-npu/readonly-workspace.json)
+
+同一工作进程又依次挂起三条请求，每条使用不同输入。第一条在让出设备前把输出存入自有数组；第二、三条借用端口。恢复第二条时，执行器在提交前拒绝已经过期的句柄，该次 NPU 忙时增量为零。第一条和第三条随后分别得到与各自输入对应的完整摘要，工作进程持续可用。[三会话回执](../evidence/intel-npu/port-lifetime.json)
+
+复验时先用 `tools/build_intel_npu.py` 构建当前原生适配器。使用 `tests/models/npu_integer/build_fixture.py` 生成的宽 INT32 图，运行 `python3 tests/npu_session_workspace.py BLOB MODEL_PYTHON OUTPUT --chain` 对照双图，去掉 `--chain` 可复验单图。三会话回放使用 `python3 tests/npu_port_lifetime.py BLOB MODEL_PYTHON OUTPUT`。

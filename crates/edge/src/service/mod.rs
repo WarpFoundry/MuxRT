@@ -2,6 +2,8 @@
 mod actor;
 mod events;
 mod relocation;
+#[cfg(test)]
+mod tests;
 mod transport;
 
 use actor::{Actor, ActorCommand};
@@ -29,6 +31,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+// Give scheduling and release processing a turn even while control clients keep sending events.
+const EVENTS_PER_TURN: usize = 64;
 
 type Reply = Sender<Value>;
 struct Startup {
@@ -182,7 +187,7 @@ fn drive(
                 Err(e) => return Err(e.into()),
             }
         };
-        for ev in first.into_iter().chain(rx.try_iter()) {
+        for ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
             match &ev {
                 Event::Submit(job, ..) => {
                     for (i, _) in cat

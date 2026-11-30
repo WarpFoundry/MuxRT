@@ -47,16 +47,20 @@ pub(crate) fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memor
     domains
 }
 
+pub(super) fn domain_path(d: &str) -> Result<PathBuf> {
+    let base = env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join(".cache"))
+        .or_else(|| env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
+        .context("no user directory for model launch coordination")?
+        .join("edge-runtime/launch");
+    fs::create_dir_all(&base)?;
+    Ok(base.join(format!("{:x}", Sha256::digest(d.as_bytes()))))
+}
+
 pub(crate) fn launch_locks(domains: &Memory) -> Result<Vec<fs::File>> {
     let mut locks = Vec::new();
     for d in domains.keys() {
-        let base = env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join(".cache"))
-            .or_else(|| env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
-            .context("no user directory for model launch coordination")?
-            .join("edge-runtime/launch");
-        fs::create_dir_all(&base)?;
-        let path = base.join(format!("{:x}", Sha256::digest(d.as_bytes())));
+        let path = domain_path(d)?;
         let lock = fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -108,15 +112,19 @@ pub(crate) fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memo
         let budget = cat.devices.get(d).copied().unwrap_or(0);
         let kind = if gpu { "GPU" } else { "memory" };
         let reserve = if gpu { cat.gpu_reserve_mib } else { 0 };
+        let (held, pending) = crate::launch_leases::outstanding(d)?;
+        let own = startup_need(plan).get(d).copied().unwrap_or(0);
+        let required = n.max(own.saturating_add(pending));
+        let logical = held.saturating_add(own);
         let reading = if let Some(&free) = available.get(d) {
-            if n <= budget && reserve <= free && n <= free - reserve {
+            if logical <= budget && n <= budget && reserve <= free && required <= free - reserve {
                 continue;
             }
-            format!(", free {free} MiB, reserve {reserve} MiB")
+            format!(", free {free} MiB, reserve {reserve} MiB, fixed grants {held} MiB, outstanding {pending} MiB, shortfall {} MiB", required.saturating_sub(free.saturating_sub(reserve)).max(logical.max(n).saturating_sub(budget)))
         } else {
             // Older catalogs can describe a device solely by its static capacity.
             ensure!(!gpu && d != "cpu:0", "missing current free memory for {d}");
-            if n <= budget {
+            if logical <= budget && n <= budget {
                 continue;
             }
             String::new()

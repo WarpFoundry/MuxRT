@@ -120,10 +120,11 @@ impl Actor {
                 let mut loaded = None;
                 let result: Result<Outcome> = (|| {
                     if instance.is_none() {
-                        let _grant = edge::launch::launch_grant(&cat, &plan, &need, &root)?;
-                        let worker = Instance::load_prepared(
+                        let worker = Instance::load_admitted(
+                            &cat,
                             &cat.plugins[&plan.plugin],
                             &plan,
+                            &need,
                             &root,
                             journal.clone(),
                         )?;

@@ -217,6 +217,7 @@ pub enum Outcome {
 }
 pub struct Instance {
     pub(crate) peer: Peer,
+    grants: Vec<tempfile::NamedTempFile>,
 }
 impl Instance {
     pub fn worker_pid(&self) -> u32 {
@@ -248,6 +249,10 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
+        ensure!(
+            plan.fixed_memory.is_none(),
+            "fixed instance requires catalog admission"
+        );
         Self::launch(plugin, plan, root, journal, true)
     }
 
@@ -258,9 +263,28 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
+        ensure!(
+            plan.fixed_memory.is_none(),
+            "fixed instance requires catalog admission"
+        );
         Self::launch(plugin, plan, root, journal, false)
     }
 
+    pub fn load_admitted(
+        catalog: &contracts::Catalog,
+        plugin: &Plugin,
+        plan: &Plan,
+        need: &contracts::Memory,
+        root: &Path,
+        journal: Journal,
+    ) -> Result<Self> {
+        let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
+        let mut worker = Self::launch(plugin, plan, root, journal, false)?;
+        if plan.fixed_memory.is_some() {
+            worker.grants = crate::launch_leases::publish(&plan.fixed_peak(), worker.worker_pid())?;
+        }
+        Ok(worker)
+    }
     fn launch(
         plugin: &Plugin,
         plan: &Plan,
@@ -283,7 +307,10 @@ impl Instance {
             Ok(peer) => {
                 peer.log
                     .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
-                Ok(Self { peer })
+                Ok(Self {
+                    peer,
+                    grants: Vec::new(),
+                })
             }
             Err(e) => {
                 WorkerLog::new(journal, plan).lifecycle(

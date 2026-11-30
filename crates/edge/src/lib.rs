@@ -1,6 +1,7 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
 pub mod launch;
+mod launch_leases;
 pub mod probe;
 pub mod profile;
 mod recovery;
@@ -161,15 +162,17 @@ impl Executor {
         } else {
             plan.clone()
         };
-        let _grant = launch::launch_grant(
-            catalog,
-            &effective,
-            &launch::startup_need(&effective),
-            catalog_root,
-        )?;
+        let need = launch::startup_need(&effective);
         Ok(Self {
             step_slice_ms: catalog.step_slice_ms,
-            instance: Instance::load_prepared(plugin, &effective, catalog_root, journal)?,
+            instance: Instance::load_admitted(
+                catalog,
+                plugin,
+                &effective,
+                &need,
+                catalog_root,
+                journal,
+            )?,
             plan: effective,
             candidate_inputs: catalog
                 .plans

@@ -18,7 +18,7 @@ from npu_profiles import model_package
 from service import ROOT
 
 
-def package(root, fixture, pair):
+def package(root, fixture, pair, *, batch_resident_mib=None):
     model_package(root, fixture, pair)
     manifest = root / "edge_model.py"
     spec = ast.literal_eval(ast.parse(manifest.read_text()).body[0].value)
@@ -33,6 +33,8 @@ def package(root, fixture, pair):
         batch_work_mib=[{"cpu:0": 8}, {"cpu:0": 16}],
         session_mib={},
     )
+    if batch_resident_mib is not None:
+        single["batch_resident_mib"] = batch_resident_mib
     spec["targets"]["intel-npu"] = single
     manifest.write_text("EDGE_MODEL = " + pprint.pformat(spec) + "\n")
     return json.loads(

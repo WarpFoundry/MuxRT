@@ -55,12 +55,13 @@ def attend(query, table, pool, head_map=None):
     if dim != triton.next_power_of_2(dim) or (head_map is None and heads % kv_heads):
         raise ValueError("unsupported paged attention head layout")
     stream = torch.cuda.current_stream(query.device)
-    pool.wait(pages, stream)
-    addresses = torch.tensor([p.tensor.data_ptr() for p in pages], device=query.device, dtype=torch.int64)
+    pool.wait(pages, stream, read_only=True)
+    host_addresses = torch.tensor([p.tensor.data_ptr() for p in pages], dtype=torch.int64, device="cpu", pin_memory=True)
+    addresses = host_addresses.to(query.device, non_blocking=True)
     result = query.new_empty((heads, count, dim))
     try:
         _attend[(heads, count)](query, addresses, head_map, result, count, table.length-count, *query.stride(),
                                  kv_heads, heads//kv_heads, width, dim, pool.quantized, head_map is not None)
     finally:
-        pool.record(pages, stream)
+        pool.record(pages, stream, read_only=True)
     return result

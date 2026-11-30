@@ -613,7 +613,7 @@ class Instance:
             weights = self.graph.weights.storage.reclaimable("cuda", self.pinned_weights())
             other = weights
             if self.elastic_cache:
-                other += self.graph.pages.idle_bytes() + self.reclaimable_prefix_bytes()
+                other += self.graph.pages.releasable_bytes() + self.reclaimable_prefix_bytes()
             target = mib * 1048576
             if graphs.owned_bytes >= target or other < target:
                 # If graph buffers alone cannot satisfy pressure, dropping all
@@ -711,7 +711,7 @@ class Instance:
             if self.elastic_cache:
                 prefix_bytes = self.reclaimable_prefix_bytes()
                 telemetry["reclaimable_prefix_bytes"] = prefix_bytes
-                telemetry["reclaimable_mib"] = {self.accelerator: (reclaimable + prefix_bytes + self.graph.pages.idle_bytes()) // 1048576}
+                telemetry["reclaimable_mib"] = {self.accelerator: (reclaimable + prefix_bytes + telemetry["kv_pages"]["releasable_bytes"]) // 1048576}
             telemetry["graph_pinned_weight_bytes"] = storage.bytes_by_device["cuda"] - reclaimable
             telemetry["cuda_peak_allocated_mib"] = (
                 self.torch.cuda.max_memory_allocated() / 1048576
@@ -722,7 +722,7 @@ class Instance:
                 # All retained weights are eligible once their graph references retire.
                 total = storage.bytes_by_device["cuda"] + graphs.owned_bytes
                 if self.elastic_cache:
-                    total += prefix_bytes + self.graph.pages.idle_bytes()
+                    total += prefix_bytes + telemetry["kv_pages"]["releasable_bytes"]
                 telemetry["reclaimable_mib"] = {self.accelerator: total // 1048576}
             wanted_graph = graphs.requested_object()
             if wanted_graph:

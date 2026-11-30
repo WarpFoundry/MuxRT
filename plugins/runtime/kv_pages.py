@@ -18,7 +18,8 @@ class Page:
     def __init__(self, pool, buffer):
         self.pool = pool
         self.buffer = buffer
-        self.event = None
+        self.last_write = None
+        self.readers = {}
         self.written = 0
         self.partial_views = 0
 
@@ -26,8 +27,13 @@ class Page:
     def tensor(self):
         return self.buffer.data
 
+    def uses(self):
+        if self.last_write is not None:
+            yield self.last_write
+        yield from self.readers.values()
+
     def __del__(self):
-        self.pool.retired.append((self.buffer, self.event))
+        self.pool.retired.append((self.buffer, tuple(self.uses())))
 
 
 @dataclass(frozen=True)
@@ -86,14 +92,19 @@ class KVPagePool:
         size = rows * (dim + 4 if self.quantized else dim * template.element_size())
         while True:
             for i in range(len(self.retired) - 1, -1, -1):
-                buffer, event = self.retired[i]
+                buffer, events = self.retired[i]
                 tensor = buffer.data
                 if tensor.shape == shape and tensor.device == device and tensor.dtype == dtype:
                     self.retired.pop(i)
-                    if event is not None:
-                        torch.cuda.current_stream(tensor.device).wait_event(event)
+                    page = Page(self, buffer)
+                    if events:
+                        stream = torch.cuda.current_stream(tensor.device)
+                        for event in events:
+                            stream.wait_event(event)
+                        # Preserve the dependency even if the new owner abandons the page before writing.
+                        page.last_write = stream.record_event()
                     self.reuses += 1
-                    return Page(self, buffer)
+                    return page
                 del tensor, buffer
             if self.allocated + size > self.budget:
                 self.trim()
@@ -111,11 +122,25 @@ class KVPagePool:
         self.allocated += size
         return Page(self, buffer)
 
+    @staticmethod
+    def _complete(events, seen):
+        for event in events:
+            if event not in seen:
+                seen[event] = event.query()
+            if not seen[event]:
+                return False
+        return True
+
+    def releasable_bytes(self):
+        seen = {}
+        return sum(buffer.size for buffer, events in self.retired if self._complete(events, seen))
+
     def trim(self):
         retained = []
-        for buffer, event in self.retired:
-            if event is not None and not event.query():
-                retained.append((buffer, event))
+        seen = {}
+        for buffer, events in self.retired:
+            if not self._complete(events, seen):
+                retained.append((buffer, events))
             else:
                 self.allocated -= buffer.size
         self.retired = retained
@@ -155,16 +180,26 @@ class KVPagePool:
         return sum(buffer.size for buffer, _ in self.retired)
 
     @staticmethod
-    def wait(pages, stream):
-        for event in {page.event for page in pages if page.event is not None}:
+    def wait(pages, stream, *, read_only=False):
+        if read_only:
+            events = {page.last_write for page in pages if page.last_write is not None}
+        else:
+            events = {event for page in pages for event in page.uses()}
+        for event in events:
             stream.wait_event(event)
 
     @staticmethod
-    def record(pages, stream):
+    def record(pages, stream, *, read_only=False):
+        if not pages:
+            return
         event = stream.record_event()
         for page in pages:
             page.tensor.record_stream(stream)
-            page.event = event
+            if read_only:
+                page.readers[stream.cuda_stream] = event
+            else:
+                page.last_write = event
+                page.readers.clear()
 
     def append(self, past, key, value, *, consume=False):
         # The default preserves the source for branching. A consuming caller owns the
@@ -183,7 +218,7 @@ class KVPagePool:
                 page = old if extend else self.acquire(key)
                 written.append(page)
                 if old is not None:
-                    self.wait([old], stream)
+                    self.wait([old], stream, read_only=not extend)
                     if not extend:
                         read.append(old)
                         page.tensor[:, :, :start].copy_(old.tensor[:, :, :start])
@@ -208,7 +243,8 @@ class KVPagePool:
                 pos += count
                 start = 0
         finally:
-            self.record(read + written, stream)
+            self.record(read, stream, read_only=True)
+            self.record(written, stream)
         if extended is not None:
             page, end = extended
             page.written = end
@@ -248,7 +284,7 @@ class KVPagePool:
         first = table.pages[0].tensor
         result = [torch.empty(shape, dtype=dtype) for dtype, shape in self.export_layout(table)]
         stream = torch.cuda.current_stream(first.device)
-        self.wait(table.pages, stream)
+        self.wait(table.pages, stream, read_only=True)
         try:
             for idx, page in enumerate(table.pages):
                 start = idx * self.width
@@ -258,11 +294,13 @@ class KVPagePool:
                 for plane, dest in enumerate(result[2:]):
                     transfers.copy_into(dest[:,start:end],page.buffer.scales[plane,:,:end-start],"checkpoint_export")
         finally:
-            self.record(table.pages, stream)
+            self.record(table.pages, stream, read_only=True)
         return result
 
     def metrics(self):
         idle = self.idle_bytes()
+        ready = self.releasable_bytes()
         return dict(allocated_bytes=self.allocated, unreferenced_bytes=idle,
+                    releasable_bytes=ready, pending_device_bytes=idle-ready,
                     live_bytes=self.allocated-idle, budget_bytes=self.budget,
                     page_reuses=self.reuses, tail_copies=self.tail_copies, tail_extensions=self.tail_extensions)

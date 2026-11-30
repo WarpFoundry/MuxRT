@@ -1,6 +1,44 @@
 use super::*;
 
 impl Dispatcher {
+    /// A user may start one plan after the scheduler is already serving other models.
+    pub fn start_model(&mut self, id: &str) -> Result<Value> {
+        let index = self
+            .catalog
+            .plans
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or_else(|| anyhow::anyhow!("unknown plan {id}"))?;
+        ensure!(
+            self.catalog.plans[index].compatible(&self.catalog),
+            "device unavailable for {id}"
+        );
+        ensure!(
+            self.retry_ms(index) == 0,
+            "instance {id} in restart backoff"
+        );
+        if (!self.residents.contains_key(&index)
+            || self.catalog.plans[index].memory_profile.is_some())
+            && !self.pending_warm.contains(&index)
+        {
+            self.pending_warm.push_back(index);
+            if self.catalog.live_probe {
+                let now = Instant::now();
+                for domain in &self.catalog.plans[index].compute {
+                    if self.domain_probes.contains_key(domain)
+                        || (self.catalog.memory_probes.is_none() && domain.starts_with("cuda:GPU-"))
+                    {
+                        self.manual_start_samples.insert(index, now);
+                        self.memory_refreshes.insert(domain.clone(), now);
+                    }
+                }
+            }
+            self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                json!({"status":"pending"});
+        }
+        Ok(json!({"plan": id, "state":self.instances()["instances"][id]["state"]}))
+    }
+
     pub fn launch_need(&self, index: usize) -> Memory {
         let r = &self.residents[&index];
         let mut need = r.charged.clone();
@@ -35,6 +73,18 @@ impl Dispatcher {
         for _ in 0..self.pending_warm.len() {
             let index = *self.pending_warm.front()?;
             let p = &self.catalog.plans[index];
+            if let Some(&at) = self.manual_start_samples.get(&index) {
+                let pending = p.compute.iter().any(|d| {
+                    (self.domain_probes.contains_key(d)
+                        || (self.catalog.memory_probes.is_none() && d.starts_with("cuda:GPU-")))
+                        && self.last_memory_sample(d) < at
+                });
+                if pending {
+                    self.pending_warm.rotate_left(1);
+                    continue;
+                }
+                self.manual_start_samples.remove(&index);
+            }
             if self.awaiting_queue_probe(p) {
                 self.pending_warm.rotate_left(1);
                 continue;

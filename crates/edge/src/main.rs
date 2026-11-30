@@ -32,6 +32,7 @@ struct Startup {
 }
 enum Event {
     Models(Reply),
+    StartModel(String, Reply),
     Profiled(usize, contracts::Plan, edge::profile::Report),
     Instances(Reply),
     Resources(Reply),
@@ -58,6 +59,8 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     drop(text);
     let event = if v["models"] == true {
         Event::Models(reply)
+    } else if let Some(id) = v["start_model"].as_str() {
+        Event::StartModel(id.into(), reply)
     } else if v["instances"] == true {
         Event::Instances(reply)
     } else if v["observability"] == true {
@@ -378,6 +381,12 @@ fn event(
                 }
             }
             let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
+        }
+        Event::StartModel(id, reply) => {
+            let result = core
+                .start_model(&id)
+                .unwrap_or_else(|e| json!({"error":e.to_string()}));
+            let _ = reply.send(result);
         }
         Event::Profiled(i, p, report) => {
             actors.remove(&i);
@@ -817,6 +826,22 @@ fn main() -> Result<()> {
         args.len() >= 3,
         "edge run CATALOG | edge serve CATALOG SOCKET"
     );
+    if args[1] == "start" {
+        let client = edge::Client(PathBuf::from(&args[2]));
+        let plan = args.get(3).context("edge start SOCKET PLAN")?;
+        client.start_model(plan)?;
+        loop {
+            let state = client.instances()?["instances"][plan].clone();
+            match state["state"].as_str() {
+                Some("ready" | "busy") => {
+                    println!("{state}");
+                    return Ok(());
+                }
+                Some("unloaded" | "backoff") => bail!("model start did not complete: {state}"),
+                _ => thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
     let (tx, rx) = mpsc::channel();
     let events = tx.clone();
     let policy: Box<dyn Policy> = match env::var("EDGE_POLICY").as_deref() {

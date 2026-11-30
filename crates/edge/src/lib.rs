@@ -77,6 +77,9 @@ impl Client {
     pub fn instances(&self) -> Result<Value> {
         self.exchange(json!({"instances":true}))
     }
+    pub fn start_model(&self, plan: &str) -> Result<Value> {
+        self.exchange(json!({"start_model":plan}))
+    }
     pub fn cancel(&self, id: &str) -> Result<Value> {
         self.exchange(json!({"cancel":id}))
     }

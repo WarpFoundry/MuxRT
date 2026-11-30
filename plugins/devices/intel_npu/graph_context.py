@@ -210,7 +210,19 @@ def load_context(plan):
     kind, bdf = device.split(":", 1)
     if kind != "npu":
         raise ValueError("expected an Intel NPU plan")
-    return {
-        "storage": storage,
-        "graphs": {key: Graph(library, bdf, graph) for key, graph in graphs.items()},
-    }
+    loaded = {key: Graph(library, bdf, spec) for key, spec in graphs.items()}
+    context = {"storage": storage, "graphs": loaded}
+    if plan.get("fixed_memory") is not None:
+        warm = library.edge_graph_fixed_ready
+        warm.argtypes = [C.c_void_p, C.POINTER(C.c_uint64)]
+        warm.restype = C.c_char_p
+        total = 0
+        for graph in loaded.values():
+            size = C.c_uint64()
+            checked(warm(graph.handle, C.byref(size)))
+            total += size.value
+        if total > plan["resident_mib"]["cpu:0"] << 20:
+            raise ValueError("resident NPU graphs exceed the package's shared host budget")
+        context["fixed_memory"] = {"backend": "intel-package-graphs", "resident_graphs": len(loaded),
+                                   "backed_bytes": total}
+    return context

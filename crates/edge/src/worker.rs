@@ -40,10 +40,16 @@ pub(crate) struct Peer {
 }
 impl Peer {
     pub(crate) fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
-        let mut child = Command::new(&plugin.program)
+        let mut command = Command::new(&plugin.program);
+        command
             .args(&plugin.args)
-            .envs(&plugin.env)
-            .current_dir(root)
+            .envs(&plugin.env);
+        if plan.fixed_memory.is_some() && plan.compute[0].starts_with("cuda:") {
+            command.env("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
+                .env("PYTORCH_ALLOC_CONF", "backend:cudaMallocAsync")
+                .env("CUDA_VISIBLE_DEVICES", &plan.compute[0][5..]);
+        }
+        let mut child = command.current_dir(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -300,7 +306,27 @@ impl Instance {
             }
             let (program, installed) = crate::install::materialize(plugin, plan, root)?;
             let mut peer = Peer::start(&program, &installed, root, log)?;
-            peer.load_model(&installed)?;
+            if let Some(fixed) = &installed.fixed_memory {
+                let mut prepared = installed.clone();
+                let peak = installed.fixed_peak();
+                // Deferred pools and graph widths can use their full grant from the first command.
+                for (domain, amount) in std::mem::take(&mut prepared.cache_growth_mib)
+                    .into_iter().chain(std::mem::take(&mut prepared.batch_resident_mib).into_values().flatten()) {
+                    *prepared.resident_mib.entry(domain).or_default() += amount;
+                }
+                let domain = &prepared.compute[0];
+                if domain.starts_with("cuda:") {
+                    peer.checked(json!({"op":"prepare_fixed_pool", "domain":domain, "peak_mib":peak[domain],
+                        "outside_pool_mib":fixed.outside_pool_mib}))?;
+                }
+                peer.load_model(&prepared)?;
+                let receipt = peer.checked(json!({"op":"fixed_ready", "peak_mib":peak}))?;
+                ensure!(receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0), "worker cannot confirm physical backing");
+                if peer.load_report.is_null() { peer.load_report = json!({}); }
+                peer.load_report["fixed_memory"] = json!({"reserved_mib":peak,"device":domain,"receipt":receipt});
+            } else {
+                peer.load_model(&installed)?;
+            }
             Ok::<_, anyhow::Error>(peer)
         })();
         match peer {

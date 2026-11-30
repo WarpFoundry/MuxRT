@@ -779,6 +779,7 @@ class Instance:
 
 def serve():
     worker = None
+    fixed_pool = None
     for line in sys.stdin:
         op = None
         try:
@@ -787,6 +788,12 @@ def serve():
             value = None
             if op == "hello":
                 value = {"abi": 1, "bounded_snapshot_staging": True, "step_budget": True}
+            elif op == "prepare_fixed_pool":
+                from devices.cuda.fixed_pool import FixedPool
+                fixed_pool = FixedPool(r["domain"], r["peak_mib"], r["outside_pool_mib"])
+                value = {"prepared": True}
+            elif op == "fixed_ready":
+                value = fixed_pool.receipt()
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 value = snapshot(r["domain"], r["reset"])

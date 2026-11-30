@@ -132,7 +132,8 @@ def load_model(context):
         # Simulate a runtime distribution with no built-in architecture descriptors or models.
         install = root / "minimal-engine"
         (install / "tools").mkdir(parents=True)
-        shutil.copy2(ROOT / "tools/catalog.py", install / "tools")
+        for name in ("catalog.py", "deployment.py"):
+            shutil.copy2(ROOT / "tools" / name, install / "tools")
         runtime = install / "plugins/runtime"
         runtime.mkdir(parents=True)
         for name in [

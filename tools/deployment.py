@@ -11,11 +11,13 @@ def read_deployment(path, roots):
         raise ValueError("deployment requires a models array")
     settings = {}
     for row in data["models"]:
-        if not isinstance(row, dict) or "path" not in row or row.keys() - {"path", "device", "max_sessions", "outside_pool_mib"}:
+        if not isinstance(row, dict) or "path" not in row or row.keys() - {"path", "device", "max_sessions", "outside_pool_mib", "prewarm"}:
             raise ValueError("invalid model deployment fields")
         root = (path.parent / row["path"]).resolve()
         if root in settings:
             raise ValueError(f"duplicate model root {root}")
+        if "prewarm" in row and type(row["prewarm"]) is not bool:
+            raise ValueError(f"invalid prewarm for {root}")
         for key in ("max_sessions", "outside_pool_mib"):
             if key in row and (type(row[key]) is not int or row[key] < (1 if key == "max_sessions" else 0)):
                 raise ValueError(f"invalid {key} for {root}")
@@ -39,4 +41,4 @@ def fix_capacity(plan, row):
     concurrent = max(1, plan.get("decode_batch", 1), *plan.get("batch", {}).values(),
                      *plan.get("step_batch", {}).values())
     plan["max_sessions"] = row.get("max_sessions", plan.get("max_sessions", concurrent))
-    plan["fixed_memory"] = {"outside_pool_mib": row.get("outside_pool_mib", 64)}
+    plan["fixed_memory"] = {"outside_pool_mib": row.get("outside_pool_mib", 192)}

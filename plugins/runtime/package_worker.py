@@ -84,6 +84,10 @@ def load(plan):
             getattr(model, method, None)
         ):
             raise TypeError(f"package declares {field} but does not implement {method}")
+    receipt = context.get("provider", {}).get("fixed_memory")
+    if receipt is not None:
+        # A factory may return a slotted model; keep the device receipt on the plan.
+        plan["_fixed_device_receipt"] = receipt
     return model
 
 

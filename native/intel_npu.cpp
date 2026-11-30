@@ -336,6 +336,14 @@ public:
         return report;
     }
 
+    uint64_t warm_fixed() {
+        for (const auto& t : tensors) if (t.input) std::memset(t.buffer, 0, t.bytes());
+        execute();
+        uint64_t port_bytes = 0;
+        for (const auto& tensor : tensors) port_bytes += tensor.bytes();
+        return binary.size() + std::max(port_bytes, context_ddr_bytes());
+    }
+
     Json profile(const Json& spec) {
         Json samples = Json::object();
         auto report = load(spec, UINT64_MAX, &samples);
@@ -489,6 +497,13 @@ extern "C" const char* edge_graph_open(const char* bdf, const char* options, Gra
     } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
 }
 
+extern "C" const char* edge_graph_fixed_ready(Graph* graph, uint64_t* bytes) {
+    try {
+        *bytes = graph->warm_fixed();
+        return nullptr;
+    } catch (const std::exception& e) { last_error = e.what(); return last_error.c_str(); }
+}
+
 extern "C" const char* edge_graph_run(Graph* graph, GraphBuffer* buffers, size_t count) {
     try {
         graph->run_buffers(buffers, count);
@@ -544,7 +559,7 @@ static void serve() {
                 uint64_t blobs = storage.at("blob_bytes"), ports = storage.at("port_bytes");
                 std::map<size_t, std::unique_ptr<Graph>> variants;
                 Json pending = Json::object();
-                auto limit = options.value("deferred_graph_bytes", uint64_t{0});
+                auto limit = plan.contains("fixed_memory") ? 0 : options.value("deferred_graph_bytes", uint64_t{0});
                 if (limit > budget || (limit && limit < blobs + ports))
                     throw runtime_error("invalid resident budget for deferred NPU graphs");
                 if (options.contains("batch_graphs")) {
@@ -583,6 +598,14 @@ static void serve() {
                 quota = limit;
                 allocated = blobs + ports;
                 if (quota) result["resident_pool_bytes"] = pool();
+            } else if (op == "fixed_ready") {
+                if (!graph || !deferred.empty()) throw runtime_error("NPU graph pool incomplete");
+                uint64_t bytes = graph->warm_fixed();
+                for (auto& entry : batches) bytes += entry.second->warm_fixed();
+                auto peak = req.at("peak_mib").at("cpu:0").get<uint64_t>();
+                if ((bytes + 1048575) / 1048576 > peak) throw runtime_error("NPU graphs exceed shared host grant");
+                result = {{"backend","intel-native-graphs"},{"backed_bytes",bytes},{"peak_mib",peak},
+                          {"resident_graphs",1 + batches.size()}};
             } else if (op == "warmup") {
                 if (!graph) throw runtime_error("graph not loaded");
                 result = graph->submit_tensors(req.at("config").at("tensors"));

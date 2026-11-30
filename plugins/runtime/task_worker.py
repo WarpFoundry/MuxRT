@@ -84,6 +84,8 @@ class ActiveSession:
 def serve(load, *, output=None, checkpoint_factory=None):
     sessions = {}
     backend = None
+    fixed_pool = None
+    device_receipt = None
     checkpoint = None
     read_pools = None
     resident_demand = None
@@ -131,7 +133,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
         return {"resident_pool_bytes": read_pools()}
 
     def respond(line):
-        nonlocal backend, checkpoint, read_pools, resident_demand, next_work
+        nonlocal fixed_pool, device_receipt, backend, checkpoint, read_pools, resident_demand, next_work
         req = None
         op = None
         try:
@@ -140,13 +142,23 @@ def serve(load, *, output=None, checkpoint_factory=None):
             result = None
             if op == "hello":
                 result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+            elif op == "prepare_fixed_pool":
+                from devices.cuda.fixed_pool import FixedPool
+                fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
+                result = {"prepared": True}
+            elif op == "fixed_ready":
+                result = fixed_pool.receipt() if fixed_pool is not None else device_receipt
+                if result is None:
+                    raise ValueError("backend does not confirm a fixed device allocation")
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 result = snapshot(req["domain"], req["reset"])
                 if not req["reset"] and read_pools:
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
+                req["plan"].pop("_fixed_device_receipt", None)
                 backend = load(req["plan"])
+                device_receipt = req["plan"].get("_fixed_device_receipt")
                 next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)
                 resident_demand = getattr(backend, "resident_demand", None)

@@ -45,7 +45,7 @@ def build(args):
     if gpu_only and not any(d.startswith("cuda:") for d in capacity):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     overrides = getattr(args, "catalog_adapter", [])
-    plans, plugins = [], {}
+    plans, plugins, prewarm = [], {}, []
     models, settings = read_deployment(getattr(args, "deployment", None), args.models)
     if not models:
         raise ValueError("provide at least one model")
@@ -113,6 +113,8 @@ def build(args):
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")
                 plugins[name] = worker
+            if settings and row.get("prewarm", True):
+                prewarm.extend(p["id"] for p in candidates)
             plans.extend(candidates)
         if len(plans)==start:
             detail = "; " + ", ".join(backend_errors) if backend_errors else ""
@@ -153,6 +155,7 @@ def build(args):
     return dict(
         gpu_reserve_mib=getattr(args, "gpu_reserve_mib", 128),
         version=1,
+        **({"prewarm": prewarm} if prewarm else {}),
         **({"step_slice_ms": args.step_slice_ms} if getattr(args, "step_slice_ms", None) else {}),
         live_probe=True,
         memory_probes=memory_probes,

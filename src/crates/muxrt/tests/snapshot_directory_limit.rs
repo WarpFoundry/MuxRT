@@ -26,7 +26,7 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     let config = root.join("length");
     let imports = config.with_extension("imports");
     let worker =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/models/directory_snapshot.py");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/directory_snapshot.py");
     let plan = |id, step| {
         json!({"id":id, "model":"counter","tasks":["count"],"plugin":"fixture",
         "compute":["cpu:0"],"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{},

@@ -11,7 +11,7 @@ fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::
     let temp = tempfile::tempdir()?;
     let mut cat: Value = serde_json::from_slice(&fs::read(linear.join("catalog.json"))?)?;
     cat["plugins"]["projector"]["args"] = json!([
-        repo.join("tests/models/stalled_reader.py"),
+        repo.join("tests/fixtures/stalled_reader.py"),
         linear.join("worker.py")
     ]);
     let marker = temp.path().join("read");

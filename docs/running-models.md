@@ -8,8 +8,8 @@
 cargo build --release --locked
 cargo test --workspace --locked
 target/release/muxrt run examples/linear/catalog.json < examples/linear/requests.jsonl
-python3 tests/batch.py
-python3 tests/registry.py
+python3 -m tests.integration.batch
+python3 -m tests.plugins.registry
 ```
 
 示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/muxrt serve CATALOG /tmp/muxrt.sock` 启动 Unix socket 服务。Rust 应用使用 `muxrt::Client::submit/cancel`，单应用使用 `muxrt::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `MUXRT_POLICY=round-robin` 可切换策略。
@@ -57,7 +57,7 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 ```bash
 python tools/build_native.py
 python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
-python tests/paged_model.py runs/paged.json runs/paged-result.json
+python -m tests.plugins.paged_model runs/paged.json runs/paged-result.json
 ```
 
 `--kv-pool-mib` 限制该实例分配的物理 KV 页。全注意力按页表读写 KV，线性注意力保存递归状态。若要跨请求复用，生成清单时另加 `--prefix-cache-mib 104 --prefix-share-scope local`，可信调用方在 `input.prefix_share_scope` 传相同值。该标签表达部署方的共享约定，调用方身份由接入层确认。索引限于单一实例，保留预算按快照引用的唯一底层张量计算。它与页池预算有重叠，静态准入保守预留两项额度。请求的 trace 可查看 `prefix_hit_tokens`、`prefix_snapshot_bytes` 和 `kv_pages`。此路径当前支持生成与 next-token 的前缀恢复。[分页实测](acceptance.md#rtx-5060-ti-上的分页与前缀复用)
@@ -80,10 +80,10 @@ python tests/paged_model.py runs/paged.json runs/paged-result.json
 ```bash
 python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 12 \
     --kv-page-tokens 8 --kv-pool-mib 512 --kv-initial-mib 0 > runs/elastic.json
-python tests/cache_start.py runs/elastic.json runs/elastic-result.json
+python -m tests.runtime.cache_start runs/elastic.json runs/elastic-result.json
 ```
 
-共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../src/crates/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../evidence/small-gpu/elastic-cache.json)
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../src/crates/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../tests/evidence/small-gpu/elastic-cache.json)
 
 ## 在同一 GPU 运行中文嵌入与语音转写
 
@@ -120,9 +120,9 @@ PYASR
 
 `start_sample` 是从会话起点累计的样本偏移，PCM 格式同整段接口。最后一块设置 `end: true`；也可用空数据结束已经接收过音频的会话。校验拒绝的块可按原序号更正后重发。等待期间可通过原有 `cancel` 操作释放会话。SDK 提供 `Client::append_input` 和 `Executor::append_input`。
 
-共享服务的 `deadline_ms` 从提交开始计时，包括等待下一块输入。到期后调用 `append_input` 会收到 `error_kind: "deadline"`、原计划和耗时。若取消尚待确认，`release_pending` 为 `true`，会话继续占用原额度。清理完成后可以取回一次 `release_pending: false` 的终止回执。原生 HTTP 的 `/muxrt/v1/input` 返回 504 并保留这些字段。规则同样适用于等待输入的外部模型包。[麦克风回放](../evidence/small-gpu/stream-deadline.json)
+共享服务的 `deadline_ms` 从提交开始计时，包括等待下一块输入。到期后调用 `append_input` 会收到 `error_kind: "deadline"`、原计划和耗时。若取消尚待确认，`release_pending` 为 `true`，会话继续占用原额度。清理完成后可以取回一次 `release_pending: false` 的终止回执。原生 HTTP 的 `/muxrt/v1/input` 返回 504 并保留这些字段。规则同样适用于等待输入的外部模型包。[麦克风回放](../tests/evidence/small-gpu/stream-deadline.json)
 
-当前 Whisper Tiny 插件每个会话接收最长 30 秒的语句。达到预览间隔时用已接收音频重新编码，返回的 `text` 替换上一版。结果带 `accepted_samples` 与 `transcribed_samples`，调用方可看到文本覆盖到哪个位置。最终文本按完整语句计算。其他架构可在自己的状态内增量更新声学特征、编码器状态或解码器状态。[真实音频回放](../tests/audio_input.py)
+当前 Whisper Tiny 插件每个会话接收最长 30 秒的语句。达到预览间隔时用已接收音频重新编码，返回的 `text` 替换上一版。结果带 `accepted_samples` 与 `transcribed_samples`，调用方可看到文本覆盖到哪个位置。最终文本按完整语句计算。其他架构可在自己的状态内增量更新声学特征、编码器状态或解码器状态。[真实音频回放](../tests/integration/audio_input.py)
 
 ## 运行中回收 GPU 权重
 
@@ -148,6 +148,6 @@ CUDA 命名权重缓存用装载可流式权重的耗时给出初值，成功恢
 
 Python 模型包可在 CUDA 目标中设置 `"provider_options": {"checkpoint_weights": {"cache_mib": 48, "stream_mib": 8}}`。前者是常驻预算中用于权重的部分，后者是每个执行阶段和批宽的工作区里预留给临时权重的部分。包仍须为激活、权重重建中的中间张量及算子保留足够的空间。
 
-在 `load_model(context)` 中调用 `context["provider"]["checkpoint_weights"](sizes, materialize, max_live=2)`。其中 `sizes` 按参数名给出运行时 CUDA 存储的字节数，`materialize(name)` 按需从对应制品构造这个张量。一次装载可绑定一个权重缓存。包通过 `weights[name]` 访问权重，每个执行步开始时调用 `weights.begin_step()`，并将 `resident_pool_bytes`、`resident_demand`、`trim_memory` 和 `renew_resident` 接到自己的工作进程接口。包若还拥有其他可回收资源，应在这些接口中汇总各类资源的回执。[外部模型源码示例](../tests/models/packed_lookup/muxrt_model.py)
+在 `load_model(context)` 中调用 `context["provider"]["checkpoint_weights"](sizes, materialize, max_live=2)`。其中 `sizes` 按参数名给出运行时 CUDA 存储的字节数，`materialize(name)` 按需从对应制品构造这个张量。一次装载可绑定一个权重缓存。包通过 `weights[name]` 访问权重，每个执行步开始时调用 `weights.begin_step()`，并将 `resident_pool_bytes`、`resident_demand`、`trim_memory` 和 `renew_resident` 接到自己的工作进程接口。包若还拥有其他可回收资源，应在这些接口中汇总各类资源的回执。[外部模型源码示例](../tests/fixtures/packed_lookup/muxrt_model.py)
 
 `max_live` 是同一执行步内同时引用的临时权重数上界。模型跨步保存名称，在调用算子时获取张量，确保安全点没有继续引用可回收权重的视图或图实例。运行时将流式窗口按这个上界均分，较大的权重须能常驻，其他权重可随用随取。语音和嵌入的内置 CUDA 计划采用 8 MiB 窗口。以前生成的清单继续按原常驻方式运行，重新生成清单即可启用。可用 `options.weight_cache_mib` 单独限制这两种插件的权重缓存。[真机验收](acceptance.md#跨架构权重驻留与有限缓存冷启动)

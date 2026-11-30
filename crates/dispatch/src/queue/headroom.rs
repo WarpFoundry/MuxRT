@@ -183,23 +183,52 @@ impl Dispatcher {
         shortage: &[String],
         ledger: &Ledger,
         required: &[&Memory],
+        after_steps: bool,
     ) -> Option<(usize, String, u64)> {
-        let donors = self.reclaim_donors(&self.busy_queues());
+        let busy = if after_steps {
+            self.residents
+                .iter()
+                .filter(|(_, r)| r.maintenance)
+                .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
+                .collect()
+        } else {
+            self.busy_queues()
+        };
+        let donors = self.reclaim_donors(&busy);
         let mut first = None;
         for domain in shortage {
-            let mut need = ledger.deficit(domain, required);
+            if self.unobserved(domain, false) {
+                return None;
+            }
+            // A projection only keeps the request queued. Use current offers to send a loan.
+            let workspace = if after_steps {
+                self.residents
+                    .values()
+                    .filter(|r| r.busy.is_some() && !r.maintenance)
+                    .filter_map(|r| r.workspace.get(domain))
+                    .fold(0u64, |total, work| total.saturating_add(*work))
+            } else {
+                0
+            };
+            let mut need = ledger.deficit(domain, required).saturating_sub(workspace);
             if let Some(observed) = self.headroom.get(domain) {
                 let request = required.iter().fold(0u64, |n, m| {
                     n.saturating_add(m.get(domain).copied().unwrap_or(0))
                 });
-                let free = observed.saturating_sub(self.gpu_reserve(domain));
+                let free = observed
+                    .saturating_add(workspace)
+                    .saturating_sub(self.gpu_reserve(domain));
                 if request > free {
                     return None;
                 }
                 need = need.max(
                     self.unsampled_commitments_mib(domain)
+                        .saturating_sub(workspace)
                         .saturating_sub(free - request),
                 );
+            }
+            if need == 0 {
+                continue;
             }
             let unused = donors
                 .iter()

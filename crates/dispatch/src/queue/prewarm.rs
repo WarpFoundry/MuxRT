@@ -8,6 +8,7 @@ pub(super) struct PendingStart {
 
 pub(super) enum StartWait {
     Settlement,
+    DonorBoundary,
     Loan { owner: usize, domain: String },
     SampleAfter(Instant, BTreeSet<String>),
 }
@@ -198,9 +199,27 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
+            let may_borrow = explicit && compatible && !shortage.is_empty();
+            let loan = if may_borrow {
+                self.start_quota_loan(index, &shortage, &ledger, &required, false)
+            } else {
+                None
+            };
+            if may_borrow
+                && loan.is_none()
+                && self
+                    .start_quota_loan(index, &shortage, &ledger, &required, true)
+                    .is_some()
+            {
+                self.start_waits.insert(index, StartWait::DonorBoundary);
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                    json!({"status":"waiting_safe_point","domains":shortage});
+                position += 1;
+                continue;
+            }
             let settled = matches!(
                 self.start_waits.get(&index),
-                Some(StartWait::Settlement | StartWait::Loan { .. })
+                Some(StartWait::Settlement | StartWait::Loan { .. } | StartWait::DonorBoundary)
             );
             if compatible
                 && self.catalog.live_probe
@@ -215,11 +234,6 @@ impl Dispatcher {
                 // Re-run admission using the post-settlement sample, if the domain has a probe.
                 continue;
             }
-            let loan = if explicit && compatible && !shortage.is_empty() {
-                self.start_quota_loan(index, &shortage, &ledger, &required)
-            } else {
-                None
-            };
             self.start_waits.remove(&index);
             if compatible && (shortage.is_empty() || loan.is_some()) && self.needs_release(index) {
                 if self.preparing.contains_key(&index) {

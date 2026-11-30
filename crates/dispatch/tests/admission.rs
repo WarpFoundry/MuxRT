@@ -2340,6 +2340,64 @@ fn explicit_start_borrows_unused_pool_quota_only_if_all_domains_can_fit() {
 }
 
 #[test]
+fn explicit_start_waits_for_busy_lender_and_rechecks_its_offer_at_the_boundary() {
+    for (offer, needed, manual, before, after) in [
+        (20, 15, true, "waiting_safe_point", "ready"),
+        (4, 15, true, "waiting_safe_point", "skipped_capacity"),
+        (20, 40, true, "skipped_capacity", "skipped_capacity"),
+        (20, 15, false, "skipped_capacity", "skipped_capacity"),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("cpu".into(), 90);
+        cat.plans[0].work_mib.insert("cpu".into(), 6);
+        cat.plans[2].resident_mib.insert("cpu".into(), needed);
+        cat.prewarm = vec!["small".into()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let pool = |offer| json!({"cpu":{"quota":24<<20,"allocated":4<<20,"revocable_mib":offer}});
+        d.add(job("ongoing", "large", 0)).unwrap();
+        let active = step(&mut d, "ongoing");
+        d.loaded(0, 1., json!({"resident_pool_bytes":pool(20)}));
+        if manual {
+            d.start_model("small").unwrap();
+        }
+        assert!(d.next_action().is_none());
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            before
+        );
+        assert_eq!(d.resources()["domains"]["cpu"]["reserved_mib"], 96);
+        let receipt = serde_json::from_value(json!({"phase":"forward","output":true,
+            "telemetry":{"resident_pool_bytes":pool(offer)}}))
+        .unwrap();
+        d.complete(&active, receipt, 1.);
+        if after == "ready" {
+            let loan = d.next_action().unwrap();
+            assert!(matches!(
+                loan,
+                Action::RevokePool {
+                    plan: 0,
+                    mib: 10,
+                    ..
+                }
+            ));
+            let receipt = serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{
+                "revoked_mib":10,"resident_pool_bytes":{"cpu":{"quota":14<<20,"allocated":4<<20}}
+            }}))
+            .unwrap();
+            d.complete(&loan, receipt, 1.);
+            assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+            d.ready(2, json!({}));
+        } else {
+            assert!(d.next_action().is_none());
+        }
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            after
+        );
+    }
+}
+
+#[test]
 fn manual_start_settles_one_loan_at_a_time_across_donors() {
     let mut cat = catalog();
     cat.plans[0].resident_mib.insert("gpu".into(), 40);

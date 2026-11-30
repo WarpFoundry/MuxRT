@@ -1349,3 +1349,19 @@ RTX 5060 Ti 上，Whisper-tiny 与 BGE-small-zh 同时驻留，第三个进程�
 Intel NPU 分类图在其计算队列提交，启动预算来自 `cpu:0`。测试以探针上限模拟共享主存紧张，104 MiB 的启动请求在可授予 103 MiB 时返回 `skipped_capacity`，账本预约为 0。恢复真实主存读数后，再次显式启动达到 `ready`，真实 NPU 完成一次分类，预测为参考类别 3。节点临时访问权限在进程退出后核对还原。多提供方和并发首请求使用独立调度回归覆盖。[NPU 回执与参考误差](../evidence/intel-npu/manual-start-headroom.json)
 
 GPU 复验使用 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。具备节点读写权限和 Level Zero 驱动环境时，NPU 复验使用 `python3 tests/npu_start_headroom.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-start.json`。
+
+## NPU 宽批图的按需授额与回收
+
+在本机 Intel NPU 上使用同一 MNIST 制品的两个独立实例，基础图驻留额度各为 2 MiB。第一个实例同时提供单行图和双行图。目录工具根据制品推导的双行图增量为 1 MiB。以下 4、7 MiB 是测试设置的调度域容量，用来稳定复现竞争；设备上的分类提交和图的加载、释放均为实际执行。[图摘要、派发和回收回执](../evidence/intel-npu/batch-resident-grants.json)
+
+| 场景 | 实际行为 |
+| --- | --- |
+| 4 MiB 预算 | 基础图接收并发请求，全部以单行完成。双行的额外常驻额度和工作区无法同时容纳。 |
+| 7 MiB 预算，首个实例连续双行派发 | 首次派发申请 1 MiB，之后复用同一图。已加载图文件和端口合计 259,944 字节。 |
+| 第二个实例到达 | 第一个实例单独销毁双行图。调度器收到 1 MiB 额度回执，其中已销毁图及端口为 146,824 字节，基础图仍持有 113,120 字节。第二个实例完成分类。 |
+| 再次提交并发请求 | 第一个实例重新获批并装载双行图，两实例均保持驻留。成功行的输出均在固定参考误差内。 |
+| 宽批图摘要错误 | 双行加载失败，实例保持 2 MiB 基础额度，后续单行分类仍能完成。 |
+
+Rust 调度回归另用两条可并发的计算队列共享一个内存域，在第一条队列的图加载尚未返回时提交第二个请求，核对在途授额对其他请求立即生效。成功回执转入常驻，失败回执释放临时预约。自动估算覆盖制品及端口；驱动工作区和额外常驻应使用模型包的加载、工作区或显式图额度覆盖。
+
+复验使用构建好的 Intel NPU 原生 worker 与 release 服务，在 Level Zero 环境和设备节点授权下运行 `python3 tests/npu_batch_grants.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-grants.json`。旧布局的单行及双行回归使用 `tests/npu_batch.py`。

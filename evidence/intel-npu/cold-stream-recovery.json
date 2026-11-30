@@ -1,0 +1,91 @@
+{
+  "before": {
+    "source": "npu:0000:00:0b.0",
+    "target": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "error": {
+      "error": "stream lost its worker on latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0: device npu:0000:00:0b.0 unavailable: test device offline",
+      "error_kind": "worker_failure",
+      "id": "flexible",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0"
+    },
+    "pinned_error": {
+      "error": "stream lost its worker on latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0: device npu:0000:00:0b.0 unavailable: test device offline",
+      "error_kind": "worker_failure",
+      "id": "fixed",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0"
+    }
+  },
+  "npu": {
+    "source": "npu:0000:00:0b.0",
+    "target": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "destination_cold_before_append": true,
+    "output": [
+      0.9348161816596985,
+      0.5155389308929443
+    ],
+    "max_abs_vs_source": 0.00033396482467651367,
+    "max_abs_vs_target": 0.000918269157409668,
+    "phases": [
+      "denoise",
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise"
+    ],
+    "pinned_error": {
+      "error": "stream lost its worker on latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0: device npu:0000:00:0b.0 unavailable: test device offline",
+      "error_kind": "worker_failure",
+      "id": "fixed",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0"
+    },
+    "remaining_request_owners": 0
+  },
+  "cuda": {
+    "source": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "target": "npu:0000:00:0b.0",
+    "destination_cold_before_append": true,
+    "output": [
+      0.9337158203125,
+      0.5156097412109375
+    ],
+    "max_abs_vs_source": 0.00018209218978881836,
+    "max_abs_vs_target": 0.001434326171875,
+    "phases": [
+      "denoise",
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise"
+    ],
+    "pinned_error": {
+      "error": "stream lost its worker on latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: device cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b unavailable: test device offline",
+      "error_kind": "worker_failure",
+      "id": "fixed",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    },
+    "remaining_request_owners": 0
+  },
+  "mismatch": {
+    "source": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "target": "npu:0000:00:0b.0",
+    "error": {
+      "error": "stream checkpoint restore failed: destination has incompatible verified input checkpoint codec",
+      "error_kind": "worker_failure",
+      "id": "flexible",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@npu:0000:00:0b.0",
+      "unconfirmed_input_sequence": 1
+    },
+    "pinned_error": {
+      "error": "stream lost its worker on latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: device cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b unavailable: test device offline",
+      "error_kind": "worker_failure",
+      "id": "fixed",
+      "last_boundary_next_sequence": 1,
+      "plan": "latent-denoiser@92d39f06a358c40ca8d665955590783545e612f03f5e1f1bcad8d0c4e1eb47aa@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    }
+  }
+}

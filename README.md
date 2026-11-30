@@ -13,6 +13,39 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 - [需求、模块、Git 提交及验收状态对照](docs/acceptance.md)
 - [六模型与三路 4B 实测，含 KL 计时](docs/results.md)
 
+## 在服务运行中单独启动模型，并按实测值分配显存
+
+同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `edge start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
+
+```bash
+python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 examples/latent_denoiser \
+    --python "$MODEL_PYTHON" --gpu-only --gpu-reserve-mib 128 \
+    --memory-profiles examples/profiling/two-gpu-models.json > catalog.json
+target/release/edge serve catalog.json /tmp/edge-runtime.sock
+```
+
+在另一终端从同一份清单选择完整计划 ID。SDK 调度客户端也可调用 `Client::start_model` 提交启动，并用 `Client::instances` 查询状态。
+
+```bash
+PLAN_ID=$(python3 -c 'import json; print(next(p["id"] for p in json.load(open("catalog.json"))["plans"] if p["model"] == "latent-denoiser"))')
+target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
+```
+
+**模型作者提供代表性输入，设备后端测显存，调度器做准入。** 包作者可在 CUDA target 中直接声明 `memory_profile`。部署者可用 `--memory-profiles` 按计划 ID 或模型名覆盖。每个 case 的 `task` 和 `inputs` 使用该模型平时的输入协议。多个输入表示一个终结型 batch，单输入可用 `steps` 覆盖多个解码或去噪步骤。选取实际支持的长度、宽度和运行阶段。流式用例目前测到第一次等待追加输入为止。缺少代表用例的模型沿用清单预算。
+
+| 参数 | 默认值 | 作用 |
+|---|---:|---|
+| `margin_percent` | 15 | 按模型给实测常驻量、加载峰值和额外前向工作区留余量，支持 0–100 |
+| `resident_floor_mib` | 0 MiB | 为样例未触发的常驻资源设置总量下限，例如延迟分配的 KV 池、图缓存或模型内查找表 |
+| `gpu_reserve_mib` | 新生成清单 128 MiB，旧清单缺省 0 | 为系统和其他应用在每张 CUDA 卡上保留的空闲显存 |
+| `runtime_revision` | 空 | 无不可变制品版本的本机模型必须指定。原地替换权重或自定义算子时更新此值 |
+
+首次校准先以清单预算做准入，在临时子进程中真实加载、预热并执行给定输入。记录加载后进程占用、各前向步骤组前后的进程占用，以及同步后的 PyTorch 已分配和已保留显存峰值。临时子进程退出后才为正式实例重新准入。常驻额度取“观测到的最大阶段末占用加余量”与 `resident_floor_mib` 的较大值，向上取整到 MiB。加载及前向额外工作区按实测需要上调，同时保留清单里对更长输入、批量、会话和缓存的预算。短暂的第三方分配如果绕开 PyTorch 并在两次驱动采样之间释放，实测可能漏计。
+
+`Client::instances` 返回各实例的有效预算和 `lifecycle.memory_profile`。其中 `source` 区分本次测量与命中缓存。`Client::resources` 可查看按物理域统计的已预留、观测空闲和当前可授予 MiB。完整测量报告保存在 `$EDGE_CACHE/memory-profiles/`，未指定时使用部署清单目录下的 `.edge-cache/memory-profiles/`。设备、驱动、计划和代表性用例参与缓存标识。
+
+模型的调度额度以 MiB 记账。服务和直接调用 `Executor::load` 的进程在启动 CUDA 子进程前都实时读取物理卡余量，同一用户同卡的引擎启动会串行完成检查与初始化。独立 SDK 各自负责后续请求，共享服务才有所有托管模型的完整预约账本。操作系统上的其他程序仍可在采样后分配显存。本次进程峰值校准适用于提供采样协议的单卡 CUDA worker，NPU 继续使用自己的物理内存域和探针。
+
 ## 离线 SDK 与本机 HTTP
 
 单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。

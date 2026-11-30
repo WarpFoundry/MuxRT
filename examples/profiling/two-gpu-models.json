@@ -1,0 +1,37 @@
+{
+  "bge-small-zh-v1.5": {
+    "runtime_revision": "local-bge-v1-torch2.8",
+    "resident_floor_mib": 0,
+    "cases": [
+      {
+        "task": "embedding",
+        "inputs": [
+          {
+            "texts": [
+              "测试模型的资源需求",
+              "显存采样"
+            ]
+          }
+        ],
+        "steps": 8
+      }
+    ]
+  },
+  "latent-denoiser": {
+    "resident_floor_mib": 0,
+    "cases": [
+      {
+        "task": "sample-latent",
+        "inputs": [
+          {
+            "noise": [
+              0.5,
+              -0.25
+            ]
+          }
+        ],
+        "steps": 3
+      }
+    ]
+  }
+}

@@ -1288,3 +1288,19 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 | RTX 5060 Ti → Intel NPU | 0.001435 以内 | 0 |
 
 目标制品声明和装载回执不一致时，服务返回恢复失败、最后边界和未确认分块序号。该目标仍可完成后续独立推理。这里用受控探针触发离线，模型在实际硬件运行；破坏性整卡驱动重置仍待单独验收。[可复现程序](../tests/cold_stream_recovery.py) · [基线与双设备结果](../evidence/intel-npu/cold-stream-recovery.json)
+
+## 单卡 GPU 显存校准和运行中启动模型
+
+2026-11-30 在 RTX 5060 Ti 上，用同一调度服务按需运行 BGE、按计划 ID 单独启动 DDIM，并在服务运行时用另一个进程调用离线 SDK。每个模型的临时 worker 先加载真实权重，再执行代表性输入；正式 worker 独立启动。服务重启后报告命中缓存，回归检查了缓存文件时间戳和两模型实际输出。
+
+| 模型及测量输入 | 原清单常驻 | 加载后进程占用 | 前向完成后常驻 | 调度器常驻额度 |
+|---|---:|---:|---:|---:|
+| BGE small zh v1.5，两条短文本组成一个请求 | 640 MiB | 230 MiB | 286 MiB | 329 MiB |
+| 小型 DDIM，两维 latent 连续去噪三步 | 384 MiB | 130 MiB | 184 MiB | 212 MiB |
+
+以部署参数把显卡保留量临时提高到 14,984 MiB，复现接近满载的准入条件。服务内 DDIM 运行后物理空闲 15,417 MiB，扣除保留量可用 433 MiB。BGE 独立加载需要 593 MiB，服务单独启动和离线 SDK 两条路径均拒绝第二个模型，DDIM 继续返回相同输出。另一次试验让两份 BGE SDK 从空服务同时启动，其中一个进程获准并完成推理，另一个收到显存不足回执。
+
+合成负载通过普通模型包入口在双行 batch 中短暂申请并释放 40 MiB。测量捕获到完整的 40 MiB 额外前向峰值，配置 30% 余量后有效工作区至少为 52 MiB。正式进程第一次调用的计数为 1。让校准输出无效后，该计划的预约全部释放，也没有发布失败报告。Rust 工作区 116 项测试通过。以上数值来自指定样例；更长上下文、不同形状和额外 KV/图池应单独覆盖。
+
+- 需求及实现提交包括 `8b3fe2a`、`773ca8a`、`8a1920c`、`cb64c57` 和 `cdc25b9`。
+- 复验先按 [README](../README.md) 生成双模型清单，执行 `cargo build --release --workspace --locked --bins --examples`，再运行 `python3 tests/gpu_memory_profiles.py catalog.json /tmp/gpu-memory-profiles.json`。[真机原始记录](../evidence/small-gpu/gpu-memory-profiles.json)

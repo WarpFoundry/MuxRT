@@ -1505,3 +1505,15 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 保留 96 MiB 主存前缀池额度，其中 39,
 三条路径归还的都是未分配额度，归还前后的快照占用均为 39,813,120 字节。NPU 分类为 3，张量通过参考容差校验。Qwen 继续使用原实例，从主存恢复同一 43-token 提示的前 40 个 token，只重算 3 个，评分与原始结果相同。调度回归还覆盖跨多个持有者逐笔借用、部分归还、拒绝归还和某个物理域独立不足。配置清单里的自动预热保持尽力执行；只有显式启动主动借用额度。
 
 复验命令为 `python3 tests/prewarm_quota.py QWEN_HOST_PREFIX_CATALOG MNIST_FIXTURE OUTPUT --baseline OLD_EDGE`。测试固定 CUDA worker 的回执窗口，以便观察在途状态。[真机回执](../evidence/intel-npu/start-quota.json)
+
+### 显式启动等待正在工作的实例归还空闲额度
+
+在 RTX 5060 Ti 上运行分成 14 步的 Qwen3.5-0.8B 评分，同时独立启动使用共享主存的 Intel NPU 分类模型。测试暂停 GPU 工作进程，确认它持有 96 MiB 主存缓存额度，已分配 39,813,120 字节。等待期间没有发出回收命令。恢复进程后按同一 GPU 工作进程的命令日志核对归还与计算的顺序。
+
+| 情形 | NPU 启动请求次数 | 首次归还 16 MiB 后剩余的 GPU 计算步 |
+|---|---:|---:|
+| 旧版 `d561b56`，普通请求 | 2 | 0 |
+| 交互策略，普通请求 | 1 | 13 |
+| 交互策略，60 秒时限请求 | 1 | 0 |
+
+旧版首次返回 `skipped_capacity`，新版首次进入 `waiting_safe_point`。三组 GPU 评分一致，NPU 分类都是 3，原 43 token 前缀再次评分时均重算 3 token。该用例验证不同计算队列竞争共享主存时的调度顺序。复现命令为 `python3 tests/prewarm_safe_point.py QWEN_CATALOG NPU_FIXTURE OUTPUT --baseline OLD_EDGE`，使用有权限访问 NPU 的测试环境。[逐组回放记录](../evidence/intel-npu/start-safe-point.json)

@@ -44,25 +44,30 @@ class PackageCheckpoint:
     def __init__(self, plan, model, schema):
         self.model = model
         self.tasks = plan["tasks"]
-        identity = [self.protocol, plan["model"], plan["options"]["revision"], schema]
-        compatibility = getattr(model, "checkpoint_compatibility", None)
+        codec = self.codec(plan, schema, getattr(model, "checkpoint_compatibility", None))
+        self.group = codec["snapshot_group"]
+
+    @classmethod
+    def codec(cls, plan, schema, compatibility=None):
+        if not isinstance(schema, str) or not schema:
+            raise ValueError("checkpoint_format must be a nonempty format identifier")
+        identity = [cls.protocol, plan["model"], plan["options"]["revision"], schema]
         if compatibility is not None:
             if not isinstance(compatibility, str) or not compatibility.strip():
-                raise ValueError(
-                    "checkpoint_compatibility must be a nonempty identifier"
-                )
+                raise ValueError("checkpoint_compatibility must be a nonempty identifier")
             identity.extend(["compatible", compatibility])
         elif plan.get("profile"):
             identity.extend(["profile", plan["id"]])
-        self.group = json.dumps(identity, separators=(",", ":"))
+        return {
+            "snapshot_protocol": cls.protocol,
+            "snapshot_group": json.dumps(identity, separators=(",", ":")),
+        }
 
     @classmethod
     def for_model(cls, plan, model):
         schema = getattr(model, "checkpoint_format", None)
         if schema is None:
             return None
-        if not isinstance(schema, str) or not schema:
-            raise ValueError("checkpoint_format must be a nonempty format identifier")
         for method in ("checkpoint_size", "write_checkpoint", "read_checkpoint"):
             if not callable(getattr(model, method, None)):
                 raise TypeError(f"checkpoint_format requires {method}")

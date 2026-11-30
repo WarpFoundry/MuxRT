@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+from runtime.session_checkpoint import PackageCheckpoint
+
 ENTRY = "edge_model.py"
 MANIFEST = "edge_model.json"
 
@@ -208,6 +210,18 @@ def build_target(
         plan["warmup"] = target["warmup"]
     if profile is not None:
         plan["profile"] = profile
+    if "input_snapshot_codec" in target:
+        codec = target["input_snapshot_codec"]
+        if not isinstance(codec, dict) or any(
+            not isinstance(codec.get(key), str) or not codec[key].strip()
+            for key in ("snapshot_protocol", "snapshot_group")
+        ):
+            raise ValueError("input_snapshot_codec requires a snapshot_protocol and a snapshot_group")
+        plan["options"]["input_snapshot_codec"] = codec
+    elif "checkpoint_format" in target or "checkpoint_compatibility" in target:
+        plan["options"]["input_snapshot_codec"] = PackageCheckpoint.codec(
+            plan, target.get("checkpoint_format"), target.get("checkpoint_compatibility")
+        )
     if input_equals:
         for path in input_equals:
             if not valid_pointer(path):

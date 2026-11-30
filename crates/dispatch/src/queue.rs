@@ -2,6 +2,7 @@ mod admission;
 mod artifacts;
 mod batching;
 mod deadlines;
+mod reclaim;
 mod reservation;
 mod routing;
 pub use contracts::{RequestFailure, StepBudget};

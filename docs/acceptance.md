@@ -1311,7 +1311,7 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 
 Intel NPU 使用本机 MNIST 基础图和双行图。启动时基础图和端口共占 113,120 字节，首次宽度 2 的派发使已兑现的图与端口预算增加 146,824 字节。重复派发重用同一图。两个宽度各有 15 条有效样本和 1 条按预期拒绝的输入，有效输出相对单行基线最大绝对差为 0。将宽批图摘要改错后，宽批收到错误，同进程的基础图仍交付输出。测试后设备节点 ACL 已还原。上述字节数为图文件和端口缓冲，驱动的其他占用由设备探针观测。[NPU 回归记录](../evidence/intel-npu/lazy-batch-graphs.json)
 
-GPU 复验按 README 生成带执行档位的 BGE、Whisper 清单后运行 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。NPU 复验使用 `tests/npu_batch.py` 及本机兼容的单行和双行编译制品。两个设备的测量均服务于资源准入。CUDA 首次前向的耗时可能包含初始化，不能直接作为稳态吞吐。
+当前 GPU 回归用独立进程实际申请与释放显存，下文记录结果。按 README 生成带执行档位的 BGE、Whisper 清单后运行 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。NPU 复验使用 `tests/npu_batch.py` 及本机兼容的单行和双行编译制品。两个设备的测量均服务于资源准入。CUDA 首次前向的耗时可能包含初始化，不能直接作为稳态吞吐。
 
 ## 混合前缀的恢复边界与并发读者
 
@@ -1333,3 +1333,19 @@ GPU 复验按 README 生成带执行档位的 BGE、Whisper 清单后运行 `pyt
 python tests/prefix_boundaries.py runs/native.json runs/int8.json runs/boundaries.json
 python tests/kv_readers.py runs/readers.json
 ```
+
+## 物理显存压力下合批，以及按共享主存启动 NPU
+
+RTX 5060 Ti 上，Whisper-tiny 与 BGE-small-zh 同时驻留，第三个进程通过 CUDA 持有 2,421 MiB 的张量。部署给设备设置了 12,249 MiB 保留量，使这笔分配能触及模型的调度边界。下表中的空闲值来自设备探针，可授予值来自共享服务账本。[完整回放数据](../evidence/small-gpu/live-tier-pressure.json)
+
+| 阶段 | 物理空闲 MiB | 可授予 MiB | BGE 最大派发批量 |
+| --- | ---: | ---: | ---: |
+| 外部申请前 | 14,773 | 2,524 | 4 |
+| 外部进程持有张量 | 12,351 | 102 | 1 |
+| 归还后 | 14,773 | 2,524 | 4 |
+
+三阶段的 BGE 输出相对各自逐行参考的最大绝对误差为 0；两个模型都保持驻留，Whisper 复测的转写输出相同。调度器另有固定时间成本的 Rust 回归：两行和三行超出 20 ms 时间片，而四行实测成本设为 8 ms 时可合成四行；改为 28 ms 或将总容量压到四行需求以下时保留单行。这里的毫秒数是调度测试输入。
+
+Intel NPU 分类图在其计算队列提交，启动预算来自 `cpu:0`。测试以探针上限模拟共享主存紧张，104 MiB 的启动请求在可授予 103 MiB 时返回 `skipped_capacity`，账本预约为 0。恢复真实主存读数后，再次显式启动达到 `ready`，真实 NPU 完成一次分类，预测为参考类别 3。节点临时访问权限在进程退出后核对还原。多提供方和并发首请求使用独立调度回归覆盖。[NPU 回执与参考误差](../evidence/intel-npu/manual-start-headroom.json)
+
+GPU 复验使用 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`。具备节点读写权限和 Level Zero 驱动环境时，NPU 复验使用 `python3 tests/npu_start_headroom.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-start.json`。

@@ -346,6 +346,28 @@ impl Dispatcher {
             .or_else(|| (p.step_ms > 0).then_some(p.step_ms as f64))
     }
 
+    // A tier measures opening one matching request through its terminal forward.
+    // Later phases and restores keep their own step timings.
+    pub(super) fn observed_turn(&self, e: &Entry, i: usize, stage: &Stage) -> Option<f64> {
+        if e.bound.is_none() && e.parked.is_none() && self.residents.contains_key(&i) {
+            let p = &self.catalog.plans[i];
+            if let Some(sample) = p
+                .execution_tier(1, std::iter::once(e.job.as_ref()))
+                .and_then(|tier| tier.observed.as_ref())
+            {
+                return Some(sample.warm_ms.unwrap_or(sample.elapsed_ms));
+            }
+        }
+        self.measured.get(&i).and_then(|t| t.estimate(stage, 1))
+    }
+
+    fn turn_cost(&self, e: &Entry, i: usize, stage: &Stage) -> Option<f64> {
+        self.observed_turn(e, i, stage).or_else(|| {
+            let ms = self.catalog.plans[i].step_ms;
+            (ms > 0).then_some(ms as f64)
+        })
+    }
+
     pub(super) fn costs(&self, e: &Entry, i: usize, stage: &Stage) -> Option<(f64, f64)> {
         let warm = self.residents.contains_key(&i);
         let load = if warm {
@@ -356,7 +378,7 @@ impl Dispatcher {
                 + self.fetch_cost(i, Instant::now())?
         };
         let steps = e.remaining_steps.map_or(1, |n| n.get());
-        let step = self.step_cost(i, stage)?;
+        let step = self.turn_cost(e, i, stage)?;
         Some((load + step, load + step * steps as f64))
     }
 
@@ -411,7 +433,7 @@ impl Dispatcher {
                 return None;
             }
             queue = Some(device.as_str());
-            ms = ms.min(self.step_cost(i, &stage)?);
+            ms = ms.min(self.turn_cost(e, i, &stage)?);
         }
         Some((queue?, ms))
     }
@@ -466,7 +488,7 @@ impl Dispatcher {
                 {
                     return None;
                 }
-                Some((pos, queue.as_str(), self.step_cost(i, stage)?))
+                Some((pos, queue.as_str(), self.turn_cost(e, i, stage)?))
             })
             .collect();
         // Keep the policy's first choice when it uses an incomparable execution mode.
@@ -807,7 +829,7 @@ impl Dispatcher {
                     return None;
                 }
                 let busy_ms = self.busy_ms(p, now_us)?;
-                let warm_ms = self.step_cost(i, stage)?;
+                let warm_ms = self.turn_cost(e, i, stage)?;
                 (busy_ms > 0. && busy_ms + warm_ms <= left).then_some(RouteWait {
                     started: now,
                     allowance_ms: busy_ms,

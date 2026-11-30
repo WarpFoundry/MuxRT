@@ -891,9 +891,7 @@ impl Dispatcher {
                     self.policy.route_key(
                         p,
                         warm,
-                        self.measured
-                            .get(i)
-                            .and_then(|profile| profile.estimate(&stage, 1)),
+                        self.observed_turn(e, *i, &stage),
                         estimated_load,
                     ),
                 )

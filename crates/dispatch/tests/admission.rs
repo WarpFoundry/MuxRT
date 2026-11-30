@@ -4510,6 +4510,53 @@ fn a_failed_tier_probe_keeps_the_declared_workspace_until_reload() {
 }
 
 #[test]
+fn measured_open_shape_governs_deadline_forecasts_and_queue_loans() {
+    let device = "cuda:GPU-test";
+    let mut raw = plan("model", device, 10);
+    raw["step_ms"] = json!(20);
+    raw["execution_tiers"] = json!([
+        {"task":"test","id":"long","width":1,"lengths":{"/x":2},"floor_mib":1}
+    ]);
+    for deadline in [200, 800] {
+        let mut cat = catalog();
+        cat.devices.insert(device.into(), 100);
+        cat.plans = vec![serde_json::from_value(raw.clone()).unwrap()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("warm", "model", 0)).unwrap();
+        let a = step(&mut d, "warm");
+        done(&mut d, &a, true);
+        d.observe_tier(
+            0,
+            "long",
+            Ok(contracts::TierObservation {
+                workspace: [(device.to_owned(), 1)].into(),
+                before_mib: 10,
+                after_mib: 10,
+                peak_mib: 11,
+                tensor_growth_mib: 1,
+                elapsed_ms: 500.,
+                warm_ms: Some(300.),
+            }),
+        );
+        for id in ["older", "due"] {
+            let mut j = job(id, "model", 0);
+            j.input = json!({"x": if id == "older" { vec![1, 2] } else { vec![1] }});
+            j.deadline_ms = (id == "due").then_some(deadline);
+            d.add(j).unwrap();
+        }
+        let a = step(&mut d, if deadline == 200 { "due" } else { "older" });
+        done(&mut d, &a, true);
+        let mut j = job("report", "model", 1);
+        j.input = json!({"x":[1,2]});
+        j.deadline_ms = Some(5000);
+        d.add(j).unwrap();
+        let rows = d.resources()["deadlines"].as_array().unwrap().clone();
+        let row = rows.iter().find(|r| r["request"] == "report").unwrap();
+        assert_eq!(row["estimated_next_point_ms"], 300.);
+    }
+}
+
+#[test]
 fn measured_wider_forward_must_fit_both_time_and_memory() {
     let device = "cuda:GPU-test";
     for (wide_ms, capacity, expected) in [(8., 100, 4), (28., 100, 1), (8., 34, 1)] {

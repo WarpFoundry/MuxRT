@@ -1,6 +1,7 @@
 //! Shared-service orchestration. The SDK uses the instance runtime directly.
 mod actor;
 mod events;
+mod host_cpu;
 mod relocation;
 #[cfg(test)]
 mod tests;

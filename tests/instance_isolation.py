@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import time
 
+from service import call as control
+
 root = Path(__file__).resolve().parents[1]
 example = root / "examples/linear"
 job = json.loads((example / "requests.jsonl").read_text())
@@ -64,11 +66,20 @@ runpy.run_path(worker, run_name="__main__")
         assert first["ok"]["vectors"] == [[1, 0], [0, 1]], first
         initial = start_log.read_text().splitlines()
         assert len(initial) == 1 and initial[0].startswith("ok ")
+        rows = control(address, {"instances": True})["instances"]
+        cpu = rows["ok"]["host_cpu"]
+        pid = int(initial[0].split()[1])
+        stat = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        assert cpu["pid"] == pid and cpu["threads"] == int(stat[17])
+        assert cpu["user_ticks"] <= int(stat[11]) and cpu["system_ticks"] <= int(stat[12])
+        assert "host_cpu" not in rows["crash"]
         fault = call(address, "crash", "fault")
         assert "error" in fault and fault["id"] == "fault", fault
         assert call(address, "ok", "after")["ok"] == first["ok"]
         final = start_log.read_text().splitlines()
         assert len(final) == 2 and final[0] == initial[0] and final[1].startswith("crash ")
+        rows = control(address, {"instances": True})["instances"]
+        assert rows["ok"]["host_cpu"]["pid"] == pid and "host_cpu" not in rows["crash"]
         assert service.poll() is None
     finally:
         service.terminate()

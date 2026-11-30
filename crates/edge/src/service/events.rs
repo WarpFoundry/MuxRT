@@ -193,7 +193,13 @@ pub(super) fn event(
         }
         Event::TierMeasured(i, id, sample) => core.observe_tier(i, &id, sample),
         Event::Instances(reply) => {
-            let _ = reply.send(core.instances());
+            let mut snapshot = core.instances();
+            for (&i, actor) in actors.iter() {
+                if let Some(cpu) = actor.host_cpu.get().and_then(|h| h.sample()) {
+                    snapshot["instances"][&core.catalog.plans[i].id]["host_cpu"] = cpu;
+                }
+            }
+            let _ = reply.send(snapshot);
         }
         Event::Relocate(request) => {
             if pending.contains_key(&request.id) {

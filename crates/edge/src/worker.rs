@@ -219,6 +219,10 @@ pub struct Instance {
     pub(crate) peer: Peer,
 }
 impl Instance {
+    pub fn worker_pid(&self) -> u32 {
+        self.peer.child.id()
+    }
+
     pub(crate) fn terminate(&mut self) {
         self.peer.terminate();
     }

@@ -1,5 +1,5 @@
 //! Executes commands for one plan and reports their outcomes to the service.
-use super::{Event, Startup};
+use super::{host_cpu::HostCpu, Event, Startup};
 use anyhow::{Context, Result};
 use contracts::Catalog;
 use dispatch::queue::{Action, BoundaryCapture};
@@ -11,7 +11,7 @@ use std::{
     path::PathBuf,
     sync::{
         mpsc::{self, Sender},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     thread,
     time::Instant,
@@ -23,6 +23,7 @@ pub(super) enum ActorCommand {
     Retire(String),
 }
 pub(super) struct Actor {
+    pub(super) host_cpu: Arc<OnceLock<HostCpu>>,
     pub(super) commands: Sender<ActorCommand>,
     pub(super) slot: Arc<Mutex<Option<Instance>>>,
 }
@@ -46,6 +47,8 @@ impl Actor {
     ) -> Actor {
         let (tx, rx) = mpsc::channel::<ActorCommand>();
         let slot = Arc::new(Mutex::new(None::<Instance>));
+        let host_cpu = Arc::new(OnceLock::new());
+        let counters = host_cpu.clone();
         let worker = slot.clone();
         thread::spawn(move || {
             for command in rx {
@@ -132,6 +135,9 @@ impl Actor {
                                 && !worker.warmup_report().is_null())
                             .then(|| worker.warmup_report().clone()),
                         });
+                        if let Some(handle) = HostCpu::open(worker.worker_pid()) {
+                            let _ = counters.set(handle);
+                        }
                         *instance = Some(worker);
                     }
                     let instance = instance.as_mut().context("missing instance")?;
@@ -185,6 +191,10 @@ impl Actor {
                 }
             }
         });
-        Actor { commands: tx, slot }
+        Actor {
+            commands: tx,
+            slot,
+            host_cpu,
+        }
     }
 }

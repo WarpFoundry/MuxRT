@@ -92,21 +92,25 @@ impl Dispatcher {
         if self.residents.values().any(|r| r.prewarming) {
             return None;
         }
-        for _ in 0..self.pending_warm.len() {
-            let index = *self.pending_warm.front()?;
+        // Keep blocked plans in submission order while checking independent queues.
+        let mut position = 0;
+        while let Some(&index) = self.pending_warm.get(position) {
             let p = &self.catalog.plans[index];
             if self.awaiting_start_samples(index) {
-                self.pending_warm.rotate_left(1);
+                position += 1;
                 continue;
             }
             self.manual_start_samples.remove(&index);
             if self.awaiting_queue_probe(p) {
-                self.pending_warm.rotate_left(1);
+                position += 1;
                 continue;
             }
             if let Some(r) = self.residents.get(&index) {
-                r.first_ack?;
-                self.pending_warm.pop_front();
+                if r.first_ack.is_none() {
+                    position += 1;
+                    continue;
+                }
+                self.pending_warm.remove(position);
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"already_loaded"});
                 continue;
@@ -118,12 +122,13 @@ impl Dispatcher {
                         .iter()
                         .any(|dev| p.compute.contains(dev))
             }) {
-                return None;
+                position += 1;
+                continue;
             }
             let transient = p.load_workspace();
             let required = [&p.resident_mib, transient];
             if self.unobserved_domains(&required, true) {
-                self.pending_warm.rotate_left(1);
+                position += 1;
                 continue;
             }
             let mut shortage = self.ledger().shortage(&required);
@@ -137,13 +142,13 @@ impl Dispatcher {
             }
             if p.compatible(&self.catalog) && shortage.is_empty() && self.needs_release(index) {
                 if self.preparing.contains_key(&index) {
-                    self.pending_warm.rotate_left(1);
+                    position += 1;
                     continue;
                 }
                 return Some(self.start_preparation(index));
             }
             if !p.compatible(&self.catalog) || !shortage.is_empty() || !p.needs_memory_profile() {
-                self.pending_warm.pop_front();
+                self.pending_warm.remove(position);
             }
             let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));
             if !p.compatible(&self.catalog) {

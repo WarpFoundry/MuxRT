@@ -1139,6 +1139,48 @@ fn optional_prewarm_is_serial_holds_domain_grants_and_survives_one_failure() {
 }
 
 #[test]
+fn busy_gpu_start_does_not_block_npu_or_reorder_waiting_gpu_starts() {
+    let mut cat = catalog();
+    cat.devices.insert("gpu".into(), 250);
+    cat.devices.insert("npu".into(), 100);
+    for (id, device) in [("npu-model", "npu"), ("last-gpu", "gpu")] {
+        cat.plans
+            .push(serde_json::from_value(plan(id, device, 20)).unwrap());
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let gpu = step(&mut d, "active");
+    for id in ["other", "npu-model", "last-gpu"] {
+        d.start_model(id).unwrap();
+    }
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 3 })));
+    d.ready(3, json!({}));
+    assert!(d.next_action().is_none());
+    done(&mut d, &gpu, true);
+    for index in [1, 4] {
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan }) if plan == index));
+        d.ready(index, json!({}));
+    }
+}
+
+#[test]
+fn cold_foreground_load_does_not_block_unrelated_prewarm() {
+    let mut cat = catalog();
+    cat.prewarm = vec!["large".into(), "small".into()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let gpu = step(&mut d, "active");
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+    d.ready(2, json!({}));
+    done(&mut d, &gpu, true);
+    assert!(d.next_action().is_none());
+    assert_eq!(
+        d.instances()["instances"]["large"]["lifecycle"]["prewarm"]["status"],
+        "already_loaded"
+    );
+}
+
+#[test]
 fn repeated_instance_loss_throttles_only_affected_routes() {
     let mut cat = catalog();
     cat.plans[1].model = "large".into();

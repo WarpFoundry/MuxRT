@@ -2,6 +2,22 @@
 
 仓库从 `ca3880c` 独立建立。下表按桌面定稿的需求组织，提交号可以直接用于 `git show <提交号>`。完整顺序用 `git log --reverse --oneline` 查看。源码、真机结果和硬件协议测试分别保留，以便后续迭代单独复测发生变化的模块。
 
+## 首版交付与复测
+
+首版按四层、十个职责模块交付。小模型覆盖生成、决策、ASR、嵌入，原生设备覆盖纯 GPU、纯 NPU 及两个设备并发。模型包定义代码、权重和执行能力。仓库外模型以自定义启动器在 SDK 和服务得到相同结果，精简安装验证了 CLI、SDK、共享服务三个入口。[模型包](../evidence/small-gpu/release-packages.json) · [自定义启动器](../evidence/small-gpu/external-profile-identity.json) · [GPU/NPU 并发及故障隔离](../evidence/intel-npu/release-gpu-npu.json)
+
+以下三轮串行回放使用相同的到达计划、音频、参考输出和资源上限。输入窗口为 110 秒，每轮有 341 个普通请求、10 个时限为 250 ms 的决策请求和 10 个取消请求。普通请求全部完成，通过参考输出对照。显存与主存的调度账本峰值分别为 7170 和 7200 MiB。
+
+| 同一负载 | 限时命中 | 普通决策 P95（计划到达至完成） | 窗口内后台生成 | 排空耗时 |
+|---|---:|---:|---:|---:|
+| [修复前](../evidence/small-gpu/deadline-tiers/admission-observed-full.json.gz) | 9/10 | 592.68 ms | 2023 token | 171.89 s |
+| [热工作区复测](../evidence/small-gpu/deadline-tiers/admission-warm-full.json.gz) | 10/10 | 211.42 ms | 2038 token | 171.30 s |
+| [独立重复](../evidence/small-gpu/deadline-tiers/admission-final-full.json.gz) | 10/10 | 156.33 ms | 2118 token | 165.43 s |
+
+工作区上界修正后，两轮均无模型权重回收。真机耗时随机器负载变化。复测档位可传给 `tools/catalog.py --execution-tiers`。Rust 工作区通过 140 项测试，关闭服务特性的 SDK 单独通过 11 项，两组覆盖有重叠。[复测档位](../evidence/small-gpu/deadline-tiers/short-input-case.json) · [模块审查与根因](architecture-review.md#首次限时请求与公共模块边界的复验)
+
+## 需求与提交历史
+
 | 需求项 | 模块与验证 | 对应提交 |
 |---|---|---|
 | 独立项目、架构图、组件职责与四项主协议 | `docs/requirements.md` 固定原需求；Rust 类型描述请求、模型能力、资源及进度 | `ca3880c`、`2a53389` |

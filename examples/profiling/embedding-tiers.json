@@ -1,0 +1,24 @@
+{
+  "bge-small-zh-v1.5": [
+    {
+      "id": "short-1",
+      "task": "embedding",
+      "width": 1,
+      "lengths": {
+        "/texts": 1,
+        "/texts/0": 3
+      },
+      "floor_mib": 8
+    },
+    {
+      "id": "short-4",
+      "task": "embedding",
+      "width": 4,
+      "lengths": {
+        "/texts": 1,
+        "/texts/0": 3
+      },
+      "floor_mib": 8
+    }
+  ]
+}

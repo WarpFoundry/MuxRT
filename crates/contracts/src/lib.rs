@@ -1,4 +1,6 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
+mod execution_tier;
+pub use execution_tier::{ExecutionTier, TierObservation};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,6 +134,8 @@ pub struct MemoryProfile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub execution_tiers: Vec<ExecutionTier>,
     /// A profiled grant can cover lazy allocations and safety margin absent from physical samples.
     #[serde(skip)]
     pub profiled_headroom_mib: Memory,
@@ -298,6 +302,12 @@ impl Plan {
     }
 
     pub fn opening_workspace(&self, job: &Request) -> &Memory {
+        if let Some(tier) = self.execution_tier(1, std::iter::once(job)) {
+            return tier
+                .observed
+                .as_ref()
+                .map_or_else(|| self.batch_workspace(1), |m| &m.workspace);
+        }
         self.input_workspace
             .get(&job.task)
             .and_then(|rule| {

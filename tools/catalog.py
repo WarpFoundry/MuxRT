@@ -107,16 +107,19 @@ def build(args):
     if len({p["id"] for p in plans}) != len(plans):
         raise ValueError("duplicate plan ID")
     plans.sort(key=lambda p: p["compute"][0].startswith("cpu"))
-    if profile_path := getattr(args, "memory_profiles", None):
+    for flag, field in (("memory_profiles", "memory_profile"), ("execution_tiers", "execution_tiers")):
+        profile_path = getattr(args, flag, None)
+        if not profile_path:
+            continue
         profiles = json.loads(Path(profile_path).read_text())
         matched = set()
         for plan in plans:
             key = plan["id"] if plan["id"] in profiles else plan["model"]
             if key in profiles and len(plan["compute"]) == 1 and plan["compute"][0].startswith("cuda:"):
-                plan["memory_profile"] = profiles[key]
+                plan[field] = profiles[key]
                 matched.add(key)
         if matched != set(profiles):
-            raise ValueError(f"unmatched GPU memory profiles: {sorted(set(profiles) - matched)}")
+            raise ValueError(f"unmatched {flag}: {sorted(set(profiles) - matched)}")
     return dict(
         gpu_reserve_mib=getattr(args, "gpu_reserve_mib", 128),
         version=1,
@@ -148,6 +151,7 @@ if __name__ == "__main__":
         type=Path,
         help="optional deployment template, applied to messages and tools by the model tokenizer",
     )
+    p.add_argument("--execution-tiers", type=Path, help="terminal CUDA shape tiers keyed by plan ID or model name")
     p.add_argument("--memory-profiles", type=Path, help="JSON profiles keyed by plan ID or model name")
     p.add_argument("--gpu-reserve-mib", type=int, default=128, help="physical GPU headroom to retain at launch")
     p.add_argument("--context", type=int, default=512)

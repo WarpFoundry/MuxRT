@@ -206,6 +206,8 @@ def build_target(
         "options": dict(options, revision=revision),
     }
 
+    if "execution_tiers" in target:
+        plan["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:
         plan["memory_profile"] = target["memory_profile"]
     if target.get("warmup") is not None:

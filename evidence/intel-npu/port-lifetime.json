@@ -1,0 +1,10 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "expired_error": "borrowed NPU output expired on a later submission",
+  "rejected_npu_busy_us": 0,
+  "outputs": {
+    "saved": "e516260c57617b56347284e04bdc7eaee195b5464be9688bec0728aecbb0b70b",
+    "current": "74b81f75c13d4ca2d2ec0b4cee9ea54d303ac1be9ca7c45b656b8ef5cf56d833"
+  },
+  "same_instance": true
+}

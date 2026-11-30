@@ -1,4 +1,6 @@
-# Edge Runtime v0.1.0
+# MuxRT v0.1.0
+
+On-device inference and scheduling for multiple models.
 
 这是面向 Linux PC 的端侧推理引擎，由 10 个运行时职责模块组成。离线优化与 RSI 评测归独立项目，引擎通过制品清单接收其产物。Rust 调度器接受多个应用和 Agent 的请求，决定由哪个模型实例在什么设备上执行、等待、复用或换出。执行器绑定一个模型版本和一份执行计划，逐步推进会话，在安全点交还设备。单应用也可以通过 Rust SDK 直接驱动执行器。
 
@@ -31,10 +33,10 @@ Qwen、Kev 的文本计算图、C++ 前向组织、会话缓存、模型内分�
 
 ```bash
 python3 tools/catalog.py --deployment deployment.json --python "$MODEL_PYTHON" > catalog.json
-target/release/edge serve catalog.json /tmp/edge-runtime.sock
+target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
-配置文件中的实例默认预启动。`prewarm: false` 表示按需启动，也可用 `edge start SOCKET PLAN_ID` 单独启动。直接把模型路径传给目录生成器时默认按需启动。多个模型的冷启动和标定依次执行，包括分别指定 GPU 和 NPU 的实例。已就绪的实例可以继续推理。`edge stop SOCKET PLAN_ID` 请求卸载空闲实例，返回 `stopping` 后可通过实例状态确认 `unloaded`。
+配置文件中的实例默认预启动。`prewarm: false` 表示按需启动，也可用 `muxrt start SOCKET PLAN_ID` 单独启动。直接把模型路径传给目录生成器时默认按需启动。多个模型的冷启动和标定依次执行，包括分别指定 GPU 和 NPU 的实例。已就绪的实例可以继续推理。`muxrt stop SOCKET PLAN_ID` 请求卸载空闲实例，返回 `stopping` 后可通过实例状态确认 `unloaded`。
 
 每个域的额度 = 常驻内存 + 允许增长的缓存 + 可同时驻留的额外批量图 + max(加载临时内存，最大前向工作区 + 最大会话数 × 单会话内存)。常驻部分含权重和计划声明的常驻状态。最大批量、序列长度或输入形状决定实际需验证的执行范围。模型包通过资源声明及边界预热表达这些上限。配置 `memory_profile` 后还会用代表性输入测量并校准。启动时既检查已批额度，也重新读取支持探测的设备余量。任一域的额度不足，该实例启动失败。
 
@@ -42,13 +44,13 @@ CUDA 后端依赖 `cuda.bindings` 和 PyTorch 的 `cudaMallocAsync`。它在就�
 
 ## 在服务运行中单独启动模型，并按实测值分配显存
 
-同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `edge start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
+同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
 
 ```bash
 python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 examples/latent_denoiser \
     --python "$MODEL_PYTHON" --gpu-only --gpu-reserve-mib 128 \
     --memory-profiles examples/profiling/two-gpu-models.json > catalog.json
-target/release/edge serve catalog.json /tmp/edge-runtime.sock
+target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
 启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。若容量缺口可能随另一执行队列的在途工作区释放而消失，实例保持 `pending`，`lifecycle.prewarm` 报告 `waiting_workspace` 和等待的域。`waiting_quota` 表示正在等待缓存池归还未分配的额度。旧版弹性计划可以向允许出借的空闲实例发起这项借用，前提是可借额度能覆盖所有不足的物理域，且实际空闲内存足够。调度器逐笔核对回执后重新准入。通过 `resources` 可查看池的 `revocation_pending_mib`。配置中的自动预热可以等待已发出的回收命令。其他实例已经开始卸载或回收常驻内存、预计返还量能覆盖缺口时，`waiting_release` 表示启动请求在等执行器回执。条件变化后，`waiting_sample` 表示正在复查实时余量。通过准入后继续启动；确定容量不足时返回 `skipped_capacity`，之后可以重试。
@@ -59,7 +61,7 @@ target/release/edge serve catalog.json /tmp/edge-runtime.sock
 
 ```bash
 PLAN_ID=$(python3 -c 'import json; print(next(p["id"] for p in json.load(open("catalog.json"))["plans"] if p["model"] == "latent-denoiser"))')
-target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
+target/release/muxrt start /tmp/muxrt.sock "$PLAN_ID"
 ```
 
 **模型作者提供代表性输入，设备后端测显存，调度器做准入。** 包作者可在 CUDA target 中直接声明 `memory_profile`。部署者可用 `--memory-profiles` 按计划 ID 或模型名覆盖。每个 case 的 `task` 和 `inputs` 使用该模型平时的输入协议。多个输入表示一个终结型 batch，单输入可用 `steps` 覆盖多个解码或去噪步骤。选取实际支持的长度、宽度和运行阶段。流式用例目前测到第一次等待追加输入为止。缺少代表用例的模型沿用清单预算。
@@ -91,7 +93,7 @@ target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
 python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 /home/deepin/models/whisper-tiny \
     --python "$MODEL_PYTHON" --gpu-only \
     --execution-tiers examples/profiling/embedding-tiers.json > catalog.json
-target/release/edge serve catalog.json /tmp/edge-runtime.sock
+target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
 - `lengths` 的键是指向模型输入的 JSON Pointer，值是精确长度。数组取元素数，字符串取 UTF-8 字节数。同批每一行都必须匹配。模型作者负责选取确实影响计算的维度，例如音频帧数、张量元素数。字节数和 tokenizer 的 token 数是不同的量。
@@ -119,15 +121,15 @@ python3 tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
 
 ## 离线 SDK 与本机 HTTP
 
-只嵌入单应用执行器时，可使用 `cargo build --release -p edge --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。默认构建启用 `scheduler`，同时提供 `edge serve` 和 `edge run`。
+只嵌入单应用执行器时，可使用 `cargo build --release -p edge --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。已有脚本可以继续使用 `edge` 命令。默认构建启用 `scheduler`，同时提供 `muxrt serve` 和 `muxrt run`。
 
-单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
+单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `muxrt serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。
 
 先启动调度服务，`runs/catalog.json` 换成本机目录工具生成的部署清单。
 
 ```bash
-cargo build --release --locked --bin edge
-target/release/edge serve runs/catalog.json /tmp/edge-runtime.sock
+cargo build --release --locked --bin muxrt
+target/release/muxrt serve runs/catalog.json /tmp/muxrt.sock
 ```
 
 在另一个终端启动 HTTP 接入。首次安装依赖后即可离线运行。
@@ -135,7 +137,7 @@ target/release/edge serve runs/catalog.json /tmp/edge-runtime.sock
 ```bash
 python3 -m venv .venv-http
 .venv-http/bin/python -m pip install 'aiohttp>=3.9,<4'
-.venv-http/bin/python tools/http_api.py /tmp/edge-runtime.sock --port 8080
+.venv-http/bin/python tools/http_api.py /tmp/muxrt.sock --port 8080
 ```
 
 | HTTP 路径 | 当前已实现的行为 |
@@ -294,12 +296,12 @@ JSONL
 ```bash
 cargo build --release --locked
 cargo test --workspace --locked
-target/release/edge run examples/linear/catalog.json < examples/linear/requests.jsonl
+target/release/muxrt run examples/linear/catalog.json < examples/linear/requests.jsonl
 python3 tests/batch.py
 python3 tests/registry.py
 ```
 
-示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/edge serve CATALOG /tmp/edge.sock` 启动 Unix socket 服务。Rust 应用使用 `edge::Client::submit/cancel`，单应用使用 `edge::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `EDGE_POLICY=round-robin` 可切换策略。
+示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/muxrt serve CATALOG /tmp/edge.sock` 启动 Unix socket 服务。Rust 应用使用 `edge::Client::submit/cancel`，单应用使用 `edge::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `EDGE_POLICY=round-robin` 可切换策略。
 
 ### 按需启动、预热与故障查询
 
@@ -328,7 +330,7 @@ export MODEL=/absolute/path/to/Qwen3.5-4B
 mkdir -p runs
 python tools/build_native.py
 python tools/catalog.py "$MODEL" --context 2048 --chunk 32 > runs/catalog.json
-echo '{"id":"q1","model":"Qwen3.5-4B","task":"chat","priority":5,"trace":true,"input":{"messages":[{"role":"user","content":"六乘七是多少？只写数字。"}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8}}' | target/release/edge run runs/catalog.json
+echo '{"id":"q1","model":"Qwen3.5-4B","task":"chat","priority":5,"trace":true,"input":{"messages":[{"role":"user","content":"六乘七是多少？只写数字。"}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8}}' | target/release/muxrt run runs/catalog.json
 ```
 
 `tools/catalog.py` 接受多个目录。传 `--decode-batch N` 可让多个就绪的贪心会话一起解码，在保持各自状态的同时共享 MLP 和词表矩阵计算。传 `--gpu-layers N` 可以额外生成最后 N 层在 GPU 的计划。指定 `request.plan` 可复现一份计划，省略 `model` 可按任务能力路由。服务支持相对时限 `deadline_ms`、物理设备列表 `devices` 以及 `quality={"suite":"面板指纹","score":最低分}`。每次只在可暂停边界重新派发，清单中的常驻、会话和工作峰值均以 MiB 计。部署其他上下文长度或批量时，需要相应校准资源预算。
@@ -379,13 +381,13 @@ python tests/cache_start.py runs/elastic.json runs/elastic-result.json
 ```bash
 mkdir -p runs
 python tools/catalog.py ~/models/bge-small-zh-v1.5 ~/models/whisper-tiny --gpu-only > runs/tasks.json
-echo '{"id":"e1","model":"bge-small-zh-v1.5","task":"embedding","input":{"texts":["如何查询快递？","可以通过运单号查询物流。"]}}' | target/release/edge run runs/tasks.json
+echo '{"id":"e1","model":"bge-small-zh-v1.5","task":"embedding","input":{"texts":["如何查询快递？","可以通过运单号查询物流。"]}}' | target/release/muxrt run runs/tasks.json
 ```
 
 嵌入请求接收 1 至 8 条文本，每条含特殊 token 最多 512 个位置，按输入顺序返回归一化的 512 维向量。Whisper 接收一个最长 30 秒的音频片段，输入为 16 kHz 单声道有符号小端 16 位 PCM 的 Base64 和已知语言代码。下面通过同一个引擎入口转写英文录音，中文录音使用 `zh`。
 
 ```bash
-python - /path/to/16k-mono.wav <<'PYASR' | target/release/edge run runs/tasks.json
+python - /path/to/16k-mono.wav <<'PYASR' | target/release/muxrt run runs/tasks.json
 import base64, json, sys, wave
 with wave.open(sys.argv[1]) as audio:
     assert (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) == (16000, 1, 2)
@@ -536,7 +538,7 @@ c++ -std=c++17 -O2 -Inative/include -I"$CUDA_HOME/include" \
     examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
 python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
-echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/edge run "$pkg/catalog.json"
+echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/muxrt run "$pkg/catalog.json"
 ```
 
 示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](examples/native_projection/model.cpp) · [GPU 回放](evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](evidence/intel-npu/packaged-native-worker.json)
@@ -710,7 +712,7 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 
 ```sh
 python tools/catalog.py examples/latent_denoiser --gpu-only > /tmp/edge-denoiser.json
-echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":true}' | target/release/edge run /tmp/edge-denoiser.json
+echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":true}' | target/release/muxrt run /tmp/edge-denoiser.json
 ```
 
 示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](examples/latent_denoiser/edge_model.py) · [GPU 验收数据](evidence/small-gpu/model-packages.json)

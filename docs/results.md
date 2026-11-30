@@ -22,7 +22,7 @@ RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `/home/deepin/models/Q
 ```bash
 run_dir="$(realpath ../../work/qwen4b-import-PaL6AQ)"
 export QWEN_WORK=/home/deepin/.qwen35-retest-iQnciur7/qwen35-5060ti
-target/release/edge run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-greedy-request.jsonl"
+target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-greedy-request.jsonl"
 ```
 
 [逐题速度、哈希、模型就绪回执及固定池失败记录](../evidence/4b/local-import-20261130.json.gz)

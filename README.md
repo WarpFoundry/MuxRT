@@ -46,7 +46,11 @@ target/release/edge start /tmp/edge-runtime.sock "$PLAN_ID"
 
 `Client::instances` 返回各实例的有效预算和 `lifecycle.memory_profile`。其中 `source` 区分本次测量与命中缓存。`Client::resources` 可查看按物理域统计的已预留、观测空闲和当前可授予 MiB。完整测量报告保存在 `$EDGE_CACHE/memory-profiles/`，未指定时使用部署清单目录下的 `.edge-cache/memory-profiles/`。设备、驱动、计划和代表性用例参与缓存标识。
 
-模型的调度额度以 MiB 记账。服务和直接调用 `Executor::load` 的进程在启动 CUDA 子进程前都实时读取物理卡余量，同一用户同卡的引擎启动会串行完成检查与初始化。独立 SDK 各自负责后续请求，共享服务才有所有托管模型的完整预约账本。操作系统上的其他程序仍可在采样后分配显存。本次进程峰值校准适用于提供采样协议的单卡 CUDA worker，NPU 继续使用自己的物理内存域和探针。
+服务和离线 SDK 都在创建模型 worker 前复查所需物理域的余量。例如 Intel NPU 在 `cpu:0` 申请共享主存，CUDA 模型可以同时申请显存和主存。每个域须同时满足部署上限和设备探针的最新读数。CUDA 域另扣 `gpu_reserve_mib`。仅提供静态容量的外部设备按部署上限校验。首次 CUDA 校准也执行这项检查。
+
+同一用户的引擎进程按物理域加锁，从启动检查持有到 worker 初始化结束。申请同一主存域的冷启动会依次初始化，已有实例的热推理可继续执行。独立 SDK 各自管理运行后的请求，共享服务维护所有托管实例的预约。外部程序仍可在采样后占用内存。
+
+启动复查发现容量不足时，单独启动返回 `skipped_capacity`；触发冷启动的请求返回 `error_kind=launch_capacity_denied` 和具体物理域，原生 HTTP 返回 503。实例记录可查 `lifecycle.last_launch_denial`，调用方可在余量恢复后重试。[共享主存真机验收](docs/acceptance.md#离线-sdk-和服务在创建模型进程前复查共享主存)
 
 ### 按当前余量选择执行档位
 

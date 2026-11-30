@@ -1378,3 +1378,18 @@ Intel AI Boost 真机以单行和双行 MNIST 静态图运行校准。每个图�
 模型包内六个独立上下文引用同一图，按实例累计 1,301,772 字节。在 15% 余量下，基础常驻预算由声明的 1 MiB 提升到 2 MiB。共享域总额度为 2 MiB 时，服务因缺少 1 MiB 工作区跳过启动。额度提高到 3 MiB 后，六个上下文均输出与固定参考值相符的分类分数。请求完成后账本保留 2 MiB。原生图服务首次业务前向也返回了 107,018 字节。模拟驱动版本不一致时，单模型启动失败，预约归零。[真机原始回执](../evidence/intel-npu/driver-memory-profile.json)
 
 复验使用编译好的 release 服务和 Intel NPU worker，在已配置的 Level Zero 环境运行 `python3 tests/npu_driver_profile.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-memory.json`。无设备的预算回归运行 `python3 tests/npu_profile_budgets.py`，分别构造加载期间采样占用高于稳态的预加载图和按需图，核对工作区所属阶段与宽度。
+
+### 离线 SDK 和服务在创建模型进程前复查共享主存
+
+在本机 Intel AI Boost 上先用共享服务运行一个 MNIST 实例，再从另一个进程通过离线 SDK 加载同一个模型。探针读取 Linux 主存可用量，并给返回值施加可调上限；试验期间系统保有充足主存。模型本身实际在 NPU 上执行。测试关闭服务周期采样，以单独验证紧邻 worker 启动的复查。
+
+| 条件 | 从正常入口观察到的结果 |
+|---|---|
+| 模型声明常驻 96 MiB，加载工作区 16 MiB，探针报告 111 MiB | 变更前离线 SDK 加载并完成推理。变更后离线 SDK 和服务均拒绝第二个实例，读数和所需量进入回执。原服务进程继续交付相同分类分数。 |
+| 原生 HTTP 业务请求在同一压力下触发冷启动 | HTTP 返回 503，错误类别为 `launch_capacity_denied`，物理域为 `cpu:0`。服务没有新增重启退避，常驻预约保持 96 MiB。 |
+| 探针读数提高到 112 MiB | 独立 SDK 完成推理。服务也能再次启动被拒绝的实例，分数与之前相同。两个托管实例共保留 192 MiB。 |
+| 探针可用 112 MiB，部署上限降到 111 MiB | 离线 SDK 按部署上限拒绝启动。 |
+
+Rust 调度回归另用两个计算队列申请同一个主存域，每个冷启动需要 20 MiB。另一个队列已获批但未确认装载时，第二次启动须保护 40 MiB；首个请求完成、常驻已确认后，第二次启动只需再保护 20 MiB。跨进程启动锁覆盖初始化，后续推理走各自的执行队列。
+
+准备 release 服务、SDK 示例和 Intel NPU worker，在可访问设备节点、已配置 Level Zero 且安装 ONNX、aiohttp 的环境中运行 `python3 tests/shared_host_launch.py MNIST_FIXTURE /tmp/shared-host-launch.json`。[真机回执](../evidence/intel-npu/shared-host-launch.json)

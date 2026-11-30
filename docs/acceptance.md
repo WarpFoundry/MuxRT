@@ -1478,3 +1478,16 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 | 修复版，另将主存探测值限制到 111 MiB | 保留请求，等待工作区 | 复查后报告容量不足；移除探测限制并重试成功 | 2 |
 
 三组 GPU 评分均为 256，NPU 分类均为 3，输出张量与参考值在容差内，设备忙时计数均有增加。111 MiB 是测试对真实采样结果施加的上限。运行 `python3 tests/prewarm_workspace.py MNIST_FIXTURE MODEL_PYTHON OUTPUT --baseline OLD_EDGE` 可复验。[真机回执](../evidence/intel-npu/start-workspace.json)
+
+### GPU 卸载回执与 NPU 启动共享主存
+
+在 930 MiB 的服务主存额度内，RTX 5060 Ti 上的第一个 GPU 模型持有 900 MiB 的常驻额度。第二个 GPU 模型发来请求，触发第一个模型卸载。测试暂停本次服务的源 worker，固定从卸载命令发出到回执返回之间的观察窗口，然后单独启动需要 112 MiB 主存的 Intel AI Boost MNIST 模型。这些数值是服务授额。
+
+| 观察项 | 旧版 `1f8457b` | 修复版 |
+|---|---:|---:|
+| 收到卸载回执前仍计费的主存 | 900 MiB | 900 MiB |
+| 回执前 NPU 启动状态 | `skipped_capacity` | `waiting_release` |
+| 最终完成分类所需的启动请求数 | 2 | 1 |
+| GPU 替换模型和 NPU 都执行完成后的常驻额度 | 864 MiB | 864 MiB |
+
+GPU 替换模型的输出与单独执行时相同，NPU 分类均为 3，输出张量满足参考容差。调度回归另覆盖部分回收：申请 30 MiB、实际只返还 10 MiB 时，启动仍受实际额度约束。当释放回执先于调度检查到达，调度器按回执后的采样再次判断。复验使用 `python3 tests/prewarm_release.py MNIST_FIXTURE MODEL_PYTHON OUTPUT --baseline OLD_EDGE`。[真机回执](../evidence/intel-npu/start-release.json)

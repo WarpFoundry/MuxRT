@@ -4891,3 +4891,52 @@ fn partial_donors_displace_a_full_donor_only_when_their_cost_and_capacity_justif
         step(&mut d, "front");
     }
 }
+
+#[test]
+fn oversized_first_forward_rechecks_once_with_ordinary_reserved_capacity() {
+    let device = "cuda:GPU-test";
+    for (after_warm, expected_work) in [(20, 3), (35, 12)] {
+        let mut raw = plan("external", device, 30);
+        raw["execution_tiers"] =
+            json!([{"task":"test","id":"shape","width":1,"lengths":{},"floor_mib":2}]);
+        let mut cat = catalog();
+        cat.devices.insert(device.into(), 100);
+        cat.plans = vec![serde_json::from_value(raw).unwrap()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let sample = |size, before, after| contracts::TierObservation {
+            workspace: [(device.into(), size)].into(),
+            before_mib: before,
+            after_mib: after,
+            peak_mib: before + size,
+            tensor_growth_mib: size,
+            elapsed_ms: 1.,
+            warm_ms: None,
+        };
+        for (id, timed, probe, reserved) in [
+            ("first", false, true, 5),
+            ("timed", true, false, 12),
+            ("warm", false, true, 12),
+            ("steady", false, false, expected_work),
+        ] {
+            let mut j = job(id, "external", 0);
+            j.deadline_ms = timed.then_some(5000);
+            d.add(j).unwrap();
+            let action = step(&mut d, id);
+            assert_eq!(d.pending_tier(&action).is_some(), probe, "{id}");
+            let state = d.resources();
+            let workspace = state["owners"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|o| o["kind"] == "workspace")
+                .unwrap();
+            assert_eq!(workspace["reserved_mib"][device], reserved, "{id}");
+            match id {
+                "first" => d.observe_tier(0, "shape", Ok(sample(12, 8, 19))),
+                "warm" => d.observe_tier(0, "shape", Ok(sample(3, after_warm, after_warm))),
+                _ => {}
+            }
+            done(&mut d, &action, true);
+        }
+    }
+}

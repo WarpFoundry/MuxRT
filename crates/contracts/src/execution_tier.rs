@@ -16,6 +16,8 @@ pub struct ExecutionTier {
     pub observed: Option<TierObservation>,
     #[serde(skip)]
     pub probe_error: Option<String>,
+    #[serde(skip)]
+    pub warm_rechecked: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -47,6 +49,7 @@ impl Plan {
         for tier in &mut self.execution_tiers {
             tier.observed = None;
             tier.probe_error = None;
+            tier.warm_rechecked = false;
         }
     }
 

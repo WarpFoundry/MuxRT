@@ -764,7 +764,31 @@ impl Dispatcher {
             }
             _ => None,
         }?;
-        (tier.observed.is_none() && tier.probe_error.is_none()).then(|| tier.id.clone())
+        if tier.probe_error.is_some() {
+            return None;
+        }
+        if let Some(measured) = &tier.observed {
+            let domain = &plan.compute[0];
+            let oversized =
+                measured.workspace.get(domain) > plan.batch_workspace(tier.width).get(domain);
+            // The first forward may materialize retained tensors. Recheck once on ordinary
+            // traffic, still reserving the complete prior peak for the measurement itself.
+            let untimed = match a {
+                Action::Step {
+                    start: Some(job), ..
+                } => job.deadline_ms.is_none(),
+                Action::Batch { jobs, .. } => jobs.iter().all(|j| j.deadline_ms.is_none()),
+                _ => false,
+            };
+            if tier.warm_rechecked
+                || !untimed
+                || !oversized
+                || measured.after_mib <= measured.before_mib
+            {
+                return None;
+            }
+        }
+        Some(tier.id.clone())
     }
 
     pub fn observe_tier(
@@ -773,6 +797,13 @@ impl Dispatcher {
         id: &str,
         sample: Result<contracts::TierObservation, String>,
     ) {
+        let domain = self.catalog.plans[i].compute[0].clone();
+        let resident_mib = self
+            .residents
+            .get(&i)
+            .and_then(|r| r.charged.get(&domain))
+            .copied()
+            .unwrap_or(0);
         if let Some(t) = self.catalog.plans[i]
             .execution_tiers
             .iter_mut()
@@ -785,6 +816,15 @@ impl Dispatcher {
                     return;
                 }
             };
+            if let Some(prior) = &t.observed {
+                t.warm_rechecked = true;
+                if observation.workspace.get(&domain) < prior.workspace.get(&domain)
+                    && observation.before_mib.max(observation.after_mib) > resident_mib
+                {
+                    // A smaller transient peak cannot replace storage outside the resident grant.
+                    return;
+                }
+            }
             if let Some(decision) = self
                 .residents
                 .get_mut(&i)

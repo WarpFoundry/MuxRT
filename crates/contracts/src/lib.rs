@@ -417,17 +417,25 @@ impl Plan {
                 self.tasks.contains(task) && bounds.keys().all(|path| valid_input_pointer(path))
             })
             && self.compute.iter().all(|dev| catalog.compute_ready(dev))
-            && (catalog.compute_devices.is_empty()
-                || [
-                    &self.resident_mib,
-                    &self.session_mib,
-                    &self.work_mib,
-                    &self.load_work_mib,
-                    &self.cache_growth_mib,
-                ]
-                .into_iter()
-                .flat_map(|m| m.keys())
-                .all(|d| self.compute.iter().any(|dev| catalog.uses_domain(dev, d))))
+            && [
+                &self.resident_mib,
+                &self.session_mib,
+                &self.work_mib,
+                &self.load_work_mib,
+                &self.cache_growth_mib,
+            ]
+            .into_iter()
+            .flat_map(|m| m.keys())
+            .all(|domain| {
+                if catalog.compute_devices.is_empty() {
+                    // Legacy catalogs have no queue-to-domain map, but still declare each budget.
+                    catalog.devices.contains_key(domain)
+                } else {
+                    self.compute
+                        .iter()
+                        .any(|dev| catalog.uses_domain(dev, domain))
+                }
+            })
             && self.requires.iter().all(|(dev, tags)| {
                 catalog
                     .features

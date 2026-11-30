@@ -399,11 +399,27 @@ impl Dispatcher {
         }
     }
 
-    pub fn observe_headroom(&mut self, started: Instant, free: Memory) {
+    pub(super) fn builtin_memory_domain(&self, domain: &str) -> bool {
+        self.catalog.live_probe
+            && self.catalog.memory_probes.is_none()
+            && (domain == "cpu:0" || domain.starts_with("cuda:GPU-"))
+    }
+
+    pub fn observe_headroom(&mut self, started: Instant, mut free: Memory) {
         if started < self.probe_started {
             return;
         }
         self.probe_started = started;
+        // A missing reading from the built-in sampler cannot grant a cold load
+        // the entire static domain budget. A later successful read reopens it.
+        for domain in self
+            .catalog
+            .devices
+            .keys()
+            .filter(|d| self.builtin_memory_domain(d))
+        {
+            free.entry(domain.clone()).or_default();
+        }
         let horizon = self.longest_reload_ms();
         self.headroom.retain(|domain, _| {
             self.domain_probes.contains_key(domain) || free.contains_key(domain)

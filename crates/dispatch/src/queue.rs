@@ -530,7 +530,7 @@ pub struct Dispatcher {
     entries: BTreeMap<String, Entry>,
     stream_receipts: inputs::StreamReceipts,
     pending_warm: VecDeque<usize>,
-    manual_start_samples: BTreeMap<usize, Instant>,
+    manual_start_samples: BTreeMap<usize, (Instant, BTreeSet<String>)>,
     prepared: BTreeSet<usize>,
     preparing: BTreeMap<usize, Instant>,
     availability: BTreeMap<usize, ReleaseAvailability>,

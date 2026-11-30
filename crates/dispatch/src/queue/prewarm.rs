@@ -17,26 +17,41 @@ impl Dispatcher {
             self.retry_ms(index) == 0,
             "instance {id} in restart backoff"
         );
-        if (!self.residents.contains_key(&index)
-            || self.catalog.plans[index].memory_profile.is_some())
-            && !self.pending_warm.contains(&index)
-        {
-            self.pending_warm.push_back(index);
-            if self.catalog.live_probe {
-                let now = Instant::now();
-                for domain in &self.catalog.plans[index].compute {
-                    if self.domain_probes.contains_key(domain)
-                        || (self.catalog.memory_probes.is_none() && domain.starts_with("cuda:GPU-"))
-                    {
-                        self.manual_start_samples.insert(index, now);
+        let plan = &self.catalog.plans[index];
+        if !self.residents.contains_key(&index) || plan.memory_profile.is_some() {
+            if !self.pending_warm.contains(&index) {
+                self.pending_warm.push_back(index);
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                    json!({"status":"pending"});
+            }
+            if self.catalog.live_probe && !self.manual_start_samples.contains_key(&index) {
+                let domains: BTreeSet<_> = plan
+                    .resident_mib
+                    .iter()
+                    .chain(plan.load_workspace())
+                    .filter(|(domain, size)| {
+                        **size > 0
+                            && (self.domain_probes.contains_key(*domain)
+                                || self.builtin_memory_domain(domain))
+                    })
+                    .map(|(domain, _)| domain.clone())
+                    .collect();
+                if !domains.is_empty() {
+                    let now = Instant::now();
+                    for domain in &domains {
                         self.memory_refreshes.insert(domain.clone(), now);
                     }
+                    self.manual_start_samples.insert(index, (now, domains));
                 }
             }
-            self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
-                json!({"status":"pending"});
         }
         Ok(json!({"plan": id, "state":self.instances()["instances"][id]["state"]}))
+    }
+
+    pub(super) fn awaiting_start_samples(&self, index: usize) -> bool {
+        self.manual_start_samples
+            .get(&index)
+            .is_some_and(|(at, domains)| domains.iter().any(|d| self.last_memory_sample(d) < *at))
     }
 
     pub fn launch_need(&self, index: usize) -> Memory {
@@ -79,18 +94,11 @@ impl Dispatcher {
         for _ in 0..self.pending_warm.len() {
             let index = *self.pending_warm.front()?;
             let p = &self.catalog.plans[index];
-            if let Some(&at) = self.manual_start_samples.get(&index) {
-                let pending = p.compute.iter().any(|d| {
-                    (self.domain_probes.contains_key(d)
-                        || (self.catalog.memory_probes.is_none() && d.starts_with("cuda:GPU-")))
-                        && self.last_memory_sample(d) < at
-                });
-                if pending {
-                    self.pending_warm.rotate_left(1);
-                    continue;
-                }
-                self.manual_start_samples.remove(&index);
+            if self.awaiting_start_samples(index) {
+                self.pending_warm.rotate_left(1);
+                continue;
             }
+            self.manual_start_samples.remove(&index);
             if self.awaiting_queue_probe(p) {
                 self.pending_warm.rotate_left(1);
                 continue;
@@ -111,11 +119,7 @@ impl Dispatcher {
             }) {
                 return None;
             }
-            let transient = if p.load_work_mib.is_empty() {
-                p.batch_workspace(1)
-            } else {
-                &p.load_work_mib
-            };
+            let transient = p.load_workspace();
             let required = [&p.resident_mib, transient];
             if self.unobserved_domains(&required, true) {
                 self.pending_warm.rotate_left(1);

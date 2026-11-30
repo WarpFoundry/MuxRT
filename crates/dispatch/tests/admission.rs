@@ -4057,3 +4057,84 @@ fn measured_wider_forward_must_fit_both_time_and_memory() {
         }
     }
 }
+
+#[test]
+fn explicit_start_refreshes_resident_and_loading_domains_before_any_cold_dispatch() {
+    use std::time::Instant;
+    let mut raw = plan("model", "compute-only", 0);
+    raw["resident_mib"] = json!({"shared":20});
+    raw["load_work_mib"] = json!({"staging":10});
+    raw["session_mib"] = json!({});
+    raw["work_mib"] = json!({"shared":4});
+    let mut cat = catalog();
+    cat.live_probe = true;
+    cat.devices = ["compute-only", "shared", "staging", "unrelated"]
+        .into_iter()
+        .map(|d| (d.to_string(), 100))
+        .collect();
+    cat.plans = vec![serde_json::from_value(raw).unwrap()];
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "a":{"domains":["shared"],"command":{"program":"unused"}},
+            "b":{"domains":["staging"],"command":{"program":"unused"}},
+            "c":{"domains":["unrelated"],"command":{"program":"unused"}}
+        }))
+        .unwrap(),
+    );
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.begin_memory_probes().unwrap();
+    let sample = |d: &mut Dispatcher, p: &str, domain: &str, n, t| {
+        d.observe_provider(p, t, Ok([(domain.to_string(), n)].into()))
+    };
+    let old = Instant::now();
+    sample(&mut d, "a", "shared", 90, old);
+    sample(&mut d, "b", "staging", 90, old);
+    d.start_model("model").unwrap();
+    assert_eq!(
+        d.take_memory_refreshes()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["shared", "staging"]
+    );
+    d.start_model("model").unwrap();
+    assert!(d.take_memory_refreshes().is_empty());
+    d.add(job("competing-first-request", "model", 0)).unwrap();
+    sample(&mut d, "b", "staging", 90, old);
+    sample(&mut d, "a", "shared", 90, Instant::now());
+    assert!(d.next_action().is_none());
+    sample(&mut d, "b", "staging", 9, Instant::now());
+    assert!(d.next_action().is_none());
+    let receipt = &d.instances()["instances"]["model"]["lifecycle"]["prewarm"];
+    assert_eq!(receipt["status"], "skipped_capacity");
+    assert_eq!(receipt["domains"], json!(["staging"]));
+    sample(&mut d, "b", "staging", 10, Instant::now());
+    assert!(matches!(
+        d.next_action(),
+        Some(Action::Step { cold: true, .. })
+    ));
+}
+
+#[test]
+fn absent_builtin_host_sample_cannot_admit_a_shared_memory_worker() {
+    let mut cat = catalog();
+    cat.live_probe = true;
+    cat.devices.insert("cpu:0".into(), 100);
+    cat.plans = vec![serde_json::from_value(plan("host", "cpu:0", 20)).unwrap()];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.start_model("host").unwrap();
+    assert!(d.take_memory_refreshes().contains_key("cpu:0"));
+    d.observe_headroom(std::time::Instant::now(), Default::default());
+    assert!(d.next_action().is_none());
+    assert_eq!(
+        d.instances()["instances"]["host"]["lifecycle"]["prewarm"]["status"],
+        "skipped_capacity"
+    );
+    d.add(job("work", "host", 0)).unwrap();
+    assert!(d.next_action().is_none());
+    d.observe_headroom(std::time::Instant::now(), [("cpu:0".into(), 30)].into());
+    assert!(matches!(
+        d.next_action(),
+        Some(Action::Step { cold: true, .. })
+    ));
+}

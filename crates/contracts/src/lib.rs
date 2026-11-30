@@ -301,6 +301,14 @@ impl Plan {
         self.batch_work_mib.get(width - 1).unwrap_or(&self.work_mib)
     }
 
+    pub fn load_workspace(&self) -> &Memory {
+        if self.load_work_mib.is_empty() {
+            self.batch_workspace(1)
+        } else {
+            &self.load_work_mib
+        }
+    }
+
     pub fn opening_workspace(&self, job: &Request) -> &Memory {
         if let Some(tier) = self.execution_tier(1, std::iter::once(job)) {
             return tier
@@ -351,12 +359,7 @@ impl Plan {
         }
         let mut peak = work.clone();
         // An input-specific forward bound says nothing about the cost of loading weights.
-        let load = if self.load_work_mib.is_empty() {
-            self.batch_workspace(1)
-        } else {
-            &self.load_work_mib
-        };
-        for (domain, size) in load {
+        for (domain, size) in self.load_workspace() {
             let bound = peak.entry(domain.clone()).or_default();
             *bound = (*bound).max(*size);
         }

@@ -16,12 +16,7 @@ const MIB: u64 = 1 << 20;
 
 pub fn startup_need(plan: &Plan) -> Memory {
     let mut need = plan.resident_mib.clone();
-    let transient = if plan.load_work_mib.is_empty() {
-        plan.batch_workspace(1)
-    } else {
-        &plan.load_work_mib
-    };
-    for (d, n) in transient {
+    for (d, n) in plan.load_workspace() {
         *need.entry(d.clone()).or_default() += n;
     }
     need
@@ -163,11 +158,7 @@ pub fn bootstrap(plan: &Plan) -> Result<Plan> {
             && (plan.revision().is_some() || !cfg.runtime_revision.trim().is_empty()),
         "memory profile requires cases, margin 0..100, and an immutable model or runtime revision"
     );
-    let mut transient = if p.load_work_mib.is_empty() {
-        plan.batch_workspace(1).clone()
-    } else {
-        p.load_work_mib.clone()
-    };
+    let mut transient = p.load_workspace().clone();
     for case in &cfg.cases {
         let w = case.inputs.len();
         ensure!(

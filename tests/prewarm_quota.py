@@ -123,22 +123,27 @@ def trial(folder, original, sample, binary, old, *, direct=False):
         )
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("qwen_catalog", "fixture", "output"):
-        parser.add_argument(name, type=Path)
-    parser.add_argument("--baseline", type=Path)
-    args = parser.parse_args()
-    config = json.loads(args.qwen_catalog.read_text())
+def quota_catalog(qwen_catalog, fixture):
+    config = json.loads(qwen_catalog.read_text())
     npu_cfg = json.loads(
         subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", args.fixture.resolve()]
+            [sys.executable, ROOT / "tools/catalog.py", fixture.resolve()]
         )
     )
     (npu,) = npu_cfg["plans"]
     config["plans"].append(npu)
     for key in ("compute_devices", "features", "compute_probes", "plugins"):
         config[key].update(npu_cfg[key])
+    return config
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("qwen_catalog", "fixture", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--baseline", type=Path)
+    args = parser.parse_args()
+    config = quota_catalog(args.qwen_catalog, args.fixture)
     sample = args.fixture / "test_data_set_0"
     runs = {}
     with tempfile.TemporaryDirectory() as tmp:

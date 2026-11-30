@@ -27,7 +27,7 @@ def port_width(port):
     return array(port_format(port)).itemsize
 
 
-def resident_storage(graphs, budget_mib):
+def resident_storage(graphs, budget_mib=None):
     """Minimum retained graph and I/O bytes for one instance, including duplicate loads."""
     blob_bytes = port_bytes = 0
     for path, ports in graphs:
@@ -37,9 +37,8 @@ def resident_storage(graphs, budget_mib):
             if not shape or any(type(dim) is not int or dim < 1 for dim in shape):
                 raise ValueError("NPU graph port requires positive fixed dimensions")
             port_bytes += prod(shape) * port_width(port)
-    budget = budget_mib << 20
-    if blob_bytes + port_bytes > budget:
+    if budget_mib is not None and blob_bytes + port_bytes > (budget_mib << 20):
         raise ValueError(
-            f"NPU graphs need at least {blob_bytes + port_bytes} resident host bytes, budget {budget}"
+            f"NPU graphs need at least {blob_bytes + port_bytes} resident host bytes, budget {budget_mib << 20}"
         )
     return {"blob_bytes": blob_bytes, "port_bytes": port_bytes}

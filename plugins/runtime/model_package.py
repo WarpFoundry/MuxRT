@@ -142,6 +142,7 @@ def build_target(
     optional = set(optional)
     worker = None
     options = {}
+    batch_resident = target.get("batch_resident_mib")
     if "provider_options" in target:
         bind = binders.get(queue["provider"])
         if bind is None:
@@ -152,7 +153,9 @@ def build_target(
         else:
             worker, command, options, required_inputs, *extra = binding
             device_optional = set(extra[0]) if extra else set()
-            if len(extra) > 1 or not device_optional <= required_inputs.keys():
+            if len(extra) == 2:
+                batch_resident = extra[1]
+            if len(extra) > 2 or not device_optional <= required_inputs.keys():
                 raise ValueError("invalid optional device input constraints")
             for path, expected in required_inputs.items():
                 if path in input_equals and json.dumps(
@@ -271,6 +274,13 @@ def build_target(
         plan["cache_growth_mib"] = budget(
             target["cache_growth_mib"], device, queue["memory_domains"]
         )
+    if batch_resident is not None:
+        if not isinstance(batch_resident, dict):
+            raise ValueError("device binding must resolve batch_resident_mib by width")
+        plan["batch_resident_mib"] = {
+            width: budget(row, device, queue["memory_domains"])
+            for width, row in batch_resident.items()
+        }
     if "batch_work_mib" in target:
         plan["batch_work_mib"] = [
             budget(row, device, queue["memory_domains"])

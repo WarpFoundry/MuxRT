@@ -49,11 +49,21 @@ class BatchBinding(unittest.TestCase):
                 batch={},
             )
         )
+        self.assertEqual(self.bind(dict(self.target, resident_mib={"cpu:0": 1}))[-1], {"2": {"cpu:0": 1}})
         with self.assertRaisesRegex(ValueError, "resident host bytes"):
-            self.bind(dict(self.target, resident_mib={"cpu:0": 1}))
+            self.bind(dict(self.target, resident_mib={"cpu:0": 0}))
         _, _, options, equals, _ = self.bind(self.target)
         self.assertEqual(options["batch_graphs"]["2"]["blob"], "@release/w2.blob")
         self.assertEqual(equals["/tensors/x/shape"], [1, 3])
+
+    def test_width_grant_checks_base_and_wide_storage_independently(self):
+        target = dict(self.target, resident_mib={"cpu:0": 1}, batch_resident_mib={"2": {"cpu:0": 1}})
+        options = self.bind(target)[2]
+        self.assertEqual(options["deferred_graph_bytes"], 600 * 1024 + 7)
+        with self.assertRaisesRegex(ValueError, "each NPU batch graph"):
+            self.bind(dict(target, batch_resident_mib={"3": {"cpu:0": 1}}))
+        with self.assertRaisesRegex(ValueError, "positive host resident grant"):
+            self.bind(dict(target, batch_resident_mib={"2": {"cpu:0": 0}}))
 
     def test_output_and_input_contracts(self):
         for name, attr, invalid in [

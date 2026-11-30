@@ -112,7 +112,12 @@ def bind_package(queue, target, release):
     maximum = max(target.get("batch", {}).values(), default=1)
     if not isinstance(variants, dict) or len(variants) != maximum - 1:
         raise ValueError("declare a batch graph for each dispatch width from 2 to the maximum")
-    sources = [spec]
+    def graph_bytes(graph, limit=None):
+        return sum(resident_storage([(release[graph["blob"]]["source"], graph["ports"])], limit).values())
+
+    base_mib = target["resident_mib"].get("cpu:0", 0)
+    base_bytes = graph_bytes(spec, base_mib)
+    wide_bytes = {}
     for width in range(2, maximum + 1):
         graph = variants.get(str(width))
         if not graph:
@@ -125,12 +130,31 @@ def bind_package(queue, target, release):
         if graph["ports"] != expected:
             raise ValueError(f"NPU graph for batch width {width} has incompatible ports")
         options.setdefault("batch_graphs", {})[str(width)] = package_graph(graph, queue, release)
-        sources.append(graph)
-    storage = resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in sources),
-                               target["resident_mib"].get("cpu:0", 0))
-    if variants:
-        options["deferred_graph_bytes"] = sum(storage.values())
-    return PLUGIN_ID, worker(), options, *input_constraints(options["ports"])
+        wide_bytes[str(width)] = graph_bytes(graph)
+
+    total = base_bytes + sum(wide_bytes.values())
+    grants = target.get("batch_resident_mib")
+    result = (PLUGIN_ID, worker(), options, *input_constraints(options["ports"]))
+    if not variants:
+        if grants:
+            raise ValueError("resident grants require NPU batch graphs")
+        return result
+    if grants is None and total <= base_mib << 20:
+        options["deferred_graph_bytes"] = total
+        return result
+
+    options["deferred_graph_bytes"] = base_bytes
+    if grants is None or grants == "auto":
+        budgets = {k: {"cpu:0": (size + (1 << 20) - 1) >> 20} for k, size in wide_bytes.items()}
+        return (*result, budgets)
+    if not isinstance(grants, dict) or set(grants) != set(variants):
+        raise ValueError("declare resident grants for each NPU batch graph")
+    for width, row in grants.items():
+        if not isinstance(row, dict) or set(row) != {"cpu:0"} or type(row["cpu:0"]) is not int or row["cpu:0"] < 1:
+            raise ValueError("NPU batch graph requires a positive host resident grant")
+        if row["cpu:0"] << 20 < wide_bytes[width]:
+            raise ValueError(f"NPU batch graph width {width} exceeds declared resident grant")
+    return result
 
 
 def plans(folder, args, queues, root):

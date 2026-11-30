@@ -428,10 +428,21 @@ extern "C" void edge_graph_close(Graph* graph) { delete graph; }
 static void serve() {
     std::unique_ptr<Graph> graph;
     std::map<size_t, std::unique_ptr<Graph>> batches;
-    Json deferred = Json::object();
+    Json deferred = Json::object(), batch_budgets = Json::object();
+    std::map<size_t, uint64_t> retained_bytes;
     Device batch_device;
     uint64_t quota = 0, allocated = 0;
     auto pool = [&] { return Json{{"cpu:0", {{"quota",quota},{"allocated",allocated}}}}; };
+    auto retained_mib = [&] {
+        uint64_t amount = 0;
+        for (const auto& entry : retained_bytes)
+            amount += batch_budgets.at(std::to_string(entry.first)).at("cpu:0").get<uint64_t>();
+        return amount;
+    };
+    auto report_memory = [&](Json& stats) {
+        if (quota) stats["resident_pool_bytes"] = pool();
+        if (!batch_budgets.empty()) stats["reclaimable_mib"] = {{"cpu:0",retained_mib()}};
+    };
     std::map<std::string, Json> sessions;
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -490,6 +501,8 @@ static void serve() {
                 batches = std::move(variants);
                 deferred = std::move(pending);
                 batch_device = device;
+                retained_bytes.clear();
+                batch_budgets = plan.value("batch_resident_mib", Json::object());
                 quota = limit;
                 allocated = blobs + ports;
                 if (quota) result["resident_pool_bytes"] = pool();
@@ -506,12 +519,22 @@ static void serve() {
                     if (spec == deferred.end()) throw runtime_error("undeclared NPU batch width");
                     try {
                         auto wide = std::make_unique<Graph>(batch_device);
-                        auto report = wide->load(*spec, quota - allocated);
+                        uint64_t grant = 0;
+                        if (!batch_budgets.empty()) {
+                            const auto& budget = batch_budgets.at(std::to_string(jobs.size()));
+                            if (req.value("resident_grant_mib", Json::object()) != budget)
+                                throw runtime_error("NPU batch graph requires its resident grant");
+                            auto mib = budget.at("cpu:0").get<uint64_t>();
+                            if (mib > (UINT64_MAX - quota) >> 20) throw runtime_error("invalid NPU batch grant");
+                            grant = mib << 20;
+                        }
+                        auto report = wide->load(*spec, grant ? grant : quota - allocated);
                         const auto& storage = report.at("npu_graph_storage");
                         uint64_t bytes = storage.at("blob_bytes").get<uint64_t>() + storage.at("port_bytes").get<uint64_t>();
                         variant = batches.emplace(jobs.size(), std::move(wide)).first;
                         allocated += bytes;
-                        deferred.erase(spec);
+                        quota += grant;
+                        if (grant) retained_bytes[jobs.size()] = bytes;
                         prepared = true;
                     } catch (const std::exception& error) {
                         result = Json::array();
@@ -523,9 +546,28 @@ static void serve() {
                     if (quota) for (auto& row : result) if (row.contains("ok")) {
                         auto& stats = row["ok"]["telemetry"];
                         stats["graph_prepared_this_turn"] = prepared;
-                        stats["resident_pool_bytes"] = pool();
+                        report_memory(stats);
                     }
                 }
+            } else if (op == "trim_memory" && !batch_budgets.empty()) {
+                if (req.at("domain") != "cpu:0") throw runtime_error("unknown NPU memory domain");
+                auto wanted = req.at("mib").get<uint64_t>();
+                uint64_t released = 0, bytes = 0;
+                Json widths = Json::array();
+                while (released < wanted && !retained_bytes.empty()) {
+                    auto entry = std::prev(retained_bytes.end());
+                    auto width = entry->first;
+                    auto mib = batch_budgets.at(std::to_string(width)).at("cpu:0").get<uint64_t>();
+                    batches.erase(width);
+                    allocated -= entry->second;
+                    bytes += entry->second;
+                    quota -= mib << 20;
+                    released += mib;
+                    retained_bytes.erase(entry);
+                    widths.push_back(width);
+                }
+                result = {{"released_mib",released},{"released_batch_widths",widths},{"released_graph_bytes",bytes}};
+                report_memory(result);
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");
                 auto& job = req.at("request");
@@ -535,12 +577,16 @@ static void serve() {
                 auto session = sessions.extract(req.at("id").get<std::string>());
                 if (session.empty()) throw runtime_error("unknown session");
                 result = graph->infer(session.mapped());
-                if (quota) result["telemetry"]["resident_pool_bytes"] = pool();
+                report_memory(result["telemetry"]);
             } else if (op == "cancel") sessions.erase(req.at("id").get<std::string>());
             else if (op == "unload") { sessions.clear(); batches.clear(); graph.reset(); stop = true; }
             else throw runtime_error("unsupported operation " + op);
             reply = {{"ok",result}};
-            if (op == "batch" && quota) reply["batch_report"] = {{"resident_pool_bytes",pool()}};
+            if (op == "batch" && quota) {
+                report_memory(reply["batch_report"]);
+                if (!batch_budgets.empty())
+                    reply["batch_report"]["batch_resident_ready"] = batches.count(req.at("requests").size()) != 0;
+            }
         } catch (const std::exception& e) { reply = {{"error",e.what()}}; }
         std::cout << reply.dump() << std::endl;
         if (stop) break;

@@ -2060,20 +2060,21 @@ impl Dispatcher {
             let charge = r.charged.get_mut(domain)?;
             *charge = charge.saturating_sub(confirmed);
             let remaining = *charge;
-            let pages = if matches!(a, Action::TrimMemory { .. }) {
-                let pages = progress.telemetry["page_released_mib"]
+            let cache_mib = if matches!(a, Action::TrimMemory { .. }) {
+                let cache_mib = progress.telemetry["cache_released_mib"]
                     .as_u64()
+                    .or_else(|| progress.telemetry["page_released_mib"].as_u64())
                     .unwrap_or(0);
-                let pages = pages.min(confirmed);
-                *r.cache_debt.entry(domain.clone()).or_default() += pages;
-                pages
+                let cache_mib = cache_mib.min(confirmed);
+                *r.cache_debt.entry(domain.clone()).or_default() += cache_mib;
+                cache_mib
             } else {
                 0
             };
             let remaining_objects = r.release_widths(
                 domain,
                 &progress.telemetry["released_batch_widths"],
-                confirmed - pages,
+                confirmed - cache_mib,
             );
             if r.record_object_loans(
                 domain,
@@ -2104,17 +2105,22 @@ impl Dispatcher {
             }
             // A receipt may refresh the offer without another inference on this instance.
             // A zero return invalidates the previous offer until a new step reports backing.
-            if confirmed > 0 {
-                let field = if r.trim_memory {
-                    "reclaimable_mib"
-                } else {
-                    "reclaimable_weight_mib"
-                };
-                r.record_reclaimable(
-                    domain,
-                    &progress.telemetry[field][domain],
-                    &progress.telemetry["reclaim_reload_ms_per_mib"],
-                );
+            let field = if r.trim_memory {
+                "reclaimable_mib"
+            } else {
+                "reclaimable_weight_mib"
+            };
+            if let Some(offers) = progress.telemetry[field].as_object() {
+                for (offered_domain, amount) in offers {
+                    // A trim can create backing on another domain (for example a host replica).
+                    if offered_domain != domain || confirmed > 0 {
+                        r.record_reclaimable(
+                            offered_domain,
+                            amount,
+                            &progress.telemetry["reclaim_reload_ms_per_mib"],
+                        );
+                    }
+                }
             }
             self.lifecycle.entry(plan).or_insert_with(|| json!({}))[label] = receipt;
             return None;

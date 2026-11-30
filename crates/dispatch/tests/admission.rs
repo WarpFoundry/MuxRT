@@ -1442,17 +1442,17 @@ fn incremental_input_has_its_own_cost_and_end_boundary() {
 #[test]
 fn inactive_hardware_plans_do_not_prevent_gpu_startup() {
     let mut cat = catalog();
-    let mut npu = plan("edge-npu", "npu:elsewhere", 20);
+    let mut npu = plan("muxrt-npu", "npu:elsewhere", 20);
     npu["load_work_mib"] = json!({"npu:elsewhere":40});
     cat.plans.push(serde_json::from_value(npu).unwrap());
-    cat.prewarm = vec!["edge-npu".into(), "large".into()];
+    cat.prewarm = vec!["muxrt-npu".into(), "large".into()];
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
     assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 0 })));
     assert_eq!(
-        d.instances()["instances"]["edge-npu"]["lifecycle"]["prewarm"]["status"],
+        d.instances()["instances"]["muxrt-npu"]["lifecycle"]["prewarm"]["status"],
         "incompatible"
     );
-    assert!(d.add(job("needs-npu", "edge-npu", 0)).is_err());
+    assert!(d.add(job("needs-npu", "muxrt-npu", 0)).is_err());
     d.ready(0, Value::Null);
     d.add(job("gpu", "large", 0)).unwrap();
     step(&mut d, "gpu");

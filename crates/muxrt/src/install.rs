@@ -1,0 +1,288 @@
+//! Catalogs are trusted deployment inputs; contents are verified before publication.
+use anyhow::{ensure, Context, Result};
+use contracts::{Object, Plan, Plugin, ReleaseAvailability};
+use rustix::fs::{flock, FlockOperation};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    num::NonZeroU32,
+    os::unix::fs::PermissionsExt,
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+};
+use tempfile::Builder;
+
+fn copy_digest(mut source: impl Read, stage: &mut fs::File) -> io::Result<String> {
+    let mut digest = Sha256::new();
+    let mut buf = [0u8; 65536];
+    loop {
+        match source.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                stage.write_all(&buf[..n])?;
+                digest.update(&buf[..n]);
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn download(url: &str, stage: &mut fs::File) -> Result<String> {
+    let stall = crate::settings::text("FETCH_STALL_SECS")
+        .unwrap_or_else(|| "30".into())
+        .parse::<NonZeroU32>()
+        .context("MUXRT_FETCH_STALL_SECS must be a positive number of seconds")?
+        .to_string();
+    let mut child = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+            "--connect-timeout",
+            &stall,
+            "--speed-limit",
+            "1",
+            "--speed-time",
+            &stall,
+            "--",
+            url,
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let result = copy_digest(child.stdout.take().expect("piped curl stdout"), stage);
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let digest = result?;
+    ensure!(
+        status.code() != Some(28),
+        "artifact transfer timed out (connection or low speed for {stall} s)"
+    );
+    ensure!(status.success(), "fetch failed ({status})");
+    Ok(digest)
+}
+
+fn object_key(item: &Object) -> Result<String> {
+    ensure!(
+        item.sha256.len() == 64
+            && item
+                .sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "bad object hash"
+    );
+    Ok(format!(
+        "{}-{}",
+        item.sha256,
+        if item.executable { "x" } else { "r" }
+    ))
+}
+
+fn remote(source: &str) -> bool {
+    source.starts_with("https://") || source.starts_with("http://")
+}
+
+fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
+    let key = object_key(item)?;
+    let name = objects.join(&key);
+    if name.is_file() {
+        return Ok(name);
+    }
+    let transfers = objects.join(".transfers");
+    fs::create_dir_all(&transfers)?;
+    // Keep a stable lock inode across failures, retries and concurrent releases.
+    let owner = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(transfers.join(format!("{key}.lock")))?;
+    flock(&owner, FlockOperation::LockExclusive)?;
+    if name.is_file() {
+        return Ok(name);
+    }
+    // A killed installer can leave one partial file. Unlink it under the lock
+    // so a surviving old file descriptor cannot change the next attempt.
+    match fs::remove_file(transfers.join(format!("{key}.part"))) {
+        Ok(()) => (),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    let mut stage = Builder::new()
+        .prefix(&key)
+        .suffix(".part")
+        .rand_bytes(0)
+        .tempfile_in(&transfers)?;
+    let digest = if remote(&item.source) {
+        download(&item.source, stage.as_file_mut())?
+    } else {
+        copy_digest(
+            fs::File::open(root.join(&item.source))?,
+            stage.as_file_mut(),
+        )?
+    };
+    ensure!(digest == item.sha256, "artifact digest mismatch");
+    stage
+        .as_file()
+        .set_permissions(fs::Permissions::from_mode(if item.executable {
+            0o555
+        } else {
+            0o444
+        }))?;
+    if let Err(e) = stage.persist_noclobber(&name) {
+        if !name.is_file() {
+            return Err(e.error.into());
+        }
+    }
+    Ok(name)
+}
+fn resolve(s: &str, release: &Path) -> Result<String> {
+    let Some(rel) = s.strip_prefix("@release/") else {
+        return Ok(s.into());
+    };
+    ensure!(
+        Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_))),
+        "invalid role path"
+    );
+    Ok(release.join(rel).to_string_lossy().into_owned())
+}
+fn options(v: &mut Value, dir: &Path) -> Result<()> {
+    match v {
+        Value::String(s) => *s = resolve(s, dir)?,
+        Value::Object(m) => {
+            for value in m.values_mut() {
+                options(value, dir)?
+            }
+        }
+        Value::Array(a) => {
+            for value in a {
+                options(value, dir)?
+            }
+        }
+        _ => (),
+    };
+    Ok(())
+}
+fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
+    let cache = crate::settings::cache_dir(root);
+    let release = cache.join(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&plan.release)?)
+    ));
+    Ok((cache, release))
+}
+
+/// Read-only description of cache paths. Sampling opens no model or network connection.
+pub struct ReleaseProbe {
+    directory: PathBuf,
+    files: Vec<(Option<PathBuf>, Option<PathBuf>)>,
+}
+
+impl ReleaseProbe {
+    pub fn new(plan: &Plan, root: &Path) -> Result<Self> {
+        let (cache, directory) = release_paths(plan, root)?;
+        let objects = cache.join("objects");
+        let files = plan
+            .release
+            .values()
+            .map(|item| {
+                (
+                    object_key(item).ok().map(|key| objects.join(key)),
+                    (!remote(&item.source)).then(|| root.join(&item.source)),
+                )
+            })
+            .collect();
+        Ok(Self { directory, files })
+    }
+
+    pub fn sample(&self) -> ReleaseAvailability {
+        use ReleaseAvailability::*;
+        if self.files.is_empty() {
+            return Unmanaged;
+        }
+        if self.directory.is_dir() {
+            return Installed;
+        }
+        let mut status = Local;
+        for (object, source) in &self.files {
+            let Some(object) = object else {
+                return Unavailable;
+            };
+            if !object.is_file() {
+                match source {
+                    Some(path) if !path.is_file() => return Unavailable,
+                    None => status = Download,
+                    _ => (),
+                }
+            }
+        }
+        status
+    }
+}
+
+/// Install and verify the files of a plan without starting its worker.
+pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
+    if plan.release.is_empty() {
+        return Ok(());
+    }
+    let (cache, release) = release_paths(plan, root)?;
+    if !release.is_dir() {
+        let objects = cache.join("objects");
+        fs::create_dir_all(&objects)?;
+        let mut installed = Vec::with_capacity(plan.release.len());
+        for (path, obj) in &plan.release {
+            ensure!(
+                !path.as_os_str().is_empty()
+                    && path.components().all(|c| matches!(c, Component::Normal(_))),
+                "invalid artifact path"
+            );
+            installed.push((path, fetch(root, &objects, obj)?));
+        }
+        let stage = tempfile::tempdir_in(&cache)?;
+        for (path, object) in installed {
+            let dest = stage.path().join(path);
+            fs::create_dir_all(dest.parent().context("missing parent")?)?;
+            fs::hard_link(object, dest)?;
+        }
+        if let Err(e) = fs::rename(stage.path(), &release) {
+            if !release.is_dir() {
+                return Err(e.into());
+            }
+        }
+    }
+    Ok(())
+}
+pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
+    let mut plugin = Plugin {
+        program: plugin.program.clone(),
+        args: plugin.args.clone(),
+        env: plugin.env.clone(),
+        profile_identity_args: plugin.profile_identity_args.clone(),
+    };
+    let mut plan = plan.clone();
+    if plan.release.is_empty() {
+        return Ok((plugin, plan));
+    }
+    let (_, release) = release_paths(&plan, root)?;
+    let release = release.canonicalize()?;
+    plugin.program = PathBuf::from(resolve(&plugin.program.to_string_lossy(), &release)?);
+    for arg in plugin
+        .args
+        .iter_mut()
+        .chain(plugin.profile_identity_args.iter_mut().flatten())
+    {
+        *arg = resolve(arg, &release)?;
+    }
+    for value in plugin.env.values_mut() {
+        *value = resolve(value, &release)?;
+    }
+    options(&mut plan.options, &release)?;
+    Ok((plugin, plan))
+}

@@ -1,0 +1,40 @@
+[package]
+name = "muxrt"
+default-run = "muxrt"
+version.workspace = true
+edition.workspace = true
+[lints]
+workspace = true
+[features]
+default = ["scheduler"]
+scheduler = ["dep:dispatch"]
+
+[[bin]]
+name = "muxrt"
+path = "src/main.rs"
+required-features = ["scheduler"]
+
+[[bin]]
+name = "edge"
+path = "src/bin/edge.rs"
+test = false
+required-features = ["scheduler"]
+
+[[test]]
+name = "sdk_plan_contract"
+required-features = ["scheduler"]
+
+[[test]]
+name = "snapshot_directory_limit"
+required-features = ["scheduler"]
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+contracts = { path = "../contracts" }
+dispatch = { path = "../dispatch", optional = true }
+sha2 = "0.10"
+tempfile = "3"
+rustix = { version = "1", features = ["fs", "event"] }
+host-state = { path = "../host-state" }

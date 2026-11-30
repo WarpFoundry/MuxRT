@@ -1,0 +1,397 @@
+//! Applies service events to the scheduler and delivers results to waiting clients.
+use super::{actor::Actor, relocation, Event, Reply};
+use dispatch::queue::{Action, Dispatcher};
+use muxrt::{
+    journal::{Journal, Level},
+    worker::Outcome,
+};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+pub(super) fn deliver(
+    journal: &Journal,
+    clients: &mut BTreeMap<String, Reply>,
+    id: &str,
+    mut response: Value,
+) {
+    let status = if response["await_input"] == true {
+        "await_input"
+    } else if response.get("next_sequence").is_some() {
+        "input_rejected"
+    } else if response.get("error").is_none() {
+        "completed"
+    } else {
+        response["error_kind"].as_str().unwrap_or("failed")
+    };
+    let level = if matches!(
+        status,
+        "artifact_failure" | "worker_failure" | "model_output_error" | "failed" | "input_rejected"
+    ) {
+        Level::Error
+    } else {
+        Level::Info
+    };
+    journal.record(level, "request_result", || {
+        let mut fields = json!({"request_id":id, "status":status});
+        for key in ["elapsed_ms", "first_dispatch_ms", "work_ms", "overdue_ms"] {
+            if let Some(time) = response[key].as_f64() {
+                fields[key] = json!(time);
+            }
+        }
+        if let Some(limit) = response["deadline_ms"].as_u64() {
+            fields["deadline_ms"] = json!(limit);
+            fields["release_state"] = response["release_state"].clone();
+        }
+        if let Some(plan) = response["plan"].as_str() {
+            fields["plan"] = json!(plan);
+        }
+        fields
+    });
+    if let Some(reply) = clients.remove(id) {
+        response["id"] = json!(id);
+        let _ = reply.send(response);
+    }
+}
+
+fn retire(
+    journal: &Journal,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+    plan: usize,
+    error: String,
+    ms: f64,
+) {
+    actors.remove(&plan);
+    journal.record(
+        Level::Error,
+        "instance_fault",
+        || json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms}),
+    );
+    let device_loss = core.device_invalidated(plan);
+    for (id, response) in core.lost_replies(plan, &error, ms) {
+        deliver(journal, clients, &id, response);
+    }
+    if device_loss {
+        // Unbound requests still have their original queue position and deadline.
+        return;
+    }
+    for (id, reason) in core.take_unroutable_after_loss(plan) {
+        deliver(journal, clients, &id, json!({"error":reason}));
+    }
+}
+
+// Only inspect acknowledged workers between commands. An executing command or migration
+// settles its own result before a process exit can invalidate other sessions on the plan.
+pub(super) fn reap_idle_workers(
+    journal: &Journal,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+) {
+    let mut exits = Vec::new();
+    for (&index, actor) in actors.iter() {
+        if !core.between_commands(index) {
+            continue;
+        }
+        if let Some((status, elapsed_ms)) = actor.reap_if_exited() {
+            exits.push((index, status, elapsed_ms));
+        }
+    }
+    for (index, status, ms) in exits {
+        retire(
+            journal,
+            core,
+            clients,
+            actors,
+            index,
+            format!("worker exited between commands ({status})"),
+            ms,
+        );
+    }
+}
+
+pub(super) fn event(
+    e: Event,
+    core: &mut Dispatcher,
+    clients: &mut BTreeMap<String, Reply>,
+    actors: &mut BTreeMap<usize, Actor>,
+    pending: &mut BTreeMap<String, relocation::Move>,
+    draining: &mut bool,
+    journal: &Journal,
+) {
+    match e {
+        Event::QueueHealth(owner, sample) => core.observe_queues(&owner, sample),
+        Event::DeviceRetired(index, reason, ms) => {
+            retire(journal, core, clients, actors, index, reason, ms)
+        }
+        Event::LaunchDenied(index, denial, ms) => {
+            actors.remove(&index);
+            let reason = denial.to_string();
+            journal.record(Level::Info, "launch_capacity_denied", || {
+                json!({
+                    "plan":core.catalog.plans[index].id, "domain":denial.domain, "reason":reason,
+                })
+            });
+            for (id, response) in core.launch_denied(index, &denial.domain, &reason, ms) {
+                deliver(journal, clients, &id, response);
+            }
+        }
+        Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::ProviderHeadroom(provider, start, sample) => {
+            core.observe_provider(&provider, start, sample)
+        }
+        Event::Observability(reply) => {
+            let _ = reply.send(journal.status());
+        }
+        Event::Resources(reply) => {
+            let _ = reply.send(core.resources());
+        }
+        Event::Models(reply) => {
+            let mut models = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+            let mut revisions = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+            let mut plans = BTreeMap::new();
+            for plan in core
+                .catalog
+                .plans
+                .iter()
+                .filter(|p| p.compatible(&core.catalog))
+            {
+                let mut description = json!({
+                    "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
+                    "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
+                });
+                if !plan.input_workspace.is_empty() {
+                    description["input_workspace"] = json!(plan.input_workspace);
+                }
+                if !plan.input_max_items.is_empty() {
+                    description["input_max_items"] = json!(plan.input_max_items);
+                }
+                if !plan.input_optional.is_empty() {
+                    description["input_optional"] = json!(plan.input_optional);
+                }
+                plans.insert(&plan.id, description);
+                models.entry(&plan.model).or_default().extend(&plan.tasks);
+                if let Some(revision) = plan.revision() {
+                    revisions.entry(&plan.model).or_default().insert(revision);
+                }
+            }
+            let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
+        }
+        Event::StopModel(id, reply) => {
+            let result = core
+                .stop_model(&id)
+                .unwrap_or_else(|e| json!({"error": e.to_string()}));
+            let _ = reply.send(result);
+        }
+        Event::StartModel(id, reply) => {
+            let result = core
+                .start_model(&id)
+                .unwrap_or_else(|e| json!({"error":e.to_string()}));
+            let _ = reply.send(result);
+        }
+        Event::Profiled(i, p, report) => {
+            actors.remove(&i);
+            core.profiled(i, p, report.receipt());
+            for (id, cause) in core.take_unroutable_after_loss(i) {
+                deliver(journal, clients, &id, json!({"error":cause}));
+            }
+        }
+        Event::TierMeasured(i, id, sample) => core.observe_tier(i, &id, sample),
+        Event::Instances(reply) => {
+            let mut snapshot = core.instances();
+            for (&i, actor) in actors.iter() {
+                if let Some(cpu) = actor.host_cpu.get().and_then(|h| h.sample()) {
+                    snapshot["instances"][&core.catalog.plans[i].id]["host_cpu"] = cpu;
+                }
+            }
+            let _ = reply.send(snapshot);
+        }
+        Event::Relocate(request) => {
+            if pending.contains_key(&request.id) {
+                if let Some(reply) = request.reply {
+                    let _ = reply.send(json!({"id":request.id,"error":"transfer already pending"}));
+                }
+            } else {
+                pending.insert(request.id.clone(), request);
+            }
+        }
+        Event::Moved(done) => {
+            let success = done.result.is_ok();
+            let transfer = done.result.as_ref().unwrap_or(&Value::Null);
+            journal.record(if success {Level::Info} else {Level::Error},"relocation_finished",
+                || json!({"request_id":done.request.id,"target":done.request.target,"success":success,"duration_ms":done.ms,"serialized_bytes":transfer["serialized_bytes"]}));
+            let id = done.request.id;
+            core.finish_measured_relocation(
+                &id,
+                success,
+                done.ms,
+                &transfer["source_release"],
+                &transfer["destination"],
+                transfer["serialized_bytes"].as_u64(),
+            );
+            if let Some((plan, error)) = done.fault {
+                retire(journal, core, clients, actors, plan, error, done.ms);
+            }
+            let answer = done
+                .result
+                .unwrap_or_else(|e| json!({"id":id,"error":e.to_string()}));
+            if let Some(reply) = done.request.reply {
+                let _ = reply.send(answer);
+            }
+        }
+        Event::Prepared(plan, result, ms) => {
+            let error = result.err();
+            journal.record(if error.is_some() {Level::Error} else {Level::Info}, "artifacts_prepared", ||
+                json!({"plan":core.catalog.plans[plan].id,"duration_ms":ms,"success":error.is_none()}));
+            for id in core.finish_preparation(plan, error.as_deref(), ms) {
+                deliver(
+                    journal,
+                    clients,
+                    &id,
+                    json!({"error":error,"error_kind":"artifact_failure","plan":core.catalog.plans[plan].id}),
+                );
+            }
+        }
+        Event::Captured(task, saved) => {
+            if let Some((id, response)) = core.finish_boundary_capture(task, saved) {
+                deliver(journal, clients, &id, response);
+            }
+        }
+        Event::Drain => *draining = true,
+        Event::Submit(job, reply, acknowledge) => {
+            let id = job.id.clone();
+            match core.add(job) {
+                Ok(()) => {
+                    journal.record(Level::Info, "request_accepted", || json!({"request_id":id}));
+                    if acknowledge {
+                        let _ = reply.send(json!({"id":id,"accepted":true}));
+                    }
+                    clients.insert(id, reply);
+                }
+                Err(e) => {
+                    journal.record(
+                        Level::Error,
+                        "request_rejected",
+                        || json!({"request_id":id}),
+                    );
+                    let _ = reply.send(json!({"id":id,"error":e.to_string()}));
+                }
+            }
+        }
+        Event::Append(id, chunk, reply) => match core.append_input(&id, chunk) {
+            Ok(()) => {
+                clients.insert(id, reply);
+            }
+            Err(e) => {
+                let mut response = e
+                    .downcast_ref::<dispatch::queue::StreamDeadline>()
+                    .map(|expiry| expiry.response.clone())
+                    .unwrap_or_else(|| json!({"error":e.to_string()}));
+                if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
+                    response = loss.response();
+                    response["error"] = json!(e.to_string());
+                }
+                response["id"] = json!(id);
+                let _ = reply.send(response);
+            }
+        },
+        Event::Cancel(id, reply) => {
+            let answer = match core.cancel(&id) {
+                Ok(queued) => {
+                    if queued {
+                        deliver(
+                            journal,
+                            clients,
+                            &id,
+                            json!({"error":"cancelled","error_kind":"cancelled"}),
+                        );
+                    }
+                    json!({"id":id,"cancel_requested":true})
+                }
+                Err(e) => json!({"id":id,"error":e.to_string()}),
+            };
+            let _ = reply.send(answer);
+        }
+        Event::Done(a, out, ms, loaded, retirement_ms) => {
+            if let Some(startup) = loaded {
+                core.loaded(a.plan(), startup.elapsed_ms, startup.load);
+                if let Some(receipt) = startup.demand_warmup {
+                    core.record_warmup(a.plan(), receipt);
+                }
+            }
+            if matches!(a, Action::Unload { .. }) {
+                actors.remove(&a.plan());
+            }
+            match out {
+                Outcome::RenewalDeclined => {
+                    if let Some((id, answer)) = core.renewal_declined(&a) {
+                        deliver(journal, clients, &id, answer);
+                    }
+                }
+                Outcome::Parked(images) => {
+                    actors.remove(&a.plan());
+                    if let Action::Park(p) = a {
+                        core.parked_with_retirement(&p, images, ms, retirement_ms);
+                    }
+                }
+                Outcome::ParkRejected(error) => {
+                    if let Action::Park(p) = a {
+                        core.park_rejected(&p, &error);
+                    }
+                }
+                Outcome::Restored(report) => {
+                    if let Action::Restore(t) = a {
+                        core.restored_with_report(&t, ms, &report);
+                    }
+                }
+                Outcome::Ready(report) => core.ready(a.plan(), report),
+                Outcome::ReportedBatch(items, report) => {
+                    for (id, v) in core.finish_worker_batch(&a, items, ms, Some(&report)) {
+                        deliver(journal, clients, &id, v);
+                    }
+                }
+                Outcome::Batch(items) => {
+                    for (id, v) in core.finish_worker_batch(&a, items, ms, None) {
+                        deliver(journal, clients, &id, v);
+                    }
+                }
+                Outcome::InputRejected(error) => {
+                    if !core.retry_rejected_input(&a, ms) {
+                        return;
+                    }
+                    if let Action::Input { id, chunk, .. } = a {
+                        deliver(
+                            journal,
+                            clients,
+                            &id,
+                            json!({"error":error,"next_sequence":chunk.sequence}),
+                        );
+                    }
+                }
+                Outcome::Lost(error) => {
+                    let plan = a.plan();
+                    core.keep_stream_input(a);
+                    retire(journal, core, clients, actors, plan, error, ms);
+                }
+                outcome => {
+                    let settled = match outcome {
+                        Outcome::Advanced(p) => core.complete(&a, p, ms),
+                        Outcome::Rejected(error) => core.request_failed(&a, error, ms),
+                        Outcome::OpenDeclined(error) => core.open_declined(&a, error, ms),
+                        Outcome::SessionBusy { owner, reason } => {
+                            core.open_busy(&a, owner, reason, ms)
+                        }
+                        _ => unreachable!(),
+                    };
+                    if settled.is_none() {
+                        core.keep_stream_input(a);
+                    }
+                    if let Some((id, v)) = settled {
+                        deliver(journal, clients, &id, v);
+                    }
+                }
+            }
+        }
+    }
+}

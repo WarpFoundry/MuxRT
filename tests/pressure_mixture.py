@@ -91,6 +91,10 @@ class Pressure:
                     "release_state": reply.get("release_state", "completed"),
                     "first_dispatch_ms": reply.get("first_dispatch_ms"), "work_ms": reply.get("work_ms"),
                     "phases": [step["phase"] for step in reply.get("trace", [])],
+                    "dispatch_budgets": [
+                        {"workspace_mib": step["reserved_work_mib"], "tier": step.get("execution_tier")}
+                        for step in reply.get("trace", []) if "reserved_work_mib" in step
+                    ],
                     "elapsed_ms": (time.monotonic() - start) * 1000}
 
         outcomes = []
@@ -275,15 +279,20 @@ class Pressure:
 def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/edge", deadline_burst=1):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
-        config = json.loads(catalog.read_text())
+        catalog_bytes = catalog.read_bytes()
+        config = json.loads(catalog_bytes)
         # The comparison varies session admission only. Both modes can trim their own resident pools.
-        baseline = json.loads(capacity_catalog.read_text()) if capacity_catalog else None
+        baseline_bytes = capacity_catalog.read_bytes() if capacity_catalog else None
+        baseline = json.loads(baseline_bytes) if baseline_bytes is not None else None
         pressure = Pressure(folder, config, mode == "fixed", baseline, deadline_burst)
         manifest = folder / "catalog.json"
         manifest.write_text(json.dumps(config))
         result = replay(
             manifest, wav, clips, "interactive", engine.resolve(), pressure
         )
+        result["catalog_sha256"] = hashlib.sha256(catalog_bytes).hexdigest()
+        if baseline_bytes is not None:
+            result["capacity_catalog_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
         arrivals = sorted(
             (kind, r["scheduled_ms"])
             for kind, rows in result["requests"].items()

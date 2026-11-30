@@ -11,7 +11,7 @@ fn external_callable_prepares_once_before_the_first_request() -> anyhow::Result<
     fs::write(
         &entry,
         r#"EDGE_MODEL = {"abi":1,"tasks":["scale"],"files":[],
-"targets":{"linux-host":{"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0}}}
+"targets":{"linux-host":{"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}}}}}
 def load_model(context):
     calls = []
     def run(task, x):
@@ -21,6 +21,13 @@ def load_model(context):
         return {"configured":config, "calls":len(calls)}
     if context["plan"]["options"].get("provide_hook",True):
         run.warmup = prepare
+    def probe(config):
+        mode = config["mode"]
+        if mode == "exit":
+            import os
+            os._exit(2)
+        return {"ready":mode == "ok", "model_warmup_calls":len(calls)}
+    run.plugin_warmups = {"demo":probe}
     return run
 "#,
     )?;
@@ -46,6 +53,10 @@ def load_model(context):
     let id = catalog.plans[0].id.clone();
     let mut exec = Executor::load(&catalog, &id, root)?;
     assert_eq!(exec.warmup_report(), &json!({"configured":0,"calls":1}));
+    assert_eq!(
+        exec.load_report()["plugin_warmups"]["demo"],
+        json!({"ready":true, "model_warmup_calls":1})
+    );
     for n in [3, 5] {
         let request: Request =
             serde_json::from_value(json!({"id":"test","task":"scale","input":n}))?;
@@ -62,5 +73,21 @@ def load_model(context):
         Executor::load(&catalog, &id, root)?.warmup_report(),
         &Value::Null
     );
+    for (mode, message) in [
+        ("reject", "did not confirm readiness"),
+        ("exit", "startup probe failed"),
+    ] {
+        catalog.plans[0].plugin_warmups.get_mut("demo").unwrap()["mode"] = json!(mode);
+        let error = Executor::load(&catalog, &id, root)
+            .err()
+            .expect("plugin must reject startup");
+        let error = format!("{error:#}");
+        assert!(error.contains("demo") && error.contains(message), "{error}");
+    }
+    catalog.plans[0].plugin_warmups.clear();
+    let error = Executor::load(&catalog, &id, root)
+        .err()
+        .expect("undeclared active plugin");
+    assert!(format!("{error:#}").contains("plugin warmup registrations"));
     Ok(())
 }

@@ -1,0 +1,21 @@
+{
+  "fixed": {
+    "ready": false,
+    "reason": "startup probe failed for plugin dflash in qwen35-pruned-nvfp4@2eee7ed6be3c8cf1b62231f254fc9af81de546d34d8bc114248aa42c5c6a495d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: worker closed its reply channel during warmup_plugin",
+    "peer_survived": true,
+    "reserved_mib_after_failure": 0
+  },
+  "compat": {
+    "ready": true,
+    "probe": {
+      "input_tokens": 7331,
+      "neural_rounds": 38,
+      "output_tokens": 128,
+      "proposal_tokens": 233,
+      "ready": true,
+      "verification_rounds": 47
+    },
+    "user_tokens_match": true,
+    "peer_survived": true
+  }
+}

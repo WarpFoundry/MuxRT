@@ -4,7 +4,7 @@
 
 Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/forward_worker.hpp>` 和 `muxrt::` 命名空间。模型包使用 `muxrt_model.json`，或在 `muxrt_model.py` 中声明 `MUXRT_MODEL`。原生 HTTP 接口以 `/muxrt/v1/` 开头。运行时配置使用 `MUXRT_*` 环境变量。CUDA 算子通过 `torch.ops.muxrt_native` 调用，Intel NPU 图接口使用 `muxrt_graph_*`。
 
-已有部署可以继续使用旧 SDK、CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
+使用旧 Rust 包名的应用应将路径依赖改到 `src/crates/muxrt`，并将导入改为 `muxrt::`。已有部署仍可使用旧 CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
 
 ## 离线 SDK 与本机 HTTP
 

@@ -564,6 +564,12 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 使用按需分配的常驻池时，包可在模型对象或单次前向函数上提供 `resident_pool_bytes()`。它按物理内存域返回绝对字节数，例如 `{"cpu:0":{"quota":8388608,"allocated":1048576}}`。`quota` 是已计入该实例常驻预算的总池额度，`allocated` 是池实际持有的底层存储，包含仍占内存的空闲块。多个池按域合计，共享引用的底层存储只计一次。普通固定内存模型可省略这个方法。设备插件也可在装载和步骤遥测中提供相同字段。池容量的增加需经过资源准入。
 
+主存可访问的模型状态可以使用 `runtime.buffer_prefix.BufferPrefixPool(budget_bytes, share_scope)`。每个加载实例创建自己的池，把初始容量计入计划的 `resident_mib["cpu:0"]`。模型在一个已完成的边界调用 `publish(scope, keys, buffers)`，把所有状态组一起保存。键的每个元素对应一步，必须包含影响该步计算的输入、条件和选择。快照按模型指定顺序保存连续缓冲区的原始字节，布局归模型所有。池按操作系统页计入映射大小；Python 前缀索引等进程开销计入实例的其他常驻预算。
+
+新请求在自己的会话缓冲区上调用 `restore_into(scope, keys, buffers, limit=最大可恢复步数)`。变长状态可用 `factory(position, byte_lengths)` 提供目标缓冲区。返回值区分 `matched_units`、`restored_units`、快照物理驻留字节和实际复制字节。模型从完整恢复位置继续派发。池提供现有协议的 `resident_pool_bytes`、`resident_demand`、`revoke_pool`、`grow_cache` 和 `trim_memory`；拥有多个池的插件须按物理域汇总回报，并将额度操作分派给对应池。共享域由可信调用方确定。
+
+离线 SDK 示例可以用 `stream_input CATALOG PLAN --reuse` 在一次装载后按顺序读入多条请求 JSONL。增量请求的分块仍紧随该请求；开启 `trace` 可观察每一步的前缀命中和预算。[NPU 模型包与服务、SDK 真机回放](docs/acceptance.md#npu-模型包跨请求恢复多块递归状态)
+
 可出借的池在同一条域记录中增加 `revocable_mib`，填写模型允许收回的整 MiB 数。调度器同时按 `floor((quota − allocated) / 1048576)` 限制这个值。出现竞争时，在实例安全点调用 `revoke_pool(domain, mib) -> int`。模型原子降低上限并返回实际撤回量，已分配的缓存、权重、图和活动会话继续保留。执行器随回执提供更新后的绝对额度及底层字节数，调度器据此减少常驻承诺；设备观测余量沿用采样器读数。部分确认可以继续处理剩余缺额，拒绝或不一致的回执保留原账，随后沿用既有回收与卸载路径。
 
 多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](evidence/package-pool-lending.json) · [SDK 示例](crates/edge/examples/cache_budget.rs)

@@ -1429,3 +1429,19 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 每次只淘汰一个主存快照，映射按整个快照释放。本次调度只收回缺口所需的整数 MiB。其余两份快照仍可命中。NPU 忙时计数分别增加 1044 和 960 微秒，两次输出均满足参考张量容差。Qwen 随后从位置 40 恢复，对 59 个输入 token 重算 19 个，返回的 next-token 评分与私有域冷算相同。新分叉产生写回需求后，主存额度分别从 44 MiB 回升到 58 和 57 MiB。
 
 在有 NPU 驱动、模型 Python 和 ONNX 的环境中，使用上一节两份 Qwen 清单，分别运行 `python3 tests/host_prefix_npu.py QWEN_CATALOG WHISPER_CATALOG MNIST_FIXTURE OUTPUT`。每种布局记录一次完整的资源借还和正确性验证。[BF16 真机回执](../evidence/intel-npu/host-prefix-bf16.json) · [INT8 真机回执](../evidence/intel-npu/host-prefix-int8.json)
+
+### NPU 模型包跨请求恢复多块递归状态
+
+在 Intel AI Boost 上用三个已编译的去噪图执行四步轨迹。每步对两个 FP32 向量分别提交一次图调用。模型包把任务、起始向量和逐步选择的图编码为前缀键；通用缓冲池保存同一已提交位置的两个状态。服务和直接加载的 Rust SDK 均以独立实例执行，设备忙时计数在实际派发后增加。下表记录共享服务的步数。
+
+| 请求 | 恢复位置 | 实际执行步数 |
+| --- | ---: | ---: |
+| 私有域冷算、首次建立共享轨迹 | 0 | 各 4 |
+| 前两步相同、后两步分叉 | 2 | 2 |
+| 重复分叉请求，保留末步计算输出 | 3 | 1 |
+| 更换初始状态、共享域或模型实例 | 0 | 各 4 |
+| 原实例归还 1 MiB 主存额度后重复 | 3 | 1 |
+
+两次命中都从一份 4096 字节的映射复制 16 字节到活动会话。分叉与重复的两个输出向量均与私有域冷算逐项相等。共享主存容量设为 276 MiB，第二个 NPU 实例冷启动时，第一个实例的前缀池从 2 MiB 收缩到 1 MiB，已分配的 28672 字节得以保留。离线 SDK 单实例连续执行冷算、建立、分叉和重复请求，步数分别为 4、4、2、1。该回放验证主存可访问的递归状态与同步图调用。
+
+用 `tests/models/npu_denoiser/build_fixture.py` 生成测试图，构建 release 服务和 `stream_input` SDK 示例，在可访问 NPU 节点且已配置 Level Zero 的环境运行 `python3 tests/npu_buffer_prefix.py COMPILED_PACKAGE OUTPUT`。独立的缓冲区校验和按页计费测试为 `python3 -S tests/buffer_prefix.py`。[逐请求真机回执](../evidence/intel-npu/buffer-prefix.json)

@@ -168,7 +168,10 @@ impl Dispatcher {
     /// Record the startup snapshot before accounting for the first request outcome.
     pub fn record_warmup(&mut self, index: usize, report: Value) {
         let resident = self.residents.get_mut(&index).unwrap();
-        resident.report_pools(&report);
+        // With no warmup hook, the load receipt is still the latest device operation.
+        if self.catalog.plans[index].warmup.is_some() || !report.is_null() {
+            resident.report_pools(&report);
+        }
         resident.warmup_report = report;
     }
 

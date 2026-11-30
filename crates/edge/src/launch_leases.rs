@@ -11,6 +11,29 @@ use tempfile::NamedTempFile;
 struct Record {
     pid: u32,
     amount: u64,
+    birth: u64,
+}
+
+fn live_birth(pid: u32) -> Result<Option<u64>> {
+    let stat = match fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let mut fields = stat
+        .rsplit_once(')')
+        .context("invalid worker process stat")?
+        .1
+        .split_whitespace();
+    if matches!(fields.next(), Some("Z" | "X")) {
+        return Ok(None);
+    }
+    Ok(Some(
+        fields
+            .nth(18)
+            .context("missing worker birth time")?
+            .parse()?,
+    ))
 }
 
 fn dir(domain: &str) -> Result<PathBuf> {
@@ -18,13 +41,14 @@ fn dir(domain: &str) -> Result<PathBuf> {
 }
 
 pub(super) fn publish(amounts: &Memory, pid: u32) -> Result<Vec<NamedTempFile>> {
+    let birth = live_birth(pid)?.context("worker exited before fixed grant publication")?;
     let mut held = Vec::new();
     for (domain, &amount) in amounts.iter().filter(|(_, n)| **n > 0) {
         let path = dir(domain)?;
         fs::create_dir_all(&path)?;
         let mut file = NamedTempFile::new_in(path)?;
         flock(file.as_file(), FlockOperation::LockShared)?;
-        serde_json::to_writer(&mut file, &Record { pid, amount })?;
+        serde_json::to_writer(&mut file, &Record { pid, amount, birth })?;
         file.flush()?;
         held.push(file);
     }
@@ -98,6 +122,9 @@ pub(super) fn outstanding(domain: &str) -> Result<(u64, u64)> {
     let mut sum = 0u64;
     let mut pending = 0u64;
     for row in held {
+        if live_birth(row.pid)? != Some(row.birth) {
+            continue;
+        }
         let backed = if let Some(rows) = &gpu {
             rows.get(&row.pid).copied().unwrap_or(0)
         } else if domain == "cpu:0" {

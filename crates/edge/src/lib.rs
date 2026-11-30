@@ -301,6 +301,10 @@ impl Executor {
     /// Ask an elastic worker to return resident memory at a safe point.
     /// The host may reassign only the confirmed released_mib in the report.
     pub fn trim_memory(&mut self, domain: &str, mib: u64) -> Result<Value> {
+        ensure!(
+            self.plan.fixed_memory.is_none(),
+            "fixed instance owns its grant until unload"
+        );
         let progress = self.apply(InstanceCommand::TrimMemory {
             keep_page_quota: false,
             domain,
@@ -313,6 +317,10 @@ impl Executor {
     }
     /// Return only unused pool quota. The caller keeps physical memory samples unchanged.
     pub fn revoke_pool(&mut self, domain: &str, mib: u64) -> Result<u64> {
+        ensure!(
+            self.plan.fixed_memory.is_none(),
+            "fixed instance owns its grant until unload"
+        );
         let progress = self.apply(InstanceCommand::RevokePool { domain, mib })?;
         if let Some(message) = progress.telemetry["error"].as_str() {
             return Err(anyhow!("{message}"));
@@ -333,6 +341,10 @@ impl Executor {
     }
     /// Grant cache capacity up to the plan ceiling after the host has reserved it.
     pub fn grant_cache(&mut self, domain: &str, mib: u64) -> Result<()> {
+        ensure!(
+            self.plan.fixed_memory.is_none(),
+            "fixed instance already owns its full grant"
+        );
         self.apply(InstanceCommand::GrowCache { domain, mib })?;
         Ok(())
     }

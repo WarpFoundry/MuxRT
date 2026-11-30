@@ -45,8 +45,8 @@ def trial(root, fixture, pair):
             }
         },
     }
-    (folder / "edge_model.py").write_text(
-        "EDGE_MODEL = "
+    (folder / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = "
         + repr(manifest)
         + """
 from array import array
@@ -79,7 +79,7 @@ def load_model(context):
         resident == (6 * per_graph * 115 + 100 * (1 << 20) - 1) // (100 * (1 << 20))
         and resident > 1
     )
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     calibrated["devices"]["cpu:0"] = resident
     with serve(root, calibrated, env) as sock:
         call(sock, {"start_model": plan["id"]})

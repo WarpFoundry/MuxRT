@@ -57,7 +57,7 @@ class Lookup:
         assert self.mapping is None and (domain,object_id,mib) == ("cpu:0","buckets",8)
         self.attempts += 1
         if self.attempts == 2:
-            marker = Path(os.environ["EDGE_TEST_RENEW_BARRIER"])
+            marker = Path(os.environ["MUXRT_TEST_RENEW_BARRIER"])
             marker.touch()
             until = time.monotonic() + 5
             while not marker.with_suffix(".release").exists():
@@ -90,10 +90,10 @@ def run():
         marker = root / "entered"
         env = dict(
             os.environ,
-            EDGE_TEST_RENEW_BARRIER=str(marker),
-            EDGE_LOG_DIR=str(root),
-            EDGE_LOG_LEVEL="debug",
-            EDGE_LOG_SAMPLE_EVERY="1",
+            MUXRT_TEST_RENEW_BARRIER=str(marker),
+            MUXRT_LOG_DIR=str(root),
+            MUXRT_LOG_LEVEL="debug",
+            MUXRT_LOG_SAMPLE_EVERY="1",
         )
         with serve(root, cat, env) as sock:
 
@@ -147,7 +147,7 @@ def run():
             )
 
             def restored_tick():
-                for line in (root / "edge.jsonl").read_text().splitlines():
+                for line in (root / "muxrt.jsonl").read_text().splitlines():
                     if not line.endswith("}"):
                         continue
                     row = json.loads(line)

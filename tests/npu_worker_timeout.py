@@ -135,7 +135,7 @@ if __name__ == "__main__":
     results = {}
     for label, binary in [
         ("before", args.baseline),
-        ("after", ROOT / "target/release/edge"),
+        ("after", ROOT / "target/release/muxrt"),
     ]:
         if binary is not None:
             with tempfile.TemporaryDirectory() as tmp:

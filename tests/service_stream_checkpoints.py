@@ -51,7 +51,7 @@ def run(directory, config, plan, peer):
     directory.mkdir()
     marker = directory / "fail"
     plan["options"]["fail_once"] = str(marker)
-    env = os.environ | {"EDGE_CACHE": str(directory / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(directory / "cache")}
 
     def start(sock, ident, p, **params):
         return call(
@@ -121,7 +121,7 @@ def warm_alternate(directory, config, source, target):
     directory.mkdir()
     marker = directory / "fail"
     source["options"]["fail_once"] = str(marker)
-    env = os.environ | {"EDGE_CACHE": str(directory / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(directory / "cache")}
     target["load_ms"] = 5000
     with serve(directory, config, env) as sock:
         # Expose the flexible session to a warm source first; warm the standby only after binding.
@@ -176,7 +176,7 @@ if __name__ == "__main__":
         root = Path(tmp)
         package = root / "package"
         shutil.copytree(args.package, package)
-        with (package / "edge_model.py").open("a") as code:
+        with (package / "muxrt_model.py").open("a") as code:
             code.write(FAULT)
         config = catalog(package, "--python", args.python)
         plans = {p["compute"][0].split(":")[0]: p for p in config["plans"]}

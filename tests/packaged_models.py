@@ -59,8 +59,8 @@ def trial(python):
         )
         (simple / "coefficients").write_text("7")
         (
-            simple / "edge_model.py"
-        ).write_text("""EDGE_MODEL = {"abi":1,"tasks":["score"],"files":["coefficients"],
+            simple / "muxrt_model.py"
+        ).write_text("""MUXRT_MODEL = {"abi":1,"tasks":["score"],"files":["coefficients"],
 "targets":{"linux-host":{"resident_mib":{"cpu:0":32},"work_mib":{"cpu:0":1},"session_mib":{},"batch":{"score":4}}}}
 import os
 print("model import diagnostic", flush=True)
@@ -94,7 +94,7 @@ def load_model(context):
 
         manifest = catalog(dense, packed, simple)
         plans = {
-            Path(p["release"]["edge_model.py"]["source"]).parent.name: p
+            Path(p["release"]["muxrt_model.py"]["source"]).parent.name: p
             for p in manifest["plans"]
         }
         original = plans["packed"]
@@ -102,7 +102,7 @@ def load_model(context):
         shutil.copytree(packed, moved)
         same = catalog(moved)["plans"][0]["id"]
         assert same == original["id"]
-        with (moved / "edge_model.py").open("a") as f:
+        with (moved / "muxrt_model.py").open("a") as f:
             f.write("\n# new source revision\n")
         assert catalog(moved)["plans"][0]["id"] != same
         assert original["id"] != plans["dense"]["id"]
@@ -110,7 +110,7 @@ def load_model(context):
         assert device.startswith("cuda:") and plans["dense"]["compute"] == [device]
         path = root / "catalog.json"
         path.write_text(json.dumps(manifest))
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
 
         def run_sdk(plan, job, extra=None):
             return subprocess.run(
@@ -153,8 +153,8 @@ def load_model(context):
                 ROOT / "plugins/devices" / provider,
                 install / "plugins/devices" / provider,
             )
-        binary = install / "edge"
-        shutil.copy2(ROOT / "target/release/edge", binary)
+        binary = install / "muxrt"
+        shutil.copy2(ROOT / "target/release/muxrt", binary)
         minimal_catalog = install / "catalog.json"
         minimal_catalog.write_bytes(
             subprocess.check_output(
@@ -189,21 +189,21 @@ def load_model(context):
                 input=json.dumps(job) + "\n",
                 text=True,
                 cwd=install,
-                env=env | {"EDGE_CACHE": str(root / "minimal-sdk-cache")},
+                env=env | {"MUXRT_CACHE": str(root / "minimal-sdk-cache")},
                 timeout=120,
             )
         )
         with serve(
             install,
             minimal_config,
-            env | {"EDGE_CACHE": str(root / "minimal-service-cache")},
+            env | {"MUXRT_CACHE": str(root / "minimal-service-cache")},
             binary=binary,
         ) as minimal_sock:
             minimal_service = call(minimal_sock, job)
         assert minimal_sdk["ok"] == minimal_service["ok"] == minimal_result["ok"]
-        sock = root / "edge.sock"
+        sock = root / "muxrt.sock"
         proc = subprocess.Popen(
-            [ROOT / "target/release/edge", "serve", path, sock],
+            [ROOT / "target/release/muxrt", "serve", path, sock],
             env=env,
             start_new_session=True,
         )
@@ -261,10 +261,10 @@ def load_model(context):
             def run_jobs(catalog_path, jobs):
                 stream = "".join(json.dumps(j) + "\n" for j in jobs)
                 output = subprocess.check_output(
-                    [ROOT / "target/release/edge", "run", catalog_path],
+                    [ROOT / "target/release/muxrt", "run", catalog_path],
                     input=stream,
                     text=True,
-                    env=env | {"EDGE_POLICY": "round-robin"},
+                    env=env | {"MUXRT_POLICY": "round-robin"},
                     timeout=120,
                 )
                 return {r["id"]: r for r in map(json.loads, output.splitlines())}
@@ -355,7 +355,7 @@ def load_model(context):
             assert max_width == 4
             assert minimal_result["ok"] == results["packed"]["output"]
             (packed / "weights.bin").write_bytes(b"mismatched")
-            bad = run_sdk(original, job, {"EDGE_CACHE": str(root / "cold-cache")})
+            bad = run_sdk(original, job, {"MUXRT_CACHE": str(root / "cold-cache")})
             assert bad.returncode != 0 and "artifact digest mismatch" in bad.stderr, (
                 bad.stderr
             )

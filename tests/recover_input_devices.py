@@ -70,7 +70,7 @@ def service_fault(root, cfg, env, source, target, chunks, expected):
 def run(root, cfg, source, target):
     marker = root / "killed"
     report_path = root / "catalog.json"
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     lines = [
         job("stream"),
         {"sequence": 0, "end": False, "data": {"offset": [0.25, 0.5]}},
@@ -145,7 +145,7 @@ if __name__ == "__main__":
         root = Path(tmp)
         package = root / "package"
         shutil.copytree(args.package, package)
-        with (package / "edge_model.py").open("a") as f:
+        with (package / "muxrt_model.py").open("a") as f:
             f.write(INSTRUMENT)
         cfg = catalog(package, "--python", args.python)
         plans = {p["compute"][0].split(":")[0]: p for p in cfg["plans"]}

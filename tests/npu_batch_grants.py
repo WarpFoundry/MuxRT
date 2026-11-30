@@ -40,7 +40,7 @@ def trial(root, fixture, pair):
     dataset = fixture / "test_data_set_0"
     image = tensor(dataset / "input_0.pb")
     ((output, expected),) = tensor(dataset / "output_0.pb").items()
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
 
     def request(sock, plan, idx):
         return call(

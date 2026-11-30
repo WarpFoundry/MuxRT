@@ -23,14 +23,14 @@ def replay(catalog, limited):
                  trace=True, input=dict(state="The parcel was delivered to Marie.",
                  question="Who received the parcel?", options=["David", "Marie"]))
     with tempfile.TemporaryDirectory() as tmp:
-        sock = Path(tmp) / "edge.sock"
+        sock = Path(tmp) / "muxrt.sock"
         if limited:
             budget = max(sum(p[k].get(device, 0) for k in ("resident_mib", "session_mib", "work_mib")) for p in plans)
             assert budget < sum(p["resident_mib"][device] for p in plans)
             config["devices"][device] = budget
             catalog = Path(tmp) / "limited.json"
             catalog.write_text(json.dumps(config))
-        server = subprocess.Popen([ROOT / "target/release/edge", "serve", catalog, sock])
+        server = subprocess.Popen([ROOT / "target/release/muxrt", "serve", catalog, sock])
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

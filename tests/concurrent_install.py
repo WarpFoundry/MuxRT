@@ -16,7 +16,7 @@ from threading import Event, Thread
 import time
 
 from package_checkpoints import serve
-from service import ROOT, call
+from service import ROOT, call, comparison_env
 
 LINEAR = ROOT / "examples/linear"
 CURRENT = ROOT / "target/release"
@@ -54,9 +54,11 @@ def trial(root, spec, mode, sdk, engine, baseline=False):
     cache = root / "cache"
     env = dict(
         os.environ,
-        EDGE_CACHE=str(cache),
-        EDGE_FETCH_STALL_SECS="1" if mode in ("stall", "progress") else "15",
+        MUXRT_CACHE=str(cache),
+        MUXRT_FETCH_STALL_SECS="1" if mode in ("stall", "progress") else "15",
     )
+    if baseline:
+        env = comparison_env(env)
     gates = {
         s: Event()
         for s in ["primary", "sdk", "service", "release", "sdk-copy", "service-copy"]
@@ -258,11 +260,11 @@ if __name__ == "__main__":
     cli.add_argument("output", type=Path)
     cli.add_argument("--mnist", type=Path)
     cli.add_argument("--baseline-sdk", type=Path)
-    cli.add_argument("--baseline-edge", type=Path)
+    cli.add_argument("--baseline-engine", "--baseline-edge", type=Path)
     args = cli.parse_args()
     spec = inputs(args.mnist)
     results = {}
-    if bool(args.baseline_sdk) != bool(args.baseline_edge):
+    if bool(args.baseline_sdk) != bool(args.baseline_engine):
         cli.error("supply both baseline binaries")
     if args.baseline_sdk:
         with tempfile.TemporaryDirectory() as temp:
@@ -271,7 +273,7 @@ if __name__ == "__main__":
                 spec,
                 "success",
                 args.baseline_sdk.resolve(),
-                args.baseline_edge.resolve(),
+                args.baseline_engine.resolve(),
                 True,
             )
     for mode in ["success", "progress", "corrupt", "stall", "kill"]:
@@ -281,6 +283,6 @@ if __name__ == "__main__":
                 spec,
                 mode,
                 CURRENT / "examples/stream_input",
-                CURRENT / "edge",
+                CURRENT / "muxrt",
             )
     args.output.write_text(json.dumps(results, indent=2) + "\n")

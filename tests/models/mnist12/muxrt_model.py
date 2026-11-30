@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-EDGE_MODEL = {
+MUXRT_MODEL = {
     "abi": 1,
     "model": "mnist-12",
     "tasks": ["classify-image", "image-features"],

@@ -43,9 +43,9 @@ def trial(root, python, binary, old):
     logs = root / "logs"
     env = dict(
         os.environ,
-        EDGE_CACHE=str(root / "cache"),
-        EDGE_LOG_DIR=str(logs),
-        EDGE_LOG_LEVEL="debug",
+        MUXRT_CACHE=str(root / "cache"),
+        MUXRT_LOG_DIR=str(logs),
+        MUXRT_LOG_LEVEL="debug",
     )
 
     def events():
@@ -172,7 +172,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("python", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/edge")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
     parser.add_argument("--old", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:

@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as temp:
     catalog.write_text(json.dumps(cat))
     job = json.loads((model / "requests.jsonl").read_text())
     with subprocess.Popen(
-        [root / "target/release/edge", "run", catalog],
+        [root / "target/release/muxrt", "run", catalog],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

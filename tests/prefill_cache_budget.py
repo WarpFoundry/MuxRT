@@ -47,7 +47,7 @@ def replay(catalog, initial, extra, runner=None):
         path = Path(directory) / "catalog.json"
         path.write_text(json.dumps(catalog))
         raw = subprocess.run(
-            [ROOT / "target/release/edge", "run", path],
+            [ROOT / "target/release/muxrt", "run", path],
             input=json.dumps(prompt()) + "\n",
             capture_output=True,
             text=True,
@@ -90,9 +90,9 @@ def with_guided_session(catalog, peer_catalog, control, baseline=None):
     cfg["plugins"].update(peer_catalog["plugins"])
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        binary = baseline.resolve() if baseline else ROOT / "target/release/edge"
+        binary = baseline.resolve() if baseline else ROOT / "target/release/muxrt"
         with serve(
-            root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}, binary=binary
+            root, cfg, os.environ | {"MUXRT_CACHE": str(root / "cache")}, binary=binary
         ) as sock:
             guided = guided_request("guided")
             reference = call(sock, dict(guided, id="reference", task="sample-latent"))[

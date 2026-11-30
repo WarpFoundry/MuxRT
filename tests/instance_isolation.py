@@ -53,8 +53,8 @@ runpy.run_path(worker, run_name="__main__")
     }
     manifest = folder / "catalog.json"
     manifest.write_text(json.dumps(catalog))
-    address = folder / "edge.sock"
-    service = subprocess.Popen([root / "target/release/edge", "serve", manifest, address])
+    address = folder / "muxrt.sock"
+    service = subprocess.Popen([root / "target/release/muxrt", "serve", manifest, address])
     try:
         for _ in range(200):
             if address.exists():

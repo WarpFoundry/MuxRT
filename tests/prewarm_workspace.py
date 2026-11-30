@@ -30,7 +30,7 @@ def replay(root, config, sample, binary, baseline=False, external_pressure=False
         serve(
             root,
             config,
-            os.environ | {"EDGE_CACHE": str(root / "cache")},
+            os.environ | {"MUXRT_CACHE": str(root / "cache")},
             binary=binary,
         ) as sock,
         ThreadPoolExecutor(1) as pool,
@@ -128,7 +128,7 @@ if __name__ == "__main__":
                 folder / key,
                 cat,
                 sample,
-                ROOT / "target/release/edge",
+                ROOT / "target/release/muxrt",
                 external_pressure=pressure,
             )
     args.output.write_text(json.dumps(runs, indent=2) + "\n")

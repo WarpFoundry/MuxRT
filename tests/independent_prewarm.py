@@ -39,7 +39,7 @@ def replay(folder, config, sample, binary, baseline):
         serve(
             folder,
             config,
-            os.environ | {"EDGE_CACHE": str(folder / "cache")},
+            os.environ | {"MUXRT_CACHE": str(folder / "cache")},
             binary=binary,
         ) as sock,
         ThreadPoolExecutor(1) as pool,
@@ -148,6 +148,6 @@ if __name__ == "__main__":
                 folder / "before", config, sample, args.baseline.resolve(), True
             )
         results["after"] = replay(
-            folder / "after", config, sample, ROOT / "target/release/edge", False
+            folder / "after", config, sample, ROOT / "target/release/muxrt", False
         )
     args.output.write_text(json.dumps(results, indent=2) + "\n")

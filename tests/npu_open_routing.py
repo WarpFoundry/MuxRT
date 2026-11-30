@@ -22,10 +22,10 @@ def replay(package, python):
         shutil.copytree(package, model)
         spec = next(
             ast.literal_eval(n.value)
-            for n in ast.parse((model / "edge_model.py").read_text()).body
-            if isinstance(n, ast.Assign) and n.targets[0].id == "EDGE_MODEL"
+            for n in ast.parse((model / "muxrt_model.py").read_text()).body
+            if isinstance(n, ast.Assign) and n.targets[0].id == "MUXRT_MODEL"
         )
-        additions = ["edge_model.py", "packed.py"]
+        additions = ["muxrt_model.py", "packed.py"]
         shutil.copyfile(
             ROOT / "tests/models/npu_denoiser/packed.py", model / "packed.py"
         )
@@ -38,7 +38,7 @@ def replay(package, python):
             target["files"] += additions
             target.pop("step_batch", None)
             target.pop("batch_work_mib", None)
-        (model / "edge_model.json").write_text(json.dumps(spec))
+        (model / "muxrt_model.json").write_text(json.dumps(spec))
         config = catalog(model, "--python", python)
         plans = {p["compute"][0].split(":")[0]: p for p in config["plans"]}
         gpu, npu = plans["cuda"], plans["npu"]
@@ -67,7 +67,7 @@ def replay(package, python):
             )
 
         with serve(
-            root, config, dict(os.environ, EDGE_CACHE=str(root / "cache"))
+            root, config, dict(os.environ, MUXRT_CACHE=str(root / "cache"))
         ) as sock:
             before = int(busy.read_text())
             small = call(sock, job("one", noise[:1], plan=npu["id"]))

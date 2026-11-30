@@ -30,7 +30,7 @@ def reference(catalog):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         with serve(
-            root, full, os.environ | {"EDGE_CACHE": str(root / "cache")}
+            root, full, os.environ | {"MUXRT_CACHE": str(root / "cache")}
         ) as sock:
             return {n: call(sock, request(i, n))["ok"] for i, n in enumerate(LENGTHS)}
 
@@ -48,7 +48,7 @@ def run(catalog, peer_catalog, expected, rounds, runner=None):
     last_transfer = 0
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        with serve(root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:
+        with serve(root, cfg, os.environ | {"MUXRT_CACHE": str(root / "cache")}) as sock:
             guided = guided_request("guided")
             isolated = call(sock, dict(guided, id="control", task="sample-latent"))[
                 "ok"

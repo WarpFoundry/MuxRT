@@ -99,7 +99,7 @@ def replay(
         cfg,
         os.environ
         | {
-            "EDGE_CACHE": str(root / "cache"),
+            "MUXRT_CACHE": str(root / "cache"),
             "TEST_POOL_GENERATION": str(int(generation)),
         },
         binary=engine,
@@ -187,7 +187,7 @@ if __name__ == "__main__":
         donor = root / "lookup"
         shutil.copytree(ROOT / "tests/models/packed_lookup", donor)
         (donor / "table.bin").write_bytes(bytes(range(256)) * 512)
-        with (donor / "edge_model.py").open("a") as f:
+        with (donor / "muxrt_model.py").open("a") as f:
             f.write(GATE)
         cfg = catalog(
             donor,
@@ -208,7 +208,7 @@ if __name__ == "__main__":
             result["baseline"] = replay(
                 root, cfg, args.baseline_engine.resolve(), 34, False
             )
-        engine = ROOT / "target/release/edge"
+        engine = ROOT / "target/release/muxrt"
         result["after"] = replay(root, cfg, engine, 34, True)
         result["insufficient"] = replay(root, cfg, engine, 31, False)
         # Once the overlapping sample returns, subsequent reads report only 31.

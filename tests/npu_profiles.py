@@ -54,7 +54,7 @@ def model_package(root, fixture, pair):
         "files": ["single.blob", "pair.blob"],
         "targets": {"intel-npu": profiles},
     }
-    (root / "edge_model.py").write_text("EDGE_MODEL = " + pprint.pformat(spec) + "\n")
+    (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + pprint.pformat(spec) + "\n")
 
 
 def trial(fixture, pair):
@@ -101,7 +101,7 @@ def trial(fixture, pair):
             for p in plans.values()
         )
         catalog["devices"]["cpu:0"] = capacity
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
 
         def job(ident, x):
             return dict(
@@ -122,7 +122,7 @@ def trial(fixture, pair):
             ("127.0.0.1", 0), partial(Fetch, directory=package)
         ) as server:
             for name, plan in plans.items():
-                assert set(plan["release"]) == {"edge_model.py", name + ".blob"}
+                assert set(plan["release"]) == {"muxrt_model.py", name + ".blob"}
                 for role, item in plan["release"].items():
                     item["source"] = f"http://127.0.0.1:{server.server_port}/{role}"
             thread = Thread(target=server.serve_forever)
@@ -208,7 +208,7 @@ def trial(fixture, pair):
                 server.shutdown()
                 thread.join()
 
-        assert sorted(requests) == ["/edge_model.py", "/pair.blob", "/single.blob"], (
+        assert sorted(requests) == ["/muxrt_model.py", "/pair.blob", "/single.blob"], (
             requests
         )
         sdk = json.loads(

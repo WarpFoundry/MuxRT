@@ -30,7 +30,7 @@ def replay(model, python, root, layout):
         if shared:
             inputs["prefix_share_scope"] = "regression"
         job = dict(id=label, task="next-token", input=inputs, trace=True)
-        row = json.loads(subprocess.check_output([ROOT / "target/release/edge", "run", path],
+        row = json.loads(subprocess.check_output([ROOT / "target/release/muxrt", "run", path],
                          input=json.dumps(job) + "\n", text=True, timeout=120))
         assert "ok" in row, row
         if control is None:

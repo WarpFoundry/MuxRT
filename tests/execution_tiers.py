@@ -25,7 +25,7 @@ def trial(folder, config):
         # keeps the external allocation small while the device probe stays unmodified.
         config["gpu_reserve_mib"] = max(0, free(d) - 3200)
         with serve(
-            folder, config, os.environ | {"EDGE_CACHE": str(folder / "cache")}
+            folder, config, os.environ | {"MUXRT_CACHE": str(folder / "cache")}
         ) as sock:
             return replay(sock, bge, asr, d, reserve)
 

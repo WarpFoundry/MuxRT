@@ -14,7 +14,7 @@ from service import ROOT, call
 
 
 def replay(cfg, wav, baseline=None):
-    binary = baseline.resolve() if baseline else ROOT / "target/release/edge"
+    binary = baseline.resolve() if baseline else ROOT / "target/release/muxrt"
     cfg = deepcopy(cfg)
     plans = {p["model"]: p for p in cfg["plans"]}
     reference = json.loads((EVIDENCE / "reference.json").read_text())
@@ -35,8 +35,8 @@ def replay(cfg, wav, baseline=None):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         env = os.environ | {
-            "EDGE_CACHE": str(root / "cache"),
-            "EDGE_POLICY": "interactive",
+            "MUXRT_CACHE": str(root / "cache"),
+            "MUXRT_POLICY": "interactive",
         }
         with serve(root, cfg, env, binary=binary) as sock:
             latent = call(sock, dict(guided, id="control", task="sample-latent"))["ok"]
@@ -161,7 +161,7 @@ def consecutive_offers(catalog):
             root,
             cfg,
             os.environ
-            | {"EDGE_CACHE": str(root / "cache"), "EDGE_POLICY": "interactive"},
+            | {"MUXRT_CACHE": str(root / "cache"), "MUXRT_POLICY": "interactive"},
         ) as sock:
             control = call(sock, embed)["ok"]
             rows = []

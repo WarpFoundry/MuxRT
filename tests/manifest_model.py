@@ -113,11 +113,11 @@ def trial(python, whole_call=False):
         source = model / "network"
         source.mkdir(parents=True)
         # Existing model code stays independent of the deployment declaration.
-        original = (example / "edge_model.py").read_text()
+        original = (example / "muxrt_model.py").read_text()
         declaration = next(
             node
             for node in ast.parse(original).body
-            if isinstance(node, ast.Assign) and node.targets[0].id == "EDGE_MODEL"
+            if isinstance(node, ast.Assign) and node.targets[0].id == "MUXRT_MODEL"
         )
         spec = ast.literal_eval(declaration.value)
         lines = original.splitlines(keepends=True)
@@ -140,10 +140,10 @@ def trial(python, whole_call=False):
                 del spec["targets"]["cuda"][key]
         spec.update(entrypoint="network.api:build", files=files)
         # Keep the legacy declaration unselected when both are present.
-        (model / "edge_model.py").write_text(
+        (model / "muxrt_model.py").write_text(
             "raise AssertionError('legacy entry selected')"
         )
-        manifest = model / "edge_model.json"
+        manifest = model / "muxrt_model.json"
         manifest.write_text(json.dumps(spec))
         command = [
             sys.executable,
@@ -155,7 +155,7 @@ def trial(python, whole_call=False):
         ]
         catalog = json.loads(subprocess.check_output(command))
         (plan,) = catalog["plans"]
-        assert set(plan["release"]) == {"edge_model.json", *files}
+        assert set(plan["release"]) == {"muxrt_model.json", *files}
 
         entry.write_text(entry.read_text() + "# another revision\n")
         changed = json.loads(subprocess.check_output(command))["plans"][0]
@@ -175,7 +175,7 @@ def trial(python, whole_call=False):
             "input": noise if whole_call else {"noise": noise},
             "trace": True,
         }
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
         with serve(root, catalog, env) as sock:
             if whole_call:
                 rejected = call(sock, dict(job, id="too-wide", input=noise + [0.0]))

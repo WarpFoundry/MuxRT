@@ -110,7 +110,7 @@ def run(catalog):
                 evidence[str(budget)] = {"load_refused": True}
                 continue
             result = subprocess.run(
-                [ROOT / "target/release/edge", "run", path],
+                [ROOT / "target/release/muxrt", "run", path],
                 input=data,
                 text=True,
                 capture_output=True,

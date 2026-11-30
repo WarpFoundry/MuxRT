@@ -14,7 +14,7 @@ from package_checkpoints import serve
 from service import ROOT, call
 
 
-def replay(python, previous=None, previous_edge=None):
+def replay(python, previous=None, previous_engine=None):
     target = dict(
         resident_mib={"$device": 512, "cpu:0": 512},
         load_work_mib={"$device": 64},
@@ -40,8 +40,8 @@ def replay(python, previous=None, previous_edge=None):
         )
         weights = [[1, -2, 3], [2, 0.5, -1]]
         (root / "weights.json").write_text(json.dumps(weights))
-        (root / "edge_model.json").write_text(json.dumps(spec))
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        (root / "muxrt_model.json").write_text(json.dumps(spec))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
 
         def catalog(tree):
             return json.loads(
@@ -62,6 +62,8 @@ def replay(python, previous=None, previous_edge=None):
 
         result = {}
         if previous:
+            # The historical catalog generator recognizes only the ABI 1 file name.
+            (root / "edge_model.json").write_text(json.dumps(spec))
             old = catalog(previous)
             plan = old["plans"][0]
             assert "warmup" not in plan
@@ -91,8 +93,8 @@ def replay(python, previous=None, previous_edge=None):
             ]
             return row["resident_pool_bytes"][device]["allocated"]
 
-        if previous_edge:
-            with serve(root, config, env, binary=previous_edge.resolve()) as sock:
+        if previous_engine:
+            with serve(root, config, env, binary=previous_engine.resolve()) as sock:
                 result["baseline_cold_pool_after_rejection"] = cold_pool(sock)
                 assert result["baseline_cold_pool_after_rejection"] == 0
                 baseline = call(sock, {"instances": True})["instances"][single["id"]]
@@ -187,11 +189,11 @@ if __name__ == "__main__":
     cli.add_argument("python", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--previous", type=Path)
-    cli.add_argument("--previous-edge", type=Path)
+    cli.add_argument("--previous-engine", "--previous-edge", type=Path)
     args = cli.parse_args()
     args.output.write_text(
         json.dumps(
-            replay(args.python.resolve(), args.previous, args.previous_edge), indent=2
+            replay(args.python.resolve(), args.previous, args.previous_engine), indent=2
         )
         + "\n"
     )

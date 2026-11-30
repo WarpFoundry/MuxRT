@@ -44,7 +44,7 @@ def plans(folder,options,queues,root):
         line=json.dumps(job)+"\n"
         def execute(cmd):
             return json.loads(subprocess.check_output(cmd,input=line,text=True))["ok"]
-        service=execute([ROOT/"target/release/edge","run",manifest])
+        service=execute([ROOT/"target/release/muxrt","run",manifest])
         sdk=execute([ROOT/"target/release/examples/stream_input",manifest,job["plan"]])
         weights=json.loads((model/"weights.json").read_text())
         value=0

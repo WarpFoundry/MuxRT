@@ -67,6 +67,7 @@ def trial(binary, previous):
 
         record = {}
         if previous:
+            (variants[0] / "edge_model.json").symlink_to("muxrt_model.json")
             rejected = discover(previous, variants[:1])
             assert (
                 rejected.returncode
@@ -89,7 +90,7 @@ def trial(binary, previous):
             def log_message(self, *args):
                 pass
 
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
 
         def job(plan, x):
             return dict(
@@ -230,7 +231,7 @@ def trial(binary, previous):
                     root / "catalog.json",
                     plans[0],
                     [job(plans[0], inputs[0])],
-                    dict(env, EDGE_CACHE=str(root / "bad-cache")),
+                    dict(env, MUXRT_CACHE=str(root / "bad-cache")),
                 )
                 assert bad.returncode and "artifact digest mismatch" in bad.stderr, (
                     bad.stderr

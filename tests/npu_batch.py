@@ -20,7 +20,7 @@ from service import ROOT
 
 def package(root, fixture, pair, *, batch_resident_mib=None):
     model_package(root, fixture, pair)
-    manifest = root / "edge_model.py"
+    manifest = root / "muxrt_model.py"
     spec = ast.literal_eval(ast.parse(manifest.read_text()).body[0].value)
     single, double = spec["targets"]["intel-npu"]
     for field in ("profile", "files"):
@@ -36,7 +36,7 @@ def package(root, fixture, pair, *, batch_resident_mib=None):
     if batch_resident_mib is not None:
         single["batch_resident_mib"] = batch_resident_mib
     spec["targets"]["intel-npu"] = single
-    manifest.write_text("EDGE_MODEL = " + pprint.pformat(spec) + "\n")
+    manifest.write_text("MUXRT_MODEL = " + pprint.pformat(spec) + "\n")
     return json.loads(
         subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", root])
     )
@@ -71,7 +71,7 @@ def trial(fixture, pair, root):
         / plan["compute"][0].split(":", 1)[1]
         / "npu_busy_time_us"
     )
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     path = root / "catalog.json"
     reference = {}
     record = dict(
@@ -86,7 +86,7 @@ def trial(fixture, pair, root):
         path.write_text(json.dumps(catalog))
         start = int(counter.read_text())
         raw = subprocess.check_output(
-            [ROOT / "target/release/edge", "run", path],
+            [ROOT / "target/release/muxrt", "run", path],
             input="".join(json.dumps(job) + "\n" for job in jobs),
             env=env,
             text=True,
@@ -144,7 +144,7 @@ def trial(fixture, pair, root):
     for source in [options, options["batch_graphs"]["2"]]:
         source["blob"] = str(folder / source["blob"].removeprefix("@release/"))
     with subprocess.Popen(
-        [ROOT / "build/edge_npu"],
+        [ROOT / "build/muxrt_npu"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

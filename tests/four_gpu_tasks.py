@@ -42,8 +42,8 @@ def replay(catalog, wav):
     device, = {tuple(plans[job["model"]]["compute"]) for job in jobs}
     assert len(device) == 1 and device[0].startswith("cuda:")
     with tempfile.TemporaryDirectory() as tmp:
-        sock = Path(tmp) / "edge.sock"
-        proc = subprocess.Popen([ROOT / "target/release/edge", "serve", catalog, sock],
+        sock = Path(tmp) / "muxrt.sock"
+        proc = subprocess.Popen([ROOT / "target/release/muxrt", "serve", catalog, sock],
                                 env={**os.environ, "HF_HUB_OFFLINE": "1"}, start_new_session=True)
         try:
             for _ in range(500):

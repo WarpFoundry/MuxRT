@@ -56,7 +56,7 @@ def finish(sock, ident):
 def replay(root, package, python, baseline):
     source = root / "model"
     shutil.copytree(package, source)
-    with (source / "edge_model.py").open("a") as f:
+    with (source / "muxrt_model.py").open("a") as f:
         f.write(GATE)
     cfg = catalog(source, "--python", python)
     devices = {p["compute"][0].split(":")[0]: p for p in cfg["plans"]}
@@ -81,7 +81,7 @@ def replay(root, package, python, baseline):
     busy = Path("/sys/bus/pci/devices") / npu.split(":", 1)[1] / "npu_busy_time_us"
 
     checks = {}
-    with serve(root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:
+    with serve(root, cfg, os.environ | {"MUXRT_CACHE": str(root / "cache")}) as sock:
 
         def open_session(dev, ident):
             response = call(
@@ -169,7 +169,7 @@ def replay(root, package, python, baseline):
     routing = {}
     for label, binary in (
         ("baseline", baseline),
-        ("current", ROOT / "target/release/edge"),
+        ("current", ROOT / "target/release/muxrt"),
     ):
         if binary:
             routing[label] = pressure_route(
@@ -212,8 +212,8 @@ def pressure_route(folder, base, reference, binary, label):
         devices=base["devices"] | {device: 1250},
     )
     env = os.environ | {
-        "EDGE_POLICY": "interactive",
-        "EDGE_CACHE": str(folder / "cache"),
+        "MUXRT_POLICY": "interactive",
+        "MUXRT_CACHE": str(folder / "cache"),
     }
     with serve(folder, cfg, env, binary=binary) as sock:
 
@@ -323,7 +323,7 @@ def park_while_moving(folder, base, reference):
         devices=base["devices"] | {device: 480},
     )
     rows = {}
-    with serve(folder, cfg, os.environ | {"EDGE_CACHE": str(folder / "cache")}) as sock:
+    with serve(folder, cfg, os.environ | {"MUXRT_CACHE": str(folder / "cache")}) as sock:
 
         def park_restore(ident, peak):
             first = call(sock, job(ident) | {"model": "cuda"})

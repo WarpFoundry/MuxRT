@@ -44,7 +44,7 @@ def load_model(context):
 def package(folder):
     source = ROOT / "examples/latent_denoiser"
     folder.mkdir()
-    shutil.copyfile(source / "edge_model.py", folder / "sampler.py")
+    shutil.copyfile(source / "muxrt_model.py", folder / "sampler.py")
     shutil.copyfile(source / "weights.bin", folder / "weights.bin")
     spec = {
         "abi": 1,
@@ -60,8 +60,8 @@ def package(folder):
             }
         },
     }
-    (folder / "edge_model.py").write_text(
-        f"EDGE_MODEL = {spec!r}\nSTEPS = {STEPS}\n" + ENTRY
+    (folder / "muxrt_model.py").write_text(
+        f"MUXRT_MODEL = {spec!r}\nSTEPS = {STEPS}\n" + ENTRY
     )
 
 
@@ -95,7 +95,7 @@ def run(folder, engine, cfg, inputs, expected):
     }
     ids = [f"background-{i}" for i in range(len(inputs))]
     with serve(
-        folder, cfg, dict(os.environ, EDGE_CACHE=str(folder / "cache")), binary=engine
+        folder, cfg, dict(os.environ, MUXRT_CACHE=str(folder / "cache")), binary=engine
     ) as sock:
         control = call(sock, dict(embed, id="control"))["ok"]
         for ident, values in zip(ids, inputs):
@@ -187,7 +187,7 @@ if __name__ == "__main__":
                 folder, args.baseline_engine.resolve(), cfg, inputs, expected
             )
         report["after"] = run(
-            folder, ROOT / "target/release/edge", cfg, inputs, expected
+            folder, ROOT / "target/release/muxrt", cfg, inputs, expected
         )
         if "before" in report:
             assert report["before"]["latent"] == report["after"]["latent"]

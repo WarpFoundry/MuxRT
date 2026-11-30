@@ -33,8 +33,8 @@ def replay(root, cfg, wav, slack, urgent, baseline):
         + diffusion["work_mib"][domain]
         - 4
     )
-    env = os.environ | {"EDGE_CACHE": str(root / "cache"), "EDGE_POLICY": "interactive"}
-    with serve(root, cfg, env, binary=baseline or ROOT / "target/release/edge") as sock:
+    env = os.environ | {"MUXRT_CACHE": str(root / "cache"), "MUXRT_POLICY": "interactive"}
+    with serve(root, cfg, env, binary=baseline or ROOT / "target/release/muxrt") as sock:
         result = call(sock, speech)["ok"]
         assert result["text"] == reference["asr"]["transcript"]
         guided = guided_request("borrower")

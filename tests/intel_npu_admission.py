@@ -42,7 +42,7 @@ def trial(catalog, folder):
         cat["devices"]["cpu:0"] = limit
         manifest.write_text(json.dumps(cat))
         address = Path(temp)/"service.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge","serve",manifest,address],start_new_session=True)
+        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",manifest,address],start_new_session=True)
         try:
             for _ in range(500):
                 if address.exists(): break

@@ -12,7 +12,7 @@ from compute_health import wait_for
 from package_checkpoints import serve
 from service import ROOT, call
 
-EDGE = ROOT / "target/release/edge"
+MUXRT = ROOT / "target/release/muxrt"
 SDK = ROOT / "target/release/examples/stream_input"
 
 
@@ -32,7 +32,7 @@ def free(uuid):
 
 
 def trial(directory, config):
-    env = os.environ | {"EDGE_CACHE": str(directory / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(directory / "cache")}
     plans = {p["model"]: p for p in config["plans"]}
     bge, ddim = plans["bge-small-zh-v1.5"], plans["latent-denoiser"]
     d = bge["compute"][0]
@@ -55,7 +55,7 @@ def trial(directory, config):
 
     def start(sock, p, check=True):
         return subprocess.run(
-            [EDGE, "start", sock, p["id"]],
+            [MUXRT, "start", sock, p["id"]],
             capture_output=True,
             text=True,
             timeout=45,
@@ -241,8 +241,8 @@ def transient_trial(folder, base_catalog):
         "files": [],
         "targets": {"cuda": target},
     }
-    (package / "edge_model.py").write_text(
-        "EDGE_MODEL = "
+    (package / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = "
         + repr(spec)
         + """
 import torch
@@ -293,13 +293,13 @@ def load_model(context):
             text=True,
         )
     )
-    env = os.environ | {"EDGE_CACHE": str(folder / "spike-cache")}
+    env = os.environ | {"MUXRT_CACHE": str(folder / "spike-cache")}
     plan = config["plans"][0]
     device = plan["compute"][0]
 
     def start(sock, ok=True):
         return subprocess.run(
-            [EDGE, "start", sock, plan["id"]],
+            [MUXRT, "start", sock, plan["id"]],
             check=ok,
             timeout=45,
             capture_output=True,
@@ -350,7 +350,7 @@ def load_model(context):
 
     assert sdk_budget(env) == expected
     cold_cache = folder / "sdk-cache"
-    cold = sdk_budget(env | {"EDGE_CACHE": str(cold_cache)})
+    cold = sdk_budget(env | {"MUXRT_CACHE": str(cold_cache)})
     (file,) = (cold_cache / "memory-profiles").glob("*.json")
     sdk_report = json.loads(file.read_text())
     assert cold == {

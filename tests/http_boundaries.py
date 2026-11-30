@@ -15,7 +15,7 @@ from service import ROOT, call
 sys.path.insert(0, str(ROOT / "tools"))
 from http_api import application
 
-MODEL = """EDGE_MODEL = {"abi":1,"model":"interactive","tasks":["chat"],"files":[],
+MODEL = """MUXRT_MODEL = {"abi":1,"model":"interactive","tasks":["chat"],"files":[],
 "targets":{"linux-host":{"resident_mib":{"cpu:0":32},"session_mib":{"cpu:0":1},"work_mib":{}}}}
 class State:
     value = None
@@ -36,12 +36,12 @@ def load_model(context):
 async def trial():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        (folder / "edge_model.py").write_text(MODEL)
+        (folder / "muxrt_model.py").write_text(MODEL)
         config = json.loads(subprocess.check_output([
             sys.executable, ROOT / "tools/catalog.py", folder, "--python", sys.executable
         ]))
         body = {"model": "interactive", "messages": [{"role":"user", "content":"start"}], "max_tokens": 1}
-        with serve(folder, config, dict(os.environ, EDGE_CACHE=str(folder / "cache"))) as sock:
+        with serve(folder, config, dict(os.environ, MUXRT_CACHE=str(folder / "cache"))) as sock:
             async with TestClient(TestServer(application(sock))) as client:
                 for route in ["/v1/chat/completions", "/v1/messages"]:
                     response = await client.post(route, json=body)
@@ -50,24 +50,24 @@ async def trial():
                     assert error["type"] == "invalid_request_error"
                     assert not any(owner.get("request") for owner in call(sock, {"resources": True})["owners"])
                 for options in [{}, {"id": "client-owned"}]:
-                    response = await client.post("/edge/v1/infer", json=dict(
+                    response = await client.post("/muxrt/v1/infer", json=dict(
                         model="interactive", task="chat", input={}, **options))
                     first = await response.json()
                     assert first.get("partial") == {"need":"value"} and first["next_sequence"] == 0, first
                     if options:
                         assert first["id"] == options["id"]
-                    final = await client.post("/edge/v1/input", json={
+                    final = await client.post("/muxrt/v1/input", json={
                         "id":first["id"], "chunk":{"sequence":0, "end":True, "data":{"value":17}}})
                     assert (await final.json())["ok"] == {"value":17}
 
                 ident = "late-input"
-                opened = await client.post("/edge/v1/infer", json=dict(
+                opened = await client.post("/muxrt/v1/infer", json=dict(
                     model="interactive", task="chat", input={}, id=ident, deadline_ms=200))
                 assert (await opened.json())["await_input"]
                 async with asyncio.timeout(5):
                     while any(o.get("request") == ident for o in call(sock, {"resources": True})["owners"]):
                         await asyncio.sleep(0.01)
-                late = await client.post("/edge/v1/input", json={
+                late = await client.post("/muxrt/v1/input", json={
                     "id": ident, "chunk": {"sequence": 0, "end": True, "data": {"value": 17}}})
                 receipt = await late.json()
                 assert late.status == 504 and receipt["error_kind"] == "deadline", receipt

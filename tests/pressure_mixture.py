@@ -14,7 +14,7 @@ import time
 
 from live_mixture import replay
 from mixture_headroom import GPU_LIMIT, HOST_LIMIT
-from service import ROOT, call, chat
+from service import ROOT, call, chat, journal_path
 
 
 def single_session_shares(catalog):
@@ -35,10 +35,10 @@ class Pressure:
         self.clock = folder / "start"
         self.logs = folder / "logs"
         self.env = {
-            "EDGE_LOG_DIR": str(self.logs),
-            "EDGE_LOG_LEVEL": "info",
-            "EDGE_LOG_FILE_BYTES": str(1 << 24),
-            "EDGE_LOG_QUEUE": "4096",
+            "MUXRT_LOG_DIR": str(self.logs),
+            "MUXRT_LOG_LEVEL": "info",
+            "MUXRT_LOG_FILE_BYTES": str(1 << 24),
+            "MUXRT_LOG_QUEUE": "4096",
         }
         self.stopped = threading.Event()
         self.threads = ThreadPoolExecutor(3)
@@ -227,14 +227,14 @@ class Pressure:
         while True:
             rows = [
                 json.loads(line)
-                for line in (self.logs / "edge.jsonl").read_text().splitlines()
+                for line in journal_path(self.logs).read_text().splitlines()
             ]
             if any(r["fields"].get("request_id") == "end-marker" for r in rows):
                 break
             if time.monotonic() > due:
                 raise RuntimeError("missing end-of-run journal marker")
             time.sleep(0.02)
-        assert list(self.logs.glob("*.jsonl")) == [self.logs / "edge.jsonl"], "journal rotated before collection"
+        assert list(self.logs.glob("*.jsonl")) == [journal_path(self.logs)], "journal rotated before collection"
         status = call(self.sock, {"observability": True})
         assert (
             status["queue_dropped"] == status["write_failed"] == status["oversize"] == 0
@@ -290,7 +290,7 @@ class Pressure:
         self.threads.shutdown()
 
 
-def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/edge", deadline_burst=1):
+def trial(catalog, wav, clips, mode, capacity_catalog=None, engine=ROOT / "target/release/muxrt", deadline_burst=1):
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         catalog_bytes = catalog.read_bytes()
@@ -326,7 +326,7 @@ if __name__ == "__main__":
     parser.add_argument("--clips", type=int, default=6)
     parser.add_argument("--mode", choices=["fixed", "dynamic"], required=True)
     parser.add_argument("--capacity-catalog", type=Path, help="derive identical whole-machine limits from a reference catalog")
-    parser.add_argument("--engine", type=Path, default=ROOT / "target/release/edge")
+    parser.add_argument("--engine", type=Path, default=ROOT / "target/release/muxrt")
     parser.add_argument("--deadline-burst", type=int, default=1, help="simultaneous timed decisions per arrival")
     args = parser.parse_args()
     if args.deadline_burst < 1:

@@ -29,7 +29,7 @@ def replay(base, folder, binary, mode, baseline):
         devices=base["devices"]
         | {gpu: 900 if mode == "relocate" else 500, "cpu:0": host},
     )
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"), EDGE_POLICY="interactive")
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), MUXRT_POLICY="interactive")
     with serve(folder, config, env, binary=binary) as sock:
         to_second_boundary(sock, dict(job("reference"), plan="source"))
         reference = feed(sock, "reference", 1, [-0.125, 0.25])["ok"]
@@ -103,7 +103,7 @@ if __name__ == "__main__":
         for mode in ("relocate", "park"):
             for name, binary in [
                 ("baseline", args.baseline),
-                ("current", ROOT / "target/release/edge"),
+                ("current", ROOT / "target/release/muxrt"),
             ]:
                 if binary:
                     key = mode + "_" + name

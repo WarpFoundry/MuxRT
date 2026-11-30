@@ -18,13 +18,13 @@ GPU = HERE.parents[2] / "examples/latent_denoiser"
 
 def build(directory, compiler):
     directory.mkdir(parents=True, exist_ok=True)
-    source = (GPU / "edge_model.py").read_text()
+    source = (GPU / "muxrt_model.py").read_text()
     spec = next(
         ast.literal_eval(node.value)
         for node in ast.parse(source).body
-        if isinstance(node, ast.Assign) and node.targets[0].id == "EDGE_MODEL"
+        if isinstance(node, ast.Assign) and node.targets[0].id == "MUXRT_MODEL"
     )
-    copyfile(GPU / "edge_model.py", directory / "cuda_model.py")
+    copyfile(GPU / "muxrt_model.py", directory / "cuda_model.py")
     copyfile(GPU / "weights.bin", directory / "weights.bin")
     packed = (directory / "weights.bin").read_bytes()
     encoding, width = packed[:2]
@@ -87,8 +87,8 @@ def build(directory, compiler):
         work_mib={"cpu:0": 16},
         provider_options={"graphs": graphs},
     )
-    (directory / "edge_model.py").write_text(
-        "EDGE_MODEL = " + pformat(spec) + "\n" + (HERE / "sampler.py").read_text()
+    (directory / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = " + pformat(spec) + "\n" + (HERE / "sampler.py").read_text()
     )
 
 

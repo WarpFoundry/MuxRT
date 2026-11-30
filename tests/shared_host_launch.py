@@ -49,7 +49,7 @@ print(json.dumps(sample))
             *command,
         ],
     )
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     dataset = fixture / "test_data_set_0"
     inputs = {"tensors": tensor(dataset / "input_0.pb")}
     expected = tensor(dataset / "output_0.pb")

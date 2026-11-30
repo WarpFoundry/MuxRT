@@ -64,7 +64,7 @@ else:
         args=[str(wrapper), str(mode), n, g, json.dumps(original)],
         env=original.get("env", {}),
     )
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     job = dict(
         id="auto",
         task="sample-latent",
@@ -207,7 +207,7 @@ if __name__ == "__main__":
     a = cli.parse_args()
     data = {}
     for name, binary in ([("before", a.baseline.resolve())] if a.baseline else []) + [
-        ("after", ROOT / "target/release/edge")
+        ("after", ROOT / "target/release/muxrt")
     ]:
         with tempfile.TemporaryDirectory() as tmp:
             data[name] = trial(

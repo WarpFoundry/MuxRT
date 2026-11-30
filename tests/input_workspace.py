@@ -62,7 +62,7 @@ def setup(root, python):
         "targets": {"cuda": target},
     }
     (pkg / "weight").write_text("3")
-    (pkg / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + MODEL)
+    (pkg / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     cfg = catalog(pkg, "--gpu-only", "--python", python)
     (model,) = cfg["plans"]
     model["id"] = "transform"
@@ -82,7 +82,7 @@ def setup(root, python):
 
 def replay(folder, cfg, device, engine, current):
     folder.mkdir()
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"))
 
     def job(count):
         return {
@@ -162,6 +162,6 @@ if __name__ == "__main__":
                 root / "before", cfg, gpu, args.baseline.resolve(), False
             )
         result["after"] = replay(
-            root / "after", cfg, gpu, ROOT / "target/release/edge", True
+            root / "after", cfg, gpu, ROOT / "target/release/muxrt", True
         )
         args.report.write_text(json.dumps(result, indent=2) + "\n")

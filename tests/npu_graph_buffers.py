@@ -30,7 +30,7 @@ class GraphBuffers(unittest.TestCase):
             for dest in buffers[1:]:
                 ctypes.memmove(dest.data, payload, len(payload))
 
-        self.graph.library.edge_graph_run.side_effect = copy
+        self.graph.library.muxrt_graph_run.side_effect = copy
         self.values = array("i", [1, 2, 3, 4])
 
     def test_partial_binding_and_readonly_input(self):
@@ -56,7 +56,7 @@ class GraphBuffers(unittest.TestCase):
             self.assertEqual(buffers[0].data, expected)
             return b"failed submission"
 
-        self.graph.library.edge_graph_run.side_effect = fail
+        self.graph.library.muxrt_graph_run.side_effect = fail
         with self.assertRaisesRegex(RuntimeError, "failed submission"):
             self.graph({"x": span})
         span.release()
@@ -76,7 +76,7 @@ class GraphBuffers(unittest.TestCase):
                 else:
                     port.data = address
 
-        self.graph.library.edge_graph_run.side_effect = run
+        self.graph.library.muxrt_graph_run.side_effect = run
         inputs = {"x": self.values}
         dest = {"b": self.values}
         self.assertEqual(
@@ -93,7 +93,7 @@ class GraphBuffers(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expired"):
             port.copy()
         self.assertEqual(saved, self.values)
-        self.assertEqual(self.graph.library.edge_graph_run.call_count, 2)
+        self.assertEqual(self.graph.library.muxrt_graph_run.call_count, 2)
 
     def test_reject_incompatible_borrow_before_submit(self):
         producer = Graph.__new__(Graph)
@@ -103,7 +103,7 @@ class GraphBuffers(unittest.TestCase):
             port = _BorrowedOutput(producer, {"dtype": dtype, "shape": shape}, Buffer(bytes=16))
             with self.assertRaisesRegex(ValueError, "layout"):
                 self.graph({"x": port})
-        self.graph.library.edge_graph_run.assert_not_called()
+        self.graph.library.muxrt_graph_run.assert_not_called()
 
     def test_bad_destinations_never_submit(self):
         storage = memoryview(array("i", range(8)))
@@ -120,7 +120,7 @@ class GraphBuffers(unittest.TestCase):
                 for bind in [self.graph.staging_bytes, self.graph]:
                     with self.assertRaises(ValueError):
                         bind({"x": self.values}, outputs=outputs)
-        self.graph.library.edge_graph_run.assert_not_called()
+        self.graph.library.muxrt_graph_run.assert_not_called()
         separate = {"a": storage[:4], "b": storage[4:]}
         result = self.graph({"x": self.values}, outputs=separate)
         self.assertEqual(result["a"].tolist(), result["b"].tolist())

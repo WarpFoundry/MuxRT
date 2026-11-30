@@ -28,7 +28,7 @@ def replay(cfg, wav):
     report = dict(device=device, audio_sha256=ref["asr"]["audio_sha256"])
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
-        env = os.environ | {"EDGE_CACHE": str(folder / "cache")}
+        env = os.environ | {"MUXRT_CACHE": str(folder / "cache")}
         with serve(folder, cfg, env) as sock:
             expected = {j["task"]: call(sock, j)["ok"] for j in (speech, embed)}
         assert expected["asr"]["text"] == ref["asr"]["transcript"]

@@ -76,7 +76,7 @@ def catalog(folder, python):
             }
         },
     }
-    (package / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + MODEL)
+    (package / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     (package / "weights.json").write_text("[3, 1]")
     raw = subprocess.check_output(
         [
@@ -114,7 +114,7 @@ def replay(root, cfg, gpu, binary, size, expect_early):
     def chunk(mib):
         return {"sequence": 0, "end": True, "data": mib}
 
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
     with serve(root, cfg, env, binary=binary) as sock, ThreadPoolExecutor(1) as pool:
         for ident in ("variable", "peer"):
             assert call(sock, job(ident))["partial"] == "size"
@@ -190,7 +190,7 @@ if __name__ == "__main__":
         }
         for label, binary in [
             ("baseline", args.baseline),
-            ("current", ROOT / "target/release/edge"),
+            ("current", ROOT / "target/release/muxrt"),
         ]:
             if binary:
                 rows = []

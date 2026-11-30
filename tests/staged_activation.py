@@ -62,7 +62,7 @@ def trial(root, fixture, limit, binary, *, baseline=False, cancel=False):
                 serve(
                     root,
                     catalog,
-                    dict(os.environ, EDGE_CACHE=str(root / "cache")),
+                    dict(os.environ, MUXRT_CACHE=str(root / "cache")),
                     binary=binary,
                 ) as sock,
                 ThreadPoolExecutor(3) as pool,
@@ -183,7 +183,7 @@ if __name__ == "__main__":
     fixture = args.mnist.resolve() if args.mnist else None
     for limit in ["both", "one"]:
         for old in [True, False] if args.baseline else [False]:
-            binary = args.baseline.resolve() if old else ROOT / "target/release/edge"
+            binary = args.baseline.resolve() if old else ROOT / "target/release/muxrt"
             with tempfile.TemporaryDirectory() as tmp:
                 record[("old-" if old else "new-") + limit] = trial(
                     Path(tmp),

@@ -23,7 +23,7 @@ def replay(python):
         folder = Path(temp)
         package = folder / "package"
         package.mkdir()
-        shutil.copyfile(source / "edge_model.py", package / "sampler.py")
+        shutil.copyfile(source / "muxrt_model.py", package / "sampler.py")
         shutil.copyfile(source / "weights.bin", package / "weights.bin")
         spec = definition((package / "sampler.py").read_bytes())
         spec["files"].append("sampler.py")
@@ -31,8 +31,8 @@ def replay(python):
         spec["targets"]["cuda"] = [
             dict(spec["targets"]["cuda"], profile=p) for p in profiles
         ]
-        (package / "edge_model.py").write_text(
-            "EDGE_MODEL = "
+        (package / "muxrt_model.py").write_text(
+            "MUXRT_MODEL = "
             + pprint.pformat(spec)
             + """
 from .sampler import load_model as make_sampler
@@ -74,7 +74,7 @@ def load_model(context):
                         request,
                         *options,
                     ],
-                    env=os.environ | {"EDGE_CACHE": str(folder / "cache")},
+                    env=os.environ | {"MUXRT_CACHE": str(folder / "cache")},
                     timeout=120,
                 )
             )

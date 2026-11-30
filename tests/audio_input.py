@@ -30,8 +30,8 @@ def replay(catalog, wav):
     with wave.open(str(wav)) as audio:
         pcm = audio.readframes(audio.getnframes())
     with tempfile.TemporaryDirectory() as temp:
-        sock = Path(temp) / "edge.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge", "serve", catalog, sock], start_new_session=True)
+        sock = Path(temp) / "muxrt.sock"
+        server = subprocess.Popen([ROOT/"target/release/muxrt", "serve", catalog, sock], start_new_session=True)
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

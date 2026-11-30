@@ -107,7 +107,7 @@ def build(root, compiler):
         targets={"intel-npu": profiles},
     )
     body = Path(__file__).with_name("model.py").read_text()
-    (root / "edge_model.py").write_text("EDGE_MODEL = " + pformat(spec) + "\n" + body)
+    (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + pformat(spec) + "\n" + body)
 
 
 if __name__ == "__main__":

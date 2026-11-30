@@ -68,7 +68,7 @@ def replay(root, fixture, binary, scenario, old=False):
         thread = Thread(target=server.serve_forever)
         thread.start()
         env = dict(
-            os.environ, EDGE_CACHE=str(root / "cache"), EDGE_POLICY="interactive"
+            os.environ, MUXRT_CACHE=str(root / "cache"), MUXRT_POLICY="interactive"
         )
         try:
             with (
@@ -226,7 +226,7 @@ if __name__ == "__main__":
             result[case] = replay(
                 Path(tmp),
                 args.mnist,
-                args.baseline.resolve() if old else CURRENT / "edge",
+                args.baseline.resolve() if old else CURRENT / "muxrt",
                 case,
                 old,
             )

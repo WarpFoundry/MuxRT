@@ -95,7 +95,7 @@ def run(folder, binary, previous, previous_service):
     config = discover()
     (plan,) = config["plans"]
     (device,) = plan["compute"]
-    env = dict(os.environ, EDGE_POLICY="round-robin", EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_POLICY="round-robin", MUXRT_CACHE=str(folder / "cache"))
     path = folder / "catalog.json"
     record = {"revision": plan["options"]["revision"], "device": device, "limits": {}}
     if previous:
@@ -132,7 +132,7 @@ def run(folder, binary, previous, previous_service):
         record["limits"][str(limit)] = {}
         for jobs in (singles, steps):
             task = jobs[0]["task"]
-            command = [ROOT / "target/release/edge", "run", path]
+            command = [ROOT / "target/release/muxrt", "run", path]
             raw = subprocess.check_output(
                 command,
                 text=True,

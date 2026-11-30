@@ -30,7 +30,7 @@ jobs = [
 
 def run(jobs):
     values = subprocess.run(
-        [root / "target/release/edge", "run", a.catalog],
+        [root / "target/release/muxrt", "run", a.catalog],
         input="".join(json.dumps(x) + "\n" for x in jobs),
         capture_output=True,
         text=True,

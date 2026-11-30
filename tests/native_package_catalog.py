@@ -39,7 +39,7 @@ def trial():
                 ]
             },
         }
-        (root / "edge_model.json").write_text(json.dumps(spec))
+        (root / "muxrt_model.json").write_text(json.dumps(spec))
         (root / "model.py").write_text(
             "raise AssertionError('imported during discovery')"
         )

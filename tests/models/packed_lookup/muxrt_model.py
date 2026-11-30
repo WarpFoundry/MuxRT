@@ -2,7 +2,7 @@
 
 import torch
 
-EDGE_MODEL = {
+MUXRT_MODEL = {
     "abi": 1,
     "model": "packed-lookup",
     "tasks": ["score-path"],

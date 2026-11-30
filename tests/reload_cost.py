@@ -34,9 +34,9 @@ def replay(catalog):
     with tempfile.TemporaryDirectory() as tmp, tempfile.NamedTemporaryFile(mode="w",dir=catalog.parent) as manifest:
         json.dump(config,manifest)
         manifest.flush()
-        sock = Path(tmp)/"edge.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge","serve",manifest.name,sock],
-                                  env=dict(os.environ,EDGE_POLICY="interactive"),start_new_session=True)
+        sock = Path(tmp)/"muxrt.sock"
+        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",manifest.name,sock],
+                                  env=dict(os.environ,MUXRT_POLICY="interactive"),start_new_session=True)
         try:
             wait_for(sock,names[-1],"ready")
             instances = call(sock,{"instances":True})["instances"]

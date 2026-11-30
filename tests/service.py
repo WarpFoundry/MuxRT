@@ -13,6 +13,17 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def comparison_env(env):
+    """Historical executables read ABI 1 environment names; current ones prefer MuxRT."""
+    return {**env, **{"EDGE_" + k[6:]: v for k, v in env.items() if k.startswith("MUXRT_")}}
+
+
+def journal_path(directory):
+    current = directory / "muxrt.jsonl"
+    previous = directory / "edge.jsonl"
+    return previous if previous.exists() and not current.exists() else current
+
+
 def call(path, request, *, timeout=240):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(timeout)
@@ -39,9 +50,9 @@ def chat(id, prompt, limit, priority=0):
 
 def trial(catalog):
     with tempfile.TemporaryDirectory() as d:
-        sock = Path(d) / "edge.sock"
+        sock = Path(d) / "muxrt.sock"
         proc = subprocess.Popen(
-            [ROOT / "target/release/edge", "serve", catalog, sock],
+            [ROOT / "target/release/muxrt", "serve", catalog, sock],
             start_new_session=True,
         )
         try:

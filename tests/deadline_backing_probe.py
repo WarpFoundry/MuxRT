@@ -52,7 +52,7 @@ def replay(root, cfg, engine, next_mib, expect_success):
     peer = job("held") | {"plan": holder["id"]}
     peer["input"]["gate"] = str(gate)
     with serve(
-        root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}, binary=engine
+        root, cfg, os.environ | {"MUXRT_CACHE": str(root / "cache")}, binary=engine
     ) as sock:
         reference = call(sock, request)["ok"]
         reading(400)
@@ -114,7 +114,7 @@ if __name__ == "__main__":
         root = Path(tmp)
         model = root / "model"
         shutil.copytree(ROOT / "examples/latent_denoiser", model)
-        with (model / "edge_model.py").open("a") as f:
+        with (model / "muxrt_model.py").open("a") as f:
             f.write(GATED_MODEL)
         cfg = catalog(model, "--python", args.python.resolve(), "--gpu-only")
         (target,) = cfg["plans"]
@@ -132,6 +132,6 @@ if __name__ == "__main__":
             results["before"] = replay(
                 root, cfg, args.baseline_engine.resolve(), 400, False
             )
-        results["after"] = replay(root, cfg, ROOT / "target/release/edge", 400, True)
-        results["shortage"] = replay(root, cfg, ROOT / "target/release/edge", 25, False)
+        results["after"] = replay(root, cfg, ROOT / "target/release/muxrt", 400, True)
+        results["shortage"] = replay(root, cfg, ROOT / "target/release/muxrt", 25, False)
     args.output.write_text(json.dumps(results, indent=2) + "\n")

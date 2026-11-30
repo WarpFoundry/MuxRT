@@ -35,7 +35,7 @@ def trial(folder, catalog, binary, delays, calibrate, expect):
     )
     rows = [[v / 8 for v in row] for row in [(2, -1, 1, 0, 3, -3), (-2, 3, 0, 1, 1, 2)]]
     expected = reference(rows, job["input"]["noise"])
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"), EDGE_POLICY="interactive")
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), MUXRT_POLICY="interactive")
     with serve(folder, catalog, env, binary=binary) as sock:
         wait_for(sock, source["id"], "ready")
 
@@ -135,7 +135,7 @@ def trial(folder, catalog, binary, delays, calibrate, expect):
             for r in call(sock, {"resources": True})["owners"]
         )
         route = fg["instance_lifecycle"][source["id"]].get("last_replica_choice")
-        if binary == ROOT / "target/release/edge":
+        if binary == ROOT / "target/release/muxrt":
             assert route["selected"] == target["id"] and route["default"] == local["id"]
             assert {
                 name
@@ -169,7 +169,7 @@ def run(args):
         root = Path(tmp)
         package = root / "package"
         shutil.copytree(args.package, package)
-        with (package / "edge_model.py").open("a") as stream:
+        with (package / "muxrt_model.py").open("a") as stream:
             stream.write(TARGET_DELAY)
         config = json.loads(
             subprocess.check_output(
@@ -196,7 +196,7 @@ def run(args):
             devices=config["devices"] | {device: 850},
         )
         both = ["local", "npu"]
-        current = ROOT / "target/release/edge"
+        current = ROOT / "target/release/muxrt"
         out = {}
         if args.baseline:
             out["previous"] = trial(

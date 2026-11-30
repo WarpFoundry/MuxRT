@@ -12,17 +12,17 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from service import ROOT, call
+from service import ROOT, call, comparison_env
 
 
 @contextmanager
-def serve(folder, config, env, *, binary=ROOT / "target/release/edge"):
+def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
     path, sock = folder / "catalog.json", folder / "engine.sock"
     path.write_text(json.dumps(config))
     proc = subprocess.Popen(
         [binary, "serve", path, sock],
         cwd=folder,
-        env=env,
+        env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
         start_new_session=True,
     )
     try:
@@ -95,8 +95,8 @@ def replay(python):
         a, b = cat["plans"]
         (device,) = a["compute"]
         env = os.environ | {
-            "EDGE_CACHE": str(folder / "cache"),
-            "EDGE_POLICY": "interactive",
+            "MUXRT_CACHE": str(folder / "cache"),
+            "MUXRT_POLICY": "interactive",
         }
         sdk_config = folder / "sdk.json"
         supported = dict(
@@ -123,7 +123,7 @@ def replay(python):
                     request,
                     "--check-staging",
                 ],
-                env=env,
+                env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
                 text=True,
                 timeout=120,
             )
@@ -140,7 +140,7 @@ def replay(python):
                     request,
                     "--check-input-refusal",
                 ],
-                env=env,
+                env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
                 text=True,
                 timeout=120,
             )
@@ -155,7 +155,7 @@ def replay(python):
                 request,
                 "--check-input-refusal",
             ],
-            env=env,
+            env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
             text=True,
             timeout=120,
         )

@@ -14,7 +14,7 @@ import wave
 
 from audio_input import open_voice, piece
 from four_gpu_tasks import EVIDENCE, requests
-from service import ROOT, call as service_call
+from service import ROOT, call as service_call, comparison_env
 
 
 def percentile95(values):
@@ -38,9 +38,9 @@ def replay(catalog, wav, clips, policy, engine, pressure=None):
     gpu, = devices.pop()
     assert not devices and gpu.startswith("cuda:")
     with tempfile.TemporaryDirectory() as temp:
-        sock = Path(temp)/"edge.sock"
+        sock = Path(temp)/"muxrt.sock"
         server = subprocess.Popen([engine, "serve", catalog, sock],
-                                  env={**os.environ, "EDGE_POLICY":policy, **(pressure.env if pressure else {})}, start_new_session=True)
+                                  env=comparison_env({**os.environ, "MUXRT_POLICY":policy, **(pressure.env if pressure else {})}), start_new_session=True)
         sampler = None
         samples = Path(temp)/"used-mib"
         try:
@@ -184,6 +184,6 @@ if __name__ == "__main__":
         p.add_argument(key,type=Path)
     p.add_argument("--clips",type=int,default=2)
     p.add_argument("--policy",choices=["interactive","round-robin"],default="interactive")
-    p.add_argument("--engine",type=Path,default=ROOT/"target/release/edge")
+    p.add_argument("--engine",type=Path,default=ROOT/"target/release/muxrt")
     args = p.parse_args()
     args.report.write_text(json.dumps(replay(args.catalog,args.wav,args.clips,args.policy,args.engine.resolve()),indent=2)+"\n")

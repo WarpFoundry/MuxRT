@@ -63,8 +63,8 @@ def run():
                 "linux-host": [dict(budget, profile=p) for p in ("small", "large")]
             },
         }
-        (package / "edge_model.py").write_text(
-            "EDGE_MODEL = " + repr(spec) + "\n" + MODEL
+        (package / "muxrt_model.py").write_text(
+            "MUXRT_MODEL = " + repr(spec) + "\n" + MODEL
         )
         config = catalog("--device", "cpu:0", "--python", sys.executable, package)
         small = next(p["id"] for p in config["plans"] if p["profile"] == "small")

@@ -42,8 +42,8 @@ def run(folder, qwen, speech, fixture):
     branch = seed[:53] + [480, 481, 482, 483, 484, 485]
     env = dict(
         os.environ,
-        EDGE_CACHE=str(folder / "cache"),
-        EDGE_LOG_DIR=str(folder / "journal"),
+        MUXRT_CACHE=str(folder / "cache"),
+        MUXRT_LOG_DIR=str(folder / "journal"),
     )
     with serve(folder, config, env) as sock:
 
@@ -66,7 +66,7 @@ def run(folder, qwen, speech, fixture):
         before = host_pool()
         assert 0 < before["revocable_mib"] < 52
         load_time = state()["last_load_ms"]
-        events = (folder / "journal" / "edge.jsonl").read_text().splitlines()
+        events = (folder / "journal" / "muxrt.jsonl").read_text().splitlines()
         pid = next(
             e["fields"]["worker_pid"]
             for line in events

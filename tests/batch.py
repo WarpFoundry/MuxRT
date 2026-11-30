@@ -10,7 +10,7 @@ job = json.loads((model / "requests.jsonl").read_text())
 jobs = [dict(job, id=str(i)) for i in range(24)]
 jobs[7]["input"] = {"vectors": [[1, 2]]}
 p = subprocess.run(
-    [root / "target/release/edge", "run", model / "catalog.json"],
+    [root / "target/release/muxrt", "run", model / "catalog.json"],
     input="".join(json.dumps(j) + "\n" for j in jobs),
     text=True,
     capture_output=True,

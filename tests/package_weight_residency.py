@@ -43,7 +43,7 @@ def replay(python):
         ids = [124083, 874, 524287, 301, 247]
         expected = sum((-7, 0, 3, 9)[payload[i // 4] >> (2 * (i % 4)) & 3] for i in ids)
         job = dict(id="path", task="score-path", input={"indices": ids}, trace=True)
-        env = os.environ | {"EDGE_CACHE": str(root / "cache")}
+        env = os.environ | {"MUXRT_CACHE": str(root / "cache")}
         with serve(root, cfg, env) as sock:
             row = call(sock, job)
             assert row.get("ok") == {"score": expected}, row.get("error")
@@ -80,7 +80,7 @@ def replay(python):
         rebuilt = sdk["resumed"]["resident_pool_bytes"][domain]["allocation_generation"]
         initial = sdk["initial"]["resident_pool_bytes"][domain]["allocation_generation"]
         assert initial < trimmed < rebuilt
-        entry = package / "edge_model.py"
+        entry = package / "muxrt_model.py"
         # The provider must account for even the narrowest declared phase's workspace.
         entry.write_text(
             entry.read_text().replace(

@@ -49,7 +49,7 @@ def load_model(context):
 def setup(root, python):
     package = root / "sampler"
     shutil.copytree(ROOT / "examples/latent_denoiser", package)
-    with (package / "edge_model.py").open("a") as f:
+    with (package / "muxrt_model.py").open("a") as f:
         f.write(MODEL)
     config = json.loads(
         subprocess.check_output(
@@ -87,8 +87,8 @@ def replay(directory, config, binary, current):
     marker = directory / "gate"
     env = dict(
         os.environ,
-        EDGE_CACHE=str(directory.parent / "cache"),
-        EDGE_POLICY="interactive",
+        MUXRT_CACHE=str(directory.parent / "cache"),
+        MUXRT_POLICY="interactive",
     )
 
     def job(ident, plan, **kw):
@@ -175,7 +175,7 @@ if __name__ == "__main__":
         }
         for label, engine in [
             ("before", args.baseline),
-            ("after", ROOT / "target/release/edge"),
+            ("after", ROOT / "target/release/muxrt"),
         ]:
             if engine:
                 record[label] = replay(

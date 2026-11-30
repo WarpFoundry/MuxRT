@@ -23,7 +23,7 @@ def run(text_catalog, peer_catalog, runner=None):
     last_transfer = 0
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        with serve(root, cfg, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:
+        with serve(root, cfg, os.environ | {"MUXRT_CACHE": str(root / "cache")}) as sock:
             guided = guided_request("guided")
             isolated = call(
                 sock, dict(guided, id="peer-control", task="sample-latent")

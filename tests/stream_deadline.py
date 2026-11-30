@@ -58,6 +58,6 @@ if __name__ == "__main__":
     p.add_argument("--baseline", type=Path)
     args = p.parse_args()
     result = replay(json.loads(args.catalog.read_text()), args.wav,
-                    args.baseline.resolve() if args.baseline else ROOT / "target/release/edge",
+                    args.baseline.resolve() if args.baseline else ROOT / "target/release/muxrt",
                     args.baseline is not None)
     args.report.write_text(json.dumps(result, indent=2) + "\n")

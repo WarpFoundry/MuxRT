@@ -21,7 +21,7 @@ def packages(root, python, *, larger_packed=False):
 
     packed = root / "packed"
     shutil.copytree(ROOT / "tests/models/packed_lookup", packed)
-    src = packed / "edge_model.py"
+    src = packed / "muxrt_model.py"
     data = bytes(range(256)) * 512
     (packed / "table.bin").write_bytes(data * (2 if larger_packed else 1))
     dense = root / "dense"
@@ -48,13 +48,13 @@ def load(context):
         entrypoint="load:load",
         files=["path_score.py", "load.py", "table.i32"],
     )
-    (dense / "edge_model.json").write_text(json.dumps(spec))
+    (dense / "muxrt_model.json").write_text(json.dumps(spec))
     if larger_packed:
         spec = definition(src.read_text())
-        spec.update(entrypoint="edge_model:load_model", files=["edge_model.py", "table.bin"])
+        spec.update(entrypoint="muxrt_model:load_model", files=["muxrt_model.py", "table.bin"])
         pool = spec["targets"]["cuda"]["provider_options"]["checkpoint_weights"]
         pool.update(cache_mib=4, stream_mib=4)
-        (packed / "edge_model.json").write_text(json.dumps(spec))
+        (packed / "muxrt_model.json").write_text(json.dumps(spec))
     cfg = json.loads(
         subprocess.check_output(
             [
@@ -78,7 +78,7 @@ def run(
     deficit,
     policy,
     *,
-    binary=ROOT / "target/release/edge",
+    binary=ROOT / "target/release/muxrt",
     compare_whole=False,
     baseline=False,
 ):
@@ -104,7 +104,7 @@ def run(
     with serve(
         root,
         cfg,
-        os.environ | {"EDGE_CACHE": str(root / "cache"), "EDGE_POLICY": policy},
+        os.environ | {"MUXRT_CACHE": str(root / "cache"), "MUXRT_POLICY": policy},
         binary=binary,
     ) as sock:
         control = call(sock, dict(guided_request("reference"), task="sample-latent"))[

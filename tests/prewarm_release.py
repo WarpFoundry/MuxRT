@@ -55,9 +55,9 @@ def trial(folder, config, sample, binary, old):
     folder.mkdir()
     logs = folder / "logs"
     env = os.environ | {
-        "EDGE_CACHE": str(folder / "cache"),
-        "EDGE_LOG_DIR": str(logs),
-        "EDGE_LOG_LEVEL": "debug",
+        "MUXRT_CACHE": str(folder / "cache"),
+        "MUXRT_LOG_DIR": str(logs),
+        "MUXRT_LOG_LEVEL": "debug",
     }
     (gpu,) = [p for p in config["plans"] if p["model"] == "cuda-queue"]
     (peer,) = [p for p in config["plans"] if p["model"] == "latent-denoiser"]
@@ -150,6 +150,6 @@ if __name__ == "__main__":
                 folder / "before", cfg, sample, args.baseline.resolve(), True
             )
         runs["after"] = trial(
-            folder / "after", cfg, sample, ROOT / "target/release/edge", False
+            folder / "after", cfg, sample, ROOT / "target/release/muxrt", False
         )
     args.output.write_text(json.dumps(runs, indent=2) + "\n")

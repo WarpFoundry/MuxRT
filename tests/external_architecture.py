@@ -41,7 +41,7 @@ def describe(*args):
                              input=raw, text=True, capture_output=True, check=True, timeout=20)
         direct = [json.loads(row) for row in sdk.stdout.splitlines()]
         sock = root / "engine.sock"
-        proc = subprocess.Popen([ROOT/"target/release/edge","serve",catalog,sock])
+        proc = subprocess.Popen([ROOT/"target/release/muxrt","serve",catalog,sock])
         try:
             for _ in range(500):
                 if sock.exists() or proc.poll() is not None:
@@ -66,7 +66,7 @@ def describe(*args):
                            input={"initial":0.2,"observations":[0.1,0.7,-0.3,0.6,0.2][:n]})
                       for i,n in enumerate([3,5,4,5]*3)]
             stream = "".join(json.dumps(item)+"\n" for item in series)
-            run = subprocess.run([ROOT/"target/release/edge","run",catalog],input=stream,text=True,
+            run = subprocess.run([ROOT/"target/release/muxrt","run",catalog],input=stream,text=True,
                                  capture_output=True,check=True,timeout=20)
             sizes = []
             batch = {v["id"]:v for v in map(json.loads,run.stdout.splitlines())}

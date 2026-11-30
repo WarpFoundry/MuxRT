@@ -29,16 +29,16 @@ def replay(catalog):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         logs = folder / "journal"
-        env = {**os.environ, "EDGE_LOG_DIR": str(logs), "EDGE_LOG_LEVEL": "debug",
-               "EDGE_LOG_SAMPLE_EVERY": "2", "HF_HUB_OFFLINE": "1"}
-        without = standalone(dict(env, EDGE_LOG_DIR=""), "baseline")
+        env = {**os.environ, "MUXRT_LOG_DIR": str(logs), "MUXRT_LOG_LEVEL": "debug",
+               "MUXRT_LOG_SAMPLE_EVERY": "2", "HF_HUB_OFFLINE": "1"}
+        without = standalone(dict(env, MUXRT_LOG_DIR=""), "baseline")
         invalid = folder / "regular-file"
         invalid.touch()
-        assert standalone(dict(env, EDGE_LOG_DIR=str(invalid)), "disk-error") == without
-        sock = folder / "edge.sock"
-        service = subprocess.Popen([ROOT / "target/release/edge", "serve", catalog, sock],
+        assert standalone(dict(env, MUXRT_LOG_DIR=str(invalid)), "disk-error") == without
+        sock = folder / "muxrt.sock"
+        service = subprocess.Popen([ROOT / "target/release/muxrt", "serve", catalog, sock],
                                    env=env, start_new_session=True)
-        path = logs / "edge.jsonl"
+        path = logs / "muxrt.jsonl"
 
         def records():
             return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []

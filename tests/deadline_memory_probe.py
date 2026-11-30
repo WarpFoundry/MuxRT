@@ -39,7 +39,7 @@ def replay(folder, catalog, engine, rebound, expect_success):
         "input": {"indices": [124083, 874, 524287, 301, 247]},
     }
     with serve(
-        folder, cfg, os.environ | {"EDGE_CACHE": str(folder / "cache")}, binary=engine
+        folder, cfg, os.environ | {"MUXRT_CACHE": str(folder / "cache")}, binary=engine
     ) as sock:
         expected = call(sock, request)["ok"]
         assert call(sock, lookup)["ok"] == {"score": -2}
@@ -100,6 +100,6 @@ if __name__ == "__main__":
             )
         for name, rebound in (("recovered", True), ("still_low", False)):
             results[name] = replay(
-                root, cfg, ROOT / "target/release/edge", rebound, rebound
+                root, cfg, ROOT / "target/release/muxrt", rebound, rebound
             )
     args.output.write_text(json.dumps(results, indent=2) + "\n")

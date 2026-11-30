@@ -57,8 +57,8 @@ def replay(folder, source, binary, expect_retention):
 
     sample(540)
     env = os.environ | {
-        "EDGE_CACHE": str(folder / "cache"),
-        "EDGE_POLICY": "interactive",
+        "MUXRT_CACHE": str(folder / "cache"),
+        "MUXRT_POLICY": "interactive",
     }
     with serve(folder, config, env, binary=binary) as sock:
         control_output = call(sock, request("donor"))["ok"]
@@ -128,5 +128,5 @@ if __name__ == "__main__":
             report["before"] = replay(
                 folder, cfg, args.baseline_engine.resolve(), False
             )
-        report["after"] = replay(folder, cfg, ROOT / "target/release/edge", True)
+        report["after"] = replay(folder, cfg, ROOT / "target/release/muxrt", True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")

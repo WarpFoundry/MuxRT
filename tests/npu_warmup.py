@@ -62,7 +62,7 @@ def trial(fixture, native_worker=None):
             declaration["files"].append("bin/classify")
             for profile in profiles:
                 profile["native_worker"] = "bin/classify"
-        (root / "edge_model.json").write_text(json.dumps(declaration))
+        (root / "muxrt_model.json").write_text(json.dumps(declaration))
         config = json.loads(
             subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", root])
         )
@@ -72,7 +72,7 @@ def trial(fixture, native_worker=None):
         counter = (
             Path("/sys/bus/pci/devices") / device.split(":", 1)[1] / "npu_busy_time_us"
         )
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
         before = int(counter.read_text())
         request = dict(
             id="digit",

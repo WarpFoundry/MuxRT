@@ -58,7 +58,7 @@ def trial(root):
         files=[],
         targets={"linux-host": target},
     )
-    (package / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + MODEL)
+    (package / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     for args, expected in [([], [7]), (["--step-slice-ms", "2"], [2, 2, 2, 1])]:
         cat = json.loads(
             subprocess.check_output(
@@ -71,10 +71,10 @@ def trial(root):
         logdir = case / "logs"
         env = dict(
             os.environ,
-            EDGE_CACHE=str(root / "cache"),
-            EDGE_LOG_DIR=str(logdir),
-            EDGE_LOG_LEVEL="debug",
-            EDGE_LOG_SAMPLE_EVERY="1",
+            MUXRT_CACHE=str(root / "cache"),
+            MUXRT_LOG_DIR=str(logdir),
+            MUXRT_LOG_LEVEL="debug",
+            MUXRT_LOG_SAMPLE_EVERY="1",
         )
         job = dict(id="sum", task="sum", input=list(range(1, 8)), trace=True)
         with serve(case, cat, env) as sock:
@@ -83,7 +83,7 @@ def trial(root):
             while True:
                 records = [
                     json.loads(line)
-                    for line in (logdir / "edge.jsonl").read_text().splitlines()
+                    for line in (logdir / "muxrt.jsonl").read_text().splitlines()
                     if line.endswith("}")
                 ]
                 grants = [

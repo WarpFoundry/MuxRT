@@ -50,7 +50,7 @@ def build(root, blob, python, *, chain=False, model_file="workspace_model.py"):
         "files": ["model.py", blob_name],
         "targets": {"intel-npu": target},
     }
-    (package / "edge_model.json").write_text(json.dumps(spec))
+    (package / "muxrt_model.json").write_text(json.dumps(spec))
     cfg = json.loads(
         subprocess.check_output(
             [
@@ -72,7 +72,7 @@ def build(root, blob, python, *, chain=False, model_file="workspace_model.py"):
 
 def run(root, cfg, npu, gpu, mode, report, expected):
     root.mkdir()
-    env = os.environ | {"EDGE_CACHE": str(root.parent / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(root.parent / "cache")}
     marker = root / "selected"
     busy = (
         Path("/sys/bus/pci/devices")

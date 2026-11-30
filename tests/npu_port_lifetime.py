@@ -19,7 +19,7 @@ def replay(root, blob, python):
     )
     (queue,) = plan["compute"]
     busy = Path("/sys/bus/pci/devices") / queue.split(":", 1)[1] / "npu_busy_time_us"
-    with serve(root, config, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:
+    with serve(root, config, os.environ | {"MUXRT_CACHE": str(root / "cache")}) as sock:
         for ident, seed in (("saved", 3), ("stale", 7), ("current", 11)):
             reply = call(
                 sock,

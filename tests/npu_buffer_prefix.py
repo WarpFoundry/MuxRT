@@ -21,8 +21,8 @@ def replay(package):
         model.mkdir()
         spec = next(
             ast.literal_eval(node.value)
-            for node in ast.parse((package / "edge_model.py").read_text()).body
-            if isinstance(node, ast.Assign) and node.targets[0].id == "EDGE_MODEL"
+            for node in ast.parse((package / "muxrt_model.py").read_text()).body
+            if isinstance(node, ast.Assign) and node.targets[0].id == "MUXRT_MODEL"
         )
         target = spec["targets"]["intel-npu"]
         for name in target["files"]:
@@ -38,7 +38,7 @@ def replay(package):
             tasks=["run-schedule"],
             targets={"intel-npu": target},
         )
-        (model / "edge_model.json").write_text(json.dumps(spec))
+        (model / "muxrt_model.json").write_text(json.dumps(spec))
         config = catalog(model)
         (plan,) = config["plans"]
         peer = dict(plan, id=plan["id"] + "-peer")
@@ -71,7 +71,7 @@ def replay(package):
                 },
             }
 
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
         path = root / "catalog.json"
         path.write_text(json.dumps(config))
         cases = [

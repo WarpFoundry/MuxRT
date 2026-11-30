@@ -29,9 +29,9 @@ def trial(folder, original, sample, binary, old, *, direct=False):
     config["devices"][host] = cap
     logs = folder / "logs"
     env = os.environ | {
-        "EDGE_CACHE": str(folder / "cache"),
-        "EDGE_LOG_DIR": str(logs),
-        "EDGE_LOG_LEVEL": "debug",
+        "MUXRT_CACHE": str(folder / "cache"),
+        "MUXRT_LOG_DIR": str(logs),
+        "MUXRT_LOG_LEVEL": "debug",
     }
     with (
         serve(folder, config, env, binary=binary) as sock,
@@ -152,13 +152,13 @@ if __name__ == "__main__":
                 Path(tmp) / "before", config, sample, args.baseline.resolve(), True
             )
         runs["after"] = trial(
-            Path(tmp) / "after", config, sample, ROOT / "target/release/edge", False
+            Path(tmp) / "after", config, sample, ROOT / "target/release/muxrt", False
         )
         runs["direct_start"] = trial(
             Path(tmp) / "direct",
             config,
             sample,
-            ROOT / "target/release/edge",
+            ROOT / "target/release/muxrt",
             False,
             direct=True,
         )

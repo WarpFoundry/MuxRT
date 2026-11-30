@@ -14,7 +14,7 @@ from service import ROOT, call
 
 def trial(folder, cfg, gpu, npu, engine, current):
     folder.mkdir()
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"))
     request = dict(job("warm"), task="sample-latent", plan=npu["id"])
     busy = (
         Path("/sys/bus/pci/devices")
@@ -92,7 +92,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         for label, binary in (
             ("before", args.baseline),
-            ("after", ROOT / "target/release/edge"),
+            ("after", ROOT / "target/release/muxrt"),
         ):
             if binary:
                 report[label] = trial(

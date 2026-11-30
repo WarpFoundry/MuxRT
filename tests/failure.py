@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as temp:
         dict(req, id="good", plan=ok["id"]),
     ]
     p = subprocess.run(
-        [root / "target/release/edge", "run", manifest],
+        [root / "target/release/muxrt", "run", manifest],
         input="".join(json.dumps(r) + "\n" for r in lines),
         capture_output=True,
         text=True,

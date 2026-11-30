@@ -24,7 +24,7 @@ def check_memory(device):
         save_file({"ids": torch.arange(20)}, d / "index")
         save_file({"gate": torch.eye(2), "value": torch.eye(2)}, d / "gate")
         m = dict(
-            format="edge-ngram-gate-v1",
+            format="muxrt-ngram-gate-v1",
             index="index",
             layers=[
                 dict(
@@ -58,7 +58,7 @@ def run(path, device, options):
         dict(
             options=dict(
                 weights=str(path),
-                library=str(root / "build/edge_native.so"),
+                library=str(root / "build/muxrt_native.so"),
                 keep_mib=2200,
             )
             | options,

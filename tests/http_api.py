@@ -44,12 +44,12 @@ def trial(catalog, wav):
             status, reply = http(url,body)
             assert status == 200, reply
             return reply
-        edge = subprocess.Popen([ROOT/"target/release/edge","serve",catalog,path],start_new_session=True)
+        engine = subprocess.Popen([ROOT/"target/release/muxrt","serve",catalog,path],start_new_session=True)
         gateway = subprocess.Popen([sys.executable,ROOT/"tools/http_api.py",path,"--port",str(port)],
                                    start_new_session=True,stdout=subprocess.DEVNULL)
         try:
             for _ in range(500):
-                assert edge.poll() is None and gateway.poll() is None
+                assert engine.poll() is None and gateway.poll() is None
                 try:
                     if http("/v1/models")[0] == 200: break
                 except urllib.error.URLError:
@@ -108,18 +108,18 @@ def trial(catalog, wav):
                     vectors = [row.embedding for row in emb.data]
                 assert [struct.pack("<512f",*v) for v in vectors] == [struct.pack("<512f",*v) for v in emb_ref["vectors"]], fmt
                 assert emb.usage.total_tokens == emb_ref["usage"]["input_tokens"],(fmt,emb.usage,emb_ref["usage"])
-            choice = post("/edge/v1/infer",decision)["ok"]
+            choice = post("/muxrt/v1/infer",decision)["ok"]
             assert choice == call(path,decision)["ok"] and choice["option_index"] == 1
             voice_ref = call(path,speech)["ok"]
             with wav.open("rb") as audio:
                 via_upload = openai.audio.transcriptions.create(model="whisper-tiny",file=audio,language="en")
             assert via_upload.text == voice_ref["text"] == fixed["asr"]["transcript"]
             with wave.open(str(wav)) as source: pcm = source.readframes(source.getnframes())
-            ready = post("/edge/v1/infer",open_voice("microphone",4000))
+            ready = post("/muxrt/v1/infer",open_voice("microphone",4000))
             assert ready["await_input"]
             def append(seq, offset, block, end):
                 part = piece("microphone",seq,offset,block,end)
-                return http("/edge/v1/input",dict(id="microphone",chunk=part["chunk"]))
+                return http("/muxrt/v1/input",dict(id="microphone",chunk=part["chunk"]))
             status,bad = append(0,100,pcm[:128000],False)
             assert status == 400 and bad["next_sequence"] == 0
             status,partial = append(0,0,pcm[:128000],False)
@@ -129,8 +129,8 @@ def trial(catalog, wav):
             assert final["ok"]["audio_samples"] == len(pcm)//2
             for key in ("text","token_ids"):
                 assert final["ok"][key] == voice_ref[key], (key,final["ok"],voice_ref)
-            assert post("/edge/v1/infer",open_voice("cancel-me"))["await_input"]
-            assert post("/edge/v1/cancel",{"id":"cancel-me"})["cancel_requested"]
+            assert post("/muxrt/v1/infer",open_voice("cancel-me"))["await_input"]
+            assert post("/muxrt/v1/cancel",{"id":"cancel-me"})["cancel_requested"]
             # Disconnect an HTTP-owned job once the shared service actually holds its session.
             def sessions():
                 return [r["request"] for r in call(path,{"resources":True})["owners"] if r["kind"]=="session"]
@@ -154,7 +154,7 @@ def trial(catalog, wav):
             assert release_ms < 3000,release_ms
             status,unsupported=http("/v1/messages",dict(model=model,messages=history[1:],max_tokens=12,stream=True))
             assert status==400 and unsupported["error"]["type"]=="invalid_request_error"
-            assert post("/edge/v1/infer",dict(native_chat,id="healthy"))["ok"]==ref
+            assert post("/muxrt/v1/infer",dict(native_chat,id="healthy"))["ok"]==ref
             openai.close()
             anthropic.close()
             return dict(clients={k:version(k) for k in ("openai","anthropic","aiohttp")},models=models,
@@ -166,7 +166,7 @@ def trial(catalog, wav):
                         cancellation=dict(explicit=True,disconnected_active_jobs=len(active),
                                           disconnect_to_released_ms=release_ms,healthy_request_completed=True))
         finally:
-            for proc in [gateway,edge]:
+            for proc in [gateway,engine]:
                 if proc.poll() is None: os.killpg(proc.pid,signal.SIGTERM)
                 proc.wait(timeout=20)
 

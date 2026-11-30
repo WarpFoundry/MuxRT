@@ -87,7 +87,7 @@ def trial(folder, qwen, speech, policy):
     branch = seed[:53] + [480, 481, 482, 483, 484, 485]
     scope = plan["options"]["prefix_share_scope"]
     with serve(
-        folder, config, os.environ | {"EDGE_CACHE": str(folder / "cache")}
+        folder, config, os.environ | {"MUXRT_CACHE": str(folder / "cache")}
     ) as sock:
         oracle, _, _ = predict(sock, plan, "cold", branch, "private")
         predict(sock, plan, "seed", seed, scope)

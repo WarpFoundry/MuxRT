@@ -145,7 +145,7 @@ def replay(folder, python):
             **{w.name: numpy_helper.to_array(w) for w in weights},
         )
         env = dict(
-            os.environ, EDGE_CACHE=str(root / "cache"), EDGE_POLICY="interactive"
+            os.environ, MUXRT_CACHE=str(root / "cache"), MUXRT_POLICY="interactive"
         )
         args = [
             sys.executable,
@@ -177,7 +177,7 @@ def replay(folder, python):
         request["revision"] = revision
         variant = root / "gpu-variant"
         shutil.copytree(package, variant)
-        entry = variant / "edge_model.py"
+        entry = variant / "muxrt_model.py"
         entry.write_text(
             entry.read_text()
             .replace("0x8086:0xad1d", "0xffff:0xffff")

@@ -23,7 +23,7 @@ def request(name, ids):
 
 def run_batch(path, jobs):
     run = subprocess.run(
-        [ROOT / "target/release/edge", "run", path],
+        [ROOT / "target/release/muxrt", "run", path],
         input="".join(json.dumps(job) + "\n" for job in jobs),
         capture_output=True,
         text=True,

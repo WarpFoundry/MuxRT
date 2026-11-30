@@ -35,7 +35,7 @@ def replay(folder, catalog, binary, delay, expected, *, timed=False):
     folder.mkdir()
     source, replica, foreground = catalog["plans"]
     replica["options"] = dict(replica["options"], restore_delay_ms=delay)
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"), EDGE_POLICY="interactive")
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), MUXRT_POLICY="interactive")
     with serve(folder, catalog, env, binary=binary) as sock:
 
         def owners():
@@ -112,7 +112,7 @@ def replay(folder, catalog, binary, delay, expected, *, timed=False):
             else ("relocate" in phases)
         )
         record = fg["instance_lifecycle"][source["id"]].get("last_placement_choice")
-        if binary == ROOT / "target/release/edge":
+        if binary == ROOT / "target/release/muxrt":
             assert (
                 record["selected"] == actual
                 and record["waiting_request"] == "foreground"
@@ -146,7 +146,7 @@ def trial(args):
         root = Path(temp)
         package = root / "model"
         shutil.copytree(ROOT / "examples/latent_denoiser", package)
-        with (package / "edge_model.py").open("a") as stream:
+        with (package / "muxrt_model.py").open("a") as stream:
             stream.write(TARGET_DELAY)
         cat = json.loads(
             subprocess.check_output(
@@ -178,10 +178,10 @@ def trial(args):
             )
         for label, delay, expected in [("fast", 0, "relocate"), ("slow", 3500, "park")]:
             result[label] = replay(
-                root / label, cat, ROOT / "target/release/edge", delay, expected
+                root / label, cat, ROOT / "target/release/muxrt", delay, expected
             )
         result["limited_slack"] = replay(
-            root / "timed", cat, ROOT / "target/release/edge", 500, "park", timed=True
+            root / "timed", cat, ROOT / "target/release/muxrt", 500, "park", timed=True
         )
         return result
 

@@ -58,7 +58,7 @@ def run(package):
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        env = dict(os.environ, EDGE_CACHE=str(root / "cache"))
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
         with serve(root, cat, env) as sock:
             serial = 0
 

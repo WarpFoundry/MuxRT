@@ -32,8 +32,8 @@ def trial(folder, python):
         },
     }
     (package / "weights").write_text("3 -2")
-    (package / "edge_model.py").write_text(
-        "EDGE_MODEL = "
+    (package / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = "
         + repr(declaration)
         + """
 import torch
@@ -79,7 +79,7 @@ else:
     worker["profile_identity_args"] = ["--dependency-id"]
     worker["env"]["AFFINE_INTERPRETER"] = str(python)
     cache = folder / "cache"
-    env = dict(os.environ, EDGE_CACHE=str(cache))
+    env = dict(os.environ, MUXRT_CACHE=str(cache))
     marker = folder / "dependency.json"
     job = dict(id="apply", task="transform", input=[2, 4])
     expected = 2 * 3 + 4 * (-2)

@@ -53,8 +53,8 @@ def replay(catalog, wav):
     with tempfile.TemporaryDirectory() as temp, tempfile.NamedTemporaryFile(mode="w+",dir=catalog.parent) as manifest:
         json.dump(conf,manifest)
         manifest.flush()
-        sock = Path(temp)/"edge.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge","serve",manifest.name,sock],start_new_session=True)
+        sock = Path(temp)/"muxrt.sock"
+        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",manifest.name,sock],start_new_session=True)
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

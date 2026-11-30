@@ -31,9 +31,9 @@ def replay(catalog, binary, limit, expect_drain):
     with tempfile.TemporaryDirectory() as tmp, tempfile.NamedTemporaryFile(mode="w", dir=catalog.parent) as manifest:
         json.dump(config, manifest)
         manifest.flush()
-        sock = Path(tmp) / "edge.sock"
+        sock = Path(tmp) / "muxrt.sock"
         server = subprocess.Popen([binary, "serve", manifest.name, sock],
-                                  env=dict(os.environ, EDGE_POLICY="interactive"), start_new_session=True)
+                                  env=dict(os.environ, MUXRT_POLICY="interactive"), start_new_session=True)
         try:
             wait_for(sock, text["id"], "ready")
             control = call(sock, dict(background,id="reference"))["ok"]
@@ -68,13 +68,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("catalog",type=Path)
     p.add_argument("output",type=Path)
-    p.add_argument("--baseline",type=Path,help="previous edge binary without remaining-step feedback")
+    p.add_argument("--baseline",type=Path,help="previous engine binary without remaining-step feedback")
     args = p.parse_args()
     results = {}
     if args.baseline:
         results["previous_short"] = replay(args.catalog,args.baseline,6,False)
     for label,limit,drain in [("short",6,True),("long",96,False)]:
-        results[label] = replay(args.catalog,ROOT/"target/release/edge",limit,drain)
+        results[label] = replay(args.catalog,ROOT/"target/release/muxrt",limit,drain)
     if args.baseline:
         assert results["short"]["token_ids"] == results["previous_short"]["token_ids"]
     args.output.write_text(json.dumps(results,indent=2)+"\n")

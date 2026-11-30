@@ -51,8 +51,8 @@ def run(catalog, graphs=False, prefix=False, pages=False, graph_only=False, base
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "catalog.json"
         path.write_text(json.dumps(config))
-        sock = Path(tmp) / "edge.sock"
-        server = subprocess.Popen([ROOT / "target/release/edge", "serve", path, sock])
+        sock = Path(tmp) / "muxrt.sock"
+        server = subprocess.Popen([ROOT / "target/release/muxrt", "serve", path, sock])
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

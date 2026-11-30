@@ -13,7 +13,7 @@ import time
 
 from package_checkpoints import serve
 from packaged_models import reference
-from service import ROOT, call
+from service import ROOT, call, journal_path
 
 # Hold only the first open before the unchanged GPU forward. Each run calibrates the
 # warm open cost through the public service, using the same task and model revision.
@@ -45,7 +45,7 @@ def wait_for(read, accept):
 def replay(root, catalog, binary, current):
     root.mkdir()
     log = root / "log"
-    env = dict(os.environ, EDGE_CACHE=str(root / "cache"), EDGE_LOG_DIR=str(log))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "cache"), MUXRT_LOG_DIR=str(log))
     job = dict(task="sample-latent", trace=True, input={"noise": [0.5, -0.25]})
     marker = root / "entered"
     guided = dict(job, task="guided-latent")
@@ -129,7 +129,7 @@ def replay(root, catalog, binary, current):
         def logs():
             records = [
                 json.loads(line)
-                for line in (log / "edge.jsonl").read_text().splitlines()
+                for line in journal_path(log).read_text().splitlines()
             ]
             return {
                 r["fields"]["request_id"]: r["fields"]
@@ -142,7 +142,7 @@ def replay(root, catalog, binary, current):
         if current:
             lines = [
                 json.loads(line)
-                for line in (log / "edge.jsonl").read_text().splitlines()
+                for line in journal_path(log).read_text().splitlines()
             ]
             warnings = [line for line in lines if line["event"] == "deadline_at_risk"]
             assert sorted(line["fields"]["request"] for line in warnings) == [
@@ -182,7 +182,7 @@ if __name__ == "__main__":
         root = Path(temp)
         model = root / "model"
         shutil.copytree(ROOT / "examples/latent_denoiser", model)
-        with (model / "edge_model.py").open("a") as dst:
+        with (model / "muxrt_model.py").open("a") as dst:
             dst.write(BARRIER)
         catalog = json.loads(
             subprocess.check_output(
@@ -202,6 +202,6 @@ if __name__ == "__main__":
                 root / "baseline", catalog, args.baseline.resolve(), False
             )
         result["current"] = replay(
-            root / "current", catalog, ROOT / "target/release/edge", True
+            root / "current", catalog, ROOT / "target/release/muxrt", True
         )
         args.output.write_text(json.dumps(result, indent=2) + "\n")

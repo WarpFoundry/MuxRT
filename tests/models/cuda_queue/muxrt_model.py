@@ -5,7 +5,7 @@ from time import monotonic
 
 import torch
 
-EDGE_MODEL = {
+MUXRT_MODEL = {
     "abi": 1,
     "model": "cuda-queue",
     "tasks": ["score"],

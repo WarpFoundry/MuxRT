@@ -38,13 +38,13 @@ with tempfile.TemporaryDirectory() as tmp:
     def run():
         manifest.write_text(json.dumps(catalog))
         p = subprocess.run(
-            [root / "target/release/edge", "run", manifest],
+            [root / "target/release/muxrt", "run", manifest],
             input=(model / "requests.jsonl").read_text(),
             capture_output=True,
             text=True,
             timeout=20,
             check=True,
-            env={**os.environ, "EDGE_CACHE": str(staging / "cache")},
+            env={**os.environ, "MUXRT_CACHE": str(staging / "cache")},
         )
         return json.loads(p.stdout)
 

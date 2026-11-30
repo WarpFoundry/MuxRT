@@ -20,7 +20,7 @@ from http_api import application
 
 
 async def request(client, endpoint, body=None, status=200):
-    url = "/edge/v1/" + endpoint
+    url = "/muxrt/v1/" + endpoint
     response = (
         await client.get(url) if body is None else await client.post(url, json=body)
     )
@@ -58,7 +58,7 @@ async def trial(package, python):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         env = dict(
-            os.environ, EDGE_CACHE=str(folder / "cache"), EDGE_POLICY="round-robin"
+            os.environ, MUXRT_CACHE=str(folder / "cache"), MUXRT_POLICY="round-robin"
         )
         with serve(folder, catalog, env) as sock:
             async with TestClient(

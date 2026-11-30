@@ -30,8 +30,8 @@ def run(catalog):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "catalog.json"
         path.write_text(json.dumps(config))
-        sock = Path(tmp) / "edge.sock"
-        proc = subprocess.Popen([ROOT / "target/release/edge", "serve", path, sock])
+        sock = Path(tmp) / "muxrt.sock"
+        proc = subprocess.Popen([ROOT / "target/release/muxrt", "serve", path, sock])
         try:
             for _ in range(500):
                 if sock.exists() or proc.poll() is not None:

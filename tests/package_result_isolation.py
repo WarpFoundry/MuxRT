@@ -20,8 +20,8 @@ async def replay(python, folder):
     config = catalog(ROOT / "examples/latent_denoiser", "--python", python)
     plan, = config["plans"]
     logs = folder / "logs"
-    env = os.environ | dict(EDGE_CACHE=str(folder / "cache"), EDGE_LOG_DIR=str(logs),
-                            EDGE_POLICY="round-robin")
+    env = os.environ | dict(MUXRT_CACHE=str(folder / "cache"), MUXRT_LOG_DIR=str(logs),
+                            MUXRT_POLICY="round-robin")
     sample = dict(job("control"), task="sample-latent")
     bad = dict(sample, id="overflow", input={"noise": [3e38, -3e38]})
     with serve(folder, config, env) as sock:
@@ -40,9 +40,9 @@ async def replay(python, folder):
     path = folder / "catalog.json"
     jobs = [dict(sample, id="a"), bad, dict(sample, id="b"), dict(sample, id="c")]
     batch_logs = folder / "batch-logs"
-    raw = subprocess.check_output([ROOT / "target/release/edge", "run", path],
+    raw = subprocess.check_output([ROOT / "target/release/muxrt", "run", path],
                                   input="".join(json.dumps(j) + "\n" for j in jobs),
-                                  env=env | {"EDGE_LOG_DIR": str(batch_logs)}, text=True, timeout=120)
+                                  env=env | {"MUXRT_LOG_DIR": str(batch_logs)}, text=True, timeout=120)
     replies = {row["id"]: row for row in map(json.loads, raw.splitlines())}
     assert replies["overflow"]["error_kind"] == "model_output_error"
     assert all(replies[key]["ok"] == control for key in ("a", "b", "c"))

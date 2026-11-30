@@ -41,7 +41,7 @@ def trial():
                 | {"provider_options": {}, "quality": None, "tasks": ["classify"]},
             },
         }
-        (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+        (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(package))
         command = [
             sys.executable,
             ROOT / "tools/catalog.py",
@@ -80,7 +80,7 @@ def trial():
             dict(target, profile="unknown-file", files=["absent.blob"]),
             dict(target, profile="missing-domain", lazy_session_domains=["unknown"]),
         ]
-        (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+        (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(package))
         result = json.loads(subprocess.check_output(command))
         named = {p["profile"]: p for p in result["plans"] if p.get("profile")}
         assert set(named) == {"single", "double"}
@@ -125,14 +125,14 @@ def trial():
                 input_optional=["/wire"] if model_optional else [],
                 provider_options={"optional": ["/wire"] if device_optional else []},
             )
-            (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+            (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(package))
             catalog = json.loads(subprocess.check_output(command))
             bound = next(p for p in catalog["plans"] if p.get("profile") == "single")
             assert bound.get("input_optional", []) == (
                 ["/wire"] if model_optional and device_optional else []
             )
         package["targets"]["fixture"][1]["profile"] = "single"
-        (root / "edge_model.py").write_text("EDGE_MODEL = " + repr(package))
+        (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(package))
         duplicate = subprocess.run(command, capture_output=True, text=True)
         assert (
             duplicate.returncode and "duplicate deployment profile" in duplicate.stderr

@@ -32,8 +32,8 @@ def trial(folder, launcher):
             }
         },
     }
-    (pkg / "edge_model.py").write_text(
-        "EDGE_MODEL = "
+    (pkg / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = "
         + repr(spec)
         + """
 import torch
@@ -69,10 +69,10 @@ load_model = Pool
     )
     (plan,) = config["plans"]
     (device,) = plan["compute"]
-    env = os.environ | {"EDGE_CACHE": str(folder / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(folder / "cache")}
     with serve(folder, config, env) as sock:
         subprocess.run(
-            [ROOT / "target/release/edge", "start", sock, plan["id"]],
+            [ROOT / "target/release/muxrt", "start", sock, plan["id"]],
             check=True,
             capture_output=True,
             timeout=45,

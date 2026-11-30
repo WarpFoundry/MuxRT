@@ -43,7 +43,7 @@ def trial(folder, config, binary, npu, busy, expected):
         input={"noise": [0.5, -0.25]},
     )
     guided = dict(job, task="guided-latent", plan=npu["id"])
-    env = dict(os.environ, EDGE_POLICY="interactive", EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_POLICY="interactive", MUXRT_CACHE=str(folder / "cache"))
     with serve(folder, config, env, binary=binary) as sock:
         warm = call(sock, dict(job, id="warm", plan=npu["id"]))
         assert "ok" in warm, warm
@@ -101,7 +101,7 @@ def replay(args):
         folder = Path(tmp)
         package = folder / "package"
         shutil.copytree(args.package, package)
-        with (package / "edge_model.py").open("a") as code:
+        with (package / "muxrt_model.py").open("a") as code:
             code.write(INSTRUMENTATION)
         config = json.loads(
             subprocess.check_output(
@@ -135,7 +135,7 @@ def replay(args):
             step_hint_ms=5,
             expected=expected,
         )
-        runs = [("deadline_aware", ROOT / "target/release/edge")]
+        runs = [("deadline_aware", ROOT / "target/release/muxrt")]
         if args.baseline:
             runs.insert(0, ("baseline", args.baseline.resolve()))
         for label, binary in runs:

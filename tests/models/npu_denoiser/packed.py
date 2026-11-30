@@ -4,7 +4,7 @@ import struct
 
 from runtime.extension import PlanInputMismatch
 
-from .edge_model import load_model as load_sampler
+from .muxrt_model import load_model as load_sampler
 
 
 class PackedSampler:

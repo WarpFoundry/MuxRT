@@ -31,9 +31,9 @@ def trial(catalog):
     with tempfile.TemporaryDirectory() as temp, tempfile.NamedTemporaryFile(mode="w", dir=catalog.parent) as manifest:
         json.dump(conf, manifest)
         manifest.flush()
-        sock = Path(temp) / "edge.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge", "serve", manifest.name, sock],
-                                  env=dict(os.environ, EDGE_POLICY="round-robin"), start_new_session=True)
+        sock = Path(temp) / "muxrt.sock"
+        server = subprocess.Popen([ROOT/"target/release/muxrt", "serve", manifest.name, sock],
+                                  env=dict(os.environ, MUXRT_POLICY="round-robin"), start_new_session=True)
         try:
             wait_for(sock, dest, "ready")
             control = call(sock, dict(request, id="control", plan=source))

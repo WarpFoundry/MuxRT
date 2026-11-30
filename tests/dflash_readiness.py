@@ -30,7 +30,7 @@ def replay(catalog, case):
 
             before = peer_result()
             start = subprocess.run(
-                [ROOT / "target/release/edge", "start", sock, target["id"]],
+                [ROOT / "target/release/muxrt", "start", sock, target["id"]],
                 capture_output=True, text=True, timeout=320,
             )
             assert peer_result() == before

@@ -165,13 +165,13 @@ if __name__ == "__main__":
     parser.add_argument("python", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument(
-        "--baseline", type=Path, help="edge binary built before pool revocation"
+        "--baseline", type=Path, help="engine binary built before pool revocation"
     )
     parser.add_argument("--repeat", type=int, default=1)
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("--repeat must be positive")
-    engines = [("revocation", ROOT / "target/release/edge")]
+    engines = [("revocation", ROOT / "target/release/muxrt")]
     if args.baseline:
         engines.append(("unload", args.baseline.resolve()))
     report = {}

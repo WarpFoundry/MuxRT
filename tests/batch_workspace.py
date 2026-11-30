@@ -11,7 +11,7 @@ from service import ROOT, chat
 
 def run(catalog, jobs):
     data = "".join(json.dumps(job) + "\n" for job in jobs)
-    proc = subprocess.run([ROOT/"target/release/edge", "run", catalog], input=data, text=True,
+    proc = subprocess.run([ROOT/"target/release/muxrt", "run", catalog], input=data, text=True,
                           capture_output=True, check=True, timeout=180)
     rows = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
     assert len(rows) == len(jobs) and all("ok" in r for r in rows.values()), rows.keys()

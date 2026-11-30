@@ -76,7 +76,7 @@ def run(args, root):
 
     def start(sock, p, ok=True):
         r = subprocess.run(
-            [ROOT / "target/release/edge", "start", sock, p["id"]],
+            [ROOT / "target/release/muxrt", "start", sock, p["id"]],
             check=False,
             capture_output=True,
             text=True,
@@ -87,7 +87,7 @@ def run(args, root):
 
     def stop(sock, plan):
         stopped = subprocess.check_output(
-            [ROOT / "target/release/edge", "stop", sock, plan["id"]], text=True
+            [ROOT / "target/release/muxrt", "stop", sock, plan["id"]], text=True
         )
         assert json.loads(stopped)["state"] == "stopping"
         deadline = time.monotonic() + 5
@@ -96,7 +96,7 @@ def run(args, root):
             time.sleep(0.02)
 
     log_dir = root / "journal"
-    env = dict(os.environ, EDGE_LOG_DIR=str(log_dir))
+    env = dict(os.environ, MUXRT_LOG_DIR=str(log_dir))
     report = {"placement": {p["model"]: p["compute"] for p in catalog["plans"]}}
     with serve(root, catalog, env) as sock:
         with ThreadPoolExecutor(3) as ex:
@@ -137,7 +137,7 @@ def run(args, root):
         )
         log_rows = [
             json.loads(line)
-            for line in (log_dir / "edge.jsonl").read_text().splitlines()
+            for line in (log_dir / "muxrt.jsonl").read_text().splitlines()
         ]
         spans = sorted(
             (

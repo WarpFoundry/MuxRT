@@ -88,10 +88,10 @@ def run(root, catalog, binary, scale, verify_decode):
     logdir = root / "logs"
     env = dict(
         os.environ,
-        EDGE_POLICY="interactive",
+        MUXRT_POLICY="interactive",
         HF_HUB_OFFLINE="1",
-        EDGE_LOG_DIR=str(logdir),
-        EDGE_LOG_LEVEL="debug",
+        MUXRT_LOG_DIR=str(logdir),
+        MUXRT_LOG_LEVEL="debug",
     )
     with serve(
         root,
@@ -117,7 +117,7 @@ def run(root, catalog, binary, scale, verify_decode):
         )
         if verify_decode:
             first["decode_replay"] = interleave_decode(
-                sock, logdir / "edge.jsonl", long, isolated
+                sock, logdir / "muxrt.jsonl", long, isolated
             )
         first["decision_wait_samples_ms"] = [row["decision_wait_ms"] for row in samples]
         first["decision_wait_median_ms"] = median(first["decision_wait_samples_ms"])
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", type=Path)
     a = parser.parse_args()
     catalog = json.loads(a.catalog.read_text())
-    engine = ROOT / "target/release/edge"
+    engine = ROOT / "target/release/muxrt"
     cases = [
         ("fixed", engine, None),
         ("short", engine, catalog["step_slice_ms"]),

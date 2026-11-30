@@ -15,10 +15,10 @@ from service import call, chat, ROOT
 
 def trial(catalog, policy):
     with tempfile.TemporaryDirectory() as temp:
-        sock = Path(temp) / "edge.sock"
+        sock = Path(temp) / "muxrt.sock"
         proc = subprocess.Popen(
-            [ROOT / "target/release/edge", "serve", catalog, sock],
-            env={**os.environ, "EDGE_POLICY": policy},
+            [ROOT / "target/release/muxrt", "serve", catalog, sock],
+            env={**os.environ, "MUXRT_POLICY": policy},
             start_new_session=True,
         )
         try:

@@ -18,13 +18,13 @@ from service_stream_checkpoints import feed
 
 def package_with_codec(directory, source):
     shutil.copytree(source, directory)
-    entry = directory / "edge_model.py"
+    entry = directory / "muxrt_model.py"
     source = entry.read_text()
     decl = next(
         node
         for node in ast.parse(source).body
         if isinstance(node, ast.Assign)
-        and getattr(node.targets[0], "id", "") == "EDGE_MODEL"
+        and getattr(node.targets[0], "id", "") == "MUXRT_MODEL"
     )
     spec = ast.literal_eval(decl.value)
     for target in spec["targets"].values():
@@ -39,14 +39,14 @@ def load_model(context):
     return model
 """
     entry.write_text(source)
-    (directory / "edge_model.json").write_text(
+    (directory / "muxrt_model.json").write_text(
         json.dumps(
             dict(
                 spec,
-                entrypoint="edge_model:load_model",
-                files=["edge_model.py", *spec["files"]],
+                entrypoint="muxrt_model:load_model",
+                files=["muxrt_model.py", *spec["files"]],
                 targets={
-                    k: dict(v, files=["edge_model.py", *v["files"]])
+                    k: dict(v, files=["muxrt_model.py", *v["files"]])
                     for k, v in spec["targets"].items()
                 },
             )
@@ -89,7 +89,7 @@ else:
         ],
         "env": original.get("env", {}),
     }
-    env = os.environ | {"EDGE_CACHE": str(folder / "cache")}
+    env = os.environ | {"MUXRT_CACHE": str(folder / "cache")}
     with serve(folder, config, env, binary=binary) as sock:
 
         def resources():
@@ -184,7 +184,7 @@ if __name__ == "__main__":
         root = Path(temp)
         package = root / "package"
         package_with_codec(package, args.package)
-        binary = ROOT / "target/release/edge"
+        binary = ROOT / "target/release/muxrt"
         if args.baseline:
             report["before"] = trial(
                 root / "before",

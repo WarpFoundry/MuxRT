@@ -53,7 +53,7 @@ def load_model(context):
 def replay(directory, cfg, binary, gpu, npu, expected, parallel):
     directory.mkdir()
     env = dict(
-        os.environ, EDGE_POLICY="interactive", EDGE_CACHE=str(directory / "cache")
+        os.environ, MUXRT_POLICY="interactive", MUXRT_CACHE=str(directory / "cache")
     )
     marker = directory / "release"
     template = {
@@ -145,7 +145,7 @@ def main(args):
         root = Path(tmp)
         package = root / "package"
         shutil.copytree(args.package, package)
-        with (package / "edge_model.py").open("a") as f:
+        with (package / "muxrt_model.py").open("a") as f:
             f.write(WRAPPER)
         cfg = json.loads(
             subprocess.check_output(
@@ -185,7 +185,7 @@ def main(args):
         }
         for label, binary in [
             ("before", args.baseline),
-            ("after", ROOT / "target/release/edge"),
+            ("after", ROOT / "target/release/muxrt"),
         ]:
             if binary:
                 result[label] = replay(

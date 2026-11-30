@@ -28,8 +28,8 @@ def package(folder, targets):
         "files": [],
         "targets": targets,
     }
-    (model / "edge_model.py").write_text(
-        "EDGE_MODEL = "
+    (model / "muxrt_model.py").write_text(
+        "MUXRT_MODEL = "
         + repr(spec)
         + "\ndef load_model(context):\n    return lambda task, x: x['x'] * 2\n"
     )
@@ -106,7 +106,7 @@ if __name__ == "__main__":
     plans = {p["compute"][0]: p["id"] for p in cat["plans"]}
     cat["prewarm"] = [plans["test:0"], plans[CPU]]
     set_control(control, "hang")
-    with serve(folder, cat, dict(os.environ, EDGE_CACHE=str(folder / "cache"))) as sock:
+    with serve(folder, cat, dict(os.environ, MUXRT_CACHE=str(folder / "cache"))) as sock:
         host = wait_domain(sock, CPU, lambda r: r.get("probe_state") == "ready")
         healthy = call(sock, dict(SCORE, id="healthy", devices=[CPU]))
         assert healthy["ok"] == 42 and healthy["plan"] == plans[CPU]
@@ -270,7 +270,7 @@ def gpu_trial(folder, python):
         "input": {"noise": [0.5, -0.25]},
         "trace": True,
     }
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"))
     path = folder / "sdk.json"
     path.write_text(json.dumps(cat))
     reference = json.loads(

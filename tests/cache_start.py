@@ -23,7 +23,7 @@ def run(catalog):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "deploy.json"
             path.write_text(json.dumps(conf))
-            out = subprocess.run([ROOT / "target/release/edge", "run", path], input=json.dumps(job)+"\n",
+            out = subprocess.run([ROOT / "target/release/muxrt", "run", path], input=json.dumps(job)+"\n",
                                  text=True, capture_output=True, check=True, timeout=75)
             return json.loads(out.stdout)
 

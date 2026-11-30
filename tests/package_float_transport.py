@@ -51,11 +51,11 @@ async def replay(python, folder):
     spec = dict(abi=1, tasks=["transfer"], files=["weights"],
                 targets={"cuda": {"resident_mib": {"$device": 384, "cpu:0": 768},
                                   "work_mib": {"$device": 1}, "session_mib": {}}})
-    (package / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + MODEL)
+    (package / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     config = catalog(package, "--python", python)
     plan, = config["plans"]
     job = dict(id="transfer", task="transfer", input=numbers)
-    env = dict(os.environ, EDGE_CACHE=str(folder / "cache"))
+    env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"))
     with serve(folder, config, env) as sock:
         async with TestClient(TestServer(application(sock, enabled=["native"]))) as client:
             http = (await request(client, "infer", job))["ok"]

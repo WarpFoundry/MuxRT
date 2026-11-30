@@ -25,7 +25,7 @@ def trial(root, fixture, pair):
     cap = cap_provider(root, config, domain)
     sample = fixture / "test_data_set_0"
     ((out_name, expected),) = tensor(sample / "output_0.pb").items()
-    with serve(root, config, os.environ | {"EDGE_CACHE": str(root / "cache")}) as sock:
+    with serve(root, config, os.environ | {"MUXRT_CACHE": str(root / "cache")}) as sock:
 
         def memory():
             return call(sock, {"resources": True})["domains"][domain]

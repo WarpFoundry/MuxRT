@@ -83,7 +83,7 @@ def trial(catalog, folder):
     assert label == y.index(max(y)) and after_sdk > before
     with tempfile.TemporaryDirectory() as tmp:
         address = Path(tmp)/"service.sock"
-        server = subprocess.Popen([ROOT/"target/release/edge","serve",catalog,address],start_new_session=True)
+        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",catalog,address],start_new_session=True)
         try:
             for _ in range(500):
                 if address.exists(): break

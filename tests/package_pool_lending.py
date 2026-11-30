@@ -32,7 +32,7 @@ def package(folder, name, resident, source, growth=0, files=()):
         "files": list(files),
         "targets": {"linux-host": target},
     }
-    (dest / "edge_model.py").write_text("EDGE_MODEL = " + repr(spec) + "\n" + source)
+    (dest / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + source)
     return dest
 
 

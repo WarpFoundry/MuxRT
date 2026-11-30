@@ -12,7 +12,7 @@ from model import TextGraph
 p = argparse.ArgumentParser()
 p.add_argument("model", type=Path)
 a = p.parse_args()
-g = TextGraph(a.model, root / "build/edge_native.so", "cuda", 2200)
+g = TextGraph(a.model, root / "build/muxrt_native.so", "cuda", 2200)
 ids = [1, 21, 42]
 ref, _ = g.forward(ids)
 g.register_mlp(

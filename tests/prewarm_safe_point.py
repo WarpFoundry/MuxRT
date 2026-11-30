@@ -39,7 +39,7 @@ def trial(folder, catalog, sample, binary, *, old=False, timed=False):
     config["devices"][host] = gpu["resident_mib"][host] + npu["resident_mib"][host]
     logs = folder / "logs"
     env = os.environ | dict(
-        EDGE_CACHE=str(folder / "cache"), EDGE_LOG_DIR=str(logs), EDGE_LOG_LEVEL="debug"
+        MUXRT_CACHE=str(folder / "cache"), MUXRT_LOG_DIR=str(logs), MUXRT_LOG_LEVEL="debug"
     )
     with (
         serve(folder, config, env, binary=binary) as sock,
@@ -146,7 +146,7 @@ if __name__ == "__main__":
                 base / mode,
                 catalog,
                 sample,
-                ROOT / "target/release/edge",
+                ROOT / "target/release/muxrt",
                 timed=mode == "timed",
             )
         reference = runs["ordinary"]["active_output"]

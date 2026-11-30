@@ -41,8 +41,8 @@ def verify(models, catalog, wav, out):
                              sample_rate=16000, max_tokens=96))
     embed = dict(id="embed", model=embed_dir.name, task="embedding", priority=8, trace=True, input={"texts": texts})
     with tempfile.TemporaryDirectory() as temp:
-        sock = Path(temp) / "edge.sock"
-        server = subprocess.Popen([ROOT / "target/release/edge", "serve", catalog, sock])
+        sock = Path(temp) / "muxrt.sock"
+        server = subprocess.Popen([ROOT / "target/release/muxrt", "serve", catalog, sock])
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

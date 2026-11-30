@@ -28,8 +28,8 @@ def replay(folder, config, binary, old):
 
     gate = folder / "gate"
     env = os.environ | {
-        "EDGE_POLICY": "interactive",
-        "EDGE_CACHE": str(folder / "cache"),
+        "MUXRT_POLICY": "interactive",
+        "MUXRT_CACHE": str(folder / "cache"),
     }
     with serve(folder, config, env, binary=binary) as sock, ExitStack() as stack:
         reference = call(sock, job("measure-long", [1]))["ok"]
@@ -96,6 +96,6 @@ if __name__ == "__main__":
                 root / "before", config, args.baseline.resolve(), True
             )
         runs["after"] = replay(
-            root / "after", config, ROOT / "target/release/edge", False
+            root / "after", config, ROOT / "target/release/muxrt", False
         )
     args.output.write_text(json.dumps(runs, indent=2) + "\n")

@@ -55,7 +55,7 @@ def run(package, python, *, check_workspace=False):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         env = dict(
-            os.environ, EDGE_CACHE=str(folder / "cache"), EDGE_POLICY="round-robin"
+            os.environ, MUXRT_CACHE=str(folder / "cache"), MUXRT_POLICY="round-robin"
         )
         catalog = folder / "catalog.json"
         catalog.write_text(json.dumps(config))

@@ -1,5 +1,6 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
 mod execution_tier;
+mod plan_validation;
 pub use execution_tier::{ExecutionTier, TierObservation};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

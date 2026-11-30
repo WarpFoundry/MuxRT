@@ -615,36 +615,13 @@ impl Dispatcher {
         }
         let mut ids = BTreeSet::new();
         for p in &catalog.plans {
+            ensure!(ids.insert(&p.id), "duplicate plan {}", p.id);
             ensure!(
-                ids.insert(&p.id)
-                    && catalog.plugins.contains_key(&p.plugin)
-                    && !p.compute.is_empty()
-                    && p.valid_execution_tiers()
-                    && p.valid_batch_workspace()
-                    && p.batch_resident_mib.iter().all(|(width, budget)| {
-                        *width > 1
-                            && p.batch.values().any(|max| width <= max)
-                            && !budget.is_empty()
-                            && budget.iter().all(|(d, n)| {
-                                *n > 0 && p.compute.iter().any(|q| catalog.uses_domain(q, d))
-                            })
-                    })
-                    && p.valid_input_workspace()
-                    && p.lazy_session_domains
-                        .iter()
-                        .all(|d| p.session_mib.contains_key(d))
-                    && p.lazy_session_domains.iter().collect::<BTreeSet<_>>().len()
-                        == p.lazy_session_domains.len()
-                    && p.cache_growth_mib
-                        .keys()
-                        .all(|dev| p.resident_mib.contains_key(dev)
-                            && p.compute.iter().any(|d| catalog.uses_domain(d, dev)))
-                    && p.phase_work_mib.values().all(|budget| budget.iter().all(
-                        |(domain, size)| p.work_mib.get(domain).is_some_and(|limit| size <= limit)
-                    )),
-                "invalid plan {}",
-                p.id
+                catalog.plugins.contains_key(&p.plugin),
+                "missing plugin {}",
+                p.plugin
             );
+            p.validate_resources(&catalog)?;
         }
         let mut pending_warm: VecDeque<prewarm::PendingStart> = VecDeque::new();
         for id in &catalog.prewarm {

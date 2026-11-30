@@ -140,16 +140,11 @@ impl Executor {
         catalog_root: &Path,
         journal: journal::Journal,
     ) -> Result<Self> {
-        let plan = catalog
-            .plans
-            .iter()
-            .find(|p| p.id == id)
-            .ok_or_else(|| anyhow!("unknown plan"))?;
+        let mut matching = catalog.plans.iter().filter(|p| p.id == id);
+        let plan = matching.next().ok_or_else(|| anyhow!("unknown plan"))?;
+        ensure!(matching.next().is_none(), "duplicate plan {id}");
+        plan.validate_resources(catalog)?;
         ensure!(plan.compatible(catalog), "incompatible device or ABI");
-        ensure!(
-            plan.valid_input_workspace(),
-            "invalid input workspace in plan {id}"
-        );
         let plugin = catalog
             .plugins
             .get(&plan.plugin)

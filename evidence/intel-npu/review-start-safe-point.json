@@ -1,0 +1,54 @@
+{
+  "ordinary": {
+    "start_status": "waiting_safe_point",
+    "start_calls": 1,
+    "deadline_ms": null,
+    "quota_held_bytes": 100663296,
+    "allocated_held_bytes": 39813120,
+    "first_recall_mib": 16,
+    "active_ticks": 14,
+    "active_ticks_after_recall": 13,
+    "npu_class": 3,
+    "npu_busy_us": 1075,
+    "resume_prefill_tokens": 3,
+    "active_output": {
+      "ids": [
+        42,
+        43,
+        44
+      ],
+      "logp": [
+        -6.903934478759766,
+        -8.091434478759766,
+        -4.653934478759766
+      ],
+      "tail_logp": -0.010892629623413086
+    }
+  },
+  "timed": {
+    "start_status": "waiting_safe_point",
+    "start_calls": 1,
+    "deadline_ms": 60000,
+    "quota_held_bytes": 100663296,
+    "allocated_held_bytes": 39813120,
+    "first_recall_mib": 16,
+    "active_ticks": 14,
+    "active_ticks_after_recall": 0,
+    "npu_class": 3,
+    "npu_busy_us": 982,
+    "resume_prefill_tokens": 3,
+    "active_output": {
+      "ids": [
+        42,
+        43,
+        44
+      ],
+      "logp": [
+        -6.903934478759766,
+        -8.091434478759766,
+        -4.653934478759766
+      ],
+      "tail_logp": -0.010892629623413086
+    }
+  }
+}

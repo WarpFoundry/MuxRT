@@ -1,0 +1,64 @@
+{
+  "before": {
+    "tiers": {
+      "long": {
+        "after_mib": 184,
+        "before_mib": 130,
+        "elapsed_ms": 422.109267,
+        "peak_mib": 184,
+        "tensor_growth_mib": 9,
+        "warm_ms": null,
+        "workspace": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 63
+        }
+      },
+      "short": {
+        "after_mib": 184,
+        "before_mib": 184,
+        "elapsed_ms": 13.486056999999999,
+        "peak_mib": 184,
+        "tensor_growth_mib": 1,
+        "warm_ms": 13.703099143643922,
+        "workspace": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 16
+        }
+      }
+    },
+    "timed_outcome": "deadline",
+    "timed_elapsed_ms": 180.099078,
+    "timed_first_dispatch_ms": null,
+    "older_first_dispatch_ms": 104.185568,
+    "older_elapsed_ms": 419.95532299999996
+  },
+  "after": {
+    "tiers": {
+      "long": {
+        "after_mib": 184,
+        "before_mib": 130,
+        "elapsed_ms": 421.371618,
+        "peak_mib": 184,
+        "tensor_growth_mib": 9,
+        "warm_ms": null,
+        "workspace": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 63
+        }
+      },
+      "short": {
+        "after_mib": 184,
+        "before_mib": 184,
+        "elapsed_ms": 13.961948999999999,
+        "peak_mib": 184,
+        "tensor_growth_mib": 1,
+        "warm_ms": 14.151883187093574,
+        "workspace": {
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 16
+        }
+      }
+    },
+    "timed_outcome": "completed",
+    "timed_elapsed_ms": 120.99323,
+    "timed_first_dispatch_ms": 106.98199699999999,
+    "older_first_dispatch_ms": 122.083785,
+    "older_elapsed_ms": 436.805294
+  }
+}

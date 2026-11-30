@@ -1,0 +1,30 @@
+{
+  "before": {
+    "states_before_gpu_release": {
+      "cuda-queue@6412ad93eda7a06b52cb440782c4024b9afce82522ee241df7399955e3cf7a19@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": "busy",
+      "latent-denoiser@c1d0450fa29f2ec6000f91682cc78b727fe4a8f93df91249151695bbbac30e2e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": "pending",
+      "mnist-12@npu:0000:00:0b.0": "pending"
+    },
+    "observation_ms": 3004.1,
+    "npu_classified_before_gpu_release": false,
+    "npu_busy_delta_us": 1074,
+    "npu_class": 3,
+    "npu_max_absolute_error": 0.05233001708984375,
+    "gpu_score": 256.0,
+    "gpu_iterations": 218326
+  },
+  "after": {
+    "states_before_gpu_release": {
+      "cuda-queue@6412ad93eda7a06b52cb440782c4024b9afce82522ee241df7399955e3cf7a19@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": "busy",
+      "latent-denoiser@c1d0450fa29f2ec6000f91682cc78b727fe4a8f93df91249151695bbbac30e2e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": "pending",
+      "mnist-12@npu:0000:00:0b.0": "ready"
+    },
+    "observation_ms": 76.9,
+    "npu_classified_before_gpu_release": true,
+    "npu_busy_delta_us": 1008,
+    "npu_class": 3,
+    "npu_max_absolute_error": 0.05233001708984375,
+    "gpu_score": 256.0,
+    "gpu_iterations": 61577
+  }
+}

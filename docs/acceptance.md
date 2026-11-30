@@ -1460,3 +1460,9 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 同一工作进程又依次挂起三条请求，每条使用不同输入。第一条在让出设备前把输出存入自有数组；第二、三条借用端口。恢复第二条时，执行器在提交前拒绝已经过期的句柄，该次 NPU 忙时增量为零。第一条和第三条随后分别得到与各自输入对应的完整摘要，工作进程持续可用。[三会话回执](../evidence/intel-npu/port-lifetime.json)
 
 复验时先用 `tools/build_intel_npu.py` 构建当前原生适配器。使用 `tests/models/npu_integer/build_fixture.py` 生成的宽 INT32 图，运行 `python3 tests/npu_session_workspace.py BLOB MODEL_PYTHON OUTPUT --chain` 对照双图，去掉 `--chain` 可复验单图。三会话回放使用 `python3 tests/npu_port_lifetime.py BLOB MODEL_PYTHON OUTPUT`。
+
+### GPU 正在执行时单独启动 NPU 模型
+
+在 RTX 5060 Ti 上保持一个实际执行矩阵乘法的 GPU 请求，依次提交同卡扩散模型和 Intel AI Boost MNIST 分类模型的启动请求。先等第一个启动请求涉及的物理域返回新采样，再提交第二个请求，使两版的排队条件一致。旧版（`9a34251`）在三秒观察窗口内一直让 NPU 等待。修复后（`56537d5`），NPU 在 GPU 仍忙时就绪并正确完成数字分类，同卡扩散模型继续排队，GPU 请求最终返回 256。两版分类均为 3。单轮就绪观察时间包含服务轮询，不能用来估计一般启动性能。[两版真机回执](../evidence/intel-npu/independent-prewarm.json)
+
+在具备设备权限、模型 Python 环境和 MNIST 编译图的主机上，构建 release 版后运行 `python3 tests/independent_prewarm.py MNIST_FIXTURE MODEL_PYTHON OUTPUT`。加 `--baseline OLD_EDGE` 可重放旧版三秒观察窗口。

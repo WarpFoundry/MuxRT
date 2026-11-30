@@ -85,6 +85,7 @@ def load_model(context):
                     sys.executable,
                     ROOT / "tools/catalog.py",
                     *folders,
+                    "--legacy-elastic",  # this reference catalog also contains a CPU-only model
                     "--python",
                     python,
                 ]

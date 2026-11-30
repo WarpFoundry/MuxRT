@@ -117,6 +117,13 @@ impl Resident {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum CapacityWait {
+    Sample,
+    Workspace,
+    Release,
+}
+
 impl Dispatcher {
     /// Plan one receipt at a time. Each following turn sees the confirmed physical returns.
     pub(super) fn reclaim_for(
@@ -659,41 +666,61 @@ impl Dispatcher {
             .collect()
     }
 
-    /// A projection for deciding *whether to wait*. Only real receipts and samples allow a grant.
-    pub(super) fn workspace_may_cover(
+    /// A projection can keep a start queued. Only receipts and current samples grant capacity.
+    pub(super) fn pending_capacity(
         &self,
         shortage: &[String],
         ledger: &Ledger,
         required: &[&Memory],
-    ) -> bool {
-        shortage.iter().all(|domain| {
-            let workspace = self
-                .residents
-                .values()
-                .filter_map(Resident::active_workspace)
-                .filter_map(|work| work.get(domain))
-                .fold(0u64, |total, mib| total.saturating_add(*mib));
-            if workspace == 0
-                || ledger.deficit(domain, required) > workspace
-                || self.unobserved(domain, false)
-            {
-                return false;
+    ) -> Option<CapacityWait> {
+        let mut wait = CapacityWait::Sample;
+        for domain in shortage {
+            if self.unobserved(domain, false) {
+                return None;
             }
-            self.headroom.get(domain).is_none_or(|observed| {
+            let deficit = ledger.deficit(domain, required);
+            let stale_release = self.catalog.live_probe
+                && (self.domain_probes.contains_key(domain) || self.builtin_memory_domain(domain))
+                && self.unobserved_release(domain).is_some();
+            if deficit == 0 && stale_release {
+                continue;
+            }
+            let mut returning = 0u64;
+            for resident in self.residents.values() {
+                if let Some(work) = resident.active_workspace().and_then(|w| w.get(domain)) {
+                    returning = returning.saturating_add(*work);
+                }
+                if let Some(&release) = resident.physical_release.get(domain) {
+                    let owned = resident.charged.get(domain).copied().unwrap_or(0);
+                    if release.min(owned) > 0 {
+                        returning = returning.saturating_add(release.min(owned));
+                        wait = CapacityWait::Release;
+                    }
+                }
+            }
+            if returning == 0 || deficit > returning {
+                return None;
+            }
+            if let Some(observed) = self.headroom.get(domain).filter(|_| !stale_release) {
                 let need = required.iter().fold(0u64, |n, m| {
                     n.saturating_add(m.get(domain).copied().unwrap_or(0))
                 });
-                // Some workspace may already be reflected in the free-memory sample.
+                // A returning grant may be physically backed, outstanding, or partly each.
                 let other = self
                     .unsampled_commitments_mib(domain)
-                    .saturating_sub(workspace);
-                observed
-                    .saturating_add(workspace)
+                    .saturating_sub(returning);
+                if observed
+                    .saturating_add(returning)
                     .saturating_sub(self.gpu_reserve(domain))
                     .saturating_sub(other)
-                    >= need
-            })
-        })
+                    < need
+                {
+                    return None;
+                }
+            }
+            wait = wait.max(CapacityWait::Workspace);
+        }
+        Some(wait)
     }
 
     fn unsampled_commitments_mib(&self, domain: &str) -> u64 {

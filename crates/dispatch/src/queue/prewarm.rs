@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) enum StartWait {
-    WaitingForWorkspace,
+    Settlement,
     SampleAfter(Instant, BTreeSet<String>),
 }
 
@@ -155,29 +155,37 @@ impl Dispatcher {
                 }
             }
             let compatible = p.compatible(&self.catalog);
-            if compatible
-                && !shortage.is_empty()
-                && self.workspace_may_cover(&shortage, &ledger, &required)
+            let pending = if compatible && !shortage.is_empty() {
+                self.pending_capacity(&shortage, &ledger, &required)
+            } else {
+                None
+            };
+            if let Some(
+                reason @ (headroom::CapacityWait::Workspace | headroom::CapacityWait::Release),
+            ) = pending
             {
-                self.start_waits
-                    .insert(index, StartWait::WaitingForWorkspace);
+                self.start_waits.insert(index, StartWait::Settlement);
+                let status = if reason == headroom::CapacityWait::Release {
+                    "waiting_release"
+                } else {
+                    "waiting_workspace"
+                };
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
-                    json!({"status":"waiting_workspace","domains":shortage});
+                    json!({"status":status,"domains":shortage});
                 position += 1;
                 continue;
             }
-            if matches!(
-                self.start_waits.remove(&index),
-                Some(StartWait::WaitingForWorkspace)
-            ) && compatible
+            let settled = matches!(self.start_waits.remove(&index), Some(StartWait::Settlement));
+            if compatible
                 && self.catalog.live_probe
+                && (settled || pending == Some(headroom::CapacityWait::Sample))
             {
                 self.refresh_start_samples(index);
                 if self.awaiting_start_samples(index) {
                     self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                         json!({"status":"waiting_sample"});
                 }
-                // Re-run admission using the post-workspace sample, if the domain has a probe.
+                // Re-run admission using the post-settlement sample, if the domain has a probe.
                 continue;
             }
             if compatible && shortage.is_empty() && self.needs_release(index) {

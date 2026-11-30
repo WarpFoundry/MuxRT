@@ -1229,6 +1229,121 @@ fn peer_start_waits_for_shared_workspace_and_rechecks_physical_memory() {
 }
 
 #[test]
+fn independent_start_waits_for_unload_receipt_and_post_release_sample() {
+    for observe_while_unloading in [true, false] {
+        let mut cat = catalog();
+        cat.devices.insert("cpu".into(), 70);
+        cat.plans[0].resident_mib.insert("cpu".into(), 40);
+        cat.live_probe = true;
+        cat.memory_probes = Some(
+            serde_json::from_value(json!({
+                "host":{"domains":["cpu"], "command":{"program":"sample"}}
+            }))
+            .unwrap(),
+        );
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.begin_memory_probes().unwrap();
+        let sample = |d: &mut Dispatcher, free| {
+            d.observe_provider(
+                "host",
+                std::time::Instant::now(),
+                Ok([("cpu".into(), free)].into()),
+            );
+        };
+        sample(&mut d, 70);
+        d.add(job("initial", "large", 0)).unwrap();
+        let initial = step(&mut d, "initial");
+        done(&mut d, &initial, true);
+        d.add(job("replacement", "other", 0)).unwrap();
+        let unload = d.next_action().unwrap();
+        assert!(matches!(unload, Action::Unload { plan: 0 }));
+        d.start_model("small").unwrap();
+        sample(&mut d, 30);
+        if observe_while_unloading {
+            assert!(d.next_action().is_none());
+            assert_eq!(
+                d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+                "waiting_release"
+            );
+            assert_eq!(d.resources()["domains"]["cpu"]["reserved_mib"], 40);
+        }
+        done(&mut d, &unload, false);
+        let replacement = step(&mut d, "replacement");
+        assert!(d.next_action().is_none());
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            "waiting_sample"
+        );
+        sample(&mut d, 70);
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+        d.ready(2, json!({}));
+        done(&mut d, &replacement, true);
+        assert!(d.idle());
+    }
+}
+
+#[test]
+fn pending_start_only_receives_confirmed_trim_capacity() {
+    for (needed, confirmed, before, after) in [
+        (35, 30, "waiting_release", "ready"),
+        (35, 10, "waiting_release", "skipped_capacity"),
+        (50, 30, "skipped_capacity", "skipped_capacity"),
+    ] {
+        let mut cat = catalog();
+        cat.plans[1].resident_mib.insert("gpu".into(), 35);
+        cat.plans[2].resident_mib.insert("gpu".into(), needed);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("generating", "large", 0)).unwrap();
+        let first = step(&mut d, "generating");
+        let report = |phase, telemetry: Value| {
+            serde_json::from_value(json!({
+                "phase":phase, "telemetry":telemetry
+            }))
+            .unwrap()
+        };
+        d.complete(
+            &first,
+            report("prefill", json!({"reclaimable_mib":{"gpu":40}})),
+            1.,
+        );
+        d.add(job("short", "other", 8)).unwrap();
+        let trim = d.next_action().unwrap();
+        assert!(matches!(
+            trim,
+            Action::TrimMemory {
+                plan: 0,
+                mib: 30,
+                ..
+            }
+        ));
+        d.start_model("small").unwrap();
+        assert!(d.next_action().is_none());
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            before
+        );
+        assert!(d.cancel("short").unwrap());
+        d.complete(
+            &trim,
+            report("trim_memory", json!({"released_mib":confirmed})),
+            1.,
+        );
+        let last = step(&mut d, "generating");
+        done(&mut d, &last, true);
+        if after == "ready" {
+            assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+            d.ready(2, json!({}));
+        } else {
+            assert!(d.next_action().is_none());
+        }
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            after
+        );
+    }
+}
+
+#[test]
 fn cold_foreground_load_does_not_block_unrelated_prewarm() {
     let mut cat = catalog();
     cat.prewarm = vec!["large".into(), "small".into()];

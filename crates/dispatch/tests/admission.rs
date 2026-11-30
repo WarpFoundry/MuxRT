@@ -2292,6 +2292,85 @@ fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
 }
 
 #[test]
+fn explicit_start_borrows_unused_pool_quota_only_if_all_domains_can_fit() {
+    for (manual, host_need, expected) in [
+        (true, 15, "ready"),
+        (false, 15, "skipped_capacity"),
+        (true, 101, "skipped_capacity"),
+    ] {
+        let mut cat = catalog();
+        cat.plans[2].resident_mib.insert("gpu".into(), 30);
+        cat.plans[2].resident_mib.insert("cpu".into(), host_need);
+        cat.prewarm = vec!["small".into()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let pool = |quota: u64| json!({"gpu":{"quota":quota<<20,"allocated":4<<20,"revocable_mib":quota-4}});
+        d.add(job("owner", "large", 0)).unwrap();
+        let first = step(&mut d, "owner");
+        d.loaded(0, 1., json!({"resident_pool_bytes":pool(24)}));
+        done(&mut d, &first, true);
+        if manual {
+            d.start_model("small").unwrap();
+        }
+        if expected == "ready" {
+            let recall = d.next_action().unwrap();
+            assert!(matches!(
+                recall,
+                Action::RevokePool {
+                    plan: 0,
+                    mib: 10,
+                    ..
+                }
+            ));
+            d.start_model("small").unwrap();
+            assert!(d.next_action().is_none());
+            assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 80);
+            let report=serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{"revoked_mib":10,"resident_pool_bytes":pool(14)}})).unwrap();
+            d.complete(&recall, report, 1.);
+            assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+            d.ready(2, json!({}));
+        } else {
+            assert!(d.next_action().is_none());
+            assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 80);
+        }
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            expected
+        );
+    }
+}
+
+#[test]
+fn manual_start_settles_one_loan_at_a_time_across_donors() {
+    let mut cat = catalog();
+    cat.plans[0].resident_mib.insert("gpu".into(), 40);
+    cat.plans[1].resident_mib.insert("gpu".into(), 40);
+    cat.plans[2].resident_mib.insert("gpu".into(), 32);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let pool = |quota: u64| json!({"gpu":{"quota":quota<<20,"allocated":0,"revocable_mib":quota}});
+    for (i, model) in ["large", "other"].into_iter().enumerate() {
+        d.add(job(model, model, 0)).unwrap();
+        let open = step(&mut d, model);
+        d.loaded(i, 1., json!({"resident_pool_bytes":pool(8)}));
+        done(&mut d, &open, true);
+    }
+    d.start_model("small").unwrap();
+    for expected in [8, 4] {
+        let recall = d.next_action().unwrap();
+        assert!(matches!(recall,Action::RevokePool{mib,..} if mib==expected));
+        assert!(d.next_action().is_none());
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            "waiting_quota"
+        );
+        let report=serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{"revoked_mib":expected,"resident_pool_bytes":pool(8-expected)}})).unwrap();
+        d.complete(&recall, report, 1.);
+    }
+    assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+    d.ready(2, json!({}));
+    assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 100);
+}
+
+#[test]
 fn independent_start_can_wait_for_unused_quota_without_counting_it_as_physical_memory() {
     for (physical, receipt, expected) in [
         (20, 8, "ready"),
@@ -2362,6 +2441,26 @@ fn independent_start_can_wait_for_unused_quota_without_counting_it_as_physical_m
         );
         assert!(d.next_action().is_none());
         sample(&mut d, physical);
+        if receipt == 3 {
+            // The donor still offers five MiB. The explicit start can request the remainder;
+            // a refusal must leave the first receipt as the only credit.
+            let rest = d.next_action().unwrap();
+            assert!(matches!(
+                rest,
+                Action::RevokePool {
+                    plan: 0,
+                    mib: 5,
+                    ..
+                }
+            ));
+            let refusal = serde_json::from_value(
+                json!({"phase":"revoke_pool","telemetry":{"revoked_mib":0}}),
+            )
+            .unwrap();
+            d.complete(&rest, refusal, 1.);
+            assert!(d.next_action().is_none());
+            sample(&mut d, physical);
+        }
         if expected == "ready" {
             assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
             d.ready(2, json!({}));

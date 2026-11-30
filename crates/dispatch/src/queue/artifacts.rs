@@ -76,8 +76,8 @@ impl Dispatcher {
             return Vec::new();
         };
         state["artifacts"] = json!({"status":"failed","error":reason,"elapsed_ms":ms});
-        if self.pending_warm.contains(&plan) {
-            self.pending_warm.retain(|&p| p != plan);
+        if self.pending_warm.iter().any(|p| p.plan == plan) {
+            self.pending_warm.retain(|p| p.plan != plan);
             self.start_waits.remove(&plan);
             state["prewarm"] = json!({"status":"failed","error":reason,"elapsed_ms":ms});
         }

@@ -1,7 +1,14 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) struct PendingStart {
+    pub(super) plan: usize,
+    pub(super) explicit: bool,
+}
+
 pub(super) enum StartWait {
     Settlement,
+    Loan { owner: usize, domain: String },
     SampleAfter(Instant, BTreeSet<String>),
 }
 
@@ -24,8 +31,13 @@ impl Dispatcher {
         );
         let plan = &self.catalog.plans[index];
         if !self.residents.contains_key(&index) || plan.needs_memory_profile() {
-            if !self.pending_warm.contains(&index) {
-                self.pending_warm.push_back(index);
+            if let Some(start) = self.pending_warm.iter_mut().find(|s| s.plan == index) {
+                start.explicit = true;
+            } else {
+                self.pending_warm.push_back(PendingStart {
+                    plan: index,
+                    explicit: true,
+                });
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"pending"});
             }
@@ -107,11 +119,25 @@ impl Dispatcher {
         }
         // Keep blocked plans in submission order while checking independent queues.
         let mut position = 0;
-        while let Some(&index) = self.pending_warm.get(position) {
+        while let Some(&PendingStart {
+            plan: index,
+            explicit,
+        }) = self.pending_warm.get(position)
+        {
             let p = &self.catalog.plans[index];
             if self.awaiting_start_samples(index) {
                 position += 1;
                 continue;
+            }
+            if let Some(StartWait::Loan { owner, domain }) = self.start_waits.get(&index) {
+                if self
+                    .residents
+                    .get(owner)
+                    .is_some_and(|r| r.revoking_quota(domain) > 0)
+                {
+                    position += 1;
+                    continue;
+                }
             }
             if self.awaiting_queue_probe(p) {
                 position += 1;
@@ -172,11 +198,15 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
-            let settled = matches!(self.start_waits.remove(&index), Some(StartWait::Settlement));
+            let settled = matches!(
+                self.start_waits.get(&index),
+                Some(StartWait::Settlement | StartWait::Loan { .. })
+            );
             if compatible
                 && self.catalog.live_probe
                 && (settled || pending == Some(headroom::CapacityWait::Sample))
             {
+                self.start_waits.remove(&index);
                 self.refresh_start_samples(index);
                 if self.awaiting_start_samples(index) {
                     self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
@@ -185,12 +215,38 @@ impl Dispatcher {
                 // Re-run admission using the post-settlement sample, if the domain has a probe.
                 continue;
             }
-            if compatible && shortage.is_empty() && self.needs_release(index) {
+            let loan = if explicit && compatible && !shortage.is_empty() {
+                self.start_quota_loan(index, &shortage, &ledger, &required)
+            } else {
+                None
+            };
+            self.start_waits.remove(&index);
+            if compatible && (shortage.is_empty() || loan.is_some()) && self.needs_release(index) {
                 if self.preparing.contains_key(&index) {
                     position += 1;
                     continue;
                 }
                 return Some(self.start_preparation(index));
+            }
+            if let Some((owner, domain, mib)) = loan {
+                self.residents
+                    .get_mut(&owner)
+                    .unwrap()
+                    .begin_revocation(&domain, mib);
+                self.start_waits.insert(
+                    index,
+                    StartWait::Loan {
+                        owner,
+                        domain: domain.clone(),
+                    },
+                );
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                    json!({"status":"waiting_quota","domains":shortage});
+                return Some(Action::RevokePool {
+                    plan: owner,
+                    domain,
+                    mib,
+                });
             }
             if !compatible || !shortage.is_empty() || !p.needs_memory_profile() {
                 self.pending_warm.remove(position);
@@ -252,7 +308,7 @@ impl Dispatcher {
                     Some(_) => "ready",
                     None if self.preparing.contains_key(&i) => "installing",
                     None if self.retry_ms(i) > 0 => "backoff",
-                    None if self.pending_warm.contains(&i) => "pending",
+                    None if self.pending_warm.iter().any(|p| p.plan == i) => "pending",
                     None => "unloaded",
                 };
                 (

@@ -571,7 +571,7 @@ pub struct Dispatcher {
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
     stream_receipts: inputs::StreamReceipts,
-    pending_warm: VecDeque<usize>,
+    pending_warm: VecDeque<prewarm::PendingStart>,
     start_waits: BTreeMap<usize, prewarm::StartWait>,
     prepared: BTreeSet<usize>,
     preparing: BTreeMap<usize, Instant>,
@@ -643,15 +643,18 @@ impl Dispatcher {
                 p.id
             );
         }
-        let mut pending_warm = VecDeque::new();
+        let mut pending_warm: VecDeque<prewarm::PendingStart> = VecDeque::new();
         for id in &catalog.prewarm {
             let index = catalog
                 .plans
                 .iter()
                 .position(|p| &p.id == id)
                 .ok_or_else(|| anyhow::anyhow!("unknown prewarm plan {id}"))?;
-            if !pending_warm.contains(&index) {
-                pending_warm.push_back(index);
+            if !pending_warm.iter().any(|p| p.plan == index) {
+                pending_warm.push_back(prewarm::PendingStart {
+                    plan: index,
+                    explicit: false,
+                });
             }
         }
         Ok(Self {
@@ -850,12 +853,7 @@ impl Dispatcher {
                 self.order_deadlines(group, now);
             }
         }
-        let busy: BTreeSet<_> = self
-            .residents
-            .iter()
-            .filter(|(_, r)| r.busy.is_some() || r.maintenance)
-            .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
-            .collect();
+        let busy = self.busy_queues();
         let ledger = self.ledger();
         let available = self.available_for_grants();
         let eventual = self.headroom_after_commitments();
@@ -1334,8 +1332,7 @@ impl Dispatcher {
                 r.maintenance = true;
             }
             Action::RevokePool { domain, mib, .. } => {
-                r.pending_revocation = Some((domain.clone(), *mib));
-                r.maintenance = true;
+                r.begin_revocation(domain, *mib);
             }
             Action::TrimMemory { domain, mib, .. } | Action::TrimWeights { domain, mib, .. } => {
                 r.physical_release.insert(domain.clone(), *mib);
@@ -1980,8 +1977,9 @@ impl Dispatcher {
         shortage: Option<&str>,
     ) -> Vec<(String, Value)> {
         let retired = self.remove_resident(plan);
-        if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {
-            self.pending_warm.retain(|&index| index != plan);
+        if retired.is_some_and(|r| r.prewarming) || self.pending_warm.iter().any(|p| p.plan == plan)
+        {
+            self.pending_warm.retain(|p| p.plan != plan);
             self.start_waits.remove(&plan);
             let event = &mut self.lifecycle.get_mut(&plan).unwrap()["prewarm"];
             event["status"] = if let Some(domain) = shortage {

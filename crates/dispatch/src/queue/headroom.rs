@@ -89,6 +89,11 @@ fn observe_session_backing(
 }
 
 impl Resident {
+    pub(super) fn begin_revocation(&mut self, domain: &str, mib: u64) {
+        self.pending_revocation = Some((domain.to_owned(), mib));
+        self.maintenance = true;
+    }
+
     pub(super) fn revoking_quota(&self, domain: &str) -> u64 {
         self.pending_revocation
             .as_ref()
@@ -133,6 +138,84 @@ pub(super) enum CapacityWait {
 }
 
 impl Dispatcher {
+    pub(super) fn busy_queues(&self) -> BTreeSet<&String> {
+        self.residents
+            .iter()
+            .filter(|(_, r)| r.busy.is_some() || r.maintenance)
+            .flat_map(|(&i, _)| self.catalog.plans[i].compute.iter())
+            .collect()
+    }
+
+    fn reclaim_donors(&self, busy: &BTreeSet<&String>) -> Vec<(&usize, &Resident)> {
+        self.residents
+            .iter()
+            .filter(|(&plan, _)| {
+                !self.invalidated.contains_key(&plan)
+                    && self.catalog.plans[plan].compatible(&self.catalog)
+                    && self.catalog.plans[plan]
+                        .compute
+                        .iter()
+                        .all(|d| !busy.contains(d))
+            })
+            .collect()
+    }
+
+    fn quota_donor(
+        donors: &[(&usize, &Resident)],
+        requester: usize,
+        domain: &str,
+        missing: u64,
+    ) -> Option<(usize, u64)> {
+        donors
+            .iter()
+            .filter_map(|&(owner, r)| {
+                let amount = missing.min(r.pools.get(domain)?.revocable_mib);
+                (*owner != requester && amount > 0).then_some((*owner, amount, r.last))
+            })
+            .max_by_key(|(_, amount, last)| (*amount, std::cmp::Reverse(*last)))
+            .map(|(owner, amount, _)| (owner, amount))
+    }
+
+    /// A manual start may borrow unused quota when that alone covers every deficient domain.
+    pub(super) fn start_quota_loan(
+        &self,
+        requester: usize,
+        shortage: &[String],
+        ledger: &Ledger,
+        required: &[&Memory],
+    ) -> Option<(usize, String, u64)> {
+        let donors = self.reclaim_donors(&self.busy_queues());
+        let mut first = None;
+        for domain in shortage {
+            let mut need = ledger.deficit(domain, required);
+            if let Some(observed) = self.headroom.get(domain) {
+                let request = required.iter().fold(0u64, |n, m| {
+                    n.saturating_add(m.get(domain).copied().unwrap_or(0))
+                });
+                let free = observed.saturating_sub(self.gpu_reserve(domain));
+                if request > free {
+                    return None;
+                }
+                need = need.max(
+                    self.unsampled_commitments_mib(domain)
+                        .saturating_sub(free - request),
+                );
+            }
+            let unused = donors
+                .iter()
+                .filter_map(|(_, r)| r.pools.get(domain))
+                .fold(0u64, |n, p| n.saturating_add(p.revocable_mib));
+            if need > unused {
+                return None;
+            }
+            if first.is_none() {
+                let (owner, amount) = Self::quota_donor(&donors, requester, domain, need)?;
+                first = Some((owner, domain.clone(), amount));
+            }
+        }
+        first
+    }
+
     /// Plan one receipt at a time. Each following turn sees the confirmed physical returns.
     pub(super) fn reclaim_for(
         &self,
@@ -145,31 +228,13 @@ impl Dispatcher {
         if deficits.is_empty() {
             return None;
         }
-        let donors: Vec<_> = self
-            .residents
-            .iter()
-            .filter(|(&plan, _)| {
-                !self.invalidated.contains_key(&plan)
-                    && self.catalog.plans[plan].compatible(&self.catalog)
-                    && self.catalog.plans[plan]
-                        .compute
-                        .iter()
-                        .all(|d| !busy.contains(d))
-            })
-            .collect();
+        let donors = self.reclaim_donors(busy);
         for (domain, &missing) in deficits {
-            if let Some((&owner, amount, _)) = donors
-                .iter()
-                .filter_map(|&(owner, r)| {
-                    let amount = missing.min(r.pools.get(domain)?.revocable_mib);
-                    (*owner != requester && amount > 0).then_some((owner, amount, r.last))
-                })
-                .max_by_key(|(_, amount, last)| (*amount, std::cmp::Reverse(*last)))
-            {
+            if let Some((plan, mib)) = Self::quota_donor(&donors, requester, domain, missing) {
                 return Some(Action::RevokePool {
-                    plan: owner,
+                    plan,
                     domain: domain.clone(),
-                    mib: amount,
+                    mib,
                 });
             }
         }

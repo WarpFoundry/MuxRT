@@ -1,5 +1,6 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod install;
+pub mod launch;
 pub mod probe;
 pub mod profile;
 mod recovery;
@@ -46,7 +47,7 @@ impl Client {
             return Err(if reply["error_kind"] == "model_output_error" {
                 RequestFailure::ModelOutput(error.to_owned()).into()
             } else if reply["error_kind"] == "launch_capacity_denied" {
-                serde_json::from_value::<profile::LaunchDenied>(reply)?.into()
+                serde_json::from_value::<launch::LaunchDenied>(reply)?.into()
             } else if reply["error_kind"] == "worker_failure" {
                 WorkerFailure { response: reply }.into()
             } else {
@@ -160,10 +161,10 @@ impl Executor {
         } else {
             plan.clone()
         };
-        let _grant = profile::launch_grant(
+        let _grant = launch::launch_grant(
             catalog,
             &effective,
-            &profile::startup_need(&effective),
+            &launch::startup_need(&effective),
             catalog_root,
         )?;
         Ok(Self {

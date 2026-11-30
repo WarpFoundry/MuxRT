@@ -64,7 +64,7 @@ enum Event {
         Result<BTreeMap<String, contracts::QueueHealth>, String>,
     ),
     DeviceRetired(usize, String, f64),
-    LaunchDenied(usize, edge::profile::LaunchDenied, f64),
+    LaunchDenied(usize, edge::launch::LaunchDenied, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
 

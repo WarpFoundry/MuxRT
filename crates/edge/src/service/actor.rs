@@ -98,7 +98,7 @@ impl Actor {
                             edge::profile::apply(&cat.plans[index], &report),
                             report,
                         ),
-                        Err(error) if error.is::<edge::profile::LaunchDenied>() => {
+                        Err(error) if error.is::<edge::launch::LaunchDenied>() => {
                             Event::LaunchDenied(
                                 index,
                                 error.downcast().unwrap(),
@@ -117,7 +117,7 @@ impl Actor {
                 let mut loaded = None;
                 let result: Result<Outcome> = (|| {
                     if instance.is_none() {
-                        let _grant = edge::profile::launch_grant(&cat, &plan, &need, &root)?;
+                        let _grant = edge::launch::launch_grant(&cat, &plan, &need, &root)?;
                         let worker = Instance::load_prepared(
                             &cat.plugins[&plan.plugin],
                             &plan,
@@ -152,7 +152,7 @@ impl Actor {
                     }
                 })();
                 if let Err(error) = &result {
-                    if let Some(denial) = error.downcast_ref::<edge::profile::LaunchDenied>() {
+                    if let Some(denial) = error.downcast_ref::<edge::launch::LaunchDenied>() {
                         let _ = events.send(Event::LaunchDenied(
                             index,
                             denial.clone(),

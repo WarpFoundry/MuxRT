@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "plugins"))
 from runtime.extension import load_module
 from runtime.device_plugins import discover
 from runtime import model_package
+from deployment import read_deployment, select, fix_capacity
 
 
 def devices():
@@ -45,7 +46,14 @@ def build(args):
         raise ValueError("--gpu-only requires a detected CUDA GPU")
     overrides = getattr(args, "catalog_adapter", [])
     plans, plugins = [], {}
-    for folder in args.models:
+    models, settings = read_deployment(getattr(args, "deployment", None), args.models)
+    if not models:
+        raise ValueError("provide at least one model")
+    legacy = getattr(args, "legacy_elastic", False)
+    if settings and (legacy or allowed or gpu_only or getattr(args, "gpu_layers", None) is not None):
+        raise ValueError("per-model deployment cannot be combined with global placement flags")
+    for folder in models:
+        row = settings.get(folder.resolve(), {})
         choices = []
         backend_errors = []
         package_targets = ()
@@ -94,6 +102,11 @@ def build(args):
             candidates = [p for p in candidates if not gpu_only or all(dev.startswith("cuda:") for dev in p["compute"])]
             if allowed:
                 candidates = [p for p in candidates if set(p["compute"]) <= allowed]
+            if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
+                candidates = select(candidates, row)
+            for candidate in candidates:
+                if not legacy and len(candidate["compute"]) == 1 and candidate["compute"][0].startswith(("cuda:", "npu:")):
+                    fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")
             for name, worker in workers.items():
@@ -155,7 +168,9 @@ def build(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("models", type=Path, nargs="+")
+    p.add_argument("models", type=Path, nargs="*")
+    p.add_argument("--deployment", type=Path, help="JSON model paths and per-model device selection; omitted device selects GPU")
+    p.add_argument("--legacy-elastic", action="store_true", help="replay legacy multi-device elastic catalogs")
     p.add_argument("--python", default=sys.executable)
     p.add_argument("--device", action="append", default=[], metavar="QUEUE", help="eligible compute ID; repeat to allow multiple devices")
     p.add_argument("--device-plugin", action="append", type=Path, default=[], help="trusted device provider entry; matching ID replaces built-in")
@@ -200,6 +215,6 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.step_slice_ms is not None and not 0 < a.step_slice_ms < 1 << 64:
         p.error("--step-slice-ms must be a positive uint64")
-    if a.variant and len(a.models) != 1:
+    if a.variant and not a.deployment and len(a.models) != 1:
         p.error("--variant selects one model root")
     print(json.dumps(build(a), ensure_ascii=False, indent=2))

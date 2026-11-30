@@ -1,0 +1,32 @@
+{
+  "before": {
+    "host_budget_mib": 2752,
+    "quota_before_bytes": 100663296,
+    "quota_after_bytes": 82837504,
+    "allocated_before_bytes": 39813120,
+    "allocated_after_bytes": 39813120,
+    "revoked_mib": 17,
+    "start_status": "skipped_capacity",
+    "npu_start_requests": 2,
+    "npu_class": 3,
+    "npu_busy_delta_us": 1014,
+    "prompt_tokens": 43,
+    "resume_prefill_tokens": 3,
+    "resume_source": "host"
+  },
+  "after": {
+    "host_budget_mib": 2752,
+    "quota_before_bytes": 100663296,
+    "quota_after_bytes": 82837504,
+    "allocated_before_bytes": 39813120,
+    "allocated_after_bytes": 39813120,
+    "revoked_mib": 17,
+    "start_status": "waiting_quota",
+    "npu_start_requests": 1,
+    "npu_class": 3,
+    "npu_busy_delta_us": 1010,
+    "prompt_tokens": 43,
+    "resume_prefill_tokens": 3,
+    "resume_source": "host"
+  }
+}

@@ -1,6 +1,7 @@
 """Hold a real GPU unload receipt while an NPU model asks to use the same host budget."""
 
 import argparse
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -16,6 +17,38 @@ from compute_health import wait_for
 from intel_npu import classify_sample
 from package_checkpoints import serve
 from service import ROOT, call
+
+
+@contextmanager
+def held_worker(sock, logs, plan_id):
+    def pid():
+        for path in logs.glob("*.jsonl"):
+            for line in path.read_text().splitlines(keepends=True):
+                if line.endswith("\n"):
+                    event = json.loads(line)
+                    if (
+                        event["event"] == "instance_loaded"
+                        and event["fields"]["instance"]["plan"] == plan_id
+                    ):
+                        return event["fields"]["worker_pid"]
+
+    worker = wait_for(pid, bool)
+    # Verify that the selected PID belongs to this private service. Keep a stable signal handle.
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(str(sock))
+        server, _, _ = struct.unpack(
+            "3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        )
+    fd = os.pidfd_open(worker)
+    try:
+        assert os.getpgid(worker) == server
+        signal.pidfd_send_signal(fd, signal.SIGSTOP)
+        try:
+            yield
+        finally:
+            signal.pidfd_send_signal(fd, signal.SIGCONT)
+    finally:
+        os.close(fd)
 
 
 def trial(folder, config, sample, binary, old):
@@ -54,46 +87,20 @@ def trial(folder, config, sample, binary, old):
         def state(plan):
             return call(sock, {"instances": True})["instances"][plan["id"]]
 
-        def pid():
-            for path in logs.glob("*.jsonl"):
-                for line in path.read_text().splitlines(keepends=True):
-                    if line.endswith("\n"):
-                        event = json.loads(line)
-                        if (
-                            event["event"] == "instance_loaded"
-                            and event["fields"]["instance"]["plan"] == gpu["id"]
-                        ):
-                            return event["fields"]["worker_pid"]
-
-        worker = wait_for(pid, bool)
-        # Verify that the selected PID belongs to this private service. Keep a stable signal handle.
-        with socket.socket(socket.AF_UNIX) as client:
-            client.connect(str(sock))
-            server, _, _ = struct.unpack(
-                "3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        with held_worker(sock, logs, gpu["id"]):
+            pending = pool.submit(call, sock, dict(req, id="replacement"))
+            wait_for(lambda: state(gpu), lambda row: row["state"] == "maintenance")
+            start = call(sock, {"start_model": npu["id"]})
+            assert start["plan"] == npu["id"]
+            status = wait_for(
+                lambda: (
+                    (state(npu)["lifecycle"] or {}).get("prewarm", {}).get("status")
+                ),
+                lambda s: s in ("waiting_release", "skipped_capacity"),
             )
-        fd = os.pidfd_open(worker)
-        try:
-            assert os.getpgid(worker) == server
-            signal.pidfd_send_signal(fd, signal.SIGSTOP)
-            try:
-                pending = pool.submit(call, sock, dict(req, id="replacement"))
-                wait_for(lambda: state(gpu), lambda row: row["state"] == "maintenance")
-                start = call(sock, {"start_model": npu["id"]})
-                assert start["plan"] == npu["id"]
-                status = wait_for(
-                    lambda: (
-                        (state(npu)["lifecycle"] or {}).get("prewarm", {}).get("status")
-                    ),
-                    lambda s: s in ("waiting_release", "skipped_capacity"),
-                )
-                assert status == ("skipped_capacity" if old else "waiting_release")
-                held = call(sock, {"resources": True})["domains"][host]
-                assert held["reserved_mib"] == 900 and not pending.done()
-            finally:
-                signal.pidfd_send_signal(fd, signal.SIGCONT)
-        finally:
-            os.close(fd)
+            assert status == ("skipped_capacity" if old else "waiting_release")
+            held = call(sock, {"resources": True})["domains"][host]
+            assert held["reserved_mib"] == 900 and not pending.done()
         assert pending.result()["ok"] == control
         if old:
             assert state(npu)["state"] == "unloaded"

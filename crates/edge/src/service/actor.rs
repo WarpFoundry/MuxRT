@@ -1,0 +1,190 @@
+//! Executes commands for one plan and reports their outcomes to the service.
+use super::{Event, Startup};
+use anyhow::{Context, Result};
+use contracts::Catalog;
+use dispatch::queue::{Action, BoundaryCapture};
+use edge::{
+    journal::Journal,
+    worker::{Instance, Outcome},
+};
+use std::{
+    path::PathBuf,
+    sync::{
+        mpsc::{self, Sender},
+        Arc, Mutex,
+    },
+    thread,
+    time::Instant,
+};
+
+pub(super) enum ActorCommand {
+    Capture(BoundaryCapture),
+    Run(Action, Option<dispatch::queue::StepBudget>, Option<String>),
+    Retire(String),
+}
+pub(super) struct Actor {
+    pub(super) commands: Sender<ActorCommand>,
+    pub(super) slot: Arc<Mutex<Option<Instance>>>,
+}
+impl Actor {
+    pub(super) fn reap_if_exited(&self) -> Option<(std::process::ExitStatus, f64)> {
+        let mut slot = self.slot.try_lock().ok()?;
+        let start = Instant::now();
+        let status = slot.as_mut()?.try_wait().ok()??;
+        drop(slot.take());
+        Some((status, start.elapsed().as_secs_f64() * 1000.))
+    }
+
+    pub(super) fn spawn(
+        index: usize,
+        need: contracts::Memory,
+        plan: contracts::Plan,
+        cat: Arc<Catalog>,
+        root: PathBuf,
+        events: Sender<Event>,
+        journal: Journal,
+    ) -> Actor {
+        let (tx, rx) = mpsc::channel::<ActorCommand>();
+        let slot = Arc::new(Mutex::new(None::<Instance>));
+        let worker = slot.clone();
+        thread::spawn(move || {
+            for command in rx {
+                let mut instance = worker.lock().unwrap();
+                let start = Instant::now();
+                let (a, budget, tier_id) = match command {
+                    ActorCommand::Run(a, budget, tier_id) => (a, budget, tier_id),
+                    ActorCommand::Capture(task) => {
+                        let result = instance
+                            .as_mut()
+                            .context("missing checkpoint worker")
+                            .and_then(|worker| worker.capture_service_boundary(&task));
+                        match result {
+                            Ok(saved) => {
+                                let _ = events.send(Event::Captured(task, saved));
+                            }
+                            Err(error) => {
+                                drop(instance.take());
+                                let _ = events.send(Event::DeviceRetired(
+                                    index,
+                                    format!("{error:#}"),
+                                    start.elapsed().as_secs_f64() * 1000.,
+                                ));
+                                break;
+                            }
+                        }
+                        continue;
+                    }
+                    ActorCommand::Retire(reason) => {
+                        drop(instance.take());
+                        let _ = events.send(Event::DeviceRetired(
+                            index,
+                            reason,
+                            start.elapsed().as_secs_f64() * 1000.,
+                        ));
+                        break;
+                    }
+                };
+                if plan.needs_memory_profile() {
+                    let result = edge::profile::calibrate(
+                        &cat,
+                        &cat.plans[index],
+                        &root,
+                        journal.clone(),
+                        Some(&need),
+                    );
+                    let event = match result {
+                        Ok(report) => Event::Profiled(
+                            index,
+                            edge::profile::apply(&cat.plans[index], &report),
+                            report,
+                        ),
+                        Err(error) if error.is::<edge::profile::LaunchDenied>() => {
+                            Event::LaunchDenied(
+                                index,
+                                error.downcast().unwrap(),
+                                start.elapsed().as_secs_f64() * 1000.,
+                            )
+                        }
+                        Err(error) => Event::DeviceRetired(
+                            index,
+                            format!("GPU profiling failed: {error:#}"),
+                            start.elapsed().as_secs_f64() * 1000.,
+                        ),
+                    };
+                    let _ = events.send(event);
+                    break;
+                }
+                let mut loaded = None;
+                let result: Result<Outcome> = (|| {
+                    if instance.is_none() {
+                        let _grant = edge::profile::launch_grant(&cat, &plan, &need, &root)?;
+                        let worker = Instance::load_prepared(
+                            &cat.plugins[&plan.plugin],
+                            &plan,
+                            &root,
+                            journal.clone(),
+                        )?;
+                        loaded = Some(Startup {
+                            elapsed_ms: start.elapsed().as_secs_f64() * 1000.,
+                            load: worker.load_report().clone(),
+                            // A scheduled prewarm delivers its own receipt via Outcome::Ready.
+                            demand_warmup: (!matches!(a, Action::Prewarm { .. })
+                                && !worker.warmup_report().is_null())
+                            .then(|| worker.warmup_report().clone()),
+                        });
+                        *instance = Some(worker);
+                    }
+                    let instance = instance.as_mut().context("missing instance")?;
+                    if let Some(id) = tier_id {
+                        let tier = plan
+                            .execution_tiers
+                            .iter()
+                            .find(|t| t.id == id)
+                            .context("missing execution tier")?;
+                        let (out, observed) =
+                            edge::profile::measure_dispatch(instance, &plan, tier, &a, budget)?;
+                        if let Some(sample) = observed {
+                            let _ = events.send(Event::TierMeasured(index, id, sample));
+                        }
+                        Ok(out)
+                    } else {
+                        instance.process_with_budget(&a, budget)
+                    }
+                })();
+                if let Err(error) = &result {
+                    if let Some(denial) = error.downcast_ref::<edge::profile::LaunchDenied>() {
+                        let _ = events.send(Event::LaunchDenied(
+                            index,
+                            denial.clone(),
+                            start.elapsed().as_secs_f64() * 1000.,
+                        ));
+                        break;
+                    }
+                }
+                let stop = matches!(a, Action::Unload { .. })
+                    || matches!(result, Ok(Outcome::Parked(_)))
+                    || result.is_err();
+                let retirement_ms = stop.then(|| {
+                    let retiring = Instant::now();
+                    drop(instance.take());
+                    retiring.elapsed().as_secs_f64() * 1000.
+                });
+                let out = result.unwrap_or_else(|e: anyhow::Error| Outcome::Lost(format!("{e:#}")));
+                if events
+                    .send(Event::Done(
+                        a,
+                        out,
+                        start.elapsed().as_secs_f64() * 1000.0,
+                        loaded,
+                        retirement_ms,
+                    ))
+                    .is_err()
+                    || stop
+                {
+                    break;
+                }
+            }
+        });
+        Actor { commands: tx, slot }
+    }
+}

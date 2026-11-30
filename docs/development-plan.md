@@ -14,6 +14,10 @@
 
 ## 研发边界
 
+### 共享服务的实现边界
+
+CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在 [transport.rs](../crates/edge/src/service/transport.rs)。[服务主循环](../crates/edge/src/service/mod.rs)组装采样器、调度器和工作进程，并派发调度器选出的动作。[事件处理](../crates/edge/src/service/events.rs)将执行结果、故障和设备观测交还给相应所有者，并回复客户端。[实例命令执行](../crates/edge/src/service/actor.rs)负责单个计划的装载、运行和进程退出确认；[跨实例迁移](../crates/edge/src/service/relocation.rs)在调度器授额后协调源与目标。调度核心位于独立的 `dispatch` crate，直连 SDK 直接使用 `edge` 库中的实例运行时。调整本机传输协议只需验证接入映射与现有事件的兼容性。
+
 | 责任方 | 拥有的决定和状态 | 对外承诺 |
 |---|---|---|
 | 全局调度器与可替换策略 | 按任务能力、模型版本、质量与设备约束选计划；拥有整机预算、队列、准入、驻留、让路和逐步组批决策 | 派发有额度的工作项，在执行器确认释放后归还额度。持续记录前台等待和后台进展 |

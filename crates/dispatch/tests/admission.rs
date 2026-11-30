@@ -4227,3 +4227,33 @@ fn launch_on_a_second_queue_includes_pending_shared_host_allocations() {
     done(&mut d, &first, true);
     assert_eq!(d.launch_need(second.plan())["cpu:0"], 20);
 }
+
+#[test]
+fn calibrated_pool_protects_only_remaining_backing_plus_its_non_pool_margin() {
+    use std::time::Instant;
+    let mib = 1 << 20;
+    let mut cat = catalog();
+    cat.devices.insert("gpu".into(), 160);
+    let p = &mut cat.plans[0];
+    p.profiled_headroom_mib.insert("gpu".into(), 32);
+    p.profiled_pool_pending_mib.insert("gpu".into(), 24);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let sample = |d: &mut Dispatcher, started| {
+        d.observe_headroom(started, [("gpu".into(), 52)].into());
+        d.resources()["domains"]["gpu"]["grantable_mib"]
+            .as_u64()
+            .unwrap()
+    };
+    let pool = |n| json!({"resident_pool_bytes":{"gpu":{"quota":24*mib,"allocated":n*mib}}});
+    d.add(job("owner", "large", 0)).unwrap();
+    let open = step(&mut d, "owner");
+    d.loaded(0, 1., pool(0));
+    done(&mut d, &open, false);
+    let dispatch = step(&mut d, "owner");
+    let overlapped = Instant::now();
+    let update =
+        serde_json::from_value(json!({"phase":"update","tokens":1,"telemetry":pool(12)})).unwrap();
+    d.complete(&dispatch, update, 1.);
+    assert_eq!(sample(&mut d, overlapped), 20);
+    assert_eq!(sample(&mut d, Instant::now()), 32);
+}

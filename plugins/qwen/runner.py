@@ -752,6 +752,8 @@ def serve():
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 value = snapshot(r["domain"], r["reset"])
+                if not r["reset"] and worker:
+                    value["resident_pool"] = worker.pool_report().get("resident_pool_bytes", {}).get(r["domain"])
             elif op == "load":
                 worker = Instance(r["plan"])
                 value = worker.load_report

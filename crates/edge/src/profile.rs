@@ -134,7 +134,15 @@ fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memory) -> Resu
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+struct PoolSample {
+    quota: u64,
+    allocated: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct Sample {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resident_pool: Option<PoolSample>,
     driver_mib: u64,
     tensor_bytes: u64,
     reserved_bytes: u64,
@@ -144,6 +152,17 @@ struct Sample {
     cuda_version: String,
 }
 impl Sample {
+    fn pending_pool_mib(&self) -> Result<u64> {
+        let Some(pool) = &self.resident_pool else {
+            return Ok(0);
+        };
+        Ok(pool
+            .quota
+            .checked_sub(pool.allocated)
+            .context("measured resident pool allocation exceeds its quota")?
+            .div_ceil(MIB))
+    }
+
     fn peak_since(&self, before: &Sample) -> u64 {
         let overhead = |s: &Sample| s.driver_mib.saturating_sub(s.reserved_bytes / MIB);
         self.driver_mib.max(
@@ -159,6 +178,7 @@ pub struct Report {
     key: String,
     pub device: String,
     pub resident_mib: u64,
+    pub resident_with_pool_mib: u64,
     pub load_peak_mib: u64,
     pub forward_extra_mib: u64,
     pub cases: Vec<Value>,
@@ -248,7 +268,7 @@ fn cache_file(cat: &Catalog, plan: &Plan, root: &Path) -> Result<(String, PathBu
     let plugin = &cat.plugins[&plan.plugin];
     let mut hash = Sha256::new();
     hash.update(serde_json::to_vec(&(
-        3,
+        4,
         plan,
         plugin,
         &cat.features,
@@ -324,10 +344,16 @@ pub fn apply(plan: &Plan, r: &Report) -> Plan {
     } else {
         cfg.resident_floor_mib
     };
-    let resident = padded(r.resident_mib).max(resident_floor);
+    let resident = padded(r.resident_with_pool_mib).max(resident_floor);
     p.resident_mib.insert(d.clone(), resident);
     p.profiled_headroom_mib
         .insert(d.clone(), resident.saturating_sub(r.load.driver_mib));
+    if let Some(pool) = &r.load.resident_pool {
+        p.profiled_pool_pending_mib.insert(
+            d.clone(),
+            pool.quota.saturating_sub(pool.allocated).div_ceil(MIB),
+        );
+    }
     if p.load_work_mib.is_empty() {
         p.load_work_mib = p.batch_workspace(1).clone();
     }
@@ -389,6 +415,7 @@ pub fn calibrate(
         key,
         device: d.clone(),
         resident_mib: load.driver_mib,
+        resident_with_pool_mib: load.driver_mib.saturating_add(load.pending_pool_mib()?),
         load_peak_mib: load.peak_since(&initial),
         forward_extra_mib: 0,
         reused: false,
@@ -449,6 +476,9 @@ pub fn calibrate(
         // Persistent weights, library handles and allocator caches first touched by a forward
         // remain charged even while the instance waits for its next request.
         report.resident_mib = report.resident_mib.max(end.driver_mib);
+        report.resident_with_pool_mib = report
+            .resident_with_pool_mib
+            .max(end.driver_mib.saturating_add(end.pending_pool_mib()?));
         highest_forward = highest_forward.max(peak);
         report
             .cases

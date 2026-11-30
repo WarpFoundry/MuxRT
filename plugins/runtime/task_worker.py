@@ -143,6 +143,8 @@ def serve(load, *, output=None, checkpoint_factory=None):
             elif op == "profile_memory":
                 from devices.cuda.profile_memory import snapshot
                 result = snapshot(req["domain"], req["reset"])
+                if not req["reset"] and read_pools:
+                    result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
                 backend = load(req["plan"])
                 next_work = getattr(backend, "next_work_mib", None)

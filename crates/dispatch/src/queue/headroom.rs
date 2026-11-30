@@ -618,15 +618,11 @@ impl Dispatcher {
                 let pool = resident
                     .pools
                     .get(domain)
-                    .map_or(0, |p| (p.quota - p.allocated).div_ceil(MIB));
-                let slack = self.catalog.plans[*i]
-                    .profiled_headroom_mib
-                    .get(domain)
-                    .copied()
-                    .unwrap_or(0);
+                    .map(|p| (p.quota - p.allocated).div_ceil(MIB));
+                let slack = self.catalog.plans[*i].profiled_headroom(domain, pool);
                 *left = left.saturating_sub(
                     objects
-                        .saturating_add(pool)
+                        .saturating_add(pool.unwrap_or(0))
                         .max(slack.min(resident.charged.get(domain).copied().unwrap_or(0))),
                 );
             }
@@ -698,11 +694,10 @@ impl Dispatcher {
                 }
             };
             // A free-memory sample cannot see lazy first-forward allocations or the safety margin.
-            let slack = self.catalog.plans[*i]
-                .profiled_headroom_mib
-                .get(domain)
-                .copied()
-                .unwrap_or(0);
+            let slack = self.catalog.plans[*i].profiled_headroom(
+                domain,
+                resident.pools.contains_key(domain).then_some(pending),
+            );
             reserve(&resident.charged, resident.first_ack, pending.max(slack));
             if resident.busy.is_some() || resident.prewarming || resident.parking {
                 reserve(&resident.workspace, None, 0);

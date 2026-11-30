@@ -140,6 +140,9 @@ pub struct Plan {
     /// A profiled grant can cover lazy allocations and safety margin absent from physical samples.
     #[serde(skip)]
     pub profiled_headroom_mib: Memory,
+    /// Unallocated pool capacity already included in the calibration-time load margin.
+    #[serde(skip)]
+    pub profiled_pool_pending_mib: Memory,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_profile: Option<MemoryProfile>,
     pub id: String,
@@ -293,6 +296,16 @@ impl Plan {
     /// Applied profiles retain the deployment settings for the worker and future tier measurements.
     pub fn needs_memory_profile(&self) -> bool {
         self.memory_profile.is_some() && self.profiled_headroom_mib.is_empty()
+    }
+
+    pub fn profiled_headroom(&self, domain: &str, pending_pool: Option<u64>) -> u64 {
+        let slack = self.profiled_headroom_mib.get(domain).copied().unwrap_or(0);
+        match (self.profiled_pool_pending_mib.get(domain), pending_pool) {
+            (Some(initial), Some(pending)) => {
+                slack.saturating_sub(*initial).saturating_add(pending)
+            }
+            _ => slack,
+        }
     }
 
     pub fn step_batch_group(

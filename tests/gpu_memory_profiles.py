@@ -149,6 +149,38 @@ def trial(directory, config):
             available.returncode == 0
             and json.loads(available.stdout)["ok"] == bge_output
         ), available.stderr
+        # Both SDKs load before reading stdin. The winner stays resident until it receives a job.
+        wait_for(lambda: free(d), lambda n: n >= empty_free - 16)
+        contenders = []
+        try:
+            for _ in range(2):
+                contenders.append(
+                    subprocess.Popen(
+                        [SDK, statefile, bge["id"]],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        env=env,
+                    )
+                )
+            wait_for(
+                lambda: [p.poll() for p in contenders],
+                lambda codes: any(v is not None for v in codes),
+            )
+            (rejected,) = [p for p in contenders if p.poll() is not None]
+            assert (
+                rejected.returncode and "GPU admission denied" in rejected.stderr.read()
+            )
+            (winner,) = [p for p in contenders if p is not rejected]
+            out, err = winner.communicate(req, timeout=30)
+            assert winner.returncode == 0 and json.loads(out)["ok"] == bge_output, err
+        finally:
+            for process in contenders:
+                if process.poll() is None:
+                    process.stdin.close()
+                    process.wait(timeout=30)
+        wait_for(lambda: free(d), lambda n: n >= empty_free - 16)
         start(sock, ddim)
         assert query(sock, ddim) == ddim_output
         held_free = free(d)
@@ -180,6 +212,7 @@ def trial(directory, config):
             "reserve_mib": reserve,
             "independent_sdk_refusal": denied.stderr.strip(),
             "service_refused": True,
+            "simultaneous_sdk_starts_admitted": 1,
             "healthy_ddim_unchanged": True,
         },
     }

@@ -27,7 +27,7 @@
         ],
         "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
         "forward_extra_mib": 0,
-        "key": "160db22693559b342f6c0826ab7d607ec7e3f9feacb9320c4d630cf0a0d2029b",
+        "key": "1332cebfe1837fc6e9bb082a6e4c572b34176c10e5d50e3e7c107d1ec5bddabd",
         "load": {
           "cuda_version": "12.8",
           "driver_mib": 230,
@@ -68,7 +68,7 @@
         ],
         "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
         "forward_extra_mib": 0,
-        "key": "279deb2b293068ef6b94a28ff1176d1e3cc90dee4f3a3bf95440362701ae11ef",
+        "key": "7a9c73316523804ef3123333f932d78dede2f6365fcfa84488631686f73b1329",
         "load": {
           "cuda_version": "12.8",
           "driver_mib": 130,
@@ -93,6 +93,7 @@
     "reserve_mib": 14984,
     "independent_sdk_refusal": "Error: GPU admission denied for bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: need 593 MiB, free 15417 MiB, reserve 14984 MiB, device budget 15609 MiB",
     "service_refused": true,
+    "simultaneous_sdk_starts_admitted": 1,
     "healthy_ddim_unchanged": true
   },
   "transient_regression": {

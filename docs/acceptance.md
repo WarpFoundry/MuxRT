@@ -1393,3 +1393,11 @@ Intel AI Boost 真机以单行和双行 MNIST 静态图运行校准。每个图�
 Rust 调度回归另用两个计算队列申请同一个主存域，每个冷启动需要 20 MiB。另一个队列已获批但未确认装载时，第二次启动须保护 40 MiB；首个请求完成、常驻已确认后，第二次启动只需再保护 20 MiB。跨进程启动锁覆盖初始化，后续推理走各自的执行队列。
 
 准备 release 服务、SDK 示例和 Intel NPU worker，在可访问设备节点、已配置 Level Zero 且安装 ONNX、aiohttp 的环境中运行 `python3 tests/shared_host_launch.py MNIST_FIXTURE /tmp/shared-host-launch.json`。[真机回执](../evidence/intel-npu/shared-host-launch.json)
+
+### 校准额度进入模型执行器和延迟分配的设备池
+
+RTX 5060 Ti 上的一个外部 CUDA 包在双行前向申请并释放 40 MiB。修复前，服务账本给该实例 198 MiB 常驻、52 MiB 工作区，包内仍读到 384 MiB 和 48 MiB。修复后，普通业务请求读回服务批准的值和部署配置的 30% 余量。独立 SDK 首次校准及命中缓存的装载也分别按对应报告传入预算。复验运行 `tests/gpu_memory_profiles.py`。[正式模型包读取的预算](../evidence/small-gpu/profiled-worker-budget.json)
+
+另一个包声明 96 MiB 常驻池。装载时驱动占 168 MiB，池已分配 16 MiB。代表性前向结束时驱动占 184 MiB，池已分配 32 MiB。两个阶段计入未分配额度后均为 248 MiB；加 20% 余量后授予 298 MiB。正式实例随后填满整个池，六个真实 CUDA 缓冲区的校验和为 42，常驻授额保持 298 MiB。复验使用 `python3 tests/gpu_profiled_pool.py MODEL_PYTHON /tmp/pool.json`。[CUDA 池的逐阶段回执](../evidence/small-gpu/profiled-resident-pool.json)
+
+Qwen3.5-0.8B 同时开启 8 MiB KV 页池和 104 MiB 前缀缓存。BF16 和逐 token、逐头 INT8 KV 计划分别校准，实测阶段末最高进程占用均为 1,268 MiB，含尚未分配池容量的上界均为 1,380 MiB，15% 余量后授予 1,587 MiB。两份计划均通过原有前缀分叉、精确边界和共享域隔离回放。输入在第 53 个 token 分叉时，从位置 40 恢复，输出与各自冷启动一致。复验在原两份前缀回放清单上为 `next-token` 增加代表输入（token ID 42 至 65，选取 ID 42 至 46，最多 10 步）及部署版本，再运行 `tests/prefix_boundaries.py`。[Qwen 两种布局的完整回放](../evidence/small-gpu/profiled-qwen-prefix.json)

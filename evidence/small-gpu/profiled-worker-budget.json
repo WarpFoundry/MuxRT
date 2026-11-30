@@ -1,0 +1,23 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "batch_width": 2,
+  "transient_peak_mib": 40,
+  "declared_gpu_budget_mib": {
+    "resident_mib": 384,
+    "work_mib": 48
+  },
+  "service_worker_budget": {
+    "margin_percent": 30,
+    "resident_mib": 198,
+    "work_mib": 52
+  },
+  "cached_sdk_matches_service": true,
+  "cold_sdk_worker_budget": {
+    "margin_percent": 30,
+    "resident_mib": 198,
+    "work_mib": 52
+  },
+  "first_real_call": 1,
+  "failed_profile_released_grants": true,
+  "failed_profile_cached": false
+}

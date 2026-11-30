@@ -1553,3 +1553,7 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 保留 96 MiB 主存前缀池额度，其中 39,
 ### 初版调度架构综合审查
 
 审查按四层十项职责追踪接入、选路、准入、派发、归还与故障恢复。修复了直连 SDK 对全局动作类型的依赖、服务与 SDK 的计划检查差异、观测流量下的派发饥饿，以及形状成本和时限预测之间的不一致。无调度器依赖的 SDK 构建已验证。完整报告含各模块状态归属、四模型串行对照与剩余时限缺口。[架构审查](architecture-review.md)
+
+## External model package replay
+
+On an RTX 5060 Ti, the extracted W8 model retained 87.5% of the intermediate channels specified by its recipe. The original catalog and the independently packaged worker returned identical token IDs for six greedy requests and identical top-128 log probabilities and tail probability for a next-token request. The clean engine checkout ran against the installed release. Qwen generation, Kev classification, Whisper transcription and BGE similarity also matched their small-model regression fixtures. The isolation replay terminated the active text worker while a Whisper session remained open and checked its completed transcript and the surviving embedding worker. The report includes individual wall times and separates first installation from warm requests. [Replay measurements](../tests/evidence/4b/external-model-packages.json)

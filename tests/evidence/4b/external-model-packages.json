@@ -1,0 +1,131 @@
+{
+  "base_engine": "c3f1bda",
+  "engine": "f9884a0",
+  "model_source": "b986470",
+  "hardware": "NVIDIA GeForce RTX 5060 Ti",
+  "release": "48ceffe30f29a3a434b4d84a91ca5df47e0158642a684aec8dfb710a1f32342f",
+  "variant": {
+    "layout": "gate-up-packed",
+    "dtype": "int8-per-row",
+    "retained_fraction": 0.875
+  },
+  "workload": {
+    "service": "local Unix socket",
+    "batch": 1,
+    "chat_request": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Copy this sequence exactly: red blue green gold red blue green gold red blue green gold."
+        }
+      ],
+      "max_tokens": 12,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    },
+    "next_token_request": {
+      "input_ids": [
+        1114,
+        6105,
+        5983,
+        6414
+      ],
+      "k": 128
+    }
+  },
+  "method": "Each run starts a new service. One first request and five warm requests are timed client-side. The first package run includes installation into an empty cache. The clean checkout uses the installed cache. The legacy catalog retains its original plan ID.",
+  "timings": {
+    "baseline": {
+      "first_request_s": 5.21337383397622,
+      "warm_requests_s": [
+        0.3204261770006269,
+        0.32137124997098,
+        0.31928594096098095,
+        0.3188780199852772,
+        0.3212848110124469
+      ],
+      "warm_median_s": 0.3204261770006269,
+      "next_token_s": 0.13233138900250196
+    },
+    "package": {
+      "first_request_s": 31.804948434990365,
+      "warm_requests_s": [
+        0.36330243200063705,
+        0.3775431209942326,
+        0.35183828900335357,
+        0.35197484702803195,
+        0.331639462034218
+      ],
+      "warm_median_s": 0.35197484702803195,
+      "next_token_s": 0.1466033780016005
+    },
+    "clean": {
+      "first_request_s": 6.179129210009705,
+      "warm_requests_s": [
+        0.3232284789555706,
+        0.3233372130198404,
+        0.3239742089645006,
+        0.32447148102801293,
+        0.3232402839930728
+      ],
+      "warm_median_s": 0.3233372130198404,
+      "next_token_s": 0.13741156598553061
+    },
+    "legacy-catalog": {
+      "first_request_s": 5.19828570302343,
+      "warm_requests_s": [
+        0.321794530027546,
+        0.3199080749764107,
+        0.31914731703000143,
+        0.3208571109571494,
+        0.31917366199195385
+      ],
+      "warm_median_s": 0.3199080749764107,
+      "next_token_s": 0.11591084499377757
+    }
+  },
+  "output": {
+    "token_ids": [
+      1114,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414
+    ],
+    "matching_generations_per_run": 6,
+    "next_token_ids_matched": 128,
+    "max_abs_top128_logp_delta": 0,
+    "tail_logp_delta": 0
+  },
+  "small_gpu": {
+    "generation_tokens": 48,
+    "generation_matches_reference": true,
+    "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "embedding_shape": [
+      3,
+      512
+    ],
+    "max_abs_similarity_error": 6.205966884831327e-08,
+    "classification": {
+      "option_index": 1,
+      "probabilities": [
+        0.02330922894179821,
+        0.9766908288002014
+      ]
+    }
+  },
+  "worker_isolation": {
+    "audio_tokens_match_standalone": true,
+    "embedding_matches_before_loss": true,
+    "healthy_instances_reloaded": false,
+    "recovered_generation_matches_standalone": true
+  }
+}

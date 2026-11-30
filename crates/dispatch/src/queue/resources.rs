@@ -71,6 +71,9 @@ impl Dispatcher {
                         if let Some(generation) = &pool.generation {
                             owner["resident_pool_bytes"][d]["allocation_generation"] = json!(generation.id);
                         }
+                        if resident.revoking_quota(d) > 0 {
+                            owner["resident_pool_bytes"][d]["revocation_pending_mib"] = json!(resident.revoking_quota(d));
+                        }
                         if pool.revocable_mib > 0 { owner["resident_pool_bytes"][d]["revocable_mib"] = json!(pool.revocable_mib); }
                     }
                     owner

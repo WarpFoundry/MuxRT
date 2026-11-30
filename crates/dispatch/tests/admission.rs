@@ -2292,6 +2292,90 @@ fn pool_revocation_waits_for_consistent_ack_and_can_make_partial_progress() {
 }
 
 #[test]
+fn independent_start_can_wait_for_unused_quota_without_counting_it_as_physical_memory() {
+    for (physical, receipt, expected) in [
+        (20, 8, "ready"),
+        (20, 3, "skipped_capacity"),
+        (20, 0, "skipped_capacity"),
+        (19, 8, "skipped_capacity"),
+    ] {
+        let mut cat = catalog();
+        cat.live_probe = true;
+        cat.memory_probes = Some(
+            serde_json::from_value(json!({
+                "card":{"domains":["gpu"],"command":{"program":"unused"}}
+            }))
+            .unwrap(),
+        );
+        cat.plans[0].resident_mib.insert("gpu".into(), 40);
+        cat.plans[1].resident_mib.insert("gpu".into(), 10);
+        cat.plans[2].resident_mib.insert("gpu".into(), 20);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.begin_memory_probes().unwrap();
+        let sample = |d: &mut Dispatcher, free| {
+            d.observe_provider(
+                "card",
+                std::time::Instant::now(),
+                Ok([("gpu".into(), free)].into()),
+            )
+        };
+        let pool =
+            |quota| json!({"gpu":{"quota":(quota as u64)<<20,"allocated":0,"revocable_mib":quota}});
+        sample(&mut d, 100);
+        d.add(job("owner", "large", 0)).unwrap();
+        let open = step(&mut d, "owner");
+        d.loaded(0, 1., json!({"resident_pool_bytes":pool(8)}));
+        done(&mut d, &open, true);
+        sample(&mut d, 20);
+        d.add(job("waiting", "other", 0)).unwrap();
+        let recall = d.next_action().unwrap();
+        assert!(matches!(
+            recall,
+            Action::RevokePool {
+                plan: 0,
+                mib: 8,
+                ..
+            }
+        ));
+        assert!(d.cancel("waiting").unwrap());
+        d.start_model("small").unwrap();
+        sample(&mut d, physical);
+        assert!(d.next_action().is_none());
+        assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 40);
+        let status = &d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"];
+        assert_eq!(
+            status,
+            if physical == 19 {
+                "skipped_capacity"
+            } else {
+                "waiting_quota"
+            }
+        );
+        let progress = serde_json::from_value(json!({"phase":"revoke_pool","telemetry":{
+            "revoked_mib":receipt,"resident_pool_bytes":pool(8-receipt)
+        }}))
+        .unwrap();
+        d.complete(&recall, progress, 1.);
+        assert_eq!(
+            d.resources()["domains"]["gpu"]["reserved_mib"],
+            40 - receipt
+        );
+        assert!(d.next_action().is_none());
+        sample(&mut d, physical);
+        if expected == "ready" {
+            assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 2 })));
+            d.ready(2, json!({}));
+        } else {
+            assert!(d.next_action().is_none());
+        }
+        assert_eq!(
+            d.instances()["instances"]["small"]["lifecycle"]["prewarm"]["status"],
+            expected
+        );
+    }
+}
+
+#[test]
 fn capped_instance_keeps_its_slots_until_session_release_or_cancel_ack() {
     let mut cat = catalog();
     cat.plans[0].max_sessions = std::num::NonZeroUsize::new(2);

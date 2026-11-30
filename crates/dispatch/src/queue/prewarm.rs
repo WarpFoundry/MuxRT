@@ -160,16 +160,13 @@ impl Dispatcher {
             } else {
                 None
             };
-            if let Some(
-                reason @ (headroom::CapacityWait::Workspace | headroom::CapacityWait::Release),
-            ) = pending
-            {
+            if let Some(status) = pending.and_then(|reason| match reason {
+                headroom::CapacityWait::Quota => Some("waiting_quota"),
+                headroom::CapacityWait::Workspace => Some("waiting_workspace"),
+                headroom::CapacityWait::Release => Some("waiting_release"),
+                headroom::CapacityWait::Sample => None,
+            }) {
                 self.start_waits.insert(index, StartWait::Settlement);
-                let status = if reason == headroom::CapacityWait::Release {
-                    "waiting_release"
-                } else {
-                    "waiting_workspace"
-                };
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":status,"domains":shortage});
                 position += 1;

@@ -243,7 +243,7 @@ struct Resident {
     reclaimable: Memory,
     reclaim_reload_ms_per_mib: BTreeMap<String, f64>,
     physical_release: Memory,
-    pending_revocation: Option<String>,
+    pending_revocation: Option<(String, u64)>,
     recent_growth: BTreeMap<String, GrowthCharge>,
     pools: BTreeMap<String, ResidentPool>,
     shared_session_bytes: Memory,
@@ -1090,7 +1090,7 @@ impl Dispatcher {
                 if shortage.iter().any(|domain| {
                     self.residents.values().any(|r| {
                         r.physical_release.get(domain).copied().unwrap_or(0) > 0
-                            || r.pending_revocation.as_ref() == Some(domain)
+                            || r.revoking_quota(domain) > 0
                     })
                 }) {
                     continue;
@@ -1333,8 +1333,8 @@ impl Dispatcher {
                 r.reserve_growth(domain, *mib);
                 r.maintenance = true;
             }
-            Action::RevokePool { domain, .. } => {
-                r.pending_revocation = Some(domain.clone());
+            Action::RevokePool { domain, mib, .. } => {
+                r.pending_revocation = Some((domain.clone(), *mib));
                 r.maintenance = true;
             }
             Action::TrimMemory { domain, mib, .. } | Action::TrimWeights { domain, mib, .. } => {

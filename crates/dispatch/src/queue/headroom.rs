@@ -89,6 +89,13 @@ fn observe_session_backing(
 }
 
 impl Resident {
+    pub(super) fn revoking_quota(&self, domain: &str) -> u64 {
+        self.pending_revocation
+            .as_ref()
+            .filter(|(d, _)| d == domain)
+            .map_or(0, |(_, mib)| *mib)
+    }
+
     pub(super) fn confirm_revocation(
         &mut self,
         domain: &str,
@@ -120,6 +127,7 @@ impl Resident {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum CapacityWait {
     Sample,
+    Quota,
     Workspace,
     Release,
 }
@@ -685,19 +693,23 @@ impl Dispatcher {
             if deficit == 0 && stale_release {
                 continue;
             }
-            let mut returning = 0u64;
+            let mut quota = 0u64;
+            let mut physical = 0u64;
             for resident in self.residents.values() {
+                quota = quota.saturating_add(resident.revoking_quota(domain));
                 if let Some(work) = resident.active_workspace().and_then(|w| w.get(domain)) {
-                    returning = returning.saturating_add(*work);
+                    physical = physical.saturating_add(*work);
+                    wait = wait.max(CapacityWait::Workspace);
                 }
                 if let Some(&release) = resident.physical_release.get(domain) {
                     let owned = resident.charged.get(domain).copied().unwrap_or(0);
                     if release.min(owned) > 0 {
-                        returning = returning.saturating_add(release.min(owned));
+                        physical = physical.saturating_add(release.min(owned));
                         wait = CapacityWait::Release;
                     }
                 }
             }
+            let returning = physical.saturating_add(quota);
             if returning == 0 || deficit > returning {
                 return None;
             }
@@ -705,12 +717,12 @@ impl Dispatcher {
                 let need = required.iter().fold(0u64, |n, m| {
                     n.saturating_add(m.get(domain).copied().unwrap_or(0))
                 });
-                // A returning grant may be physically backed, outstanding, or partly each.
+                // Revoking unused quota reduces commitments only. It cannot increase a driver reading.
                 let other = self
                     .unsampled_commitments_mib(domain)
                     .saturating_sub(returning);
                 if observed
-                    .saturating_add(returning)
+                    .saturating_add(physical)
                     .saturating_sub(self.gpu_reserve(domain))
                     .saturating_sub(other)
                     < need
@@ -718,7 +730,7 @@ impl Dispatcher {
                     return None;
                 }
             }
-            wait = wait.max(CapacityWait::Workspace);
+            wait = wait.max(CapacityWait::Quota);
         }
         Some(wait)
     }

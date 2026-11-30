@@ -541,6 +541,12 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 
 示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](examples/native_projection/model.cpp) · [GPU 回放](evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](evidence/intel-npu/packaged-native-worker.json)
 
+### 模型包插件的启动验证
+
+设备目标可用 `"plugin_warmups": {"dflash": {"case_file": "warmup-case.json"}}` 声明启用插件的启动用例。将用例加入目标的 `files`，Python 模型返回的对象或前向函数在 `plugin_warmups` 字典中注册同名回调。注册项必须与计划一致。实例管理先执行模型预热，再按 ID 调用各插件回调，最后核对固定池回执。每个插件完成设备同步并检查真实执行结果后返回 `{"ready": true, ...}`。服务与直接 SDK 共用此流程，插件回执可在 `load_report.plugin_warmups` 查询。原生 worker 可处理同一条 `warmup_plugin` 命令（包含 `plugin`、`config`）。旧包内部自行调用的隐式插件需要包作者显式注册后才能获得这一检查。
+
+本机 4B 的 DFlash 适配器将原实现与权重绑定到一个插件对象，启动探针和业务请求调用同一个生成方法。测试输入和预期 token 来自已归档的独立预热用例。GPU 私有池与原分配器使用各自的部署计划。[插件](examples/qwen35_dflash/dflash.py) · [模型包注册](examples/qwen35_dflash/model.py) · [真机回执](evidence/4b/dflash-readiness.json)
+
 ### 交付 Python 模型与权重
 
 例如，下列独立清单把三步去噪模型部署到 CUDA。目录生成器静态读取清单，实例启动时才从已安装的包中导入 `network.api` 并调用 `build(context)`。该函数可以返回一次前向，也可以返回支持逐步调度的模型对象。

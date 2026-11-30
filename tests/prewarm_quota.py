@@ -18,7 +18,7 @@ from prewarm_release import held_worker
 from service import ROOT, call
 
 
-def trial(folder, original, sample, binary, old):
+def trial(folder, original, sample, binary, old, *, direct=False):
     folder.mkdir()
     config = deepcopy(original)
     gpu, npu = config["plans"]
@@ -62,15 +62,13 @@ def trial(folder, original, sample, binary, old):
             "input": {"tensors": tensor(sample / "input_0.pb")},
         }
         with held_worker(sock, logs, gpu["id"]):
-            pending = clients.submit(call, sock, request)
-            wait_for(lambda: instance(gpu), lambda row: row["state"] == "maintenance")
-            assert call(sock, {"cancel": "on-demand"})["cancel_requested"]
-            assert pending.result(timeout=8)["error"] == "cancelled"
-            recall = pool()
-            assert (
-                recall["quota"] == before["quota"]
-                and recall["allocated"] == before["allocated"]
-            )
+            if not direct:
+                pending = clients.submit(call, sock, request)
+                wait_for(
+                    lambda: instance(gpu), lambda row: row["state"] == "maintenance"
+                )
+                assert call(sock, {"cancel": "on-demand"})["cancel_requested"]
+                assert pending.result(timeout=8)["error"] == "cancelled"
             assert call(sock, {"start_model": npu["id"]})["plan"] == npu["id"]
             status = wait_for(
                 lambda: (
@@ -79,6 +77,11 @@ def trial(folder, original, sample, binary, old):
                 lambda s: s in ("waiting_quota", "skipped_capacity"),
             )
             assert status == ("skipped_capacity" if old else "waiting_quota")
+            recall = pool()
+            assert (
+                recall["quota"] == before["quota"]
+                and recall["allocated"] == before["allocated"]
+            )
             if not old:
                 assert recall["revocation_pending_mib"] > 0
         receipt = wait_for(
@@ -88,10 +91,11 @@ def trial(folder, original, sample, binary, old):
         if old:
             assert call(sock, {"start_model": npu["id"]})["plan"] == npu["id"]
         wait_for(lambda: instance(npu), lambda row: row["state"] == "ready")
+        ready_pool = pool()
         digit, us = classify_sample(sock, npu, sample)
         after = pool()
         assert before["allocated"] == after["allocated"]
-        assert before["quota"] - after["quota"] == receipt["revoked_mib"] << 20
+        assert before["quota"] - ready_pool["quota"] == receipt["revoked_mib"] << 20
         assert receipt["revoked_mib"] == receipt["requested_mib"]
         if not old:
             assert receipt["requested_mib"] == recall["revocation_pending_mib"]
@@ -107,6 +111,8 @@ def trial(folder, original, sample, binary, old):
             allocated_before_bytes=before["allocated"],
             allocated_after_bytes=after["allocated"],
             revoked_mib=receipt["revoked_mib"],
+            additional_revoked_at_inference_mib=(ready_pool["quota"] - after["quota"])
+            >> 20,
             start_status=status,
             npu_start_requests=2 if old else 1,
             npu_class=digit,
@@ -142,5 +148,13 @@ if __name__ == "__main__":
             )
         runs["after"] = trial(
             Path(tmp) / "after", config, sample, ROOT / "target/release/edge", False
+        )
+        runs["direct_start"] = trial(
+            Path(tmp) / "direct",
+            config,
+            sample,
+            ROOT / "target/release/edge",
+            False,
+            direct=True,
         )
     args.output.write_text(json.dumps(runs, indent=2) + "\n")

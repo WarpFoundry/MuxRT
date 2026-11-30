@@ -1,5 +1,10 @@
 use super::*;
 
+pub(super) enum StartWait {
+    WaitingForWorkspace,
+    SampleAfter(Instant, BTreeSet<String>),
+}
+
 impl Dispatcher {
     /// A user may start one plan after the scheduler is already serving other models.
     pub fn start_model(&mut self, id: &str) -> Result<Value> {
@@ -24,34 +29,42 @@ impl Dispatcher {
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"pending"});
             }
-            if self.catalog.live_probe && !self.manual_start_samples.contains_key(&index) {
-                let domains: BTreeSet<_> = plan
-                    .resident_mib
-                    .iter()
-                    .chain(plan.load_workspace())
-                    .filter(|(domain, size)| {
-                        **size > 0
-                            && (self.domain_probes.contains_key(*domain)
-                                || self.builtin_memory_domain(domain))
-                    })
-                    .map(|(domain, _)| domain.clone())
-                    .collect();
-                if !domains.is_empty() {
-                    let now = Instant::now();
-                    for domain in &domains {
-                        self.memory_refreshes.insert(domain.clone(), now);
-                    }
-                    self.manual_start_samples.insert(index, (now, domains));
-                }
+            if !self.start_waits.contains_key(&index) {
+                self.refresh_start_samples(index);
             }
         }
         Ok(json!({"plan": id, "state":self.instances()["instances"][id]["state"]}))
     }
 
+    fn refresh_start_samples(&mut self, index: usize) {
+        if !self.catalog.live_probe {
+            return;
+        }
+        let plan = &self.catalog.plans[index];
+        let domains: BTreeSet<_> = plan
+            .resident_mib
+            .iter()
+            .chain(plan.load_workspace())
+            .filter(|(domain, size)| {
+                **size > 0
+                    && (self.domain_probes.contains_key(*domain)
+                        || self.builtin_memory_domain(domain))
+            })
+            .map(|(domain, _)| domain.clone())
+            .collect();
+        if !domains.is_empty() {
+            let now = Instant::now();
+            for domain in &domains {
+                self.memory_refreshes.insert(domain.clone(), now);
+            }
+            self.start_waits
+                .insert(index, StartWait::SampleAfter(now, domains));
+        }
+    }
+
     pub(super) fn awaiting_start_samples(&self, index: usize) -> bool {
-        self.manual_start_samples
-            .get(&index)
-            .is_some_and(|(at, domains)| domains.iter().any(|d| self.last_memory_sample(d) < *at))
+        matches!(self.start_waits.get(&index), Some(StartWait::SampleAfter(at, domains))
+            if domains.iter().any(|d| self.last_memory_sample(d) < *at))
     }
 
     pub fn launch_need(&self, index: usize) -> Memory {
@@ -100,7 +113,6 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
-            self.manual_start_samples.remove(&index);
             if self.awaiting_queue_probe(p) {
                 position += 1;
                 continue;
@@ -111,6 +123,7 @@ impl Dispatcher {
                     continue;
                 }
                 self.pending_warm.remove(position);
+                self.start_waits.remove(&index);
                 self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
                     json!({"status":"already_loaded"});
                 continue;
@@ -131,7 +144,8 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
-            let mut shortage = self.ledger().shortage(&required);
+            let ledger = self.ledger();
+            let mut shortage = ledger.shortage(&required);
             for (domain, free) in self.available_for_grants() {
                 let need = required
                     .iter()
@@ -140,18 +154,44 @@ impl Dispatcher {
                     shortage.push(domain);
                 }
             }
-            if p.compatible(&self.catalog) && shortage.is_empty() && self.needs_release(index) {
+            let compatible = p.compatible(&self.catalog);
+            if compatible
+                && !shortage.is_empty()
+                && self.workspace_may_cover(&shortage, &ledger, &required)
+            {
+                self.start_waits
+                    .insert(index, StartWait::WaitingForWorkspace);
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                    json!({"status":"waiting_workspace","domains":shortage});
+                position += 1;
+                continue;
+            }
+            if matches!(
+                self.start_waits.remove(&index),
+                Some(StartWait::WaitingForWorkspace)
+            ) && compatible
+                && self.catalog.live_probe
+            {
+                self.refresh_start_samples(index);
+                if self.awaiting_start_samples(index) {
+                    self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] =
+                        json!({"status":"waiting_sample"});
+                }
+                // Re-run admission using the post-workspace sample, if the domain has a probe.
+                continue;
+            }
+            if compatible && shortage.is_empty() && self.needs_release(index) {
                 if self.preparing.contains_key(&index) {
                     position += 1;
                     continue;
                 }
                 return Some(self.start_preparation(index));
             }
-            if !p.compatible(&self.catalog) || !shortage.is_empty() || !p.needs_memory_profile() {
+            if !compatible || !shortage.is_empty() || !p.needs_memory_profile() {
                 self.pending_warm.remove(position);
             }
             let status = self.lifecycle.entry(index).or_insert_with(|| json!({}));
-            if !p.compatible(&self.catalog) {
+            if !compatible {
                 status["prewarm"] = json!({"status":"incompatible"});
                 continue;
             }

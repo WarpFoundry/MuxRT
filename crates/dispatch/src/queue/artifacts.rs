@@ -78,6 +78,7 @@ impl Dispatcher {
         state["artifacts"] = json!({"status":"failed","error":reason,"elapsed_ms":ms});
         if self.pending_warm.contains(&plan) {
             self.pending_warm.retain(|&p| p != plan);
+            self.start_waits.remove(&plan);
             state["prewarm"] = json!({"status":"failed","error":reason,"elapsed_ms":ms});
         }
         self.record_failure(plan);

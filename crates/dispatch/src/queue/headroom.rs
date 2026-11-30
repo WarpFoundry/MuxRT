@@ -659,6 +659,43 @@ impl Dispatcher {
             .collect()
     }
 
+    /// A projection for deciding *whether to wait*. Only real receipts and samples allow a grant.
+    pub(super) fn workspace_may_cover(
+        &self,
+        shortage: &[String],
+        ledger: &Ledger,
+        required: &[&Memory],
+    ) -> bool {
+        shortage.iter().all(|domain| {
+            let workspace = self
+                .residents
+                .values()
+                .filter_map(Resident::active_workspace)
+                .filter_map(|work| work.get(domain))
+                .fold(0u64, |total, mib| total.saturating_add(*mib));
+            if workspace == 0
+                || ledger.deficit(domain, required) > workspace
+                || self.unobserved(domain, false)
+            {
+                return false;
+            }
+            self.headroom.get(domain).is_none_or(|observed| {
+                let need = required.iter().fold(0u64, |n, m| {
+                    n.saturating_add(m.get(domain).copied().unwrap_or(0))
+                });
+                // Some workspace may already be reflected in the free-memory sample.
+                let other = self
+                    .unsampled_commitments_mib(domain)
+                    .saturating_sub(workspace);
+                observed
+                    .saturating_add(workspace)
+                    .saturating_sub(self.gpu_reserve(domain))
+                    .saturating_sub(other)
+                    >= need
+            })
+        })
+    }
+
     fn unsampled_commitments_mib(&self, domain: &str) -> u64 {
         let started = self
             .domain_probes
@@ -699,8 +736,8 @@ impl Dispatcher {
                 resident.pools.contains_key(domain).then_some(pending),
             );
             reserve(&resident.charged, resident.first_ack, pending.max(slack));
-            if resident.busy.is_some() || resident.prewarming || resident.parking {
-                reserve(&resident.workspace, None, 0);
+            if let Some(workspace) = resident.active_workspace() {
+                reserve(workspace, None, 0);
             }
         }
         for entry in self.entries.values() {

@@ -17,8 +17,8 @@ impl Dispatcher {
         }
         for (&i, r) in &self.residents {
             visit(Owner::Resident(i), &r.charged);
-            if r.busy.is_some() || r.prewarming || r.parking {
-                visit(Owner::Workspace(i), &r.workspace);
+            if let Some(workspace) = r.active_workspace() {
+                visit(Owner::Workspace(i), workspace);
             }
         }
         for (id, e) in &self.entries {

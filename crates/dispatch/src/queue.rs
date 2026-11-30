@@ -258,6 +258,10 @@ struct Resident {
 }
 
 impl Resident {
+    fn active_workspace(&self) -> Option<&Memory> {
+        (self.busy.is_some() || self.prewarming || self.parking).then_some(&self.workspace)
+    }
+
     fn record_reclaimable(&mut self, domain: &str, amount: &Value, rates: &Value) {
         if let Some(mib) = amount
             .as_u64()
@@ -568,7 +572,7 @@ pub struct Dispatcher {
     entries: BTreeMap<String, Entry>,
     stream_receipts: inputs::StreamReceipts,
     pending_warm: VecDeque<usize>,
-    manual_start_samples: BTreeMap<usize, (Instant, BTreeSet<String>)>,
+    start_waits: BTreeMap<usize, prewarm::StartWait>,
     prepared: BTreeSet<usize>,
     preparing: BTreeMap<usize, Instant>,
     availability: BTreeMap<usize, ReleaseAvailability>,
@@ -652,7 +656,7 @@ impl Dispatcher {
         }
         Ok(Self {
             pending_warm,
-            manual_start_samples: BTreeMap::new(),
+            start_waits: BTreeMap::new(),
             prepared: BTreeSet::new(),
             preparing: BTreeMap::new(),
             availability: BTreeMap::new(),
@@ -1978,6 +1982,7 @@ impl Dispatcher {
         let retired = self.remove_resident(plan);
         if retired.is_some_and(|r| r.prewarming) || self.pending_warm.contains(&plan) {
             self.pending_warm.retain(|&index| index != plan);
+            self.start_waits.remove(&plan);
             let event = &mut self.lifecycle.get_mut(&plan).unwrap()["prewarm"];
             event["status"] = if let Some(domain) = shortage {
                 event["domains"] = json!([domain]);

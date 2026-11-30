@@ -7,7 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins"))
 from runtime.kv_pages import KVPagePool, PageTable
 from runtime.prefix_cache import PrefixCache
-from runtime.placement import SessionStorage
+from runtime.placement import SessionStorage, storages
 
 
 def test_radix():
@@ -159,7 +159,7 @@ def test_host_candidates():
             assert cache.index.used + layout.allocation_bytes <= cache.index.budget
             [[snapshot]] = layout.allocate()
             snapshot.copy_(state)
-            return snapshot, [snapshot]
+            return snapshot, storages([snapshot])
 
         def from_host(self, state):
             return state.clone()
@@ -208,7 +208,7 @@ def test_host_image_alignment_and_loan():
 
         def to_host(self, size, layout):
             ((tensor,),) = layout.allocate()
-            return tensor, [tensor]
+            return tensor, storages([tensor])
 
     mib = 1 << 20
     cache = HostPrefixCache(3 * mib, Codec())

@@ -3,8 +3,6 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, replace
 from time import perf_counter
 
-from runtime.placement import storages
-
 
 @dataclass(frozen=True)
 class PrefixMatch:
@@ -116,8 +114,11 @@ class PrefixCache:
         return node
 
     def remember(self, tokens, state, tensors, *, pooled=()):
-        owned = storages(tensors)
-        pool_blocks = storages(pooled)
+        from runtime.placement import storages
+
+        return self.remember_allocations(tokens, state, storages(tensors), storages(pooled))
+
+    def remember_allocations(self, tokens, state, owned, pool_blocks):
         allocations = owned | pool_blocks
         extra = sum(size for key, size in allocations.items() if key not in self.references)
         shortage = max(0, self.used + extra - self.budget)
@@ -193,10 +194,10 @@ class PrefixCache:
             node = parent
 
 
-class HostPrefixCache:
+class HostPrefixStore:
     """Private LRU of complete images, each owning its mapping until eviction.
 
-    The codec copies into a fresh HostImageLayout and restores into device-owned state.
+    The codec copies into a private allocation and reports its physical identity.
     The worker serializes restores, eviction and quota changes at operation boundaries.
     """
 
@@ -206,12 +207,19 @@ class HostPrefixCache:
         self.writes = 0
         self.written_bytes = 0
         self.write_ms = 0.
-        self.last_read = None
         self.desired_budget = 0
 
     def lend(self, mib):
         self.desired_budget = 0
         return self.index.lend(mib)
+
+    def pool_resources(self):
+        return {
+            "quota": self.index.budget,
+            "allocated": self.index.used,
+            "revocable_mib": self.index.revocable_mib(),
+            "allocation_generation": self.writes + self.index.evictions,
+        }
 
     def growth_target(self):
         """Outstanding debt after granting enough space for the observed writeback."""
@@ -228,13 +236,13 @@ class HostPrefixCache:
         ceiling = self.index.budget + self.index.lent_mib * 1048576
         if size <= ceiling and self.index.lent_mib:
             self.desired_budget = min(ceiling, self.index.used + size)
-        if size > self.index.budget:
+        if not size or size > self.index.budget:
             return
         while self.index.used + size > self.index.budget:
             self.index.evict_one()
         start = perf_counter()
-        image, tensors = self.codec.to_host(state, layout)
-        self.index.remember(tokens, (image, layout.payload_bytes), tensors)
+        image, owned = self.codec.to_host(state, layout)
+        self.index.remember_allocations(tokens, (image, layout.payload_bytes), owned, {})
         self.writes += 1
         self.written_bytes += layout.payload_bytes
         self.write_ms += (perf_counter() - start) * 1000
@@ -253,6 +261,14 @@ class HostPrefixCache:
             unmapped_bytes=removed,
             evicted_host_prefixes=entries - len(self.index.lru),
         )
+
+
+class HostPrefixCache(HostPrefixStore):
+    """Choose between device and host checkpoints using measured restoration costs."""
+
+    def __init__(self, budget, codec):
+        super().__init__(budget, codec)
+        self.last_read = None
 
     def resolve(self, tokens, limit, device, prefill):
         info = {"source": "device" if device.state is not None else "miss", "restore_ms": 0.}

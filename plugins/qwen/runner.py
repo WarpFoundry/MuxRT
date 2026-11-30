@@ -700,7 +700,7 @@ class Instance:
                 row["allocated"] += self.prefixes.owned_by_device[storage_device]
         if self.host_prefixes:
             index = self.host_prefixes.index
-            rows["cpu:0"] = {"quota": index.budget, "allocated": index.used, "revocable_mib": index.revocable_mib()}
+            rows["cpu:0"] = self.host_prefixes.pool_resources()
             report["host_prefix_cache"] = dict(entries=len(index.lru), writebacks=self.host_prefixes.writes,
                 written_bytes=self.host_prefixes.written_bytes, write_ms=self.host_prefixes.write_ms)
         report["resident_pool_bytes"] = rows

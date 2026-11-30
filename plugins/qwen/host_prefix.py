@@ -1,6 +1,7 @@
 """CPU copies of complete Qwen prefix checkpoints belonging to a single worker."""
 
 from runtime.host_image import HostImageLayout
+from runtime.placement import storages
 
 
 class PrefixCodec:
@@ -28,7 +29,7 @@ class PrefixCodec:
             else:
                 for tensor, view in zip(block, destination):
                     transfers.copy_into(view, tensor, "prefix_writeback")
-        return (at, host, history), (t for block in host for t in block)
+        return (at, host, history), storages(t for block in host for t in block)
 
     def restore_limit(self, limit):
         pages = self.graph.pages

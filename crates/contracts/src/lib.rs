@@ -197,6 +197,9 @@ pub struct Plan {
     /// Applies to any task and step at that width, including opening a single session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub batch_work_mib: Vec<Memory>,
+    /// Additional retained storage on the first opening batch of this width.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub batch_resident_mib: BTreeMap<usize, Memory>,
     /// Single-row first-turn bounds selected by the length of a package-defined input array.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_workspace: BTreeMap<String, InputWorkspace>,

@@ -53,6 +53,9 @@ impl Dispatcher {
                 Owner::Resident(i)=>{
                     let mut owner = json!({"kind":"resident","plan":plans[i].id});
                     let resident = &self.residents[&i];
+                    if !resident.resident_widths.is_empty() {
+                        owner["batch_resident_mib"] = json!(resident.resident_widths);
+                    }
                     if resident.staging_peak > 0 {
                         owner["peak_host_staging_ops"] = json!(resident.staging_peak);
                     }

@@ -228,6 +228,7 @@ struct Resident {
     prewarming: bool,
     dispatched_us: u128,
     dispatch_width: usize,
+    resident_widths: BTreeMap<usize, Memory>,
     estimate_ms: Option<f64>,
     stage: Option<Stage>,
     batch_window_ms: Option<f64>,
@@ -382,6 +383,41 @@ impl Resident {
         available != before
     }
 
+    fn reserve_object(&mut self, domain: &str, object: &str, mib: u64) {
+        if self.pools.contains_key(domain) {
+            self.reserve_growth(domain, mib);
+        } else {
+            *self.charged.entry(domain.to_owned()).or_default() += mib;
+            *self
+                .unreported_objects
+                .entry(domain.to_owned())
+                .or_default()
+                .entry(object.to_owned())
+                .or_default() += mib;
+        }
+    }
+
+    fn release_widths(&mut self, domain: &str, widths: &Value, mut available: u64) -> u64 {
+        let Some(widths) = widths.as_array() else {
+            return available;
+        };
+        for width in widths.iter().filter_map(Value::as_u64).map(|w| w as usize) {
+            let Some(held) = self.resident_widths.get_mut(&width) else {
+                continue;
+            };
+            let Some(&mib) = held.get(domain).filter(|m| **m <= available) else {
+                continue;
+            };
+            held.remove(domain);
+            if held.is_empty() {
+                self.resident_widths.remove(&width);
+            }
+            self.release_unreported_object(domain, &format!("batch-width-{width}"), mib);
+            available -= mib;
+        }
+        available
+    }
+
     fn reserve_growth(&mut self, domain: &str, mib: u64) {
         *self.charged.entry(domain.to_owned()).or_default() += mib;
         if let Some(pool) = self.pools.get_mut(domain) {
@@ -444,6 +480,7 @@ pub enum Action {
     Batch {
         plan: usize,
         jobs: Vec<Arc<Request>>,
+        resident_grant: Memory,
         resume: bool,
         cold: bool,
     },
@@ -576,6 +613,14 @@ impl Dispatcher {
                     && !p.compute.is_empty()
                     && p.valid_execution_tiers()
                     && p.valid_batch_workspace()
+                    && p.batch_resident_mib.iter().all(|(width, budget)| {
+                        *width > 1
+                            && p.batch.values().any(|max| width <= max)
+                            && !budget.is_empty()
+                            && budget.iter().all(|(d, n)| {
+                                *n > 0 && p.compute.iter().any(|q| catalog.uses_domain(q, d))
+                            })
+                    })
                     && p.valid_input_workspace()
                     && p.lazy_session_domains
                         .iter()
@@ -1309,16 +1354,8 @@ impl Dispatcher {
                         object,
                         mib,
                         ..
-                    } if !r.pools.contains_key(domain) => {
-                        *r.charged.entry(domain.clone()).or_default() += mib;
-                        *r.unreported_objects
-                            .entry(domain.clone())
-                            .or_default()
-                            .entry(object.clone())
-                            .or_default() += mib;
-                    }
-                    Action::GrowAndStep { domain, mib, .. }
-                    | Action::RenewAndStep { domain, mib, .. } => r.reserve_growth(domain, *mib),
+                    } => r.reserve_object(domain, object, *mib),
+                    Action::GrowAndStep { domain, mib, .. } => r.reserve_growth(domain, *mib),
                     _ => {}
                 }
                 if let Some(reason) = growth_failure {
@@ -1414,7 +1451,9 @@ impl Dispatcher {
         let mut accepted = 1;
         let mut blocked_memory = None;
         let mut blocked_time = None;
-        let scan_tiers = !resume && !p.execution_tiers.is_empty();
+        let scan_tiers =
+            !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
+        let mut accepted_grant = Memory::new();
         let mut accepted_work = self.residents[plan].workspace.clone();
         let ledger = self.ledger();
         let free = self.available_for_grants();
@@ -1488,7 +1527,19 @@ impl Dispatcher {
                 *cold,
                 measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
             );
-            let mut extra = work.as_ref().clone();
+            let mut peak = work.into_owned();
+            let mut grant = Memory::new();
+            if let Some(cost) = p.batch_resident_mib.get(&width).filter(|_| !resume) {
+                grant = cost.clone();
+                if let Some(held) = self.residents[plan].resident_widths.get(&width) {
+                    grant.retain(|domain, _| !held.contains_key(domain));
+                }
+            }
+            for (domain, amount) in &grant {
+                let value = peak.entry(domain.clone()).or_default();
+                *value = value.saturating_add(*amount);
+            }
+            let mut extra = peak.clone();
             if !resume {
                 for (domain, mib) in &p.session_mib {
                     let value = extra.entry(domain.clone()).or_default();
@@ -1517,7 +1568,8 @@ impl Dispatcher {
             accepted = width;
             blocked_memory = None;
             blocked_time = None;
-            accepted_work = work.into_owned();
+            accepted_work = peak;
+            accepted_grant = grant;
             selected_window = candidate_window;
         }
         candidates.truncate(accepted);
@@ -1533,11 +1585,11 @@ impl Dispatcher {
         r.dispatch_width = accepted;
         r.estimate_ms = ms;
         r.batch_window_ms = selected_window;
-        if !resume && !p.execution_tiers.is_empty() {
+        if scan_tiers {
             r.tier_decision = Some(
                 json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":
                 if tier.is_some_and(|t|t.observed.is_some()) {"measured"} else {"declared"},
-                "blocked_by_memory":blocked_memory,"blocked_by_time":blocked_time}),
+                "blocked_by_memory":blocked_memory,"blocked_by_time":blocked_time,"resident_grant_mib":accepted_grant}),
             );
         }
         if accepted == 1 {
@@ -1557,6 +1609,7 @@ impl Dispatcher {
         Action::Batch {
             plan: *plan,
             jobs,
+            resident_grant: accepted_grant,
             resume,
             cold: *cold,
         }
@@ -1661,10 +1714,31 @@ impl Dispatcher {
             jobs,
             cold,
             resume,
+            resident_grant,
         } = action
         else {
             return Vec::new();
         };
+        // Coalescing reserved the grant alongside workspace before dispatch. Transfer
+        // it into the instance charge on retention. Keep an ambiguous embedded
+        // caller receipt charged until teardown. The service requires an explicit receipt.
+        if !resident_grant.is_empty()
+            && report.and_then(|v| v["batch_resident_ready"].as_bool()) != Some(false)
+        {
+            let resident = self.residents.get_mut(plan).unwrap();
+            resident
+                .resident_widths
+                .entry(jobs.len())
+                .or_default()
+                .extend(resident_grant.clone());
+            let object = format!("batch-width-{}", jobs.len());
+            for (domain, mib) in resident_grant {
+                resident.reserve_object(domain, &object, *mib);
+                if let Some(growth) = resident.recent_growth.get_mut(domain) {
+                    growth.last_ack = Some(Instant::now());
+                }
+            }
+        }
         if !*cold
             && items
                 .iter()
@@ -1706,6 +1780,16 @@ impl Dispatcher {
         }
         if let Some(report) = report {
             resident.report_pools(report);
+            if let Some(values) = report["reclaimable_mib"].as_object() {
+                resident.trim_memory = true;
+                for (domain, amount) in values {
+                    resident.record_reclaimable(
+                        domain,
+                        amount,
+                        &report["reclaim_reload_ms_per_mib"],
+                    );
+                }
+            }
         }
         replies
     }
@@ -1980,10 +2064,15 @@ impl Dispatcher {
             } else {
                 0
             };
+            let remaining_objects = r.release_widths(
+                domain,
+                &progress.telemetry["released_batch_widths"],
+                confirmed - pages,
+            );
             if r.record_object_loans(
                 domain,
                 &progress.telemetry["released_objects_mib"],
-                confirmed - pages,
+                remaining_objects,
             ) {
                 r.next_open_objects.clear();
                 // Another session may still carry demand from before this release.

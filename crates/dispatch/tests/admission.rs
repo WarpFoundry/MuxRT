@@ -4138,3 +4138,59 @@ fn absent_builtin_host_sample_cannot_admit_a_shared_memory_worker() {
         Some(Action::Step { cold: true, .. })
     ));
 }
+
+#[test]
+fn retained_width_reserves_capacity_before_launch_and_needs_a_receipt_to_release_it() {
+    for prepared in [false, true] {
+        let mut config = catalog();
+        config.devices.insert("gpu".into(), 10);
+        let mut model = plan("model", "gpu", 2);
+        model["batch"] = json!({"test":2});
+        model["batch_resident_mib"] = json!({"2":{"gpu":5}});
+        model["session_mib"] = json!({});
+        model["work_mib"] = json!({"gpu":2});
+        let mut other = plan("peer", "cpu", 1);
+        other["work_mib"] = json!({"gpu":2});
+        other["session_mib"] = json!({});
+        config.plans = serde_json::from_value(json!([model, other])).unwrap();
+        let mut d = Dispatcher::new(config, Box::new(Interactive)).unwrap();
+        for name in ["a", "b"] {
+            d.add(job(name, "model", 0)).unwrap();
+        }
+        let first = step(&mut d, "a");
+        let batch = d.coalesce(first);
+        assert!(matches!(&batch,Action::Batch{resident_grant,..} if resident_grant["gpu"]==5));
+        assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 9);
+        d.add(job("peer", "peer", 0)).unwrap();
+        assert!(d.next_action().is_none());
+        let rows = (0..2)
+            .map(|_| {
+                if prepared {
+                    Ok(
+                        serde_json::from_value(json!({"phase":"forward","output":1,"tokens":1}))
+                            .unwrap(),
+                    )
+                } else {
+                    Err("prepare failed".into())
+                }
+            })
+            .collect();
+        d.finish_batch_with_report(
+            &batch,
+            rows,
+            2.,
+            Some(&json!({"batch_resident_ready":prepared})),
+        );
+        let reserved = if prepared { 7 } else { 2 };
+        assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], reserved);
+        let peer = step(&mut d, "peer");
+        done(&mut d, &peer, true);
+        for name in ["c", "d"] {
+            d.add(job(name, "model", 0)).unwrap();
+        }
+        let first = step(&mut d, "c");
+        assert!(
+            matches!(d.coalesce(first),Action::Batch{resident_grant,..} if resident_grant.is_empty()==prepared)
+        );
+    }
+}

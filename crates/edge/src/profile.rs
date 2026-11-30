@@ -200,6 +200,14 @@ pub fn bootstrap(plan: &Plan) -> Result<Plan> {
             *v = (*v).max(n);
         }
     }
+    for (width, grant) in &plan.batch_resident_mib {
+        if cfg.cases.iter().any(|case| case.inputs.len() == *width) {
+            for (domain, mib) in grant {
+                let n = transient.entry(domain.clone()).or_default();
+                *n = n.saturating_add(*mib);
+            }
+        }
+    }
     p.load_work_mib = transient;
     Ok(p)
 }
@@ -376,7 +384,11 @@ pub fn calibrate(
         let mut steps = 0;
         if jobs.len() > 1 {
             steps = 1;
-            let rows = peer.checked(json!({"op":"batch","requests":jobs}))?;
+            let mut command = json!({"op":"batch","requests":jobs});
+            if let Some(grant) = plan.batch_resident_mib.get(&jobs.len()) {
+                command["resident_grant_mib"] = json!(grant);
+            }
+            let rows = peer.checked(command)?;
             let rows = rows.as_array().context("invalid profiling batch reply")?;
             ensure!(
                 rows.len() == jobs.len()

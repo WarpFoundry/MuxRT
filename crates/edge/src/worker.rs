@@ -591,16 +591,34 @@ impl Instance {
                 return Err(anyhow!("migration requires two admitted workers"))
             }
             Action::Prewarm { .. } => return Ok(Outcome::Ready(p.warmup_report.clone())),
-            Action::Batch { jobs, resume, .. } => {
-                let command = if *resume {
+            Action::Batch {
+                jobs,
+                resume,
+                resident_grant,
+                ..
+            } => {
+                let mut command = if *resume {
                     json!({"op":"tick_batch","ids":jobs.iter().map(|j|&j.id).collect::<Vec<_>>()})
                 } else {
                     json!({"op":"batch","requests":jobs})
                 };
+                if !resident_grant.is_empty() {
+                    command["resident_grant_mib"] = json!(resident_grant);
+                }
                 let mut report = ReplyMetadata::default();
                 let mut raw = p
                     .call_reported(command, &mut report)?
                     .map_err(|e| anyhow!("{e}"))?;
+                if !resident_grant.is_empty() {
+                    ensure!(
+                        report
+                            .batch_report
+                            .as_ref()
+                            .and_then(|v| v["batch_resident_ready"].as_bool())
+                            .is_some(),
+                        "missing batch resident grant receipt"
+                    );
+                }
                 let replies = raw
                     .as_array_mut()
                     .context("expected one reply per batch member")?;

@@ -1466,3 +1466,15 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 在 RTX 5060 Ti 上保持一个实际执行矩阵乘法的 GPU 请求，依次提交同卡扩散模型和 Intel AI Boost MNIST 分类模型的启动请求。先等第一个启动请求涉及的物理域返回新采样，再提交第二个请求，使两版的排队条件一致。旧版（`9a34251`）在三秒观察窗口内一直让 NPU 等待。修复后（`56537d5`），NPU 在 GPU 仍忙时就绪并正确完成数字分类，同卡扩散模型继续排队，GPU 请求最终返回 256。两版分类均为 3。单轮就绪观察时间包含服务轮询，不能用来估计一般启动性能。[两版真机回执](../evidence/intel-npu/independent-prewarm.json)
 
 在具备设备权限、模型 Python 环境和 MNIST 编译图的主机上，构建 release 版后运行 `python3 tests/independent_prewarm.py MNIST_FIXTURE MODEL_PYTHON OUTPUT`。加 `--baseline OLD_EDGE` 可重放旧版三秒观察窗口。
+
+### 共享主存工作区归还后自动启动 NPU
+
+在 RTX 5060 Ti 上执行矩阵乘法的 worker 为当前步分配并持有 64 MiB 主存暂存区。整机调度器的主存上限设为 896 MiB，GPU 实例常驻额度 768 MiB。在途合计 832 MiB，剩余 64 MiB。Intel AI Boost 的 MNIST 模型启动需要 112 MiB，其中常驻 96 MiB，工作区 16 MiB。两条设备队列均可独立计算。
+
+| 对照条件 | GPU 工作区持有期间 | GPU 请求返回后 | NPU 启动请求数 |
+|---|---|---|---:|
+| 旧版 `48a03b2` | 立即报告容量不足 | 再次提交才启动 | 2 |
+| 修复版 `3f22770` | 保留请求，等待工作区 | 重新采样并自动启动 | 1 |
+| 修复版，另将主存探测值限制到 111 MiB | 保留请求，等待工作区 | 复查后报告容量不足；移除探测限制并重试成功 | 2 |
+
+三组 GPU 评分均为 256，NPU 分类均为 3，输出张量与参考值在容差内，设备忙时计数均有增加。111 MiB 是测试对真实采样结果施加的上限。运行 `python3 tests/prewarm_workspace.py MNIST_FIXTURE MODEL_PYTHON OUTPUT --baseline OLD_EDGE` 可复验。[真机回执](../evidence/intel-npu/start-workspace.json)

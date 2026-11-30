@@ -24,7 +24,7 @@ python3 tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 examples/latent_d
 target/release/edge serve catalog.json /tmp/edge-runtime.sock
 ```
 
-启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。域容量不足时，`lifecycle.prewarm` 返回 `skipped_capacity` 及涉及的域，之后可再次启动。
+启用实时探测时，服务收到显式启动请求后，对模型常驻和加载工作区涉及的每个可采样物理内存域重新取样。例如 Intel NPU 在独立队列提交计算，加载模型可能只占 `cpu:0` 的共享主存。多个域由不同插件采样时，每个域都要有请求发出后的读数。同一计划的首个普通请求也遵守这次启动检查。若容量缺口可能随另一执行队列的在途工作区释放而消失，实例保持 `pending`，`lifecycle.prewarm` 报告 `waiting_workspace` 和等待的域。条件变化后，`waiting_sample` 表示正在复查实时余量。通过准入后继续启动；确定容量不足时返回 `skipped_capacity`，之后可以重试。
 
 在另一终端从同一份清单选择完整计划 ID。SDK 调度客户端也可调用 `Client::start_model` 提交启动，并用 `Client::instances` 查询状态。
 

@@ -29,6 +29,26 @@ def test_radix():
     assert cache.evict_one() and cache.used == 0 and not cache.root.children
 
 
+def test_partial_edge_and_complete_checkpoint():
+    tensor = torch.empty(16, dtype=torch.uint8)
+    cache = PrefixCache(64)
+    cache.remember([1, 2], "base", [tensor, tensor[2:]])
+    cache.remember([1, 2, 3, 4, 5, 6], "long", [tensor], pooled=[tensor[:1]])
+    for seq, limit, matched, restored in [
+        ([1], 0, 1, 0),
+        ([1, 2, 3, 4, 9], 4, 4, 2),
+        ([1, 2, 3, 4, 5, 6], 5, 6, 2),
+        ([1, 2, 3, 4, 5, 6, 9], 6, 6, 6),
+        ([9], 0, 0, 0),
+    ]:
+        result = cache.match(seq, limit)
+        assert (result.matched_tokens, result.restored_tokens) == (matched, restored)
+        assert result.device_bytes == ({"cpu": 16} if restored else {})
+    assert cache.used == 16
+    cache.evict_one()
+    assert cache.match([1, 2, 3, 4, 9], 4).restored_tokens == 0
+
+
 def test_storage_owners():
     from weakref import ref
     a = torch.empty(16, dtype=torch.uint8)
@@ -104,6 +124,7 @@ def test_live_pages():
 
 if __name__ == "__main__":
     test_radix()
+    test_partial_edge_and_complete_checkpoint()
     test_storage_owners()
     test_quota_lending()
     test_live_pages()

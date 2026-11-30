@@ -1,7 +1,16 @@
 """Bounded compressed token trie of immutable execution snapshots, private to one instance."""
 from collections import Counter, OrderedDict
+from dataclasses import dataclass
 
 from runtime.placement import storages
+
+
+@dataclass(frozen=True)
+class PrefixMatch:
+    matched_tokens: int
+    restored_tokens: int
+    state: object
+    device_bytes: dict
 
 
 class Node:
@@ -11,6 +20,7 @@ class Node:
         self.children = {}
         self.state = None
         self.allocations = None
+        self.device_bytes = None
 
 
 class PrefixCache:
@@ -42,24 +52,34 @@ class PrefixCache:
         self.lent_mib -= mib
         self.budget += mib * 1048576
 
-    def lookup(self, tokens, limit):
+    def match(self, tokens, restore_limit):
+        """Measure the indexed path and select its deepest allowed complete snapshot."""
         node = self.root
-        at = 0
+        at = restored = 0
         hit = None
-        while at < limit:
-            node = node.children.get(tokens[at])
-            if node is None or at + len(node.edge) > limit:
+        while at < len(tokens):
+            child = node.children.get(tokens[at])
+            if child is None:
                 break
-            end = at + len(node.edge)
-            if tuple(tokens[at:end]) != node.edge:
+            edge = child.edge
+            end = at + len(edge)
+            if end > len(tokens) or tuple(tokens[at:end]) != edge:
+                for token in edge:
+                    if at == len(tokens) or token != tokens[at]:
+                        break
+                    at += 1
                 break
+            node = child
             at = end
-            if node.state is not None:
-                hit = node
-        if hit is not None:
-            self.lru.move_to_end(hit)
-            return hit.state
-        return None
+            if node.state is not None and at <= restore_limit:
+                hit, restored = node, at
+        if hit is None:
+            return PrefixMatch(at, 0, None, {})
+        self.lru.move_to_end(hit)
+        return PrefixMatch(at, restored, hit.state, hit.device_bytes)
+
+    def lookup(self, tokens, limit):
+        return self.match(tokens, limit).state
 
     def _insert(self, tokens):
         node = self.root
@@ -103,6 +123,9 @@ class PrefixCache:
             return 0
         node.state = state
         node.allocations = allocations
+        node.device_bytes = Counter()
+        for (device, _), size in allocations.items():
+            node.device_bytes[device] += size
         self.used += extra
         # A second view of a pooled allocation still belongs to the physical page pool.
         for key in pool_blocks.keys() & self.owned.keys():
@@ -127,7 +150,7 @@ class PrefixCache:
                 if key in self.owned:
                     self.owned_by_device[key[0]] -= self.owned.pop(key)
                 del self.references[key]
-        node.state = node.allocations = None
+        node.state = node.allocations = node.device_bytes = None
         while node.parent is not None and node.state is None and len(node.children) < 2:
             parent = node.parent
             if node.children:

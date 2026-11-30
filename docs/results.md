@@ -2,6 +2,29 @@
 
 2026-11-26，Intel Core Ultra 7 265K，主存约 31 GiB，RTX 5060 Ti 16 GB。Python 3.12.13，PyTorch 2.8.0+cu128，CUDA 12.8，Transformers 5.5.4 仅用于 tokenizer。模型测试使用本仓库的前向、缓存和执行循环。Rust 服务的混合负载另行测量。
 
+## 本机已有 4B 制品的导入和速度复测 · 2026-11-30
+
+RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `/home/deepin/models/Qwen3.5-4B`，15 个归档文件的 SHA-256 均匹配。早期 NVFP4/Q4 版本从本机已有的模型代码加载，保留校准稀疏门、低秩投影、裁宽 MLP、量化输出头和 DFlash 草稿，复核了 98 个归档文件。服务使用模型包 ABI 1，执行器直接在自己的 worker 内调用该模型。后来的保留 87.5% MLP 通道、逐行 INT8 版本通过已有的 Qwen 变体接口导入。两路均未重新训练或生成权重。
+
+| 版本与口径 | 历史 | 本次 |
+|---|---:|---:|
+| NVFP4/Q4，120 条历史输入，119379 个提示 token，每条使用新缓存，prefill 内核与模型逻辑同步计时，两轮总用时的均值 | 6.038 s | 6.130 s |
+| NVFP4/Q4，150 道 MultiFieldQA 原题，prefill 总 token / 同阶段总时间 | 28949 tok/s | 29618 tok/s |
+| 同一批 150 题，DFlash 宽度 5，decode 总 token / 同阶段总时间 | 254.42 tok/s | 255.33 tok/s |
+| 剪枝＋INT8，相同短提示、12 个输出 token，三次热态中位数，prefill / decode | 46.29 / 262.20 ms | 46.27 / 260.74 ms |
+
+120 条 prefill 经过正式服务的固定 CUDA 私有池。150 题完整生成使用服务兼容计划和原 PyTorch 分配器，保留原始顺序、7331-token 预热、EOS 和 128-token 上限。1,085,128 个输入 token 共生成 4,915 个 token，150 题均与历史生成逐 token 一致。本次客户端总耗时 58.10 s，历史记录仅提供模型侧分阶段计时。固定池装载同一模型并使用普通贪心解码时，短提示在四次请求中均生成预期的 12 个 token。固定池下启用原版 DFlash CUDA Graph 时，预热触发 CUDA invalid argument，worker 退出；150 题吞吐来自原分配器的实测。INT8 使用历史 worker 计时脚本对照；额外通过当前固定额度服务，三次热态客户端中位数 324.44 ms。以上为相同输入的实测变化。
+
+本机产物、模型包适配器、部署清单、逐次回执和脚本保存在 `work/qwen4b-import-PaL6AQ`（相对本次 Codex 工作区）。普通贪心生成可从仓库根目录复现。清单引用本机已安装的代码、权重和算子，依赖旧模型自己的 Python 环境。
+
+```bash
+run_dir="$(realpath ../../work/qwen4b-import-PaL6AQ)"
+export QWEN_WORK=/home/deepin/.qwen35-retest-iQnciur7/qwen35-5060ti
+target/release/edge run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-greedy-request.jsonl"
+```
+
+[逐题速度、哈希、模型就绪回执及固定池失败记录](../evidence/4b/local-import-20261130.json.gz)
+
 ## 4B 每轮评估的成本与质量
 
 以下三路共享 Qwen3.5-4B 原始权重、相同模板、相同 token 序列，参考教师由本项目原始 BF16 前向建立。完整 quick 有 19 个常规领域和 3 类 Agent 来源，共 96 个常规输入、24 个 Agent 输入、4,749 个目标位置。120 条逐一计算，prefill 块长为 96，每路先预热首个输入，再计时整套面板一次。前缀和参考答案的可见位置均按因果顺序处理。

@@ -105,7 +105,7 @@ impl Dispatcher {
 
     pub fn profiled(&mut self, index: usize, plan: Plan, report: Value) {
         self.remove_resident(index);
-        self.catalog.plans[index] = plan;
+        self.catalog.plans[index] = plan.for_accounting();
         self.record_memory_profile(index, report);
     }
 
@@ -206,7 +206,8 @@ impl Dispatcher {
                 position += 1;
                 continue;
             }
-            let may_borrow = explicit && compatible && !shortage.is_empty();
+            let may_borrow =
+                p.fixed_memory.is_none() && explicit && compatible && !shortage.is_empty();
             let loan = if may_borrow {
                 self.start_quota_loan(index, &shortage, &ledger, &required, false)
             } else {

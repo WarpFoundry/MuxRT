@@ -24,6 +24,16 @@ impl Plan {
             "invalid input workspace in plan {id}"
         );
 
+        if self.fixed_memory.is_some() {
+            ensure!(
+                self.compute.len() == 1 && self.max_sessions.is_some(),
+                "fixed plan {id} requires one compute queue and a finite max_sessions"
+            );
+            ensure!(
+                self.fixed_peak().values().all(|n| *n < u64::MAX),
+                "fixed plan {id} exceeds representable memory"
+            );
+        }
         let uses_domain =
             |domain: &str| self.compute.iter().any(|q| catalog.uses_domain(q, domain));
         for (width, budget) in &self.batch_resident_mib {

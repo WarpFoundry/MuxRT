@@ -11,6 +11,9 @@ use std::{
 };
 
 pub fn startup_need(plan: &Plan) -> Memory {
+    if plan.fixed_memory.is_some() {
+        return plan.fixed_peak();
+    }
     let mut need = plan.resident_mib.clone();
     for (d, n) in plan.load_workspace() {
         *need.entry(d.clone()).or_default() += n;

@@ -293,7 +293,7 @@ fn drive(
                     Actor::spawn(
                         a.plan(),
                         core.launch_need(a.plan()),
-                        core.catalog.plans[a.plan()].clone(),
+                        core.catalog.plans[a.plan()].for_worker().clone(),
                         cat.clone(),
                         root.clone(),
                         tx.clone(),

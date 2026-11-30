@@ -47,7 +47,8 @@ impl Dispatcher {
         self.residents
             .iter()
             .filter(|(&plan, _)| {
-                !self.invalidated.contains_key(&plan)
+                self.catalog.plans[plan].fixed_memory.is_none()
+                    && !self.invalidated.contains_key(&plan)
                     && self.catalog.plans[plan].compatible(&self.catalog)
                     && self.catalog.plans[plan]
                         .compute

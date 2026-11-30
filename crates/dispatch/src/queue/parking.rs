@@ -144,6 +144,9 @@ impl Dispatcher {
         let mut best = None;
         let mut chosen = None;
         for (&i, r) in &self.residents {
+            if self.catalog.plans[i].fixed_memory.is_some() {
+                continue;
+            }
             if source.is_some_and(|s| s != i)
                 || i == wanted
                 || r.load_report["host_checkpoint"] != "directory-v1"

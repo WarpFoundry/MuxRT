@@ -309,6 +309,7 @@ impl Dispatcher {
                 if possible_eviction.is_none() {
                     let idle = self.residents.iter().filter(|(k, r)| {
                         **k != i
+                            && self.catalog.plans[**k].fixed_memory.is_none()
                             && r.busy.is_none()
                             && !r.maintenance
                             && !self.entries.values().any(|j| j.bound == Some(**k))

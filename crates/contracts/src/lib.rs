@@ -1,6 +1,8 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
 mod execution;
+mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
+pub use fixed_memory::FixedMemory;
 mod execution_tier;
 mod plan_validation;
 pub use execution_tier::{ExecutionTier, TierObservation};
@@ -137,6 +139,10 @@ pub struct MemoryProfile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed_memory: Option<FixedMemory>,
+    #[serde(skip)]
+    pub worker_plan: Option<Box<Plan>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub execution_tiers: Vec<ExecutionTier>,
     /// Present per measured domain, including a zero margin. Local runtime state, never a catalog claim.
@@ -298,7 +304,8 @@ pub enum StepBatchGroup {
 impl Plan {
     /// Applied profiles retain the deployment settings for the worker and future tier measurements.
     pub fn needs_memory_profile(&self) -> bool {
-        self.memory_profile.is_some() && self.profiled_headroom_mib.is_empty()
+        self.for_worker().memory_profile.is_some()
+            && self.for_worker().profiled_headroom_mib.is_empty()
     }
 
     pub fn profiled_headroom(&self, domain: &str, pending_pool: Option<u64>) -> u64 {

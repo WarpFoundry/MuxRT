@@ -266,6 +266,9 @@ impl Dispatcher {
         let mut choice = None;
         let mut best = None;
         for (&source, resident) in &self.residents {
+            if self.catalog.plans[source].fixed_memory.is_some() {
+                continue;
+            }
             let Some(group) = resident.load_report["snapshot_group"]
                 .as_str()
                 .filter(|s| !s.is_empty())

@@ -579,7 +579,7 @@ pub struct Dispatcher {
 }
 
 impl Dispatcher {
-    pub fn new(catalog: Catalog, policy: Box<dyn Policy>) -> Result<Self> {
+    pub fn new(mut catalog: Catalog, policy: Box<dyn Policy>) -> Result<Self> {
         ensure!(catalog.version == ABI, "incompatible catalog");
         for (owner, probe) in &catalog.compute_probes {
             for key in &probe.queues {
@@ -602,6 +602,11 @@ impl Dispatcher {
             );
             p.validate_resources(&catalog)?;
         }
+        catalog.plans = catalog
+            .plans
+            .into_iter()
+            .map(Plan::for_accounting)
+            .collect();
         let mut pending_warm: VecDeque<prewarm::PendingStart> = VecDeque::new();
         for id in &catalog.prewarm {
             let index = catalog

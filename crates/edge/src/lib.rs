@@ -238,6 +238,17 @@ impl Executor {
             }
         }
     }
+    fn check_session_capacity(&self) -> Result<()> {
+        ensure!(
+            self.plan.fixed_memory.is_none()
+                || self
+                    .plan
+                    .max_sessions
+                    .is_some_and(|s| self.sessions.len() < s.get()),
+            "fixed instance session limit reached"
+        );
+        Ok(())
+    }
     pub fn start(&mut self, request: Request) -> Result<Progress> {
         ensure!(
             self.plan.matches_deployment(&request),
@@ -252,6 +263,7 @@ impl Executor {
         if let Some(reason) = self.plan.input_error(&request) {
             anyhow::bail!("plan cannot serve request: {reason}");
         }
+        self.check_session_capacity()?;
         // Record absent paths and matched values. Do not retain the full input for relocation.
         let admission = SessionAdmission {
             checkpoint: None,
@@ -332,6 +344,7 @@ impl Executor {
         target: &mut Executor,
         staging_bytes: Option<u64>,
     ) -> Result<Value> {
+        target.check_session_capacity()?;
         let admission = self.check_destination(id, target)?;
         let folder = tempfile::tempdir()?;
         let (written, serialized) = self

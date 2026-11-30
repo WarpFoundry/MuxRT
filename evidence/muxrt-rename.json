@@ -1,0 +1,147 @@
+{
+  "gpu": {
+    "current_catalog": {
+      "elapsed_ms": 5725.940621999999,
+      "first_dispatch_ms": 53.134268999999996,
+      "id": "rename",
+      "ok": {
+        "text": "red blue green gold red blue green gold red blue green gold",
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ]
+      },
+      "plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@w8-60cbc8e76b",
+      "trace": [],
+      "work_ms": 5669.360452000003
+    },
+    "previous_catalog": {
+      "elapsed_ms": 6349.241406,
+      "first_dispatch_ms": 1164.045819,
+      "id": "rename",
+      "ok": {
+        "text": "red blue green gold red blue green gold red blue green gold",
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ]
+      },
+      "plan": "Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@w8-60cbc8e76b",
+      "trace": [],
+      "work_ms": 5182.038775999999
+    }
+  },
+  "mixed_devices": {
+    "placement": {
+      "bge-small-zh-v1.5": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "mnist-12": [
+        "npu:0000:00:0b.0"
+      ],
+      "second-classifier": [
+        "npu:0000:00:0b.0"
+      ]
+    },
+    "ready": [
+      {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "receipt": {
+          "backed_bytes": 1577058304,
+          "backend": "cuda-private-async",
+          "boundary": {
+            "batch": 4,
+            "sequence_length": 512,
+            "texts": 32
+          },
+          "driver_mib": 1734,
+          "peak_mib": 1824,
+          "pool_limit_bytes": 1577058304,
+          "used_bytes": 104339456
+        },
+        "reserved_mib": {
+          "cpu:0": 1088,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+        }
+      },
+      {
+        "device": "npu:0000:00:0b.0",
+        "receipt": {
+          "backed_bytes": 216962,
+          "backend": "intel-native-graphs",
+          "peak_mib": 113,
+          "resident_graphs": 1
+        },
+        "reserved_mib": {
+          "cpu:0": 113
+        }
+      },
+      {
+        "device": "npu:0000:00:0b.0",
+        "receipt": {
+          "backed_bytes": 216962,
+          "backend": "intel-native-graphs",
+          "peak_mib": 113,
+          "resident_graphs": 1
+        },
+        "reserved_mib": {
+          "cpu:0": 113
+        }
+      }
+    ],
+    "host_total_mib": 1314,
+    "startup_ms": [
+      {
+        "model": "mnist-12",
+        "start": 0.0,
+        "ready": 31.66
+      },
+      {
+        "model": "second-classifier",
+        "start": 52.503,
+        "ready": 80.027
+      },
+      {
+        "model": "bge-small-zh-v1.5",
+        "start": 151.616,
+        "ready": 2220.817
+      }
+    ],
+    "mixed_requests": 36,
+    "gpu_second_sdk_refused": "Error: GPU admission denied for bge-small-zh-v1.5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: need 1824 MiB, free 13867 MiB, reserve 128 MiB, fixed grants 1824 MiB, outstanding 90 MiB, shortfall 1 MiB, device budget 3647 MiB",
+    "two_npu": {
+      "combined_peak_mib": 226,
+      "shortfall_mib": 1,
+      "sdk_denial": "Error: memory admission denied for second-classifier@npu:0000:00:0b.0 on cpu:0: need 113 MiB, free 25613 MiB, reserve 0 MiB, fixed grants 113 MiB, outstanding 109 MiB, shortfall 1 MiB, device budget 225 MiB",
+      "service_denial": true,
+      "existing_worker_survived": true,
+      "exact_sdk_matches_reference": true,
+      "owner_unload_releases_mib": 113
+    },
+    "simultaneous_sdk_launches": {
+      "accepted": 1,
+      "denied": 1,
+      "capacity_mib": 113
+    }
+  }
+}

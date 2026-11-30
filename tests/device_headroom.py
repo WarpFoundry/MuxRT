@@ -123,12 +123,23 @@ if __name__ == "__main__":
 
 
 @contextmanager
-def occupy_gpu(python, uuid):
+def gpu_allocation(python, uuid):
+    """Keep an external CUDA context alive while resizing one real allocation."""
     code = """import sys, torch
-x = torch.empty(512 * 1024 * 1024, dtype=torch.uint8, device="cuda").fill_(1)
+torch.empty(1, dtype=torch.uint8, device="cuda").fill_(1)
 torch.cuda.synchronize()
-print(x.nbytes, flush=True)
-sys.stdin.readline()
+torch.cuda.empty_cache()
+print("ready", flush=True)
+for line in sys.stdin:
+    size = int(line) * 1048576
+    tensor = torch.empty(size, dtype=torch.uint8, device="cuda").fill_(1)
+    torch.cuda.synchronize()
+    print(tensor.nbytes, flush=True)
+    # Keep this allocation until the parent requests its release.
+    sys.stdin.readline()
+    del tensor
+    torch.cuda.empty_cache()
+    print("released", flush=True)
 """
     with subprocess.Popen(
         [python, "-c", code],
@@ -137,12 +148,31 @@ sys.stdin.readline()
         stdout=subprocess.PIPE,
         text=True,
     ) as owner:
+
+        @contextmanager
+        def reserve(mib):
+            owner.stdin.write(f"{mib}\n")
+            owner.stdin.flush()
+            assert int(owner.stdout.readline()) == mib * 1048576
+            try:
+                yield
+            finally:
+                owner.stdin.write("release\n")
+                owner.stdin.flush()
+                assert owner.stdout.readline().strip() == "released"
+
         try:
-            assert int(owner.stdout.readline()) == 512 * 1024 * 1024
-            yield
+            assert owner.stdout.readline().strip() == "ready"
+            yield reserve
         finally:
             owner.stdin.close()
             owner.wait(timeout=15)
+
+
+@contextmanager
+def occupy_gpu(python, uuid):
+    with gpu_allocation(python, uuid) as reserve, reserve(512):
+        yield
 
 
 def wait_while_blocked(sock, device, need, pressure, future):

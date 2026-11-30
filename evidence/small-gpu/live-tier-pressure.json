@@ -1,0 +1,78 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "device_reserve_mib": 12249,
+  "bge_remained_loaded": true,
+  "calibrated_tiers": {
+    "short-1": {
+      "after_mib": 284,
+      "before_mib": 230,
+      "elapsed_ms": 141.874743,
+      "peak_mib": 284,
+      "tensor_growth_mib": 10,
+      "warm_ms": 1.9795625120000004,
+      "workspace": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 63
+      }
+    },
+    "short-4": {
+      "after_mib": 284,
+      "before_mib": 284,
+      "elapsed_ms": 3.466963,
+      "peak_mib": 284,
+      "tensor_growth_mib": 2,
+      "warm_ms": 4.8326391200000005,
+      "workspace": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 8
+      }
+    }
+  },
+  "wide_example": {
+    "blocked_by_memory": null,
+    "blocked_by_time": null,
+    "eligible_width": 4,
+    "id": "short-4",
+    "source": "measured",
+    "width": 4
+  },
+  "wide_max_batch": 4,
+  "tight_max_batch": 1,
+  "tight_example": {
+    "blocked_by_memory": {
+      "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "extra_available_mib": 7,
+      "extra_needed_mib": 41,
+      "width": 4
+    },
+    "blocked_by_time": null,
+    "eligible_width": 4,
+    "id": "short-1",
+    "source": "measured",
+    "width": 1
+  },
+  "outside_shape": {
+    "blocked_by_memory": null,
+    "blocked_by_time": null,
+    "eligible_width": 1,
+    "id": null,
+    "source": "declared",
+    "width": 1
+  },
+  "max_absolute_embedding_error": 0.0,
+  "whisper_resident_and_output_matches": true,
+  "after_release_max_batch": 4,
+  "external_allocation_mib": 2421,
+  "headroom": {
+    "before": {
+      "observed_free_mib": 14773,
+      "grantable_mib": 2524
+    },
+    "pressure": {
+      "observed_free_mib": 12351,
+      "grantable_mib": 102
+    },
+    "released": {
+      "observed_free_mib": 14773,
+      "grantable_mib": 2524
+    }
+  }
+}

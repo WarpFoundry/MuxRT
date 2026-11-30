@@ -141,6 +141,7 @@ def load_model(context):
             "model_package.py",
             "extension.py",
             "package_worker.py",
+            "python_identity.py",
             "session_checkpoint.py",
             "task_worker.py",
         ]:

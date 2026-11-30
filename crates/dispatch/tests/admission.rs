@@ -4194,3 +4194,36 @@ fn retained_width_reserves_capacity_before_launch_and_needs_a_receipt_to_release
         );
     }
 }
+
+#[test]
+fn launch_on_a_second_queue_includes_pending_shared_host_allocations() {
+    let mut config = catalog();
+    config.devices = [("cpu:0".to_owned(), 100)].into();
+    for queue in ["first", "second"] {
+        config.compute_devices.insert(
+            queue.into(),
+            serde_json::from_value(
+                json!({"ready":true,"memory_domains":["cpu:0"],"provider":"test"}),
+            )
+            .unwrap(),
+        );
+    }
+    config.plans = ["first", "second"]
+        .map(|queue| {
+            let mut p = plan(queue, queue, 0);
+            p["resident_mib"] = json!({"cpu:0":16});
+            p["work_mib"] = json!({"cpu:0":3});
+            p["session_mib"] = json!({"cpu:0":1});
+            serde_json::from_value(p).unwrap()
+        })
+        .into();
+    let mut d = Dispatcher::new(config, Box::new(Interactive)).unwrap();
+    d.add(job("a", "first", 0)).unwrap();
+    let first = step(&mut d, "a");
+    assert_eq!(d.launch_need(first.plan())["cpu:0"], 20);
+    d.add(job("b", "second", 0)).unwrap();
+    let second = step(&mut d, "b");
+    assert_eq!(d.launch_need(second.plan())["cpu:0"], 40);
+    done(&mut d, &first, true);
+    assert_eq!(d.launch_need(second.plan())["cpu:0"], 20);
+}

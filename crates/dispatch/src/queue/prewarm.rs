@@ -69,9 +69,10 @@ impl Dispatcher {
         }
         // An immediate hardware read still needs to protect outstanding promises to other workers.
         let now = Instant::now();
-        for d in &self.catalog.plans[index].compute {
-            let bound = need.entry(d.clone()).or_default();
-            *bound = (*bound).max(self.commitments_at(d, now));
+        for (domain, bound) in &mut need {
+            if *bound > 0 {
+                *bound = (*bound).max(self.commitments_at(domain, now));
+            }
         }
         need
     }

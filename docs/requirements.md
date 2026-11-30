@@ -2,6 +2,8 @@
 
 初稿日期为 2026-11-26，产品需求基线于 2026-11-27 确认。本文是本项目产品范围、架构职责和验收口径的权威记录。新增、缩小或移除产品要求，以用户明确变更和对应 Git 提交为准。实现进度、实验结果与候选优化分别记入验收记录、实测记录和方案讨论。
 
+Production model implementations, model-specific operators and checkpoint adapters ship in independent repositories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
+
 ## 一、产品定位与自研边界
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。

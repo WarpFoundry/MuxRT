@@ -215,3 +215,13 @@ sglang-neuron v0.1.0 对 Qwen3.5 的做法体现了一个约束：递归层只�
 目录生成器按部署者选择的 provider 调用设备插件。Intel NPU 插件按图摘要和端口布局复用同一计划中的测量，使用部署的原生 worker 或模型包实际调用的共享库。它读取每个 Level Zero 上下文在创建、建队列、建图、绑定端口、准备完成、首次前向完成时的 DDR 已分配字节。调度器按模型实例管理物理域预算。集成 NPU 的上下文内存计入共享主存域。单图估算另计执行器持有的图文件，确认装载或卸载后的调度预约仍由原实例生命周期管理。[Intel Linux 驱动 v1.26.0 上下文查询实现](https://github.com/intel/linux-npu-driver/blob/v1.26.0/umd/level_zero_driver/source/context.cpp)
 
 驱动在六个边界返回瞬时占用。边界之间的瞬时峰值、Python 预处理、主机侧其他分配以及输入数据相关分支，需要由部署预算或工作负载测量覆盖。全机可用主存用于启动准入，上下文读数仅归属给持有图的实例。
+
+### 图实例归属与 HiCache 的端侧借鉴
+
+设备后端代码和图制品安装机制可以复用。运行中的图按模型版本、执行计划、设备和 worker 实例隔离。Qwen 的 CUDA 投影图按形状分桶，每份捕获绑定该实例的权重、静态张量和设备上下文。Intel NPU 的编译图文件可以按摘要复用，每个加载实例创建自己的驱动图、命令队列和端口。共享服务按物理域批准图额度和回收请求，等待所有者的确认。模型和设备插件可以提供普通前向，是否需要图由执行计划决定。
+
+SGLang HiCache 处理可复用的前缀状态。其 L1 显存池、L2 主存池属于单个推理实例；L3 的可见范围取决于存储后端和命名空间。HiRadixTree 组织前缀的设备、主机驻留信息，HiCacheController 管理成批搬运和完成事件。源码参考固定到 v0.5.6。[官方设计](https://docs.sglang.io/docs/advanced_features/hicache_design) · [前缀树](https://github.com/sgl-project/sglang/blob/7ae368efde14f0b2abe769a5fbb99b8154b2a9b7/python/sglang/srt/mem_cache/hiradix_cache.py#L377) · [搬运控制器](https://github.com/sgl-project/sglang/blob/7ae368efde14f0b2abe769a5fbb99b8154b2a9b7/python/sglang/srt/managers/cache_controller.py#L46)
+
+对本项目，优先评估 GPU 上的热前缀在实例内按需备份到有额度的主存。运行时缓存模块维护命名空间、逻辑前缀、各状态组的完整恢复位置和页句柄；放置与传输模块跟踪有效副本、在途读写和完成事件。全局调度按可回收字节、搬运时间、重算时间和前台时限分配资源。共享主存的 NPU 先核对原缓冲区能否原地访问，同一分配按物理域记一次。磁盘 L3 属于可选扩展。
+
+首个分层前缀用例应观察长上下文生成给短 ASR 让出显存，再比较从主存恢复与直接重算的首 token 延迟、传输字节和输出。分层写回和预取属于后续工作。已有的前缀分叉、跨读者事件和会话换出提供独立的对照。

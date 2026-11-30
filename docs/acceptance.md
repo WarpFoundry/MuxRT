@@ -1365,3 +1365,16 @@ GPU 复验使用 `python3 tests/execution_tiers.py catalog.json /tmp/tiers.json`
 Rust 调度回归另用两条可并发的计算队列共享一个内存域，在第一条队列的图加载尚未返回时提交第二个请求，核对在途授额对其他请求立即生效。成功回执转入常驻，失败回执释放临时预约。自动估算覆盖制品及端口；驱动工作区和额外常驻应使用模型包的加载、工作区或显式图额度覆盖。
 
 复验使用构建好的 Intel NPU 原生 worker 与 release 服务，在 Level Zero 环境和设备节点授权下运行 `python3 tests/npu_batch_grants.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-grants.json`。旧布局的单行及双行回归使用 `tests/npu_batch.py`。
+
+### Intel NPU 上下文内存校准
+
+Intel AI Boost 真机以单行和双行 MNIST 静态图运行校准。每个图分别使用形状相符的零输入，完成设备提交和等待。以下均为字节。图常驻估算另计 worker 持有的图文件。
+
+| 批量 | 图文件 | 输入输出端口 | 首次前向完成时上下文 DDR | 图常驻估算 |
+|---|---:|---:|---:|---:|
+| 1 | 109,944 | 3,176 | 107,018 | 216,962 |
+| 2 | 140,472 | 6,352 | 164,098 | 304,570 |
+
+模型包内六个独立上下文引用同一图，按实例累计 1,301,772 字节。在 15% 余量下，基础常驻预算由声明的 1 MiB 提升到 2 MiB。共享域总额度为 2 MiB 时，服务因缺少 1 MiB 工作区跳过启动。额度提高到 3 MiB 后，六个上下文均输出与固定参考值相符的分类分数。请求完成后账本保留 2 MiB。原生图服务首次业务前向也返回了 107,018 字节。模拟驱动版本不一致时，单模型启动失败，预约归零。[真机原始回执](../evidence/intel-npu/driver-memory-profile.json)
+
+复验使用编译好的 release 服务和 Intel NPU worker，在已配置的 Level Zero 环境运行 `python3 tests/npu_driver_profile.py MNIST_FIXTURE PAIR_BLOB /tmp/npu-memory.json`。无设备的预算回归运行 `python3 tests/npu_profile_budgets.py`，分别构造加载期间采样占用高于稳态的预加载图和按需图，核对工作区所属阶段与宽度。

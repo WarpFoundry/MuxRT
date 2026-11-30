@@ -209,3 +209,9 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 sglang-neuron v0.1.0 对 Qwen3.5 的做法体现了一个约束：递归层只能从已保存完整状态的位置续算。这里由模型适配器在全层状态齐备时发布快照，前缀索引同时返回输入匹配长度与可恢复长度，分页后端独立选择页宽。[上游前缀缓存说明](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/README.md#prefix-cache)
 
 上游异步执行把工作提交与结果就绪分开。本项目将完成事件归属到 CUDA 物理页的生产者和各读者；共享索引负责逻辑引用，设备后端负责提交前的依赖，调度器只在确认归还后增加可用额度。当前验收覆盖同一实例内不同流的复用。[上游异步执行设计](https://github.com/sgl-project/sglang-neuron/blob/v0.1.0/docs/design/async-scheduling-and-execution.md)
+
+### 设备插件对部署内存预算的校准
+
+目录生成器按部署者选择的 provider 调用设备插件。Intel NPU 插件按图摘要和端口布局复用同一计划中的测量，使用部署的原生 worker 或模型包实际调用的共享库。它读取每个 Level Zero 上下文在创建、建队列、建图、绑定端口、准备完成、首次前向完成时的 DDR 已分配字节。调度器按模型实例管理物理域预算。集成 NPU 的上下文内存计入共享主存域。单图估算另计执行器持有的图文件，确认装载或卸载后的调度预约仍由原实例生命周期管理。[Intel Linux 驱动 v1.26.0 上下文查询实现](https://github.com/intel/linux-npu-driver/blob/v1.26.0/umd/level_zero_driver/source/context.cpp)
+
+驱动在六个边界返回瞬时占用。边界之间的瞬时峰值、Python 预处理、主机侧其他分配以及输入数据相关分支，需要由部署预算或工作负载测量覆盖。全机可用主存用于启动准入，上下文读数仅归属给持有图的实例。

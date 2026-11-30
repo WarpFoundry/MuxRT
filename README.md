@@ -70,6 +70,17 @@ Intel NPU 的静态图适配器可为一个模型声明多个固定批量图。�
 共享服务首次派发该批量前，同时检查会话、工作区和宽批图所需的内存域。容量紧张时可以先派发较小批量。图加载成功后由实例持有，重复派发复用。其他请求需要主存时，NPU 执行器可单独销毁宽批图并回报释放量。再次使用该宽度会重新申请。可在请求 trace 的 `execution_tier.resident_grant_mib` 查看本次新增额度，在资源所有者的 `batch_resident_mib` 查看已持有的额度。不同任务使用同一宽度配置时，执行插件须能共用该宽度的对象。自动合批和跨实例额度调度由共享服务提供。[NPU 真机回放](docs/acceptance.md#npu-宽批图的按需授额与回收)
 
 
+### 用本机 Intel NPU 校准图的内存预算
+
+在部署机器上生成清单时可以让设备插件在隔离子进程内逐个装载静态图，用全零输入完成一次真实前向。此选项支持本项目的原生图执行器及通过 `provider.graphs` 使用图的模型包。设备需要支持 Level Zero 图扩展 1.5 或以上的上下文内存查询。
+
+```bash
+python3 tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
+  --profile-device intel-npu --device-profile-margin-percent 15 > catalog.json
+```
+
+每个图的常驻估算包含引擎持有的图文件字节和驱动上下文 DDR 占用。端口已计入驱动上下文，取二者较大值。相同制品只测一次，同时驻留的多个上下文分别计费。生成器保留包声明的较高预算，将实测需要的额度分配到基础常驻、按需宽批常驻、加载或执行工作区。余量默认 15%，可用上述参数调整。完整阶段读数保存在计划的 `options.npu_memory_profile`。更换设备或驱动后应重新生成清单。[本机测量与验收](docs/acceptance.md#intel-npu-上下文内存校准)
+
 ## 离线 SDK 与本机 HTTP
 
 单应用可直接使用 Rust `edge::Executor` 装载计划。多应用通过同一个 `edge serve` 进程共享设备预算。可选的 HTTP 网关监听 `127.0.0.1`，按协议加载适配器，模型仍由 Rust 服务按需启动。网关运行依赖 Python 与 aiohttp，官方客户端仅用于调用和复测。

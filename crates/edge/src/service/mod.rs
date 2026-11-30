@@ -252,7 +252,13 @@ fn drive(
             }
         }
         relocation::dispatch(&mut pending, &mut core, &actors, &tx);
-        while let Some(a) = core.next_action() {
+        while let Some(a) = core.next_action_with_observer(|request, plan, observation| {
+            journal.record(Level::Info, "timed_admission", || {
+                json!({
+                    "request_id": request, "plan": plan, "decision": observation
+                })
+            });
+        }) {
             if let Action::Prepare { plan } = a {
                 let (catalog, root, events) = (cat.clone(), root.clone(), tx.clone());
                 thread::spawn(move || {

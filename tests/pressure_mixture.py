@@ -71,7 +71,7 @@ class Pressure:
     def start(self, sock, begin, duration, decision, expected, server_pid):
         self.server_pid = server_pid
         self.sock = sock
-        self.wall_start = time.time_ns() // 1000
+        self.wall_start = time.time_ns() // 1000 - round((time.monotonic() - begin) * 1_000_000)
         pending = self.clock.with_suffix(".new")
         pending.write_text(json.dumps([begin, duration]))
         pending.replace(self.clock)
@@ -240,6 +240,7 @@ class Pressure:
             status["queue_dropped"] == status["write_failed"] == status["oversize"] == 0
         ), status
         activity = defaultdict(Counter)
+        receipts = []
         for r in rows:
             if r["time_us"] < self.wall_start or r["event"] != "worker_command":
                 continue
@@ -248,6 +249,7 @@ class Pressure:
             if op in (
                 "load",
                 "unload",
+                "renew_resident",
                 "revoke_pool",
                 "grow_cache",
                 "trim_weights",
@@ -255,6 +257,13 @@ class Pressure:
                 "export",
                 "restore",
             ):
+                receipts.append({
+                    "elapsed_ms": (r["time_us"] - self.wall_start) / 1000,
+                    **{key: fields[key] for key in ("op", "domain", "requested_mib", "released_mib",
+                                                    "granted_mib", "revoked_mib", "status", "duration_us")
+                       if key in fields},
+                    "model": fields["instance"]["model"],
+                })
                 bucket = activity[fields["instance"]["model"]]
                 bucket[op + "_calls"] += 1
                 bucket[op + "_us"] += fields["duration_us"]
@@ -263,6 +272,11 @@ class Pressure:
         return {
             "ledger": data,
             "memory_activity": activity,
+            "memory_receipts": receipts,
+            "timed_admission": [
+                dict(elapsed_ms=(r["time_us"] - self.wall_start) / 1000, **r["fields"])
+                for r in rows if r["event"] == "timed_admission" and r["time_us"] >= self.wall_start
+            ],
             "cancelled": cancelled,
             "decision_deadline_ms": 250,
             "deadline_results": deadlines,

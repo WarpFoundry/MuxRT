@@ -3,6 +3,13 @@ use super::*;
 
 impl Dispatcher {
     pub fn next_action(&mut self) -> Option<Action> {
+        self.next_action_with_observer(|_, _, _| {})
+    }
+
+    pub fn next_action_with_observer(
+        &mut self,
+        mut observe: impl FnMut(&str, &str, AdmissionObservation<'_>),
+    ) -> Option<Action> {
         let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let now = Instant::now();
         let (ranked, has_deadlines) = self.ranked_entries(now);
@@ -16,6 +23,7 @@ impl Dispatcher {
         let mut new_waits = Vec::new();
         let mut placement_report = None;
         'requests: for (_, e) in ranked {
+            let traced = e.job.trace && e.job.deadline_ms.is_some();
             let stage = e.next_stage();
             let mut candidates = self.ranked_plans(e, &stage, now);
             if has_deadlines {
@@ -51,7 +59,14 @@ impl Dispatcher {
                 {
                     continue;
                 }
-                if p.compute.iter().any(|d| busy.contains(d)) {
+                if let Some(queue) = p.compute.iter().find(|d| busy.contains(*d)) {
+                    if traced {
+                        observe(
+                            &e.job.id,
+                            &p.id,
+                            AdmissionObservation::ComputeBusy { queue },
+                        );
+                    }
                     // A busy compute queue does not prevent installation. Prefer
                     // an immediately runnable alternative if the request has one.
                     if self.needs_release(i) && self.fits_alone(i, p, &e.job) {
@@ -67,6 +82,9 @@ impl Dispatcher {
                     break 'requests;
                 }
                 if e.bound.is_none() && self.free_session_slots(i) == 0 {
+                    if traced {
+                        observe(&e.job.id, &p.id, AdmissionObservation::SessionLimit);
+                    }
                     continue;
                 }
                 let cold = !self.residents.contains_key(&i);
@@ -110,18 +128,36 @@ impl Dispatcher {
                 }
                 let mut shortage = ledger.shortage(&required);
                 if self.unobserved_domains(&required, false) {
+                    if traced {
+                        observe(&e.job.id, &p.id, AdmissionObservation::MissingMemorySample);
+                    }
                     continue;
                 }
                 let mut waiting_for_grant = false;
+                let mut report_memory = |domain: &str, need, waiting| {
+                    observe(
+                        &e.job.id,
+                        &p.id,
+                        AdmissionObservation::Memory {
+                            domain,
+                            request_mib: need,
+                            ledger_free_mib: ledger.unreserved(domain),
+                            grantable_mib: available.get(domain).copied(),
+                            after_settlement_mib: eventual.get(domain).copied(),
+                            waiting_for_sample: waiting,
+                        },
+                    )
+                };
                 for (device, free) in &available {
                     let extra = required
                         .iter()
                         .map(|m| m.get(device).copied().unwrap_or(0))
                         .fold(0u64, u64::saturating_add);
-                    if extra > *free
-                        && (extra <= eventual[device] || self.release_needs_observation(device))
-                    {
+                    let pending_sample = extra > *free
+                        && (extra <= eventual[device] || self.release_needs_observation(device));
+                    if pending_sample {
                         waiting_for_grant = true;
+
                         if e.job.deadline_ms.is_some() {
                             let release = self.unobserved_release(device);
                             let settlement = if extra <= eventual[device] {
@@ -136,6 +172,17 @@ impl Dispatcher {
                         }
                     } else if extra > *free && !shortage.contains(device) {
                         shortage.push(device.clone());
+                    }
+                    if traced && (extra > *free || shortage.contains(device)) {
+                        report_memory(device, extra, pending_sample);
+                    }
+                }
+                if traced {
+                    for domain in shortage.iter().filter(|d| !available.contains_key(*d)) {
+                        let need = required.iter().fold(0u64, |n, m| {
+                            n.saturating_add(m.get(domain).copied().unwrap_or(0))
+                        });
+                        report_memory(domain, need, false);
                     }
                 }
                 if shortage.is_empty() && waiting_for_grant {
@@ -320,8 +367,17 @@ impl Dispatcher {
                 action = Some(Action::Prepare { plan });
                 break;
             }
-            if trim.is_some() {
-                action = trim;
+            if let Some(selected) = trim {
+                if traced {
+                    if let Some(observation) = AdmissionObservation::reclaim(&selected) {
+                        observe(
+                            &e.job.id,
+                            &self.catalog.plans[selected.plan()].id,
+                            observation,
+                        );
+                    }
+                }
+                action = Some(selected);
                 break;
             }
             if let Some(i) = possible_eviction {

@@ -1,4 +1,6 @@
 mod admission;
+mod observation;
+pub use observation::AdmissionObservation;
 mod artifacts;
 mod batching;
 mod deadlines;

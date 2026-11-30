@@ -4000,3 +4000,60 @@ fn a_failed_tier_probe_keeps_the_declared_workspace_until_reload() {
     d.lost(0, "crash", 1.);
     assert!(d.catalog.plans[0].execution_tiers[0].probe_error.is_none());
 }
+
+#[test]
+fn measured_wider_forward_must_fit_both_time_and_memory() {
+    let device = "cuda:GPU-test";
+    for (wide_ms, capacity, expected) in [(8., 100, 4), (28., 100, 1), (8., 34, 1)] {
+        let mut raw = plan("model", device, 10);
+        raw["batch"] = json!({"test":4});
+        raw["step_ms"] = json!(12);
+        raw["execution_tiers"] =
+            json!([{"task":"test","id":"four","width":4,"lengths":{},"floor_mib":1}]);
+        let mut cat = catalog();
+        cat.batch_slice_ms = std::num::NonZeroU64::new(20);
+        cat.devices.insert(device.into(), capacity);
+        cat.plans = vec![serde_json::from_value(raw).unwrap()];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for id in ["one", "two", "three", "four"] {
+            d.add(job(id, "model", 0)).unwrap();
+        }
+        let action = step(&mut d, "one");
+        d.observe_tier(
+            0,
+            "four",
+            Ok(contracts::TierObservation {
+                workspace: [(device.to_string(), 5)].into(),
+                peak_mib: 15,
+                before_mib: 10,
+                after_mib: 10,
+                tensor_growth_mib: 5,
+                elapsed_ms: 30.,
+                warm_ms: Some(wide_ms),
+            }),
+        );
+        match d.coalesce(action) {
+            Action::Batch { jobs, .. } => {
+                assert_eq!(expected, 4);
+                assert_eq!(
+                    jobs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+                    ["one", "two", "three", "four"]
+                );
+            }
+            a @ Action::Step { .. } => {
+                assert_eq!(expected, 1);
+                let row: Progress =
+                    serde_json::from_value(json!({"phase":"forward","tokens":1,"output":true}))
+                        .unwrap();
+                let (_, reply) = d.complete(&a, row, 2.).unwrap();
+                let decision = &reply["trace"][0]["execution_tier"];
+                if wide_ms > 20. {
+                    assert_eq!(decision["blocked_by_time"]["width"], 4);
+                } else {
+                    assert_eq!(decision["blocked_by_memory"]["width"], 4);
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+}

@@ -1412,7 +1412,9 @@ impl Dispatcher {
         let eligible_width = limit.min(peers.len() + 1);
         let mut candidates = vec![&first.job];
         let mut accepted = 1;
-        let mut blocked = None;
+        let mut blocked_memory = None;
+        let mut blocked_time = None;
+        let scan_tiers = !resume && !p.execution_tiers.is_empty();
         let mut accepted_work = self.residents[plan].workspace.clone();
         let ledger = self.ledger();
         let free = self.available_for_grants();
@@ -1466,14 +1468,21 @@ impl Dispatcher {
             let cost = measured
                 .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
                 .or_else(|| estimate(width));
-            if foreign.is_some() && cost.is_none() {
-                break;
-            }
-            if candidate_window
-                .zip(cost)
-                .is_some_and(|(budget, ms)| ms > budget)
+            // Wider candidates contain every preceding row, including ones that
+            // could not be dispatched at an intermediate width.
+            selected.insert(peer.job.id.as_str());
+            deadline = candidate_deadline;
+            if (foreign.is_some() && cost.is_none())
+                || candidate_window
+                    .zip(cost)
+                    .is_some_and(|(budget, ms)| ms > budget)
             {
-                break;
+                if !scan_tiers {
+                    break;
+                }
+                blocked_time =
+                    Some(json!({"width":width,"estimated_ms":cost,"window_ms":candidate_window}));
+                continue;
             }
             let work = p.dispatch_workspace(
                 *cold,
@@ -1495,20 +1504,19 @@ impl Dispatcher {
                     .min(free.get(domain).copied().unwrap_or(u64::MAX));
                 (needed > available).then_some((domain, needed, available))
             });
-            selected.insert(peer.job.id.as_str());
-            deadline = candidate_deadline;
             if let Some((domain, needed, available)) = shortage {
-                if resume || p.execution_tiers.is_empty() {
+                if !scan_tiers {
                     break;
                 }
-                blocked = Some(
+                blocked_memory = Some(
                     json!({"width":width,"domain":domain,"extra_needed_mib":needed,"extra_available_mib":available}),
                 );
                 // A larger measured tier can cost less than an unmeasured intermediate width.
                 continue;
             }
             accepted = width;
-            blocked = None;
+            blocked_memory = None;
+            blocked_time = None;
             accepted_work = work.into_owned();
             selected_window = candidate_window;
         }
@@ -1529,7 +1537,7 @@ impl Dispatcher {
             r.tier_decision = Some(
                 json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":
                 if tier.is_some_and(|t|t.observed.is_some()) {"measured"} else {"declared"},
-                "blocked_by_memory":blocked}),
+                "blocked_by_memory":blocked_memory,"blocked_by_time":blocked_time}),
             );
         }
         if accepted == 1 {

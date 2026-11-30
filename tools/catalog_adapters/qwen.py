@@ -37,6 +37,12 @@ def describe(d, args, capacity, features, root):
         extra["adapter"] = str(d)
     c = json.loads((base / "config.json").read_text())
     prefix_budget = getattr(args, "prefix_cache_mib", 0)
+    host_prefix = getattr(args, "prefix_host_mib", 0)
+    min_hits = getattr(args, "prefix_host_min_hits", None)
+    if min_hits is not None and (not host_prefix or min_hits < 0):
+        raise ValueError("prefix-host-min-hits requires a host prefix budget and a nonnegative threshold")
+    if host_prefix < 0 or (host_prefix and not prefix_budget):
+        raise ValueError("prefix-host-mib requires a device prefix cache and nonnegative host budget")
     interval = getattr(args, "prefix_checkpoint_tokens", 0)
     if interval < 0 or (interval and not prefix_budget):
         raise ValueError("prefix-checkpoint-tokens requires a prefix cache and a nonnegative interval")
@@ -85,7 +91,7 @@ def describe(d, args, capacity, features, root):
             plugin="text",
             requires={device: features.get(device, [])},
             compute=[device],
-            resident_mib=reserve,
+            resident_mib=reserve.copy(),
             session_mib={device: 512 if big else 160},
             work_mib={device: 2048 if big else 700},
             load_ms=1000,
@@ -111,6 +117,10 @@ def describe(d, args, capacity, features, root):
             if initial < pool:
                 p["cache_growth_mib"] = {device: pool - initial}
             p["options"].update(kv_page_tokens=width, kv_pool_mib=pool, kv_format=kv_format)
+            if host_prefix:
+                p["resident_mib"]["cpu:0"] += host_prefix
+                p["options"]["prefix_host_mib"] = host_prefix
+                p["options"]["prefix_host_min_hits"] = 1 if min_hits is None else min_hits
             if prefix_budget:
                 p["resident_mib"][device] += prefix_budget
                 if interval:
@@ -134,6 +144,8 @@ def describe(d, args, capacity, features, root):
             mixed = copy.deepcopy(p)
             mixed["id"] += "-mixed"
             mixed["compute"].append("cpu:0")
+            mixed["options"].pop("prefix_host_mib", None)
+            mixed["options"].pop("prefix_host_min_hits", None)
             mixed.pop("cache_growth_mib", None)  # Mixed plans retain a fixed GPU pool.
             cpu_cache = min(1536, max(128, keep * (layers - gpu_layers) // layers))
             gpu_cache = max(128, keep * gpu_layers // layers)

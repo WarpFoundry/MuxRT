@@ -80,6 +80,7 @@ class Instance:
             self.load_report["host_checkpoint"] = "directory-v1"
             self.load_report["snapshot_group"] = f"qwen-state-v1:{signature}:{identity(self)}"
         self.prefixes = None
+        self.host_prefixes = None
         self.prefix_checkpoint_tokens = opts.get("prefix_checkpoint_tokens", 0)
         if self.prefix_checkpoint_tokens < 0 or (self.prefix_checkpoint_tokens and not opts.get("prefix_cache_mib")):
             raise ValueError("prefix checkpoint interval requires a prefix cache and a nonnegative token count")
@@ -90,11 +91,22 @@ class Instance:
             if not self.elastic_cache or not 0 < allowance * 1048576 <= pool.maximum:
                 raise ValueError("initial CUDA cache quota exceeds the plan ceiling")
             pool.budget = pool.maximum - allowance * 1048576
+        host_mib = opts.get("prefix_host_mib", 0)
+        if host_mib:
+            if not (self.elastic_cache and opts.get("prefix_cache_mib") and 0 < host_mib <= plan["resident_mib"].get("cpu:0", 0)):
+                raise ValueError("host prefix cache requires a paged pure CUDA plan and host reservation")
+            from host_prefix import PrefixCodec
+            from runtime.prefix_cache import HostPrefixCache
+            self.host_prefixes = HostPrefixCache(host_mib * 1048576, PrefixCodec(self.graph))
         if opts.get("prefix_cache_mib", 0):
             from runtime.prefix_cache import PrefixCache
             if self.graph.pages is None or not opts.get("prefix_share_scope"):
                 raise ValueError("prefix reuse requires paged KV and an explicit plan sharing scope")
-            self.prefixes = PrefixCache(opts["prefix_cache_mib"] * 1048576)
+            min_hits = opts.get("prefix_host_min_hits", 1)
+            if min_hits < 0:
+                raise ValueError("prefix_host_min_hits must be nonnegative")
+            self.prefixes = PrefixCache(opts["prefix_cache_mib"] * 1048576,
+                                       self.host_prefixes.save if self.host_prefixes else None, min_hits)
             self.graph.pages.evict_prefix = self.prefixes.evict_one
         self.load_report.update(self.pool_report())
         if opts.get("mlp_operator"):
@@ -223,6 +235,8 @@ class Instance:
         if self.can_share_prefix(task, data):
             # Leave the final token to compute the task's own output head.
             match = self.prefixes.match(ids, len(ids) - 1)
+            if self.host_prefixes:
+                match, tier = self.host_prefixes.resolve(ids, len(ids) - 1, match, self.last_prefill)
             session["prefix_hit_tokens"] = match.restored_tokens
             session["prefix_lookup"] = {
                 "matched_tokens": match.matched_tokens,
@@ -234,10 +248,14 @@ class Instance:
                     for name, amount in match.device_bytes.items()
                 },
             }
+            if self.host_prefixes:
+                session["prefix_lookup"].update(tier)
             if match.state is not None:
                 session.update(state=self.graph.fork_state(match.state), at=match.restored_tokens)
 
         self.check_page_admission(session)
+        if self.host_prefixes and session.get("prefix_hit_tokens"):
+            match.confirm_restore()
         self.sessions[req["id"]] = session
         self.index_session(session)
 
@@ -672,6 +690,11 @@ class Instance:
                     row["revocable_mib"] += self.prefixes.revocable_mib()
                 row["quota"] += self.prefixes.budget
                 row["allocated"] += self.prefixes.owned_by_device[storage_device]
+        if self.host_prefixes:
+            index = self.host_prefixes.index
+            rows["cpu:0"] = {"quota": index.budget, "allocated": index.used}
+            report["host_prefix_cache"] = dict(entries=len(index.lru), writebacks=self.host_prefixes.writes,
+                written_bytes=self.host_prefixes.written_bytes, write_ms=self.host_prefixes.write_ms)
         report["resident_pool_bytes"] = rows
         return report
 

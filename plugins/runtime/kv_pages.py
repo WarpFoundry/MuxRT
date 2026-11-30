@@ -252,7 +252,7 @@ class KVPagePool:
         return PageTable(tuple(pages), past.length + pos)
 
     @torch.inference_mode()
-    def restore(self, key, value, device, transfers, scales=()):
+    def restore(self, key, value, device, transfers, scales=(), *, role="checkpoint_restore"):
         if self.quantized != (len(scales) == 2):
             raise ValueError("checkpoint scales disagree with KV page format")
         pages = []
@@ -264,9 +264,9 @@ class KVPagePool:
                 end = min(start + self.width, key.shape[1])
                 page.written = end - start
                 for plane, tensor in enumerate((key, value)):
-                    transfers.copy_into(page.tensor[plane, :, :end-start], tensor[:, start:end], "checkpoint_restore")
+                    transfers.copy_into(page.tensor[plane, :, :end-start], tensor[:, start:end], role)
                 for plane, tensor in enumerate(scales):
-                    transfers.copy_into(page.buffer.scales[plane,:,:end-start], tensor[:,start:end], "checkpoint_restore")
+                    transfers.copy_into(page.buffer.scales[plane,:,:end-start], tensor[:,start:end], role)
         finally:
             self.record(pages, stream)
         return PageTable(tuple(pages), key.shape[1])
@@ -279,7 +279,7 @@ class KVPagePool:
             layout += [(torch.float32, (heads, table.length))] * 2
         return layout
 
-    def export(self, table, transfers):
+    def export(self, table, transfers, *, role="checkpoint_export"):
         # Store only valid tokens in the portable, contiguous checkpoint layout.
         first = table.pages[0].tensor
         result = [torch.empty(shape, dtype=dtype) for dtype, shape in self.export_layout(table)]
@@ -290,9 +290,9 @@ class KVPagePool:
                 start = idx * self.width
                 end = min(start + self.width, table.length)
                 for plane, dest in enumerate(result[:2]):
-                    transfers.copy_into(dest[:, start:end], page.tensor[plane, :, :end-start], "checkpoint_export")
+                    transfers.copy_into(dest[:, start:end], page.tensor[plane, :, :end-start], role)
                 for plane, dest in enumerate(result[2:]):
-                    transfers.copy_into(dest[:,start:end],page.buffer.scales[plane,:,:end-start],"checkpoint_export")
+                    transfers.copy_into(dest[:,start:end],page.buffer.scales[plane,:,:end-start],role)
         finally:
             self.record(table.pages, stream, read_only=True)
         return result

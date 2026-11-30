@@ -227,7 +227,11 @@ fn drive(
         if drain {
             core.close_input_on_eof();
         }
-        for (id, result) in core.expire_replies() {
+        for (id, result) in core
+            .expire_replies()
+            .into_iter()
+            .chain(core.fixed_capacity_denials())
+        {
             deliver(&journal, &mut clients, &id, result);
         }
         for id in core.drop_cancelled_checkpoints() {

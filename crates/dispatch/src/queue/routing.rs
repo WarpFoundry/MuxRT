@@ -105,6 +105,41 @@ impl Dispatcher {
         bail!("no compatible plan fits physical device capacity")
     }
 
+    /// A cold fixed plan cannot borrow from any live fixed instance. Finish a request
+    /// that has no other route instead of waiting forever behind a lifetime grant.
+    pub fn fixed_capacity_denials(&mut self) -> Vec<(String, Value)> {
+        let mut held = Ledger::new(&self.catalog.devices);
+        if !self
+            .residents
+            .iter()
+            .any(|(i, _)| self.catalog.plans[*i].fixed_memory.is_some())
+        {
+            return Vec::new();
+        }
+        for (i, r) in &self.residents {
+            if self.catalog.plans[*i].fixed_memory.is_some() {
+                held.charge(&r.charged);
+            }
+        }
+        let mut replies = Vec::new();
+        self.entries.retain(|id,e| {
+            if e.bound.is_some() || e.parked.is_some() || e.cancelled { return true; }
+            let mut last = None;
+            for (i,p) in self.catalog.plans.iter().enumerate().filter(|(_,p)| p.accepts(&e.job) && p.compatible(&self.catalog)) {
+                if p.fixed_memory.is_none() || self.residents.contains_key(&i) { return true; }
+                let shortage = held.shortage(&[&p.resident_mib]);
+                if shortage.is_empty() { return true; }
+                let d = &shortage[0];
+                last = Some(json!({"id":id,"plan":p.id,"error_kind":"launch_capacity_denied","domain":d,
+                    "needed_mib":p.resident_mib[d],"available_mib":held.unreserved(d),
+                    "shortfall_mib":held.deficit(d,&[&p.resident_mib]),"error":"insufficient unreserved memory for fixed instance"}));
+            }
+            if let Some(reply) = last { replies.push((id.clone(),reply)); return false; }
+            true
+        });
+        replies
+    }
+
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         (entry.bound.is_some() || !entry.open_blockers.contains(&i))
             && (self.residents.contains_key(&i) || !self.awaiting_start_samples(i))

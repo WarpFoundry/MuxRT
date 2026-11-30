@@ -180,14 +180,30 @@ impl Dispatcher {
             }
             let ledger = self.ledger();
             let mut shortage = ledger.shortage(&required);
-            for (domain, free) in self.available_for_grants() {
+            let available = self.available_for_grants();
+            for (domain, &free) in &available {
                 let need = required
                     .iter()
-                    .fold(0u64, |n, m| n.saturating_add(*m.get(&domain).unwrap_or(&0)));
-                if need > free && !shortage.contains(&domain) {
-                    shortage.push(domain);
+                    .fold(0u64, |n, m| n.saturating_add(*m.get(domain).unwrap_or(&0)));
+                if need > free && !shortage.contains(domain) {
+                    shortage.push(domain.clone());
                 }
             }
+            let deficits: Memory = shortage
+                .iter()
+                .map(|d| {
+                    let need = required
+                        .iter()
+                        .map(|m| m.get(d).copied().unwrap_or(0))
+                        .sum::<u64>();
+                    let free = available
+                        .get(d)
+                        .copied()
+                        .unwrap_or(u64::MAX)
+                        .min(ledger.unreserved(d));
+                    (d.clone(), need.saturating_sub(free))
+                })
+                .collect();
             let compatible = p.compatible(&self.catalog);
             let pending = if compatible && !shortage.is_empty() {
                 self.pending_capacity(&shortage, &ledger, &required)
@@ -301,7 +317,8 @@ impl Dispatcher {
                 continue;
             }
             if !shortage.is_empty() {
-                status["prewarm"] = json!({"status":"skipped_capacity","domains":shortage});
+                self.lifecycle.entry(index).or_insert_with(|| json!({}))["prewarm"] = json!({"status":"skipped_capacity","domains":shortage, "needed_mib":p.resident_mib,
+                            "shortfall_mib":deficits});
                 continue;
             }
             status["prewarm"] = json!({"status":"starting","reserved_work_mib":transient});

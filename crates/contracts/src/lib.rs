@@ -599,6 +599,9 @@ fn enabled() -> bool {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Catalog {
+    /// Shared-service pending queue limit. Fixed deployments default to 128.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pending_requests: Option<std::num::NonZeroUsize>,
     #[serde(default)]
     pub gpu_reserve_mib: u64,
     #[serde(default)]

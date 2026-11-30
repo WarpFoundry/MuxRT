@@ -607,6 +607,11 @@ impl Dispatcher {
             .into_iter()
             .map(Plan::for_accounting)
             .collect();
+        if catalog.max_pending_requests.is_none()
+            && catalog.plans.iter().any(|p| p.fixed_memory.is_some())
+        {
+            catalog.max_pending_requests = std::num::NonZeroUsize::new(128);
+        }
         let mut pending_warm: VecDeque<prewarm::PendingStart> = VecDeque::new();
         for id in &catalog.prewarm {
             let index = catalog
@@ -682,6 +687,12 @@ impl Dispatcher {
             job.id
         );
         self.check_routes(&job, &BTreeMap::new())?;
+        if let Some(cap) = self.catalog.max_pending_requests {
+            ensure!(
+                self.entries.values().filter(|e| e.bound.is_none()).count() < cap.get(),
+                "pending request queue full (limit {cap})"
+            );
+        }
         self.stream_receipts.take(&job.id);
         self.sequence += 1;
         self.entries.insert(

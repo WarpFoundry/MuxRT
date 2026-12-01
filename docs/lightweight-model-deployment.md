@@ -35,6 +35,8 @@ A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 
 
 The first iteration targets small models on pure GPU and pure NPU. A model needs an independently compatible target for each device it claims. CPU, mixed placement and other devices keep their extension interfaces. Existing engines remain external comparison tools. Further architecture adapters, a 27B run and learned speculative decoding are outside this iteration.
 
+The Rust release selector is available through the CLI, service, catalog tool and direct SDK. A clean GPU/NPU runtime passed cold HTTP installation, fixed admission and disconnected restarts on native executable and compiled-graph packages. The [hardware record](../tests/evidence/native-cloud-deployment.json) distinguishes logical grants, physical backing and worker RSS.
+
 ## Performance acceptance
 
 Use the frozen multi-domain benchmark inputs. Run engines and models serially on the same device, with batch sizes 1, 4, 8 and 16 wherever the declared limits permit. Record rejected configurations separately. Hold the checkpoint, precision, chat template, input/output lengths and memory ceiling constant. For the text trial, measure direct Transformers, the same forward under MuxRT, MuxRT with sgl-kernel and standalone SGLang. The first pair measures MuxRT overhead. The second pair measures the operator's effect. Standalone SGLang establishes the end-to-end comparison.

@@ -1,0 +1,136 @@
+{
+  "date": "2026-12-01",
+  "scope": "One cold service run and clean network-disabled SDK restarts. Hardware acceptance, single input per model.",
+  "environment": {
+    "runtime": "Docker image imported from a minimal Linux root filesystem, non-root worker",
+    "running_gpu_driver": "595.112.07",
+    "compute_capability": "12.0",
+    "npu_driver": "intel_vpu",
+    "python": false,
+    "pytorch": false,
+    "transformers": false,
+    "control_host": "Python publisher, HTTP server and test client outside the runtime container",
+    "npu_access": "Container device mapping with supplemental render GID. Host ACL unchanged.",
+    "cli_bytes": 5880464,
+    "npu_worker_bytes": 389152,
+    "rootfs_regular_file_bytes": 31658537,
+    "rootfs_scope": "Includes shell, curl, timeout, awk, nvidia-smi, NPU worker, Level Zero and their Linux libraries. CUDA user libraries, NVIDIA host drivers and the mounted MuxRT binary are separate."
+  },
+  "publisher": {
+    "index_requests": 2,
+    "object_requests": 5,
+    "cold_cache_initially_empty": true,
+    "transport": "Loopback HTTP for first install, registry stopped and Docker network disabled for restarts."
+  },
+  "cuda": {
+    "model": "NVIDIA GeForce RTX 5060 Ti",
+    "reserved_mib": {
+      "cpu:0": 256,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 800
+    },
+    "ready_receipt": {
+      "backed_bytes": 503316480,
+      "backend": "cuda-private-async",
+      "driver_mib": 620,
+      "peak_mib": 800,
+      "pool_limit_bytes": 503316480,
+      "used_bytes": 32
+    },
+    "worker_rss_kib": 496040,
+    "first_request_ms": 441.460025,
+    "online_output": [
+      -4.0,
+      10.0
+    ],
+    "offline_sdk_output_identical": true,
+    "stop_state": "unloaded",
+    "package": "packed-projection"
+  },
+  "intel_npu": {
+    "model": "Intel(R) AI Boost",
+    "reserved_mib": {
+      "cpu:0": 113
+    },
+    "ready_receipt": {
+      "backed_bytes": 216962,
+      "backend": "intel-native-graphs",
+      "peak_mib": 113,
+      "resident_graphs": 1
+    },
+    "worker_rss_kib": 11024,
+    "first_request_ms": 43.597631,
+    "online_output": {
+      "tensors": {
+        "Plus214_Output_0": {
+          "shape": [
+            1,
+            10
+          ],
+          "values": [
+            -37.03125,
+            -5.484375,
+            24.390625,
+            62.71875,
+            35.53125,
+            33.84375,
+            -29.109375,
+            38.0,
+            -45.125,
+            -71.5625
+          ]
+        }
+      }
+    },
+    "offline_sdk_output_identical": true,
+    "stop_state": "unloaded",
+    "package": "digit-test",
+    "pci_id": "0x8086:0xad1d",
+    "graph_extension": "1.14",
+    "cpu_reference_top1": 3,
+    "npu_top1": 3,
+    "max_absolute_logit_error": 0.05233001708984375
+  },
+  "oversubscribed_start": {
+    "free_before_start_mib": 15609,
+    "free_after_resident_workers_mib": 14981,
+    "competing_fixed_peak_mib": 15353,
+    "gpu_headroom_mib": 128,
+    "final_state": "unloaded",
+    "receipt": {
+      "domains": [
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      ],
+      "needed_mib": {
+        "cpu:0": 256,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15353
+      },
+      "shortfall_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 544
+      },
+      "status": "skipped_capacity"
+    },
+    "resident_gpu_pid_unchanged": true,
+    "resident_npu_pid_unchanged": true,
+    "both_outputs_rechecked": true
+  },
+  "optional_transformers": {
+    "model": "Qwen3.5-0.8B",
+    "runtime": "Host with optional Python worker",
+    "route": "fallback",
+    "greedy_token_ids": [
+      1114,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414
+    ],
+    "matches_previous_reference": true
+  }
+}

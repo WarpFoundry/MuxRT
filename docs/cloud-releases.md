@@ -38,13 +38,38 @@ target/release/muxrt run deployment.json < requests.jsonl
 target/release/muxrt serve deployment.json /tmp/muxrt.sock
 ```
 
-Resolution runs once when opening the deployment. On-demand model launches in that service use its resolved plan. The object's digest is checked on first installation. Stop and reopen the deployment to resolve a new index. The shared service's models response reports each cloud plan's route and reason. To inspect an explicit catalog, run `python3 tools/catalog.py --deployment deployment.json` and inspect `release_resolution`. Direct SDK callers can use `muxrt::load_catalog(path)` and pass the selected plan ID and deployment parent directory to `Executor::load`.
+Resolution runs once when opening the deployment. On-demand model launches in that service use its resolved plan. The object's digest is checked on first installation. Stop and reopen the deployment to resolve a new index. The shared service's models response reports each cloud plan's route and reason. Run `muxrt resolve deployment.json` to inspect the selected worker, revision, physical queue and `plans[].options.muxrt_resolution`. Direct SDK callers can use `muxrt::load_catalog(path)` and pass the selected plan ID and deployment parent directory to `Executor::load`.
 
-The source checkout locates its catalog resolver under `tools/`. For an installed binary or an embedded SDK application, set `MUXRT_CATALOG_TOOL` to the installed executable resolver. This version uses Python 3 for resolving a deployment and for the bundled live device probes. A prepared catalog continues to use its declared probes and workers. `MUXRT_MODEL_PYTHON` selects the default interpreter for Python models. A fallback-specific interpreter applies only to that model.
+### Runtime dependencies
+
+The Rust loader reads the version 1 release index and ABI 1 JSON manifest. Native CUDA executable targets and Intel NPU single compiled graphs can resolve, load and run on a host with no Python installation. Online lookup uses curl. Device inventory uses Linux procfs/sysfs, the CUDA driver tools or the installed Level Zero worker. Set `MUXRT_INTEL_NPU_WORKER` and, when needed, `MUXRT_INTEL_NPU_LIBRARY_PATH` for the Intel adapter. CUDA native workers bring the CUDA libraries and operator dependencies their package requires. The fixed CUDA adapter uses a private stream-ordered allocator and checks driver-reported process memory before readiness.
+
+For a custom inventory, set `MUXRT_DEVICE_INVENTORY` to a trusted executable that prints the catalog's `devices` and `compute_devices` maps, plus `features`, `compute_probes` and `memory_probes` when applicable. Each queue names its provider and physical memory domains. Both the service and the direct SDK use that inventory. The publisher and Python catalog tool may run on a separate machine. The latter passes its plugin inventory to the same Rust selector and accepts `MUXRT_BIN` to locate the executable.
+
+The optional Python adapter handles Transformers packages, legacy local-directory deployments and extended provider bindings such as model-callable Intel graph collections. Install the adapter tools together and set `MUXRT_CATALOG_TOOL` to the installed `catalog.py` when running outside the source checkout. `MUXRT_MODEL_PYTHON` selects a Python model worker interpreter, and `fallback_python` overrides it for the configured fallback.
 
 ## Selection and failure behavior
 
 - Selection filters by logical model, requested device, target capabilities and optional task, context, session count or quality floor. A quality filter uses the manifest's `suite` and `score`. A SHA-256 `revision` pin requires the exact optimized release. Eligible targets rank by declared `step_ms`, missing download bytes, publisher order and plan ID. The installer obtains only the selected plan's release files.
 - Set top-level `"offline": true` to skip network lookup. If the index host is unreachable, automatic selection can also use cached metadata and complete object sets. A previously indexed release that is still installed can remain eligible after an index refresh. A shared absolute `MUXRT_CACHE` keeps prepared catalogs and services on the same object store.
 - A miss invokes a configured compatible fallback. A missing device, HTTP error response, invalid index, digest failure, worker failure or insufficient admission capacity is reported at the corresponding stage. Running out of memory never selects another implementation automatically.
-- The tested Transformers fallback provides greedy text generation on CUDA, one live session per model, tokenizer chat templates and cooperative prefill/decode. Optional sgl-kernel acceleration lives in the external model package. The tested API is local inference and a fixed GPU memory grant. FlashInfer, performance parity and a Python-free automatic resolver remain future work.
+- The tested Transformers fallback provides greedy text generation on CUDA, one live session per model, tokenizer chat templates and cooperative prefill/decode. Optional sgl-kernel acceleration lives in the external model package. The tested API is local inference and a fixed GPU memory grant. FlashInfer and end-to-end performance parity remain unverified.
+
+
+## Hardware replay
+
+A cold deployment installed the original ABI 1 packages from a loopback HTTP publisher. An RTX 5060 Ti ran the packed projection and an Intel AI Boost NPU ran a compiled digit classifier in the same service. A competing fixed CUDA start received a capacity rejection. Both workers kept their PIDs and served another request. After explicit unload, an independent Rust SDK process loaded each model from its cache with networking disabled. The recorded logits, pool receipts, package sizes and first-request times are in the [hardware acceptance record](../tests/evidence/native-cloud-deployment.json).
+
+To repeat the selection regression without accelerator hardware, run the following from the checkout. The test publishes an index, exercises the native CLI with a restricted executable search path, and checks that the catalog tool selects the same revision.
+
+```sh
+cargo build --release -p muxrt
+python3 -m tests.integration.release_index
+```
+
+For a prepared native deployment on hardware, keep `MUXRT_CACHE` constant for the service and the SDK. Use `muxrt serve deployment.json mux.sock` for the first request. Stop the service and set `"offline": true` in a copy of the deployment. The SDK example accepts a selected plan ID from `muxrt resolve` and a JSONL request.
+
+```sh
+cargo build --release --example stream_input
+target/release/examples/stream_input offline.json "$PLAN_ID" < request.jsonl
+```

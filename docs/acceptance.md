@@ -1,5 +1,10 @@
 # 需求、实现与提交对照
 
+## Native cloud deployment on CUDA and Intel NPU
+
+The Rust release selector and the fixed native worker path passed a cold HTTP install, concurrent GPU and NPU residency, refusal of a competing GPU grant, explicit unload and disconnected SDK restarts. The optional Transformers worker also reproduced the previous 12-token output on a separate host run. See the [runtime dependencies and replay](cloud-releases.md) and [measured results](../tests/evidence/native-cloud-deployment.json).
+
+
 仓库从 `06ace2b` 独立建立。下表按桌面定稿的需求组织，提交号可以直接用于 `git show <提交号>`。完整顺序用 `git log --reverse --oneline` 查看。源码、真机结果和硬件协议测试分别保留，以便后续迭代单独复测发生变化的模块。
 
 ## MuxRT 命名迁移验证

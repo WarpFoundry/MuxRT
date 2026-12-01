@@ -1,0 +1,69 @@
+{
+  "hardware": "NVIDIA GeForce RTX 5060 Ti",
+  "registry": "Loopback HTTP, two variants, one incompatible CUDA feature set. Origin stopped before offline replay.",
+  "optimized": {
+    "model": "Qwen3.5-4B",
+    "revision": "48ceffe30f29a3a434b4d84a91ca5df47e0158642a684aec8dfb710a1f32342f",
+    "variant": "W8 per row, 87.5% retained",
+    "chat_token_ids": [
+      1114,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414
+    ],
+    "top_k": 128,
+    "top_k_ids_and_logp_equal_to_local": true,
+    "tail_logp_equal_to_local": true,
+    "offline_output_equal": true,
+    "direct_sdk_output_equal": true
+  },
+  "service_routes": {
+    "Qwen3.5-4B": {
+      "reason": "cached_compatible_release",
+      "route": "optimized"
+    },
+    "Qwen3.5-0.8B": {
+      "reason": "no_eligible_optimized_release",
+      "route": "fallback"
+    }
+  },
+  "fallback": {
+    "model": "Qwen3.5-0.8B",
+    "external_model_source": "308154a",
+    "context": 256,
+    "prefill_chunk": 32,
+    "max_sessions": 1,
+    "resident_mib": 4096,
+    "workspace_mib": 256,
+    "session_mib": 128,
+    "direct_reference": "Transformers 5.3.0, BF16, eager attention, greedy, template with thinking disabled",
+    "compared": [
+      "direct Transformers",
+      "MuxRT plain Transformers",
+      "MuxRT Transformers with sgl-kernel SwiGLU"
+    ],
+    "matching_tokens": [
+      1114,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414,
+      2438,
+      6105,
+      5983,
+      6414
+    ]
+  },
+  "limits": "One chat prompt and one next-token input. No throughput or general accuracy claim."
+}

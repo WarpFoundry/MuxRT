@@ -1,5 +1,7 @@
 # 模型部署与设备内存配额
 
+For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
+
 Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).
 
 ## 按模型选择设备和固定额度

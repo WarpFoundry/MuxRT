@@ -101,38 +101,14 @@ def build(args):
         raise ValueError("per-model deployment cannot be combined with global placement flags")
     for folder, row in models:
         if folder is None:
-            from release_index import matches_policy, read_index, resolve
+            from release_index import deployment_candidate
 
-            url = row["release_index"]
-            if url not in indexes:
-                indexes[url] = read_index(url, cache, offline)
-            chosen = resolve(indexes[url], row, queues, args, ROOT, package_binders, cache, offline)
-            backend_errors = []
-            route = "optimized"
-            if chosen is None:
-                folder = row.get("fallback_package")
-                if folder is None or "revision" in row:
-                    raise ValueError(f"no compatible optimized release for {row['model']}")
-                route = "fallback"
-                fallback_args = argparse.Namespace(**vars(args))
-                fallback_args.python = row.get("fallback_python", args.python)
-                workers, candidates, rejected, _ = model_package.describe_targets(
-                    folder, fallback_args, queues, ROOT, package_binders)
-                candidates = [p for p in select(candidates, row) if matches_policy(p, row)]
-                if not candidates:
-                    raise ValueError(f"incompatible fallback package for {row['model']}: {rejected}")
-                scoped_workers = {}
-                for candidate in candidates:
-                    worker = workers[candidate["plugin"]]
-                    candidate["plugin"] += "@fallback@" + candidate["options"]["revision"] + "@" + candidate["compute"][0]
-                    scoped_workers[candidate["plugin"]] = worker
-                chosen = scoped_workers, candidates
-            choices = [chosen]
-            for plan in chosen[1]:
-                plan["options"]["muxrt_resolution"] = {"route": route, "reason": (
-                    "compatible_release" if route == "optimized" else "no_eligible_optimized_release")}
-                resolutions[plan["id"]] = dict(route=route, model=row["model"], revision=plan["options"]["revision"],
-                                               device=plan["compute"][0], index=url)
+            chosen, route = deployment_candidate(indexes, row, queues, args, ROOT, package_binders, cache, offline)
+            _, candidates = chosen
+            choices, backend_errors = [chosen], []
+            for candidate in candidates:
+                resolutions[candidate["id"]] = dict(route=route, model=row["model"],
+                    revision=candidate["options"]["revision"], device=candidate["compute"][0])
         else:
             choices, backend_errors = local_candidates(folder, args, capacity, features, queues,
                 backends, errors, package_binders, overrides, default_adapters)

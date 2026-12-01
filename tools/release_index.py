@@ -1,5 +1,6 @@
 """Publish ABI 1 packages as an index and acquire trusted index metadata on an edge host."""
 
+from copy import copy
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import tempfile
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
+from deployment import select
 from runtime import model_package
 
 
@@ -43,9 +45,9 @@ def publish_index(packages, directory):
             [f"{role}={folder / role}" for role in roles],
             "objects",
         )
-        for role, obj in objects.items():
+        for obj in objects.values():
             obj.pop("executable")
-            obj["size"] = (folder / role).stat().st_size
+            obj["size"] = (directory / obj["source"]).stat().st_size
         if hashlib.sha256(source).hexdigest() != objects[manifest.name]["sha256"]:
             raise ValueError("manifest changed during publication")
         entries.append(
@@ -142,8 +144,12 @@ def matches_policy(plan, row):
     )
 
 
+def object_path(cache, item):
+    mode = "x" if item.get("executable") else "r"
+    return cache / "objects" / f"{item['sha256']}-{mode}"
+
+
 def resolve(entries, row, queues, args, root, binders, cache, offline):
-    from deployment import select
 
     devices = {key: q for key, q in queues.items() if select([{"compute": [key]}], row)}
     if not any(q["ready"] for q in devices.values()):
@@ -168,11 +174,11 @@ def resolve(entries, row, queues, args, root, binders, cache, offline):
         for plan in plans:
             if not matches_policy(plan, row):
                 continue
-            missing = []
-            for obj in plan["release"].values():
-                key = obj["sha256"] + ("-x" if obj.get("executable") else "-r")
-                if not (cache / "objects" / key).is_file():
-                    missing.append(obj["size"])
+            missing = [
+                obj["size"]
+                for obj in plan["release"].values()
+                if not object_path(cache, obj).is_file()
+            ]
             if offline and missing:
                 continue
             rank = (plan.get("step_ms", float("inf")), sum(missing), order, plan["id"])
@@ -184,7 +190,39 @@ def resolve(entries, row, queues, args, root, binders, cache, offline):
     _, worker, plan = min(eligible, key=lambda item: item[0])
     if offline:
         # Keep offline execution offline even if the cache is evicted after resolution.
-        for obj in plan["release"].values():
-            key = obj["sha256"] + ("-x" if obj.get("executable") else "-r")
-            obj["source"] = str(cache / "objects" / key)
+        plan["release"] = {
+            name: dict(obj, source=str(object_path(cache, obj)))
+            for name, obj in plan["release"].items()
+        }
     return {plan["plugin"]: worker}, [plan]
+
+
+def deployment_candidate(indexes, row, queues, args, root, binders, cache, offline):
+    url = row["release_index"]
+    if url not in indexes:
+        indexes[url] = read_index(url, cache, offline)
+    chosen = resolve(indexes[url], row, queues, args, root, binders, cache, offline)
+    if chosen is not None:
+        route, reason = "optimized", "compatible_release"
+    else:
+        folder = row.get("fallback_package")
+        if folder is None or "revision" in row:
+            raise ValueError(f"no compatible optimized release for {row['model']}")
+        fallback_args = copy(args)
+        fallback_args.python = row.get("fallback_python", args.python)
+        workers, plans, errors, _ = model_package.describe_targets(
+            folder, fallback_args, queues, root, binders
+        )
+        candidates = [p for p in select(plans, row) if matches_policy(p, row)]
+        if not candidates:
+            raise ValueError(
+                f"incompatible fallback package for {row['model']}: {errors}"
+            )
+        plan = min(candidates, key=lambda p: (p.get("step_ms", float("inf")), p["id"]))
+        worker = workers[plan["plugin"]]
+        plan["plugin"] += "@fallback@" + plan["id"]
+        chosen = {plan["plugin"]: worker}, [plan]
+        route, reason = "fallback", "no_eligible_optimized_release"
+    for plan in chosen[1]:
+        plan["options"]["muxrt_resolution"] = {"route": route, "reason": reason}
+    return chosen, route

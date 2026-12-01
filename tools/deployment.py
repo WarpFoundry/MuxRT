@@ -5,38 +5,70 @@ import json
 
 def read_deployment(path, roots):
     if path is None:
-        return list(roots), {}
+        return [(root, {}) for root in roots], False
     data = json.loads(path.read_text())
     if (
         not isinstance(data, dict)
-        or set(data) != {"models"}
+        or set(data) - {"models", "offline"}
+        or type(data.get("offline", False)) is not bool
+        or "models" not in data
         or not isinstance(data["models"], list)
     ):
         raise ValueError("deployment requires a models array")
-    settings = {}
+    models = []
+    seen = set()
     for row in data["models"]:
-        if (
-            not isinstance(row, dict)
-            or "path" not in row
-            or row.keys()
-            - {"path", "device", "max_sessions", "outside_pool_mib", "prewarm"}
-        ):
-            raise ValueError("invalid model deployment fields")
-        root = (path.parent / row["path"]).resolve()
-        if root in settings:
-            raise ValueError(f"duplicate model root {root}")
+        if not isinstance(row, dict):
+            raise ValueError("expected a model deployment object")
+        common = {"device", "max_sessions", "outside_pool_mib", "prewarm"}
+        if "release_index" in row:
+            if "model" not in row or row.keys() - common - {
+                "model",
+                "release_index",
+                "task",
+                "min_context",
+                "revision",
+                "quality",
+                "fallback_package",
+                "fallback_python",
+            }:
+                raise ValueError("invalid cloud deployment fields")
+            folder = None
+            identity = (row["model"], row.get("device", "gpu"))
+            if "fallback_package" in row:
+                row["fallback_package"] = (
+                    path.parent / row["fallback_package"]
+                ).resolve()
+            if "fallback_python" in row:
+                if "fallback_package" not in row:
+                    raise ValueError("fallback_python requires fallback_package")
+                row["fallback_python"] = str(
+                    (path.parent / row["fallback_python"]).absolute()
+                )
+            if "min_context" in row and (
+                type(row["min_context"]) is not int or row["min_context"] < 1
+            ):
+                raise ValueError("min_context must be positive")
+        else:
+            if "path" not in row or row.keys() - common - {"path"}:
+                raise ValueError("invalid model deployment fields")
+            folder = (path.parent / row["path"]).resolve()
+            identity = folder
+        if identity in seen:
+            raise ValueError(f"duplicate model deployment {identity}")
+        seen.add(identity)
         if "prewarm" in row and type(row["prewarm"]) is not bool:
-            raise ValueError(f"invalid prewarm for {root}")
+            raise ValueError(f"invalid prewarm for {identity}")
         for key in ("max_sessions", "outside_pool_mib"):
             if key in row and (
                 type(row[key]) is not int
                 or row[key] < (1 if key == "max_sessions" else 0)
             ):
-                raise ValueError(f"invalid {key} for {root}")
-        settings[root] = row
+                raise ValueError(f"invalid {key} for {identity}")
+        models.append((folder, row))
     if roots:
         raise ValueError("give model paths in --deployment or as positional arguments")
-    return list(settings), settings
+    return models, data.get("offline", False)
 
 
 def select(candidates, row):

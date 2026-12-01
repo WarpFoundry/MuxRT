@@ -61,12 +61,16 @@ def artifacts(folder, declaration, filenames, source):
             with item.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
         objects[name] = {"source": str(item), "sha256": digest}
+    return objects, release_revision(objects)
+
+
+def release_revision(objects):
     # Content identity survives moving an identical package to another directory.
     hashes = {name: item["sha256"] for name, item in objects.items()}
     revision = hashlib.sha256(
         json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
-    return objects, revision
+    return revision
 
 
 def budget(declared, device, domains):
@@ -389,6 +393,10 @@ def describe_targets(folder, args, queues, root, binders):
         raise ValueError("model package must declare tasks and deployment targets")
     release, revision = artifacts(folder, declaration, spec["files"], source)
     model = spec.get("model", folder.name)
+    return describe_release(args, queues, root, binders, spec, model, release, revision, declaration)
+
+
+def describe_release(args, queues, root, binders, spec, model, release, revision, declaration):
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
         target = spec["targets"].get(queue["provider"])

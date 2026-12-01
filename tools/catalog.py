@@ -21,6 +21,51 @@ def devices():
     return discover(ROOT)[0]
 
 
+def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters):
+    choices = []
+    backend_errors = []
+    package_targets = ()
+    packaged = model_package.package_file(folder) is not None
+    # Explicit adapters can override a package. Host defaults only describe raw weights.
+    defaults = () if packaged else default_adapters
+    for path in (*overrides, *defaults):
+        matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
+        if matched is not None:
+            workers, candidates, *diagnostics = matched
+            choices.append((workers, candidates))
+            if diagnostics:
+                (rejected,) = diagnostics
+                for target, reason in rejected.items():
+                    errors[f"{target}/{folder.name}"] = reason
+                    backend_errors.append(f"{target}: {reason}")
+            break
+    if packaged and not choices:
+        workers, candidates, rejected, package_targets = model_package.describe_targets(
+            folder.resolve(), args, queues, ROOT, binders
+        )
+        choices.append((workers, candidates))
+        for device, reason in rejected.items():
+            errors[f"{device}/{folder.name}"] = reason
+            backend_errors.append(f"{device}: {reason}")
+    for provider, resolve in backends:
+        if provider in package_targets:
+            continue
+        owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
+        if owned:
+            try:
+                match = resolve(folder.resolve(), args, owned, ROOT)
+            except Exception as error:
+                errors[f"{provider}/{folder.name}"] = str(error)
+                backend_errors.append(f"{provider}: {error}")
+                continue
+            if match is not None:
+                workers, candidates = match
+                if any(not p["compute"] or not set(p["compute"]) <= owned.keys() for p in candidates):
+                    raise ValueError(f"backend {provider} emitted a plan outside its queues")
+                choices.append((workers,candidates))
+    return choices, backend_errors
+
+
 def build(args):
     if getattr(args, "gpu_reserve_mib", 128) < 0:
         raise ValueError("gpu-reserve-mib must be nonnegative")
@@ -41,57 +86,56 @@ def build(args):
     overrides = getattr(args, "catalog_adapter", [])
     default_adapters = [Path(p) for p in os.environ.get("MUXRT_CATALOG_ADAPTERS", "").split(os.pathsep) if p]
     plans, plugins, prewarm = [], {}, []
-    models, settings = read_deployment(getattr(args, "deployment", None), args.models)
+    deployment = getattr(args, "deployment", None)
+    models, configured_offline = read_deployment(deployment, args.models)
+    indexes, resolutions = {}, {}
+    offline = configured_offline or getattr(args, "offline", False)
+    cache = Path(os.environ.get("MUXRT_CACHE") or os.environ.get("EDGE_CACHE") or
+                 ((deployment.parent if deployment else Path.cwd()) / ".muxrt-cache")).resolve()
     if getattr(args, "variant", None) and len(models) != 1:
         raise ValueError("--variant selects one model root")
     if not models:
         raise ValueError("provide at least one model")
     legacy = getattr(args, "legacy_elastic", False)
-    if settings and (legacy or allowed or gpu_only or getattr(args, "gpu_layers", None) is not None):
+    if deployment and (legacy or allowed or gpu_only or getattr(args, "gpu_layers", None) is not None):
         raise ValueError("per-model deployment cannot be combined with global placement flags")
-    for folder in models:
-        row = settings.get(folder.resolve(), {})
-        choices = []
-        backend_errors = []
-        package_targets = ()
-        packaged = model_package.package_file(folder) is not None
-        # Explicit adapters can override a package. Host defaults only describe raw weights.
-        defaults = () if packaged else default_adapters
-        for path in (*overrides, *defaults):
-            matched = load_module(path).describe(folder.resolve(), args, capacity, features, ROOT)
-            if matched is not None:
-                workers, candidates, *diagnostics = matched
-                choices.append((workers, candidates))
-                if diagnostics:
-                    (rejected,) = diagnostics
-                    for target, reason in rejected.items():
-                        errors[f"{target}/{folder.name}"] = reason
-                        backend_errors.append(f"{target}: {reason}")
-                break
-        if packaged and not choices:
-            workers, candidates, rejected, package_targets = model_package.describe_targets(
-                folder.resolve(), args, queues, ROOT, package_binders
-            )
-            choices.append((workers, candidates))
-            for device, reason in rejected.items():
-                errors[f"{device}/{folder.name}"] = reason
-                backend_errors.append(f"{device}: {reason}")
-        for provider, resolve in backends:
-            if provider in package_targets:
-                continue
-            owned = {device:q for device,q in queues.items() if q["ready"] and q["provider"] == provider}
-            if owned:
-                try:
-                    match = resolve(folder.resolve(), args, owned, ROOT)
-                except Exception as error:
-                    errors[f"{provider}/{folder.name}"] = str(error)
-                    backend_errors.append(f"{provider}: {error}")
-                    continue
-                if match is not None:
-                    workers, candidates = match
-                    if any(not p["compute"] or not set(p["compute"]) <= owned.keys() for p in candidates):
-                        raise ValueError(f"backend {provider} emitted a plan outside its queues")
-                    choices.append((workers,candidates))
+    for folder, row in models:
+        if folder is None:
+            from release_index import matches_policy, read_index, resolve
+
+            url = row["release_index"]
+            if url not in indexes:
+                indexes[url] = read_index(url, cache, offline)
+            chosen = resolve(indexes[url], row, queues, args, ROOT, package_binders, cache, offline)
+            backend_errors = []
+            route = "optimized"
+            if chosen is None:
+                folder = row.get("fallback_package")
+                if folder is None or "revision" in row:
+                    raise ValueError(f"no compatible optimized release for {row['model']}")
+                route = "fallback"
+                fallback_args = argparse.Namespace(**vars(args))
+                fallback_args.python = row.get("fallback_python", args.python)
+                workers, candidates, rejected, _ = model_package.describe_targets(
+                    folder, fallback_args, queues, ROOT, package_binders)
+                candidates = [p for p in select(candidates, row) if matches_policy(p, row)]
+                if not candidates:
+                    raise ValueError(f"incompatible fallback package for {row['model']}: {rejected}")
+                scoped_workers = {}
+                for candidate in candidates:
+                    worker = workers[candidate["plugin"]]
+                    candidate["plugin"] += "@fallback@" + candidate["options"]["revision"] + "@" + candidate["compute"][0]
+                    scoped_workers[candidate["plugin"]] = worker
+                chosen = scoped_workers, candidates
+            choices = [chosen]
+            for plan in chosen[1]:
+                plan["options"]["muxrt_resolution"] = {"route": route, "reason": (
+                    "compatible_release" if route == "optimized" else "no_eligible_optimized_release")}
+                resolutions[plan["id"]] = dict(route=route, model=row["model"], revision=plan["options"]["revision"],
+                                               device=plan["compute"][0], index=url)
+        else:
+            choices, backend_errors = local_candidates(folder, args, capacity, features, queues,
+                backends, errors, package_binders, overrides, default_adapters)
         if not choices:
             if backend_errors:
                 raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))
@@ -117,7 +161,7 @@ def build(args):
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")
                 plugins[name] = worker
-            if settings and row.get("prewarm", True):
+            if deployment and row.get("prewarm", True):
                 prewarm.extend(p["id"] for p in candidates)
             plans.extend(candidates)
         if len(plans)==start:
@@ -159,6 +203,7 @@ def build(args):
     return dict(
         gpu_reserve_mib=getattr(args, "gpu_reserve_mib", 128),
         version=1,
+        **({"release_resolution": resolutions} if resolutions else {}),
         **({"prewarm": prewarm} if prewarm else {}),
         **({"step_slice_ms": args.step_slice_ms} if getattr(args, "step_slice_ms", None) else {}),
         live_probe=True,
@@ -178,7 +223,8 @@ if __name__ == "__main__":
     p.add_argument("models", type=Path, nargs="*")
     p.add_argument("--deployment", type=Path, help="JSON model paths and per-model device selection; omitted device selects GPU")
     p.add_argument("--legacy-elastic", action="store_true", help="replay legacy multi-device elastic catalogs")
-    p.add_argument("--python", default=sys.executable)
+    p.add_argument("--offline", action="store_true", help="resolve cloud releases only from cached metadata and objects")
+    p.add_argument("--python", default=os.environ.get("MUXRT_MODEL_PYTHON", sys.executable))
     p.add_argument("--device", action="append", default=[], metavar="QUEUE", help="eligible compute ID; repeat to allow multiple devices")
     p.add_argument("--device-plugin", action="append", type=Path, default=[], help="trusted device provider entry; matching ID replaces built-in")
     p.add_argument("--disable-device-plugin", action="append", default=[], metavar="ID")

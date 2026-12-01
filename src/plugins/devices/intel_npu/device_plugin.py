@@ -106,7 +106,7 @@ def bind_package(queue, target, release):
             "library": str(library),
             "graphs": {key: package_graph(graph, queue, release) for key, graph in graphs.items()},
         }
-        resident_storage(((release[g["blob"]]["source"], g["ports"]) for g in graphs.values()),
+        resident_storage(((release[g["blob"]].get("size", release[g["blob"]]["source"]), g["ports"]) for g in graphs.values()),
                          target["resident_mib"].get("cpu:0", 0))
         return None, None, options
     if any(width > 1 for width in target.get("step_batch", {}).values()):
@@ -117,7 +117,7 @@ def bind_package(queue, target, release):
     if not isinstance(variants, dict) or len(variants) != maximum - 1:
         raise ValueError("declare a batch graph for each dispatch width from 2 to the maximum")
     def graph_bytes(graph, limit=None):
-        return sum(resident_storage([(release[graph["blob"]]["source"], graph["ports"])], limit).values())
+        return sum(resident_storage([(release[graph["blob"]].get("size", release[graph["blob"]]["source"]), graph["ports"])], limit).values())
 
     base_mib = target["resident_mib"].get("cpu:0", 0)
     base_bytes = graph_bytes(spec, base_mib)

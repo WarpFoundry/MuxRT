@@ -31,7 +31,7 @@ def resident_storage(graphs, budget_mib=None):
     """Minimum retained graph and I/O bytes for one instance, including duplicate loads."""
     blob_bytes = port_bytes = 0
     for path, ports in graphs:
-        blob_bytes += Path(path).stat().st_size
+        blob_bytes += path if isinstance(path, int) else Path(path).stat().st_size
         for port in ports.values():
             shape = port["shape"]
             if not shape or any(type(dim) is not int or dim < 1 for dim in shape):

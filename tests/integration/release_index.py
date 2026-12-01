@@ -1,0 +1,130 @@
+"""Exercise hardware selection, integrity and explicit fallback with a local HTTP registry."""
+
+import functools
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+
+from tests.integration.service import ROOT
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def run():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(QuietHandler, directory=root)
+        )
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/index.json"
+        device = root / "device_plugin.py"
+        device.write_text("""PLUGIN_ID='test'
+DEVICE_ABI=1
+def probe():
+ return {'domains':{'cuda:test':4096},'compute':{'cuda:test':dict(ready=True,memory_domains=['cuda:test'],features=['test-arch'])}}
+""")
+
+        def package(name, feature, latency):
+            folder = root / name
+            folder.mkdir()
+            (folder / "run").write_text("test program")
+            spec = dict(
+                abi=1,
+                model="test-model",
+                tasks=["probe"],
+                files=["run"],
+                targets={
+                    "test": dict(
+                        native_worker="run",
+                        requires=[feature],
+                        step_ms=latency,
+                        resident_mib={"$device": 32},
+                        work_mib={},
+                        session_mib={},
+                    )
+                },
+            )
+            (folder / "muxrt_model.json").write_text(json.dumps(spec))
+            return folder
+
+        preferred = package("preferred", "test-arch", 2)
+        slow = package("slow", "test-arch", 10)
+        wrong = package("wrong", "other-arch", 1)
+        cmd = [
+            sys.executable,
+            ROOT / "tools/publish_index.py",
+            root,
+            wrong,
+            slow,
+            preferred,
+        ]
+        dep = root / "deployment.json"
+        row = dict(
+            model="test-model",
+            device="cuda:test",
+            release_index=url,
+            fallback_package=str(slow),
+        )
+
+        def build(offline=False, success=True):
+            dep.write_text(json.dumps(dict(models=[row], offline=offline)))
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    ROOT / "tools/catalog.py",
+                    "--deployment",
+                    dep,
+                    "--device-plugin",
+                    device,
+                ],
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, MUXRT_CACHE=str(root / "cache")),
+            )
+            assert (proc.returncode == 0) == success, (proc.stderr, proc.stdout)
+            return json.loads(proc.stdout) if success else proc.stderr
+
+        try:
+            subprocess.run(cmd, check=True)
+            online = build()
+            (plan,) = online["plans"]
+            assert (
+                plan["step_ms"] == 2
+                and online["release_resolution"][plan["id"]]["route"] == "optimized"
+            )
+            cached = build(True)
+            assert (
+                next(iter(cached["release_resolution"].values()))["route"] == "fallback"
+            )
+            row["revision"] = "1" * 64
+            assert "no compatible optimized release" in build(success=False)
+            del row["revision"]
+            idx = json.loads((root / "index.json").read_text())
+            idx["releases"][1]["objects"]["run"]["sha256"] = "0" * 64
+            (root / "index.json").write_text(json.dumps(idx))
+            assert "digest mismatch" in build(success=False)
+            subprocess.run(cmd[:3] + [wrong], check=True)
+            assert (
+                next(iter(build()["release_resolution"].values()))["route"]
+                == "fallback"
+            )
+            del row["fallback_package"]
+            assert "no compatible optimized release" in build(success=False)
+        finally:
+            server.shutdown()
+            thread.join()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    run()

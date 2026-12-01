@@ -120,6 +120,26 @@ def probe():
             )
             del row["fallback_package"]
             assert "no compatible optimized release" in build(success=False)
+            # A later index may drop a variant that is still verified and installed locally.
+            subprocess.run(cmd, check=True)
+            candidate = build()["plans"][0]
+            store = root / "cache/objects"
+            store.mkdir()
+            for item in candidate["release"].values():
+                mode = "x" if item.get("executable") else "r"
+                digest = item["sha256"]
+                os.link(root / "objects" / digest, store / f"{digest}-{mode}")
+            subprocess.run(cmd[:3] + [wrong], check=True)
+            retained = build()["plans"][0]
+            assert retained["id"] == candidate["id"]
+            assert (
+                retained["options"]["muxrt_resolution"]["reason"]
+                == "cached_compatible_release"
+            )
+            # Remove a required role. Neither an incomplete cached package nor a network fetch is eligible.
+            (store / (candidate["release"]["run"]["sha256"] + "-x")).unlink()
+            assert "no compatible optimized release" in build(success=False)
+
         finally:
             server.shutdown()
             thread.join()

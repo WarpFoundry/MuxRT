@@ -43,7 +43,7 @@ CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在
 
 ### 模型包作为通用装载入口
 
-The [lightweight model deployment plan](lightweight-model-deployment.md) sets the delivery order and acceptance criteria for native edge installations, optional Transformers workers and user-supplied models.
+The [lightweight model deployment plan](lightweight-model-deployment.md) sets the delivery order and acceptance criteria for automatic selection of hardware-optimized packages, native edge execution and the optional Transformers fallback.
 
 用同一份剪枝量化去噪器检验接入边界。先封装完整采样循环，只公布一个普通任务和一次调用的资源需求，再交付可逐步调度的版本。两者均用实际 GPU、共享服务和离线 SDK 对照同一独立参考值，并核对调度轨迹分别记录一次调用和三个去噪步。
 

@@ -28,6 +28,14 @@ public:
     virtual void append(const Json&) { throw std::runtime_error("session does not accept input"); }
 };
 
+// Device plugins may install a private allocator before the model factory runs.
+class FixedDeviceMemory {
+public:
+    virtual ~FixedDeviceMemory() = default;
+    virtual void prepare(const Json& grant) = 0;
+    virtual Json ready(const Json& peak) = 0;
+};
+
 class Model {
 public:
     virtual ~Model() = default;
@@ -121,7 +129,7 @@ Json batch_reply(const std::vector<std::string>& ids, Sessions* live, Compute co
 
 // The factory receives the installed release root and the assigned plan.
 template<class Factory>
-int serve_model(Factory load_model) {
+int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
     std::cout.flush();
     std::fflush(stdout);
     int fd = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3);
@@ -148,6 +156,12 @@ int serve_model(Factory load_model) {
             Json result;
             if (op == "hello") {
                 result = {{"abi", 1}, {"step_budget", true}};
+            } else if (op == "prepare_fixed_pool") {
+                if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
+                memory->prepare(msg);
+            } else if (op == "fixed_ready") {
+                if (!memory || !model) throw std::runtime_error("fixed model unavailable");
+                result = memory->ready(msg.at("peak_mib"));
             } else if (op == "load") {
                 const auto& plan = msg.at("plan");
                 std::filesystem::path entry(plan.at("options").at("entry").get<std::string>());

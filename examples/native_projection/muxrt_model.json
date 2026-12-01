@@ -10,7 +10,7 @@
       "batch": {"project": 4},
       "step_batch": {"project-window": 4},
       "batch_work_mib": [{"$device": 8}, {"$device": 9}, {"$device": 10}, {"$device": 11}],
-      "resident_mib": {"$device": 256, "cpu:0": 256},
+      "resident_mib": {"$device": 768, "cpu:0": 256},
       "session_mib": {},
       "load_work_mib": {"$device": 32},
       "work_mib": {"$device": 11}

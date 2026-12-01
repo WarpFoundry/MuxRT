@@ -1,5 +1,6 @@
 // Each byte contains one retained matrix column: low nibble = row 0, high nibble = row 1.
 #include <muxrt/forward_worker.hpp>
+#include <muxrt/cuda_fixed_pool.hpp>
 #include <cublas_v2.h>
 #include <cuda_runtime_api.h>
 
@@ -20,10 +21,10 @@ struct Buffer {
     float* data = nullptr;
     void allocate(size_t count) {
         void* allocation;
-        check(cudaMalloc(&allocation, count * sizeof(float)));
+        check(cudaMallocAsync(&allocation, count * sizeof(float), 0));
         data = static_cast<float*>(allocation);
     }
-    ~Buffer() { cudaFree(data); }
+    ~Buffer() { if (data) cudaFreeAsync(data, 0); }
 };
 struct Blas {
     cublasHandle_t handle{};
@@ -189,4 +190,7 @@ std::unique_ptr<muxrt::ForwardModel> load(const std::filesystem::path& root, con
     return std::make_unique<Projection>(root, plan.at("compute").at(0).get<std::string>());
 }
 }
-int main() { return muxrt::serve_forward(load); }
+int main() {
+    muxrt::CudaFixedPool memory;
+    return muxrt::serve_model(load, &memory);
+}

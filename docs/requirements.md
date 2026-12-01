@@ -4,7 +4,9 @@
 
 Production model implementations, model-specific operators and checkpoint adapters ship in independent repositories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
 
-The default edge installation must support local inference without Python, PyTorch or Transformers. A deployment with an installed compatible model plugin accepts a local checkpoint directory and a target device. An optional Transformers worker may supply the model architecture from its own environment. Model authors may instead ship a native executable or Python implementation with matching weights and optional operators. Each package declares its own dependencies. Both routes use MuxRT scheduling, fixed device admission and per-instance isolation. Upstream operator libraries may be used inside a worker. Complete third-party inference engines serve as external benchmarks.
+MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without Python, PyTorch or Transformers.
+
+When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.
 
 ## 一、产品定位与自研边界
 

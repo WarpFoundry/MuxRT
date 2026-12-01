@@ -4,6 +4,10 @@ from pathlib import Path
 import sys
 
 
+class IncompatibleTarget(ValueError):
+    """A well-formed package target does not support the probed device."""
+
+
 class PlanInputMismatch(ValueError):
     """Raised by open before creating state when this plan cannot serve the input."""
 

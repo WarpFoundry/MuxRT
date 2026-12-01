@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+from runtime.extension import IncompatibleTarget
 from runtime.session_checkpoint import PackageCheckpoint
 
 ENTRY = "muxrt_model.py"
@@ -396,7 +397,7 @@ def describe_targets(folder, args, queues, root, binders):
     return describe_release(args, queues, root, binders, spec, model, release, revision, declaration)
 
 
-def describe_release(args, queues, root, binders, spec, model, release, revision, declaration):
+def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False):
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
         target = spec["targets"].get(queue["provider"])
@@ -426,6 +427,10 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
                     config,
                     declaration,
                 )
+            except IncompatibleTarget as error:
+                if not skip_mismatches:
+                    rejected[candidate] = str(error)
+                continue
             except Exception as error:
                 rejected[candidate] = str(error)
                 continue

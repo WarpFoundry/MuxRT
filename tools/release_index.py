@@ -184,6 +184,7 @@ def resolve(entries, row, queues, args, root, binders, cache, offline):
             objects,
             revision,
             model_package.MANIFEST,
+            skip_mismatches=True,
         )
         rejected.extend(errors.values())
         for plan in plans:

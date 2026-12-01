@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from runtime.extension import IncompatibleTarget
 from .inventory import inventory
 from .port_types import resident_storage
 
@@ -68,7 +69,7 @@ def minimum_version(spec):
 def graph_options(spec, queue, minimum, blob, digest):
     version = tuple(map(int, queue["graph_version"].split(".")))
     if queue["pci_id"] not in spec["pci_ids"] or version[0] != minimum[0] or version < minimum:
-        raise ValueError(f"requires PCI ID in {spec['pci_ids']} and graph extension >= {spec['min_graph_version']} within major {minimum[0]}")
+        raise IncompatibleTarget(f"requires PCI ID in {spec['pci_ids']} and graph extension >= {spec['min_graph_version']} within major {minimum[0]}")
     return dict(blob=blob, sha256=digest, ports=spec["ports"],
                 min_graph_version=list(minimum), pci_id=queue["pci_id"])
 

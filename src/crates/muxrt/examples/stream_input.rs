@@ -1,8 +1,8 @@
 //! Feed caller-provided chunks whenever a plugin requests input. JSONL starts with a Request.
 use anyhow::{ensure, Context, Result};
-use muxrt::{Catalog, Executor};
+use muxrt::{load_catalog, Executor};
 use std::{
-    env, fs,
+    env,
     io::{self, BufRead},
     path::Path,
 };
@@ -15,7 +15,7 @@ fn main() -> Result<()> {
         "stream_input CATALOG PLAN [--reuse] < requests-and-chunks.jsonl"
     );
     let path = Path::new(&args[1]).canonicalize()?;
-    let cat: Catalog = serde_json::from_slice(&fs::read(&path)?)?;
+    let cat = load_catalog(&path)?;
     let mut exec = Executor::load(&cat, &args[2], path.parent().context("missing directory")?)?;
     let mut lines = io::stdin().lock().lines();
     let mut line = lines.next().context("missing request")??;

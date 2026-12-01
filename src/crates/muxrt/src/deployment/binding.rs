@@ -1,0 +1,232 @@
+//! Turn a selected package target into an ABI 1 worker and scheduler plan.
+use super::{
+    bridge,
+    devices::intel_npu,
+    index::{Entry, DECLARATION},
+};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+
+pub fn escape(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(char::from(b))
+        } else {
+            use std::fmt::Write;
+            write!(out, "%{b:02X}").expect("string write")
+        }
+    }
+    out
+}
+fn budget(value: &mut Value, id: &str, domains: &Value) -> Result<()> {
+    let amounts = value.as_object_mut().context("invalid memory budget")?;
+    if let Some(n) = amounts.remove("$device") {
+        ensure!(
+            amounts.insert(id.into(), n).is_none(),
+            "duplicate device budget"
+        )
+    }
+    for (k, n) in amounts {
+        ensure!(
+            domains.as_array().is_some_and(|v| v.contains(&json!(k))) && n.is_u64(),
+            "invalid MiB budget for {k}"
+        )
+    }
+    Ok(())
+}
+
+pub fn bind(
+    entry: &Entry,
+    id: &str,
+    queue: &Value,
+    profile: Option<&str>,
+    config: &Value,
+    extension: &Value,
+) -> Result<Option<(Value, Value)>> {
+    let target = config.as_object().context("invalid target")?;
+    let npu = intel_npu::single_graph(queue, config);
+    if (config.get("native_worker").is_none() && !npu)
+        || (config.get("provider_options").is_some() && !npu)
+        || config.get("checkpoint_format").is_some()
+        || config.get("checkpoint_compatibility").is_some()
+    {
+        let args = json!({
+            "spec": entry.spec, "revision": entry.revision, "release": entry.objects,
+            "device": id, "queue": queue, "profile": profile, "target": config, "extension": extension
+        });
+        let result = bridge::bind(&args)?;
+        return Ok(if result.is_null() {
+            None
+        } else {
+            Some((result["command"].clone(), result["plan"].clone()))
+        });
+    }
+    ensure!(
+        ["python_worker", "entrypoint", "worker_options"]
+            .iter()
+            .all(|k| !target.contains_key(*k)),
+        "conflicting worker declarations"
+    );
+    let mut release = serde_json::to_value(&entry.objects)?;
+    if let Some(roles) = target.get("files") {
+        let roles = roles.as_array().context("invalid target files")?;
+        ensure!(
+            roles
+                .iter()
+                .all(|role| role.as_str().is_some_and(|s| entry.objects.contains_key(s))),
+            "missing target files"
+        );
+        release
+            .as_object_mut()
+            .unwrap()
+            .retain(|name, _| name == DECLARATION || roles.contains(&json!(name)));
+    }
+    let candidate =
+        profile.map_or_else(|| id.to_owned(), |p| format!("{id}@profile={}", escape(p)));
+    let tasks = config
+        .get("tasks")
+        .cloned()
+        .unwrap_or_else(|| json!(entry.spec.tasks));
+    ensure!(
+        tasks.as_array().is_some_and(|ts| !ts.is_empty()
+            && ts.iter().all(|t| t.as_str().is_some_and(|s| entry
+                .spec
+                .tasks
+                .iter()
+                .any(|a| a == s)))),
+        "invalid package target tasks"
+    );
+    let mut plan = json!({
+        "model": entry.spec.model, "id": format!("{}@{}@{candidate}",entry.spec.model,entry.revision),
+        "compute": [id], "tasks": tasks, "requires": {id:target.get("requires").cloned().unwrap_or(json!([]))}
+    });
+    if let Some(p) = profile {
+        plan["profile"] = json!(p)
+    }
+    for key in [
+        "quality",
+        "context",
+        "chunk",
+        "decode_batch",
+        "plugin_warmups",
+        "execution_tiers",
+        "memory_profile",
+        "warmup",
+        "input_equals",
+        "input_optional",
+        "input_max_items",
+        "max_sessions",
+        "batch",
+        "step_batch",
+        "step_ms",
+        "load_ms",
+        "fetch_ms",
+    ] {
+        if let Some(v) = target.get(key) {
+            plan[key] = v.clone()
+        }
+    }
+    if plan["quality"].is_null() {
+        if let Some(q) = &entry.spec.quality {
+            plan["quality"] = q.clone()
+        }
+    }
+    let domains = &queue["memory_domains"];
+    for key in [
+        "resident_mib",
+        "session_mib",
+        "work_mib",
+        "load_work_mib",
+        "cache_growth_mib",
+    ] {
+        if let Some(v) = target.get(key) {
+            plan[key] = v.clone();
+            budget(&mut plan[key], id, domains)?
+        }
+    }
+    for key in ["batch_resident_mib", "phase_work_mib"] {
+        if let Some(v) = target.get(key) {
+            plan[key] = v.clone();
+            for row in plan[key]
+                .as_object_mut()
+                .context("invalid keyed budgets")?
+                .values_mut()
+            {
+                budget(row, id, domains)?
+            }
+        }
+    }
+    if let Some(v) = target.get("batch_work_mib") {
+        plan["batch_work_mib"] = v.clone();
+        for row in plan["batch_work_mib"]
+            .as_array_mut()
+            .context("invalid batch budgets")?
+        {
+            budget(row, id, domains)?
+        }
+    }
+    if let Some(v) = target.get("lazy_session_domains") {
+        let mut v = v.clone();
+        for d in v.as_array_mut().context("invalid session domains")? {
+            if *d == "$device" {
+                *d = json!(id)
+            }
+        }
+        plan["lazy_session_domains"] = v
+    }
+    if let Some(v) = target.get("input_workspace") {
+        plan["input_workspace"] = v.clone();
+        for rule in plan["input_workspace"]
+            .as_object_mut()
+            .context("invalid input_workspace")?
+            .values_mut()
+        {
+            for tier in rule["tiers"]
+                .as_array_mut()
+                .context("invalid workspace tiers")?
+            {
+                budget(&mut tier["work_mib"], id, domains)?
+            }
+        }
+    }
+    let mut options = if npu {
+        let Some(options) = intel_npu::graph(config, queue, &release, &mut plan)? else {
+            return Ok(None);
+        };
+        options
+    } else {
+        json!({})
+    };
+    for key in ["input_snapshot_codec", "worker_timeout_ms"] {
+        if let Some(v) = target.get(key) {
+            options[key] = v.clone()
+        }
+    }
+    options["revision"] = json!(entry.revision);
+    let program = if let Some(worker) = target.get("native_worker") {
+        let worker = worker.as_str().context("invalid native_worker")?;
+        ensure!(
+            worker != DECLARATION && release.get(worker).is_some(),
+            "native_worker missing from target files"
+        );
+        release[worker]["executable"] = json!(true);
+        options["entry"] = json!(format!("@release/{DECLARATION}"));
+        plan["plugin"] = if npu {
+            json!(format!("muxrt-native-v1@{}@{candidate}", entry.revision))
+        } else {
+            json!(format!("muxrt-native-v1@{id}@{}", escape(worker)))
+        };
+        json!(format!("@release/{worker}"))
+    } else {
+        plan["plugin"] = json!("intel-npu");
+        json!(intel_npu::worker())
+    };
+    plan["options"] = options;
+    plan["release"] = release;
+    serde_json::from_value::<contracts::Plan>(plan.clone())
+        .context("invalid native package target")?;
+    let command =
+        json!({"program":program,"env":queue.get("worker_env").cloned().unwrap_or(json!({}))});
+    Ok(Some((command, plan)))
+}

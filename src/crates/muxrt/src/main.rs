@@ -12,7 +12,7 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
     let name = env!("CARGO_BIN_NAME");
-    let usage = format!("{name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
+    let usage = format!("{name} resolve DEPLOYMENT | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
             println!("MuxRT {}", env!("CARGO_PKG_VERSION"));
@@ -24,7 +24,29 @@ fn main() -> Result<()> {
         }
         _ => (),
     }
+    if args.get(1).is_some_and(|arg| arg == "resolve-cloud") {
+        let request: serde_json::Value = serde_json::from_reader(std::io::stdin().lock())?;
+        let catalog = muxrt::resolve_cloud(
+            request["deployment"].clone(),
+            request["inventory"].clone(),
+            Path::new(
+                request["root"]
+                    .as_str()
+                    .context("missing deployment root")?,
+            ),
+            &request["extension"],
+        )?;
+        println!("{catalog}");
+        return Ok(());
+    }
     ensure!(args.len() >= 3, "{usage}");
+    if args[1] == "resolve" {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&muxrt::load_catalog(Path::new(&args[2]))?)?
+        );
+        return Ok(());
+    }
     if args[1] == "stop" {
         let client = muxrt::Client(PathBuf::from(&args[2]));
         println!(

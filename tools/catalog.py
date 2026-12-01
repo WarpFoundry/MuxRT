@@ -89,10 +89,8 @@ def build(args):
     plans, plugins, prewarm = [], {}, []
     deployment = getattr(args, "deployment", None)
     models, configured_offline = read_deployment(deployment, args.models)
-    indexes, resolutions = {}, {}
+    resolutions = {}
     offline = configured_offline or getattr(args, "offline", False)
-    cache = Path(os.environ.get("MUXRT_CACHE") or os.environ.get("EDGE_CACHE") or
-                 ((deployment.parent if deployment else Path.cwd()) / ".muxrt-cache")).resolve()
     if getattr(args, "variant", None) and len(models) != 1:
         raise ValueError("--variant selects one model root")
     if not models:
@@ -100,16 +98,18 @@ def build(args):
     legacy = getattr(args, "legacy_elastic", False)
     if deployment and (legacy or allowed or gpu_only or getattr(args, "gpu_layers", None) is not None):
         raise ValueError("per-model deployment cannot be combined with global placement flags")
+    cloud_rows = [row for folder, row in models if folder is None]
+    if cloud_rows:
+        from release_index import resolve_cloud
+
+        cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline)
+        resolutions = cloud["release_resolution"]
+        selected_cloud = iter(cloud["plans"])
     for folder, row in models:
         if folder is None:
-            from release_index import deployment_candidate
-
-            chosen, route = deployment_candidate(indexes, row, queues, args, ROOT, package_binders, cache, offline)
-            _, candidates = chosen
-            choices, backend_errors = [chosen], []
-            for candidate in candidates:
-                resolutions[candidate["id"]] = dict(route=route, model=row["model"],
-                    revision=candidate["options"]["revision"], device=candidate["compute"][0])
+            plan = next(selected_cloud)
+            plugin = plan["plugin"]
+            choices, backend_errors = [({plugin: cloud["plugins"][plugin]}, [plan])], []
         else:
             choices, backend_errors = local_candidates(folder, args, capacity, features, queues,
                 backends, errors, package_binders, overrides, default_adapters)

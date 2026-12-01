@@ -5,6 +5,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,21 @@ def probe():
                 plan["step_ms"] == 2
                 and online["release_resolution"][plan["id"]]["route"] == "optimized"
             )
+            # The SDK/CLI resolves the same original ABI 1 index with only native tools.
+            tools = root / "bin"
+            tools.mkdir()
+            for program in ("timeout", "curl"):
+                (tools / program).symlink_to(shutil.which(program))
+            provider = tools / "inventory"
+            fragment = {k: online[k] for k in ("compute_devices", "devices", "features")}
+            provider.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps(fragment) + "'\n")
+            provider.chmod(0o755)
+            binary = os.getenv("MUXRT_BIN") or ROOT / "target/release/muxrt"
+            direct = subprocess.run([binary, "resolve", dep], check=True, text=True, capture_output=True,
+                env=dict(os.environ, PATH=str(tools), MUXRT_CACHE=str(root / "cache"),
+                         MUXRT_DEVICE_INVENTORY=str(provider)))
+            native = json.loads(direct.stdout)["plans"][0]
+            assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
             cached = build(True)
             assert (
                 next(iter(cached["release_resolution"].values()))["route"] == "fallback"

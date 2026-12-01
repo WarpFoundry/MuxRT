@@ -2,7 +2,7 @@
 mod settings;
 mod install;
 mod deployment;
-pub use deployment::load_catalog;
+pub use deployment::{load_catalog, resolve_cloud};
 pub mod launch;
 mod launch_leases;
 pub mod probe;

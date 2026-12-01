@@ -1,8 +1,131 @@
-//! Load a runnable catalog or resolve a user deployment once at startup.
+//! Resolve user deployment policy once, before scheduling or loading any model.
+mod binding;
+mod bridge;
+mod devices;
+mod index;
+mod selection;
+
 use crate::Catalog;
-use anyhow::{anyhow, ensure, Context, Result};
-use serde_json::Value;
-use std::{env, fs, path::Path, process::Command};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    abi: u32,
+    model: String,
+    tasks: Vec<String>,
+    files: Vec<String>,
+    targets: BTreeMap<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quality: Option<Value>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, Value>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Deployment {
+    models: Vec<Value>,
+    #[serde(default)]
+    offline: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Row {
+    model: String,
+    release_index: String,
+    device: Option<String>,
+    revision: Option<String>,
+    task: Option<String>,
+    min_context: Option<u64>,
+    quality: Option<contracts::Quality>,
+    max_sessions: Option<u64>,
+    outside_pool_mib: Option<u64>,
+    fallback_package: Option<PathBuf>,
+    fallback_python: Option<PathBuf>,
+    prewarm: Option<bool>,
+}
+/// Resolve cloud rows against a supplied device-plugin inventory (also used by the catalog tool).
+pub fn resolve_cloud(
+    input: Value,
+    mut inventory: Value,
+    root: &Path,
+    extension: &Value,
+) -> Result<Value> {
+    let deployment: Deployment = serde_json::from_value(input)?;
+    ensure!(!deployment.models.is_empty(), "provide at least one model");
+    let cache = std::path::absolute(crate::settings::cache_dir(root))?;
+    let mut indexes = BTreeMap::new();
+    let mut placements = BTreeSet::new();
+    for raw in deployment.models {
+        let mut row: Row = serde_json::from_value(raw)?;
+        ensure!(
+            row.min_context != Some(0) && row.max_sessions != Some(0),
+            "positive context and session limits required"
+        );
+        ensure!(
+            row.fallback_python.is_none() || row.fallback_package.is_some(),
+            "fallback_python requires fallback_package"
+        );
+        ensure!(
+            placements.insert((
+                row.model.clone(),
+                row.device.clone().unwrap_or_else(|| "gpu".into())
+            )),
+            "duplicate model deployment"
+        );
+        for path in [&mut row.fallback_package, &mut row.fallback_python]
+            .into_iter()
+            .flatten()
+        {
+            *path = root.join(&*path)
+        }
+        if !indexes.contains_key(&row.release_index) {
+            indexes.insert(
+                row.release_index.clone(),
+                index::read(&row.release_index, &cache, deployment.offline)?,
+            );
+        }
+        let (cmd, plan) = selection::choose(
+            &indexes[&row.release_index],
+            &row,
+            &inventory["compute_devices"],
+            &cache,
+            extension,
+        )?;
+        let id = plan["id"].as_str().context("missing plan id")?;
+        let plugin = plan["plugin"].as_str().context("missing plugin")?;
+        if let Some(previous) = inventory["plugins"].get(plugin) {
+            ensure!(*previous == cmd, "conflicting worker definition {plugin}")
+        }
+        inventory["plugins"][plugin] = cmd;
+        ensure!(
+            inventory["release_resolution"].get(id).is_none(),
+            "duplicate plan ID {id}"
+        );
+        inventory["release_resolution"][id] = json!({
+            "model": row.model, "device": plan["compute"][0],
+            "revision": plan["options"]["revision"], "route": plan["options"]["muxrt_resolution"]["route"]
+        });
+        if row.prewarm.unwrap_or(true) {
+            inventory["prewarm"]
+                .as_array_mut()
+                .context("invalid prewarm inventory")?
+                .push(json!(id))
+        }
+        inventory["plans"]
+            .as_array_mut()
+            .context("invalid plan inventory")?
+            .push(plan);
+    }
+    Ok(inventory)
+}
 
 /// Paths inside the returned catalog are relative to the input file's directory.
 pub fn load_catalog(path: &Path) -> Result<Catalog> {
@@ -10,30 +133,39 @@ pub fn load_catalog(path: &Path) -> Result<Catalog> {
     if input.get("plans").is_some() || input.get("models").is_none() {
         return Ok(serde_json::from_value(input)?);
     }
-    let mut command = if let Some(tool) = env::var_os("MUXRT_CATALOG_TOOL") {
+    if input["models"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().all(|r| r.get("release_index").is_some()))
+    {
+        let root = path
+            .canonicalize()?
+            .parent()
+            .context("deployment parent")?
+            .to_owned();
+        return Ok(serde_json::from_value(resolve_cloud(
+            input,
+            devices::discover()?,
+            &root,
+            &Value::Null,
+        )?)?);
+    }
+    let tool = bridge::tool("catalog.py")?;
+    let mut command = if env::var_os("MUXRT_CATALOG_TOOL").is_some() {
         Command::new(tool)
     } else {
-        let exe = env::current_exe()?;
-        let script = exe
-            .ancestors()
-            .find(|dir| dir.file_name().is_some_and(|name| name == "target"))
-            .and_then(Path::parent)
-            .map(|root| root.join("tools/catalog.py"))
-            .filter(|script| script.is_file())
-            .ok_or_else(|| anyhow!("set MUXRT_CATALOG_TOOL to the installed catalog resolver"))?;
-        let mut python = Command::new("python3");
-        python.arg(script);
-        python
+        let mut cmd = Command::new("python3");
+        cmd.arg(tool);
+        cmd
     };
-    let result = command
+    let out = command
         .arg("--deployment")
         .arg(path)
         .output()
-        .context("start deployment resolver")?;
+        .context("start local catalog adapter")?;
     ensure!(
-        result.status.success(),
+        out.status.success(),
         "deployment resolution failed: {}",
-        String::from_utf8_lossy(&result.stderr).trim()
+        String::from_utf8_lossy(&out.stderr).trim()
     );
-    Ok(serde_json::from_slice(&result.stdout)?)
+    Ok(serde_json::from_slice(&out.stdout)?)
 }

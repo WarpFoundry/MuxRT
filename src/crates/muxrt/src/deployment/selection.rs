@@ -1,0 +1,206 @@
+//! One placement and ranking policy for the service, CLI and native SDK.
+use super::{
+    binding, bridge,
+    index::{Artifact, Entry},
+    Row,
+};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn capacity(p: &Value) -> u64 {
+    p["max_sessions"].as_u64().unwrap_or_else(|| {
+        ["batch", "step_batch"]
+            .iter()
+            .filter_map(|k| p[k].as_object())
+            .flat_map(|m| m.values())
+            .filter_map(Value::as_u64)
+            .chain(p["decode_batch"].as_u64())
+            .max()
+            .unwrap_or(1)
+            .max(1)
+    })
+}
+fn policy(p: &Value, row: &Row) -> bool {
+    p["model"] == row.model
+        && row
+            .task
+            .as_ref()
+            .is_none_or(|t| p["tasks"].as_array().is_some_and(|v| v.contains(&json!(t))))
+        && p["context"].as_u64().unwrap_or(0) >= row.min_context.unwrap_or(0)
+        && capacity(p) >= row.max_sessions.unwrap_or(1)
+        && row.quality.as_ref().is_none_or(|q| {
+            p["quality"]["suite"] == q.suite
+                && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
+        })
+}
+// Every declared u64 latency ranks before the missing estimate.
+type Rank = (u128, u128, usize, String);
+fn latency(plan: &Value) -> u128 {
+    plan["step_ms"].as_u64().map_or(u128::MAX, u128::from)
+}
+
+pub fn choose(
+    entries: &[Entry],
+    row: &Row,
+    queues: &Value,
+    cache: &Path,
+    extension: &Value,
+) -> Result<(Value, Value)> {
+    let device = row.device.as_deref().unwrap_or("gpu");
+    ensure!(
+        matches!(device, "gpu" | "npu")
+            || device.starts_with("cuda:")
+            || device.starts_with("npu:"),
+        "unsupported placement {device}"
+    );
+    let devices: Vec<_> = queues
+        .as_object()
+        .context("missing compute inventory")?
+        .iter()
+        .filter(|(id, q)| {
+            q["ready"] == true
+                && match device {
+                    "gpu" => id.starts_with("cuda:"),
+                    "npu" => id.starts_with("npu:"),
+                    _ => id.as_str() == device,
+                }
+        })
+        .collect();
+    ensure!(
+        !devices.is_empty(),
+        "requested device unavailable for {} ({device})",
+        row.model
+    );
+    let mut best: Option<(Rank, Value, Value)> = None;
+    let mut errors = Vec::new();
+    for (order, entry) in entries.iter().enumerate().filter(|(_, e)| {
+        e.spec.model == row.model && row.revision.as_ref().is_none_or(|r| r == &e.revision)
+    }) {
+        for &(id, q) in &devices {
+            let Some(config) = q["provider"]
+                .as_str()
+                .and_then(|provider| entry.spec.targets.get(provider))
+            else {
+                continue;
+            };
+            let configs = config
+                .as_array()
+                .map_or_else(|| std::slice::from_ref(config), Vec::as_slice);
+            let mut profiles = std::collections::BTreeSet::new();
+            ensure!(!configs.is_empty(), "empty target profiles");
+            for target in configs {
+                let profile = if config.is_array() {
+                    let p = target["profile"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .context("missing target profile")?;
+                    ensure!(profiles.insert(p), "duplicate target profile");
+                    Some(p)
+                } else {
+                    None
+                };
+                if let Some(tags) = target.get("requires") {
+                    if !tags
+                        .as_array()
+                        .context("invalid target features")?
+                        .iter()
+                        .all(|t| {
+                            q["features"]
+                                .as_array()
+                                .is_some_and(|items| items.contains(t))
+                        })
+                    {
+                        continue;
+                    }
+                }
+                let (command, mut p) = match binding::bind(entry, id, q, profile, target, extension)
+                {
+                    Ok(Some(bound)) => bound,
+                    Ok(None) => continue,
+                    Err(err) => {
+                        errors.push(err.to_string());
+                        continue;
+                    }
+                };
+                if !policy(&p, row) {
+                    continue;
+                }
+                let mut missing = 0u128;
+                let mut incomplete = false;
+                for obj in p["release"]
+                    .as_object_mut()
+                    .context("missing bound release")?
+                    .values_mut()
+                {
+                    let artifact: Artifact = serde_json::from_value(obj.clone())?;
+                    let file = artifact.cached(cache);
+                    if !file.is_file() {
+                        missing += u128::from(artifact.size);
+                        incomplete = true
+                    }
+                    if entry.cached_only {
+                        obj["source"] = json!(file)
+                    }
+                }
+                if entry.cached_only && incomplete {
+                    continue;
+                }
+                let rank = (
+                    latency(&p),
+                    missing,
+                    order,
+                    p["id"].as_str().context("missing plan ID")?.to_owned(),
+                );
+                if best.as_ref().is_none_or(|(old, _, _)| rank < *old) {
+                    let reason = if entry.cached_only {
+                        "cached_compatible_release"
+                    } else {
+                        "compatible_release"
+                    };
+                    p["options"]["muxrt_resolution"] = json!({"route":"optimized","reason":reason});
+                    best = Some((rank, command, p))
+                }
+            }
+        }
+    }
+    let (command, mut plan) = if let Some((_, cmd, p)) = best {
+        (cmd, p)
+    } else {
+        ensure!(
+            errors.is_empty(),
+            "release binding failed: {}",
+            errors.join("; ")
+        );
+        if row.fallback_package.is_none() || row.revision.is_some() {
+            bail!("no compatible optimized release for {}", row.model)
+        }
+        let filtered: serde_json::Map<_, _> = devices
+            .iter()
+            .map(|(id, q)| (id.to_string(), (*q).clone()))
+            .collect();
+        let result = bridge::bind(
+            &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python}),
+        )?;
+        let mut plan = result["plans"]
+            .as_array()
+            .context("missing fallback plans")?
+            .iter()
+            .filter(|p| policy(p, row))
+            .min_by_key(|p| (latency(p), p["id"].as_str()))
+            .context("incompatible fallback package")?
+            .clone();
+        let key = plan["plugin"].as_str().context("missing fallback worker")?;
+        let cmd = result["workers"][key].clone();
+        plan["plugin"] = json!(format!(
+            "{key}@fallback@{}",
+            plan["id"].as_str().unwrap_or("")
+        ));
+        plan["options"]["muxrt_resolution"] =
+            json!({"route":"fallback","reason":"no_eligible_optimized_release"});
+        (cmd, plan)
+    };
+    plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(&plan)));
+    plan["fixed_memory"] = json!({"outside_pool_mib":row.outside_pool_mib.unwrap_or(192)});
+    Ok((command, plan))
+}

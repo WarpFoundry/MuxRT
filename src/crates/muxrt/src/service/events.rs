@@ -161,6 +161,9 @@ pub(super) fn event(
                     "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
                     "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
                 });
+                if let Some(selection) = plan.options.get("muxrt_resolution") {
+                    description["resolution"] = selection.clone();
+                }
                 if !plan.input_workspace.is_empty() {
                     description["input_workspace"] = json!(plan.input_workspace);
                 }

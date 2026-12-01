@@ -23,7 +23,6 @@ use events::{deliver, event, reap_idle_workers};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    fs,
     path::Path,
     sync::{
         mpsc::{self, Receiver, Sender},
@@ -88,9 +87,8 @@ fn drive(
 ) -> Result<()> {
     let path = catalog_path.canonicalize()?;
     let root = path.parent().context("catalog parent")?.to_owned();
-    let content = fs::read(&path)?;
-    let cat: Arc<Catalog> = Arc::new(serde_json::from_slice(&content)?);
-    let mut accounting: Catalog = serde_json::from_slice(&content)?;
+    let cat = Arc::new(muxrt::load_catalog(&path)?);
+    let mut accounting: Catalog = serde_json::from_value(serde_json::to_value(&*cat)?)?;
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
         if raw.memory_profile.is_some() {

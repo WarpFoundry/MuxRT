@@ -1,6 +1,8 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod settings;
 mod install;
+mod deployment;
+pub use deployment::load_catalog;
 pub mod launch;
 mod launch_leases;
 pub mod probe;

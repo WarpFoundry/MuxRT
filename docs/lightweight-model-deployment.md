@@ -13,7 +13,7 @@ The first fallback target is Qwen3.5-0.8B text generation on CUDA. Publish suppo
 
 ## What exists today
 
-The package ABI already supports a compiled executable and a Python worker. The Rust scheduler and both public execution paths share resource accounting. The external Qwen worker uses its own text forward and a Transformers tokenizer. The 4B pruned W8 package, four small GPU tasks and Intel NPU fixed allocations have regression evidence. Today's catalog builder and device probes still use Python. The installer can already fetch known HTTP(S) objects, verify SHA-256 and reuse its local cache. Startup now resolves a trusted HTTP index, reuses complete cached variants, and can choose a separately prepared Transformers package. CUDA replay covers an optimized 4B package and the 0.8B fallback. The native resolver and Intel NPU cloud path have hardware acceptance. Throughput qualification remains open. [Deployment guide](cloud-releases.md) · [Release installer](../src/crates/muxrt/src/install.rs) [Package loader](../src/runtime/model_package.py) · [Native worker example](../examples/native_projection) · [Acceptance records](acceptance.md)
+The package ABI already supports a compiled executable and a Python worker. The Rust scheduler and both public execution paths share resource accounting. The external Qwen worker uses its own text forward and a Transformers tokenizer. The 4B pruned W8 package, four small GPU tasks and Intel NPU fixed allocations have regression evidence. The native indexed deployment path runs on Rust and device tools. Legacy local-directory deployments use the optional Python catalog adapter. The installer can already fetch known HTTP(S) objects, verify SHA-256 and reuse its local cache. Startup now resolves a trusted HTTP index, reuses complete cached variants, and can choose a separately prepared Transformers package. CUDA replay covers an optimized 4B package and the 0.8B fallback. The native resolver and Intel NPU cloud path have hardware acceptance. Throughput qualification remains open. [Deployment guide](cloud-releases.md) · [Release installer](../src/crates/muxrt/src/install.rs) [Package loader](../src/runtime/model_package.py) · [Native worker example](../examples/native_projection) · [Acceptance records](acceptance.md)
 
 A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 and replaced the activation in 24 MLP layers with SGLang's standalone SiLU-and-multiply kernel. Four greedy tokens matched on one prompt. The maximum first-position logit difference was 0.171875 in BF16. That experiment ran outside the MuxRT scheduler. The earlier MuxRT worker experiment exercised individual operators. Throughput and fixed-memory behavior of the combined path still need measurement. [Operator probe](upstream-model-compatibility.md)
 
@@ -25,6 +25,8 @@ A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 
 - **Instance workers** load the selected implementation in a separate process. A worker owns its session state and graph handles. For autoregressive models, expose prefill chunks and decode steps so the scheduler can batch, cancel and yield. SDK and service requests use the same execution plan and lifecycle.
 
 ## Delivery order
+
+The [first-release pull request plan](first-release-pr-plan.md) defines the next merge sequence, module ownership and hardware acceptance for local packages, scheduling and throughput.
 
 | Milestone | Implementation | Exit criterion |
 | --- | --- | --- |

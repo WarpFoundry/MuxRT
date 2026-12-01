@@ -86,10 +86,34 @@ def read_index(url, cache, offline):
                 raise
             offline = True
     if offline:
-        if not path.is_file():
-            return [], True
-        raw = path.read_bytes()
+        entries = (
+            decode_index(url, json.loads(path.read_bytes())) if path.is_file() else []
+        )
+        return entries, {revision for _, _, revision in entries}
     data = json.loads(raw)
+    entries = decode_index(url, data)
+    current = {revision for _, _, revision in entries}
+    retained = set()
+    if path.is_file():
+        previous = json.loads(path.read_bytes())
+        for record, entry in zip(
+            previous["releases"], decode_index(url, previous), strict=True
+        ):
+            _, objects, revision = entry
+            manifest = objects[model_package.MANIFEST]
+            if (
+                revision not in current
+                and revision not in retained
+                and object_path(cache, manifest).is_file()
+            ):
+                entries.append(entry)
+                retained.add(revision)
+                data["releases"].append(record)
+    atomic_write(path, json.dumps(data).encode())
+    return entries, retained
+
+
+def decode_index(url, data):
     if data.get("version") != 1 or not isinstance(data.get("releases"), list):
         raise ValueError("invalid release index")
     entries = []
@@ -128,9 +152,7 @@ def read_index(url, cache, offline):
         ):
             raise ValueError("release index digest mismatch")
         entries.append((spec, objects, row["revision"]))
-    if not offline:
-        atomic_write(path, raw)
-    return entries, offline
+    return entries
 
 
 def matches_policy(plan, row):
@@ -164,7 +186,7 @@ def object_path(cache, item):
     return cache / "objects" / f"{item['sha256']}-{mode}"
 
 
-def resolve(entries, row, queues, args, root, binders, cache, offline):
+def resolve(entries, row, queues, args, root, binders, cache, cached_only):
 
     devices = {key: q for key, q in queues.items() if select([{"compute": [key]}], row)}
     if not any(q["ready"] for q in devices.values()):
@@ -195,7 +217,7 @@ def resolve(entries, row, queues, args, root, binders, cache, offline):
                 for obj in plan["release"].values()
                 if not object_path(cache, obj).is_file()
             ]
-            if offline and missing:
+            if revision in cached_only and missing:
                 continue
             rank = (plan.get("step_ms", float("inf")), sum(missing), order, plan["id"])
             eligible.append((rank, workers[plan["plugin"]], plan))
@@ -204,7 +226,7 @@ def resolve(entries, row, queues, args, root, binders, cache, offline):
             raise ValueError("release binding failed: " + "; ".join(rejected))
         return None
     _, worker, plan = min(eligible, key=lambda item: item[0])
-    if offline:
+    if plan["options"]["revision"] in cached_only:
         # Keep offline execution offline even if the cache is evicted after resolution.
         plan["release"] = {
             name: dict(obj, source=str(object_path(cache, obj)))
@@ -217,11 +239,15 @@ def deployment_candidate(indexes, row, queues, args, root, binders, cache, offli
     url = row["release_index"]
     if url not in indexes:
         indexes[url] = read_index(url, cache, offline)
-    entries, cache_only = indexes[url]
-    chosen = resolve(entries, row, queues, args, root, binders, cache, cache_only)
+    entries, cached_only = indexes[url]
+    chosen = resolve(entries, row, queues, args, root, binders, cache, cached_only)
     if chosen is not None:
         route = "optimized"
-        reason = "cached_compatible_release" if cache_only else "compatible_release"
+        reason = (
+            "cached_compatible_release"
+            if chosen[1][0]["options"]["revision"] in cached_only
+            else "compatible_release"
+        )
     else:
         folder = row.get("fallback_package")
         if folder is None or "revision" in row:

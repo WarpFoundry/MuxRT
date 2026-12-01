@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Build a local deployment catalog from actual device headroom and explicit model roots."""
 
 import argparse

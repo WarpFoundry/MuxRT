@@ -1,12 +1,15 @@
 """Publish ABI 1 packages as an index and acquire trusted index metadata on an edge host."""
 
 from copy import copy
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import tempfile
+from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
@@ -67,13 +70,25 @@ def read_index(url, cache, offline):
     if urlsplit(url).scheme not in {"http", "https"}:
         raise ValueError("release_index requires an HTTP(S) URL")
     path = cache / "indexes" / hashlib.sha256(url.encode()).hexdigest()
+    if not offline:
+        try:
+            with urlopen(url, timeout=30) as response:
+                raw = response.read()
+        except HTTPError:
+            raise
+        except (URLError, TimeoutError) as error:
+            cause = getattr(error, "reason", error)
+            if not (
+                isinstance(cause, (TimeoutError, socket.gaierror, ConnectionError))
+                or getattr(cause, "errno", None)
+                in {errno.ENETUNREACH, errno.EHOSTUNREACH}
+            ):
+                raise
+            offline = True
     if offline:
         if not path.is_file():
-            return []
+            return [], True
         raw = path.read_bytes()
-    else:
-        with urlopen(url, timeout=30) as response:
-            raw = response.read()
     data = json.loads(raw)
     if data.get("version") != 1 or not isinstance(data.get("releases"), list):
         raise ValueError("invalid release index")
@@ -115,7 +130,7 @@ def read_index(url, cache, offline):
         entries.append((spec, objects, row["revision"]))
     if not offline:
         atomic_write(path, raw)
-    return entries
+    return entries, offline
 
 
 def matches_policy(plan, row):
@@ -201,9 +216,11 @@ def deployment_candidate(indexes, row, queues, args, root, binders, cache, offli
     url = row["release_index"]
     if url not in indexes:
         indexes[url] = read_index(url, cache, offline)
-    chosen = resolve(indexes[url], row, queues, args, root, binders, cache, offline)
+    entries, cache_only = indexes[url]
+    chosen = resolve(entries, row, queues, args, root, binders, cache, cache_only)
     if chosen is not None:
-        route, reason = "optimized", "compatible_release"
+        route = "optimized"
+        reason = "cached_compatible_release" if cache_only else "compatible_release"
     else:
         folder = row.get("fallback_package")
         if folder is None or "revision" in row:

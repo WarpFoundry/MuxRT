@@ -4,6 +4,8 @@
 
 Production model implementations, model-specific operators and checkpoint adapters ship in independent repositories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
 
+The default edge installation must support local inference without Python, PyTorch or Transformers. A deployment with an installed compatible model plugin accepts a local checkpoint directory and a target device. An optional Transformers worker may supply the model architecture from its own environment. Model authors may instead ship a native executable or Python implementation with matching weights and optional operators. Each package declares its own dependencies. Both routes use MuxRT scheduling, fixed device admission and per-instance isolation. Upstream operator libraries may be used inside a worker. Complete third-party inference engines serve as external benchmarks.
+
 ## 一、产品定位与自研边界
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。

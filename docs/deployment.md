@@ -1,5 +1,7 @@
 # 模型部署与设备内存配额
 
+A deployment row may set `"profile": "plain"` (or another name declared in the device target list) to choose a single execution profile on its device. The same filter applies to local packages, cloud releases and explicit fallback packages. An unavailable profile fails resolution. Omitting the field preserves the deployment's existing selection behavior.
+
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
 
 Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).

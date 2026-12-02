@@ -20,7 +20,7 @@ def read_deployment(path, roots):
     for row in data["models"]:
         if not isinstance(row, dict):
             raise ValueError("expected a model deployment object")
-        common = {"device", "max_sessions", "outside_pool_mib", "prewarm"}
+        common = {"profile", "device", "max_sessions", "outside_pool_mib", "prewarm"}
         if "release_index" in row:
             if "model" not in row or row.keys() - common - {
                 "model",
@@ -57,6 +57,8 @@ def read_deployment(path, roots):
         if identity in seen:
             raise ValueError(f"duplicate model deployment {identity}")
         seen.add(identity)
+        if "profile" in row and (not isinstance(row["profile"], str) or not row["profile"].strip()):
+            raise ValueError(f"invalid profile for {identity}")
         if "prewarm" in row and type(row["prewarm"]) is not bool:
             raise ValueError(f"invalid prewarm for {identity}")
         for key in ("max_sessions", "outside_pool_mib"):
@@ -72,6 +74,8 @@ def read_deployment(path, roots):
 
 
 def select(candidates, row):
+    if "profile" in row:
+        candidates = [p for p in candidates if p.get("profile") == row["profile"]]
     target = row.get("device", "gpu")
     if target in ("gpu", "npu"):
         prefix = "cuda:" if target == "gpu" else "npu:"

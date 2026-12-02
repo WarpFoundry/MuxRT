@@ -59,6 +59,12 @@ def probe():
             return folder
 
         preferred = package("preferred", "test-arch", 2)
+        manifest = preferred / "muxrt_model.json"
+        spec = json.loads(manifest.read_text())
+        target = spec["targets"]["test"]
+        spec["targets"]["test"] = [dict(target, profile="plain"),
+                                   dict(target, profile="experimental", step_ms=3)]
+        manifest.write_text(json.dumps(spec))
         slow = package("slow", "test-arch", 10)
         wrong = package("wrong", "other-arch", 1)
         cmd = [
@@ -118,6 +124,22 @@ def probe():
                          MUXRT_DEVICE_INVENTORY=str(provider)))
             native = json.loads(direct.stdout)["plans"][0]
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
+            # Users can pin a profile even if another was ranked faster.
+            row["profile"] = "experimental"
+            (explicit,) = build()["plans"]
+            assert explicit["profile"] == "experimental" and explicit["step_ms"] == 3
+            rejected = build(offline=True, success=False)
+            assert "incompatible fallback package" in rejected, rejected
+            cloud_row = row.copy()
+            row.clear()
+            row.update(path=str(preferred), device="cuda:test", profile="plain")
+            (plain,) = build()["plans"]
+            assert plain["profile"] == "plain"
+            row["profile"] = "unknown"
+            assert "no eligible deployment" in build(success=False)
+            row.clear()
+            row.update(cloud_row)
+            del row["profile"]
             cached = build(True)
             assert (
                 next(iter(cached["release_resolution"].values()))["route"] == "fallback"

@@ -41,6 +41,7 @@ struct Row {
     model: String,
     release_index: String,
     device: Option<String>,
+    profile: Option<String>,
     revision: Option<String>,
     task: Option<String>,
     min_context: Option<u64>,
@@ -65,6 +66,10 @@ pub fn resolve_cloud(
     let mut placements = BTreeSet::new();
     for raw in deployment.models {
         let mut row: Row = serde_json::from_value(raw)?;
+        ensure!(
+            row.profile.as_ref().is_none_or(|p| !p.trim().is_empty()),
+            "empty target profile"
+        );
         ensure!(
             row.min_context != Some(0) && row.max_sessions != Some(0),
             "positive context and session limits required"

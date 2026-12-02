@@ -24,6 +24,10 @@ fn capacity(p: &Value) -> u64 {
 fn policy(p: &Value, row: &Row) -> bool {
     p["model"] == row.model
         && row
+            .profile
+            .as_ref()
+            .is_none_or(|s| p["profile"].as_str() == Some(s))
+        && row
             .task
             .as_ref()
             .is_none_or(|t| p["tasks"].as_array().is_some_and(|v| v.contains(&json!(t))))
@@ -100,6 +104,13 @@ pub fn choose(
                 } else {
                     None
                 };
+                if row
+                    .profile
+                    .as_deref()
+                    .is_some_and(|wanted| Some(wanted) != profile)
+                {
+                    continue;
+                }
                 if let Some(tags) = target.get("requires") {
                     if !tags
                         .as_array()

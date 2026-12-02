@@ -1,0 +1,53 @@
+{
+  "model": "ONNX Model Zoo mnist-12",
+  "fixture": "test_data_set_0",
+  "route": "digit-test@e28a3f3cae8bef3e45e15fa674c9e4459a762535168de7ee0bdeae1cee980167@npu:0000:00:0b.0",
+  "device": "Intel(R) AI Boost",
+  "pci_id": "0x8086:0xad1d",
+  "level_zero_graph_version": "1.14",
+  "process": "MuxRT run in a non-root container with access to the NPU render group",
+  "engine_binary_sha256": "bdb101c20cf567a1883622f42c71e0bd46514f45963ca1576224da0a46d8fb69",
+  "worker_binary_sha256": "d95dc1f8a5a9fd556e02ecc33ded9fcca82853233a7f862134d36a76fee5ede5",
+  "output": "Plus214_Output_0",
+  "reference": {
+    "shape": [
+      1,
+      10
+    ],
+    "values": [
+      -37.045936584472656,
+      -5.500681400299072,
+      24.384777069091797,
+      62.737464904785156,
+      35.51966094970703,
+      33.866981506347656,
+      -29.0888671875,
+      38.01200485229492,
+      -45.072669982910156,
+      -71.5939712524414
+    ]
+  },
+  "actual": {
+    "shape": [
+      1,
+      10
+    ],
+    "values": [
+      -37.03125,
+      -5.484375,
+      24.390625,
+      62.71875,
+      35.53125,
+      33.84375,
+      -29.109375,
+      38.0,
+      -45.125,
+      -71.5625
+    ]
+  },
+  "reference_class": 3,
+  "actual_class": 3,
+  "max_absolute_error": 0.05233001708984375,
+  "device_busy_delta_us": 68127,
+  "request_elapsed_ms": 152.48970500000001
+}

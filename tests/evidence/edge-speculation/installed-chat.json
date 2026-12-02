@@ -1,0 +1,51 @@
+{
+  "model": "Qwen3.5-0.8B-MTP-edge",
+  "manifest_sha256": "e8cae70c3e8a1907a5cbdcca5040726c5ac323f776b5e92913940fd6ef3fa25c",
+  "request": {
+    "task": "chat",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is the capital of France? Answer in one sentence."
+      }
+    ],
+    "max_tokens": 24
+  },
+  "profiles": {
+    "ar": {
+      "token_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369,
+        11751,
+        13,
+        248046
+      ],
+      "text": "The capital of France is Paris.",
+      "state": "ready",
+      "speculative_probe": {}
+    },
+    "mtp-draft-int8": {
+      "token_ids": [
+        760,
+        6511,
+        314,
+        9338,
+        369,
+        11751,
+        13,
+        248046
+      ],
+      "text": "The capital of France is Paris.",
+      "state": "ready",
+      "speculative_probe": {
+        "speculative_decoding": {
+          "ready": true,
+          "verification_steps": 1
+        }
+      }
+    }
+  }
+}

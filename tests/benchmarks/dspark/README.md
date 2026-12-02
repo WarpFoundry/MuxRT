@@ -2,6 +2,8 @@
 
 The MuxRT plugin binds to a package exposing its causal model as `speculative_target`. It uses the separately installed DeepSpec drafter, its selected hidden layers and learned confidence head. The target supplies SDPA forward, logits and a cache that supports prefix rollback. The tested profile is batch 1, greedy decoding, a linear draft block and a single device. Each scheduler step performs either prefill or one verification round. The implementation lives in [the optional decoder](../../../src/plugins/decoding/dspark.py).
 
+For a separately installed decoder, install the same Python module as `dspark` into the model worker environment, set `"source":"installed"` on the decoder entrypoint and keep its checkpoint in the verified package. The packaged profile copies the module into the release. Both routes use `dspark:bind`.
+
 This comparison uses DeepSpec revision `005e03b81cec38b7da6399833d609ee89a2587f2`, Transformers 5.10.2, Qwen3-4B revision `1cfa9a7208912126459214e8b04321603b3df60c` and the block-7 draft revision `3457dff1417cb84927f6098a5fcb7cee85c934b7`. Configure a worker environment containing the upstream source and its inference dependencies. The default MuxRT installation needs none of them. [Official evaluator](https://github.com/deepseek-ai/DeepSpec/blob/005e03b81cec38b7da6399833d609ee89a2587f2/deepspec/eval/dspark/evaluator.py) · [Draft checkpoint](https://huggingface.co/deepseek-ai/dspark_qwen3_4b_block7/tree/3457dff1417cb84927f6098a5fcb7cee85c934b7)
 
 From the MuxRT root, select a fresh persistent package directory on the filesystem that holds both checkpoints. The benchmark package uses hard links and two selectable profiles, `ar` and `dspark`.

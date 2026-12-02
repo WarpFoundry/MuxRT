@@ -6,6 +6,16 @@ For a separately installed decoder, install the same Python module as `dspark` i
 
 This comparison uses DeepSpec revision `005e03b81cec38b7da6399833d609ee89a2587f2`, Transformers 5.10.2, Qwen3-4B revision `1cfa9a7208912126459214e8b04321603b3df60c` and the block-7 draft revision `3457dff1417cb84927f6098a5fcb7cee85c934b7`. Configure a worker environment containing the upstream source and its inference dependencies. The default MuxRT installation needs none of them. [Official evaluator](https://github.com/deepseek-ai/DeepSpec/blob/005e03b81cec38b7da6399833d609ee89a2587f2/deepspec/eval/dspark/evaluator.py) · [Draft checkpoint](https://huggingface.co/deepseek-ai/dspark_qwen3_4b_block7/tree/3457dff1417cb84927f6098a5fcb7cee85c934b7)
 
+To reproduce the upstream environment in a fresh checkout, choose a CUDA-capable PyTorch environment compatible with the machine. The upstream requirements pin the full evaluation stack. On the RTX 5060 Ti the measured environment used PyTorch 2.8.0+cu128 and Triton 3.4.0 with the pinned Transformers version. Pin both model revisions when fetching their inference files.
+
+```bash
+git clone https://github.com/deepseek-ai/DeepSpec.git "$DEEPSPEC"
+git -C "$DEEPSPEC" checkout --detach 005e03b81cec38b7da6399833d609ee89a2587f2
+python -m pip install -r "$DEEPSPEC/requirements.txt"
+export PYTHONPATH="$DEEPSPEC${PYTHONPATH:+:$PYTHONPATH}"
+python -c 'from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator'
+```
+
 From the MuxRT root, select a fresh persistent package directory on the filesystem that holds both checkpoints. The benchmark package uses hard links and two selectable profiles, `ar` and `dspark`.
 
 ```bash

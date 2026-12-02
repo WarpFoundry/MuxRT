@@ -21,12 +21,20 @@ fn capacity(p: &Value) -> u64 {
             .max(1)
     })
 }
+fn profile_matches(row: &Row, profile: Option<&str>, has_decoder: bool) -> bool {
+    match row.profile.as_deref() {
+        Some(wanted) => profile == Some(wanted),
+        None => profile.is_none() || !has_decoder,
+    }
+}
+
 fn policy(p: &Value, row: &Row) -> bool {
     p["model"] == row.model
-        && row
-            .profile
-            .as_ref()
-            .is_none_or(|s| p["profile"].as_str() == Some(s))
+        && profile_matches(
+            row,
+            p["profile"].as_str(),
+            p["options"].get("speculative_decoding").is_some(),
+        )
         && row
             .task
             .as_ref()
@@ -104,11 +112,7 @@ pub fn choose(
                 } else {
                     None
                 };
-                if row
-                    .profile
-                    .as_deref()
-                    .is_some_and(|wanted| Some(wanted) != profile)
-                {
+                if !profile_matches(row, profile, target.get("speculative_decoding").is_some()) {
                     continue;
                 }
                 if let Some(tags) = target.get("requires") {

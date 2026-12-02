@@ -76,6 +76,9 @@ def read_deployment(path, roots):
 def select(candidates, row):
     if "profile" in row:
         candidates = [p for p in candidates if p.get("profile") == row["profile"]]
+    else:
+        candidates = [p for p in candidates if not (p.get("profile") and
+                      "speculative_decoding" in p.get("options", {}))]
     target = row.get("device", "gpu")
     if target in ("gpu", "npu"):
         prefix = "cuda:" if target == "gpu" else "npu:"

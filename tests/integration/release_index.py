@@ -62,8 +62,15 @@ def probe():
         manifest = preferred / "muxrt_model.json"
         spec = json.loads(manifest.read_text())
         target = spec["targets"]["test"]
-        spec["targets"]["test"] = [dict(target, profile="plain"),
-                                   dict(target, profile="experimental", step_ms=3)]
+        (preferred / "model.py").write_text("def load(context): return lambda task, data: data")
+        spec["files"].append("model.py")
+        optional = dict(target, profile="learned", step_ms=1, entrypoint="model:load",
+                        files=["model.py"], plugin_warmups={"speculative_decoding": {}},
+                        speculative_decoding={"source": "installed", "entrypoint": "optional_decoder:bind"})
+        del optional["native_worker"]
+        spec["targets"]["test"] = [dict(target, profile="plain", files=["run"]),
+                                   dict(target, profile="experimental", step_ms=3, files=["run"]),
+                                   optional]
         manifest.write_text(json.dumps(spec))
         slow = package("slow", "test-arch", 10)
         wrong = package("wrong", "other-arch", 1)
@@ -125,6 +132,9 @@ def probe():
             native = json.loads(direct.stdout)["plans"][0]
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
             # Users can pin a profile even if another was ranked faster.
+            row["profile"] = "learned"
+            (learned,) = build()["plans"]
+            assert learned["profile"] == "learned" and learned["step_ms"] == 1
             row["profile"] = "experimental"
             (explicit,) = build()["plans"]
             assert explicit["profile"] == "experimental" and explicit["step_ms"] == 3
@@ -135,6 +145,8 @@ def probe():
             row.update(path=str(preferred), device="cuda:test", profile="plain")
             (plain,) = build()["plans"]
             assert plain["profile"] == "plain"
+            del row["profile"]
+            assert {p["profile"] for p in build()["plans"]} == {"plain", "experimental"}
             row["profile"] = "unknown"
             assert "no eligible deployment" in build(success=False)
             row.clear()

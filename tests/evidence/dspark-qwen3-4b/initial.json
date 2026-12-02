@@ -1,0 +1,385 @@
+{
+  "gsm8k": {
+    "protocol": "speculative-greedy-v1",
+    "panel_waves": 8,
+    "repeats": 5,
+    "roles": {
+      "baseline": {
+        "waves": 40,
+        "sequences": 40,
+        "output_tokens": 2560,
+        "elapsed_s": 60.8860414600058,
+        "output_tok_s": 42.045761862866165,
+        "wave_p50_ms": 1523.2331285005785,
+        "wave_p95_ms": 1529.1349580074893
+      },
+      "official": {
+        "waves": 40,
+        "sequences": 40,
+        "output_tokens": 2560,
+        "elapsed_s": 16.672660673008068,
+        "output_tok_s": 153.54477909722414,
+        "wave_p50_ms": 402.37336049904115,
+        "wave_p95_ms": 572.3632050066954,
+        "draft": {
+          "waves": 40,
+          "accepted_tokens": 2100,
+          "proposed_tokens": 3205,
+          "acceptance_rate": 0.6552262090483619
+        },
+        "verification": {
+          "waves": 40,
+          "steps": 460
+        },
+        "acceptance_length": {
+          "waves": 40,
+          "committed_tokens": 2520,
+          "steps": 460,
+          "tokens_per_step": 5.478260869565218
+        }
+      },
+      "muxrt": {
+        "waves": 40,
+        "sequences": 40,
+        "output_tokens": 2560,
+        "elapsed_s": 16.65959100498003,
+        "output_tok_s": 153.6652369937979,
+        "wave_p50_ms": 389.0942664947943,
+        "wave_p95_ms": 583.4010660037166,
+        "draft": {
+          "waves": 40,
+          "accepted_tokens": 2100,
+          "proposed_tokens": 3040,
+          "acceptance_rate": 0.6907894736842105
+        },
+        "verification": {
+          "waves": 40,
+          "steps": 450
+        },
+        "acceptance_length": {
+          "waves": 40,
+          "committed_tokens": 2520,
+          "steps": 450,
+          "tokens_per_step": 5.6
+        }
+      }
+    },
+    "greedy_mismatches": {
+      "baseline": {
+        "sequences": 0,
+        "first": null
+      },
+      "official": {
+        "sequences": 25,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 54,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      },
+      "muxrt": {
+        "sequences": 25,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 54,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      }
+    },
+    "speedup_over_baseline": {
+      "official": 3.6518491351878986,
+      "muxrt": 3.654714058814842
+    },
+    "muxrt_over_official": {
+      "pooled": 1.0007845131386557,
+      "by_repeat": {
+        "0": 1.0009807213530273,
+        "1": 1.002262627969507,
+        "2": 0.9963195518140544,
+        "3": 1.0031564912336495,
+        "4": 1.001214512941916
+      },
+      "median": 1.001214512941916,
+      "median_lower_95": 0.9963195518140544,
+      "median_upper_95": 1.0031564912336495
+    },
+    "verdict": "greedy_output_mismatch",
+    "trace_sha256": {
+      "baseline": "1389bb52ca62d59ee012c1b4bd7764248a3c4028bdc7f6e5fcfc21088c225df6",
+      "official": "80f8350fed668c980594bf0d7f1d151dddd310c0a7dd2040a34878bf068f83e4",
+      "muxrt": "d7bbb0c00a0be2c6ab6bad65a9439ab6837307a71c6554809918a5269890d612"
+    }
+  },
+  "held_out": {
+    "protocol": "speculative-greedy-v1",
+    "panel_waves": 6,
+    "repeats": 5,
+    "roles": {
+      "baseline": {
+        "waves": 30,
+        "sequences": 30,
+        "output_tokens": 1920,
+        "elapsed_s": 45.33497720802552,
+        "output_tok_s": 42.35140543227422,
+        "wave_p50_ms": 1511.6704190004384,
+        "wave_p95_ms": 1529.1851020010654
+      },
+      "official": {
+        "waves": 30,
+        "sequences": 30,
+        "output_tokens": 1920,
+        "elapsed_s": 13.133912832010537,
+        "output_tok_s": 146.18644303169833,
+        "wave_p50_ms": 407.9625400045188,
+        "wave_p95_ms": 643.6665799992625,
+        "draft": {
+          "waves": 30,
+          "accepted_tokens": 1545,
+          "proposed_tokens": 2405,
+          "acceptance_rate": 0.6424116424116424
+        },
+        "verification": {
+          "waves": 30,
+          "steps": 375
+        },
+        "acceptance_length": {
+          "waves": 30,
+          "committed_tokens": 1890,
+          "steps": 375,
+          "tokens_per_step": 5.04
+        }
+      },
+      "muxrt": {
+        "waves": 30,
+        "sequences": 30,
+        "output_tokens": 1920,
+        "elapsed_s": 13.221434149949346,
+        "output_tok_s": 145.21873937611798,
+        "wave_p50_ms": 416.42184049851494,
+        "wave_p95_ms": 653.1363920075819,
+        "draft": {
+          "waves": 30,
+          "accepted_tokens": 1545,
+          "proposed_tokens": 2275,
+          "acceptance_rate": 0.6791208791208792
+        },
+        "verification": {
+          "waves": 30,
+          "steps": 370
+        },
+        "acceptance_length": {
+          "waves": 30,
+          "committed_tokens": 1890,
+          "steps": 370,
+          "tokens_per_step": 5.108108108108108
+        }
+      }
+    },
+    "greedy_mismatches": {
+      "baseline": {
+        "sequences": 0,
+        "first": null
+      },
+      "official": {
+        "sequences": 10,
+        "first": {
+          "repeat": 0,
+          "id": "mbpp/1",
+          "sequence": 0,
+          "offset": 12,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      },
+      "muxrt": {
+        "sequences": 10,
+        "first": {
+          "repeat": 0,
+          "id": "mbpp/1",
+          "sequence": 0,
+          "offset": 12,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      }
+    },
+    "speedup_over_baseline": {
+      "official": 3.4517495119606068,
+      "muxrt": 3.4289001248929725
+    },
+    "muxrt_over_official": {
+      "pooled": 0.9933803461147863,
+      "by_repeat": {
+        "0": 0.991042109822667,
+        "1": 0.9939562303368876,
+        "2": 0.9924979033757729,
+        "3": 0.9953334164832425,
+        "4": 0.9940847022262593
+      },
+      "median": 0.9939562303368876,
+      "median_lower_95": 0.991042109822667,
+      "median_upper_95": 0.9953334164832425
+    },
+    "verdict": "greedy_output_mismatch",
+    "trace_sha256": {
+      "baseline": "349657486750ab3c856d09d4ff8fb7233763f2c169beb4a4f23579a05d7a7b14",
+      "official": "8eecd4ff60e3d828ccccbebbea599c4c378a407110ad3ce2c1721a907261b1d7",
+      "muxrt": "f5ea81067c5c0ad3570338ba7b32255e8fe0cab312ae0e3270127f087adaebf3"
+    }
+  },
+  "combined": {
+    "protocol": "speculative-greedy-v1",
+    "panel_waves": 14,
+    "repeats": 5,
+    "roles": {
+      "baseline": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 106.22101866803132,
+        "output_tok_s": 42.176210096432804,
+        "wave_p50_ms": 1522.072459993069,
+        "wave_p95_ms": 1529.1851020010654
+      },
+      "official": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 29.806573505018605,
+        "output_tok_s": 150.3024156482023,
+        "wave_p50_ms": 407.9625400045188,
+        "wave_p95_ms": 642.0464060065569,
+        "draft": {
+          "waves": 70,
+          "accepted_tokens": 3645,
+          "proposed_tokens": 5610,
+          "acceptance_rate": 0.6497326203208557
+        },
+        "verification": {
+          "waves": 70,
+          "steps": 835
+        },
+        "acceptance_length": {
+          "waves": 70,
+          "committed_tokens": 4410,
+          "steps": 835,
+          "tokens_per_step": 5.281437125748503
+        }
+      },
+      "muxrt": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 29.881025154929375,
+        "output_tok_s": 149.9279217085679,
+        "wave_p50_ms": 413.61331199732376,
+        "wave_p95_ms": 650.693190007587,
+        "draft": {
+          "waves": 70,
+          "accepted_tokens": 3645,
+          "proposed_tokens": 5315,
+          "acceptance_rate": 0.6857949200376293
+        },
+        "verification": {
+          "waves": 70,
+          "steps": 820
+        },
+        "acceptance_length": {
+          "waves": 70,
+          "committed_tokens": 4410,
+          "steps": 820,
+          "tokens_per_step": 5.378048780487805
+        }
+      }
+    },
+    "greedy_mismatches": {
+      "baseline": {
+        "sequences": 0,
+        "first": null
+      },
+      "official": {
+        "sequences": 35,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 54,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      },
+      "muxrt": {
+        "sequences": 35,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 54,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      }
+    },
+    "speedup_over_baseline": {
+      "official": 3.5636776112539956,
+      "muxrt": 3.554798341666279
+    },
+    "muxrt_over_official": {
+      "pooled": 0.9975083970672106,
+      "by_repeat": {
+        "0": 0.996579508874217,
+        "1": 0.9985866346305775,
+        "2": 0.9946263023721318,
+        "3": 0.999696714946884,
+        "4": 0.9980657501245448
+      },
+      "median": 0.9980657501245448,
+      "median_lower_95": 0.9946263023721318,
+      "median_upper_95": 0.999696714946884
+    },
+    "verdict": "greedy_output_mismatch",
+    "trace_sha256": {
+      "baseline": "4f779c9bb6c022e11fd961bb1562a452b696a284ad5543b408254d95330fd9bf",
+      "official": "3991d0a2069749274888c81a338a9e89a24bdca26f311dc65a8dd9a7fb78bcbe",
+      "muxrt": "e7114177773453a0edfeae1a09428eb05a7245774e2d55b7040fab415927f8e0"
+    }
+  },
+  "setup": {
+    "device": "NVIDIA GeForce RTX 5060 Ti 16GB",
+    "dtype": "bfloat16",
+    "threshold": 0.3,
+    "attention": "sdpa",
+    "temperature": 0,
+    "max_new_tokens": 64,
+    "eos": "Qwen3-4B generation_config.json",
+    "prefill": "included in end-to-end timing",
+    "warmup_prompts": 2,
+    "arms_order": [
+      "ar",
+      "official",
+      "muxrt"
+    ],
+    "model_revisions": {
+      "Qwen/Qwen3-4B": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "deepseek-ai/dspark_qwen3_4b_block7": "3457dff1417cb84927f6098a5fcb7cee85c934b7"
+    },
+    "deepspec": "005e03b81cec38b7da6399833d609ee89a2587f2",
+    "torch": "2.8.0+cu128",
+    "transformers": "5.10.2",
+    "panel_sha256": "e4f5ff6504937f2b95809967723bfa7aedb757de4eedf7beb6fd86d4d693d462",
+    "binary_sha256": "2c68f2fc8d19c0ec0ef8713487a6bda81585487378eb07414cb47790da29dada",
+    "drafter": "vanilla Markov block 7",
+    "benchmark_scope": "The 8 GSM8K questions and a separate six-question panel from MATH500, MBPP and MT-Bench are a subset of upstream datasets.",
+    "timing": "Serial client wall time including prefill and all decode rounds. MuxRT includes Unix socket, scheduler and worker dispatch."
+  },
+  "direct_official_match": {
+    "equal_waves": 70,
+    "total_waves": 70
+  }
+}

@@ -1,5 +1,6 @@
 """Reference target package used by the DSpark comparison."""
 
+import json
 from pathlib import Path
 
 
@@ -19,7 +20,8 @@ def load(context):
         bind(model)
     if (root / "target_norm.py").is_file():
         from .target_norm import bind
-        bind(model, root, {"fuse_reduction": True})
+        config = root / "norm_config.json"
+        bind(model, root, json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True})
     if (root / "projections.py").is_file():
         from .projections import bind_qwen3
         bind_qwen3(model)
@@ -41,9 +43,16 @@ def load(context):
         output = generate("spec-generate", dict(input_ids=ids, max_new_tokens=2, stop_ids=[]))
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
-    if (Path(context["root"]) / "markov_selector.py").is_file():
-        from .markov_selector import build
-        generate.build_draft_selector = build
+    def build_draft_selector(draft):
+        if (root / "draft_norm.py").is_file():
+            from .draft_norm import bind
+            bind(draft, root, {"fuse_reduction": True})
+        if (root / "markov_selector.py").is_file():
+            from .markov_selector import build
+            return build(draft)
+        return None
+
+    generate.build_draft_selector = build_draft_selector
     generate.fixed_warmup = warm_boundary
     generate.speculative_target = model
     return generate

@@ -1,0 +1,162 @@
+"""Optional greedy DFlash worker plugin. The draft network comes from z-lab/dflash."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+
+class AttentionCache:
+    def __init__(self, config):
+        from transformers import DynamicCache
+        if any('attention' not in kind or 'linear' in kind for kind in getattr(config, 'layer_types', [])):
+            raise ValueError('this hybrid target must provide open_speculative_cache()')
+        self.cache = DynamicCache(config=config)
+        self.cache.activate_past_recording()
+
+    def begin(self):
+        pass
+
+    def commit(self, consumed, width):
+        self.cache.crop(consumed - width)
+
+
+class Session(SimpleNamespace):
+    pass
+
+
+class DFlash:
+    def __init__(self, base, draft, width, rounds_per_step):
+        self.base = base
+        self.target = base.speculative_target
+        self.draft = draft
+        self.width = width
+        self.rounds_per_step = rounds_per_step
+        if not 2 <= width <= draft.block_size or rounds_per_step < 1:
+            raise ValueError('invalid draft width or rounds per scheduling step')
+        self.plugin_warmups = {**getattr(base, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
+
+    def __getattr__(self, name):
+        return getattr(self.base, name)
+
+    def features(self, result, length):
+        import torch
+        return torch.cat([result.hidden_states[layer + 1][:, :length]
+                          for layer in self.draft.target_layer_ids], dim=-1)
+
+    def open(self, task, data):
+        if task != 'spec-generate':
+            if callable(getattr(self.base, 'open', None)):
+                return self.base.open(task, data)
+            return Session(call=(task, data))
+        import torch
+        from transformers import DynamicCache
+        ids, cap = data['input_ids'], data['max_new_tokens']
+        if (not isinstance(ids, list) or not ids or not all(type(i) is int for i in ids)
+                or type(cap) is not int or cap < 1 or data.get('temperature', 0) != 0):
+            raise ValueError('spec-generate requires a single token sequence, positive cap and greedy decoding')
+        device = self.target.device
+        factory = getattr(self.base, 'open_speculative_cache', None)
+        target_cache = factory() if factory else AttentionCache(self.target.config.get_text_config())
+        draft_cache = DynamicCache(config=self.draft.config)
+        draft_cache.activate_past_recording()
+        stops = set(data.get('stop_ids', []))
+        return Session(prompt=torch.tensor([ids], device=device), length=len(ids), cap=cap,
+                               position=torch.arange(len(ids) + cap + self.width, device=device)[None],
+                               out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
+                               emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
+                               stop=stops, ended=False,
+                               target_cache=target_cache, draft_cache=draft_cache, features=None)
+
+    def start(self, s):
+        result = self.target(s.prompt, past_key_values=s.target_cache.cache, use_cache=True,
+                             position_ids=s.position[:, :s.length], logits_to_keep=1,
+                             output_hidden_states=True)
+        s.out[:, :1] = result.logits[:, -1].argmax(-1)
+        s.features = self.features(result, s.length)
+        s.emitted = 1
+        if s.stop:
+            s.ended = int(s.out[0, 0]) in s.stop
+
+    def round(self, s):
+        import torch
+        i = s.emitted - 1
+        start = s.length + i
+        width = min(s.width, s.cap - i)
+        # Verify the pending anchor followed by parallel draft positions.
+        ids = s.out[:, i:i + width].clone()
+        ids[:, 1:] = self.draft.mask_token_id
+        embedding = self.target.get_input_embeddings()(ids)
+        scale = self.draft.config.dflash_config.get('input_embedding_scale', 1.0)
+        if scale != 1.0:
+            embedding = embedding * scale
+        hidden = self.draft(noise_embedding=embedding, target_hidden=s.features,
+                            position_ids=s.position[:, start - s.features.shape[1]:start + width],
+                            past_key_values=s.draft_cache, use_cache=True)
+        s.draft_cache.crop(start - s.draft_cache.get_seq_length())
+        head = self.target.get_output_embeddings()
+        ids[:, 1:] = self.draft.compute_logits(hidden[:, 1:], head).argmax(-1)
+        s.target_cache.begin()
+        result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
+                             position_ids=s.position[:, start:start + width], output_hidden_states=True)
+        prediction = result.logits.argmax(-1)
+        from runtime.speculation import greedy_commit
+        pair = torch.cat((ids[:, 1:], prediction), dim=1)[0].tolist()
+        emitted, accepted = greedy_commit(pair[:width-1], pair[width-1:], s.cap-s.emitted, s.stop)
+        produced = len(emitted)
+        s.ended = emitted[-1] in s.stop
+        s.out[:, s.emitted:s.emitted + produced] = prediction[:, :produced]
+        s.emitted += produced
+        s.rounds += 1
+        s.accepted += min(accepted, produced)
+        s.proposed += width - 1
+        if s.emitted < s.cap and not s.ended:
+            s.target_cache.commit(produced, width)
+            s.features = self.features(result, produced)
+
+    def step(self, session):
+        import torch
+        if not isinstance(session, Session):
+            return self.base.step(session)
+        if hasattr(session, 'call'):
+            return dict(phase='forward', work=dict(unit='calls', count=1), output=self.base(*session.call))
+        s = session
+        before = s.emitted
+        with torch.inference_mode():
+            if not s.emitted:
+                self.start(s)
+            for _ in range(self.rounds_per_step):
+                if s.emitted == s.cap or s.ended:
+                    break
+                self.round(s)
+        reply = dict(phase='speculative_decode', work=dict(unit='tokens', count=s.emitted-before))
+        if s.emitted == s.cap or s.ended:
+            reply['output'] = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
+                                   proposed_tokens=s.proposed, verification_steps=s.rounds,
+                                   verification_tokens=s.emitted-1)
+        return reply
+
+    def probe(self, config):
+        s = self.open('spec-generate', config)
+        while 'output' not in self.step(s):
+            pass
+        if not s.rounds:
+            raise RuntimeError('warmup did not verify any proposals')
+        return dict(ready=True, proposed_tokens=s.proposed, verification_steps=s.rounds)
+
+
+def bind(target, context, options):
+    from dflash.model import DFlashDraftModel
+    path = Path(context['root']) / options['draft_path']
+    model = target.speculative_target
+    if target.speculative_target_id != options['trained_for']:
+        raise ValueError('DFlash draft was trained for a different target release')
+    checkpoint = json.loads((path / 'config.json').read_text())
+    if checkpoint.get('architectures') != ['DFlashDraftModel']:
+        raise ValueError('expected a first-generation DFlash draft checkpoint')
+    draft = DFlashDraftModel.from_pretrained(path, dtype=model.dtype, attn_implementation='sdpa', local_files_only=True)
+    config = model.config.get_text_config()
+    if (config.hidden_size != draft.config.hidden_size or config.vocab_size != draft.config.vocab_size
+            or config.num_hidden_layers != draft.config.num_target_layers):
+        raise ValueError('draft dimensions do not match target')
+    return DFlash(target, draft.to(model.device).eval(), options.get('block_size', draft.block_size),
+                  options.get('rounds_per_step', 4))

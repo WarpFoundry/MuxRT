@@ -1,0 +1,61 @@
+"""Small real-network regression for optional DFlash; run with its worker dependencies."""
+import unittest
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
+
+from plugins.decoding.dflash_block import DFlash
+
+
+class BlockDecoding(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import torch
+            from dflash.model import DFlashDraftModel
+            from transformers import Qwen3Config, Qwen3ForCausalLM
+        except ImportError as exc:
+            raise unittest.SkipTest(str(exc))
+        torch.manual_seed(12)
+        torch.set_num_threads(1)
+        shared = dict(vocab_size=64, hidden_size=32, intermediate_size=64, num_attention_heads=4,
+                      num_key_value_heads=2, num_hidden_layers=3, head_dim=8, attn_implementation='sdpa')
+        cls.model = Qwen3ForCausalLM(Qwen3Config(**shared)).eval()
+        draft = DFlashDraftModel(Qwen3Config(**shared, block_size=4, num_target_layers=3,
+                                            dflash_config={'target_layer_ids': [0, 1], 'mask_token_id': 63})).eval()
+        cls.plugin = DFlash(SimpleNamespace(speculative_target=cls.model), draft, 4, 1)
+
+    def decode(self, prompt, cap, stops=()):
+        session = self.plugin.open('spec-generate', dict(input_ids=prompt, max_new_tokens=cap, stop_ids=stops))
+        while 'output' not in (step := self.plugin.step(session)):
+            pass
+        return step['output']
+
+    def test_tokens_cap_and_eos(self):
+        import torch
+        ids = [13, 19, 2, 7]
+        with torch.inference_mode():
+            expected = self.model.generate(torch.tensor([ids]), attention_mask=torch.ones(1, len(ids), dtype=torch.long),
+                                           do_sample=False, max_new_tokens=12, eos_token_id=None,
+                                           pad_token_id=0)[0, len(ids):].tolist()
+        row = self.decode(ids, 12)
+        self.assertEqual(row['token_ids'], expected)
+        self.assertEqual(row['verification_tokens'], 11)
+        self.assertGreater(row['proposed_tokens'], row['accepted_tokens'])
+        self.assertEqual(self.decode(ids, 1)['token_ids'], expected[:1])
+        for eos in (expected[0], expected[5]):
+            self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
+
+    def test_delegate_retains_cancel(self):
+        original = SimpleNamespace(close=lambda: None)
+        plugin = DFlash(SimpleNamespace(speculative_target=self.model, open=lambda *_: original,
+                                        step=lambda state: state), self.plugin.draft, 4, 1)
+        session = plugin.open('embedding', {})
+        self.assertIs(session, original)
+        self.assertIs(plugin.step(session), original)
+
+
+if __name__ == '__main__':
+    unittest.main()

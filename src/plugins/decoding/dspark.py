@@ -19,6 +19,8 @@ class DSpark:
         self.decoder = target.speculative_target
         self.draft = draft
         self.threshold = threshold
+        build_selector = getattr(target, "build_draft_selector", None)
+        self.selector = build_selector(draft) if build_selector else None
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
 
     def open(self, task, payload):
@@ -64,10 +66,13 @@ class DSpark:
             past_key_values_draft=draft_cache, target_hidden_states=features,
             start=start, block_size=self.draft.block_size,
         )
-        candidates, _ = self.draft.sample_draft_tokens(
-            self.draft.compute_logits(hidden), first_prev_token_ids=masks[:, 0],
-            temperature=0.0, hidden_states=hidden,
-        )
+        logits = self.draft.compute_logits(hidden)
+        if self.selector is None:
+            candidates, _ = self.draft.sample_draft_tokens(
+                logits, first_prev_token_ids=masks[:, 0], temperature=0.0, hidden_states=hidden,
+            )
+        else:
+            candidates = self.selector(logits, masks[:, 0], hidden)
         if self.threshold and self.draft.confidence_head is not None:
             import torch
 

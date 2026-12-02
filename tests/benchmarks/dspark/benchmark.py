@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import importlib
+import sys
 import os
 from pathlib import Path
 import shutil
@@ -42,16 +44,28 @@ def stage(args):
             file_sets[key].append(f"{key}/{source.name}")
     shutil.copyfile(HERE / "target.py", root / "target.py")
     shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
+    optional_files = []
+    if args.selector:
+        shutil.copyfile(args.selector, root / "markov_selector.py")
+        optional_files.append("markov_selector.py")
+    target_operators = []
+    if args.norm:
+        shutil.copyfile(args.norm, root / "target_norm.py")
+        target_operators.append("target_norm.py")
+    if args.group_projections:
+        for filename in ("projections.py", "grouped.py", "mlp_contract.py"):
+            shutil.copyfile(args.group_projections / filename, root / filename)
+            target_operators.append(filename)
     core = dict(requires=["cuda"], resident_mib={"$device": args.grant_mib - 768, "cpu:0": 2048},
                 session_mib={"$device": 256}, work_mib={"$device": 512}, context=args.context)
     probe = dict(input_ids=[17, 19, 23])
-    ar = dict(core, profile="ar", files=["target.py", *file_sets["target"]])
+    ar = dict(core, profile="ar", files=["target.py", *target_operators, *file_sets["target"]])
     dspark = dict(core, profile="dspark",
                   speculative_decoding=dict(entrypoint="dspark:bind",
                                               options=dict(checkpoint="draft", confidence_threshold=args.threshold)),
                   plugin_warmups=dict(speculative_decoding=probe))
     manifest = dict(abi=1, model=args.model, tasks=["spec-generate"], entrypoint="target:load",
-                    files=["target.py", "dspark.py", *file_sets["target"], *file_sets["draft"]],
+                    files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
                     targets=dict(cuda=[ar, dspark]))
     (root / "muxrt_model.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -74,8 +88,9 @@ def load_client(args):
         return lambda payload: service(args.socket, args.model, payload)
     import torch
     if args.arm == "ar":
-        from target import load
-        generate = load(dict(root=args.package, device="cuda:0"))
+        sys.path.insert(0, str(args.package.resolve().parent))
+        factory = importlib.import_module(args.package.name + ".target")
+        generate = factory.load(dict(root=args.package, device="cuda:0"))
         return lambda payload: generate("spec-generate", payload)
     from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator
 
@@ -143,6 +158,10 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--norm", type=Path, help="package a target RMS normalization operator")
+            p.add_argument("--group-projections", type=Path, metavar="AXON_RUNTIME",
+                           help="package grouped QKV and gate/up from the AxonMill runtime directory")
+            p.add_argument("--selector", type=Path, help="package a specialized DSpark token-selection operator")
             p.add_argument("--grant-mib", type=int, default=13824)
             p.add_argument("--context", type=int, default=2048)
         if action == "record":

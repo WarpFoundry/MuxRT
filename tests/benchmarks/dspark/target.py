@@ -13,6 +13,14 @@ def load(context):
         local_files_only=True,
     ).to(device).eval()
 
+    root = Path(context["root"])
+    if (root / "target_norm.py").is_file():
+        from .target_norm import bind
+        bind(model, root, {"fuse_reduction": True})
+    if (root / "projections.py").is_file():
+        from .projections import bind_qwen3
+        bind_qwen3(model)
+
     @torch.inference_mode()
     def generate(task, payload):
         if task != "spec-generate" or payload.get("temperature", 0) != 0:
@@ -30,6 +38,9 @@ def load(context):
         output = generate("spec-generate", dict(input_ids=ids, max_new_tokens=2, stop_ids=[]))
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
+    if (Path(context["root"]) / "markov_selector.py").is_file():
+        from .markov_selector import build
+        generate.build_draft_selector = build
     generate.fixed_warmup = warm_boundary
     generate.speculative_target = model
     return generate

@@ -1,0 +1,122 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 106.22101866803132,
+      "output_tok_s": 42.176210096432804,
+      "wave_p50_ms": 1522.072459993069,
+      "wave_p95_ms": 1529.1851020010654
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 29.806573505018605,
+      "output_tok_s": 150.3024156482023,
+      "wave_p50_ms": 407.9625400045188,
+      "wave_p95_ms": 642.0464060065569,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5610,
+        "acceptance_rate": 0.6497326203208557
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 835
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 835,
+        "tokens_per_step": 5.281437125748503
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 29.13378374502645,
+      "output_tok_s": 153.77336631616893,
+      "wave_p50_ms": 403.48004800034687,
+      "wave_p95_ms": 635.5545900005382,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5315,
+        "acceptance_rate": 0.6857949200376293
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 820
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 820,
+        "tokens_per_step": 5.378048780487805
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "speedup_over_baseline": {
+    "official": 3.5636776112539956,
+    "muxrt": 3.6459740210079907
+  },
+  "muxrt_over_official": {
+    "pooled": 1.0230931129948753,
+    "by_repeat": {
+      "0": 1.0214238806888691,
+      "1": 1.023442696868472,
+      "2": 1.0228950182004053,
+      "3": 1.0247508404358543,
+      "4": 1.0229562013336504
+    },
+    "median": 1.0229562013336504,
+    "median_lower_95": 1.0214238806888691,
+    "median_upper_95": 1.0247508404358543
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "4f779c9bb6c022e11fd961bb1562a452b696a284ad5543b408254d95330fd9bf",
+    "official": "3991d0a2069749274888c81a338a9e89a24bdca26f311dc65a8dd9a7fb78bcbe",
+    "muxrt": "854e23f48b97d9c5b6d73196129ef76d9c808ba1ff200feb65ac0c7151b0e123"
+  },
+  "matches_official": {
+    "matched_waves": 70,
+    "total_waves": 70
+  },
+  "kernel": "AxonMill cached vanilla Markov selector, BF16, 256 transient token-bias slots, two Triton launches per candidate, target unchanged."
+}

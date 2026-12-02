@@ -168,5 +168,9 @@ def bind(target, context, options):
     if (config.hidden_size != draft.config.hidden_size or config.vocab_size != draft.config.vocab_size
             or config.num_hidden_layers != draft.config.num_target_layers):
         raise ValueError('draft dimensions do not match target')
-    return DFlash(target, draft.to(model.device).eval(), options.get('block_size', draft.block_size),
+    draft = draft.to(model.device).eval()
+    prepare = getattr(target, 'prepare_dflash_draft', None)
+    if prepare is not None:
+        prepare(draft)
+    return DFlash(target, draft, options.get('block_size', draft.block_size),
                   options.get('rounds_per_step', 4))

@@ -20,6 +20,15 @@ def forward_result(output):
     return {"phase": "forward", "work": {"unit": "calls", "count": 1}, "output": output}
 
 
+def batch_row(row, *, step=False):
+    if isinstance(row, dict):
+        if "error" in row and "ok" not in row:
+            return row
+        if "error" not in row and "ok" in row and (not step or isinstance(row["ok"], dict)):
+            return row
+    return {"error": "model returned an invalid batch result row", "error_kind": "model_output_error"}
+
+
 def encode_reply(op, request, reply, release, pool_report=None):
     def encode(value):
         return json.dumps(value, ensure_ascii=False, allow_nan=False)
@@ -221,8 +230,9 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 rows = backend.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
                 result = []
                 for job, row in zip(jobs, rows, strict=True):
+                    row = batch_row(row)
                     if "error" in row:
-                        result.append({"id": job["id"], "error": row["error"]})
+                        result.append(dict(row, id=job["id"]))
                     else:
                         try:
                             item = {"ok": forward_result(row["ok"])}
@@ -237,6 +247,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 rows = backend.step_batch([s.state for s in states])
                 result = []
                 for ident, state, row in zip(ids, states, rows, strict=True):
+                    row = batch_row(row, step=True)
                     if "error" in row or row["ok"].get("output") is not None:
                         release(ident)
                     else:

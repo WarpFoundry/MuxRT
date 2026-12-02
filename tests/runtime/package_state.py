@@ -95,6 +95,26 @@ class StateTest(unittest.TestCase):
         self.assertEqual(replies[5]["ok"]["phase"], "input_wait")
         self.assertEqual(model.closed, ["bad", "held"])
 
+    def test_malformed_rows_only_fail_their_own_requests(self):
+        model = Model()
+        model.predict_batch = lambda task, inputs: [None, {"unexpected": 1}, {"ok": 42}]
+        model.step_batch = lambda states: [{"ok": 1}, None, {"ok": {"output": 42}}]
+        jobs = [{"id": i, "task": "t", "input": {"id": i, "close": True}}
+                for i in ("a", "b", "c")]
+        requests = [{"op": "load", "plan": {}}, {"op": "batch", "requests": jobs},
+                    *[{"op": "open", "request": job} for job in jobs],
+                    {"op": "tick_batch", "ids": ["a", "b", "c"]}]
+        out = io.StringIO()
+        with patch.object(sys, "stdin", map(json.dumps, requests)):
+            serve(lambda plan: model, output=out)
+        replies = list(map(json.loads, out.getvalue().splitlines()))
+        for reply in (replies[1], replies[-1]):
+            rows = reply["ok"]
+            self.assertEqual([r["id"] for r in rows], ["a", "b", "c"])
+            self.assertEqual([r.get("error_kind") for r in rows], ["model_output_error"] * 2 + [None])
+            self.assertEqual(rows[-1]["ok"]["output"], 42)
+        self.assertEqual(model.closed, ["a", "b", "c"])
+
     def test_release_on_all_paths(self):
         model = Model()
 

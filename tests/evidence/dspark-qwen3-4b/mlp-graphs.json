@@ -1,0 +1,146 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 106.22101866803132,
+      "output_tok_s": 42.176210096432804,
+      "wave_p50_ms": 1522.072459993069,
+      "wave_p95_ms": 1529.1851020010654
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 29.806573505018605,
+      "output_tok_s": 150.3024156482023,
+      "wave_p50_ms": 407.9625400045188,
+      "wave_p95_ms": 642.0464060065569,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5610,
+        "acceptance_rate": 0.6497326203208557
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 835
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 835,
+        "tokens_per_step": 5.281437125748503
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 28.94109844697232,
+      "output_tok_s": 154.7971652910319,
+      "wave_p50_ms": 400.2304224995896,
+      "wave_p95_ms": 628.723161004018,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5315,
+        "acceptance_rate": 0.6857949200376293
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 820
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 820,
+        "tokens_per_step": 5.378048780487805
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "speedup_over_baseline": {
+    "official": 3.5636776112539956,
+    "muxrt": 3.670248344673444
+  },
+  "muxrt_over_official": {
+    "pooled": 1.0299047066106375,
+    "by_repeat": {
+      "0": 1.0290409869585222,
+      "1": 1.029322342921166,
+      "2": 1.0302876017118323,
+      "3": 1.03094913799844,
+      "4": 1.0299237716797673
+    },
+    "median": 1.0299237716797673,
+    "median_lower_95": 1.0290409869585222,
+    "median_upper_95": 1.03094913799844
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "4f779c9bb6c022e11fd961bb1562a452b696a284ad5543b408254d95330fd9bf",
+    "official": "3991d0a2069749274888c81a338a9e89a24bdca26f311dc65a8dd9a7fb78bcbe",
+    "muxrt": "1607099235f508651a512b78ef77a13909914aedca5f61a9fc6116e22d6b2a1f"
+  },
+  "variant": "Target affine RMS with torch reduction, cached Markov, and shape-preserving eager MLP replay at target width 8 and draft width 7. Both graphs captured during model loading.",
+  "official_exact_waves": 70,
+  "load_report": {
+    "fixed_memory": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 13287555072,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "ready": true,
+          "verification_steps": 2
+        },
+        "driver_mib": 12972,
+        "peak_mib": 13824,
+        "pool_limit_bytes": 13287555072,
+        "used_bytes": 10920861810
+      },
+      "reserved_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 13824
+      }
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  }
+}

@@ -26,6 +26,16 @@ def load(context):
         from .projections import bind_qwen3
         bind_qwen3(model)
 
+    graph_config = root / "mlp_graph.json"
+    mlp = json.loads(graph_config.read_text()) if graph_config.is_file() else {}
+
+    def bind_graph(module, role, extra_width):
+        if mlp.get("on") in (role, "both"):
+            from .mlp_graph import bind
+            bind(module, root, {"widths": [mlp["draft_width"] + extra_width], "prewarm": True})
+
+    bind_graph(model, "target", 1)
+
     @torch.inference_mode()
     def generate(task, payload):
         if task != "spec-generate" or payload.get("temperature", 0) != 0:
@@ -44,6 +54,7 @@ def load(context):
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
     def build_draft_selector(draft):
+        bind_graph(draft, "draft", 0)
         if (root / "draft_norm.py").is_file():
             from .draft_norm import bind
             bind(draft, root, {"fuse_reduction": True})

@@ -61,6 +61,12 @@ def stage(args):
             target_operators.append(name)
             (root / "norm_config.json").write_text(json.dumps({"fuse_reduction": args.norm_mode == "fused"}))
             target_operators.append("norm_config.json")
+    if args.mlp_graph:
+        names = optional_files if args.graph_on == "draft" else target_operators
+        shutil.copyfile(args.mlp_graph, root / "mlp_graph.py")
+        width = json.loads((args.draft / "config.json").read_text())["block_size"]
+        (root / "mlp_graph.json").write_text(json.dumps({"on": args.graph_on, "draft_width": width}))
+        names.extend(["mlp_graph.py", "mlp_graph.json"])
     if args.group_projections:
         for filename in ("projections.py", "grouped.py", "mlp_contract.py"):
             shutil.copyfile(args.group_projections / filename, root / filename)
@@ -174,6 +180,8 @@ def main():
             p.add_argument("--vocab-precision", type=Path,
                            help="use BF16 vocabulary weights with FP32 output in all three comparison arms")
             p.add_argument("--norm", type=Path, help="package a target RMS normalization operator")
+            p.add_argument("--mlp-graph", type=Path, help="package the original-width MLP graph operator")
+            p.add_argument("--graph-on", choices=("target", "draft", "both"), default="both")
             p.add_argument("--norm-mode", choices=("fused", "affine", "draft"), default="fused",
                            help="bind the target fused/affine RMS path or fuse the draft RMS only")
             p.add_argument("--group-projections", type=Path, metavar="AXON_RUNTIME",

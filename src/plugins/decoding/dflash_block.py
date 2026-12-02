@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from time import perf_counter
 
 
 class AttentionCache:
@@ -114,18 +115,27 @@ class DFlash:
             s.features = self.features(result, produced)
 
     def step(self, session):
+        return self.step_with_budget(session, None)
+
+    def step_with_budget(self, session, budget_ms):
         import torch
         if not isinstance(session, Session):
+            limited = getattr(self.base, 'step_with_budget', None)
+            if budget_ms is not None and limited is not None:
+                return limited(session, budget_ms)
             return self.base.step(session)
         if hasattr(session, 'call'):
             return dict(phase='forward', work=dict(unit='calls', count=1), output=self.base(*session.call))
         s = session
         before = s.emitted
+        deadline = None if budget_ms is None else perf_counter() + budget_ms / 1000
         with torch.inference_mode():
             if not s.emitted:
                 self.start(s)
             for _ in range(self.rounds_per_step):
                 if s.emitted == s.cap or s.ended:
+                    break
+                if deadline is not None and s.emitted > before and perf_counter() >= deadline:
                     break
                 self.round(s)
         reply = dict(phase='speculative_decode', work=dict(unit='tokens', count=s.emitted-before))

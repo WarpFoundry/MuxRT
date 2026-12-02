@@ -48,6 +48,14 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_expired_slice_yields_after_prefill(self):
+        session = self.plugin.open('spec-generate', dict(input_ids=[1, 2], max_new_tokens=12))
+        first = self.plugin.step_with_budget(session, 0)
+        self.assertNotIn('output', first)
+        self.assertEqual(session.rounds, 0)
+        self.plugin.step_with_budget(session, 0)
+        self.assertEqual(session.rounds, 1)
+
     def test_delegate_retains_cancel(self):
         original = SimpleNamespace(close=lambda: None)
         plugin = DFlash(SimpleNamespace(speculative_target=self.model, open=lambda *_: original,

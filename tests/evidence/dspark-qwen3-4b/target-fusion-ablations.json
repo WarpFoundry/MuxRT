@@ -1,0 +1,183 @@
+{
+  "hardware": "NVIDIA RTX 5060 Ti 16GB",
+  "panel_source": "initial.json",
+  "threshold": 0.3,
+  "generation_cap": 64,
+  "context_limit": 320,
+  "fusion_framework": "AxonMill",
+  "kernels": {
+    "norm": {
+      "target.py": "1f020b62340220a0b52cce69b3a3021a0822adb864e5ec7e90000a427a83e0af",
+      "target_norm.py": "6b1e352938fb08fbdbcf2788c13bb33414d84fabaa385840210354ca251c5856",
+      "dspark.py": "debabc70333963ed38af03f16ea155edef33af057909b467a54120960a760a91"
+    },
+    "group": {
+      "projections.py": "032b26b88c058fd8db42dece7d761c0de2bca606616b0682be5e3304471234c4",
+      "target.py": "1f020b62340220a0b52cce69b3a3021a0822adb864e5ec7e90000a427a83e0af",
+      "mlp_contract.py": "dd18d6834bb28f2954d793b440276184918d9fb43df5bc2cc28208981cfca5c4",
+      "dspark.py": "debabc70333963ed38af03f16ea155edef33af057909b467a54120960a760a91",
+      "grouped.py": "dac0f42bd127af9ec2a84092677191a7bda90e579552a0c6b2cd15a2f54edaaa"
+    },
+    "fused": {
+      "projections.py": "032b26b88c058fd8db42dece7d761c0de2bca606616b0682be5e3304471234c4",
+      "markov_selector.py": "67ea18e7af9d39573ec88b4a95979e08a7c0e0596646c4cb8b2da263e34cf22e",
+      "target.py": "1f020b62340220a0b52cce69b3a3021a0822adb864e5ec7e90000a427a83e0af",
+      "mlp_contract.py": "dd18d6834bb28f2954d793b440276184918d9fb43df5bc2cc28208981cfca5c4",
+      "target_norm.py": "6b1e352938fb08fbdbcf2788c13bb33414d84fabaa385840210354ca251c5856",
+      "dspark.py": "debabc70333963ed38af03f16ea155edef33af057909b467a54120960a760a91",
+      "grouped.py": "dac0f42bd127af9ec2a84092677191a7bda90e579552a0c6b2cd15a2f54edaaa"
+    }
+  },
+  "results": {
+    "norm": {
+      "waves": 14,
+      "spec_tok_s": 157.9832480340856,
+      "upstream_tok_s": 150.34506662744994,
+      "ar_tok_s": 42.07288779993836,
+      "speedup_over_upstream": 1.0508043368364246,
+      "match_official": 9,
+      "match_ar": 8,
+      "all_tokens_per_sequence": 64,
+      "variant": "target fused RMS (independent screening)"
+    },
+    "group": {
+      "waves": 14,
+      "spec_tok_s": 150.8052156118649,
+      "upstream_tok_s": 150.34506662744994,
+      "ar_tok_s": 42.07288779993836,
+      "speedup_over_upstream": 1.0030606191126656,
+      "match_official": 11,
+      "match_ar": 7,
+      "all_tokens_per_sequence": 64,
+      "variant": "target grouped QKV and gate/up (independent screening)"
+    },
+    "fused": {
+      "waves": 70,
+      "spec_tok_s": 164.26052607412907,
+      "upstream_tok_s": 150.3024156482023,
+      "ar_tok_s": 42.176210096432804,
+      "speedup_over_upstream": 1.0928668402682038,
+      "match_official": 40,
+      "match_ar": 40,
+      "all_tokens_per_sequence": 64,
+      "variant": "target fused RMS and grouped projections with cached Markov draft selection"
+    }
+  },
+  "full_combined_rsi_report": {
+    "protocol": "speculative-greedy-v1",
+    "panel_waves": 14,
+    "repeats": 5,
+    "roles": {
+      "baseline": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 106.22101866803132,
+        "output_tok_s": 42.176210096432804,
+        "wave_p50_ms": 1522.072459993069,
+        "wave_p95_ms": 1529.1851020010654
+      },
+      "official": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 29.806573505018605,
+        "output_tok_s": 150.3024156482023,
+        "wave_p50_ms": 407.9625400045188,
+        "wave_p95_ms": 642.0464060065569,
+        "draft": {
+          "waves": 70,
+          "accepted_tokens": 3645,
+          "proposed_tokens": 5610,
+          "acceptance_rate": 0.6497326203208557
+        },
+        "verification": {
+          "waves": 70,
+          "steps": 835
+        },
+        "acceptance_length": {
+          "waves": 70,
+          "committed_tokens": 4410,
+          "steps": 835,
+          "tokens_per_step": 5.281437125748503
+        }
+      },
+      "muxrt": {
+        "waves": 70,
+        "sequences": 70,
+        "output_tokens": 4480,
+        "elapsed_s": 27.27374681594665,
+        "output_tok_s": 164.26052607412907,
+        "wave_p50_ms": 367.0244669992826,
+        "wave_p95_ms": 664.3529880093411,
+        "draft": {
+          "waves": 70,
+          "accepted_tokens": 3655,
+          "proposed_tokens": 5365,
+          "acceptance_rate": 0.6812674743709226
+        },
+        "verification": {
+          "waves": 70,
+          "steps": 815
+        },
+        "acceptance_length": {
+          "waves": 70,
+          "committed_tokens": 4410,
+          "steps": 815,
+          "tokens_per_step": 5.411042944785276
+        }
+      }
+    },
+    "greedy_mismatches": {
+      "baseline": {
+        "sequences": 0,
+        "first": null
+      },
+      "official": {
+        "sequences": 35,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 54,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      },
+      "muxrt": {
+        "sequences": 30,
+        "first": {
+          "repeat": 0,
+          "id": "gsm8k/1",
+          "sequence": 0,
+          "offset": 39,
+          "expected_length": 64,
+          "actual_length": 64
+        }
+      }
+    },
+    "speedup_over_baseline": {
+      "official": 3.5636776112539956,
+      "muxrt": 3.894625090745694
+    },
+    "muxrt_over_official": {
+      "pooled": 1.0928668402682038,
+      "by_repeat": {
+        "0": 1.0913333502128832,
+        "1": 1.0924807215322383,
+        "2": 1.0938749477530305,
+        "3": 1.0945148256710155,
+        "4": 1.0921335399461762
+      },
+      "median": 1.0924807215322383,
+      "median_lower_95": 1.0913333502128832,
+      "median_upper_95": 1.0945148256710155
+    },
+    "verdict": "greedy_output_mismatch",
+    "trace_sha256": {
+      "baseline": "4f779c9bb6c022e11fd961bb1562a452b696a284ad5543b408254d95330fd9bf",
+      "official": "3991d0a2069749274888c81a338a9e89a24bdca26f311dc65a8dd9a7fb78bcbe",
+      "muxrt": "824661886c21f6548e7491b3ccc284c8585493d9715f9584565f011ee56e2f11"
+    }
+  }
+}

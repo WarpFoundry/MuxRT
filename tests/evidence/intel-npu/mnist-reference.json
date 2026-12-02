@@ -49,5 +49,11 @@
   "actual_class": 3,
   "max_absolute_error": 0.05233001708984375,
   "device_busy_delta_us": 68127,
-  "request_elapsed_ms": 152.48970500000001
+  "request_elapsed_ms": 152.48970500000001,
+  "integrated_build": {
+    "binary_sha256": "fbfa8f6649a6b61c3487a36264f8e04f0561474f25af5f4b344f223f8a2b480d",
+    "busy_delta_us": 1574,
+    "request_elapsed_ms": 69.11853599999999,
+    "outputs_identical": true
+  }
 }

@@ -1,0 +1,127 @@
+{
+  "binary_sha256": "fbfa8f6649a6b61c3487a36264f8e04f0561474f25af5f4b344f223f8a2b480d",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "mixed_matches_standalone": true,
+  "tasks": {
+    "generate": {
+      "model": "Qwen3.5-0.8B",
+      "plan": "Qwen3.5-0.8B@b3498d92a2a41ce8ff3af008f60339d33b4bd3c280f5fc52c1c2c705246ade3a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "output": {
+        "text": "red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold red blue green gold",
+        "token_ids": [
+          1114,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414,
+          2438,
+          6105,
+          5983,
+          6414
+        ]
+      },
+      "elapsed_ms": 4806.800421
+    },
+    "speech": {
+      "model": "whisper-tiny",
+      "plan": "whisper-tiny@3f684ca7d3892629bcc7ab075160682f3c118339140ea1e221433f44ad0dd9e9@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "output": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      },
+      "elapsed_ms": 159.72377600000002
+    },
+    "embed": {
+      "model": "bge-small-zh-v1.5",
+      "plan": "bge-small-zh-v1.5@86cf98620ae52c1c260c9063bb438d4978c67b8ba30e2a2bde459ba13532a749@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "output": {
+        "shape": [
+          3,
+          512
+        ],
+        "scores": [
+          0.6773967718369681,
+          0.2076704533980914
+        ]
+      },
+      "elapsed_ms": 73.365216
+    },
+    "decision": {
+      "model": "kev-0.8b",
+      "plan": "kev-0.8b@4165dbb3ada679c37d4d29686180136b2f9f85340064db113062f7eee8ee5170@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "output": {
+        "option_index": 1,
+        "probabilities": [
+          0.02330922894179821,
+          0.9766908288002014
+        ]
+      },
+      "elapsed_ms": 97.003407
+    }
+  }
+}

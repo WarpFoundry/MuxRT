@@ -84,6 +84,26 @@ class DFlash:
         if s.stop:
             s.ended = int(s.out[0, 0]) in s.stop
 
+    def last_token(self, s):
+        # The final prediction depends only on the pending anchor. Keep the
+        # verifier's usual tensor shape so BF16 kernel selection is unchanged.
+        i = s.emitted - 1
+        start = s.length + i
+        width = s.width if getattr(s.target_cache, 'fixed_width', False) else 2
+        ids = s.out[:, i:i + width]
+        verify = getattr(s.target_cache, 'verify', None)
+        if verify:
+            prediction, _ = verify(ids)
+            token = prediction[:, :1]
+        else:
+            s.target_cache.begin()
+            result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
+                                 position_ids=s.position[:, start:start + width])
+            token = result.logits.argmax(-1)[:, :1]
+        s.out[:, s.emitted:s.emitted + 1] = token
+        s.emitted += 1
+        s.rounds += 1
+
     def round(self, s):
         import torch
         i = s.emitted - 1
@@ -150,7 +170,10 @@ class DFlash:
                     break
                 if deadline is not None and s.emitted > before and perf_counter() >= deadline:
                     break
-                self.round(s)
+                if s.cap - s.emitted == 1:
+                    self.last_token(s)
+                else:
+                    self.round(s)
         reply = dict(phase='speculative_decode', work=dict(unit='tokens', count=s.emitted-before))
         if s.emitted == s.cap or s.ended:
             reply['output'] = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
@@ -165,7 +188,7 @@ class DFlash:
                 pass
         finally:
             s.close()
-        if not s.rounds:
+        if not s.proposed:
             raise RuntimeError('warmup did not verify any proposals')
         return dict(ready=True, proposed_tokens=s.proposed, verification_steps=s.rounds)
 

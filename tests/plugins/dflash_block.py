@@ -90,6 +90,12 @@ class BlockDecoding(unittest.TestCase):
         self.plugin.step_with_budget(session, 0)
         self.assertEqual(session.rounds, 1)
 
+    def test_one_remaining_output_needs_no_draft(self):
+        row = self.decode([18, 12, 11], 2)
+        self.assertEqual(len(row['token_ids']), 2)
+        self.assertEqual(row['proposed_tokens'], 0)
+        self.assertEqual(row['verification_steps'], 1)
+
     def test_delegate_retains_cancel(self):
         original = SimpleNamespace(close=lambda: None)
         plugin = DFlash(SimpleNamespace(speculative_target=self.model, open=lambda *_: original,

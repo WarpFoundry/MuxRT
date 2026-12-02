@@ -1,0 +1,119 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 106.22101866803132,
+      "output_tok_s": 42.176210096432804,
+      "wave_p50_ms": 1522.072459993069,
+      "wave_p95_ms": 1529.1851020010654
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 29.806573505018605,
+      "output_tok_s": 150.3024156482023,
+      "wave_p50_ms": 407.9625400045188,
+      "wave_p95_ms": 642.0464060065569,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5610,
+        "acceptance_rate": 0.6497326203208557
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 835
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 835,
+        "tokens_per_step": 5.281437125748503
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 28.889531313005136,
+      "output_tok_s": 155.07347459054304,
+      "wave_p50_ms": 399.9398764935904,
+      "wave_p95_ms": 627.922056009993,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3645,
+        "proposed_tokens": 5315,
+        "acceptance_rate": 0.6857949200376293
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 820
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 820,
+        "tokens_per_step": 5.378048780487805
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 35,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 54,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "speedup_over_baseline": {
+    "official": 3.5636776112539956,
+    "muxrt": 3.676799651651463
+  },
+  "muxrt_over_official": {
+    "pooled": 1.0317430622905481,
+    "by_repeat": {
+      "0": 1.0301895047844565,
+      "1": 1.031583238559528,
+      "2": 1.0330485855050664,
+      "3": 1.0321414502153183,
+      "4": 1.0317557551033165
+    },
+    "median": 1.0317557551033165,
+    "median_lower_95": 1.0301895047844565,
+    "median_upper_95": 1.0330485855050664
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "4f779c9bb6c022e11fd961bb1562a452b696a284ad5543b408254d95330fd9bf",
+    "official": "3991d0a2069749274888c81a338a9e89a24bdca26f311dc65a8dd9a7fb78bcbe",
+    "muxrt": "6bbfc25637b8b494dfb26fccb631feeaf0ec95a18bb7c961dc3eb8c8ae1759f6"
+  },
+  "official_exact_waves": 70,
+  "variant": "stock target; fused draft RMS; cached Markov draft selection"
+}

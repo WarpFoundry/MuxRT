@@ -19,7 +19,7 @@ pub use contracts::{Catalog, InputChunk, Plan, Progress, Request};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, BufWriter, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
 };
@@ -42,8 +42,13 @@ impl std::error::Error for WorkerFailure {}
 pub struct Client(pub PathBuf);
 impl Client {
     fn exchange(&self, value: Value) -> Result<Value> {
-        let mut conn = UnixStream::connect(&self.0)?;
-        writeln!(conn, "{value}")?;
+        let conn = UnixStream::connect(&self.0)?;
+        {
+            let mut frame = BufWriter::new(&conn);
+            serde_json::to_writer(&mut frame, &value)?;
+            frame.write_all(b"\n")?;
+            frame.flush()?;
+        }
         let mut line = String::new();
         BufReader::new(conn).read_line(&mut line)?;
         let reply: Value = serde_json::from_str(&line)?;

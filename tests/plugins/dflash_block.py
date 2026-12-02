@@ -48,6 +48,40 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_custom_fixed_verifier(self):
+        from transformers import DynamicCache
+        target, draft = self.model, self.plugin.draft
+        touched = []
+
+        class Verifier:
+            fixed_width = True
+
+            def __init__(self):
+                self.cache = DynamicCache(config=target.config)
+
+            def verify(self, ids):
+                self.width = ids.shape[1]
+                touched.append(self.width)
+                result = target(ids, past_key_values=self.cache, use_cache=True, output_hidden_states=True)
+                return result.logits.argmax(-1), [result.hidden_states[i + 1] for i in draft.target_layer_ids]
+
+            def commit(self, accepted, width):
+                self.cache.crop(accepted - width)
+
+            def close(self):
+                touched.append('closed')
+
+        ids = [1, 19, 14]
+        base = SimpleNamespace(speculative_target=target, open_dflash_verifier=lambda *_: Verifier())
+        plugin = DFlash(base, draft, 4, 1)
+        session = plugin.open('spec-generate', dict(input_ids=ids, max_new_tokens=6))
+        while 'output' not in (step := plugin.step(session)):
+            pass
+        session.close()
+        self.assertEqual(step['output']['token_ids'], self.decode(ids, 6)['token_ids'])
+        self.assertEqual(set(touched[:-1]), {4})
+        self.assertEqual(touched[-1], 'closed')
+
     def test_expired_slice_yields_after_prefill(self):
         session = self.plugin.open('spec-generate', dict(input_ids=[1, 2], max_new_tokens=12))
         first = self.plugin.step_with_budget(session, 0)

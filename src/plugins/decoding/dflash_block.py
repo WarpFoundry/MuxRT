@@ -22,7 +22,10 @@ class AttentionCache:
 
 
 class Session(SimpleNamespace):
-    pass
+    def close(self):
+        release = getattr(getattr(self, 'target_cache', None), 'close', None)
+        if release is not None:
+            release()
 
 
 class DFlash:
@@ -56,8 +59,11 @@ class DFlash:
                 or type(cap) is not int or cap < 1 or data.get('temperature', 0) != 0):
             raise ValueError('spec-generate requires a single token sequence, positive cap and greedy decoding')
         device = self.target.device
+        verifier = getattr(self.base, 'open_dflash_verifier', None)
         factory = getattr(self.base, 'open_speculative_cache', None)
-        target_cache = factory() if factory else AttentionCache(self.target.config.get_text_config())
+        target_cache = verifier(self.draft.target_layer_ids, self.width, len(ids) + cap) if verifier else None
+        if target_cache is None:
+            target_cache = factory() if factory else AttentionCache(self.target.config.get_text_config())
         draft_cache = DynamicCache(config=self.draft.config)
         draft_cache.activate_past_recording()
         stops = set(data.get('stop_ids', []))
@@ -82,7 +88,8 @@ class DFlash:
         import torch
         i = s.emitted - 1
         start = s.length + i
-        width = min(s.width, s.cap - i)
+        # A graph-backed target may require a fixed width up to the final round.
+        width = s.width if getattr(s.target_cache, 'fixed_width', False) else min(s.width, s.cap - i)
         # Verify the pending anchor followed by parallel draft positions.
         ids = s.out[:, i:i + width].clone()
         ids[:, 1:] = self.draft.mask_token_id
@@ -96,10 +103,14 @@ class DFlash:
         s.draft_cache.crop(start - s.draft_cache.get_seq_length())
         head = self.target.get_output_embeddings()
         ids[:, 1:] = self.draft.compute_logits(hidden[:, 1:], head).argmax(-1)
-        s.target_cache.begin()
-        result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
-                             position_ids=s.position[:, start:start + width], output_hidden_states=True)
-        prediction = result.logits.argmax(-1)
+        verify = getattr(s.target_cache, 'verify', None)
+        if verify:
+            prediction, taps = verify(ids)
+        else:
+            s.target_cache.begin()
+            result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
+                                 position_ids=s.position[:, start:start + width], output_hidden_states=True)
+            prediction = result.logits.argmax(-1)
         from runtime.speculation import greedy_commit
         pair = torch.cat((ids[:, 1:], prediction), dim=1)[0].tolist()
         emitted, accepted = greedy_commit(pair[:width-1], pair[width-1:], s.cap-s.emitted, s.stop)
@@ -112,7 +123,9 @@ class DFlash:
         s.proposed += width - 1
         if s.emitted < s.cap and not s.ended:
             s.target_cache.commit(produced, width)
-            s.features = self.features(result, produced)
+            # Concatenation copies borrowed graph taps before the next scheduler yield.
+            s.features = (torch.cat([tap[:, :produced] for tap in taps], dim=-1) if verify
+                          else self.features(result, produced))
 
     def step(self, session):
         return self.step_with_budget(session, None)
@@ -147,8 +160,11 @@ class DFlash:
 
     def probe(self, config):
         s = self.open('spec-generate', config)
-        while 'output' not in self.step(s):
-            pass
+        try:
+            while 'output' not in self.step(s):
+                pass
+        finally:
+            s.close()
         if not s.rounds:
             raise RuntimeError('warmup did not verify any proposals')
         return dict(ready=True, proposed_tokens=s.proposed, verification_steps=s.rounds)

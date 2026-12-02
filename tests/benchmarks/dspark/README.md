@@ -26,3 +26,9 @@ python "$bench" record --arm muxrt --socket "$SOCKET" --target "$TARGET" --draft
 ```
 
 The panel uses the first eight GSM8K evaluation questions in the upstream repository, its own non-thinking chat encoding, a 64-token cap, a 0.3 confidence threshold and five measured repetitions after two warmups. The official arm invokes the upstream evaluator's generation method unchanged. The AR arm invokes the target's greedy Transformers generation. MuxRT executes the same weights and drafts with a direct greedy verifier. Feed the three JSONL outputs into RSI-evaluator's `speculative.py`. The official paper's nine-dataset acceptance suite uses a different scope and sampling configuration.
+
+The precision diagnostic uses a separate staged package. Supply
+`--vocab-precision "$AXON_RUNTIME/vocab_precision.py"` to `stage` and pass
+that same `--package` to all three `record` commands. Each arm retains the
+BF16 target body and uses FP32 output from the vocabulary GEMM. Keep
+its traces and reference metrics separate from the unmodified upstream comparison.

@@ -14,6 +14,9 @@ def load(context):
     ).to(device).eval()
 
     root = Path(context["root"])
+    if (root / "vocab_precision.py").is_file():
+        from .vocab_precision import bind
+        bind(model)
     if (root / "target_norm.py").is_file():
         from .target_norm import bind
         bind(model, root, {"fuse_reduction": True})

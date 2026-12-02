@@ -49,6 +49,9 @@ def stage(args):
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
+    if args.vocab_precision:
+        shutil.copyfile(args.vocab_precision, root / "vocab_precision.py")
+        target_operators.append("vocab_precision.py")
     if args.norm:
         shutil.copyfile(args.norm, root / "target_norm.py")
         target_operators.append("target_norm.py")
@@ -98,6 +101,10 @@ def load_client(args):
                                tasks=[], max_new_tokens=args.tokens, temperature=0.0,
                                confidence_threshold=args.threshold, seed=980406, tensorboard_dir=None, step=None)
     evaluator = Qwen3DSparkEvaluator(0, settings)
+    if args.package and (args.package / "vocab_precision.py").is_file():
+        sys.path.insert(0, str(args.package.resolve().parent))
+        projection = importlib.import_module(args.package.name + ".vocab_precision")
+        projection.bind(evaluator.target_model)
     if evaluator.confidence_head_recorder is not None:
         evaluator.confidence_head_recorder.start()
 
@@ -158,6 +165,8 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--vocab-precision", type=Path,
+                           help="use BF16 vocabulary weights with FP32 output in all three comparison arms")
             p.add_argument("--norm", type=Path, help="package a target RMS normalization operator")
             p.add_argument("--group-projections", type=Path, metavar="AXON_RUNTIME",
                            help="package grouped QKV and gate/up from the AxonMill runtime directory")

@@ -1,0 +1,120 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 105.87507204603753,
+      "output_tok_s": 42.31402079284505,
+      "wave_p50_ms": 1518.636760993104,
+      "wave_p95_ms": 1523.864514005254
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 30.59849061096611,
+      "output_tok_s": 146.41245076299367,
+      "wave_p50_ms": 421.54687650327105,
+      "wave_p95_ms": 665.2318389969878,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3615,
+        "proposed_tokens": 5850,
+        "acceptance_rate": 0.617948717948718
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 865
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 865,
+        "tokens_per_step": 5.098265895953757
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 30.21887268392311,
+      "output_tok_s": 148.2517249024788,
+      "wave_p50_ms": 412.5487155033625,
+      "wave_p95_ms": 644.5045299915364,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3615,
+        "proposed_tokens": 5465,
+        "acceptance_rate": 0.6614821591948765
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 835
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 835,
+        "tokens_per_step": 5.281437125748503
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 10,
+      "first": {
+        "repeat": 0,
+        "id": "mbpp/1",
+        "sequence": 0,
+        "offset": 12,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 10,
+      "first": {
+        "repeat": 0,
+        "id": "mbpp/1",
+        "sequence": 0,
+        "offset": 12,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "speedup_over_baseline": {
+    "official": 3.460140351109125,
+    "muxrt": 3.503607601562339
+  },
+  "muxrt_over_official": {
+    "pooled": 1.0125622795732205,
+    "by_repeat": {
+      "0": 1.0134680988971243,
+      "1": 1.0135471865944679,
+      "2": 1.013270963069451,
+      "3": 1.0108743318945763,
+      "4": 1.0116540027104048
+    },
+    "median": 1.013270963069451,
+    "median_lower_95": 1.0108743318945763,
+    "median_upper_95": 1.0135471865944679
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "0e128f0200be20d30d1953256a7105cb4f7adbb03bb4ac4ca290142e13f82486",
+    "official": "ade1252f8bece499aee651e49da2d3f9159c64e39a1e7c144c0a052861fe73e6",
+    "muxrt": "4667067d4728587a9aece04429258fd714189b48a150d70b99c7e350f5cff066"
+  },
+  "experiment": "BF16 target weights and body with a BF16 vocabulary GEMM producing FP32 logits; all three arms use exactly this head. Draft remains BF16.",
+  "official_service_exact_waves": 70,
+  "ar_official_exact_waves": 60
+}

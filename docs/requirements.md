@@ -14,6 +14,8 @@ When no suitable optimized release is available, users may opt into a separately
 
 **当前迭代以整机调度系统为主。** 首版以多模型持续争用时的前台时限、后台完成量、按物理内存域准入和资源归还作为主要验收依据。学习型投机解码列为后续可选扩展。
 
+The current decoding milestone adds optional, independently installable speculative decoding to custom model packages. The same target must support ordinary generation with the decoder disabled. The target owns verification and cache commits, and each enabled plan must budget the draft alongside the target. Qualification compares output tokens and measured throughput against an official implementation under a matched workload.
+
 **首版收敛原则。** 当前按已确定的 GPU、NPU 小模型范围完成并验收。新增架构通过仓库外模型包和对应设备计划接入。模型名、示范 worker 的路径及测试任务名称只用于适配器、部署清单与回归用例。公共调度、装载、资源评估和执行协议使用能力声明和实测回执。首版开发优先修复阻碍既定验收的缺口；继续扩充模型样例、设备类型或可选算法列在后续版本。
 
 **研发主线。** 交付对象是整机调度器、自研执行器及其通用模块。Whisper、BGE、Kev、Qwen 是验证工作项、状态生命周期和资源竞争的回归模型。核心按任务能力、设备约束、执行阶段和内存域工作，模型专用前向及输入处理归插件。研发进度按引擎能力及其可复现的行为记录。

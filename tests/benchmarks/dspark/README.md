@@ -1,0 +1,26 @@
+# DSpark on a local Qwen3 target
+
+The MuxRT plugin binds to a package exposing its causal model as `speculative_target`. It uses the separately installed DeepSpec drafter, its selected hidden layers and learned confidence head. The target supplies SDPA forward, logits and a cache that supports prefix rollback. The tested profile is batch 1, greedy decoding, a linear draft block and a single device. Each scheduler step performs either prefill or one verification round. The implementation lives in [the optional decoder](../../../src/plugins/decoding/dspark.py).
+
+This comparison uses DeepSpec revision `005e03b81cec38b7da6399833d609ee89a2587f2`, Transformers 5.10.2, Qwen3-4B revision `1cfa9a7208912126459214e8b04321603b3df60c` and the block-7 draft revision `3457dff1417cb84927f6098a5fcb7cee85c934b7`. Configure a worker environment containing the upstream source and its inference dependencies. The default MuxRT installation needs none of them. [Official evaluator](https://github.com/deepseek-ai/DeepSpec/blob/005e03b81cec38b7da6399833d609ee89a2587f2/deepspec/eval/dspark/evaluator.py) · [Draft checkpoint](https://huggingface.co/deepseek-ai/dspark_qwen3_4b_block7/tree/3457dff1417cb84927f6098a5fcb7cee85c934b7)
+
+From the MuxRT root, select a fresh persistent package directory on the filesystem that holds both checkpoints. The benchmark package uses hard links and two selectable profiles, `ar` and `dspark`.
+
+```bash
+bench=tests/benchmarks/dspark/benchmark.py
+python "$bench" panel --upstream "$DEEPSPEC" --target "$TARGET" --output panel.jsonl
+python "$bench" stage --target "$TARGET" --draft "$DRAFT" --output "$PACKAGE"
+python "$bench" record --arm ar --package "$PACKAGE" --target "$TARGET" --draft "$DRAFT" \
+  --panel panel.jsonl --output ar.jsonl
+python "$bench" record --arm official --target "$TARGET" --draft "$DRAFT" \
+  --panel panel.jsonl --output official.jsonl
+```
+
+Run each arm independently on an otherwise idle device. Select `"profile":"dspark"` for the package in the MuxRT deployment, set `MUXRT_MODEL_PYTHON` to the worker interpreter, then start the service. Once its real warmup has completed, record the client path.
+
+```bash
+python "$bench" record --arm muxrt --socket "$SOCKET" --target "$TARGET" --draft "$DRAFT" \
+  --panel panel.jsonl --output muxrt.jsonl
+```
+
+The panel uses the first eight GSM8K evaluation questions in the upstream repository, its own non-thinking chat encoding, a 64-token cap, a 0.3 confidence threshold and five measured repetitions after two warmups. The official arm invokes the upstream evaluator's generation method unchanged. The AR arm invokes the target's greedy Transformers generation. MuxRT executes the same weights and drafts with a direct greedy verifier. Feed the three JSONL outputs into RSI-evaluator's `speculative.py`. The official paper's nine-dataset acceptance suite uses a different scope and sampling configuration.

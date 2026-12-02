@@ -1,0 +1,35 @@
+"""Reference target package used by the DSpark comparison."""
+
+from pathlib import Path
+
+
+def load(context):
+    import torch
+    from transformers import AutoModelForCausalLM
+
+    device = "cuda" if context["device"].startswith("cuda:") else "cpu"
+    model = AutoModelForCausalLM.from_pretrained(
+        Path(context["root"]) / "target", dtype=torch.bfloat16, attn_implementation="sdpa",
+        local_files_only=True,
+    ).to(device).eval()
+
+    @torch.inference_mode()
+    def generate(task, payload):
+        if task != "spec-generate" or payload.get("temperature", 0) != 0:
+            raise ValueError("expected greedy spec-generate")
+        ids = torch.tensor([payload["input_ids"]], device=device)
+        output = model.generate(
+            input_ids=ids, attention_mask=torch.ones_like(ids), do_sample=False,
+            max_new_tokens=payload["max_new_tokens"], eos_token_id=payload["stop_ids"] or None,
+            pad_token_id=model.generation_config.pad_token_id,
+        )
+        return dict(token_ids=output[0, ids.shape[1]:].tolist())
+
+    def warm_boundary(plan):
+        ids = [model.config.bos_token_id] * max(1, int(plan["context"]) - 2)
+        output = generate("spec-generate", dict(input_ids=ids, max_new_tokens=2, stop_ids=[]))
+        return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
+
+    generate.fixed_warmup = warm_boundary
+    generate.speculative_target = model
+    return generate

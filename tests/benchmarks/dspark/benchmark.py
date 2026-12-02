@@ -1,0 +1,161 @@
+"""Render DeepSpec prompts, stage a two-profile package, or record serial RSI trials."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import time
+from types import SimpleNamespace
+import uuid
+
+HERE = Path(__file__).resolve().parent
+
+
+def panel(args):
+    from deepspec.data.parser import encode_chat_messages
+    from deepspec.eval.base_evaluator import load_and_process_dataset
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(args.target, local_files_only=True)
+    rows = load_and_process_dataset(args.dataset, str(args.upstream / "eval_datasets"))
+    with args.output.open("x") as handle:
+        for index, row in enumerate(rows[:args.samples]):
+            ids = encode_chat_messages(tokenizer, [{"role": "user", "content": row["turns"][0]}],
+                                       add_generation_prompt=True, enable_thinking=False)
+            print(json.dumps(dict(id=f"{args.dataset}/{index}", input_ids=ids.tolist())), file=handle)
+
+
+def stage(args):
+    root = args.output
+    root.mkdir()
+    file_sets = {}
+    for key, checkpoint in (("target", args.target), ("draft", args.draft)):
+        dest = root / key
+        dest.mkdir()
+        file_sets[key] = []
+        for source in sorted(checkpoint.iterdir()):
+            if source.suffix not in {".json", ".safetensors", ".txt"}:
+                continue
+            os.link(source.resolve(), dest / source.name)
+            file_sets[key].append(f"{key}/{source.name}")
+    shutil.copyfile(HERE / "target.py", root / "target.py")
+    shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
+    core = dict(requires=["cuda"], resident_mib={"$device": args.grant_mib - 768, "cpu:0": 2048},
+                session_mib={"$device": 256}, work_mib={"$device": 512}, context=args.context)
+    probe = dict(input_ids=[17, 19, 23])
+    ar = dict(core, profile="ar", files=["target.py", *file_sets["target"]])
+    dspark = dict(core, profile="dspark",
+                  speculative_decoding=dict(entrypoint="dspark:bind",
+                                              options=dict(checkpoint="draft", confidence_threshold=args.threshold)),
+                  plugin_warmups=dict(speculative_decoding=probe))
+    manifest = dict(abi=1, model=args.model, tasks=["spec-generate"], entrypoint="target:load",
+                    files=["target.py", "dspark.py", *file_sets["target"], *file_sets["draft"]],
+                    targets=dict(cuda=[ar, dspark]))
+    (root / "muxrt_model.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+def service(sock, model, payload):
+    msg = dict(id=uuid.uuid4().hex, task="spec-generate", model=model, input=payload)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(120)
+        conn.connect(str(sock))
+        conn.sendall(json.dumps(msg, separators=(",", ":")).encode() + b"\n")
+        with conn.makefile("rb") as stream:
+            reply = json.loads(stream.readline())
+    if "error" in reply:
+        raise RuntimeError(reply["error"])
+    return reply["ok"]
+
+
+def load_client(args):
+    if args.arm == "muxrt":
+        return lambda payload: service(args.socket, args.model, payload)
+    import torch
+    if args.arm == "ar":
+        from target import load
+        generate = load(dict(root=args.package, device="cuda:0"))
+        return lambda payload: generate("spec-generate", payload)
+    from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator
+
+    settings = SimpleNamespace(target_name_or_path=str(args.target), draft_name_or_path=str(args.draft),
+                               tasks=[], max_new_tokens=args.tokens, temperature=0.0,
+                               confidence_threshold=args.threshold, seed=980406, tensorboard_dir=None, step=None)
+    evaluator = Qwen3DSparkEvaluator(0, settings)
+    if evaluator.confidence_head_recorder is not None:
+        evaluator.confidence_head_recorder.start()
+
+    @torch.inference_mode()
+    def official(payload):
+        ids = torch.tensor([payload["input_ids"]], device=evaluator.device)
+        response = evaluator.generate_one_sample(input_ids=ids, stop_token_ids=payload["stop_ids"])
+        tokens = response.output_ids[0, ids.shape[1]:].tolist()
+        remaining = len(tokens) - 1
+        accepted = 0
+        for emitted, draft_count in zip(response.acceptance_lengths, response.accepted_draft_lengths, strict=True):
+            accepted += min(remaining, draft_count)
+            remaining -= min(remaining, emitted)
+        return dict(token_ids=tokens, proposed_tokens=sum(response.proposal_lengths), accepted_tokens=accepted,
+                    verification_steps=response.verify_count, verification_tokens=len(tokens) - 1)
+    return official
+
+
+def record(args):
+    if args.arm == "muxrt" and args.socket is None:
+        raise ValueError("--socket must identify the running MuxRT service")
+    client = load_client(args)
+    prompts = [json.loads(line) for line in args.panel.read_text().splitlines()]
+    generation = json.loads((args.target / "generation_config.json").read_text())
+    stops = generation["eos_token_id"]
+    if isinstance(stops, int):
+        stops = [stops]
+
+    def run(row):
+        return client(dict(input_ids=row["input_ids"][0], max_new_tokens=args.tokens,
+                           temperature=0, stop_ids=stops))
+
+    for row in prompts[:args.warmup]:
+        run(row)
+    with args.output.open("x") as handle:
+        for repeat in range(args.repeats):
+            for row in prompts:
+                begin = time.perf_counter()
+                result = run(row)
+                elapsed = time.perf_counter() - begin
+                result["token_ids"] = [result["token_ids"]]
+                print(json.dumps(dict(**row, repeat=repeat, elapsed_s=elapsed, **result)), file=handle, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    for action in ("panel", "stage", "record"):
+        p = sub.add_parser(action)
+        p.add_argument("--target", type=Path, required=True)
+        p.add_argument("--output", type=Path, required=True)
+        if action == "panel":
+            p.add_argument("--upstream", type=Path, required=True)
+            p.add_argument("--dataset", default="gsm8k")
+            p.add_argument("--samples", type=int, default=8)
+        else:
+            p.add_argument("--draft", type=Path, required=True)
+            p.add_argument("--model", default="dspark-comparison")
+            p.add_argument("--threshold", type=float, default=.3)
+        if action == "stage":
+            p.add_argument("--grant-mib", type=int, default=13824)
+            p.add_argument("--context", type=int, default=2048)
+        if action == "record":
+            p.add_argument("--arm", choices=("ar", "official", "muxrt"), required=True)
+            p.add_argument("--panel", type=Path, required=True)
+            p.add_argument("--package", type=Path)
+            p.add_argument("--socket", type=Path)
+            p.add_argument("--repeats", type=int, default=5)
+            p.add_argument("--warmup", type=int, default=2)
+            p.add_argument("--tokens", type=int, default=64)
+    args = parser.parse_args()
+    {"panel": panel, "stage": stage, "record": record}[args.action](args)
+
+
+if __name__ == "__main__":
+    main()

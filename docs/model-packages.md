@@ -6,6 +6,32 @@ Pass a package directory containing `muxrt_model.json` directly to `tools/catalo
 
 To regenerate an older catalog from raw checkpoints, register its trusted external descriptor with `--catalog-adapter /path/to/adapter.py` or set `MUXRT_CATALOG_ADAPTERS` to a colon-separated list on Linux. These environment defaults apply only to raw checkpoints. Prepared packages can be deployed without a descriptor checkout. The optional reference source distribution is called `muxrt-model-packages`.
 
+### Optional speculative decoding in a custom model
+
+For Python model packages, choose a decoder in the device target. MuxRT constructs the target model once and binds the selected decoder in that worker process. The shared scheduler continues to see the same model tasks and ordinary cooperative steps. Each release can provide several named profiles and different draft files or budgets per profile.
+
+The example shows the decoder-specific fields of a target profile. Include the ordinary target's model files and the decoder's source and weights in the profile's `files`. Set resident, session and workspace sizes for the combined model and decoder, and cover draft verification in the package's memory profile.
+
+```json
+{
+  "profile": "draft",
+  "speculative_decoding": {
+    "source": "package",
+    "entrypoint": "draft_adapter:bind",
+    "options": {"max_draft_tokens": 4}
+  },
+  "plugin_warmups": {"speculative_decoding": {"prompt": [1, 2]}}
+}
+```
+
+A packaged adapter resolves inside the verified model release. Use `"source": "installed"` to load a trusted independently installed Python module from this worker's interpreter. A plain profile omits both decoder fields and can select a `files` subset containing only the target. Select the desired profile in the deployment row, for example `{"path":"./model","profile":"plain"}`. Custom native workers can expose the same plain and accelerated profiles with their own executable entrypoints.
+
+The entrypoint signature is `bind(target, context, options)`. It receives the live model returned by the release factory, its existing device context and the decoder's options. Return a model implementing the package's declared tasks and cooperative hooks. For a multi-task model, preserve ordinary tasks and delegate model-owned lifecycle, batching and memory hooks as applicable. Register a `plugin_warmups["speculative_decoding"](config)` function on the result. Its `ready` receipt follows an actual proposal, target verification and commit through the selected implementation. MuxRT runs this probe before admitting requests.
+
+An iteration can propose a sequence or tree, call the package's matching target verification kernel, and commit the verified path before yielding at a scheduler safe point. Keep transient state in that session. For a hybrid target, restoring KV length can also require restoring recurrent state and convolution tails at the accepted position. A correction or bonus token pending its next target forward must be consumed exactly once. Learned heads, target activation taps, topology, fused kernels and graph capture belong in the compatible target/decoder pair. `step_with_budget(state, budget_ms)` can bound the next round using the model's own measured costs and acceptance. Benchmark plain and accelerated profiles under their actual declared grants.
+
+For linear greedy verification with host-visible token IDs, `runtime.speculation.greedy_commit(proposals, target_ids, remaining, stop_ids)` returns the emitted tokens and accepted draft length. Supply one target prediction per proposal and the extra bonus prediction. Implementations with device-resident tokens can implement this rule in a fused operation; trees and sampled decoding supply their own acceptance rule. The executable regression fixture exercises a forced mismatch, cache truncation, independent installation and a failing startup probe. [Regression](../tests/plugins/speculative_package.py)
+
 ## 接入设备插件
 
 可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：

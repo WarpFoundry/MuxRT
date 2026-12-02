@@ -180,6 +180,10 @@ def build_target(
         raise ValueError("python_worker requires its own process entrypoint")
     if "entrypoint" in target and (worker is not None or "native_worker" in target):
         raise ValueError("a Python entrypoint requires the Python package worker")
+    if "speculative_decoding" in target and (
+        worker is not None or "native_worker" in target or "python_worker" in target
+    ):
+        raise ValueError("speculative_decoding entrypoints require the Python model package worker")
     if "native_worker" in target:
         program = target["native_worker"]
         if not isinstance(program, str) or program == declaration or program not in release:
@@ -247,6 +251,21 @@ def build_target(
         if not isinstance(probes, dict) or any(not name.strip() for name in probes):
             raise ValueError("plugin_warmups requires an object keyed by plugin ID")
         plan["plugin_warmups"] = probes
+    if "speculative_decoding" in target:
+        plugin = target["speculative_decoding"]
+        if not isinstance(plugin, dict) or plugin.get("source", "package") not in ("package", "installed"):
+            raise ValueError("speculative_decoding requires a package or installed entrypoint")
+        module, _ = manifest_entry(plugin)
+        path = module.replace(".", "/")
+        if plugin.get("source", "package") == "package" and not any(
+            name in release for name in (path + ".py", path + "/__init__.py")
+        ):
+            raise ValueError(f"decoder module {module} is missing from target files")
+        if not isinstance(plugin.get("options", {}), dict):
+            raise ValueError("speculative_decoding options must be an object")
+        if "speculative_decoding" not in plan.get("plugin_warmups", {}):
+            raise ValueError("speculative_decoding requires a registered startup probe")
+        plan["options"]["speculative_decoding"] = plugin
     if "execution_tiers" in target:
         plan["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:

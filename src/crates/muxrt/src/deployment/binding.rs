@@ -63,9 +63,14 @@ pub fn bind(
         });
     }
     ensure!(
-        ["python_worker", "entrypoint", "worker_options"]
-            .iter()
-            .all(|k| !target.contains_key(*k)),
+        [
+            "python_worker",
+            "entrypoint",
+            "worker_options",
+            "speculative_decoding"
+        ]
+        .iter()
+        .all(|k| !target.contains_key(*k)),
         "conflicting worker declarations"
     );
     let mut release = serde_json::to_value(&entry.objects)?;

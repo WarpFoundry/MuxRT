@@ -54,8 +54,10 @@ def load(plan):
     }
     if provider := plan["options"].get("package_context"):
         context["provider"] = load_module(provider).load_context(plan)
-    if module := plan["options"].get("package_module"):
-        # One installed release per worker. Give the package its own import namespace.
+    module = plan["options"].get("package_module")
+    decoder = plan["options"].get("speculative_decoding")
+    if module or (decoder and decoder.get("source", "package") == "package"):
+        # Target and decoder can share relative imports from the same verified release.
         initializer = entry.parent / "__init__.py"
         if initializer.is_file():
             namespace = load_module(initializer)
@@ -63,14 +65,22 @@ def load(plan):
             namespace = ModuleType(f"_muxrt_release_{entry.parent.name}")
             namespace.__path__ = [str(entry.parent)]
             sys.modules[namespace.__name__] = namespace
-        if module == "__init__" and initializer.is_file():
-            implementation = namespace
-        else:
-            implementation = importlib.import_module(f"{namespace.__name__}.{module}")
-        factory = getattr(implementation, plan["options"]["package_factory"])
+
+        def release_module(name):
+            if name == "__init__" and initializer.is_file():
+                return namespace
+            return importlib.import_module(f"{namespace.__name__}.{name}")
+
+    if module:
+        factory = getattr(release_module(module), plan["options"]["package_factory"])
     else:
         factory = load_module(entry).load_model
     model = factory(context)
+    if decoder:
+        name, symbol = decoder["entrypoint"].split(":")
+        implementation = (importlib.import_module(name) if decoder.get("source") == "installed"
+                          else release_module(name))
+        model = getattr(implementation, symbol)(model, context, decoder.get("options", {}))
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
     )

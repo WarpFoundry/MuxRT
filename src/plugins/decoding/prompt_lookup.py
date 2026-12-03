@@ -36,11 +36,11 @@ class DenseTarget:
 
     def __init__(self, model):
         from transformers import DynamicCache
-        config = model.config.get_text_config()
-        if any(t != 'full_attention' for t in getattr(config, 'layer_types', ())):
+        from transformers.cache_utils import DynamicLayer
+        self.cache = DynamicCache(config=model.config.get_text_config())
+        if not self.cache.layers or any(type(layer) is not DynamicLayer for layer in self.cache.layers):
             raise ValueError('a hybrid or windowed target must supply open_lookup_verifier')
         self.model = model
-        self.cache = DynamicCache(config=config)
 
     def verify(self, pending, candidates):
         import torch

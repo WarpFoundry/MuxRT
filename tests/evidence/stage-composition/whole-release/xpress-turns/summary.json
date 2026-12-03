@@ -107,5 +107,12 @@
         14
       ]
     }
+  },
+  "qualified_package": {
+    "manifest_sha256": "576a5277ecd88cc901f5af13fd21a2db8cbe347383694e8fabeec0159f092f0d",
+    "decoder_sha256": "03639b936fd2aae37cac735a51dcb1fdc3f6b0218f2ad05114a1f9d5b7920e91",
+    "target_revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+    "profile": "dflash",
+    "max_rounds_per_turn": 12
   }
 }

@@ -62,6 +62,49 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_tree_verification_and_capacity_fallback(self):
+        import torch
+
+        model = self.model
+        class CpuTree:
+            fixed_width = True
+
+            def __init__(self, layers, parents):
+                self.layers, self.parents = layers, parents
+
+            def prefill(self, ids):
+                self.prefix = ids
+                out = model(ids, output_hidden_states=True)
+                return out.logits[:, -1].argmax(-1, keepdim=True), tuple(out.hidden_states[i + 1] for i in self.layers)
+
+            def verify(self, nodes):
+                self.nodes = nodes
+                outputs, taps = [], [[] for _ in self.layers]
+                for index in range(len(self.parents)):
+                    path = [index]
+                    while self.parents[path[-1]] >= 0:
+                        path.append(self.parents[path[-1]])
+                    ids = torch.cat((self.prefix, nodes[:, path[::-1]]), dim=1)
+                    out = model(ids, output_hidden_states=True)
+                    outputs.append(out.logits[:, -1:].argmax(-1))
+                    for bank, layer in zip(taps, self.layers):
+                        bank.append(out.hidden_states[layer + 1][:, -1:])
+                return torch.cat(outputs, 1), tuple(torch.cat(bank, 1) for bank in taps)
+
+            def commit_tree(self, path):
+                self.prefix = torch.cat((self.prefix, self.nodes[:, path]), dim=1)
+
+        prompt = [4, 12, 6]
+        for cap, fits in [(2, True), (11, True), (8, False)]:
+            base = SimpleNamespace(speculative_target=model,
+                open_dflash_tree_verifier=lambda layers, parents, length: CpuTree(layers, parents) if fits else None)
+            engine = DFlash(base, self.plugin.draft, 4, 1, sibling_count=2)
+            session = engine.open("spec-generate", dict(input_ids=prompt, max_new_tokens=cap))
+            while "output" not in (reply := engine.step(session)):
+                pass
+            self.assertEqual(reply["output"]["token_ids"], self.decode(prompt, cap)["token_ids"])
+            self.assertEqual("sibling_hits" in reply["output"], fits)
+
     def test_private_proposal_vocabulary_cannot_change_target_verification(self):
         import torch
         from unittest.mock import patch

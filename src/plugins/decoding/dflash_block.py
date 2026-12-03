@@ -29,7 +29,7 @@ class Session(SimpleNamespace):
 
 
 class DFlash:
-    def __init__(self, base, draft, width, rounds_per_step, min_width=None):
+    def __init__(self, base, draft, width, rounds_per_step, min_width=None, sibling_count=0):
         self.base = base
         self.target = base.speculative_target
         self.draft = draft
@@ -38,6 +38,15 @@ class DFlash:
         self.rounds_per_step = rounds_per_step
         if not 2 <= self.min_width <= width <= draft.block_size or rounds_per_step < 1:
             raise ValueError('invalid draft width or rounds per scheduling step')
+        self.parents = ()
+        if sibling_count:
+            from runtime.speculation import branch_layout
+            if not 0 < sibling_count < width or self.min_width != width:
+                raise ValueError("DFlash alternatives require a fixed draft width and valid fork count")
+            self.parents = branch_layout(width - 1, (1,) * sibling_count)
+        self.children = [[] for _ in self.parents]
+        for node, parent in enumerate(self.parents[1:], 1):
+            self.children[parent].append(node)
         self.plugin_warmups = {**getattr(base, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
 
     def __getattr__(self, name):
@@ -67,7 +76,12 @@ class DFlash:
         device = self.target.device
         verifier = getattr(self.base, 'open_dflash_verifier', None)
         factory = getattr(self.base, 'open_speculative_cache', None)
-        target_cache = verifier(self.draft.target_layer_ids, self.width, len(ids) + cap) if verifier else None
+        tree = False
+        if self.parents:
+            target_cache = self.base.open_dflash_tree_verifier(self.draft.target_layer_ids, self.parents, len(ids) + cap)
+            tree = target_cache is not None
+        else:
+            target_cache = verifier(self.draft.target_layer_ids, self.width, len(ids) + cap) if verifier else None
         if target_cache is None:
             target_cache = factory() if factory else AttentionCache(self.target.config.get_text_config())
         if self.min_width < self.width and getattr(target_cache, "fixed_width", False):
@@ -82,7 +96,7 @@ class DFlash:
                                position=torch.arange(len(ids) + cap + self.width, device=device)[None],
                                out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
                                emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
-                               stop=stops, ended=False, measure_decode=data.get("measure_decode", False),
+                               stop=stops, tree=tree, sibling_hits=0, ended=False, measure_decode=data.get("measure_decode", False),
                                proposal_width=self.width, width_streak=0,
                                target_cache=target_cache, draft_cache=draft_cache, features=None)
 
@@ -110,6 +124,9 @@ class DFlash:
         start = s.length + i
         width = s.width if getattr(s.target_cache, 'fixed_width', False) else 2
         ids = s.out[:, i:i + width]
+        if s.tree:
+            from torch.nn.functional import pad
+            ids = pad(ids, (0, len(self.parents) - width))
         verify = getattr(s.target_cache, 'verify', None)
         if verify:
             prediction, _ = verify(ids)
@@ -141,6 +158,33 @@ class DFlash:
         else:
             s.width_streak = 0
 
+    def verify_tree(self, s, anchor, logits):
+        import torch
+        from runtime.speculation import greedy_tree_commit
+
+        forks = len(self.parents) - self.width
+        best = logits.argmax(-1)
+        # Consistent first-choice tie breaking with the linear draft selector.
+        alternate_logits = logits[:, :forks].clone()
+        alternate_logits.scatter_(-1, best[:, :forks, None], float("-inf"))
+        nodes = torch.cat((anchor, best, alternate_logits.argmax(-1)), dim=1)
+        prediction, taps = s.target_cache.verify(nodes)
+        row = torch.cat((nodes, prediction), dim=1)[0].tolist()
+        count = len(self.parents)
+        emitted, path = greedy_tree_commit(row[:count], row[count:], self.children, s.cap - s.emitted, s.stop)
+        terminal = next((i for i in self.children[path[-1]] if row[i] == emitted[-1]), None)
+        s.accepted += len(path) - 1 + int(terminal is not None)
+        s.sibling_hits += int(path[-1] >= self.width or (terminal is not None and terminal >= self.width))
+        s.proposed += count - 1
+        s.rounds += 1
+        s.ended = emitted[-1] in s.stop
+        indices = nodes.new_tensor(path)
+        s.out[:, s.emitted:s.emitted + len(path)] = prediction.index_select(1, indices)
+        s.emitted += len(path)
+        if s.emitted < s.cap and not s.ended:
+            s.target_cache.commit_tree(path)
+            s.features = torch.cat(taps, dim=-1).index_select(1, indices)
+
     def round(self, s):
         import torch
         i = s.emitted - 1
@@ -161,7 +205,12 @@ class DFlash:
         head = getattr(self.draft, "proposal_output_head", None)
         if head is None:
             head = self.target.get_output_embeddings()
-        ids[:, 1:] = self.draft.compute_logits(hidden[:, 1:], head).argmax(-1)
+        logits = self.draft.compute_logits(hidden[:, 1:], head)
+        if s.tree:
+            self.verify_tree(s, ids[:, :1], logits)
+            return
+        ids[:, 1:] = logits.argmax(-1)
+        del logits
         verify = getattr(s.target_cache, 'verify', None)
         if verify:
             prediction, taps = verify(ids)
@@ -223,6 +272,8 @@ class DFlash:
             output = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
                                    proposed_tokens=s.proposed, verification_steps=s.rounds,
                                    verification_tokens=s.emitted-1)
+            if s.tree:
+                output['sibling_hits'] = s.sibling_hits
             if s.measure_decode:
                 output['decode_started_ns'] = s.decode_started_ns
             reply['output'] = s.format_output(output) if s.format_output else output
@@ -259,4 +310,4 @@ def bind(target, context, options):
     if prepare is not None:
         prepare(draft)
     return DFlash(target, draft, options.get('block_size', draft.block_size),
-                  options.get('rounds_per_step', 4), options.get('min_block_size'))
+                  options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0))

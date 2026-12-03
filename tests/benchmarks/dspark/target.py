@@ -57,7 +57,8 @@ def load(context):
         settings = json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True}
         if (root / "verifier_graph.json").is_file():
             from axonmill.runtime.graph_norm import bind as bind_graph_norm
-            width = json.loads((root / "draft/config.json").read_text())["block_size"] + 1
+            extension = json.loads((root / "verifier_graph.json").read_text()).get("extension_width", 0)
+            width = max(extension, json.loads((root / "draft/config.json").read_text())["block_size"]) + 1
             bind_graph_norm(model, width, settings["fuse_reduction"], classes=("Qwen3RMSNorm",))
         else:
             bind(model, root, settings)
@@ -129,6 +130,9 @@ def load(context):
             if length + width > capacity or min(layers) < 0 or max(layers) >= model.config.num_hidden_layers - 1:
                 return None
             if graph is None:
+                if (root / "fp8_graph.py").is_file():
+                    from .fp8_graph import bind as bind_fp8_graph
+                    bind_fp8_graph(model, width)
                 graph = DenseVerifier(model, layers, capacity)
             return graph.open()
 

@@ -46,7 +46,7 @@ def stage(args):
     shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
     optional_files = []
     if args.verifier_graph:
-        (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context}))
+        (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context, "extension_width": args.extension_width}))
         optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
@@ -75,7 +75,10 @@ def stage(args):
     if args.fp8_packed:
         if not args.fp8_shared_input:
             raise ValueError("packed FP8 uses the base shared-input recipe on ungrouped projections")
-        for filename in ("fp8_packed.py", "grouped.py"):
+        files = ["fp8_packed.py", "grouped.py"]
+        if args.verifier_graph:
+            files.append("fp8_graph.py")
+        for filename in files:
             shutil.copyfile(args.fp8_shared_input.parent / filename, root / filename)
             target_operators.append(filename)
     if args.fp8_shared_input:
@@ -113,7 +116,9 @@ def stage(args):
     dspark = dict(core, profile="dspark",
                   speculative_decoding=dict(entrypoint="dspark:bind",
                                               options=dict(checkpoint="draft", confidence_threshold=args.threshold,
-                                                           rounds_per_step=args.rounds_per_step)),
+                                                           rounds_per_step=args.rounds_per_step,
+                                                           lookup_width=args.lookup_width, lookup_ngram=args.lookup_ngram,
+                                                           extension_width=args.extension_width)),
                   plugin_warmups=dict(speculative_decoding=probe))
     manifest = dict(abi=1, model=args.model, tasks=tasks, entrypoint="target:load",
                     files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
@@ -274,6 +279,9 @@ def main():
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
             p.add_argument("--chat-adapter", type=Path, help="stage the checkpoint chat renderer for both profiles")
+            p.add_argument("--lookup-width", type=int, default=0)
+            p.add_argument("--extension-width", type=int, default=0)
+            p.add_argument("--lookup-ngram", type=int, default=5)
             p.add_argument("--rounds-per-step", type=int, default=1)
             p.add_argument("--overlay-runtime", type=Path, help="bundle the loader for an existing TorchAO overlay")
             p.add_argument("--draft-overlay", type=Path, help="prepacked full-width TorchAO draft projections")

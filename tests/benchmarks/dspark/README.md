@@ -87,3 +87,20 @@ python tests/benchmarks/dspark/benchmark.py stage \
 ```
 
 Select `dspark` for speculation or `ar` for ordinary decoding. Both profiles accept `chat` with the checkpoint template and `spec-generate` with pre-rendered token IDs. Weights, operator modules and the template adapter are included in the staged files. The worker needs the pinned CUDA kernel, DeepSpec, Transformers and the matching TorchAO/PyTorch libraries. For performance comparisons keep the independent official reference in a stock package and run the reference and the served package one at a time.
+
+For a hybrid history and learned proposal policy, stage with
+`--lookup-width 32 --lookup-ngram 5`. The index contains only the current
+request's prompt and committed tokens. A matching suffix can bypass the
+draft forward. The target verifies every proposed token. With a fixed target
+graph, the lookup limit is also bounded by the captured block width.
+The reply reports lookup rounds and the numbers of copied tokens proposed
+and accepted. A zero lookup width selects learned proposals for all rounds.
+Use `--threshold 0` on the upstream and served arms to measure the cost and
+benefit of always verifying the entire learned block.
+
+`--extension-width 15` enables a second policy. After the learned drafter
+predicts a confident prefix, MuxRT queries the request's existing history
+for its continuation. It appends matched tokens up to that total proposal
+width. The tentative prefix never enters the index. A fixed verifier captures
+one extra input for the current token and pads shorter proposals causally.
+The reply counts accepted extension tokens separately from learned tokens.

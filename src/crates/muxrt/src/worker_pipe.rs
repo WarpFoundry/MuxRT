@@ -73,7 +73,11 @@ impl CommandBudget {
         }
     }
 
-    pub(super) fn send(&self, pipe: &mut ChildStdin, value: &serde_json::Value) -> io::Result<()> {
+    pub(super) fn send(
+        &self,
+        pipe: &mut ChildStdin,
+        value: &impl serde::Serialize,
+    ) -> io::Result<()> {
         let mut output = BufWriter::new(Writer { pipe, budget: self });
         serde_json::to_writer(&mut output, value)?;
         output.write_all(b"\n")?;

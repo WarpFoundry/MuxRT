@@ -29,6 +29,31 @@ pub(crate) enum InstanceCommand<'a> {
     },
 }
 
+impl Peer {
+    fn open(
+        &mut self,
+        job: &Request,
+        metadata: &mut ReplyMetadata,
+    ) -> Result<Result<Value, String>> {
+        // Audio samples and token arrays can be serialized straight from the caller.
+        #[derive(serde::Serialize)]
+        struct Open<'a> {
+            op: &'static str,
+            request: &'a Request,
+        }
+        let frame = Open {
+            op: "open",
+            request: job,
+        };
+        let fields = self
+            .log
+            .journal
+            .enabled()
+            .then(|| json!({"op":"open", "id":job.id}));
+        self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
+    }
+}
+
 impl Instance {
     pub(crate) fn execute(
         &mut self,
@@ -40,14 +65,16 @@ impl Instance {
             InstanceCommand::Step { id, start, .. } => {
                 if let Some(job) = start {
                     let mut metadata = ReplyMetadata::default();
-                    let op = if p.stateless_infer { "infer" } else { "open" };
-                    let mut command = json!({"op":op,"request":job});
-                    if p.stateless_infer && p.step_budget {
-                        if let Some(budget) = budget {
-                            command["budget_ms"] = json!(budget.remaining_ms());
+                    let reply = if p.stateless_infer {
+                        let mut command = json!({"op":"infer","request":job});
+                        if let Some(limit) = budget.filter(|_| p.step_budget) {
+                            command["budget_ms"] = json!(limit.remaining_ms());
                         }
-                    }
-                    match p.call_reported(command, &mut metadata)? {
+                        p.call_reported(command, &mut metadata)?
+                    } else {
+                        p.open(job, &mut metadata)?
+                    };
+                    match reply {
                         Ok(value) if p.stateless_infer => {
                             let progress: Progress = serde_json::from_value(value)?;
                             ensure!(

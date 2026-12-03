@@ -164,11 +164,21 @@ impl Peer {
         q: Value,
         report: &mut ReplyMetadata,
     ) -> Result<Result<Value, String>> {
+        let op = q["op"].as_str().unwrap_or("command");
+        self.call_frame(op, &q, self.log.journal.enabled().then_some(&q), report)
+    }
+    fn call_frame(
+        &mut self,
+        op: &str,
+        frame: &impl serde::Serialize,
+        journal_fields: Option<&Value>,
+        report: &mut ReplyMetadata,
+    ) -> Result<Result<Value, String>> {
         ensure!(self.child.stdin.is_some(), "worker transport is closed");
         let since = Instant::now();
-        let reply = self.exchange(&q, report);
-        if self.log.journal.enabled() {
-            self.log.command(self.child.id(), &q, &reply, since);
+        let reply = self.exchange(op, frame, report);
+        if let Some(fields) = journal_fields {
+            self.log.command(self.child.id(), fields, &reply, since);
         }
         if reply.is_err() {
             // The child may still execute a partial or timed-out command. Retire this channel
@@ -177,9 +187,13 @@ impl Peer {
         }
         reply
     }
-    fn exchange(&mut self, q: &Value, report: &mut ReplyMetadata) -> Result<Result<Value, String>> {
+    fn exchange(
+        &mut self,
+        op: &str,
+        frame: &impl serde::Serialize,
+        report: &mut ReplyMetadata,
+    ) -> Result<Result<Value, String>> {
         let budget = CommandBudget::new(self.timeout);
-        let op = q["op"].as_str().unwrap_or("command");
         let timed_out = || {
             anyhow!(
                 "worker timed out during {op} after {} ms",
@@ -187,7 +201,7 @@ impl Peer {
             )
         };
         let input = self.child.stdin.as_mut().context("worker stdin closed")?;
-        if let Err(e) = budget.send(input, q) {
+        if let Err(e) = budget.send(input, frame) {
             return Err(if e.kind() == io::ErrorKind::TimedOut {
                 timed_out()
             } else {

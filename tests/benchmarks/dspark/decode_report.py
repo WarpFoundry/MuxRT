@@ -25,7 +25,10 @@ def load(path):
 
 
 def throughput(rows):
-    return sum(row['decode_tokens'] for row in rows) / sum(row['decode_elapsed_s'] for row in rows)
+    seconds = sum(row['decode_elapsed_s'] for row in rows)
+    if not seconds:
+        raise ValueError("throughput requires at least one token after prefill")
+    return sum(row['decode_tokens'] for row in rows) / seconds
 
 
 def paired(reference, candidate):

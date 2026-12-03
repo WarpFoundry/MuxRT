@@ -1,0 +1,276 @@
+{
+  "controllers_sha256": {
+    "before": "cfc7996a68290af85aa4da0aa2817ebe643a915a54943d119e346f146f22ca86",
+    "direct": "654c2742f16c82f513fd1970e16a6d35381f949085cd28619fd9fba31d563c30",
+    "lazy": "8b58370407b15b1cec7866d44eb9079976b7f8832d3043edf3b12269b4286ebd",
+    "cooperative": "b6fd4b236904fbdd71ab2803ec6223902c9e5aff1555da2e043d7c5cb3cb815c"
+  },
+  "cpu": {
+    "previous": {
+      "16": {
+        "samples": 240,
+        "median_us": 63.292500000000004,
+        "p95_us": 1229.6608,
+        "start_medians_us": [
+          61.819,
+          1064.7115,
+          61.835499999999996,
+          62.9345
+        ]
+      },
+      "8192": {
+        "samples": 240,
+        "median_us": 1305.19,
+        "p95_us": 1829.9069,
+        "start_medians_us": [
+          1126.2065,
+          1494.2125,
+          1448.0405,
+          1232.1135
+        ]
+      },
+      "65536": {
+        "samples": 240,
+        "median_us": 8680.3475,
+        "p95_us": 9156.26395,
+        "start_medians_us": [
+          8908.3335,
+          8692.537,
+          8590.8735,
+          8464.2605
+        ]
+      }
+    },
+    "current": {
+      "16": {
+        "samples": 240,
+        "median_us": 62.0035,
+        "p95_us": 208.80765,
+        "start_medians_us": [
+          64.266,
+          60.200500000000005,
+          56.120999999999995,
+          63.723
+        ]
+      },
+      "8192": {
+        "samples": 240,
+        "median_us": 1219.7865000000002,
+        "p95_us": 1871.3659,
+        "start_medians_us": [
+          1016.7245,
+          1750.9505,
+          1267.0304999999998,
+          997.456
+        ]
+      },
+      "65536": {
+        "samples": 240,
+        "median_us": 8133.186,
+        "p95_us": 8602.72235,
+        "start_medians_us": [
+          7947.77,
+          8230.1065,
+          8249.632000000001,
+          8029.3634999999995
+        ]
+      }
+    }
+  },
+  "gpu": {
+    "before": {
+      "requests": {
+        "asr": 12,
+        "generation": 12,
+        "embedding": 12,
+        "decision": 12
+      },
+      "scheduled_to_completion_p95_ms": {
+        "asr": 117.5866830162704,
+        "generation": 493.9588620036375,
+        "embedding": 32.48000401072204,
+        "decision": 32.586573011940345
+      },
+      "scheduled_to_completion_max_ms": {
+        "asr": 117.5866830162704,
+        "generation": 493.9588620036375,
+        "embedding": 32.48000401072204,
+        "decision": 32.586573011940345
+      },
+      "max_submission_lateness_ms": 1.6757470148149878,
+      "audio_deadline_misses": 0,
+      "generation_tokens_per_active_s": 282.36178802805125,
+      "max_embedding_abs_error": 0
+    },
+    "cooperative": {
+      "requests": {
+        "asr": 12,
+        "generation": 12,
+        "embedding": 12,
+        "decision": 12
+      },
+      "scheduled_to_completion_p95_ms": {
+        "asr": 91.71308999066241,
+        "generation": 492.22697399090976,
+        "embedding": 32.89982400019653,
+        "decision": 29.78777198586613
+      },
+      "scheduled_to_completion_max_ms": {
+        "asr": 91.71308999066241,
+        "generation": 492.22697399090976,
+        "embedding": 32.89982400019653,
+        "decision": 29.78777198586613
+      },
+      "max_submission_lateness_ms": 1.3158840010873973,
+      "audio_deadline_misses": 0,
+      "generation_tokens_per_active_s": 282.4679245741238,
+      "max_embedding_abs_error": 0
+    }
+  },
+  "npu": {
+    "frame-short": {
+      "before": {
+        "samples": 404,
+        "median_us": 992.1825,
+        "p95_us": 1343.6559,
+        "start_medians_us": [
+          1185.942,
+          898.986,
+          1013.656,
+          990.729
+        ]
+      },
+      "direct": {
+        "samples": 404,
+        "median_us": 1227.1480000000001,
+        "p95_us": 1860.05025,
+        "start_medians_us": [
+          1032.407,
+          1237.428,
+          1234.613,
+          1263.052
+        ]
+      }
+    },
+    "frame-warm": {
+      "before": {
+        "samples": 1204,
+        "median_us": 1799.3665,
+        "p95_us": 2120.95075,
+        "start_medians_us": [
+          1646.631,
+          1853.32,
+          1887.906,
+          1755.53
+        ]
+      },
+      "direct": {
+        "samples": 1204,
+        "median_us": 1555.5055,
+        "p95_us": 1989.6690999999998,
+        "start_medians_us": [
+          1571.15,
+          1540.534,
+          1654.307,
+          1458.582
+        ]
+      }
+    },
+    "lazy-short": {
+      "before": {
+        "samples": 404,
+        "median_us": 925.4825000000001,
+        "p95_us": 1253.38315,
+        "start_medians_us": [
+          918.041,
+          1201.509,
+          922.965,
+          897.926
+        ]
+      },
+      "lazy": {
+        "samples": 404,
+        "median_us": 1206.9270000000001,
+        "p95_us": 1814.3094,
+        "start_medians_us": [
+          1599.797,
+          1158.391,
+          1261.055,
+          1142.321
+        ]
+      }
+    },
+    "lazy-warm": {
+      "before": {
+        "samples": 1204,
+        "median_us": 1591.484,
+        "p95_us": 2100.3963999999996,
+        "start_medians_us": [
+          1451.769,
+          1859.917,
+          1570.598,
+          1470.099
+        ]
+      },
+      "lazy": {
+        "samples": 1204,
+        "median_us": 1695.1174999999998,
+        "p95_us": 2049.5075500000003,
+        "start_medians_us": [
+          1702.075,
+          1780.371,
+          1453.377,
+          1816.53
+        ]
+      }
+    },
+    "final-short": {
+      "before": {
+        "samples": 404,
+        "median_us": 929.1995,
+        "p95_us": 1692.21105,
+        "start_medians_us": [
+          897.778,
+          1314.85,
+          910.941,
+          1190.481
+        ]
+      },
+      "cooperative": {
+        "samples": 404,
+        "median_us": 1008.8534999999999,
+        "p95_us": 1606.8665999999998,
+        "start_medians_us": [
+          916.35,
+          1323.996,
+          912.232,
+          1107.156
+        ]
+      }
+    },
+    "final-warm": {
+      "before": {
+        "samples": 1204,
+        "median_us": 1757.7645,
+        "p95_us": 2188.28065,
+        "start_medians_us": [
+          1706.862,
+          1716.386,
+          1951.493,
+          1613.35
+        ]
+      },
+      "cooperative": {
+        "samples": 1204,
+        "median_us": 1549.3285,
+        "p95_us": 2041.1101999999998,
+        "start_medians_us": [
+          1580.714,
+          1600.649,
+          1808.452,
+          1292.583
+        ]
+      }
+    }
+  }
+}

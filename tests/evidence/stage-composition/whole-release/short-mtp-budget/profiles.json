@@ -1,0 +1,33 @@
+{
+  "packages": {
+    "control": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "b35c12b13dc56f4192918366363269dcdef742ea4abccd642b0d1263a203d984"
+    },
+    "candidate": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "1f4d13b98eb5d574f0adfb65a102b40d6a7da493d392e6ac31453bcf6fa21602"
+    }
+  },
+  "shared_files": 29,
+  "controller_sha256": "a11a2a7d8b3c7de9be6da0fea3c10ee51beba2c198d255fe52903d8b6e67a8ff",
+  "batch": 1,
+  "worker_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "warmups": 4,
+  "new_tokens": 64
+}

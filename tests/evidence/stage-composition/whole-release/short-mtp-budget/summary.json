@@ -1,0 +1,103 @@
+{
+  "control": {
+    "starts": [
+      {
+        "trace": "2-control.jsonl.gz",
+        "decode_tok_s": 351.125490616986,
+        "request_tok_s": 317.40241762817817,
+        "slices": 108,
+        "verification_rounds": 1116,
+        "verification_steps": 1116,
+        "accepted_tokens": 1908,
+        "proposed_tokens": 3276
+      },
+      {
+        "trace": "3-control.jsonl.gz",
+        "decode_tok_s": 351.2279556988598,
+        "request_tok_s": 317.2444624829591,
+        "slices": 108,
+        "verification_rounds": 1116,
+        "verification_steps": 1116,
+        "accepted_tokens": 1908,
+        "proposed_tokens": 3276
+      }
+    ],
+    "exact_requests": 96,
+    "pooled": {
+      "decode_tok_s": 351.1767156836995,
+      "request_tok_s": 317.32342039910395
+    },
+    "cancellations": 16,
+    "cancellation_timing": {
+      "cancel_ack_ms": {
+        "median": 0.8039025,
+        "p95": 1.249592
+      },
+      "cancel_final_ms": {
+        "median": 7.581806,
+        "p95": 8.686779
+      },
+      "next_dispatch_ms": {
+        "median": 5.6754169999999995,
+        "p95": 7.222821
+      },
+      "next_response_ms": {
+        "median": 57.240853,
+        "p95": 60.946473
+      }
+    }
+  },
+  "candidate": {
+    "starts": [
+      {
+        "trace": "1-candidate.jsonl.gz",
+        "decode_tok_s": 352.5724489775229,
+        "request_tok_s": 318.6609657430158,
+        "slices": 51,
+        "verification_rounds": 1116,
+        "verification_steps": 1116,
+        "accepted_tokens": 1908,
+        "proposed_tokens": 3276
+      },
+      {
+        "trace": "4-candidate.jsonl.gz",
+        "decode_tok_s": 352.46106522146584,
+        "request_tok_s": 318.1595734025797,
+        "slices": 51,
+        "verification_rounds": 1116,
+        "verification_steps": 1116,
+        "accepted_tokens": 1908,
+        "proposed_tokens": 3276
+      }
+    ],
+    "exact_requests": 96,
+    "pooled": {
+      "decode_tok_s": 352.51674830108914,
+      "request_tok_s": 318.41007219043996
+    },
+    "cancellations": 16,
+    "cancellation_timing": {
+      "cancel_ack_ms": {
+        "median": 0.825043,
+        "p95": 1.15766
+      },
+      "cancel_final_ms": {
+        "median": 7.9159215,
+        "p95": 9.235953
+      },
+      "next_dispatch_ms": {
+        "median": 6.315773999999999,
+        "p95": 7.620928
+      },
+      "next_response_ms": {
+        "median": 57.697095,
+        "p95": 60.678879
+      }
+    }
+  },
+  "fixed_mib": {
+    "cpu:0": 4096,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+  },
+  "background_tokens": 64
+}

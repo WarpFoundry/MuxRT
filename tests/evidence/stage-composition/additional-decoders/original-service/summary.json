@@ -1,0 +1,47 @@
+{
+  "dspark-4b": {
+    "reference": "../../../dspark-qwen3-4b/affine.jsonl.gz",
+    "replay": "dspark-4b.jsonl.gz",
+    "exact": 70,
+    "distinct_prompts": 14,
+    "output_tokens": 4480,
+    "reference_request_tok_s": 155.99254896017075,
+    "request_tok_s": 156.63973782178294
+  },
+  "dspark-8b": {
+    "reference": "../../../dspark-qwen3-8b-fp8/shared-input.jsonl.gz",
+    "replay": "dspark-8b.jsonl.gz",
+    "exact": 70,
+    "distinct_prompts": 14,
+    "output_tokens": 4480,
+    "reference_request_tok_s": 94.06108340057725,
+    "request_tok_s": 96.273803856893
+  },
+  "dspark-long": {
+    "reference": "../../../dspark-qwen3-8b-fp8/long/muxrt.jsonl.gz",
+    "replay": "dspark-long.jsonl.gz",
+    "exact": 64,
+    "distinct_prompts": 32,
+    "output_tokens": 8996,
+    "reference_request_tok_s": 59.619933003965656,
+    "request_tok_s": 61.173212593621166
+  },
+  "dflash-mux-b16": {
+    "reference": "dflash-mux-b16-reference.jsonl.gz",
+    "replay": "dflash-mux-b16.jsonl.gz",
+    "exact": 70,
+    "distinct_prompts": 14,
+    "output_tokens": 4480,
+    "reference_request_tok_s": 135.07768610451998,
+    "request_tok_s": 135.51032582220316
+  },
+  "dflash-vanilla-affine16": {
+    "reference": "dflash-vanilla-affine16-reference.jsonl.gz",
+    "replay": "dflash-vanilla-affine16.jsonl.gz",
+    "exact": 80,
+    "distinct_prompts": 16,
+    "output_tokens": 5120,
+    "reference_request_tok_s": 80.38617366097435,
+    "request_tok_s": 80.75905769184328
+  }
+}

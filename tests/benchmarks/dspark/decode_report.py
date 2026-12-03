@@ -8,9 +8,14 @@ import random
 import statistics
 
 
-def load(path):
+def trace_bytes(path):
+    raw = path.read_bytes()
+    return gzip.decompress(raw) if path.suffix == ".gz" else raw
+
+
+def load(path, raw=None):
     result = {}
-    for line in path.read_text().splitlines():
+    for line in (trace_bytes(path) if raw is None else raw).splitlines():
         row = json.loads(line)
         key = row['id'], row['repeat']
         n, seconds = row['decode_tokens'], row['decode_elapsed_s']
@@ -81,6 +86,8 @@ def main():
     parser.add_argument('traces', nargs='+', metavar='ARM=TRIALS')
     parser.add_argument('--compare-to', action='append', default=[], metavar='ARM',
                         help='also report paired speed and token agreement against this measured arm')
+    parser.add_argument('--official-candidate', action='append', default=[], metavar='ARM',
+                        help='compare against the fastest measured official arm on this same panel')
     parser.add_argument('--by-source', action='store_true', help='include throughput and time share by prompt source')
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
@@ -88,10 +95,22 @@ def main():
     for spec in args.traces:
         name, value = spec.split('=', 1)
         source = Path(value)
-        arms[name] = load(source)
-        raw = source.read_bytes()
+        if name in arms:
+            parser.error(f'duplicate arm: {name}')
+        raw = trace_bytes(source)
+        arms[name] = load(source, raw)
         (args.destination / f'{name}.jsonl.gz').write_bytes(gzip.compress(raw, mtime=0))
         hashes[name] = hashlib.sha256(raw).hexdigest()
+    selection = {}
+    if args.official_candidate:
+        if "official" in arms or set(args.official_candidate).difference(arms):
+            parser.error("supply separately named traces for all official candidates")
+        chosen = max(args.official_candidate, key=lambda name: throughput(arms[name].values()))
+        arms["official"] = arms[chosen]
+        hashes["official"] = hashes[chosen]
+        (args.destination / "official.jsonl.gz").write_bytes((args.destination / f"{chosen}.jsonl.gz").read_bytes())
+        selection = dict(reference_selection=dict(candidates=args.official_candidate, selected=chosen,
+                                                  criterion="highest measured aggregate decode throughput"))
     references = list(dict.fromkeys(['official', 'ar', *args.compare_to]))
     missing = set(references).difference(arms)
     if missing:
@@ -103,7 +122,7 @@ def main():
     if args.by_source:
         for name, rows in arms.items():
             summary[name]['by_source'] = by_source(rows)
-    (args.destination / 'report.json').write_text(json.dumps(dict(arms=summary, sha256=hashes), indent=2) + '\n')
+    (args.destination / 'report.json').write_text(json.dumps(dict(arms=summary, sha256=hashes, **selection), indent=2) + '\n')
 
 
 if __name__ == '__main__':

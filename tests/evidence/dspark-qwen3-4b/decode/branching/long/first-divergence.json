@@ -1,0 +1,301 @@
+{
+  "model": "Qwen3-4B",
+  "requests": 64,
+  "differing_requests": 14,
+  "cases": [
+    {
+      "id": "MMLU-Pro/8721",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 212,
+      "official": 2176,
+      "candidate": 3070,
+      "full_prefix": {
+        "argmax": 2176,
+        "choices": {
+          "official": {
+            "token": 2176,
+            "logit": 30.625,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 3070,
+            "logit": 30.625,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      },
+      "token_at_a_time": {
+        "argmax": 2176,
+        "choices": {
+          "official": {
+            "token": 2176,
+            "logit": 30.625,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 3070,
+            "logit": 30.625,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      }
+    },
+    {
+      "id": "MMLU-Pro/7949",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 114,
+      "official": 3070,
+      "candidate": 11457,
+      "full_prefix": {
+        "argmax": 11457,
+        "choices": {
+          "official": {
+            "token": 3070,
+            "logit": 26.625,
+            "rank": 2
+          },
+          "candidate": {
+            "token": 11457,
+            "logit": 26.75,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": -0.125
+      },
+      "token_at_a_time": {
+        "argmax": 11457,
+        "choices": {
+          "official": {
+            "token": 3070,
+            "logit": 26.5,
+            "rank": 2
+          },
+          "candidate": {
+            "token": 11457,
+            "logit": 26.75,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": -0.25
+      }
+    },
+    {
+      "id": "CrossWOZ/4304",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 42,
+      "official": 30709,
+      "candidate": 26288,
+      "full_prefix": {
+        "argmax": 26288,
+        "choices": {
+          "official": {
+            "token": 30709,
+            "logit": 16.875,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 26288,
+            "logit": 16.875,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      },
+      "token_at_a_time": {
+        "argmax": 26288,
+        "choices": {
+          "official": {
+            "token": 30709,
+            "logit": 16.875,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 26288,
+            "logit": 16.875,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      }
+    },
+    {
+      "id": "CrossWOZ/6377",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 5,
+      "official": 100763,
+      "candidate": 99683,
+      "full_prefix": {
+        "argmax": 99683,
+        "choices": {
+          "official": {
+            "token": 100763,
+            "logit": 22.25,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 99683,
+            "logit": 22.25,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      },
+      "token_at_a_time": {
+        "argmax": 99683,
+        "choices": {
+          "official": {
+            "token": 100763,
+            "logit": 22.25,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 99683,
+            "logit": 22.25,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      }
+    },
+    {
+      "id": "CrossWOZ/7969",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 38,
+      "official": 103964,
+      "candidate": 102119,
+      "full_prefix": {
+        "argmax": 103964,
+        "choices": {
+          "official": {
+            "token": 103964,
+            "logit": 27.25,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 102119,
+            "logit": 27.0,
+            "rank": 2
+          }
+        },
+        "official_minus_candidate": 0.25
+      },
+      "token_at_a_time": {
+        "argmax": 103964,
+        "choices": {
+          "official": {
+            "token": 103964,
+            "logit": 27.125,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 102119,
+            "logit": 27.0,
+            "rank": 2
+          }
+        },
+        "official_minus_candidate": 0.125
+      }
+    },
+    {
+      "id": "CrossWOZ/9310",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 54,
+      "official": 57191,
+      "candidate": 109280,
+      "full_prefix": {
+        "argmax": 57191,
+        "choices": {
+          "official": {
+            "token": 57191,
+            "logit": 26.625,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 109280,
+            "logit": 26.625,
+            "rank": 1
+          }
+        },
+        "official_minus_candidate": 0.0
+      },
+      "token_at_a_time": {
+        "argmax": 57191,
+        "choices": {
+          "official": {
+            "token": 57191,
+            "logit": 26.75,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 109280,
+            "logit": 26.625,
+            "rank": 2
+          }
+        },
+        "official_minus_candidate": 0.125
+      }
+    },
+    {
+      "id": "CrossWOZ/10125",
+      "repeats": [
+        0,
+        1
+      ],
+      "common_output_tokens": 112,
+      "official": 102554,
+      "candidate": 100410,
+      "full_prefix": {
+        "argmax": 102554,
+        "choices": {
+          "official": {
+            "token": 102554,
+            "logit": 21.375,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 100410,
+            "logit": 21.125,
+            "rank": 2
+          }
+        },
+        "official_minus_candidate": 0.25
+      },
+      "token_at_a_time": {
+        "argmax": 102554,
+        "choices": {
+          "official": {
+            "token": 102554,
+            "logit": 21.25,
+            "rank": 1
+          },
+          "candidate": {
+            "token": 100410,
+            "logit": 21.125,
+            "rank": 2
+          }
+        },
+        "official_minus_candidate": 0.125
+      }
+    }
+  ]
+}

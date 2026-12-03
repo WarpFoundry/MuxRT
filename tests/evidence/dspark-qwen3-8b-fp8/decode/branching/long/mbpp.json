@@ -1,0 +1,131 @@
+{
+  "image": "sha256:f4a31709c79ea38eafccf1234211e87d36625b5f9752d3df28319b43b48c0f23",
+  "source_sha256": {
+    "mbpp-test.pq": "566fd53060ffba5766dace1d1e2f4c38906781526de222b0dfbdbc325b696c77",
+    "mbpp-train.pq": "09d125ca31edacb7800be8c67c45abff618faf0214ff551291817d06bdb914ae"
+  },
+  "tests_per_question": {
+    "MBPP/192": 3,
+    "MBPP/208": 3,
+    "MBPP/259": 3,
+    "MBPP/266": 3,
+    "MBPP/331": 3,
+    "MBPP/348": 3,
+    "MBPP/428": 3,
+    "MBPP/948": 3
+  },
+  "arms": {
+    "official": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "ar": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "other_official_threshold": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "linear": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "siblings": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "early_forks": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "primary_only": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    }
+  }
+}

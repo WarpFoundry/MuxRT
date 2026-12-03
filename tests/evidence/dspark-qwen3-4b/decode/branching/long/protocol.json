@@ -1,0 +1,46 @@
+{
+  "target": "Qwen3-4B BF16",
+  "draft": "DSpark-Qwen3-4B-block7",
+  "hardware": "RTX 5060 Ti 16 GiB",
+  "batch": 1,
+  "distinct_prompts": 32,
+  "repeats": 2,
+  "maximum_output_tokens": 256,
+  "context": 704,
+  "method": "Identical tokenized prompts and stop policy for all arms. Measured serially. Four warmups per arm. Aggregate emitted tokens after the first token divided by total decode seconds. Bootstrap resamples distinct prompts.",
+  "thresholds": {
+    "official": 0.3,
+    "other_official_threshold": 0.0,
+    "siblings": 0.0,
+    "linear": 0.3
+  },
+  "package": "Same full-width target checkpoint. MuxRT uses a W4 draft MLP overlay. Target graph captures 8 linear or 15 tree inputs. Each retained tree node uses branch-local attention and rotary position.",
+  "validation": "Small held-out natural-stop panel scored separately for exact CMRC answers, parsed MMLU-Pro answers and pinned MBPP tests. CrossWOZ is open ended.",
+  "verification": {
+    "official": {
+      "steps": 2812,
+      "tokens_per_verification": 3.0241820768136556
+    },
+    "ar": {
+      "steps": null,
+      "tokens_per_verification": null
+    },
+    "other_official_threshold": {
+      "steps": 2716,
+      "tokens_per_verification": 3.1310751104565537
+    },
+    "linear": {
+      "steps": 2788,
+      "tokens_per_verification": 3.0502152080344334
+    },
+    "siblings": {
+      "steps": 2548,
+      "tokens_per_verification": 3.337519623233909,
+      "sibling_hits": 500
+    },
+    "linear_full": {
+      "steps": 2698,
+      "tokens_per_verification": 3.151964418087472
+    }
+  }
+}

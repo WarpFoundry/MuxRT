@@ -1,0 +1,71 @@
+{
+  "target": "Qwen3-8B-FP8",
+  "draft": "DSpark-Qwen3-8B-block7",
+  "hardware": "RTX 5060 Ti 16 GiB",
+  "batch": 1,
+  "distinct_prompts": 32,
+  "repeats": 2,
+  "maximum_output_tokens": 256,
+  "context": 704,
+  "method": "Identical tokenized prompts and stop policy for all arms. Measured serially. Four warmups per arm. Aggregate emitted tokens after the first token divided by total decode seconds. Bootstrap resamples distinct prompts.",
+  "thresholds": {
+    "official": 0.0,
+    "other_official_threshold": 0.3,
+    "siblings": 0.0,
+    "linear": 0.0
+  },
+  "package": "Same full-width target checkpoint. MuxRT uses a W4 draft MLP overlay. Target graph captures 8 linear or 15 tree inputs. Each retained tree node uses branch-local attention and rotary position.",
+  "validation": "Small held-out natural-stop panel scored separately for exact CMRC answers, parsed MMLU-Pro answers and pinned MBPP tests. CrossWOZ is open ended.",
+  "verification": {
+    "official": {
+      "steps": 2876,
+      "tokens_per_verification": 3.1057023643949933
+    },
+    "ar": {
+      "steps": null,
+      "tokens_per_verification": null
+    },
+    "other_official_threshold": {
+      "steps": 2974,
+      "tokens_per_verification": 3.003362474781439
+    },
+    "linear": {
+      "steps": 2872,
+      "tokens_per_verification": 3.1100278551532035
+    },
+    "siblings": {
+      "steps": 2660,
+      "tokens_per_verification": 3.348872180451128,
+      "sibling_hits": 492
+    },
+    "early_forks": {
+      "steps": 2642,
+      "tokens_per_verification": 3.3671461014383044,
+      "sibling_hits": 356,
+      "fork_hits_by_depth": [
+        206,
+        102,
+        48,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "primary_only": {
+      "steps": 2872,
+      "tokens_per_verification": 3.1100278551532035,
+      "sibling_hits": 0,
+      "fork_hits_by_depth": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "control": "The primary_only arm calculates the same 15 candidate rows as siblings but only traverses primary children. The early_forks arm allocates the seven alternative slots in chains of lengths 4, 2 and 1."
+}

@@ -95,6 +95,27 @@ class BlockDecoding(unittest.TestCase):
         session.close()
         self.assertEqual(step['output'], {'tokens': expected['token_ids'], 'rounds': expected['verification_steps']})
 
+    def test_adaptive_width_is_request_local_and_greedy_verified(self):
+        base = SimpleNamespace(speculative_target=self.model)
+        plugin = DFlash(base, self.plugin.draft, 4, 1, min_width=2)
+        payload = dict(input_ids=[1, 18, 9], max_new_tokens=16)
+        first = plugin.open("spec-generate", payload)
+        second = plugin.open("spec-generate", payload)
+        plugin.adjust_width(first, 3, 0)
+        plugin.adjust_width(first, 3, 0)
+        self.assertEqual((first.proposal_width, second.proposal_width), (2, 4))
+        plugin.adjust_width(first, 1, 0)
+        plugin.adjust_width(first, 1, 0)
+        self.assertEqual(first.proposal_width, 2)
+        plugin.adjust_width(first, 1, 1)
+        plugin.adjust_width(first, 1, 1)
+        self.assertEqual(first.proposal_width, 4)
+        while "output" not in (reply := plugin.step(first)):
+            pass
+        self.assertEqual(reply["output"]["token_ids"], self.decode(payload["input_ids"], 16)["token_ids"])
+        first.close()
+        second.close()
+
     def test_custom_fixed_verifier(self):
         from transformers import DynamicCache
         target, draft = self.model, self.plugin.draft

@@ -29,13 +29,14 @@ class Session(SimpleNamespace):
 
 
 class DFlash:
-    def __init__(self, base, draft, width, rounds_per_step):
+    def __init__(self, base, draft, width, rounds_per_step, min_width=None):
         self.base = base
         self.target = base.speculative_target
         self.draft = draft
         self.width = width
+        self.min_width = width if min_width is None else min_width
         self.rounds_per_step = rounds_per_step
-        if not 2 <= width <= draft.block_size or rounds_per_step < 1:
+        if not 2 <= self.min_width <= width <= draft.block_size or rounds_per_step < 1:
             raise ValueError('invalid draft width or rounds per scheduling step')
         self.plugin_warmups = {**getattr(base, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
 
@@ -69,6 +70,11 @@ class DFlash:
         target_cache = verifier(self.draft.target_layer_ids, self.width, len(ids) + cap) if verifier else None
         if target_cache is None:
             target_cache = factory() if factory else AttentionCache(self.target.config.get_text_config())
+        if self.min_width < self.width and getattr(target_cache, "fixed_width", False):
+            close = getattr(target_cache, "close", None)
+            if close is not None:
+                close()
+            raise ValueError("adaptive DFlash requires a verifier accepting variable proposal lengths")
         draft_cache = DynamicCache(config=self.draft.config)
         draft_cache.activate_past_recording()
         stops = set(data.get('stop_ids', []))
@@ -77,6 +83,7 @@ class DFlash:
                                out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
                                emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
                                stop=stops, ended=False, measure_decode=data.get("measure_decode", False),
+                               proposal_width=self.width, width_streak=0,
                                target_cache=target_cache, draft_cache=draft_cache, features=None)
 
     def start(self, s):
@@ -116,12 +123,30 @@ class DFlash:
         s.emitted += 1
         s.rounds += 1
 
+    def adjust_width(self, s, proposed, accepted):
+        # Ignore truncated final blocks. Require two consecutive observations
+        # before changing width so an isolated rejection cannot switch the plan.
+        if self.min_width == self.width or proposed + 1 != s.proposal_width:
+            return
+        if 4 * accepted <= proposed and s.proposal_width > self.min_width:
+            s.width_streak = min(0, s.width_streak) - 1
+            if s.width_streak == -2:
+                s.proposal_width = max(self.min_width, (s.proposal_width + 1) // 2)
+                s.width_streak = 0
+        elif accepted > 0 and accepted + 1 >= proposed and s.proposal_width < self.width:
+            s.width_streak = max(0, s.width_streak) + 1
+            if s.width_streak == 2:
+                s.proposal_width = min(self.width, 2 * s.proposal_width)
+                s.width_streak = 0
+        else:
+            s.width_streak = 0
+
     def round(self, s):
         import torch
         i = s.emitted - 1
         start = s.length + i
         # A graph-backed target may require a fixed width up to the final round.
-        width = s.width if getattr(s.target_cache, 'fixed_width', False) else min(s.width, s.cap - i)
+        width = s.width if getattr(s.target_cache, 'fixed_width', False) else min(s.proposal_width, s.cap - i)
         # Verify the pending anchor followed by parallel draft positions.
         # The output buffer starts masked. Only committed positions are ever written.
         ids = s.out[:, i:i + width].clone()
@@ -157,6 +182,7 @@ class DFlash:
         s.proposed += width - 1
         if s.emitted < s.cap and not s.ended:
             s.target_cache.commit(produced, width)
+            self.adjust_width(s, width - 1, accepted)
             # Concatenation copies borrowed graph taps before the next scheduler yield.
             s.features = (torch.cat([tap[:, :produced] for tap in taps], dim=-1) if verify
                           else self.features(result, produced))
@@ -233,4 +259,4 @@ def bind(target, context, options):
     if prepare is not None:
         prepare(draft)
     return DFlash(target, draft, options.get('block_size', draft.block_size),
-                  options.get('rounds_per_step', 4))
+                  options.get('rounds_per_step', 4), options.get('min_block_size'))

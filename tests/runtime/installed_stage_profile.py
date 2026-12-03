@@ -46,6 +46,7 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
     if change_launcher:
         program = root / "bin" / "projection-worker"
         program.parent.mkdir()
+        probes = root / "profile-probes"
         env.update(MUXRT_MODEL_PYTHON=program.name,
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
     rows = []
@@ -55,7 +56,12 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
         allocation = "from .storage import SIZE" if helper else f"SIZE = {size}"
         if change_launcher:
             allocation = 'import os\nSIZE = int(os.environ["PROJECTION_STORAGE"])'
-            program.write_text(f'#!/bin/sh\nexport PROJECTION_STORAGE={size:08d}\nexec {shlex.quote(str(python))} "$@"\n')
+            program.write_text(
+                "#!/bin/sh\n"
+                f'case "$1" in */python_identity.py) echo probe >> {shlex.quote(str(probes))};; esac\n'
+                f'export PROJECTION_STORAGE={size:08d}\nexec {shlex.quote(str(python))} "$@"\n'
+            )
+            probes.write_text("")
             program.chmod(0o755)
             os.utime(program, ns=(1_000_000_000, 1_000_000_000))
         (module / "runner.py").write_text(f"""import torch
@@ -80,6 +86,8 @@ def attach(weight, context, options):
             record = state["lifecycle"]["memory_profile"]
             rows.append(dict(plan=plan, bytes=size, source=record["source"], key=record["key"],
                              tensor_bytes=record["load"]["tensor_bytes"], output=reply["ok"]))
+        if change_launcher:
+            rows[-1]["identity_probes"] = len(probes.read_text().splitlines())
     return rows
 
 

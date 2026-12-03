@@ -149,6 +149,10 @@ pub fn cached(cat: &Catalog, plan: &Plan, root: &Path) -> Result<Option<Report>>
         return Ok(None);
     }
     let (key, file) = cache_file(cat, plan, root)?;
+    read_cached(plan, &key, file.as_deref())
+}
+
+fn read_cached(plan: &Plan, key: &str, file: Option<&Path>) -> Result<Option<Report>> {
     let Some(file) = file else {
         return Ok(None);
     };
@@ -288,7 +292,8 @@ pub fn calibrate(
     let domains = launch_domains(cat, plan, managed_need.unwrap_or(&bootstrap_need));
     let _locks = launch_locks(&domains)?;
     // A concurrent launcher may have published the same profile while this one waited.
-    if let Some(r) = cached(cat, plan, root)? {
+    let (key, file) = cache_file(cat, plan, root)?;
+    if let Some(r) = read_cached(plan, &key, file.as_deref())? {
         return Ok(r);
     }
     check_free(cat, plan, root, &domains)?;
@@ -296,7 +301,6 @@ pub fn calibrate(
         .memory_profile
         .as_ref()
         .context("missing profile cases")?;
-    let (key, file) = cache_file(cat, plan, root)?;
     let (program, installed) = install::materialize(&cat.plugins[&plan.plugin], plan, root)?;
     let mut peer = Peer::start(&program, &installed, root, WorkerLog::new(journal, plan))?;
     let d = &plan.compute[0];

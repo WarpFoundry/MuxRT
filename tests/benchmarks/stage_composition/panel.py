@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,13 @@ def generated_tokens(task, output):
     return output["token_ids"][0] if task == "rsi-generate" else output["token_ids"]
 
 
+def worker_receipt(instance):
+    report = instance["load_report"]
+    return dict(pid=instance["host_cpu"]["pid"], stage_bindings=report.get("stage_bindings", {}),
+                fixed_mib=report.get("fixed_memory", {}).get("reserved_mib"),
+                plugin_warmups=report.get("plugin_warmups", {}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("deployment", "reference", "binary", "output"):
@@ -35,6 +43,7 @@ def main():
     parser.add_argument("--mtp", action="store_true")
     parser.add_argument("--record-token-differences", action="store_true",
                         help="Record differing sequences when comparing distinct proposal profiles")
+    parser.add_argument("--receipt", type=Path, help="save the verified deployment and worker identity alongside the trace")
     parser.add_argument("--record-slices", action="store_true",
                         help="keep the package-reported verification rounds and duration per dispatch")
     parser.add_argument("--stop-id", type=int, action="append", default=[])
@@ -71,6 +80,9 @@ def main():
             ):
                 raise RuntimeError(instance)
             sleep(0.1)
+
+        if args.receipt:
+            started = worker_receipt(instance)
 
         def run(row, i):
             ids = row["input_ids"]
@@ -126,10 +138,31 @@ def main():
                     measured["first_token_difference"] = difference
                 stream.write(json.dumps(measured) + "\n")
 
+        if args.receipt:
+            current = call(sock, {"instances": True})["instances"][plan]
+            if worker_receipt(current) != started:
+                raise ValueError("worker identity or grant changed during the panel")
+            selected = call(sock, {"models": True})["plans"][plan]
+            if selected.get("stage_bindings", {}) != started["stage_bindings"]:
+                raise ValueError("live worker bindings differ from the resolved plan")
+            if started["fixed_mib"] is not None:
+                owners = call(sock, {"resources": True})["owners"]
+                grants = [r["reserved_mib"] for r in owners if r["plan"] == plan and r["kind"] == "resident"]
+                if grants != [started["fixed_mib"]]:
+                    raise ValueError("live worker grant differs from the scheduler reservation")
+            receipt = dict(plan=plan, model=model, revision=selected["revision"], profile=selected["profile"],
+                           compute=selected["compute"], requests=len(reference), worker=started,
+                           trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
+                           controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+
         stop = call(sock, {"stop_model": plan})
         if "error" in stop:
             raise RuntimeError(stop)
         wait_for_state(sock, plan, lambda row: row["state"] == "unloaded")
+        if args.receipt:
+            with args.receipt.open("x") as stream:
+                json.dump(receipt, stream, indent=2)
+                stream.write("\n")
 
 
 if __name__ == "__main__":

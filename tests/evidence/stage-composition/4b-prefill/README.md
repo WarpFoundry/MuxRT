@@ -21,3 +21,15 @@ MUXRT_ROOT="$PWD" "$MODEL_PYTHON" "$MODEL_CHECKOUT/tools/generation_latency.py" 
 [Original teacher, observations and measurements](../../4b) · [Per-arm comparisons and stream digests](summary.json) · [All current row timings and generation results](reports.json.gz)
 
 The separate 19-prompt and three-trajectory gate also reproduced all 640 scored positions in each original observation stream, including the independent INT8-only and prune-only variants. Four of five prefill totals were lower in this replay. BF16 base measured 9.467 seconds against 9.454 seconds. The original full-panel results above use their own corpus and timing. [Gate comparisons](gate/summary.json) · [All gate measurements](gate/reports.json.gz)
+
+## Live tool-call turns
+
+The three 4B releases replayed the separate exact-answer and closed-loop workload from engine commit `518638a`. Each request sent role-tagged messages and the original tool definition through the public service. A valid first-turn tool call appended a structured assistant call and a tool reply with the lookup result. The client decoded the returned token IDs with the checkpoint tokenizer and retained special tokens, as in the original scorer.
+
+| Release | Arithmetic exact | Successful two-turn tools | Service requests |
+| --- | ---: | ---: | ---: |
+| Base BF16 | 3/3 | 2/2 | 7 |
+| Full-width fused BF16 | 3/3 | 2/2 | 7 |
+| Pruned INT8 | 0/3 | 0/2 | 5 |
+
+Every answer and tool-call string matched the corresponding historical report, including both invalid INT8 first turns. Base and fused also returned identical token IDs to each other. The deployed plans allowed a 512-token context and 32-token prefill chunks; the historical direct worker used 1024 and 96. This gate checks task outcomes on five cases. Run `python -m tests.benchmarks.stage_composition.tool_chat PACKAGE TOKENIZER tests/evidence/4b/tasks-fused.json SERVICE RESULT.json` with the appropriate reference for each arm. [Request token IDs, outcomes and plan revisions](tool-chat/service.json.gz)

@@ -20,8 +20,11 @@ def main():
     parser.add_argument("--mtp", action="store_true")
     parser.add_argument("--stop-id", type=int, action="append", default=[])
     parser.add_argument("--warmup", type=int, default=4)
+    parser.add_argument("--worker-cpus", type=int, nargs="+")
     args = parser.parse_args()
     config = json.loads(args.deployment.read_text())
+    if args.worker_cpus:
+        config["models"][0]["worker_cpus"] = args.worker_cpus
     package = Path(config["models"][0]["path"])
     model = json.loads((package / "muxrt_model.json").read_text())["model"]
     with gzip.open(args.reference, "rt") as stream:
@@ -69,9 +72,14 @@ def main():
 
         for i, row in enumerate(reference[: args.warmup]):
             run(row, -1 - i)
+        if args.worker_cpus:
+            instance = call(sock, {"instances": True})["instances"][plan]
+            actual = os.sched_getaffinity(instance["host_cpu"]["pid"])
+            assert actual == set(args.worker_cpus), actual
         with gzip.open(args.output, "xt") as stream:
             for i, row in enumerate(reference):
                 measured = run(row, i)
+                assert measured["token_ids"] == row["token_ids"][0], (row["id"], row["repeat"])
                 stream.write(json.dumps(measured) + "\n")
 
 

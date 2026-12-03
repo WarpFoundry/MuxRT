@@ -169,6 +169,9 @@ pub(super) fn event(
                     description["stage_bindings"] = json!(composition.resolve(&plan.compute)
                         .expect("validated stage composition"));
                 }
+                if !plan.worker_cpus.is_empty() {
+                    description["worker_cpus"] = json!(plan.worker_cpus);
+                }
                 if !plan.input_workspace.is_empty() {
                     description["input_workspace"] = json!(plan.input_workspace);
                 }

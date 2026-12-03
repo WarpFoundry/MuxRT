@@ -40,7 +40,20 @@ pub(crate) struct Peer {
 }
 impl Peer {
     pub(crate) fn start(plugin: &Plugin, plan: &Plan, root: &Path, log: WorkerLog) -> Result<Self> {
-        let mut command = Command::new(&plugin.program);
+        let mut command = if plan.worker_cpus.is_empty() {
+            Command::new(&plugin.program)
+        } else {
+            // Set the affinity before the model runtime creates its CPU or driver threads.
+            let mut taskset = Command::new("taskset");
+            let cpus = plan
+                .worker_cpus
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            taskset.arg("--cpu-list").arg(cpus).arg(&plugin.program);
+            taskset
+        };
         command.args(&plugin.args).envs(&plugin.env);
         if plan.fixed_memory.is_some() && plan.compute[0].starts_with("cuda:") {
             command

@@ -141,6 +141,9 @@ pub struct MemoryProfile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
+    /// Optional host CPU placement for this plan's worker and its child threads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worker_cpus: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage_composition: Option<StageComposition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

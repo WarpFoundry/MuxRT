@@ -20,7 +20,7 @@ def read_deployment(path, roots):
     for row in data["models"]:
         if not isinstance(row, dict):
             raise ValueError("expected a model deployment object")
-        common = {"profile", "device", "max_sessions", "outside_pool_mib", "prewarm"}
+        common = {"profile", "device", "max_sessions", "outside_pool_mib", "prewarm", "worker_cpus"}
         if "release_index" in row:
             if "model" not in row or row.keys() - common - {
                 "model",
@@ -61,6 +61,11 @@ def read_deployment(path, roots):
             raise ValueError(f"invalid profile for {identity}")
         if "prewarm" in row and type(row["prewarm"]) is not bool:
             raise ValueError(f"invalid prewarm for {identity}")
+        if "worker_cpus" in row and (
+            not isinstance(row["worker_cpus"], list)
+            or any(type(cpu) is not int or not 0 <= cpu < 2**32 for cpu in row["worker_cpus"])
+        ):
+            raise ValueError(f"worker_cpus must be a list of CPU IDs for {identity}")
         for key in ("max_sessions", "outside_pool_mib"):
             if key in row and (
                 type(row[key]) is not int

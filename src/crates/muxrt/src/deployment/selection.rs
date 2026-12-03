@@ -253,6 +253,9 @@ pub fn choose(
             json!({"route":"fallback","reason":"no_eligible_optimized_release"});
         (cmd, plan)
     };
+    if let Some(cpus) = &row.worker_cpus {
+        plan["worker_cpus"] = json!(cpus);
+    }
     plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(&plan)));
     plan["fixed_memory"] = json!({"outside_pool_mib":row.outside_pool_mib.unwrap_or(192)});
     Ok((command, plan))

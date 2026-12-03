@@ -108,3 +108,14 @@ python3 tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
 ```
 
 每个图的常驻估算包含引擎持有的图文件字节和驱动上下文 DDR 占用。端口已计入驱动上下文，取二者较大值。相同制品只测一次，同时驻留的多个上下文分别计费。生成器保留包声明的较高预算，将实测需要的额度分配到基础常驻、按需宽批常驻、加载或执行工作区。余量默认 15%，可用上述参数调整。完整阶段读数保存在计划的 `options.npu_memory_profile`。更换设备或驱动后应重新生成清单。[本机测量与验收](acceptance.md#intel-npu-上下文内存校准)
+
+### Host CPU placement for accelerator workers
+
+A model deployment row may set `worker_cpus` to a list of logical Linux CPU IDs.
+For example, `{"path":"./model","device":"gpu","worker_cpus":[2,3]}` starts that
+model worker through util-linux `taskset` before it initializes the device driver.
+The same placement applies during memory calibration. The service and other
+model workers keep their own placement. An omitted or empty list inherits the
+launcher's affinity. Select IDs from the CPUs available to the deployment host.
+Inspect the resolved list in the models response and the worker PID in the
+instances response to verify placement using `taskset -pc PID`.

@@ -48,6 +48,7 @@ struct Row {
     quality: Option<contracts::Quality>,
     max_sessions: Option<u64>,
     outside_pool_mib: Option<u64>,
+    worker_cpus: Option<Vec<u32>>,
     fallback_package: Option<PathBuf>,
     fallback_python: Option<PathBuf>,
     prewarm: Option<bool>,

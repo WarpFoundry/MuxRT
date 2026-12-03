@@ -130,6 +130,8 @@ def build(args):
             if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
                 candidates = select(candidates, row)
             for candidate in candidates:
+                if "worker_cpus" in row:
+                    candidate["worker_cpus"] = row["worker_cpus"]
                 if not legacy and len(candidate["compute"]) == 1 and candidate["compute"][0].startswith(("cuda:", "npu:")):
                     fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):

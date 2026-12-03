@@ -32,6 +32,17 @@
     },
     "source": "AxonMill/evidence/eagle3/muxrt-eagle3-int8-confirm16.jsonl.gz"
   },
+  "qwen-lookup": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 52.3196510585736
+    },
+    "replay": {
+      "request_tok_s": 52.56189196001617
+    },
+    "source": "AxonMill/evidence/lookup/Qwen3-4B/muxrt.jsonl.gz"
+  },
   "smol-lookup": {
     "distinct_prompts": 16,
     "exact": 48,

@@ -101,7 +101,7 @@ class DFlash:
                                out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
                                emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
                                stop=stops, tree=tree, sibling_hits=0, ended=False, measure_decode=data.get("measure_decode", False),
-                               proposal_width=self.width, width_streak=0,
+                               proposal_width=self.width, width_streak=0, last_round_s=0.,
                                target_cache=target_cache, draft_cache=draft_cache, features=None)
 
     def start(self, s):
@@ -277,12 +277,18 @@ class DFlash:
             for _ in range(self.rounds_per_step):
                 if s.emitted == s.cap or s.ended:
                     break
-                if deadline is not None and s.emitted > before and perf_counter() >= deadline:
-                    break
+                if deadline is not None:
+                    started = perf_counter()
+                    # Commit at least one unit of work, including a completed prefill.
+                    # A subsequent verification cannot yield halfway through its target graph.
+                    if s.emitted > before and started + s.last_round_s >= deadline:
+                        break
                 if s.cap - s.emitted == 1:
                     self.last_token(s)
                 else:
                     self.round(s)
+                if deadline is not None:
+                    s.last_round_s = perf_counter() - started
         reply = dict(phase='speculative_decode', work=dict(unit='tokens', count=s.emitted-before))
         if s.emitted == s.cap or s.ended:
             output = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,

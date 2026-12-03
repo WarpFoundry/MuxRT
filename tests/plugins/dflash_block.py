@@ -62,6 +62,24 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_finite_budget_yields_before_another_indivisible_round(self):
+        from unittest.mock import patch
+        from plugins.decoding.dflash_block import Session
+
+        engine = DFlash(SimpleNamespace(speculative_target=self.model), self.plugin.draft, 4, 4)
+        now = 0.0
+        state = Session(emitted=1, cap=100, ended=False, last_round_s=0.)
+
+        def advance(session):
+            nonlocal now
+            now += .030
+            session.emitted += 2
+
+        with patch.object(engine, "round", advance), patch("plugins.decoding.dflash_block.perf_counter", lambda: now):
+            for budget, count in [(42, 2), (0, 2), (75, 4), (None, 8)]:
+                reply = engine.step_with_budget(state, budget)
+                self.assertEqual(reply["work"]["count"], count)
+
     def test_tree_verification_and_capacity_fallback(self):
         import torch
 

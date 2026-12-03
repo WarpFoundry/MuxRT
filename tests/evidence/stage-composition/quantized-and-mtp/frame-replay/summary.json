@@ -1,0 +1,17 @@
+{
+  "ar": {
+    "exact": 80,
+    "reference_request_tok_s": 39.887001130451274,
+    "current_request_tok_s": 40.04548832060971
+  },
+  "bf16": {
+    "exact": 80,
+    "reference_request_tok_s": 70.87220479392568,
+    "current_request_tok_s": 70.95488885228731
+  },
+  "int8": {
+    "exact": 80,
+    "reference_request_tok_s": 76.25584237288224,
+    "current_request_tok_s": 76.49476059159336
+  }
+}

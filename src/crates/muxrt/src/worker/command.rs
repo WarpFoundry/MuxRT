@@ -52,6 +52,31 @@ impl Peer {
             .then(|| json!({"op":"open", "id":job.id}));
         self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
     }
+
+    fn append_input(&mut self, id: &str, chunk: &InputChunk) -> Result<Result<Value, String>> {
+        #[derive(serde::Serialize)]
+        struct Input<'a> {
+            op: &'static str,
+            id: &'a str,
+            chunk: &'a InputChunk,
+        }
+        let frame = Input {
+            op: "input",
+            id,
+            chunk,
+        };
+        let fields = self
+            .log
+            .journal
+            .enabled()
+            .then(|| json!({"op":frame.op, "id":id}));
+        self.call_frame(
+            frame.op,
+            &frame,
+            fields.as_ref(),
+            &mut ReplyMetadata::default(),
+        )
+    }
 }
 
 impl Instance {
@@ -100,7 +125,7 @@ impl Instance {
                 id
             }
             InstanceCommand::Input { id, chunk, .. } => {
-                if let Err(e) = p.call(json!({"op":"input","id":id,"chunk":chunk}))? {
+                if let Err(e) = p.append_input(id, chunk)? {
                     return Ok(Outcome::InputRejected(e));
                 }
                 id

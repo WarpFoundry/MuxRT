@@ -56,6 +56,43 @@ class DSparkVerification(unittest.TestCase):
         stopped = self.compare(self.target, self.draft, 14, [result["token_ids"][1]])
         self.assertEqual(stopped["token_ids"], result["token_ids"][:2])
 
+    def test_learned_draft_resumes_after_consecutive_history_rounds(self):
+        from unittest.mock import patch
+        from runtime.continuations import Continuations
+
+        target = SimpleNamespace(speculative_target=self.target)
+        baseline = DSpark(target, self.draft, .3)
+        mixed = DSpark(target, self.draft, .3, lookup_width=12, lookup_ngram=3)
+        payload = dict(input_ids=[1, 17, 6], max_new_tokens=24, stop_ids=[])
+
+        def run(plugin):
+            session = plugin.open("spec-generate", payload)
+            try:
+                while "output" not in (step := plugin.step(session)):
+                    pass
+                return step["output"]
+            finally:
+                session.close()
+
+        expected = run(baseline)
+        calls = []
+        learned = mixed.propose
+
+        def check_alignment(masks, positions, cache, features, start):
+            gap = start - cache.get_seq_length()
+            self.assertEqual(features.shape[1], gap)
+            calls.append(gap)
+            return learned(masks, positions, cache, features, start)
+
+        mixed.propose = check_alignment
+        copied = [0] * 8
+        with patch.object(Continuations, "propose", side_effect=[copied, copied] + [[]] * 24):
+            actual = run(mixed)
+        self.assertEqual(actual["token_ids"], expected["token_ids"])
+        self.assertEqual(actual["lookup_rounds"], 2)
+        self.assertGreater(calls[0], len(payload["input_ids"]))
+        self.assertLess(actual["lookup_accepted"], actual["lookup_proposed"])
+
     def test_borrowed_graph_taps_and_predictions_survive_interleaved_requests(self):
         from transformers import DynamicCache
 

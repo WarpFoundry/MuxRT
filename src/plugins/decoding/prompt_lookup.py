@@ -1,34 +1,7 @@
 """Optional greedy prompt lookup with per-request, incremental n-gram indexing."""
 
+from runtime.continuations import Continuations
 from runtime.linear_speculation import LinearDecoder
-
-
-class Continuations:
-    """Remember the first continuation of every observed suffix, longest match first."""
-
-    def __init__(self, max_ngram):
-        self.tokens = []
-        self.positions = [{} for _ in range(max_ngram)]
-
-    def extend(self, tokens):
-        for token in tokens:
-            start = len(self.tokens)
-            for size, index in enumerate(self.positions, 1):
-                if size > start:
-                    break
-                index.setdefault(tuple(self.tokens[-size:]), start)
-            self.tokens.append(token)
-
-    def propose(self, width, stops):
-        for size in range(min(len(self.tokens), len(self.positions)), 0, -1):
-            at = self.positions[size - 1].get(tuple(self.tokens[-size:]))
-            if at is not None:
-                candidates = self.tokens[at:at + width]
-                for i, token in enumerate(candidates):
-                    if token in stops:
-                        return candidates[:i]
-                return candidates
-        return []
 
 
 class LookupDecoder(LinearDecoder):

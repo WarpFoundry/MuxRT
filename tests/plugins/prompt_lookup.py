@@ -21,6 +21,13 @@ class Lookup(unittest.TestCase):
                         for i in range(len(history)-n) if history[i:i+n]==history[-n:]]
             self.assertEqual(ix.propose(4,set()),next(iter(possible),[]))
 
+    def test_minimum_match_rejects_shorter_suffix(self):
+        index = Continuations(3, min_ngram=3)
+        index.extend([1, 2, 3, 4, 2, 3])
+        self.assertEqual(index.propose(4, set()), [])
+        index.extend([1, 2, 3])
+        self.assertEqual(index.propose(4, {2}), [4])
+
     def test_greedy_rollback_and_stop(self):
         class Verify:
             def __init__(self):

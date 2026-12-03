@@ -259,7 +259,13 @@ pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
     }
     Ok(())
 }
-pub fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
+/// Install a release and resolve the command and options used by a package profiler.
+pub fn prepare_worker(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
+    prepare_release(plan, root)?;
+    materialize(plugin, plan, root)
+}
+
+pub(super) fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
     let mut plugin = Plugin {
         program: plugin.program.clone(),
         args: plugin.args.clone(),

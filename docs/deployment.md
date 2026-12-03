@@ -111,6 +111,8 @@ python3 tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
 
 每个图的常驻估算包含引擎持有的图文件字节和驱动上下文 DDR 占用。端口已计入驱动上下文，取二者较大值。相同制品只测一次，同时驻留的多个上下文分别计费。生成器保留包声明的较高预算，将实测需要的额度分配到基础常驻、按需宽批常驻、加载或执行工作区。余量默认 15%，可用上述参数调整。完整阶段读数保存在计划的 `options.npu_memory_profile`。更换设备或驱动后应重新生成清单。[本机测量与验收](acceptance.md#intel-npu-上下文内存校准)
 
+For an Intel NPU target with a packaged native graph worker, `--profile-device intel-npu` invokes that worker's `--profile-graph PCI_ADDRESS` operation. It receives the graph declaration on stdin and returns the same profiling receipt as the native graph worker. The catalog uses MuxRT's release installer to check digests and resolve executable, argument, environment and graph paths. Source executables may be read-only. Set `MUXRT_CACHE` to reuse prepared objects across invocations. Without a configured cache, this calibration uses temporary storage. The saved plan retains its release-relative roles and records the measured worker digest in `options.npu_memory_profile.worker_sha256`. A worker that declines calibration fails the explicit profiling request. [Packaged worker qualification](../tests/evidence/stage-composition/npu/README.md#profile-the-executable-shipped-with-a-graph)
+
 ### Host CPU placement for accelerator workers
 
 A model deployment row may set `worker_cpus` to a list of logical Linux CPU IDs.

@@ -4,11 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
-import subprocess
 import tempfile
 
 from runtime import model_package
+from runtime.controller import native_request
 
 
 def atomic_write(path, data):
@@ -62,19 +61,10 @@ def publish_index(packages, directory):
 
 def resolve_cloud(rows, queues, args, root, offline):
     """Delegate ranking, offline retention and integrity checks to the SDK resolver."""
-    binary = os.environ.get("MUXRT_BIN") or shutil.which("muxrt")
-    if binary is None:
-        binary = next((p for p in (root / "target/release/muxrt", root / "target/debug/muxrt") if p.is_file()), None)
-    if binary is None:
-        raise ValueError("install muxrt or set MUXRT_BIN to the native executable")
     request = dict(
         deployment=dict(models=rows, offline=offline),
         inventory=dict(compute_devices=queues, plans=[], plugins={}, prewarm=[]),
         root=str(args.deployment.parent.resolve()),
         extension=dict(python=args.python, device_plugins=[str(p.resolve()) for p in getattr(args, "device_plugin", [])]),
     )
-    run = subprocess.run([binary, "resolve-cloud"], input=json.dumps(request, default=str),
-                         text=True, capture_output=True)
-    if run.returncode:
-        raise ValueError(run.stderr.strip())
-    return json.loads(run.stdout)
+    return native_request("resolve-cloud", request, root=root)

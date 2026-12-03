@@ -16,7 +16,7 @@ from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call
 
 
-def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0, trace_latency=False, worker_cpus=None):
+def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0, trace_latency=False, worker_cpus=None, profile_package=False):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -69,11 +69,21 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
         if worker_cpus:
             model["worker_cpus"] = worker_cpus
         deployment.write_text(json.dumps(dict(models=[model])))
-        config = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment]
-        ))
+        command = [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment]
+        if profile_package:
+            if native_worker is None:
+                raise ValueError("package profiling requires a native worker")
+            command.extend(["--profile-device", "intel-npu"])
+        config = json.loads(subprocess.check_output(command))
         plans = {p["profile"]: p for p in config["plans"]}
         good, bad = plans["blank"], plans["bad-shape"]
+        if profile_package:
+            for plan in plans.values():
+                measurement = plan["options"]["npu_memory_profile"]
+                assert measurement["worker_sha256"] == sha(native_worker)
+                assert spec["sha256"] in measurement["graphs"]
+                assert plan["options"]["blob"] == "@release/" + spec["blob"]
+                assert config["plugins"][plan["plugin"]]["program"] == "@release/bin/classify"
         (device,) = good["compute"]
         counter = (
             Path("/sys/bus/pci/devices") / device.split(":", 1)[1] / "npu_busy_time_us"
@@ -165,6 +175,13 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             )
         )
         assert output["ok"] == result["ok"]
+        if profile_package:
+            # A different release can decline calibration even when the system helper supports it.
+            shutil.copyfile(fixture / spec["blob"], root / spec["blob"])
+            executable = root / "bin/classify"
+            executable.write_text("#!/bin/sh\necho packaged-profiler-declined >&2\nexit 1\n")
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            assert rejected.returncode and "packaged-profiler-declined" in rejected.stderr, rejected.stderr
         return dict(
             revision=good["options"]["revision"],
             device=device,
@@ -175,6 +192,9 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
             sdk_matches_service=True,
+            **(dict(memory_profile=good["options"]["npu_memory_profile"],
+                    fixed_grant=owners[0]["reserved_mib"],
+                    package_profile_refusal_propagated=True) if profile_package else {}),
             **({"worker_cpus": worker_cpus} if worker_cpus else {}),
             **({"breakdown": breakdown} if trace_latency else {}),
             **({"request_latency_us": latency_us, "warm_requests": warm_requests} if requests else {}),
@@ -194,5 +214,6 @@ if __name__ == "__main__":
     cli.add_argument("--warm-requests", type=int, default=0)
     cli.add_argument("--trace-latency", action="store_true")
     cli.add_argument("--worker-cpus", type=int, nargs="+")
+    cli.add_argument("--profile-package", action="store_true")
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests, a.trace_latency, a.worker_cpus), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests, a.trace_latency, a.worker_cpus, a.profile_package), indent=2) + "\n")

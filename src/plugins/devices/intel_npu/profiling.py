@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 MIB = 1 << 20
 HOST = "cpu:0"
@@ -62,18 +63,29 @@ def graph_cost(report):
 
 def calibrate(plan, deployment_worker, native, margin):
     options = plan["options"]
-    if "graphs" in options:
-        base = options["graphs"]
-        wide = {}
-    elif "blob" in options and Path(deployment_worker["program"]) == Path(
-        native["program"]
+    program = str(deployment_worker["program"])
+    if "blob" in options and program.startswith("@release/"):
+        from runtime.controller import native_request
+
+        # Run the release executable alongside its own libraries and graph files.
+        # Local catalog sources are absolute. A configured shared cache is also honored.
+        with TemporaryDirectory() as root:
+            prepared = native_request("materialize-worker", dict(plan=plan, worker=deployment_worker, root=root))
+            _calibrate(plan, prepared["worker"], prepared["options"], margin)
+            options["npu_memory_profile"]["worker_sha256"] = plan["release"][program.removeprefix("@release/")]["sha256"]
+        return
+    if "graphs" not in options and not (
+        "blob" in options and Path(deployment_worker["program"]) == Path(native["program"])
     ):
-        base = {"1": options}
-        wide = options.get("batch_graphs", {})
-    else:
-        raise ValueError(
-            f"NPU context profiling requires a compatible graph plan: {plan['id']}"
-        )
+        raise ValueError(f"NPU context profiling requires a compatible graph plan: {plan['id']}")
+    return _calibrate(plan, deployment_worker, options, margin)
+
+
+def _calibrate(plan, deployment_worker, launch_options, margin):
+    options = plan["options"]
+    base = options.get("graphs", {"1": options})
+    launch_base = launch_options.get("graphs", {"1": launch_options})
+    wide = options.get("batch_graphs", {})
 
     def padded(size):
         return (size * (100 + margin) + 100 * MIB - 1) // (100 * MIB)
@@ -81,10 +93,10 @@ def calibrate(plan, deployment_worker, native, margin):
     # Equal artifacts can share a measurement. Independent loaded contexts each need capacity.
     measurements = {}
 
-    def cost(spec):
+    def cost(spec, probe_spec):
         digest = spec["sha256"]
         if digest not in measurements:
-            measurements[digest] = measure(spec, plan, deployment_worker)
+            measurements[digest] = measure(probe_spec, plan, deployment_worker)
         elif spec["ports"] != measurements[digest]["ports"]:
             raise ValueError("conflicting port layouts for the same NPU graph")
         report = measurements[digest]
@@ -94,15 +106,15 @@ def calibrate(plan, deployment_worker, native, margin):
         return graph_cost(report)
 
     held = startup_extra = 0
-    for spec in base.values():
-        size, extra = cost(spec)
+    for key, spec in base.items():
+        size, extra = cost(spec, launch_base[key])
         held += size
         startup_extra = max(startup_extra, extra)
     grants = plan.get("batch_resident_mib", {})
     work = plan["work_mib"]
     single = dict((plan.get("batch_work_mib") or [work])[0])
     for key, spec in wide.items():
-        size, extra = cost(spec)
+        size, extra = cost(spec, launch_options["batch_graphs"][key])
         if key in grants:
             grants[key][HOST] = max(grants[key][HOST], padded(size))
         else:

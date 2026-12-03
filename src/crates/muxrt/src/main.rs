@@ -24,6 +24,21 @@ fn main() -> Result<()> {
         }
         _ => (),
     }
+    if args.get(1).is_some_and(|arg| arg == "materialize-worker") {
+        #[derive(serde::Deserialize)]
+        struct Input {
+            worker: contracts::Plugin,
+            plan: muxrt::Plan,
+            root: PathBuf,
+        }
+        let input: Input = serde_json::from_reader(std::io::stdin().lock())?;
+        let (worker, plan) = muxrt::prepare_worker(&input.worker, &input.plan, &input.root)?;
+        println!(
+            "{}",
+            serde_json::json!({"worker": worker, "options": plan.options})
+        );
+        return Ok(());
+    }
     if args.get(1).is_some_and(|arg| arg == "resolve-cloud") {
         let request: serde_json::Value = serde_json::from_reader(std::io::stdin().lock())?;
         let catalog = muxrt::resolve_cloud(

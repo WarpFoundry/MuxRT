@@ -2,6 +2,8 @@
 
 An optional decoding method needs two pieces that can evolve independently. The proposer supplies candidate token IDs and their topology. The target package provides verification and commits the selected prefix to its own model state. The sources below identify what each method adds to that contract and which published measurements can guide a local comparison.
 
+The [local qualification report](speculative-decoding-results.md) gives measured speed and complete output agreement for the tested releases.
+
 ## Published implementations
 
 | Method | Reusable mechanism | Official measurement and local applicability |

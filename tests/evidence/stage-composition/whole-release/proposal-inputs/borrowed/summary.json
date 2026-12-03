@@ -1,0 +1,82 @@
+{
+  "long": {
+    "control": {
+      "starts": [
+        {
+          "trace": "long-2-control.jsonl.gz",
+          "decode_tok_s": 117.67122921616296,
+          "request_tok_s": 113.10443661496413
+        },
+        {
+          "trace": "long-3-control.jsonl.gz",
+          "decode_tok_s": 117.9401289220134,
+          "request_tok_s": 113.34216909199847
+        }
+      ],
+      "exact_requests": 128,
+      "pooled": {
+        "decode_tok_s": 117.8055256234895,
+        "request_tok_s": 113.22317806306887
+      }
+    },
+    "candidate": {
+      "starts": [
+        {
+          "trace": "long-1-candidate.jsonl.gz",
+          "decode_tok_s": 117.9341595261885,
+          "request_tok_s": 113.3241694374751
+        },
+        {
+          "trace": "long-4-candidate.jsonl.gz",
+          "decode_tok_s": 117.98508802805217,
+          "request_tok_s": 113.39188470227313
+        }
+      ],
+      "exact_requests": 128,
+      "pooled": {
+        "decode_tok_s": 117.95961828008623,
+        "request_tok_s": 113.35801695731922
+      }
+    }
+  },
+  "short": {
+    "control": {
+      "starts": [
+        {
+          "trace": "short-2-control.jsonl.gz",
+          "decode_tok_s": 242.6545906660962,
+          "request_tok_s": 213.29278427597063
+        },
+        {
+          "trace": "short-3-control.jsonl.gz",
+          "decode_tok_s": 242.6568174258796,
+          "request_tok_s": 213.2595742091473
+        }
+      ],
+      "exact_requests": 84,
+      "pooled": {
+        "decode_tok_s": 242.65570404087936,
+        "request_tok_s": 213.27617794974165
+      }
+    },
+    "candidate": {
+      "starts": [
+        {
+          "trace": "short-1-candidate.jsonl.gz",
+          "decode_tok_s": 242.90476833292976,
+          "request_tok_s": 213.51216308901246
+        },
+        {
+          "trace": "short-4-candidate.jsonl.gz",
+          "decode_tok_s": 242.53156555566824,
+          "request_tok_s": 213.10206254410684
+        }
+      ],
+      "exact_requests": 84,
+      "pooled": {
+        "decode_tok_s": 242.71802348541135,
+        "request_tok_s": 213.306915703516
+      }
+    }
+  }
+}

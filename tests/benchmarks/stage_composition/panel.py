@@ -97,6 +97,9 @@ def main():
             if args.record_slices:
                 measured["slice_rounds"] = result.get("slice_rounds", [])
                 measured["slice_ms"] = result.get("slice_ms", [])
+                for counter in ("verification_steps", "accepted_tokens", "proposed_tokens"):
+                    if counter in result:
+                        measured[counter] = result[counter]
             if "decode_elapsed_s" in row:
                 first = result["decode_started_ns"]
                 assert begin <= first <= end

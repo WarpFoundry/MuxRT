@@ -31,6 +31,9 @@ def load(context):
     ).to(device).eval()
 
     root = Path(context["root"])
+    if (root / "fp8_shared_input.py").is_file():
+        from .fp8_shared_input import bind
+        bind(model)
     if (root / "vocab_precision.py").is_file():
         from .vocab_precision import bind
         bind(model)

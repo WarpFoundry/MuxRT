@@ -1,0 +1,153 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 178.6537619481096,
+      "output_tok_s": 25.076438084193416,
+      "wave_p50_ms": 2430.781538991141,
+      "wave_p95_ms": 2500.695149996318
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 54.38039599295007,
+      "output_tok_s": 82.38262922139793,
+      "wave_p50_ms": 628.0671479908051,
+      "wave_p95_ms": 1146.4101840101648,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3670,
+        "proposed_tokens": 5515,
+        "acceptance_rate": 0.6654578422484134
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 810
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 810,
+        "tokens_per_step": 5.444444444444445
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 47.628624273027526,
+      "output_tok_s": 94.06108340057725,
+      "wave_p50_ms": 578.1902140006423,
+      "wave_p95_ms": 1047.6150560134556,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3670,
+        "proposed_tokens": 5250,
+        "acceptance_rate": 0.699047619047619
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 800
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 800,
+        "tokens_per_step": 5.5125
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 25,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 3,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 25,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 3,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "official_token_parity": {
+    "matched_sequences": 70,
+    "sequences": 70
+  },
+  "speedup_over_baseline": {
+    "official": 3.2852604083881705,
+    "muxrt": 3.7509746433991094
+  },
+  "muxrt_over_official": {
+    "pooled": 1.1417586970645746,
+    "by_repeat": {
+      "0": 1.232499870688509,
+      "1": 1.0981663534444543,
+      "2": 1.1136944925632248,
+      "3": 1.1058601652694282,
+      "4": 1.101281891610283
+    },
+    "median": 1.1058601652694282,
+    "median_lower_95": 1.0981663534444543,
+    "median_upper_95": 1.232499870688509
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "0c3c72b99d4e0a4f236a4b42380e80f40334266ee2c895d2ca09ade2d28272f1",
+    "official": "1db7d46fe0c3de29f348e24fd11abfb55b28c059061d19d71e8baa033310d341",
+    "muxrt": "b7c58511526e58dcebdeebef099132ca40de6b51300e95f54686733ae97fd2fd"
+  },
+  "official_exact": 70,
+  "ar_exact": 45,
+  "setup_reference": "report.json",
+  "variant": "Reuse FP8-quantized inputs across Q/K/V and gate/up and reuse FP32 block scales. Original official FP8 weights, activation quantization and separate original GEMM shapes. Other operators as described in report.json.",
+  "operator_sha256": "944e41a60101d355f556aff0db04749bbf8c495cc1d0f70dfc91142043ffa411",
+  "load_report": {
+    "fixed_memory": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 14898167808,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "ready": true,
+          "verification_steps": 2
+        },
+        "driver_mib": 14860,
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808,
+        "used_bytes": 14265913442
+      },
+      "reserved_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+      }
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  }
+}

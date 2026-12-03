@@ -49,6 +49,9 @@ def stage(args):
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
+    if args.fp8_shared_input:
+        shutil.copyfile(args.fp8_shared_input, root / "fp8_shared_input.py")
+        target_operators.append("fp8_shared_input.py")
     if args.fp8_kernel_revision:
         (root / "fp8_kernel_revision.txt").write_text(args.fp8_kernel_revision + "\n")
         target_operators.append("fp8_kernel_revision.txt")
@@ -184,6 +187,7 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--fp8-shared-input", type=Path, help="reuse static scales and dynamic FP8 inputs for Qwen3 projections")
             p.add_argument("--fp8-kernel-revision", help="pin the Transformers finegrained-fp8 kernel for offline replay")
             p.add_argument("--vocab-precision", type=Path,
                            help="use BF16 vocabulary weights with FP32 output in all three comparison arms")

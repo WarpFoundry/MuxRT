@@ -46,5 +46,215 @@
   },
   "graph_error": "startup probe failed for plugin speculative_decoding in dflash-comparison@e0b0342cb7147ebbbe7bcf8a365d77623fc3d8baea27b5e6015c8a982fbfbde3@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash: worker closed its reply channel during warmup_plugin",
   "graph_allocator_message": "Attempting uncaptured free of a captured allocation",
-  "graph_cuda_error": "invalid argument"
+  "graph_cuda_error": "invalid argument",
+  "capture_diagnosis": "At graph capture the Triton CUDA launcher rejected the packed QKV projection pointer. The warm forward on the same device succeeded.",
+  "fp8_graph_regression": {
+    "replays_with_distinct_inputs": 3,
+    "exact_to_eager": true,
+    "gpu_allocator": "cudaMallocAsync"
+  },
+  "fixed_graph_profiles": {
+    "resident": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": false,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11856,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 11731800568
+      },
+      "requests": 48
+    },
+    "fused-release": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": true,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11852,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 11731800568
+      },
+      "requests": 48
+    },
+    "fused-w4": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "pad_verification": false,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": true,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11852,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 10953544184
+      },
+      "requests": 48
+    },
+    "padded": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "pad_verification": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": false,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11856,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 11742343672
+      },
+      "requests": 48
+    },
+    "padded-w4": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "pad_verification": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": false,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11856,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 10964087288
+      },
+      "requests": 48
+    },
+    "adaptive": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "pad_verification": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": false,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11856,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 11742343672
+      },
+      "requests": 48
+    }
+  },
+  "private_proposal_overlay": {
+    "torchao_version": "0.13.0",
+    "bits": 4,
+    "group_size": 128,
+    "weight_elements": 1377304576,
+    "modules": {
+      "layers.0.mlp.down_proj": "layers.0.mlp.down_proj.pt",
+      "layers.0.mlp.gate_proj": "layers.0.mlp.gate_proj.pt",
+      "layers.0.mlp.up_proj": "layers.0.mlp.up_proj.pt",
+      "layers.1.mlp.down_proj": "layers.1.mlp.down_proj.pt",
+      "layers.1.mlp.gate_proj": "layers.1.mlp.gate_proj.pt",
+      "layers.1.mlp.up_proj": "layers.1.mlp.up_proj.pt",
+      "layers.2.mlp.down_proj": "layers.2.mlp.down_proj.pt",
+      "layers.2.mlp.gate_proj": "layers.2.mlp.gate_proj.pt",
+      "layers.2.mlp.up_proj": "layers.2.mlp.up_proj.pt",
+      "layers.3.mlp.down_proj": "layers.3.mlp.down_proj.pt",
+      "layers.3.mlp.gate_proj": "layers.3.mlp.gate_proj.pt",
+      "layers.3.mlp.up_proj": "layers.3.mlp.up_proj.pt",
+      "layers.4.mlp.down_proj": "layers.4.mlp.down_proj.pt",
+      "layers.4.mlp.gate_proj": "layers.4.mlp.gate_proj.pt",
+      "layers.4.mlp.up_proj": "layers.4.mlp.up_proj.pt",
+      "proposal_output_head": "proposal_output_head.pt"
+    }
+  }
 }

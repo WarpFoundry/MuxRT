@@ -103,12 +103,174 @@
           "distinct_prompts": 16
         }
       }
+    },
+    "resident": {
+      "decode_tok_s": 79.5399710159986,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.8584139793737544,
+          "paired_prompt_bootstrap_95": [
+            0.8314693796059085,
+            0.8936322870821295
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.3152459443522395,
+          "paired_prompt_bootstrap_95": [
+            1.8441709352957667,
+            3.1294409699817534
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "fused": {
+      "decode_tok_s": 81.29432840238381,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.877347414803191,
+          "paired_prompt_bootstrap_95": [
+            0.8400766865264522,
+            0.9093870271284873
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.366311701252701,
+          "paired_prompt_bootstrap_95": [
+            1.899605246405926,
+            3.1494100211773963
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "fused_w4": {
+      "decode_tok_s": 85.65167464116632,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.9243729150210652,
+          "paired_prompt_bootstrap_95": [
+            0.8761844262252266,
+            0.9633405158032569
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.4931451420827275,
+          "paired_prompt_bootstrap_95": [
+            2.0266637584878473,
+            3.275792971844761
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "padded": {
+      "decode_tok_s": 79.6385579880257,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.859477953044994,
+          "paired_prompt_bootstrap_95": [
+            0.8325398457952312,
+            0.89454337655781
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.318115609556238,
+          "paired_prompt_bootstrap_95": [
+            1.846493525852948,
+            3.133197794097004
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "padded_w4": {
+      "decode_tok_s": 84.55373859390251,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.9125237322845006,
+          "paired_prompt_bootstrap_95": [
+            0.8741677294562062,
+            0.9535958313612294
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.461186468372947,
+          "paired_prompt_bootstrap_95": [
+            1.9652550471815757,
+            3.3124547834370746
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "adaptive": {
+      "decode_tok_s": 74.01339398162392,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.7987698668125498,
+          "paired_prompt_bootstrap_95": [
+            0.7600053301717731,
+            0.8351481119391397
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.154378585443942,
+          "paired_prompt_bootstrap_95": [
+            1.7360176378613634,
+            2.867071925079542
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
     }
   },
   "sha256": {
     "official": "baf1d7a0e0139c3bf8ef1694dfc53633e953297cb8481b0c18aee7cf2d0dd2a9",
     "ar": "9c2ac6441d40a85ca671126812ef8d735bcc92c2f8ddbfc2ec759e16dd797b7a",
     "author": "9c124a03aa7b2fe649bb3f6f35614d2bd49030a8e4a2a4c5691d2b34f610019f",
-    "muxrt_eager": "843f437c7871f15394b3f0fe56457e079038d96b088baaf110c51a788ec94ba2"
+    "muxrt_eager": "843f437c7871f15394b3f0fe56457e079038d96b088baaf110c51a788ec94ba2",
+    "resident": "0598970d03eaf89069c20f6acfa8253c8e1d28a97bbbf3d92bb374de6780e467",
+    "fused": "591db813375dbad31bc52829b5d6b5f411e73998d44bb7901b022b9a2425be0f",
+    "fused_w4": "407913a4f141e41f1e82e43b9bde1b0bf174fa78aea98314a6e77563269455e5",
+    "padded": "4128d021e600fa9c22fe0953dfd13648c5541bbff4496c28147331b886106c73",
+    "padded_w4": "c37938a81592f23b31d0b85394fefba129415e2b3b0123e39cb347074445d4c5",
+    "adaptive": "9b40f827b433d938e63dfa5d771cd39632ee50f3b04b37c4f680aa263b0252b9"
   }
 }

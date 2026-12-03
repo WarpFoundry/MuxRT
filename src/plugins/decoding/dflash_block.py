@@ -180,6 +180,25 @@ class DFlash:
             s.target_cache.commit_tree(path)
             s.features = torch.cat(taps, dim=-1).index_select(1, indices)
 
+    def proposals(self, hidden, anchor, previous, forks):
+        proposer = getattr(self.draft, "propose_from_hidden", None)
+        if proposer is not None:
+            return proposer(hidden, anchor, previous, forks)
+        head = getattr(self.draft, "proposal_output_head", None)
+        if head is None:
+            head = self.target.get_output_embeddings()
+        logits = self.draft.compute_logits(hidden[:, 1:], head)
+        refiner = getattr(self.draft, "refine_proposals", None)
+        if refiner is not None:
+            return refiner(hidden, logits, anchor, previous, forks)
+        best = logits.argmax(-1)
+        alternate = None
+        if forks:
+            rest = logits[:, :forks].clone()
+            rest.scatter_(-1, best[:, :forks, None], float("-inf"))
+            alternate = rest.argmax(-1)
+        return best, alternate
+
     def round(self, s):
         import torch
         i = s.emitted - 1
@@ -197,26 +216,13 @@ class DFlash:
                             position_ids=s.position[:, start - s.features.shape[1]:start + width],
                             past_key_values=s.draft_cache, use_cache=True)
         s.draft_cache.crop(start - s.draft_cache.get_seq_length())
-        head = getattr(self.draft, "proposal_output_head", None)
-        if head is None:
-            head = self.target.get_output_embeddings()
-        logits = self.draft.compute_logits(hidden[:, 1:], head)
-        refiner = getattr(self.draft, "refine_proposals", None)
+        previous = s.out[:, i - 1:i] if i else s.prompt[:, -1:]
         forks = len(self.parents) - self.width if s.tree else 0
-        if refiner is not None:
-            previous = s.out[:, i - 1:i] if i else s.prompt[:, -1:]
-            best, alternate = refiner(hidden, logits, ids[:, :1], previous, forks)
-        else:
-            best = logits.argmax(-1)
-            if forks:
-                rest = logits[:, :forks].clone()
-                rest.scatter_(-1, best[:, :forks, None], float("-inf"))
-                alternate = rest.argmax(-1)
+        best, alternate = self.proposals(hidden, ids[:, :1], previous, forks)
         if s.tree:
             self.verify_tree(s, ids[:, :1], best, alternate)
             return
         ids[:, 1:] = best
-        del logits
         verify = getattr(s.target_cache, 'verify', None)
         if verify:
             prediction, taps = verify(ids)
@@ -317,6 +323,10 @@ def bind(target, context, options):
     if prepare is not None:
         prepare(draft)
     if options.get("proposal_refiner"):
-        draft.refine_proposals = target.build_dflash_refiner(path, checkpoint, options)
+        build = getattr(target, "build_dflash_proposer", None)
+        if build is not None:
+            draft.propose_from_hidden = build(draft, path, checkpoint, options)
+        else:
+            draft.refine_proposals = target.build_dflash_refiner(path, checkpoint, options)
     return DFlash(target, draft, options.get('block_size', draft.block_size),
                   options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0))

@@ -1,0 +1,76 @@
+{
+  "control": {
+    "cancel_p95_ms": {
+      "cancel_ack_ms": 1.182378,
+      "cancel_final_ms": 8.721696,
+      "next_response_ms": 58.956983
+    },
+    "short": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "1f4d13b98eb5d574f0adfb65a102b40d6a7da493d392e6ac31453bcf6fa21602",
+      "adapter_sha256": "ec3f603e767e45d375ac03567d1d93b863a759bee7a5ead79d938165dbf2cba3"
+    },
+    "long": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "21d077f31038422987dfe78e4721c6c41da8fc29c69da2c91908b799e348fd19",
+      "adapter_sha256": "ec3f603e767e45d375ac03567d1d93b863a759bee7a5ead79d938165dbf2cba3"
+    },
+    "eos_workload_rates_by_start": [
+      {
+        "decode_tok_s": 351.91651365659374,
+        "request_tok_s": 317.2442176259929
+      },
+      {
+        "decode_tok_s": 352.1834377747168,
+        "request_tok_s": 317.8253402565424
+      }
+    ],
+    "mean_eos_workload_rates": {
+      "decode_tok_s": 352.04997571565525,
+      "request_tok_s": 317.53477894126763
+    }
+  },
+  "candidate": {
+    "cancel_p95_ms": {
+      "cancel_ack_ms": 1.153773,
+      "cancel_final_ms": 8.721462,
+      "next_response_ms": 60.469364
+    },
+    "short": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "1f4d13b98eb5d574f0adfb65a102b40d6a7da493d392e6ac31453bcf6fa21602",
+      "adapter_sha256": "32c068f727343e1671f25a7a18d228c8e1d43703893a41bf347aeee597e2bb7a"
+    },
+    "long": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "manifest_sha256": "21d077f31038422987dfe78e4721c6c41da8fc29c69da2c91908b799e348fd19",
+      "adapter_sha256": "32c068f727343e1671f25a7a18d228c8e1d43703893a41bf347aeee597e2bb7a"
+    },
+    "eos_workload_rates_by_start": [
+      {
+        "decode_tok_s": 351.4430045686539,
+        "request_tok_s": 316.4927235964259
+      },
+      {
+        "decode_tok_s": 352.0638155882781,
+        "request_tok_s": 317.11534692256254
+      }
+    ],
+    "mean_eos_workload_rates": {
+      "decode_tok_s": 351.753410078466,
+      "request_tok_s": 316.8040352594942
+    }
+  }
+}

@@ -31,3 +31,17 @@ Qwen generation, Whisper audio, BGE and a decision package shared the GPU. Two s
 | Updated | 335.78 | 422.11 | 69.59 | 18.86 | 19.58 |
 
 The slowest updated speech request spent 8.69 ms before its first dispatch, 49.61 ms in speech dispatches and 8.69 ms between turns. The other updated start completed its slowest speech request in 53.56 ms from scheduled arrival. The host microbenchmark establishes lower control-plane overhead; this end-to-end pair recorded lower generation throughput and higher response tails. [Run statistics and service digests](summary.json) · [Raw traces](trials.json.gz)
+
+
+### Reverse launch order
+
+A second crossover ran candidate/control/control/candidate with the same binaries and inputs. Both arms again kept the expected grants and outputs. Pooling the two orders gives four service starts and 24 requests per role per arm. Nearest-rank P95 now selects the second-largest observation. All eight starts are included.
+
+| Starts | Controller | Generation, active tok/s | Generation P95, ms | Speech P95, ms | Embedding P95, ms | Decision P95, ms | Missed audio deadlines |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reverse order | control | 337.12 | 409.80 | 57.01 | 20.01 | 20.42 | 0 |
+| Reverse order | candidate | 335.41 | 416.95 | 58.00 | 21.81 | 17.11 | 0 |
+| Both orders | control | 337.65 | 409.80 | 54.03 | 19.73 | 17.97 | 0 |
+| Both orders | candidate | 335.60 | 416.95 | 58.00 | 19.37 | 17.11 | 0 |
+
+[Reverse-order and combined report](confirmation.json) · [Additional raw trials](confirmation.json.gz)

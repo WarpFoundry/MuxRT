@@ -1,0 +1,239 @@
+{
+  "external_tensor_mib": 640,
+  "model": "Qwen3-8B FP8 DSpark",
+  "prior_discovery": {
+    "held": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 0,
+      "limit_mib": 14809,
+      "observed_free_mib": null,
+      "probe_age_ms": null,
+      "probe_provider": "cuda",
+      "probe_state": "pending",
+      "reserved_mib": 0,
+      "unreserved_mib": 14809,
+      "grants": []
+    },
+    "before_release": {
+      "error": "no compatible plan fits physical device capacity",
+      "id": "held"
+    },
+    "after_release": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 14809,
+      "limit_mib": 14809,
+      "observed_free_mib": 15609,
+      "probe_age_ms": 138,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 0,
+      "unreserved_mib": 14809,
+      "grants": []
+    },
+    "second_result": {
+      "error": "no compatible plan fits physical device capacity",
+      "id": "released"
+    },
+    "after_execution": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 14809,
+      "limit_mib": 14809,
+      "observed_free_mib": 15609,
+      "probe_age_ms": 140,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 0,
+      "unreserved_mib": 14809,
+      "grants": []
+    },
+    "expected_tokens": [
+      1654,
+      525,
+      2661,
+      1447,
+      12,
+      400,
+      282,
+      2075
+    ]
+  },
+  "corrected_discovery": {
+    "held": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 0,
+      "limit_mib": 15850,
+      "observed_free_mib": null,
+      "probe_age_ms": null,
+      "probe_provider": "cuda",
+      "probe_state": "pending",
+      "reserved_mib": 0,
+      "unreserved_mib": 15850,
+      "grants": []
+    },
+    "before_release": {
+      "deadline_ms": 1200,
+      "elapsed_ms": 1200.068455,
+      "error": "deadline exceeded",
+      "error_kind": "deadline",
+      "first_dispatch_ms": null,
+      "id": "held",
+      "overdue_ms": 0.06845500000008542,
+      "plan": null,
+      "release_state": "queued",
+      "work_ms": 0.0
+    },
+    "after_release": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 15481,
+      "limit_mib": 15850,
+      "observed_free_mib": 15609,
+      "probe_age_ms": 134,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 0,
+      "unreserved_mib": 15850,
+      "grants": []
+    },
+    "second_result": {
+      "elapsed_ms": 20236.076764,
+      "first_dispatch_ms": 0.021848000000000003,
+      "id": "released",
+      "ok": {
+        "accepted_tokens": 6,
+        "proposed_tokens": 28,
+        "sibling_hits": 0,
+        "token_ids": [
+          1654,
+          525,
+          2661,
+          1447,
+          12,
+          400,
+          282,
+          2075
+        ],
+        "tree_rounds": 2,
+        "verification_steps": 2,
+        "verification_tokens": 7
+      },
+      "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@ea7845e9fa8827fcb00cc3cd4027e2d0375d2aa7c01659aa555e81d935d59c66@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+      "trace": [],
+      "work_ms": 20235.240033
+    },
+    "after_execution": {
+      "device_reserve_mib": 128,
+      "grantable_mib": 0,
+      "limit_mib": 15850,
+      "observed_free_mib": 701,
+      "probe_age_ms": 433,
+      "probe_provider": "cuda",
+      "probe_state": "ready",
+      "reserved_mib": 15360,
+      "unreserved_mib": 490,
+      "grants": [
+        15360
+      ]
+    },
+    "expected_tokens": [
+      1654,
+      525,
+      2661,
+      1447,
+      12,
+      400,
+      282,
+      2075
+    ]
+  },
+  "native_resolver_under_external_allocation": {
+    "previous": {
+      "cpu:0": 23054,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 14937
+    },
+    "corrected": {
+      "cpu:0": 31446,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15850
+    },
+    "used_mib": 913,
+    "free_mib": 14937,
+    "host_total_mib": 31446
+  },
+  "cuda_continuation_replay": {
+    "provider": {
+      "host_provider": "linux-host",
+      "timeout": "memory probe timed out after 2s",
+      "missing": "missing test:0",
+      "host_and_sibling_completed": true,
+      "recovered_queued_result": 42
+    },
+    "cuda": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "external_tensor_mib": 512,
+      "capacity_at_discovery_mib": 15850,
+      "free_at_discovery_mib": 14937,
+      "before": {
+        "device_reserve_mib": 128,
+        "grantable_mib": 15481,
+        "limit_mib": 15850,
+        "observed_free_mib": 15609,
+        "probe_age_ms": 60,
+        "probe_provider": "cuda",
+        "probe_state": "ready",
+        "reserved_mib": 0,
+        "unreserved_mib": 15850
+      },
+      "under_pressure": {
+        "device_reserve_mib": 128,
+        "grantable_mib": 14809,
+        "limit_mib": 15850,
+        "observed_free_mib": 14937,
+        "probe_age_ms": 45,
+        "probe_provider": "cuda",
+        "probe_state": "ready",
+        "reserved_mib": 0,
+        "unreserved_mib": 15850
+      },
+      "injected_resident_bound_mib": 15353,
+      "cold_admission_mib": 15362,
+      "first_dispatch_ms": 2081.171982,
+      "result": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "cpu_result_while_waiting": 42,
+      "reference_match": true,
+      "active_session": {
+        "before": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 15095,
+          "limit_mib": 15850,
+          "observed_free_mib": 15609,
+          "probe_age_ms": 975,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 386,
+          "unreserved_mib": 15464
+        },
+        "under_pressure": {
+          "device_reserve_mib": 128,
+          "grantable_mib": 14620,
+          "limit_mib": 15850,
+          "observed_free_mib": 14748,
+          "probe_age_ms": 68,
+          "probe_provider": "cuda",
+          "probe_state": "ready",
+          "reserved_mib": 386,
+          "unreserved_mib": 15464
+        },
+        "injected_fixed_workspace_mib": 14969,
+        "cancelled_sibling_released": true,
+        "continued_from_step": 1,
+        "reference_match": true
+      }
+    }
+  }
+}

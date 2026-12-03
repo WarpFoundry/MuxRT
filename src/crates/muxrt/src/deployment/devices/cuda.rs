@@ -7,7 +7,7 @@ pub fn discover(inventory: &mut Value) -> Result<()> {
         .args([
             "3s",
             "nvidia-smi",
-            "--query-gpu=uuid,memory.free,compute_cap,driver_version",
+            "--query-gpu=uuid,memory.used,memory.free,compute_cap,driver_version",
             "--format=csv,noheader,nounits",
         ])
         .output()?;
@@ -15,7 +15,7 @@ pub fn discover(inventory: &mut Value) -> Result<()> {
     let mut queues = Vec::new();
     for line in std::str::from_utf8(&out.stdout)?.lines() {
         let cols: Vec<_> = line.split(',').map(str::trim).collect();
-        let [uuid, free, cc, driver] = cols.as_slice() else {
+        let [uuid, used, free, cc, driver] = cols.as_slice() else {
             anyhow::bail!("invalid NVIDIA inventory row")
         };
         ensure!(uuid.starts_with("GPU-"), "missing CUDA UUID");
@@ -25,7 +25,9 @@ pub fn discover(inventory: &mut Value) -> Result<()> {
             format!("sm_{}", cc.replace('.', "")),
             format!("driver_{driver}")
         ]);
-        inventory["devices"][&id] = json!(free.parse::<u64>().context("GPU free memory")?);
+        let used = used.parse::<u64>().context("GPU used memory")?;
+        let free = free.parse::<u64>().context("GPU free memory")?;
+        inventory["devices"][&id] = json!(used + free);
         inventory["features"][&id] = features.clone();
         inventory["compute_devices"][&id] = json!({"provider":"cuda","ready":true,"worker_env":{"CUDA_VISIBLE_DEVICES":uuid},"memory_domains":[id,"cpu:0"],"features":features});
         queues.push(id);

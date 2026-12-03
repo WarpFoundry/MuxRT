@@ -24,11 +24,12 @@ def gpu_rows(fields):
 def probe():
     domains, compute = {}, {}
     if shutil.which("nvidia-smi"):
-        for uuid, free, cc, version in gpu_rows(
-            "uuid,memory.free,compute_cap,driver_version"
+        for uuid, used, free, cc, version in gpu_rows(
+            "uuid,memory.used,memory.free,compute_cap,driver_version"
         ):
             key = "cuda:" + uuid.strip()
-            domains[key] = int(free)
+            # Exclude driver-reserved memory while retaining capacity used by other clients.
+            domains[key] = int(used) + int(free)
             compute[key] = dict(
                 ready=True,
                 worker_env={"CUDA_VISIBLE_DEVICES": uuid.strip()},

@@ -1,18 +1,17 @@
 use contracts::Memory;
 use std::{fs, process::Command};
+
+pub(crate) fn host_memory_mib(field: &str) -> Option<u64> {
+    let info = fs::read_to_string("/proc/meminfo").ok()?;
+    let value = info.lines().find_map(|line| line.strip_prefix(field))?;
+    Some(value.split_whitespace().next()?.parse::<u64>().ok()? / 1024)
+}
+
 pub fn available(devices: &Memory) -> Memory {
     let mut result = Memory::new();
     if devices.contains_key("cpu:0") {
-        if let Ok(text) = fs::read_to_string("/proc/meminfo") {
-            if let Some(kib) = text.lines().find_map(|l| {
-                l.strip_prefix("MemAvailable:")?
-                    .split_whitespace()
-                    .next()?
-                    .parse::<u64>()
-                    .ok()
-            }) {
-                result.insert("cpu:0".into(), kib / 1024);
-            }
+        if let Some(mib) = host_memory_mib("MemAvailable:") {
+            result.insert("cpu:0".into(), mib);
         }
     }
     if devices.keys().any(|d| d.starts_with("cuda:")) {

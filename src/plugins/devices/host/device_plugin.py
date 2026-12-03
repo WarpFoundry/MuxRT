@@ -9,16 +9,20 @@ PLUGIN_ID = "linux-host"
 DEVICE_ABI = 1
 
 
-def available_memory():
+def _memory(field):
     for line in Path("/proc/meminfo").read_text().splitlines():
-        if line.startswith("MemAvailable:"):
+        if line.startswith(field + ":"):
             return {"cpu:0": int(line.split()[1]) // 1024}
-    raise RuntimeError("MemAvailable missing from /proc/meminfo")
+    raise RuntimeError(f"{field} missing from /proc/meminfo")
+
+
+def available_memory():
+    return _memory("MemAvailable")
 
 
 def probe():
     return {
-        "domains": available_memory(),
+        "domains": _memory("MemTotal"),
         "memory_probe": {
             "program": sys.executable,
             "args": [str(Path(__file__).resolve())],

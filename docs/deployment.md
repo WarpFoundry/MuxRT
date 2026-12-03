@@ -30,6 +30,8 @@ target/release/muxrt serve catalog.json /tmp/muxrt.sock
 
 每个域的额度 = 常驻内存 + 允许增长的缓存 + 可同时驻留的额外批量图 + max(加载临时内存，最大前向工作区 + 最大会话数 × 单会话内存)。常驻部分含权重和计划声明的常驻状态。最大批量、序列长度或输入形状决定实际需验证的执行范围。模型包通过资源声明及边界预热表达这些上限。配置 `memory_profile` 后还会用代表性输入测量并校准。启动时既检查已批额度，也重新读取支持探测的设备余量。任一域的额度不足，该实例启动失败。
 
+The catalog records the CUDA memory usable by applications and the total memory of each host domain. An explicit domain budget can lower the limit. The live probes separately read free VRAM and Linux `MemAvailable`. Cold admission checks both the configured limit and available memory, including the device reserve. External allocations can delay a model load even when its fixed grant fits the device. Releasing external memory allows admission to recover within the running service. [GPU pressure replay](../tests/evidence/stage-composition/placement/README.md#discovery-while-another-process-holds-vram)
+
 The CUDA backend uses `cuda.bindings` and PyTorch's `cudaMallocAsync`. Before marking the instance ready, it measures the initialized context and backs a private pool inside the fixed grant. A release target may set `outside_pool_mib` for driver and library allocations, including CUDA Graph storage. An explicit deployment value takes precedence, including zero. The default for older targets is 192 MiB. Raising this value leaves less space in the private pool at the same total grant. The backend checks actual driver use after warmup. Plugins using separate allocators must budget those allocations. The native Intel NPU backend loads and warms graphs and port buffers against the shared host memory domain. Other applications and the OS also use that domain. [Hardware qualification](acceptance.md#固定额度与串行预启动)
 
 ## 在服务运行中单独启动模型，并按实测值分配显存

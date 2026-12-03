@@ -5,10 +5,9 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 pub fn discover() -> Result<Value> {
-    let memory = crate::probe::available(&[("cpu:0".to_owned(), 0)].into());
-    ensure!(memory.contains_key("cpu:0"), "host memory unavailable");
+    let host_mib = crate::probe::host_memory_mib("MemTotal:").context("host memory unavailable")?;
     let mut inventory = json!({
-        "version":1, "live_probe":true, "gpu_reserve_mib":128, "devices":memory, "features":{},
+        "version":1, "live_probe":true, "gpu_reserve_mib":128, "devices":{"cpu:0":host_mib}, "features":{},
         "compute_devices":{}, "compute_probes":{}, "plugins":{}, "plans":[], "prewarm":[]
     });
     if let Some(plugin) = crate::settings::text("DEVICE_INVENTORY") {

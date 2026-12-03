@@ -1,0 +1,64 @@
+{
+  "08b-long": {
+    "request_policy": {
+      "task": "rsi-generate",
+      "max_output_tokens": 256,
+      "explicit_stop_ids": [
+        248046
+      ]
+    },
+    "recorded_in_panel_receipt": true
+  },
+  "08b-short": {
+    "request_policy": {
+      "task": "rsi-generate",
+      "max_output_tokens": 64,
+      "explicit_stop_ids": []
+    },
+    "recorded_in_panel_receipt": true
+  },
+  "4b-long": {
+    "request_policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 256,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "recorded_in_panel_receipt": true
+  },
+  "4b-short": {
+    "request_policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 64,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "recorded_in_panel_receipt": true
+  },
+  "8b-long": {
+    "request_policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 256,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "recorded_in_panel_receipt": true
+  },
+  "8b-short": {
+    "request_policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 64,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "recorded_in_panel_receipt": true
+  }
+}

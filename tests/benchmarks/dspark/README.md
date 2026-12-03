@@ -112,7 +112,7 @@ modules needed at inference. The worker can run the package with AxonMill
 absent from its Python import path. The FP8 variant also requires
 `--fp8-packed`, `--fp8-shared-input` and the pinned CUDA FP8 dependency above.
 Supply `--fp8-verify-tile 64` to select the optional column-tiled kernel
-for a split, block-128 FP8 verifier of up to 16 rows. The default dispatch
+for a block-128 FP8 verifier of up to 64 rows. The default dispatch
 uses the pinned kernel's own tiling.
 
 For tree verification, stage with `--threshold 0 --side-branches` and supply

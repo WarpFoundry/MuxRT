@@ -1,0 +1,80 @@
+{
+  "base": {
+    "source_sha256_uncompressed": "c53c35441cc0a0ee08f58bdec1cb624aa8cc2718a154afc45acf8d93b8e42802",
+    "exact_scored_positions": 4749,
+    "prefill_s": 123.29613280337071,
+    "reference_prefill_s": 124.7974041866837,
+    "fidelity_score": 100.0,
+    "committed": {
+      "warm_requests": 6,
+      "warm_median_ms": 329.093394,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_rows": 209920,
+        "weights": 0
+      }
+    },
+    "guarded": {
+      "warm_requests": 6,
+      "warm_median_ms": 325.02759199999997,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_indices": 328,
+        "embedding_rows": 0,
+        "weights": 0
+      }
+    },
+    "small_panel_prefill_s": 9.413044131040806
+  },
+  "fused": {
+    "source_sha256_uncompressed": "e962510ff85746303879d38a8bb1202451fee647fd36e9e3b551ad4435837ba5",
+    "exact_scored_positions": 4749,
+    "prefill_s": 115.51097639198997,
+    "reference_prefill_s": 122.0766939172754,
+    "fidelity_score": 100.0,
+    "committed": {
+      "warm_requests": 6,
+      "warm_median_ms": 334.2386645,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_rows": 209920,
+        "weights": 0
+      }
+    },
+    "guarded": {
+      "warm_requests": 6,
+      "warm_median_ms": 331.4084675,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_indices": 328,
+        "embedding_rows": 0,
+        "weights": 0
+      }
+    }
+  },
+  "w8": {
+    "source_sha256_uncompressed": "332d972e17f669bcd45926be7c120a84374b32bffe97ce354c7ca67b3dd4b6c3",
+    "exact_scored_positions": 4749,
+    "prefill_s": 113.64508311313693,
+    "reference_prefill_s": 120.6477308277972,
+    "fidelity_score": 43.11433885960998,
+    "committed": {
+      "warm_requests": 6,
+      "warm_median_ms": 318.91711150000003,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_rows": 209920,
+        "weights": 0
+      }
+    },
+    "guarded": {
+      "warm_requests": 6,
+      "warm_median_ms": 316.08857199999994,
+      "next_request_host_to_gpu_bytes": {
+        "embedding_indices": 328,
+        "embedding_rows": 0,
+        "weights": 0
+      }
+    }
+  },
+  "installed": {
+    "plan": "Qwen3.5-4B@8b925fc426f1d135238f3ef73a1005cb0c9fcbb782f7f5a5f2db29fced5f8f23@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "six_warm_median_ms": 330.6964255,
+    "worker_survived_both_invalid_ids": true
+  }
+}

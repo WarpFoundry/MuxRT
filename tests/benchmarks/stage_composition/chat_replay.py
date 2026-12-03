@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
+from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import call
 from tests.runtime.package_checkpoints import serve
 
@@ -37,6 +38,10 @@ def replay(deployment, request, reference, binary, *, trace_transfers=False):
                 tick = reply["trace"][-1]["resources"]
                 samples.append(dict(transfers=tick["transfers"], retained=tick["retained_weight_bytes"]))
             result["transfer_samples"] = samples
+        stop = call(sock, {"stop_model": plan})
+        if "error" in stop:
+            raise RuntimeError(stop)
+        wait_for_state(sock, plan, lambda row: row["state"] == "unloaded")
     return result
 
 

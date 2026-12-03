@@ -1,4 +1,6 @@
 """Cooperative greedy verification for independent linear proposal plugins."""
+from contextlib import nullcontext
+
 from runtime.speculation import decode_slice, greedy_commit
 
 
@@ -49,6 +51,13 @@ class LinearSession:
 
 class LinearDecoder:
     def __init__(self, target, options, verifier_factory=None, prepare=None):
+        try:
+            from torch import inference_mode
+        except ModuleNotFoundError as error:
+            if error.name != "torch":
+                raise
+            inference_mode = nullcontext
+        self.inference_mode = inference_mode
         self.target = target
         self.width = options.get('draft_tokens', 4)
         self.verifier_factory = verifier_factory
@@ -99,6 +108,5 @@ class LinearDecoder:
         if not isinstance(state, LinearSession):
             limited = getattr(self.target, 'step_with_budget', None)
             return limited(state, budget_ms) if budget_ms is not None and limited else self.target.step(state)
-        import torch
-        with torch.inference_mode():
+        with self.inference_mode():
             return decode_slice(self._advance, state, max_rounds=self.rounds, budget_ms=budget_ms)

@@ -145,7 +145,9 @@ impl Dispatcher {
     /// Select one compatible route whose current occupants can yield to the new request.
     /// A free independent route takes precedence even if it ranks below the busy one.
     pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
-        if !self.policy.schedules_deadlines() {
+        if !self.policy.schedules_deadlines()
+            || !self.residents.values().any(|resident| resident.busy.is_some())
+        {
             return Vec::new();
         }
         let Some(waiting) = self.entries.get(id) else {
@@ -154,21 +156,18 @@ impl Dispatcher {
         let now = Instant::now();
         let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
         let mut targets = Vec::new();
-        let mut fixed_grants = None;
+        let fixed_grants = std::cell::LazyCell::new(|| {
+            resources::fixed_grant_ledger(&self.catalog, &self.residents)
+        });
         for (route, plan) in routes {
             if !self.has_session_slot(waiting, route) {
                 continue;
             }
             if plan.fixed_memory.is_some() && !self.residents.contains_key(&route) {
-                let held = fixed_grants.get_or_insert_with(|| {
-                    let mut ledger = Ledger::new(&self.catalog.devices);
-                    self.charge_fixed_grants(&mut ledger);
-                    ledger
-                });
                 if plan
                     .resident_mib
                     .iter()
-                    .any(|(domain, &need)| need > held.unreserved(domain))
+                    .any(|(domain, &need)| need > fixed_grants.unreserved(domain))
                 {
                     continue;
                 }

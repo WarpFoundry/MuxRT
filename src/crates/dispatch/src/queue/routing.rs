@@ -108,10 +108,17 @@ impl Dispatcher {
     /// A cold fixed plan cannot borrow from any live fixed instance. Finish a request
     /// that has no other route instead of waiting forever behind a lifetime grant.
     pub fn fixed_capacity_denials(&mut self) -> Vec<(String, Value)> {
-        let mut held = Ledger::new(&self.catalog.devices);
-        if !self.charge_fixed_grants(&mut held) {
+        if self.entries.is_empty()
+            || !self
+                .residents
+                .keys()
+                .any(|&i| self.catalog.plans[i].fixed_memory.is_some())
+        {
             return Vec::new();
         }
+        let held = std::cell::LazyCell::new(|| {
+            resources::fixed_grant_ledger(&self.catalog, &self.residents)
+        });
         let mut replies = Vec::new();
         self.entries.retain(|id,e| {
             if e.bound.is_some() || e.parked.is_some() || e.cancelled { return true; }

@@ -9,6 +9,20 @@ enum Owner<'a> {
     Transfer(&'a str, &'a relocation::Reservation),
 }
 
+/// Only resident fixed grants remain unavailable for the lifetime of an instance.
+pub(super) fn fixed_grant_ledger<'a>(
+    catalog: &'a Catalog,
+    residents: &BTreeMap<usize, Resident>,
+) -> Ledger<'a> {
+    let mut ledger = Ledger::new(&catalog.devices);
+    for (&index, resident) in residents {
+        if catalog.plans[index].fixed_memory.is_some() {
+            ledger.charge(&resident.charged);
+        }
+    }
+    ledger
+}
+
 impl Dispatcher {
     // Admission and inspection enumerate the same owners. The hot path never serializes them.
     fn charges(&self, mut visit: impl FnMut(Owner<'_>, &Memory)) {
@@ -32,18 +46,6 @@ impl Dispatcher {
                 visit(Owner::Session(i, id), &self.catalog.plans[i].session_mib);
             }
         }
-    }
-
-    /// Lifetime grants cannot be borrowed while their instances remain resident.
-    pub(super) fn charge_fixed_grants(&self, held: &mut Ledger) -> bool {
-        let mut charged = false;
-        for (&i, resident) in &self.residents {
-            if self.catalog.plans[i].fixed_memory.is_some() {
-                held.charge(&resident.charged);
-                charged = true;
-            }
-        }
-        charged
     }
 
     pub(super) fn ledger(&self) -> Ledger<'_> {

@@ -50,6 +50,34 @@ class DSparkVerification(unittest.TestCase):
         self.assertEqual(actual["verification_tokens"], len(actual["token_ids"]) - 1)
         return actual
 
+    def test_extended_queries_preserve_trained_prefix_and_greedy_target(self):
+        from transformers import DynamicCache
+
+        base = SimpleNamespace(speculative_target=self.target)
+        old = DSpark(base, self.draft, 0)
+        wide = DSpark(base, self.draft, 0, proposal_horizon=7)
+        torch.manual_seed(471)
+        features = torch.randn(1, 3, 64)
+        positions = torch.arange(20)[None]
+        masks = torch.full((1, 7), self.draft.mask_token_id)
+        masks[:, 0] = 3
+        with torch.inference_mode():
+            caches = [DynamicCache(), DynamicCache()]
+            hidden, _ = old.draft_scores(masks[:, :4], positions, caches[0], features, 3)
+            extended, _ = wide.draft_scores(masks, positions, caches[1], features, 3)
+            torch.testing.assert_close(extended[:, :4], hidden)
+            self.assertEqual([cache.get_seq_length() for cache in caches], [3, 3])
+            data = dict(input_ids=[1, 17, 6], max_new_tokens=15)
+            outputs = []
+            for plugin in (old, wide):
+                session = plugin.open("spec-generate", data)
+                while "output" not in (reply := plugin.step(session)):
+                    pass
+                outputs.append(reply["output"]["token_ids"])
+                session.close()
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertEqual(self.draft.block_size, 4)
+
     def test_rejection_and_early_stop(self):
         result = self.compare(self.target, self.draft, 14, [])
         self.assertLess(result["accepted_tokens"], result["proposed_tokens"])

@@ -16,7 +16,7 @@ class DecodeSession:
 
 
 class DSpark:
-    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0, side_branches=False, branch_lengths=None):
+    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0, side_branches=False, branch_lengths=None, proposal_horizon=None):
         self.target = target
         self.decoder = target.speculative_target
         self.draft = draft
@@ -25,12 +25,15 @@ class DSpark:
             raise ValueError("a speculative step requires at least one round")
         if min(lookup_width, extension_width) < 0 or lookup_ngram < 1:
             raise ValueError("invalid DSpark history proposal limits")
-        if 0 < extension_width < draft.block_size:
+        self.proposal_width = draft.block_size if proposal_horizon is None else proposal_horizon
+        if type(self.proposal_width) is not int or self.proposal_width < draft.block_size:
+            raise ValueError("proposal horizon must cover the trained draft block")
+        if 0 < extension_width < self.proposal_width:
             raise ValueError("extension width must cover the trained draft block")
         self.lookup_width = lookup_width
         self.lookup_ngram = lookup_ngram
         self.extension_width = extension_width
-        self.verify_width = max(draft.block_size, extension_width)
+        self.verify_width = max(self.proposal_width, extension_width)
         self.rounds_per_step = rounds_per_step
         build_selector = getattr(target, "build_draft_selector", None)
         self.selector = build_selector(draft) if build_selector else None
@@ -39,8 +42,8 @@ class DSpark:
             from runtime.speculation import branch_layout
             if threshold or extension_width or lookup_width or not callable(getattr(self.selector, "top_two", None)):
                 raise ValueError("side branches require full learned proposals and a top-two selector")
-            self.branch_lengths = tuple(branch_lengths) if branch_lengths else (1,) * draft.block_size
-            self.tree_parents = branch_layout(draft.block_size, self.branch_lengths)
+            self.branch_lengths = tuple(branch_lengths) if branch_lengths else (1,) * self.proposal_width
+            self.tree_parents = branch_layout(self.proposal_width, self.branch_lengths)
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
 
     def open(self, task, payload):
@@ -93,6 +96,21 @@ class DSpark:
 
     def draft_scores(self, masks, positions, draft_cache, features, start):
         from deepspec.eval.dspark.draft_ops import forward_dspark_draft_block
+        if self.proposal_width > self.draft.block_size:
+            import torch
+            width = self.proposal_width
+            trained = self.draft.block_size
+            # Extra query positions can read the original block, while the
+            # trained queries retain exactly their original bidirectional context.
+            mask = torch.ones((1, 1, width, start + width), dtype=torch.bool, device=masks.device)
+            mask[:, :, :trained, start + trained:] = False
+            hidden = self.draft._forward_backbone(
+                target_hidden_states=features, noise_embedding=self.draft.embed_tokens(masks),
+                position_ids=positions[:, draft_cache.get_seq_length():start + width], attention_mask=mask,
+                past_key_values=draft_cache, use_cache=True, is_causal=False,
+            )
+            draft_cache.crop(start)
+            return hidden, self.draft.compute_logits(hidden)
 
         hidden = forward_dspark_draft_block(
             self.draft, draft_input_ids=masks, position_ids=positions,
@@ -160,7 +178,7 @@ class DSpark:
         stops = set(payload.get("stop_ids", ()))
         device = self.decoder.device
         prompt = torch.tensor([ids], device=device)
-        width = self.draft.block_size
+        width = self.proposal_width
         positions = torch.arange(len(ids) + cap + width + 1, device=device)[None, :]
         target_cache = verifier.cache if verifier is not None else DynamicCache()
         draft_cache = DynamicCache()
@@ -282,7 +300,7 @@ class DSpark:
         children = [[] for _ in parents]
         for node, parent in enumerate(parents[1:], 1):
             children[parent].append(node)
-        width = self.draft.block_size
+        width = self.proposal_width
         result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
         uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
@@ -351,4 +369,4 @@ def bind(target, context, options):
     return DSpark(target, draft, threshold, int(options.get("rounds_per_step", 1)),
                   int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)),
                   int(options.get("extension_width", 0)), bool(options.get("side_branches", False)),
-                  options.get("branch_lengths"))
+                  options.get("branch_lengths"), options.get("proposal_horizon"))

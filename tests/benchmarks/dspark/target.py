@@ -64,6 +64,7 @@ def load(context):
                 from axonmill.runtime.graph_norm import bind as bind_graph_norm
             extension = graph_options.get("extension_width", 0)
             draft_width = json.loads((root / "draft/config.json").read_text())["block_size"]
+            draft_width = graph_options.get("proposal_horizon", draft_width)
             tree_width = sum(graph_options.get("branch_lengths") or [1] * draft_width) if graph_options.get("side_branches") else 0
             width = max(extension, draft_width + tree_width) + 1
             bind_graph_norm(model, width, settings["fuse_reduction"], classes=("Qwen3RMSNorm",))

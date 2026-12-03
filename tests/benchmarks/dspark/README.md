@@ -128,3 +128,10 @@ continuations from the first three forks. Extra draft tokens use the learned
 Markov selector conditioned on their own preceding token. Compare the number
 of target passes, end-to-end decode time, output agreement and task scores
 when changing the tree. Kernel reduction order can change greedy choices.
+
+`--proposal-horizon N` appends prediction positions beyond the trained block.
+The original positions keep their training-time attention range. Extra draft
+queries can read the entire block. Both linear and tree policies verify every
+emission with the target. The draft configuration and checkpoint stay intact.
+Longer horizons change proposal quality and arithmetic shapes. Benchmark them
+on both short and long requests before selecting a package.

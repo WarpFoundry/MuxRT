@@ -30,6 +30,10 @@ def panel(args):
 
 
 def stage(args):
+    trained_width = json.loads((args.draft / "config.json").read_text())["block_size"]
+    horizon = trained_width if args.proposal_horizon is None else args.proposal_horizon
+    if horizon < trained_width:
+        raise ValueError("proposal horizon must cover the trained draft block")
     if args.branch_lengths:
         args.side_branches = True
     if args.side_branches and (not args.graph_runtime or not args.selector or args.threshold != 0
@@ -65,7 +69,7 @@ def stage(args):
                 shutil.copyfile(args.graph_runtime / filename, root / filename)
                 optional_files.append(filename)
         (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context,
-                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile, "side_branches": args.side_branches, "branch_lengths": args.branch_lengths}))
+                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile, "side_branches": args.side_branches, "branch_lengths": args.branch_lengths, "proposal_horizon": horizon}))
         optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
@@ -129,7 +133,7 @@ def stage(args):
     if args.mlp_graph:
         names = optional_files if args.graph_on == "draft" else target_operators
         shutil.copyfile(args.mlp_graph, root / "mlp_graph.py")
-        width = json.loads((args.draft / "config.json").read_text())["block_size"]
+        width = horizon
         (root / "mlp_graph.json").write_text(json.dumps({"on": args.graph_on, "draft_width": width}))
         names.extend(["mlp_graph.py", "mlp_graph.json"])
     if args.group_projections:
@@ -146,7 +150,7 @@ def stage(args):
                                                            rounds_per_step=args.rounds_per_step,
                                                            lookup_width=args.lookup_width, lookup_ngram=args.lookup_ngram,
                                                            extension_width=args.extension_width, side_branches=args.side_branches,
-                                                           branch_lengths=args.branch_lengths)),
+                                                           branch_lengths=args.branch_lengths, proposal_horizon=args.proposal_horizon)),
                   plugin_warmups=dict(speculative_decoding=probe))
     manifest = dict(abi=1, model=args.model, tasks=tasks, entrypoint="target:load",
                     files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
@@ -308,6 +312,7 @@ def main():
         if action == "stage":
             p.add_argument("--chat-adapter", type=Path, help="stage the checkpoint chat renderer for both profiles")
             p.add_argument("--lookup-width", type=int, default=0)
+            p.add_argument("--proposal-horizon", type=int, help="append masked draft positions beyond the trained horizon")
             p.add_argument("--branch-lengths", nargs="+", type=int)
             p.add_argument("--side-branches", action="store_true")
             p.add_argument("--graph-runtime", type=Path, help="bundle the resident verifier from this operator directory")

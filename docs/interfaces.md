@@ -69,3 +69,7 @@ SDK 直连和共享服务可将运行事件写入同一目录。启动进程前�
 多个进程共用目录时使用相同轮转参数。默认配置在新目录中最多保留 4 MiB JSONL。原始输入、输出、错误文本和插件任意遥测字段均排除在文件日志之外。各模型插件自行写入的 stderr 属于插件自身的输出。
 
 共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../src/crates/muxrt/src/journal.rs) · [实机证据](../tests/evidence/small-gpu/runtime-journal.json)
+
+### Worker execution timing
+
+Set `MUXRT_MEASURE_WORKER_STEPS=1` before starting a cooperative Python worker and request a trace to inspect its host-side execution time. A single tick reports `resources.worker_step_us`. Batched forwards and ticks report the same `worker_batch_us` interval on each successful row. Count that interval once per batch. Timing begins after parsing the command and ends before the final pool sample, response encoding and transport. Asynchronous device work can outlive this interval. Compare it to the service dispatch-to-finish time when diagnosing contention. The default leaves the timing clock disabled.

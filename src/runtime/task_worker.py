@@ -1,5 +1,7 @@
 """Cooperative ABI 1 session driver. The plan's adapter owns its execution graph."""
 import json
+import os
+from time import perf_counter_ns
 from pathlib import Path
 import sys
 
@@ -86,6 +88,7 @@ class ActiveSession:
 
 
 def serve(load, *, output=None, checkpoint_factory=None):
+    measure_steps = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
     sessions = {}
     backend = None
     fixed_pool = None
@@ -144,6 +147,7 @@ def serve(load, *, output=None, checkpoint_factory=None):
         try:
             req = json.loads(line)
             op = req["op"]
+            started = perf_counter_ns() if measure_steps and op in ("tick", "batch", "tick_batch") else None
             result = None
             if op == "hello":
                 result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
@@ -273,6 +277,16 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 backend = None
             else:
                 raise ValueError(f"unknown worker operation {op}")
+            if started is not None:
+                elapsed_us = (perf_counter_ns() - started) / 1000
+                # A batch has one elapsed interval, shared by all successful rows.
+                rows = [result] if op == "tick" else [row["ok"] for row in result if "ok" in row]
+                field = "worker_step_us" if op == "tick" else "worker_batch_us"
+                for row in rows:
+                    if row.get("telemetry") is None:
+                        row["telemetry"] = {}
+                    if isinstance(row["telemetry"], dict):
+                        row["telemetry"][field] = elapsed_us
             if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache",
                       "trim_memory", "renew_resident") and read_pools is not None:
                 result = dict(result or {}, resident_pool_bytes=read_pools())

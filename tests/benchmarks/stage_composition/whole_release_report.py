@@ -1,5 +1,6 @@
 """Recheck the paired decode and request measurements for whole optimized releases."""
 
+import argparse
 from pathlib import Path
 import json
 
@@ -18,13 +19,16 @@ def rates(trials):
 def main():
     root = Path(__file__).resolve().parents[3]
     directory = root / "tests/evidence/stage-composition/whole-release"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=Path, default=directory)
+    args = parser.parse_args()
     history = json.loads((directory.parent / "summary.json").read_text())["panels"]
     references = {name: root / row["reference"] for name, row in history.items()}
     references["08b-long"] = directory / "reference-08b-long.jsonl.gz"
     summary = {}
     for name, reference in sorted(references.items()):
         old = load(reference)
-        path = directory / f"{name}.jsonl.gz"
+        path = args.runs / f"{name}.jsonl.gz"
         rows = [json.loads(line) for line in trace_bytes(path).splitlines()]
         # The service client records a single sequence; the historical report
         # accepts a batch dimension, including for batch one.

@@ -117,6 +117,8 @@ def main():
         parser.error('missing reference traces: ' + ', '.join(sorted(missing)))
     summary = {name: dict(decode_tok_s=throughput(rows.values()),
                           decode_tokens=sum(r['decode_tokens'] for r in rows.values()),
+                          request_output_tok_s=(sum(len(r['token_ids'][0]) for r in rows.values())
+                                                / sum(r['elapsed_s'] for r in rows.values())),
                           ratios={base: paired(arms[base], rows) for base in references})
                for name, rows in arms.items()}
     if args.by_source:

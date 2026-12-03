@@ -1,0 +1,87 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 59.780116231949194,
+      "decode_tokens": 8932,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 2.2267290793363905,
+          "paired_prompt_bootstrap_95": [
+            1.8401457602581086,
+            2.8695952545210406
+          ],
+          "exact_requests": 28,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 26.846605088466738,
+      "decode_tokens": 8896,
+      "ratios": {
+        "official": {
+          "ratio": 0.4490892085974015,
+          "paired_prompt_bootstrap_95": [
+            0.3484812022024938,
+            0.5434352113253423
+          ],
+          "exact_requests": 28,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "packed_draft_w4": {
+      "decode_tok_s": 82.34923417547382,
+      "decode_tokens": 8928,
+      "ratios": {
+        "official": {
+          "ratio": 1.3775355313120432,
+          "paired_prompt_bootstrap_95": [
+            1.346479596593023,
+            1.4126203355142644
+          ],
+          "exact_requests": 46,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 3.067398425391631,
+          "paired_prompt_bootstrap_95": [
+            2.5412609631553704,
+            3.9279494406714583
+          ],
+          "exact_requests": 28,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "e3b9e3680aead165ea719aa975b700d20c930c28c8de5a027564956428a46df6",
+    "ar": "824b863f05ebcdd5f968956c022b5e2cd644c70304960ed81d8242e4420a19f4",
+    "packed_draft_w4": "8336ba069a5d7a0affa36c3d57c1005ddee59d574975af1479f09b79157397f7"
+  }
+}

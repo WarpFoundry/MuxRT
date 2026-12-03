@@ -21,6 +21,15 @@ A separate eager BF16 instrumented pass measured 164 rounds. Target verification
 
 The combined 8B package kept the official FP8 target checkpoint intact and reached 5.42× its ordinary Transformers decode rate and 1.38× the independently executed official DSpark rate. It matched the official speculative tokens on 42/42 requests and ordinary decoding on 27/42. The 95% paired-prompt interval for the ratio to ordinary decoding was 4.75–6.06 and the interval against official speculation was 1.34–1.42. A separate deployed chat with message history used the checkpoint's template. Both profiles returned the same three tokens for “Mars” and EOS; the speculative profile accepted two draft tokens. The shipped eager package ran with its operator sources bundled and the AxonMill checkout absent from the worker import path. [Chat receipt](../tests/evidence/dspark-qwen3-8b-fp8/decode/chat.json) · [Package recipe](../tests/benchmarks/dspark/README.md)
 
+On the 32 held-out prompts with a 256-token cap and natural EOS, the same 8B configuration delivered 82.35 tok/s, versus 59.78 for official DSpark and 26.85 for ordinary generation. Its advantage over official speculation held at 1.38× (paired 95% interval 1.35–1.41), while its advantage over ordinary generation fell to 3.07×. The 5× speculative threshold for this workload is 298.90 tok/s. MuxRT matched 46/64 official speculative sequences and 28/64 ordinary sequences. The official speculative and ordinary implementations also matched on 28/64. [Held-out traces](../tests/evidence/dspark-qwen3-8b-fp8/decode/heldout/report.json) · [Reference answer spot checks](../tests/evidence/dspark-qwen3-8b-fp8/decode/heldout/answer-checks.json)
+
+| Held-out source (8 prompts, 2 passes each) | Official DSpark tok/s | MuxRT tok/s | Exact outputs vs DSpark | MuxRT decode tokens per verification |
+| --- | ---: | ---: | ---: | ---: |
+| MMLU-Pro | 109.6 | 149.7 | 14/16 | 5.54 |
+| MBPP | 111.6 | 154.2 | 16/16 | 5.76 |
+| CMRC2018 | 64.5 | 85.1 | 16/16 | 3.19 |
+| CrossWOZ | 39.7 | 55.0 | 0/16 | 2.00 |
+
 Before packing the draft, instrumented target verification averaged 29.49 ms per round and draft proposal took 9.58 ms. [8B proposal and verification timing](../tests/evidence/dspark-qwen3-8b-fp8/decode/round-phases.json)
 
 On 32 separate mixed-domain prompts with natural EOS and a 256-token cap, the BF16 4B target with W4A16 draft measured 99.96 tok/s, versus 92.99 for official BF16 DSpark and 42.65 for official ordinary generation. The two speculative arms both generated 8,504 post-prefill tokens in 64 requests, but only 52/64 complete outputs agreed. The paired throughput ratio was 1.075 (95% interval 1.039–1.104). [Held-out timings and full outputs](../tests/evidence/dspark-qwen3-4b/decode/heldout/report.json)

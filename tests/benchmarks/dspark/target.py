@@ -56,7 +56,10 @@ def load(context):
         config = root / "norm_config.json"
         settings = json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True}
         if (root / "verifier_graph.json").is_file():
-            from axonmill.runtime.graph_norm import bind as bind_graph_norm
+            if (root / "graph_norm.py").is_file():
+                from .graph_norm import bind as bind_graph_norm
+            else:
+                from axonmill.runtime.graph_norm import bind as bind_graph_norm
             extension = json.loads((root / "verifier_graph.json").read_text()).get("extension_width", 0)
             width = max(extension, json.loads((root / "draft/config.json").read_text())["block_size"]) + 1
             bind_graph_norm(model, width, settings["fuse_reduction"], classes=("Qwen3RMSNorm",))
@@ -119,8 +122,12 @@ def load(context):
         return None
 
     if (root / "verifier_graph.json").is_file():
-        from axonmill.runtime.dense_verifier import DenseVerifier
-        capacity = json.loads((root / "verifier_graph.json").read_text())["capacity"]
+        if (root / "dense_verifier.py").is_file():
+            from .dense_verifier import DenseVerifier
+        else:
+            from axonmill.runtime.dense_verifier import DenseVerifier
+        graph_options = json.loads((root / "verifier_graph.json").read_text())
+        capacity = graph_options["capacity"]
         graph = None
 
         def open_verifier(layers, width, length):
@@ -132,7 +139,10 @@ def load(context):
             if graph is None:
                 if (root / "fp8_graph.py").is_file():
                     from .fp8_graph import bind as bind_fp8_graph
-                    bind_fp8_graph(model, width)
+                    if graph_options.get("column_tile"):
+                        bind_fp8_graph(model, width, column_tile=graph_options["column_tile"])
+                    else:
+                        bind_fp8_graph(model, width)
                 graph = DenseVerifier(model, layers, capacity)
             return graph.open()
 

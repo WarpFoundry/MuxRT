@@ -104,3 +104,13 @@ for its continuation. It appends matched tokens up to that total proposal
 width. The tentative prefix never enters the index. A fixed verifier captures
 one extra input for the current token and pads shorter proposals causally.
 The reply counts accepted extension tokens separately from learned tokens.
+
+To ship the resident target verifier inside a model package, pass
+`--graph-runtime "$AXONMILL/axonmill/runtime"` when staging. This enables
+the graph verifier and bundles the graph, KV transaction, and normalization
+modules needed at inference. The worker can run the package with AxonMill
+absent from its Python import path. The FP8 variant also requires
+`--fp8-packed`, `--fp8-shared-input` and the pinned CUDA FP8 dependency above.
+Supply `--fp8-verify-tile 64` to select the optional column-tiled kernel
+for a split, block-128 FP8 verifier of up to 16 rows. The default dispatch
+uses the pinned kernel's own tiling.

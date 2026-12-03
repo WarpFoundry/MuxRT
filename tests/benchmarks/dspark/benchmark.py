@@ -30,6 +30,8 @@ def panel(args):
 
 
 def stage(args):
+    if args.fp8_verify_tile and not (args.fp8_packed and (args.graph_runtime or args.verifier_graph)):
+        raise ValueError("explicit FP8 verifier tiling requires a packed FP8 graph profile")
     root = args.output
     root.mkdir()
     file_sets = {}
@@ -45,8 +47,18 @@ def stage(args):
     shutil.copyfile(HERE / "target.py", root / "target.py")
     shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
     optional_files = []
+    if args.graph_runtime:
+        args.verifier_graph = True
     if args.verifier_graph:
-        (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context, "extension_width": args.extension_width}))
+        if args.graph_runtime:
+            files = ["dense_verifier.py", "speculative_graph.py", "speculative_gdn.py"]
+            if args.norm and args.norm_mode != "draft":
+                files.extend(["graph_norm.py", "norm.py"])
+            for filename in files:
+                shutil.copyfile(args.graph_runtime / filename, root / filename)
+                optional_files.append(filename)
+        (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context,
+                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile}))
         optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
@@ -62,7 +74,13 @@ def stage(args):
         if overlay is None:
             continue
         meta = json.loads((overlay / "metadata.json").read_text())
-        loader = args.overlay_runtime or (overlay / "torchao_weights.py")
+        loader = overlay / "torchao_weights.py"
+        if args.overlay_runtime:
+            loader = args.overlay_runtime
+        elif args.graph_runtime and not loader.is_file():
+            loader = args.graph_runtime / "torchao_weights.py"
+        if (args.graph_runtime or args.overlay_runtime) and not loader.is_file():
+            raise ValueError(f"missing package weight loader: {loader}")
         if loader.is_file() and "torchao_weights.py" not in target_operators:
             shutil.copyfile(loader, root / "torchao_weights.py")
             target_operators.append("torchao_weights.py")
@@ -78,6 +96,8 @@ def stage(args):
         files = ["fp8_packed.py", "grouped.py"]
         if args.verifier_graph:
             files.append("fp8_graph.py")
+            if args.fp8_verify_tile:
+                files.append("fp8_verify_tile.py")
         for filename in files:
             shutil.copyfile(args.fp8_shared_input.parent / filename, root / filename)
             target_operators.append(filename)
@@ -280,6 +300,8 @@ def main():
         if action == "stage":
             p.add_argument("--chat-adapter", type=Path, help="stage the checkpoint chat renderer for both profiles")
             p.add_argument("--lookup-width", type=int, default=0)
+            p.add_argument("--graph-runtime", type=Path, help="bundle the resident verifier from this operator directory")
+            p.add_argument("--fp8-verify-tile", default=0, type=int, choices=(0, 32, 64, 128))
             p.add_argument("--extension-width", type=int, default=0)
             p.add_argument("--lookup-ngram", type=int, default=5)
             p.add_argument("--rounds-per-step", type=int, default=1)

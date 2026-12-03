@@ -1,0 +1,212 @@
+{
+  "protocol": "speculative-greedy-v1",
+  "panel_waves": 14,
+  "repeats": 5,
+  "roles": {
+    "baseline": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 178.6537619481096,
+      "output_tok_s": 25.076438084193416,
+      "wave_p50_ms": 2430.781538991141,
+      "wave_p95_ms": 2500.695149996318
+    },
+    "official": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 54.38039599295007,
+      "output_tok_s": 82.38262922139793,
+      "wave_p50_ms": 628.0671479908051,
+      "wave_p95_ms": 1146.4101840101648,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3670,
+        "proposed_tokens": 5515,
+        "acceptance_rate": 0.6654578422484134
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 810
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 810,
+        "tokens_per_step": 5.444444444444445
+      }
+    },
+    "muxrt": {
+      "waves": 70,
+      "sequences": 70,
+      "output_tokens": 4480,
+      "elapsed_s": 56.11930249919533,
+      "output_tok_s": 79.82993017534808,
+      "wave_p50_ms": 649.4287194946082,
+      "wave_p95_ms": 1201.8996469851118,
+      "draft": {
+        "waves": 70,
+        "accepted_tokens": 3670,
+        "proposed_tokens": 5250,
+        "acceptance_rate": 0.699047619047619
+      },
+      "verification": {
+        "waves": 70,
+        "steps": 800
+      },
+      "acceptance_length": {
+        "waves": 70,
+        "committed_tokens": 4410,
+        "steps": 800,
+        "tokens_per_step": 5.5125
+      }
+    }
+  },
+  "greedy_mismatches": {
+    "baseline": {
+      "sequences": 0,
+      "first": null
+    },
+    "official": {
+      "sequences": 25,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 3,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    },
+    "muxrt": {
+      "sequences": 25,
+      "first": {
+        "repeat": 0,
+        "id": "gsm8k/1",
+        "sequence": 0,
+        "offset": 3,
+        "expected_length": 64,
+        "actual_length": 64
+      }
+    }
+  },
+  "official_token_parity": {
+    "matched_sequences": 70,
+    "sequences": 70
+  },
+  "speedup_over_baseline": {
+    "official": 3.2852604083881705,
+    "muxrt": 3.1834636923841177
+  },
+  "muxrt_over_official": {
+    "pooled": 0.969014110496648,
+    "by_repeat": {
+      "0": 0.9654984285058438,
+      "1": 0.9759640491012714,
+      "2": 0.9768442010253507,
+      "3": 0.9615498642303647,
+      "4": 0.9682201166968983
+    },
+    "median": 0.9682201166968983,
+    "median_lower_95": 0.9615498642303647,
+    "median_upper_95": 0.9768442010253507
+  },
+  "verdict": "greedy_output_mismatch",
+  "trace_sha256": {
+    "baseline": "0c3c72b99d4e0a4f236a4b42380e80f40334266ee2c895d2ca09ade2d28272f1",
+    "official": "1db7d46fe0c3de29f348e24fd11abfb55b28c059061d19d71e8baa033310d341",
+    "muxrt": "e611966873722082fe25c89d780370a851958ef5ec74ff8645d29d6597a71afd"
+  },
+  "fidelity": {
+    "official-vs-ar": {
+      "exact_sequences": 45,
+      "mismatched_prompt_ids": [
+        "gsm8k/1",
+        "gsm8k/5",
+        "mbpp/0",
+        "mbpp/1",
+        "mt-bench/0"
+      ]
+    },
+    "muxrt-vs-ar": {
+      "exact_sequences": 45,
+      "mismatched_prompt_ids": [
+        "gsm8k/1",
+        "gsm8k/5",
+        "mbpp/0",
+        "mbpp/1",
+        "mt-bench/0"
+      ]
+    },
+    "muxrt-vs-official": {
+      "exact_sequences": 70,
+      "mismatched_prompt_ids": []
+    }
+  },
+  "setup": {
+    "gpu": "NVIDIA GeForce RTX 5060 Ti (16 GB)",
+    "draft_dtype": "bfloat16",
+    "target_weights": "Qwen/Qwen3-8B-FP8 with FP8 E4M3 blockwise matrices, BF16 nonquantized weights",
+    "block_shape": [
+      128,
+      128
+    ],
+    "activation_dtype": "dynamic FP8 with BF16 module output",
+    "original_evaluator": "deepseek-ai/DeepSpec@005e03b81cec38b7da6399833d609ee89a2587f2 deepspec.eval.dspark.evaluator.Qwen3DSparkEvaluator.generate_one_sample",
+    "hf_fp8_kernel": "kernels-community/finegrained-fp8@11ecd2182a4efedc61eaf8f91f599e62e77791e1 (v1)",
+    "transformers": "5.10.2",
+    "torch": "2.8.0+cu128",
+    "triton": "3.4.0",
+    "kernels": "0.12.3",
+    "accelerate": "1.12.0",
+    "models": {
+      "Qwen/Qwen3-8B-FP8": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+      "deepseek-ai/dspark_qwen3_8b_block7": "03326e5043815da1f81b109078b2889737c26017"
+    },
+    "batch": 1,
+    "max_new_tokens": 64,
+    "temperature": 0,
+    "threshold": 0.3,
+    "warmup": 2,
+    "repeats": 5,
+    "panel_sha256": "e4f5ff6504937f2b95809967723bfa7aedb757de4eedf7beb6fd86d4d693d462",
+    "stock_arms": [
+      "ar",
+      "official"
+    ],
+    "muxrt_operators": [
+      "target affine RMS with native PyTorch reduction",
+      "cached draft-only Markov selector"
+    ],
+    "context_limit": 320,
+    "source_model": "The DeepSpec paper reported a BF16 target, while these three arms use the same vendor FP8 target checkpoint."
+  },
+  "service_start": {
+    "fixed_memory": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 14898167808,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "ready": true,
+          "verification_steps": 2
+        },
+        "driver_mib": 14860,
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808,
+        "used_bytes": 14265913442
+      },
+      "reserved_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+      }
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  }
+}

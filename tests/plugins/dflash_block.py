@@ -105,6 +105,29 @@ class BlockDecoding(unittest.TestCase):
             self.assertEqual(reply["output"]["token_ids"], self.decode(prompt, cap)["token_ids"])
             self.assertEqual("sibling_hits" in reply["output"], fits)
 
+        from copy import copy
+        draft = copy(self.plugin.draft)
+        slot = CpuTree(draft.target_layer_ids, (-1, 0, 1, 2, 0, 4))
+        def propose(hidden, anchor, previous, forks):
+            # Force both alternate edges to match independent target predictions.
+            ids = torch.cat((slot.prefix, anchor), dim=1)
+            branch = []
+            for _ in range(forks):
+                token = model(ids).logits[:, -1].argmax(-1, keepdim=True)
+                branch.append(token)
+                ids = torch.cat((ids, token), dim=1)
+            return ((branch[0] + 1) % model.config.vocab_size).expand(1, 3), torch.cat(branch, dim=1)
+        draft.propose_from_hidden = propose
+        base = SimpleNamespace(speculative_target=model, open_dflash_tree_verifier=lambda *args: slot)
+        engine = DFlash(base, draft, 4, 1, continuation_length=2)
+        self.assertEqual(engine.parents, slot.parents)
+        session = engine.open("spec-generate", dict(input_ids=prompt, max_new_tokens=11))
+        while "output" not in (reply := engine.step(session)):
+            pass
+        self.assertEqual(reply["output"]["token_ids"], self.decode(prompt, 11)["token_ids"])
+        self.assertGreaterEqual(reply["output"]["accepted_tokens"], 6)
+        self.assertGreater(reply["output"]["sibling_hits"], 0)
+
     def test_private_proposal_vocabulary_cannot_change_target_verification(self):
         import torch
         from unittest.mock import patch

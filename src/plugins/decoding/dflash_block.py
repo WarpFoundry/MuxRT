@@ -29,7 +29,7 @@ class Session(SimpleNamespace):
 
 
 class DFlash:
-    def __init__(self, base, draft, width, rounds_per_step, min_width=None, sibling_count=0):
+    def __init__(self, base, draft, width, rounds_per_step, min_width=None, sibling_count=0, continuation_length=0):
         self.base = base
         self.target = base.speculative_target
         self.draft = draft
@@ -39,11 +39,15 @@ class DFlash:
         if not 2 <= self.min_width <= width <= draft.block_size or rounds_per_step < 1:
             raise ValueError('invalid draft width or rounds per scheduling step')
         self.parents = ()
-        if sibling_count:
+        if sibling_count or continuation_length:
             from runtime.speculation import branch_layout
-            if not 0 < sibling_count < width or self.min_width != width:
+            nodes = sibling_count or continuation_length
+            if (sibling_count and continuation_length) or not 0 < nodes < width or self.min_width != width:
                 raise ValueError("DFlash alternatives require a fixed draft width and valid fork count")
-            self.parents = branch_layout(width - 1, (1,) * sibling_count)
+            if continuation_length and not callable(getattr(draft, "propose_from_hidden", None)):
+                raise ValueError("a draft continuation needs a path-conditioned proposer")
+            lengths = (continuation_length,) if continuation_length else (1,) * sibling_count
+            self.parents = branch_layout(width - 1, lengths)
         self.children = [[] for _ in self.parents]
         for node, parent in enumerate(self.parents[1:], 1):
             self.children[parent].append(node)
@@ -329,4 +333,5 @@ def bind(target, context, options):
         else:
             draft.refine_proposals = target.build_dflash_refiner(path, checkpoint, options)
     return DFlash(target, draft, options.get('block_size', draft.block_size),
-                  options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0))
+                  options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0),
+                  options.get('continuation_length', 0))

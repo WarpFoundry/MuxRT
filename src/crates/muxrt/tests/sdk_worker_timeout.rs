@@ -1,4 +1,6 @@
 //! An embedded caller can retain its Executor after a failed command.
+#[path = "support/linear.rs"]
+mod fixture;
 use muxrt::{Catalog, Executor, Request};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
@@ -9,7 +11,7 @@ fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::
         .canonicalize()?;
     let linear = repo.join("examples/linear");
     let temp = tempfile::tempdir()?;
-    let mut cat: Value = serde_json::from_slice(&fs::read(linear.join("catalog.json"))?)?;
+    let mut cat: Value = serde_json::from_str(&fixture::catalog(&linear)?)?;
     cat["plugins"]["projector"]["args"] = json!([
         repo.join("tests/fixtures/stalled_reader.py"),
         linear.join("worker.py")

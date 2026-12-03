@@ -1,3 +1,5 @@
+#[path = "../../tests/support/linear.rs"]
+mod linear;
 use std::fs;
 use super::*;
 
@@ -5,6 +7,12 @@ use super::*;
 fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empties() -> Result<()>
 {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/linear");
+    let fixture = tempfile::tempdir()?;
+    let catalog_path = fixture.path().join("catalog.json");
+    fs::write(&catalog_path, linear::catalog(&example)?)?;
+    for name in ["worker.py", "weights.json"] {
+        fs::copy(example.join(name), fixture.path().join(name))?;
+    }
     let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
     let (tx, rx) = mpsc::channel();
     let (result, response) = mpsc::channel();
@@ -18,15 +26,17 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
     tx.send(Event::Resources(resources))?;
     tx.send(Event::Drain)?;
     drive(
-        &example.join("catalog.json"),
+        &catalog_path,
         rx,
         tx,
         Box::new(dispatch::policy::Interactive),
     )?;
     assert_eq!(replies.into_iter().count(), 256);
+    let reply = response.recv()?;
     assert_eq!(
-        response.recv()?["ok"]["vectors"],
-        json!([[1.0, 0.0], [0.0, 1.0]])
+        reply["ok"]["vectors"],
+        json!([[1.0, 0.0], [0.0, 1.0]]),
+        "{reply}"
     );
     let sample = snapshot.recv()?;
     assert!(

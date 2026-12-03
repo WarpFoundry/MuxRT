@@ -27,12 +27,13 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
     let imports = config.with_extension("imports");
     let worker =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/directory_snapshot.py");
+    let domain = format!("test:snapshot-{}", std::process::id());
     let plan = |id, step| {
         json!({"id":id, "model":"counter","tasks":["count"],"plugin":"fixture",
-        "compute":["cpu:0"],"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{},
+        "compute":[domain],"resident_mib":{(domain.as_str()):1},"work_mib":{},"session_mib":{},
         "step_ms":step,"options":{"sidecar_length":config}})
     };
-    let catalog: Catalog = serde_json::from_value(json!({"version":1,"devices":{"cpu:0":8},
+    let catalog: Catalog = serde_json::from_value(json!({"version":1,"devices":{(domain.as_str()):8,"cpu:0":8},
         "plugins":{"fixture":{"program":"python3","args":[worker]}},
         "plans":[plan("source",1),plan("target",500)],"prewarm":["source","target"]}))?;
     let job: Request =

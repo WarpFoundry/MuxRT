@@ -125,6 +125,10 @@ def load_staged(plan):
                         model.encode = graph_encoder(
                             backend, provider == "whisper.waveform.graph"
                         )
+                    elif provider == "whisper.waveform.split-graph":
+                        from whisper_encoder_turns import bind
+                        prepare, log_mel = waveform_frontend(model.features, backend.torch)
+                        bind(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel)
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
                 elif (stage, slot) == ("decode", "turn") and provider in (

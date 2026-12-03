@@ -7,11 +7,14 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False):
+def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
+          encoder_boundary=None, architecture=None):
     if decoder_turn_steps < 1:
         raise ValueError("decoder_turn_steps must be positive")
     if report_once and decoder_turn_steps == 1:
         raise ValueError("turn-level reporting needs a multi-step decoder turn")
+    if encoder_boundary is not None and (encoder != "waveform-graph" or encoder_boundary < 1 or architecture is None):
+        raise ValueError("a split waveform graph needs a positive layer boundary and the staged model code")
     shutil.copytree(source, destination, copy_function=os.link)
     declaration = destination / "muxrt_model.json"
     manifest = json.loads(declaration.read_text())
@@ -30,12 +33,21 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         version=1,
         attributes=dict(semantics="greedy-with-suppression"),
     )
+    if architecture is not None:
+        model = destination / "worker/whisper.py"
+        model.unlink()
+        shutil.copyfile(architecture, model)
+    if encoder_boundary is not None:
+        extension = "worker/whisper_encoder_turns.py"
+        shutil.copyfile(Path(__file__).with_name("whisper_encoder_turns.py"), destination / extension)
+        manifest["files"].append(extension)
+        target["worker_options"]["encoder_layer_boundary"] = encoder_boundary
     if encoder == "waveform-graph":
         audio["attributes"]["input"] = "waveform"
     encoder = {
         "eager": "whisper.audio",
         "mel-graph": "whisper.audio.graph",
-        "waveform-graph": "whisper.waveform.graph",
+        "waveform-graph": "whisper.waveform.graph" if encoder_boundary is None else "whisper.waveform.split-graph",
     }[encoder]
     if encoder != "whisper.audio":
         target["worker_options"].pop("weight_stream_mib", None)
@@ -58,7 +70,7 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         composition["stages"]["decode"]["turn"] = dict(requires=contract, provider=provider)
         composition["providers"][provider] = dict(offers=contract, devices=["cuda"])
         target["worker_options"]["decoder_turn_steps"] = decoder_turn_steps
-    # This is the only hard-linked file whose contents change.
+    # Replace the hard link before writing the package-specific manifest.
     declaration.unlink()
     declaration.write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -72,5 +84,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--decoder-turn-steps", type=int, default=1)
     parser.add_argument("--report-once", action="store_true")
+    parser.add_argument("--encoder-boundary", type=int)
+    parser.add_argument("--architecture", type=Path)
     args = parser.parse_args()
-    stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once)
+    stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
+          args.encoder_boundary, args.architecture)

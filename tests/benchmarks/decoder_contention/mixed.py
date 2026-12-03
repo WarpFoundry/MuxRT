@@ -84,6 +84,8 @@ def main():
     parser.add_argument("--coincident-arrivals", action="store_true",
                         help="Schedule all three peer requests at the audio chunk boundary")
     parser.add_argument("--response-target-ms", type=int)
+    parser.add_argument("--stream-priority", type=int, default=0,
+                        help="priority of the live ASR stream (historical replay: 0)")
     parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
@@ -183,7 +185,7 @@ def main():
             initial_grants = grants()
             assert len(initial_grants) == len(packages)
             stream = "paced-audio"
-            opened = call(sock, open_voice(stream))
+            opened = call(sock, dict(open_voice(stream), priority=args.stream_priority))
             assert opened["await_input"]
             origin = time.monotonic()
 
@@ -274,7 +276,7 @@ def main():
                 row["queue_overlap_ms"] = dispatch_overlap_ms(end - 1000 * row["queue_ms"], end, phases)
             # A missed soft target still returns a boundary that accepts cancellation.
             check_id = "cancel-after-boundary"
-            assert call(sock, open_voice(check_id))["await_input"]
+            assert call(sock, dict(open_voice(check_id), priority=args.stream_priority))["await_input"]
             check = piece(check_id, 0, 0, pcm[:64000], False)
             if args.response_target_ms is not None:
                 assert "error" in call(sock, dict(check, response_target_ms=0))
@@ -313,6 +315,7 @@ def main():
                         embedding_control=controls["embedding"], decision_control=controls["decision"])
                    if args.coincident_arrivals else {}),
                 workload="isolated-stream" if args.isolated_stream else "mixed",
+                stream_priority=args.stream_priority,
                 response_target_ms=args.response_target_ms,
                 cancellation_checked=True,
                 fixed_grants_unchanged=True,

@@ -34,8 +34,9 @@ def worker():
                 count = int(value.item())
                 used += 1
                 if data.get("gate") and i == 0:
-                    Path("boundary").touch()
-                    wait_file(Path("admitted"), 15)
+                    suffix = "-" + data["gate"] if isinstance(data["gate"], str) else ""
+                    Path("boundary" + suffix).touch()
+                    wait_file(Path("admitted" + suffix), 15)
                 if count == data["steps"]:
                     yield dict(phase="compute", output=dict(value=count, turns=[*widths, used]))
                 elif yield_requested():

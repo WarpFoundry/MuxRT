@@ -9,11 +9,15 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, id: &str) {
-    for (&index, actor) in actors.iter_mut() {
-        if let Some(hint) = &mut actor.yield_hint {
-            if core.should_yield_to(index, id) {
-                hint.set(true);
-            }
+    if !actors.values().any(|actor| actor.yield_hint.is_some()) {
+        return;
+    }
+    let targets = core.yield_targets(id, |i| {
+        actors.get(&i).is_some_and(|a| a.yield_hint.is_some())
+    });
+    for index in targets {
+        if let Some(hint) = actors.get_mut(&index).and_then(|a| a.yield_hint.as_mut()) {
+            hint.set(true);
         }
     }
 }

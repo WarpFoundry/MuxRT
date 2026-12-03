@@ -5140,3 +5140,44 @@ fn a_deadline_does_not_shorten_a_turn_on_a_replica_without_a_session_slot() {
         done(&mut d, &next, true);
     }
 }
+
+#[test]
+fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
+    for (gpu_priority, cpu_priority, expected) in [
+        (0, 0, Some(2)),
+        (0, 8, Some(0)),
+        (8, 0, Some(2)),
+        (8, 8, None),
+    ] {
+        let mut cat = catalog();
+        cat.plans[0].step_ms = 10;
+        cat.plans[2].model = "large".into();
+        cat.plans[2].step_ms = 4;
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        for (id, device, priority) in [
+            ("gpu-work", "gpu", gpu_priority),
+            ("cpu-work", "cpu", cpu_priority),
+        ] {
+            let mut work = job(id, "large", priority);
+            work.devices = vec![device.into()];
+            d.add(work).unwrap();
+            step(&mut d, id);
+        }
+        d.add(job("urgent", "large", 4)).unwrap();
+        assert_eq!(
+            d.yield_targets("urgent", |i| i == 0),
+            if gpu_priority < 4 {
+                vec![0]
+            } else {
+                Vec::new()
+            }
+        );
+        for index in [0, 2] {
+            assert_eq!(
+                d.should_yield_to(index, "urgent"),
+                expected == Some(index),
+                "gpu={gpu_priority} cpu={cpu_priority} plan={index}"
+            );
+        }
+    }
+}

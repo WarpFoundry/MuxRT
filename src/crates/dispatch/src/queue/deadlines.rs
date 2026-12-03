@@ -142,43 +142,74 @@ impl Entry {
 }
 
 impl Dispatcher {
-    /// A newly ready request can ask an in-flight worker to return at its next
-    /// safe boundary. Preserve independent routes and the active request's priority.
-    pub fn should_yield_to(&self, index: usize, id: &str) -> bool {
+    /// Select one compatible route whose current occupants can yield to the new request.
+    /// A free independent route takes precedence even if it ranks below the busy one.
+    pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
         if !self.policy.schedules_deadlines() {
-            return false;
+            return Vec::new();
         }
         let Some(waiting) = self.entries.get(id) else {
-            return false;
+            return Vec::new();
         };
         let now = Instant::now();
+        let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
+        let mut targets = Vec::new();
+        for (route, plan) in routes {
+            if !self.has_session_slot(waiting, route) {
+                continue;
+            }
+            let mut owners = self
+                .residents
+                .iter()
+                .filter(|(owner, resident)| {
+                    (resident.busy.is_some() || resident.maintenance)
+                        && self.catalog.plans[**owner]
+                            .compute
+                            .iter()
+                            .any(|d| plan.compute.contains(d))
+                })
+                .peekable();
+            if owners.peek().is_none() {
+                return Vec::new();
+            }
+            if targets.is_empty() {
+                let mut blockers = Vec::new();
+                for (&owner, resident) in owners {
+                    if resident.maintenance
+                        || !can_signal(owner)
+                        || !self.can_yield_to(owner, waiting, now)
+                    {
+                        blockers.clear();
+                        break;
+                    }
+                    blockers.push(owner);
+                }
+                targets = blockers;
+            }
+        }
+        targets
+    }
+
+    fn can_yield_to(&self, owner: usize, waiting: &Entry, now: Instant) -> bool {
         let mut busy = self
             .entries
             .values()
-            .filter(|e| e.bound == Some(index) && e.in_step)
+            .filter(|e| e.bound == Some(owner) && e.in_step)
             .peekable();
-        if busy.peek().is_none()
-            || !busy.all(|e| {
-                e.job.id != id
+        busy.peek().is_some()
+            && busy.all(|e| {
+                e.job.id != waiting.job.id
                     && (waiting.job.priority > e.job.priority
                         || waiting.competing_ms(e, now).is_some_and(|left| {
                             waiting.job.priority >= e.job.priority
-                                && e.competing_ms(waiting, now).is_none_or(|other| left < other)
+                                && e.competing_ms(waiting, now)
+                                    .is_none_or(|other| left < other)
                         }))
             })
-        {
-            return false;
-        }
-        let devices = &self.catalog.plans[index].compute;
-        let mut routes = self
-            .catalog
-            .plans
-            .iter()
-            .enumerate()
-            .filter(|(i, p)| self.candidate(waiting, *i, p) && self.has_session_slot(waiting, *i))
-            .peekable();
-        routes.peek().is_some()
-            && routes.all(|(_, p)| p.compute.iter().any(|d| devices.contains(d)))
+    }
+
+    pub fn should_yield_to(&self, index: usize, id: &str) -> bool {
+        self.yield_targets(id, |_| true).contains(&index)
     }
 
     /// Bound requests retain their reservations until the worker acknowledges a safe point.

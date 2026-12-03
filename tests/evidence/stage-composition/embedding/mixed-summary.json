@@ -1,0 +1,102 @@
+{
+  "release-graph": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        38.59966300660744,
+        41.05189899564721
+      ],
+      [
+        35.46849501435645,
+        50.06175101152621
+      ]
+    ],
+    "final_ms": [
+      91.66720698704012,
+      92.15712000150234
+    ],
+    "final_competing_generation_ms": [
+      32.650999999999996,
+      31.158
+    ],
+    "decision_median_wait_ms": 2.474029,
+    "embedding_median_elapsed_ms": 6.01109,
+    "generation_tokens_per_active_second": 281.5624901465158
+  },
+  "original-stream": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        31.793633999768645,
+        47.24937499850057
+      ],
+      [
+        30.879379017278552,
+        48.01702400436625
+      ]
+    ],
+    "final_ms": [
+      99.19206800987013,
+      96.13375601475127
+    ],
+    "final_competing_generation_ms": [
+      32.549,
+      38.234
+    ],
+    "decision_median_wait_ms": 1.2118470000000001,
+    "embedding_median_elapsed_ms": 7.308358,
+    "generation_tokens_per_active_second": 282.27610536114634
+  },
+  "earlier-graph": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        32.09560699178837,
+        48.30830098944716
+      ],
+      [
+        34.05597401433624,
+        49.033395014703274
+      ]
+    ],
+    "final_ms": [
+      99.1368459945079,
+      97.42996300337836
+    ],
+    "final_competing_generation_ms": [
+      31.186999999999998,
+      32.647
+    ],
+    "decision_median_wait_ms": 2.228422,
+    "embedding_median_elapsed_ms": 6.825195000000001,
+    "generation_tokens_per_active_second": 279.9500308951742
+  },
+  "earlier-stream": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        30.055482988245785,
+        59.42334499559365
+      ],
+      [
+        35.452434996841475,
+        46.982311992906034
+      ]
+    ],
+    "final_ms": [
+      96.75163199426606,
+      96.79501099162735
+    ],
+    "final_competing_generation_ms": [
+      32.66,
+      31.686999999999998
+    ],
+    "decision_median_wait_ms": 1.890438,
+    "embedding_median_elapsed_ms": 6.8861550000000005,
+    "generation_tokens_per_active_second": 281.04867291709473
+  }
+}

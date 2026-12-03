@@ -102,3 +102,6 @@ def bind(target, context, options):
     if assistant.config.get_text_config().vocab_size != model.config.get_text_config().vocab_size:
         raise ValueError("incompatible target and assistant output vocabulary sizes")
     return AssistedDecoder(target, assistant, options)
+
+
+bind.requires_bound_target = True

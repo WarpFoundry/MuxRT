@@ -370,3 +370,6 @@ def bind(target, context, options):
                   int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)),
                   int(options.get("extension_width", 0)), bool(options.get("side_branches", False)),
                   options.get("branch_lengths"), options.get("proposal_horizon"))
+
+
+bind.requires_bound_target = True

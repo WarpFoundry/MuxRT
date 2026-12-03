@@ -29,3 +29,6 @@ class LookupDecoder(LinearDecoder):
 
 def bind(target, context, options):
     return LookupDecoder(target, options)
+
+
+bind.requires_bound_target = True

@@ -344,3 +344,6 @@ def bind(target, context, options):
     return DFlash(target, draft, options.get('block_size', draft.block_size),
                   options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0),
                   options.get('continuation_length', 0))
+
+
+bind.requires_bound_target = True

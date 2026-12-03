@@ -54,6 +54,45 @@ class TaskRunner(unittest.TestCase):
             self.assertEqual(warmed.get("ok"), {"ready": True}, warmed)
             self.assertEqual([row["ok"]["output"] for row in batch["ok"]], [6, 15])
 
+    def test_prompt_lookup_uses_the_verifier_selected_at_load(self):
+        with TemporaryDirectory() as directory:
+            entry = Path(directory) / "target.py"
+            entry.write_text("""
+class Verifier:
+    def __init__(self, token):
+        self.token = token
+
+    def verify(self, pending, proposals):
+        return [self.token] * (len(proposals) + 1)
+
+class Target:
+    def open_lookup_verifier(self):
+        return Verifier(1)
+
+    def bind_stages(self, selected):
+        self.open_lookup_verifier = lambda: Verifier(7)
+        return selected
+
+def load_model(context):
+    return Target()
+""")
+            selected = {"decode": {"verify": "seven"}}
+            plan = dict(compute=["cpu:0"], stage_bindings=selected,
+                        plugin_warmups={"speculative_decoding": {}},
+                        options=dict(entry=str(entry), revision="test", speculative_decoding=dict(
+                            source="installed", entrypoint="plugins.decoding.prompt_lookup:bind")))
+            job = dict(id="sample", task="spec-generate", input={"input_ids": [2], "max_new_tokens": 1})
+            commands = [dict(op="load", plan=plan), dict(op="open", request=job),
+                        dict(op="tick", id=job["id"]), dict(op="unload")]
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(row) + "\n" for row in commands), text=True,
+            )
+            loaded, opened, tick, _ = map(json.loads, wire.splitlines())
+            self.assertEqual(loaded.get("ok", {}).get("stage_bindings"), selected, loaded)
+            self.assertIn("ok", opened, opened)
+            self.assertEqual(tick["ok"]["output"]["token_ids"], [7])
+
     def test_package_runner_precedes_optional_decoder_and_uses_release_files(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)

@@ -64,7 +64,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("checkpoint", "worker", "binary", "wav", "output"):
         p.add_argument(name, type=Path)
+    p.add_argument("--paired-repeats", type=int, default=0, help="repeat warmed staged and reference calls in alternating order")
     args = p.parse_args()
+    if args.paired_repeats < 0:
+        p.error("--paired-repeats must be nonnegative")
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     assert (
         hashlib.sha256(args.wav.read_bytes()).hexdigest() == ref["asr"]["audio_sha256"]
@@ -152,6 +155,19 @@ def main():
                         reference_elapsed_ms=baseline["elapsed_ms"],
                     )
                 )
+            paired = []
+            for repeat in range(args.paired_repeats):
+                for index, ((name, data), warm) in enumerate(zip(inputs, rows, strict=True)):
+                    order = ("respond", "reference") if (repeat + index) % 2 == 0 else ("reference", "respond")
+                    samples = {}
+                    for task in order:
+                        start = time.perf_counter_ns()
+                        reply = call(sock, dict(id=f"{repeat}-{name}-{task}", plan=plan_id, task=task,
+                                                input=data, trace=True))
+                        wall = (time.perf_counter_ns() - start) / 1e6
+                        assert reply.get("ok") == warm["output"], (name, task, reply)
+                        samples[task] = dict(service_ms=reply["elapsed_ms"], client_ms=wall)
+                    paired.append(dict(input=name, repeat=repeat, order=order, samples=samples))
             with ThreadPoolExecutor(2) as pool:
                 jobs = [
                     pool.submit(
@@ -183,6 +199,10 @@ def main():
                 interleaved_image_audio_match=True,
                 overlap_us=min(last) - max(first),
             )
+            if paired:
+                evidence.update(paired=paired, worker_pid=instance["host_cpu"]["pid"],
+                                fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
+                                controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
             args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

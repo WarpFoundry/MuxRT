@@ -1,0 +1,32 @@
+{
+  "image": {
+    "respond": {
+      "client_ms": 204.640485,
+      "service_ms": 203.17766450000002
+    },
+    "reference": {
+      "client_ms": 202.33803899999998,
+      "service_ms": 201.141976
+    }
+  },
+  "audio": {
+    "respond": {
+      "client_ms": 423.48276450000003,
+      "service_ms": 420.9374345
+    },
+    "reference": {
+      "client_ms": 416.1600985,
+      "service_ms": 413.72105350000004
+    }
+  },
+  "both": {
+    "respond": {
+      "client_ms": 316.570293,
+      "service_ms": 313.9504435
+    },
+    "reference": {
+      "client_ms": 315.6435355,
+      "service_ms": 312.2371635
+    }
+  }
+}

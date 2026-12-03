@@ -1,0 +1,5 @@
+# Additional whole-package regressions
+
+The W4A16 panel used the archived Qwen3-4B weight-only four-bit target with a DSpark draft. Four warm-ups preceded 42 batch-one requests capped at 64 tokens. The three Qwen3.5-4B arms used the AxonMill confirmation panel and its original packages. Sixteen warm-up prompts preceded 16 prompts × 5 repeats with 64 generated tokens. AR is the ordinary BF16 target, BF16 and INT8 select different proposal heads. All four panels used the real service, one in flight and worker CPUs 0–7 on the RTX 5060 Ti. Input IDs, prompt/repeat identity and all generated tokens were checked.
+
+The older 4B MTP controls recorded whole-request wall time. Their worker-local decode clocks have a different endpoint from the service decode clock used for W4A16. The result compares each workload on its original timing boundary. The ordinary and BF16-proposal MTP arms remain slightly below historical request throughput. The INT8 proposal and W4A16 arms exceeded their throughput references in this run. [Rates and parity](summary.json)

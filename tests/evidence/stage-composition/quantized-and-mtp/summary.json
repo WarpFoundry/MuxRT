@@ -1,0 +1,32 @@
+{
+  "ar": {
+    "reference": "tests/evidence/stage-composition/quantized-and-mtp/prior-ar.jsonl.gz",
+    "requests": 80,
+    "exact": 80,
+    "prior_request_tok_s": 39.887001130451274,
+    "request_tok_s": 39.80093791498504
+  },
+  "bf16": {
+    "reference": "tests/evidence/stage-composition/quantized-and-mtp/prior-bf16.jsonl.gz",
+    "requests": 80,
+    "exact": 80,
+    "prior_request_tok_s": 70.87220479392568,
+    "request_tok_s": 70.80767337100559
+  },
+  "int8": {
+    "reference": "tests/evidence/stage-composition/quantized-and-mtp/prior-int8.jsonl.gz",
+    "requests": 80,
+    "exact": 80,
+    "prior_request_tok_s": 76.25584237288224,
+    "request_tok_s": 76.5171727692675
+  },
+  "w4a16": {
+    "reference": "tests/evidence/dspark-qwen3-4b/decode/w4a16/muxrt.jsonl.gz",
+    "requests": 42,
+    "exact": 42,
+    "prior_request_tok_s": 186.33406756357095,
+    "request_tok_s": 187.17152819910473,
+    "prior_decode_tok_s": 225.3521287210569,
+    "decode_tok_s": 226.5587215964338
+  }
+}

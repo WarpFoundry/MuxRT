@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
+from time import monotonic, perf_counter_ns, sleep
 
 from tests.integration.service import call
 from tests.runtime.package_checkpoints import serve
@@ -39,6 +39,14 @@ def main():
         (plan,) = plans
         start = call(sock, {"start_model": plan})
         assert "error" not in start, start
+        deadline = monotonic() + 240
+        while True:
+            instance = call(sock, {"instances": True})["instances"][plan]
+            if instance["state"] == "ready":
+                break
+            if instance["recovery"] or monotonic() >= deadline:
+                raise RuntimeError(instance)
+            sleep(0.1)
 
         def run(row, i):
             ids = row["input_ids"]
@@ -49,7 +57,8 @@ def main():
                 data = dict(input_ids=ids[0], max_new_tokens=args.tokens, temperature=0)
             if args.stop_id:
                 data["stop_ids"] = args.stop_id
-            data["measure_decode"] = True
+            if "decode_elapsed_s" in row:
+                data["measure_decode"] = True
             begin = perf_counter_ns()
             response = call(
                 sock, dict(id=f"panel-{i}", model=model, task=task, input=data)
@@ -58,17 +67,19 @@ def main():
             assert "ok" in response, response
             result = response["ok"]
             tokens = result["token_ids"][0] if args.mtp else result["token_ids"]
-            first = result["decode_started_ns"]
-            assert begin <= first <= end
-            return dict(
+            measured = dict(
                 id=row["id"],
                 repeat=row["repeat"],
                 input_ids=ids,
                 token_ids=tokens,
                 elapsed_s=(end - begin) / 1e9,
                 decode_tokens=len(tokens) - 1,
-                decode_elapsed_s=(end - first) / 1e9 if len(tokens) > 1 else 0,
             )
+            if "decode_elapsed_s" in row:
+                first = result["decode_started_ns"]
+                assert begin <= first <= end
+                measured["decode_elapsed_s"] = (end - first) / 1e9 if len(tokens) > 1 else 0
+            return measured
 
         for i, row in enumerate(reference[: args.warmup]):
             run(row, -1 - i)

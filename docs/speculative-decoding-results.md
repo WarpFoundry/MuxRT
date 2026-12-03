@@ -61,6 +61,17 @@ The W4A16 profile packs every row of the draft MLPs and the private proposal voc
 A bandwidth estimate explains why scheduling and draft-only changes cannot close the entire gap for a single block-7 draft at the current target precision. The GPU driver reports a 14,001 MHz peak memory clock, a 128-bit bus and 32 MiB L2. A dense target pass through the selected 4B BF16 matrices consumes 8.04 GB of weights. The 8B FP8 equivalent including scales uses 8.19 GB. Allowing all L2 to persist across rounds, peak DDR bandwidth, zero draft cost and eight committed tokens per round gives optimistic ceilings of 447 and 439 tok/s, respectively. The corresponding 5× official DSpark thresholds are 828 and 531 tok/s. This estimate assumes one verification round per weight scan, existing weight encodings and batch one. Longer verified spans or fewer stored bytes per weight change the bound. [4B device estimate](../tests/evidence/dspark-qwen3-4b/decode/weight-traffic.json) · [8B device estimate](../tests/evidence/dspark-qwen3-8b-fp8/decode/weight-traffic.json)
 
 
+## Resident FP8 verification on Qwen3-8B
+
+The packed FP8 target now captures the pinned kernel's activation quantization and matrix multiplication using fixed CUDA buffers. The target retains all original FP8 weights and scales. A fully populated block-7 learned draft still undergoes target verification. The CUDA graph is shared by requests to the resident instance, while each request owns its logical KV prefix.
+
+| Panel | Fastest measured upstream DSpark | MuxRT eager with W4A16 draft | MuxRT graph with same draft | Graph / fastest upstream | Exact graph outputs vs fastest upstream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14 prompts × 3, cap 64 | 107.40 | 146.75 | 183.64 | 1.71× | 42/42 |
+| 32 held-out prompts × 2, cap 256 | 60.33 | 82.35 | 97.04 | 1.61× | 64/64 |
+
+These upstream controls used the original BF16 draft with both the published 0.3 confidence threshold and a full proposal block. The full-block upstream configuration was faster on both panels. On the held-out panel it matched the thresholded upstream reference on 46/64 trials. The MuxRT graph above used threshold 0.3. Its 64/64 agreement is specific to the fastest upstream control. The updated fivefold targets are 536.99 and 301.65 tok/s. [Short panel](../tests/evidence/dspark-qwen3-8b-fp8/decode/policies/short/report.json) · [Held-out panel](../tests/evidence/dspark-qwen3-8b-fp8/decode/policies/long/report.json)
+
 ## Learned and history proposals
 
 On the Qwen3-4B BF16 held-out panel, checking request-local suffixes before

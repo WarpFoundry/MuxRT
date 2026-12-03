@@ -10,7 +10,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary):
+def trial(root, python, binary, *, helper=False):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -24,6 +24,8 @@ def trial(root, python, binary):
                   memory_profile=dict(cases=[dict(task="project", inputs=[[3]])]),
                   stage_composition=dict(stages={"project": {"forward": dict(requires=contract, provider="gpu")}},
                                          providers={"gpu": dict(offers=contract, devices=["cuda"])}))
+    if helper:
+        target["memory_profile"]["python_modules"] = ["installed_projection.storage"]
     spec = dict(abi=1, model="projection", entrypoint="model:load", tasks=["project"],
                 files=["model.py"], targets={"cuda": target})
     (package / "muxrt_model.json").write_text(json.dumps(spec))
@@ -33,13 +35,17 @@ def trial(root, python, binary):
                PYTHONPATH=os.pathsep.join([str(installed), os.environ.get("PYTHONPATH", "")]))
     rows = []
     for size in (1, 1, 64 << 20, 64 << 20):
+        if helper:
+            (module / "storage.py").write_text(f"SIZE = {size}\n")
+        allocation = "from .storage import SIZE" if helper else f"SIZE = {size}"
         (module / "runner.py").write_text(f"""import torch
+{allocation}
 
 def attach(weight, context, options):
     table = None
     def bind(selected):
         nonlocal table
-        table = torch.full(({size},), weight, device="cuda", dtype=torch.int8)
+        table = torch.full((SIZE,), weight, device="cuda", dtype=torch.int8)
         return selected
     def predict(task, values):
         return [int(table[0].item()) * x for x in values]
@@ -61,9 +67,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("python", "binary", "output"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
-        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve())
+        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     assert [r["source"] for r in rows] == ["measured", "cache", "measured", "cache"], rows

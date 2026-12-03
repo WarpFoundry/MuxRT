@@ -1,0 +1,86 @@
+{
+  "previous": [
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "measured",
+      "key": "094f26d0d3548420b5db7a08d08fdbcf05bcdfe7662742c18ab4b08d790a7851",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "cache",
+      "key": "094f26d0d3548420b5db7a08d08fdbcf05bcdfe7662742c18ab4b08d790a7851",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "cache",
+      "key": "094f26d0d3548420b5db7a08d08fdbcf05bcdfe7662742c18ab4b08d790a7851",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "cache",
+      "key": "094f26d0d3548420b5db7a08d08fdbcf05bcdfe7662742c18ab4b08d790a7851",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    }
+  ],
+  "current": [
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "measured",
+      "key": "a1068df6977f55ee057cf20c9b5455eb02dd190d6b902373a9c03febff906fd4",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "cache",
+      "key": "a1068df6977f55ee057cf20c9b5455eb02dd190d6b902373a9c03febff906fd4",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "measured",
+      "key": "01a8c5b1afa43e68257d7c04c5b39a4b21533f742c7235cfac2a43f391d5d078",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ]
+    },
+    {
+      "plan": "projection@d1fbdd6acabb186c1cf28875683825f921bf236d809d6ce15bf915a6ecd713e1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "cache",
+      "key": "01a8c5b1afa43e68257d7c04c5b39a4b21533f742c7235cfac2a43f391d5d078",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ]
+    }
+  ]
+}

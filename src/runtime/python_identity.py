@@ -41,15 +41,18 @@ def identity():
             versions.append((name, info.get("Version", "")))
     result = [sys.version, sorted(versions)]
     modules = json.loads(os.environ.get("MUXRT_PROFILE_ADAPTERS", "[]"))
-    if modules:
+    dependencies = json.loads(os.environ.get("MUXRT_PROFILE_MODULES", "[]"))
+    if modules or dependencies:
         if "__file__" not in globals():
             return None
         src = Path(__file__).resolve().parents[1]
         sys.path.insert(0, str(src))
         sys.path.append(str(src / "compat/plugin-paths"))
-        sources = {module: adapter_sources(module) for module in modules}
+        sources = {module: adapter_sources(module) for module in dict.fromkeys([*modules, *dependencies])}
         if any(files is None for files in sources.values()):
             return None
+        if dependencies:
+            return {"runtime": result, "python_modules": sources}
         result.append(sources)
     return result
 

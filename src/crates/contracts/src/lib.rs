@@ -130,6 +130,9 @@ fn profile_margin() -> u64 {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MemoryProfile {
     pub cases: Vec<ProfileCase>,
+    /// Installed Python modules that contribute to this plan's measured allocation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub python_modules: Vec<String>,
     #[serde(default = "profile_margin")]
     pub margin_percent: u64,
     /// Lower bound for residency including memory which representative inputs leave lazy.

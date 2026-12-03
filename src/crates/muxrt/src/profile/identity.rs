@@ -42,7 +42,12 @@ pub(super) fn cache_file(
                 ]
             })
     });
-    let mut reusable = true;
+    let dependencies = &plan
+        .memory_profile
+        .as_ref()
+        .context("missing memory profile")?
+        .python_modules;
+    let mut reusable = dependencies.is_empty();
     if let Some(args) = identity_args {
         // A released launcher or argument may be unavailable before acquisition.
         // In that case the actual launch can still calibrate after installation.
@@ -55,6 +60,12 @@ pub(super) fn cache_file(
                 .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
                 .map(|(module, _)| module)
                 .collect();
+            if !dependencies.is_empty() {
+                command.env.insert(
+                    "MUXRT_PROFILE_MODULES".into(),
+                    serde_json::to_string(dependencies)?,
+                );
+            }
             command.env.insert(
                 "MUXRT_PROFILE_ADAPTERS".into(),
                 serde_json::to_string(&modules)?,
@@ -62,7 +73,14 @@ pub(super) fn cache_file(
             probe::provider_sample::<Value>(&command, "runtime identity", root)
         });
         match identity {
-            Ok(value) if !value.is_null() => hash.update(serde_json::to_vec(&value)?),
+            Ok(value) if !value.is_null() => {
+                reusable = dependencies.iter().all(|name| {
+                    value["python_modules"].get(name).is_some_and(|files| {
+                        files.as_array().is_some_and(|files| !files.is_empty())
+                    })
+                });
+                hash.update(serde_json::to_vec(&value)?);
+            }
             _ => reusable = false,
         }
     }

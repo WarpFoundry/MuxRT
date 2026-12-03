@@ -1,0 +1,66 @@
+{
+  "short": {
+    "changed_counters": [],
+    "requests_per_start": 48,
+    "starts": {
+      "short-1-candidate": {
+        "decode_tok_s": 352.6211428633218,
+        "request_tok_s": 318.3398188150911
+      },
+      "short-2-control": {
+        "decode_tok_s": 352.6550942039967,
+        "request_tok_s": 318.82547818988746
+      },
+      "short-3-control": {
+        "decode_tok_s": 352.5812405285875,
+        "request_tok_s": 318.60233595735565
+      },
+      "short-4-candidate": {
+        "decode_tok_s": 353.043259332832,
+        "request_tok_s": 318.673369203862
+      }
+    },
+    "pooled": {
+      "control": {
+        "decode_tok_s": 352.6181634992442,
+        "request_tok_s": 318.7138680162924
+      },
+      "candidate": {
+        "decode_tok_s": 352.83207484662273,
+        "request_tok_s": 318.50650668329246
+      }
+    }
+  },
+  "long": {
+    "changed_counters": [],
+    "requests_per_start": 128,
+    "starts": {
+      "long-1-candidate": {
+        "decode_tok_s": 342.61528060239243,
+        "request_tok_s": 328.690137474086
+      },
+      "long-2-control": {
+        "decode_tok_s": 342.3608113450388,
+        "request_tok_s": 328.5446922155799
+      },
+      "long-3-control": {
+        "decode_tok_s": 342.47559801817044,
+        "request_tok_s": 328.5805768916403
+      },
+      "long-4-candidate": {
+        "decode_tok_s": 342.8941939413419,
+        "request_tok_s": 329.05909936677705
+      }
+    },
+    "pooled": {
+      "control": {
+        "decode_tok_s": 342.4181950618034,
+        "request_tok_s": 328.5626335738046
+      },
+      "candidate": {
+        "decode_tok_s": 342.75468053111194,
+        "request_tok_s": 328.87451493655755
+      }
+    }
+  }
+}

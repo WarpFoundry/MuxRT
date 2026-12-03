@@ -1,0 +1,50 @@
+{
+  "gpu": "RTX 5060 Ti",
+  "torch": "2.8.0+cu128",
+  "triton": "3.8.0",
+  "transformers": "5.15.0",
+  "kernels": "0.16.0",
+  "context": 288,
+  "eager_release": {
+    "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+    "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+    "fp8_packed": true,
+    "group_projections": false,
+    "pack_draft": true,
+    "graph_capacity": 0,
+    "resident_kv": false,
+    "gdn_strategy": "snapshots",
+    "fused_residual": false,
+    "shared_draft_context": false,
+    "affine_norm": false,
+    "pack_parallel": false
+  },
+  "eager_fixed_memory": {
+    "backed_bytes": 12079595520,
+    "backend": "cuda-private-async",
+    "boundary": {
+      "input_tokens": 286
+    },
+    "driver_mib": 11816,
+    "peak_mib": 12928,
+    "pool_limit_bytes": 12079595520,
+    "used_bytes": 11606886112
+  },
+  "graph_release": {
+    "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+    "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+    "fp8_packed": true,
+    "group_projections": true,
+    "pack_draft": true,
+    "graph_capacity": 288,
+    "resident_kv": true,
+    "gdn_strategy": "snapshots",
+    "fused_residual": true,
+    "shared_draft_context": false,
+    "affine_norm": false,
+    "pack_parallel": false
+  },
+  "graph_error": "startup probe failed for plugin speculative_decoding in dflash-comparison@e0b0342cb7147ebbbe7bcf8a365d77623fc3d8baea27b5e6015c8a982fbfbde3@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash: worker closed its reply channel during warmup_plugin",
+  "graph_allocator_message": "Attempting uncaptured free of a captured allocation",
+  "graph_cuda_error": "invalid argument"
+}

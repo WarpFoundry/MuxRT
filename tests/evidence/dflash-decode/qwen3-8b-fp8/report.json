@@ -1,0 +1,114 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 92.65922145632581,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.6971205036074775,
+          "paired_prompt_bootstrap_95": [
+            2.164830103693471,
+            3.579101284013846
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 34.354868954646776,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.37076578471835825,
+          "paired_prompt_bootstrap_95": [
+            0.27939976218705276,
+            0.4619300139603603
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "author": {
+      "decode_tok_s": 78.34145847073655,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.8454793515361251,
+          "paired_prompt_bootstrap_95": [
+            0.8162574294893844,
+            0.8845694262539384
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.2803596944048374,
+          "paired_prompt_bootstrap_95": [
+            1.8123033169909142,
+            3.088188266231823
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "muxrt_eager": {
+      "decode_tok_s": 79.14599566980763,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.8541621052483424,
+          "paired_prompt_bootstrap_95": [
+            0.8263560758594591,
+            0.8901497902159108
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.3037781274698323,
+          "paired_prompt_bootstrap_95": [
+            1.8334744027551033,
+            3.120212438377355
+          ],
+          "exact_requests": 21,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "baf1d7a0e0139c3bf8ef1694dfc53633e953297cb8481b0c18aee7cf2d0dd2a9",
+    "ar": "9c2ac6441d40a85ca671126812ef8d735bcc92c2f8ddbfc2ec759e16dd797b7a",
+    "author": "9c124a03aa7b2fe649bb3f6f35614d2bd49030a8e4a2a4c5691d2b34f610019f",
+    "muxrt_eager": "843f437c7871f15394b3f0fe56457e079038d96b088baaf110c51a788ec94ba2"
+  }
+}

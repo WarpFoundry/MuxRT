@@ -3,6 +3,7 @@ use crate::{install, probe};
 use anyhow::{Context, Result};
 use contracts::{Catalog, Plan, Plugin};
 use rustix::fs::{accessat, Access, AtFlags, CWD};
+use rustix::io::Errno;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -28,6 +29,10 @@ fn launcher_identity(plugin: &Plugin, root: &Path) -> Option<(PathBuf, String)> 
                 path.is_file() && accessat(CWD, path, Access::EXEC_OK, AtFlags::EACCESS).is_ok()
             })?
     };
+    file_identity(&path)
+}
+
+fn file_identity(path: &Path) -> Option<(PathBuf, String)> {
     let path = path.canonicalize().ok()?;
     if !path.is_file() {
         return None;
@@ -52,7 +57,12 @@ pub(super) fn cache_file(
         root.canonicalize()?,
     ))?);
     let command = install::materialize(plugin, plan, root).map(|(command, _)| command);
-    let program_known = if plugin.program.starts_with("@release") && !plan.release.is_empty() {
+    let mut command_known = if plugin
+        .program
+        .to_str()
+        .is_some_and(|name| name.starts_with("@release/"))
+        && !plan.release.is_empty()
+    {
         true
     } else if let Some(identity) = command
         .as_ref()
@@ -64,9 +74,23 @@ pub(super) fn cache_file(
     } else {
         false
     };
-    for name in plugin.args.iter().map(Path::new) {
-        if let Ok(meta) = root.join(name).metadata() {
-            hash.update(serde_json::to_vec(&(meta.len(), meta.modified()?))?);
+    for name in &plugin.args {
+        if name.starts_with("@release/") && !plan.release.is_empty() {
+            continue;
+        }
+        let path = root.join(name);
+        match path.metadata() {
+            Ok(meta) if meta.is_file() => match file_identity(&path) {
+                Some(identity) => hash.update(serde_json::to_vec(&(name, identity))?),
+                None => command_known = false,
+            },
+            Ok(meta) => hash.update(serde_json::to_vec(&(name, meta.len(), meta.modified()?))?),
+            Err(e)
+                if matches!(
+                    Errno::from_io_error(&e),
+                    Some(Errno::NOENT | Errno::NOTDIR | Errno::NAMETOOLONG)
+                ) => {}
+            Err(_) => command_known = false,
         }
     }
     let identity_args = plugin.profile_identity_args.clone().or_else(|| {
@@ -141,7 +165,7 @@ pub(super) fn cache_file(
     let dir = crate::settings::cache_dir(root);
     Ok((
         key.clone(),
-        (program_known && reusable)
+        (command_known && reusable)
             .then(|| dir.join("memory-profiles").join(format!("{key}.json"))),
     ))
 }

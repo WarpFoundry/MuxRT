@@ -4,6 +4,8 @@ import argparse
 import json
 import os
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,7 +13,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False):
+def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -49,6 +51,15 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
         probes = root / "profile-probes"
         env.update(MUXRT_MODEL_PYTHON=program.name,
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
+    if change_script:
+        deployment_file = root / "deployment.json"
+        deployment_file.write_text(json.dumps(deployment))
+        deployment = json.loads(subprocess.check_output(
+            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
+        ))
+        plan, = deployment["plans"]
+        script = root / "worker-entry.py"
+        deployment["plugins"][plan["plugin"]]["args"].insert(0, script.name)
     rows = []
     for size in (1, 1, 64 << 20, 64 << 20):
         if helper:
@@ -64,6 +75,13 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
             probes.write_text("")
             program.chmod(0o755)
             os.utime(program, ns=(1_000_000_000, 1_000_000_000))
+        if change_script:
+            allocation = 'import os\nSIZE = int(os.environ["PROJECTION_STORAGE"])'
+            script.write_text(
+                f'import os, sys\nos.environ["PROJECTION_STORAGE"] = "{size:08d}"\n'
+                'os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
+            )
+            os.utime(script, ns=(1_000_000_000, 1_000_000_000))
         (module / "runner.py").write_text(f"""import torch
 {allocation}
 
@@ -99,10 +117,11 @@ if __name__ == "__main__":
     mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
+    mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper,
-                     opaque_probe=args.opaque_probe, change_launcher=args.change_launcher)
+                     opaque_probe=args.opaque_probe, change_launcher=args.change_launcher, change_script=args.change_script)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     if args.opaque_probe:

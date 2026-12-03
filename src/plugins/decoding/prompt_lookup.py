@@ -55,7 +55,8 @@ class DenseTarget:
 
 
 class LookupSession:
-    def __init__(self, payload, decoder):
+    def __init__(self, payload, decoder, format_output=None):
+        self.format_output = format_output
         self.pending = payload['input_ids']
         self.limit = payload['max_new_tokens']
         if not self.pending or self.limit < 1 or payload.get('temperature', 0) != 0:
@@ -90,6 +91,12 @@ class LookupDecoder:
     def open(self, task, payload):
         if task == 'spec-generate':
             return LookupSession(payload, self)
+        prepare = getattr(self.target, 'prepare_lookup_request', None)
+        if prepare:
+            request = prepare(task, payload)
+            if request is not None:
+                tokens, format_output = request
+                return LookupSession(tokens, self, format_output)
         return self.target.open(task, payload)
 
     def _advance(self, s):
@@ -105,8 +112,9 @@ class LookupDecoder:
         s.proposed += len(proposals)
         reply = dict(phase='prefill' if first else 'verify', work=dict(unit='output_tokens', count=len(emitted)))
         if len(s.generated) == s.limit or emitted[-1] in s.stops:
-            reply['output'] = dict(token_ids=s.generated, accepted_tokens=s.accepted, proposed_tokens=s.proposed,
-                                   verification_steps=s.calls, verification_tokens=len(s.generated))
+            output = dict(token_ids=s.generated, accepted_tokens=s.accepted, proposed_tokens=s.proposed,
+                          verification_steps=s.calls, verification_tokens=len(s.generated))
+            reply['output'] = s.format_output(output) if s.format_output else output
         else:
             s.verifier.discard(len(choices) - len(emitted))
             s.pending = emitted[-1:]

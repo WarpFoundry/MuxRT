@@ -41,6 +41,22 @@ class Lookup(unittest.TestCase):
         self.assertEqual(r['output']['token_ids'],[2,3,4,0])
         self.assertGreater(r['output']['proposed_tokens'],0)
 
+    def test_package_formats_chat_and_owns_other_tasks(self):
+        class Target:
+            def prepare_lookup_request(self, task, data):
+                if task == "chat":
+                    return {"input_ids": [1, 2], "max_new_tokens": 1}, lambda result: {"text": str(result["token_ids"])}
+
+            def open_lookup_verifier(self):
+                return SimpleNamespace(verify=lambda pending, candidates: [7])
+
+            def open(self, task, data):
+                return task, data
+
+        decoder = LookupDecoder(Target(), {})
+        self.assertEqual(decoder.step(decoder.open("chat", {}))["output"], {"text": "[7]"})
+        self.assertEqual(decoder.open("embedding", {"input": "text"}), ("embedding", {"input": "text"}))
+
 
 if __name__=='__main__':
     unittest.main()

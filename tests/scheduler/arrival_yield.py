@@ -17,11 +17,23 @@ import time
 from runtime.speculation import decode_slice
 from runtime.task_worker import serve
 
+class Stream:
+    value = None
+
+    def append(self, chunk):
+        self.value = chunk["data"]
+
 class Worker:
     def open(self, task, data):
+        if data.get("stream"):
+            return Stream()
         return dict(count=0, **data)
 
     def step(self, state):
+        if isinstance(state, Stream):
+            if state.value is None:
+                return dict(phase="listen", input_boundary={})
+            return dict(phase="finish", output=state.value)
         return decode_slice(self.advance, state, max_rounds=8)
 
     def advance(self, state):
@@ -78,7 +90,7 @@ def trial(binary):
         env = dict(os.environ, MUXRT_POLICY="interactive", MUXRT_COOPERATIVE_YIELD="1")
         with (
             serve(root, cfg, env, binary=binary) as sock,
-            ThreadPoolExecutor(1) as pool,
+            ThreadPoolExecutor(2) as pool,
         ):
             deadline = time.monotonic() + 10
             while any(
@@ -131,6 +143,39 @@ def trial(binary):
                 assert out.get("ok") == 8, out
                 observed = [t["work"]["count"] for t in out["trace"]]
                 assert observed == widths, (peer, priority, observed)
+
+            # The waiting stream has the same explicit priority in both cases.
+            # Observe acceptance while the active worker is inside the first round.
+            for label, hard, widths in [("ordinary", {}, [1, 7]),
+                                        ("hard", {"deadline_ms": 30000}, [8])]:
+                stream = f"stream-{label}"
+                assert call(sock, dict(id=stream, task="run", model="same",
+                                       input={"stream": True}))["await_input"]
+                gate = root / label
+                active = pool.submit(call, sock, dict(
+                    id=f"active-{label}", task="run", model="long", trace=True,
+                    input=dict(limit=8, gate=str(gate)), **hard))
+                try:
+                    deadline = time.monotonic() + 5
+                    while not gate.with_suffix(".entered").exists():
+                        assert not active.done() and time.monotonic() < deadline
+                        time.sleep(.002)
+                    chunk = dict(sequence=0, data=41, end=True)
+                    pending = pool.submit(call, sock, dict(append_input=stream, chunk=chunk,
+                                                          response_target_ms=50))
+                    while True:
+                        # Sequence 99 cannot advance the session. Once the real input
+                        # is queued, the service reports that the boundary is occupied.
+                        probe = call(sock, dict(append_input=stream, chunk=dict(chunk, sequence=99)))
+                        if "not waiting for input" in probe["error"]:
+                            break
+                        assert "expected input sequence" in probe["error"] and time.monotonic() < deadline
+                finally:
+                    gate.touch()
+                out = active.result()
+                assert out["ok"] == 8 and pending.result()["ok"] == 41
+                observed = [t["work"]["count"] for t in out["trace"]]
+                assert observed == widths, (label, observed)
 
 
 if __name__ == "__main__":

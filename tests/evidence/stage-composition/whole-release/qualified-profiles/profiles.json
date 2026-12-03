@@ -1,0 +1,79 @@
+{
+  "service_commit": "bd7a3aa",
+  "service_sha256": "ab8a91e60166b1748ad205d7fa0aee0d2168bc012361ef03d02e60cacf2fd22e",
+  "worker_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "warmups": 4,
+  "batch_size": 1,
+  "cooperative_hint": true,
+  "panels": {
+    "08b-long": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "model": "AxonMill-Qwen3.5-0.8B-stock",
+      "manifest_sha256": "9a8c51cf3086e96b0a1a581725889744404453b0482cac72fd2be17b531755ca",
+      "reference": "tests/evidence/stage-composition/whole-release/reference-08b-long.jsonl.gz"
+    },
+    "08b-short": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      },
+      "model": "AxonMill-Qwen3.5-0.8B-stock",
+      "manifest_sha256": "fb7835ad3a277c9f0616d7b169c5b2e026371d9bb21f3ca47080ee490e3d17c1",
+      "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz"
+    },
+    "4b-long": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "model": "dflash-comparison",
+      "manifest_sha256": "576a5277ecd88cc901f5af13fd21a2db8cbe347383694e8fabeec0159f092f0d",
+      "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz"
+    },
+    "4b-short": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "model": "dflash-comparison",
+      "manifest_sha256": "37c199225435885e76fe3251e7f78bb9aa41250fdae3ca3315209d580050bb72",
+      "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz"
+    },
+    "8b-long": {
+      "deployment": {
+        "profile": "dspark",
+        "max_sessions": 1,
+        "outside_pool_mib": 1024,
+        "prewarm": false
+      },
+      "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+      "manifest_sha256": "22e391b8dd031ff157caf00b92df3e46a81c437b6814c6ae8f05d1606d4761b7",
+      "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz"
+    },
+    "8b-short": {
+      "deployment": {
+        "profile": "dspark",
+        "max_sessions": 1,
+        "outside_pool_mib": 1024,
+        "prewarm": false
+      },
+      "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23",
+      "manifest_sha256": "36c24f56ae213a4dc51fbc4a7754cbfc44fd07e8bc6dc489af796017959f680f",
+      "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz"
+    }
+  }
+}

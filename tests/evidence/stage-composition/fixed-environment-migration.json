@@ -1,0 +1,96 @@
+{
+  "probe_environment_only": [
+    {
+      "bytes": 1,
+      "source": "measured",
+      "tensor_bytes": 1,
+      "key": "d79ffff53b6959554d397de743d32bfe86ee998755d89823bf67564324c8bbe1",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 1,
+      "source": "cache",
+      "tensor_bytes": 1,
+      "key": "d79ffff53b6959554d397de743d32bfe86ee998755d89823bf67564324c8bbe1",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 1,
+      "source": "cache",
+      "tensor_bytes": 1,
+      "key": "d79ffff53b6959554d397de743d32bfe86ee998755d89823bf67564324c8bbe1",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 67108864,
+      "source": "measured",
+      "tensor_bytes": 67108864,
+      "key": "a1f3097f6d565ba03772340ccdeef5c22ea9abee33dffe120d1119cd6792234e",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 67108864,
+      "source": "cache",
+      "tensor_bytes": 67108864,
+      "key": "a1f3097f6d565ba03772340ccdeef5c22ea9abee33dffe120d1119cd6792234e",
+      "output": [
+        6
+      ]
+    }
+  ],
+  "effective_environment_in_key": [
+    {
+      "bytes": 1,
+      "source": "measured",
+      "tensor_bytes": 1,
+      "key": "752db70437a343931b15b321d29d571e314af2e1ca07f81153396982c8e0e41b",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 1,
+      "source": "measured",
+      "tensor_bytes": 1,
+      "key": "6d50a8fb7f6192ba282cb359bac6b052d0c945e7bd1f01578532b138473b81c4",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 1,
+      "source": "cache",
+      "tensor_bytes": 1,
+      "key": "6d50a8fb7f6192ba282cb359bac6b052d0c945e7bd1f01578532b138473b81c4",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 67108864,
+      "source": "measured",
+      "tensor_bytes": 67108864,
+      "key": "4111f7b0b669408c8f6345f33cb1a2cd9a02d4c03530f86db0f8d1b18c090460",
+      "output": [
+        6
+      ]
+    },
+    {
+      "bytes": 67108864,
+      "source": "cache",
+      "tensor_bytes": 67108864,
+      "key": "4111f7b0b669408c8f6345f33cb1a2cd9a02d4c03530f86db0f8d1b18c090460",
+      "output": [
+        6
+      ]
+    }
+  ]
+}

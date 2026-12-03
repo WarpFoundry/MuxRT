@@ -57,6 +57,11 @@ pub(super) fn cache_file(
         root.canonicalize()?,
     ))?);
     let command = install::materialize(plugin, plan, root).map(|(command, _)| command);
+    if plan.fixed_memory.is_some() {
+        // Older receipts could identify a different allocator than the measured worker.
+        let effective_env = command.as_ref().ok().map(|worker| &worker.env);
+        hash.update(serde_json::to_vec(&effective_env)?);
+    }
     let mut command_known = if plugin
         .program
         .to_str()

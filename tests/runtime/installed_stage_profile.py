@@ -13,7 +13,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False):
+def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -62,7 +62,10 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
         script = root / "worker-entry.py"
         deployment["plugins"][plan["plugin"]]["args"].insert(0, script.name)
     rows = []
-    for size in (1, 1, 64 << 20, 64 << 20):
+    sizes = [1, 1, 64 << 20, 64 << 20]
+    if prime_with:
+        sizes.insert(0, 1)
+    for i, size in enumerate(sizes):
         if helper:
             (module / "storage.py").write_text(f"SIZE = {size}\n")
         allocation = "from .storage import SIZE" if helper else f"SIZE = {size}"
@@ -98,7 +101,7 @@ def attach(weight, context, options):
     predict.bind_stages = bind
     return predict
 """)
-        with serve(root, deployment, env, binary=binary) as sock:
+        with serve(root, deployment, env, binary=prime_with if prime_with and i == 0 else binary) as sock:
             (plan,) = call(sock, {"models": True})["plans"]
             reply = call(sock, dict(id="one", plan=plan, task="project", input=[3]))
             assert reply.get("ok") == [6], reply
@@ -122,12 +125,17 @@ if __name__ == "__main__":
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
+    mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper,
-                     opaque_probe=args.opaque_probe, change_launcher=args.change_launcher, change_script=args.change_script)
+                     opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
+                     change_script=args.change_script, prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
+    if args.prime_cache_with:
+        assert rows[0]["source"] == "measured" and rows[0]["key"] != rows[1]["key"]
+        rows = rows[1:]
     if args.opaque_probe:
         assert all(r["source"] == "measured" for r in rows), rows
     else:
@@ -135,7 +143,7 @@ if __name__ == "__main__":
         assert rows[0]["key"] == rows[1]["key"] != rows[2]["key"] == rows[3]["key"]
     assert rows[2]["tensor_bytes"] - rows[0]["tensor_bytes"] >= (63 << 20)
 
-    if args.change_launcher:
+    if args.change_launcher or args.prime_cache_with:
         for row in rows:
             environments = row["launch_environments"]
             assert {role for role, *_ in environments} == {"probe", "worker"}

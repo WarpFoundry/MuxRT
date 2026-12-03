@@ -1,0 +1,45 @@
+--- a/qwen35_mtp.py
++++ b/qwen35_mtp.py
+@@ -229,6 +229,7 @@
+                                         vocab_sha256=self.target.vocab, proposed_tokens=state.proposed,
+                                         accepted_tokens=state.accepted, verification_steps=state.steps,
+                                         verification_tokens=len(state.generated) - 1)
++                report["output"]["round_observations"] = getattr(state, "observed_rounds", [])
+                 if state.measure_decode:
+                     report["output"]["decode_started_ns"] = state.decode_started_ns
+         return report
+@@ -247,9 +248,13 @@
+         remaining = state.limit - len(state.generated)
+         width = min(self.width, remaining - 1)
+         proposed = []
++        torch.cuda.synchronize(state.ids.device)
++        begin = perf_counter_ns()
++        graph_proposal = False
+         seen = state.draft_cache.get_seq_length()
+         if (self.draft_graph and width == self.width and seen and
+                 seen + state.shifted.shape[1] + width <= self.graph_capacity):
++            graph_proposal = True
+             proposed = [self.draft_graph.propose(state.draft_cache, state.verified_hidden, state.shifted)]
+         elif width:
+             if self.resident_draft:
+@@ -263,6 +268,8 @@
+                     hidden = self.head(self.body, hidden, token, state.draft_cache)
+             state.draft_cache.crop(confirmed_draft_cache)
+ 
++        torch.cuda.synchronize(state.ids.device)
++        draft_end = perf_counter_ns()
+         inputs = torch.cat([state.anchor, *proposed], dim=1)
+         graph_width = self.width + 1
+         captured = (self.graph is not None and (width == self.width or self.pad_tail) and
+@@ -299,6 +306,11 @@
+         state.steps += 1
+         state.proposed += width
+         state.accepted += matched
++        torch.cuda.synchronize(state.ids.device)
++        if not hasattr(state,"observed_rounds"):
++            state.observed_rounds = []
++        state.observed_rounds.append([remaining, width, graph_proposal, captured, matched,
++                                      (draft_end - begin) / 1000, (perf_counter_ns() - draft_end) / 1000])
+         return emitted
+ 
+ 

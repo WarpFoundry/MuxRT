@@ -1,0 +1,16 @@
+--- a/qwen35_mtp.py
++++ b/qwen35_mtp.py
+@@ -248,9 +248,10 @@
+         width = min(self.width, remaining - 1)
+         proposed = []
+         seen = state.draft_cache.get_seq_length()
+-        if (self.draft_graph and width == self.width and seen and
+-                seen + state.shifted.shape[1] + width <= self.graph_capacity):
+-            proposed = [self.draft_graph.propose(state.draft_cache, state.verified_hidden, state.shifted)]
++        if (self.draft_graph and width and (width == self.width or self.pad_tail) and seen and
++                seen + state.shifted.shape[1] + self.width <= self.graph_capacity):
++            block = self.draft_graph.propose(state.draft_cache, state.verified_hidden, state.shifted)
++            proposed = [block if width == self.width else block[:, :width]]
+         elif width:
+             if self.resident_draft:
+                 self.draft_graph.release(state.draft_cache)

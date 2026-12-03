@@ -1,0 +1,121 @@
+{
+  "short": {
+    "changed_counters": [],
+    "requests_per_start": 48,
+    "starts": {
+      "short-1-candidate": {
+        "decode_tok_s": 352.6086632499665,
+        "request_tok_s": 318.20289274848176
+      },
+      "short-2-control": {
+        "decode_tok_s": 352.5543380747866,
+        "request_tok_s": 318.5307952216426
+      },
+      "short-3-control": {
+        "decode_tok_s": 352.3992153914908,
+        "request_tok_s": 318.41945759029664
+      },
+      "short-4-candidate": {
+        "decode_tok_s": 352.3579860043604,
+        "request_tok_s": 318.4247704723589
+      }
+    },
+    "pooled": {
+      "control": {
+        "decode_tok_s": 352.47675966602355,
+        "request_tok_s": 318.47511667517193
+      },
+      "candidate": {
+        "decode_tok_s": 352.48328005833065,
+        "request_tok_s": 318.31379294596445
+      }
+    }
+  },
+  "long": {
+    "changed_counters": [
+      [
+        "MBPP/527",
+        0
+      ],
+      [
+        "MBPP/527",
+        1
+      ]
+    ],
+    "requests_per_start": 128,
+    "starts": {
+      "long-1-candidate": {
+        "decode_tok_s": 342.0978190929667,
+        "request_tok_s": 328.1225754271049
+      },
+      "long-2-control": {
+        "decode_tok_s": 342.4384049790713,
+        "request_tok_s": 328.4750109613152
+      },
+      "long-3-control": {
+        "decode_tok_s": 342.3685863437613,
+        "request_tok_s": 328.44397081307494
+      },
+      "long-4-candidate": {
+        "decode_tok_s": 342.17922967851416,
+        "request_tok_s": 328.211521612242
+      }
+    },
+    "pooled": {
+      "control": {
+        "decode_tok_s": 342.4034921022807,
+        "request_tok_s": 328.4594901538544
+      },
+      "candidate": {
+        "decode_tok_s": 342.13851954290413,
+        "request_tok_s": 328.1670424926943
+      }
+    }
+  },
+  "observation": {
+    "control": {
+      "0": {
+        "rounds": 1,
+        "draft_median_us": 2.618,
+        "remainder_median_us": 5773.571
+      },
+      "1": {
+        "rounds": 8,
+        "draft_median_us": 1552.2894999999999,
+        "remainder_median_us": 5768.728999999999
+      },
+      "2": {
+        "rounds": 5,
+        "draft_median_us": 2237.556,
+        "remainder_median_us": 5766.042
+      },
+      "3": {
+        "rounds": 358,
+        "draft_median_us": 1876.279,
+        "remainder_median_us": 5739.2029999999995
+      }
+    },
+    "candidate": {
+      "0": {
+        "rounds": 1,
+        "draft_median_us": 2.792,
+        "remainder_median_us": 5762.655
+      },
+      "1": {
+        "rounds": 8,
+        "draft_median_us": 1874.9535,
+        "remainder_median_us": 5747.0830000000005
+      },
+      "2": {
+        "rounds": 5,
+        "draft_median_us": 1877.664,
+        "remainder_median_us": 5747.013
+      },
+      "3": {
+        "rounds": 358,
+        "draft_median_us": 1876.909,
+        "remainder_median_us": 5735.4645
+      }
+    }
+  }
+}

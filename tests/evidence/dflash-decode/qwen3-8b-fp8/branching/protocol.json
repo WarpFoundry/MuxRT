@@ -41,6 +41,11 @@
       "steps": 1101,
       "tokens_per_verification": 2.7465940054495914,
       "sibling_hits": 285
+    },
+    "w9-s7-tile64": {
+      "steps": 1122,
+      "tokens_per_verification": 2.695187165775401,
+      "sibling_hits": 312
     }
   }
 }

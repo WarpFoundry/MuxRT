@@ -419,6 +419,76 @@
           "tokens_per_verification": 1.8529411764705883
         }
       }
+    },
+    "w9-s7-tile64": {
+      "decode_tok_s": 96.34994725087157,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 1.0398311763960304,
+          "paired_prompt_bootstrap_95": [
+            0.9643195826856582,
+            1.1027157654028874
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.804549986148017,
+          "paired_prompt_bootstrap_95": [
+            2.329338129515463,
+            3.5354669855723992
+          ],
+          "exact_requests": 15,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "linear": {
+          "ratio": 1.1249044184427819,
+          "paired_prompt_bootstrap_95": [
+            1.0615282779105828,
+            1.1780176196076761
+          ],
+          "exact_requests": 42,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      },
+      "by_source": {
+        "MMLU-Pro": {
+          "decode_tokens": 756,
+          "decode_seconds": 6.1429782379999995,
+          "verification_steps": 219,
+          "decode_tok_s": 123.06734139532533,
+          "fraction_of_decode_time": 0.19572606785534125,
+          "tokens_per_verification": 3.452054794520548
+        },
+        "MBPP": {
+          "decode_tokens": 756,
+          "decode_seconds": 3.9360193320000003,
+          "verification_steps": 141,
+          "decode_tok_s": 192.07222735256624,
+          "fraction_of_decode_time": 0.1254084838017893,
+          "tokens_per_verification": 5.361702127659575
+        },
+        "CMRC2018": {
+          "decode_tokens": 756,
+          "decode_seconds": 9.739298246,
+          "verification_steps": 348,
+          "decode_tok_s": 77.62366249647346,
+          "fraction_of_decode_time": 0.31031113500747554,
+          "tokens_per_verification": 2.1724137931034484
+        },
+        "CrossWOZ": {
+          "decode_tokens": 756,
+          "decode_seconds": 11.567294796999999,
+          "verification_steps": 414,
+          "decode_tok_s": 65.35668133884425,
+          "fraction_of_decode_time": 0.36855431333539385,
+          "tokens_per_verification": 1.826086956521739
+        }
+      }
     }
   },
   "sha256": {
@@ -427,6 +497,7 @@
     "author": "9c124a03aa7b2fe649bb3f6f35614d2bd49030a8e4a2a4c5691d2b34f610019f",
     "linear": "407913a4f141e41f1e82e43b9bde1b0bf174fa78aea98314a6e77563269455e5",
     "w9-s7": "f4c2aaf9b9fb9f7f05faab96ed153a5bdd1b99ef27efed012a68ea2d1b3c4d38",
-    "w12-s4": "5d79877058292987bf385fc3929f5c1b7fd8e5573428a91bf3d785e77de10b3b"
+    "w12-s4": "5d79877058292987bf385fc3929f5c1b7fd8e5573428a91bf3d785e77de10b3b",
+    "w9-s7-tile64": "26379e322251f256a60ef48f2443f1e3babdb9b92a0b05d36fd27aa4f40564cb"
   }
 }

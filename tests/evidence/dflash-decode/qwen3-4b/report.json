@@ -1,0 +1,141 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 97.53109738789284,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.275396658641861,
+          "paired_prompt_bootstrap_95": [
+            1.9146655691777916,
+            2.796956911768691
+          ],
+          "exact_requests": 30,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 42.863338582077034,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.4394838131637585,
+          "paired_prompt_bootstrap_95": [
+            0.357531428533977,
+            0.5222844220430879
+          ],
+          "exact_requests": 30,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "author": {
+      "decode_tok_s": 84.52211135262999,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.8666170443717601,
+          "paired_prompt_bootstrap_95": [
+            0.8473155563181048,
+            0.8873673954801532
+          ],
+          "exact_requests": 33,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 1.9718975270855883,
+          "paired_prompt_bootstrap_95": [
+            1.6664845800500032,
+            2.4240062218586145
+          ],
+          "exact_requests": 24,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "muxrt": {
+      "decode_tok_s": 89.86603022288,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.9214089929232729,
+          "paired_prompt_bootstrap_95": [
+            0.9072259553372763,
+            0.9377699691264075
+          ],
+          "exact_requests": 33,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.0965709437401774,
+          "paired_prompt_bootstrap_95": [
+            1.7625008738981154,
+            2.593035655528114
+          ],
+          "exact_requests": 27,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    },
+    "draft_w4": {
+      "decode_tok_s": 91.5932603337724,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.9391185251355786,
+          "paired_prompt_bootstrap_95": [
+            0.9215018547158641,
+            0.9575004425835958
+          ],
+          "exact_requests": 33,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.136867154162168,
+          "paired_prompt_bootstrap_95": [
+            1.790075585232664,
+            2.6456447499328526
+          ],
+          "exact_requests": 27,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "5f096c82b1b19d9b18b86ddc4dd13bc7c1b3ad640a95e5bbb7947edc25025896",
+    "ar": "4037d24b99d1a19d89dc1fbfe9ad677bc40f601ba81f9f3d9fdff0f0bbca1f33",
+    "author": "73d53b93790d03e3ee65ce89e7744c94b3c01707cfd77e11f19fabd5e6d6ade2",
+    "muxrt": "ed6ea4b370a6f0f4ff0ca59d735d7a501d9e972d698a4396a7bca9755c3420c4",
+    "draft_w4": "97feb8778815d12f0643a9ac9a6297ca454199d6d49c4483dfc735d85d0e8d44"
+  }
+}

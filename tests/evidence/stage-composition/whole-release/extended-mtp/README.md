@@ -26,3 +26,18 @@ p="$root/extended-mtp"
 python3 -m tests.benchmarks.stage_composition.turn_comparison "$root/short-turns/suite/08b-long.jsonl.gz" \
   "$p/cancellations.json.gz" --control "$p"/*-control.jsonl.gz --candidate "$p"/*-candidate.jsonl.gz
 ```
+
+## Six-panel replay
+
+The combined suite ran on the release with the installed-adapter profiling fix (792b4d0, executable SHA-256 `a4123d4b96d30f8c0ee890be54d7057278ee876ab2f9133e5d5ed6a3139ba9f7`). It used the longer MTP profile for 0.8B long and the previous five qualified profiles for all other panels. Each panel started one service and used four untimed warmups. All 388 generated sequences matched. Five of twelve rates reached the best preceding complete-suite rates. Against individual and suite highs recorded before the extended-turn experiment, 2 of twelve reached their marks. Including the two new individual MTP trials increased both long MTP thresholds. The combined run then missed all twelve marks.
+
+| Panel | Requests | Decode tok/s | Request tok/s | Delta to best decode | Delta to best request |
+|---|---:|---:|---:|---:|---:|
+| 08b-long | 128 | 342.073 | 328.251 | -0.373 | -0.229 |
+| 08b-short | 48 | 351.440 | 317.498 | -0.378 | -0.484 |
+| 4b-long | 64 | 117.697 | 113.119 | -0.045 | -0.036 |
+| 4b-short | 42 | 242.477 | 213.072 | -0.001 | -0.126 |
+| 8b-long | 64 | 106.933 | 95.007 | -0.015 | -0.017 |
+| 8b-short | 42 | 211.227 | 183.312 | -0.009 | -0.053 |
+
+[Comparison with earlier complete suites](suite/suites.json) · [Comparison including individual runs](suite/all-matched.json)

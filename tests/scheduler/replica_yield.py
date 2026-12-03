@@ -41,9 +41,13 @@ def worker():
                     suffix = "-" + data["gate"] if isinstance(data["gate"], str) else ""
                     Path("boundary" + suffix).touch()
                     wait_file(Path("admitted" + suffix), 15)
+                if count != data["steps"] and not yield_requested():
+                    continue
+                if data.get("record_turn"):
+                    Path("completed-turn").write_text(str(count))
                 if count == data["steps"]:
                     yield dict(phase="compute", output=dict(value=count, turns=[*widths, used]))
-                elif yield_requested():
+                else:
                     widths.append(used)
                     yield dict(phase="compute", next_phase="compute")
                     used = 0

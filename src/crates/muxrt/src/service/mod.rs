@@ -229,7 +229,7 @@ fn drive(
             core.close_input_on_eof();
         }
         for (id, result) in core
-            .expire_replies()
+            .expire_replies_with_yield(|i| events::request_yield(&mut actors, i))
             .into_iter()
             .chain(core.fixed_capacity_denials())
         {

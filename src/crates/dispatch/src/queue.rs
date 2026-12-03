@@ -746,6 +746,10 @@ impl Dispatcher {
     }
     /// A bound request remains charged until its instance acknowledges cancellation.
     pub fn cancel(&mut self, id: &str) -> Result<bool> {
+        self.cancel_with_yield(id, |_| {})
+    }
+
+    pub fn cancel_with_yield(&mut self, id: &str, notify: impl FnOnce(usize)) -> Result<bool> {
         let Some(e) = self.entries.get_mut(id) else {
             bail!("unknown live request {id}")
         };
@@ -753,7 +757,7 @@ impl Dispatcher {
             self.entries.remove(id);
             return Ok(true);
         }
-        e.cancelled = true;
+        e.cancel_at_boundary(notify);
         Ok(false)
     }
     fn wake_peer_waiters(&mut self, plan: usize) {

@@ -5237,3 +5237,24 @@ fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
         assert_eq!(step(&mut d, "foreground").plan(), expected_route);
     }
 }
+
+#[test]
+fn cancelling_a_running_turn_notifies_its_owner_once_without_releasing_the_session() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("active", "large", 0)).unwrap();
+    let active = step(&mut d, "active");
+    d.add(job("queued", "large", 0)).unwrap();
+    let mut notices = Vec::new();
+    assert!(d.cancel_with_yield("queued", |i| notices.push(i)).unwrap());
+    assert!(notices.is_empty());
+    for _ in 0..2 {
+        assert!(!d.cancel_with_yield("active", |i| notices.push(i)).unwrap());
+    }
+    assert_eq!(notices, [active.plan()]);
+    assert!(d.next_action().is_none());
+    done(&mut d, &active, false);
+    let cleanup = d.next_action().unwrap();
+    assert!(matches!(&cleanup, Action::Cancel { id, .. } if id == "active"));
+    done(&mut d, &cleanup, true);
+    assert!(d.idle());
+}

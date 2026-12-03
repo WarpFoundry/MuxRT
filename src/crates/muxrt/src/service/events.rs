@@ -8,6 +8,15 @@ use muxrt::{
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+pub(super) fn request_yield(actors: &mut BTreeMap<usize, Actor>, index: usize) {
+    if let Some(hint) = actors
+        .get_mut(&index)
+        .and_then(|actor| actor.yield_hint.as_mut())
+    {
+        hint.set(true);
+    }
+}
+
 fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, id: &str) {
     if !actors.values().any(|actor| actor.yield_hint.is_some()) {
         return;
@@ -16,9 +25,7 @@ fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, i
         actors.get(&i).is_some_and(|a| a.yield_hint.is_some())
     });
     for index in targets {
-        if let Some(hint) = actors.get_mut(&index).and_then(|a| a.yield_hint.as_mut()) {
-            hint.set(true);
-        }
+        request_yield(actors, index);
     }
 }
 
@@ -327,7 +334,7 @@ pub(super) fn event(
             }
         }
         Event::Cancel(id, reply) => {
-            let answer = match core.cancel(&id) {
+            let answer = match core.cancel_with_yield(&id, |i| request_yield(actors, i)) {
                 Ok(queued) => {
                     if queued {
                         deliver(

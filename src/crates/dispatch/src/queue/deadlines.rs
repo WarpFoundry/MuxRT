@@ -64,6 +64,16 @@ impl std::fmt::Display for StreamDeadline {
 impl std::error::Error for StreamDeadline {}
 
 impl Entry {
+    /// Shorten an active turn while retaining the session and its resources until completion.
+    pub(super) fn cancel_at_boundary(&mut self, notify: impl FnOnce(usize)) {
+        if !self.cancelled && self.in_step {
+            if let Some(owner) = self.bound {
+                notify(owner);
+            }
+        }
+        self.cancelled = true;
+    }
+
     pub(super) fn scheduling_ms(&self, now: Instant) -> Option<f64> {
         let chunk = self
             .input_target_ms
@@ -228,11 +238,18 @@ impl Dispatcher {
 
     /// Bound requests retain their reservations until the worker acknowledges a safe point.
     pub fn expire_replies(&mut self) -> Vec<(String, Value)> {
+        self.expire_replies_with_yield(|_| {})
+    }
+
+    pub fn expire_replies_with_yield(
+        &mut self,
+        mut notify: impl FnMut(usize),
+    ) -> Vec<(String, Value)> {
         let now = Instant::now();
         let mut replies = Vec::new();
         self.entries.retain(|id, e| {
             if e.remaining_ms(now) == Some(0.) {
-                e.cancelled = true;
+                e.cancel_at_boundary(&mut notify);
                 if e.bound.is_none() {
                     if e.input_wait {
                         self.stream_receipts

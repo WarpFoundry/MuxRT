@@ -11,7 +11,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False, opaque_probe=False):
+def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -43,11 +43,21 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False):
         )
         launcher.chmod(0o755)
         env["MUXRT_MODEL_PYTHON"] = str(launcher)
+    if change_launcher:
+        program = root / "bin" / "projection-worker"
+        program.parent.mkdir()
+        env.update(MUXRT_MODEL_PYTHON=program.name,
+                   PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
     rows = []
     for size in (1, 1, 64 << 20, 64 << 20):
         if helper:
             (module / "storage.py").write_text(f"SIZE = {size}\n")
         allocation = "from .storage import SIZE" if helper else f"SIZE = {size}"
+        if change_launcher:
+            allocation = 'import os\nSIZE = int(os.environ["PROJECTION_STORAGE"])'
+            program.write_text(f'#!/bin/sh\nexport PROJECTION_STORAGE={size:08d}\nexec {shlex.quote(str(python))} "$@"\n')
+            program.chmod(0o755)
+            os.utime(program, ns=(1_000_000_000, 1_000_000_000))
         (module / "runner.py").write_text(f"""import torch
 {allocation}
 
@@ -77,11 +87,14 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("python", "binary", "output"):
         cli.add_argument(arg, type=Path)
-    cli.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
-    cli.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
+    mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
+    mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
-        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper, opaque_probe=args.opaque_probe)
+        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper,
+                     opaque_probe=args.opaque_probe, change_launcher=args.change_launcher)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     if args.opaque_probe:

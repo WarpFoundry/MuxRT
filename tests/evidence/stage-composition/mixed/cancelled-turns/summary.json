@@ -1,0 +1,50 @@
+{
+  "prompt": "MMLU-Pro/9955",
+  "start_order": [
+    "previous",
+    "current",
+    "current",
+    "previous"
+  ],
+  "percentile": "nearest rank",
+  "previous": {
+    "binary_sha256": "d000816626048a626b5c022d923392745341bc13b7c405970eef8d583df5dcea",
+    "requests": 16,
+    "cancel_ack_ms": {
+      "median": 0.9496625,
+      "p95": 1.111707
+    },
+    "cancel_final_ms": {
+      "median": 57.65094500000001,
+      "p95": 80.984668
+    },
+    "next_dispatch_ms": {
+      "median": 55.956582499999996,
+      "p95": 79.75111
+    },
+    "next_response_ms": {
+      "median": 95.528516,
+      "p95": 120.489014
+    }
+  },
+  "current": {
+    "binary_sha256": "bdc8a8912b3ce993dc46563fa56b315ac7d4a2e75a729c65a75786e334dbdd99",
+    "requests": 16,
+    "cancel_ack_ms": {
+      "median": 0.7137405,
+      "p95": 1.112761
+    },
+    "cancel_final_ms": {
+      "median": 4.0094275,
+      "p95": 9.186693
+    },
+    "next_dispatch_ms": {
+      "median": 2.757015,
+      "p95": 7.245411
+    },
+    "next_response_ms": {
+      "median": 44.8285755,
+      "p95": 47.187805
+    }
+  }
+}

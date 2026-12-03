@@ -1,0 +1,12 @@
+{
+  "previous": {
+    "cancel": 8,
+    "deadline": 8,
+    "idle-peer": 8
+  },
+  "current": {
+    "cancel": 1,
+    "deadline": 1,
+    "idle-peer": 8
+  }
+}

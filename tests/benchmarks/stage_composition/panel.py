@@ -8,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter_ns, sleep
 
+from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import call
 from tests.runtime.package_checkpoints import serve
 
@@ -102,6 +103,11 @@ def main():
                     raise AssertionError(dict(id=row["id"], repeat=row["repeat"], position=index,
                                               expected=expected[index:index + 1], actual=actual[index:index + 1]))
                 stream.write(json.dumps(measured) + "\n")
+
+        stop = call(sock, {"stop_model": plan})
+        if "error" in stop:
+            raise RuntimeError(stop)
+        wait_for_state(sock, plan, lambda row: row["state"] == "unloaded")
 
 
 if __name__ == "__main__":

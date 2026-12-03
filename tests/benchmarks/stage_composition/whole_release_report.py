@@ -24,10 +24,12 @@ def service_trials(path):
     return load(path, raw="\n".join(map(json.dumps, rows)).encode())
 
 
-def historical_highs(reference, prior_rates, archives, filename, root):
+def historical_highs(reference, prior_rates, traces, candidate, root):
     best = {metric: dict(value=value, source="frozen reference") for metric, value in prior_rates.items()}
-    for archive in archives:
-        path = (archive / filename).resolve()
+    for trace in traces:
+        path = trace.resolve()
+        if path == candidate.resolve():
+            raise ValueError(f"the candidate cannot serve as its own history: {path}")
         saved = service_trials(path)
         if saved.keys() != reference.keys() or any(
             saved[key][field] != row[field]
@@ -49,6 +51,8 @@ def main():
     parser.add_argument("--runs", type=Path, default=directory)
     parser.add_argument("--prior-runs", type=Path, nargs="+", default=[], metavar="DIRECTORY",
                         help="compare each metric with its highest matched historical observation")
+    parser.add_argument("--prior-panel", nargs=2, action="append", default=[], metavar=("PANEL", "TRACE"),
+                        help="include a matched single-panel service replay in the historical highs")
     parser.add_argument("--require-highs", action="store_true",
                         help="exit unsuccessfully if either rate falls below a historical high")
     args = parser.parse_args()
@@ -59,6 +63,11 @@ def main():
     history = json.loads((directory.parent / "summary.json").read_text())["panels"]
     references = {name: root / row["reference"] for name, row in history.items()}
     references["08b-long"] = directory / "reference-08b-long.jsonl.gz"
+    extra = {name: [] for name in references}
+    for name, trace in args.prior_panel:
+        if name not in extra:
+            parser.error(f"unknown historical panel: {name}")
+        extra[name].append(Path(trace))
     summary = {}
     for name, reference in sorted(references.items()):
         old = load(reference)
@@ -74,8 +83,9 @@ def main():
             current=rates(current),
             **comparison,
         )
-        if args.prior_runs:
-            best = historical_highs(old, summary[name]["prior"], args.prior_runs, path.name, root)
+        if args.prior_runs or extra[name]:
+            traces = [archive / path.name for archive in args.prior_runs] + extra[name]
+            best = historical_highs(old, summary[name]["prior"], traces, path, root)
             for metric, record in best.items():
                 record["delta_tok_s"] = summary[name]["current"][metric] - record["value"]
             summary[name]["historical_highs"] = best

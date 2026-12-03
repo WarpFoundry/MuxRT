@@ -12,10 +12,9 @@ pub(crate) use command::InstanceCommand;
 use contracts::{InputChunk, Request, RequestFailure, StepBudget};
 use serde_json::{json, Value};
 use std::{
-    io::{self, BufRead, BufReader},
+    io::{self, BufReader},
     path::Path,
-    process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver},
+    process::{Child, ChildStdout, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -31,7 +30,7 @@ struct ReplyMetadata {
 pub(crate) struct Peer {
     child: Child,
     log: WorkerLog,
-    lines: Receiver<std::io::Result<String>>,
+    stdout: BufReader<ChildStdout>,
     timeout: Duration,
     bounded_staging: bool,
     step_budget: bool,
@@ -66,15 +65,7 @@ impl Peer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        let reader = BufReader::new(child.stdout.take().context("missing worker stdout")?);
-        let (send, lines) = mpsc::sync_channel(1);
-        thread::spawn(move || {
-            for line in reader.lines() {
-                if send.send(line).is_err() {
-                    break;
-                }
-            }
-        });
+        let stdout = BufReader::new(child.stdout.take().context("missing worker stdout")?);
         let timeout = Duration::from_millis(
             plan.options["worker_timeout_ms"]
                 .as_u64()
@@ -84,7 +75,7 @@ impl Peer {
         let mut peer = Peer {
             child,
             log,
-            lines,
+            stdout,
             timeout,
             bounded_staging: false,
             step_budget: false,
@@ -92,6 +83,9 @@ impl Peer {
             load_report: Value::Null,
         };
         let pipe = peer.child.stdin.as_ref().context("missing worker stdin")?;
+        let flags = rustix::fs::fcntl_getfl(pipe)?;
+        rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
+        let pipe = peer.stdout.get_ref();
         let flags = rustix::fs::fcntl_getfl(pipe)?;
         rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
@@ -197,20 +191,20 @@ impl Peer {
                 e.into()
             });
         }
-        let s = match self
-            .lines
-            .recv_timeout(budget.remaining().map_err(|_| timed_out())?)
-        {
-            Ok(line) => line?,
-            Err(mpsc::RecvTimeoutError::Timeout) => return Err(timed_out()),
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(match self.child.try_wait()? {
-                    Some(status) => anyhow!("worker exited during {op} ({status})"),
-                    None => anyhow!("worker closed its reply channel during {op}"),
-                });
+        let line = budget.receive(&mut self.stdout).map_err(|e| {
+            if e.kind() == io::ErrorKind::TimedOut {
+                timed_out()
+            } else {
+                e.into()
             }
-        };
-        let mut v: Value = serde_json::from_str(&s)?;
+        })?;
+        if line.is_empty() {
+            return Err(match self.child.try_wait()? {
+                Some(status) => anyhow!("worker exited during {op} ({status})"),
+                None => anyhow!("worker closed its reply channel during {op}"),
+            });
+        }
+        let mut v: Value = serde_json::from_slice(&line)?;
         if v["error_kind"] == "fixed_memory_exhausted" {
             anyhow::bail!("fixed memory exhausted during {op}: {}", v["error"]);
         }

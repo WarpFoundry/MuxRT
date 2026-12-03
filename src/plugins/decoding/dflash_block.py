@@ -80,11 +80,18 @@ class DFlash:
                                target_cache=target_cache, draft_cache=draft_cache, features=None)
 
     def start(self, s):
-        result = self.target(s.prompt, past_key_values=s.target_cache.cache, use_cache=True,
-                             position_ids=s.position[:, :s.length], logits_to_keep=1,
-                             output_hidden_states=True)
-        s.out[:, :1] = result.logits[:, -1].argmax(-1)
-        s.features = self.features(result, s.length)
+        prefill = getattr(s.target_cache, 'prefill', None)
+        if prefill is None:
+            result = self.target(s.prompt, past_key_values=s.target_cache.cache, use_cache=True,
+                                 position_ids=s.position[:, :s.length], logits_to_keep=1,
+                                 output_hidden_states=True)
+            s.out[:, :1] = result.logits[:, -1].argmax(-1)
+            s.features = self.features(result, s.length)
+        else:
+            import torch
+            token, taps = prefill(s.prompt)
+            s.out[:, :1] = token
+            s.features = torch.cat(taps, dim=-1)
         s.emitted = 1
         if s.stop:
             s.ended = int(s.out[0, 0]) in s.stop

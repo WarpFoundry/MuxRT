@@ -75,6 +75,10 @@ class BlockDecoding(unittest.TestCase):
             def __init__(self):
                 self.cache = DynamicCache(config=target.config)
 
+            def prefill(self, ids):
+                result = target(ids, past_key_values=self.cache, use_cache=True, output_hidden_states=True)
+                return result.logits[:, -1:].argmax(-1), [result.hidden_states[i + 1] for i in draft.target_layer_ids]
+
             def verify(self, ids):
                 self.width = ids.shape[1]
                 touched.append(self.width)

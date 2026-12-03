@@ -158,16 +158,11 @@ class DFlash:
         else:
             s.width_streak = 0
 
-    def verify_tree(self, s, anchor, logits):
+    def verify_tree(self, s, anchor, best, alternate):
         import torch
         from runtime.speculation import greedy_tree_commit
 
-        forks = len(self.parents) - self.width
-        best = logits.argmax(-1)
-        # Consistent first-choice tie breaking with the linear draft selector.
-        alternate_logits = logits[:, :forks].clone()
-        alternate_logits.scatter_(-1, best[:, :forks, None], float("-inf"))
-        nodes = torch.cat((anchor, best, alternate_logits.argmax(-1)), dim=1)
+        nodes = torch.cat((anchor, best, alternate), dim=1)
         prediction, taps = s.target_cache.verify(nodes)
         row = torch.cat((nodes, prediction), dim=1)[0].tolist()
         count = len(self.parents)
@@ -206,10 +201,21 @@ class DFlash:
         if head is None:
             head = self.target.get_output_embeddings()
         logits = self.draft.compute_logits(hidden[:, 1:], head)
+        refiner = getattr(self.draft, "refine_proposals", None)
+        forks = len(self.parents) - self.width if s.tree else 0
+        if refiner is not None:
+            previous = s.out[:, i - 1:i] if i else s.prompt[:, -1:]
+            best, alternate = refiner(hidden, logits, ids[:, :1], previous, forks)
+        else:
+            best = logits.argmax(-1)
+            if forks:
+                rest = logits[:, :forks].clone()
+                rest.scatter_(-1, best[:, :forks, None], float("-inf"))
+                alternate = rest.argmax(-1)
         if s.tree:
-            self.verify_tree(s, ids[:, :1], logits)
+            self.verify_tree(s, ids[:, :1], best, alternate)
             return
-        ids[:, 1:] = logits.argmax(-1)
+        ids[:, 1:] = best
         del logits
         verify = getattr(s.target_cache, 'verify', None)
         if verify:
@@ -298,8 +304,9 @@ def bind(target, context, options):
     if target.speculative_target_id != options['trained_for']:
         raise ValueError('DFlash draft was trained for a different target release')
     checkpoint = json.loads((path / 'config.json').read_text())
-    if checkpoint.get('architectures') != ['DFlashDraftModel']:
-        raise ValueError('expected a first-generation DFlash draft checkpoint')
+    expected = options.get("draft_architecture", "DFlashDraftModel")
+    if checkpoint.get('architectures') != [expected]:
+        raise ValueError(f'expected {expected} in the draft checkpoint')
     draft = DFlashDraftModel.from_pretrained(path, dtype=model.dtype, attn_implementation='sdpa', local_files_only=True)
     config = model.config.get_text_config()
     if (config.hidden_size != draft.config.hidden_size or config.vocab_size != draft.config.vocab_size
@@ -309,5 +316,7 @@ def bind(target, context, options):
     prepare = getattr(target, 'prepare_dflash_draft', None)
     if prepare is not None:
         prepare(draft)
+    if options.get("proposal_refiner"):
+        draft.refine_proposals = target.build_dflash_refiner(path, checkpoint, options)
     return DFlash(target, draft, options.get('block_size', draft.block_size),
                   options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0))

@@ -1,0 +1,96 @@
+{
+  "runs": {
+    "local": {
+      "plan": "whisper-tiny@2b0ce9de6fdbfc7c18c4123bb40fc1af4e487d53ea1db7307ea7e6233c7cfc28@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=healthy",
+      "profile": "healthy",
+      "stages": {
+        "decode": {
+          "selection": "whisper.greedy.cuda"
+        },
+        "encode": {
+          "forward": "whisper.waveform.graph"
+        }
+      },
+      "resolution": null,
+      "fixed_memory": {
+        "outside_pool_mib": 192
+      },
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ],
+      "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+    },
+    "cloud": {
+      "plan": "whisper-tiny@2b0ce9de6fdbfc7c18c4123bb40fc1af4e487d53ea1db7307ea7e6233c7cfc28@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=healthy",
+      "profile": "healthy",
+      "stages": {
+        "decode": {
+          "selection": "whisper.greedy.cuda"
+        },
+        "encode": {
+          "forward": "whisper.waveform.graph"
+        }
+      },
+      "resolution": {
+        "reason": "no_eligible_optimized_release",
+        "route": "fallback"
+      },
+      "fixed_memory": {
+        "outside_pool_mib": 192
+      },
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ],
+      "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country."
+    }
+  },
+  "remote_requests": [
+    "/index.json",
+    "/index.json"
+  ],
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e"
+}

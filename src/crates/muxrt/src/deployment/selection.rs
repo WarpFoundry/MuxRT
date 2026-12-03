@@ -46,6 +46,16 @@ fn policy(p: &Value, row: &Row) -> bool {
                 && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
         })
 }
+fn check_stages(plan: &Value) -> Result<()> {
+    if let Some(spec) = plan.get("stage_composition") {
+        let composition: contracts::StageComposition =
+            serde_json::from_value(spec.clone()).context("invalid stage composition")?;
+        let devices: Vec<String> = serde_json::from_value(plan["compute"].clone())?;
+        composition.resolve(&devices)?;
+    }
+    Ok(())
+}
+
 // Every declared u64 latency ranks before the missing estimate.
 type Rank = (u128, u128, usize, String);
 fn latency(plan: &Value) -> u128 {
@@ -142,14 +152,9 @@ pub fn choose(
                 if !policy(&p, row) {
                     continue;
                 }
-                if let Some(spec) = p.get("stage_composition") {
-                    let composition: contracts::StageComposition =
-                        serde_json::from_value(spec.clone())
-                            .context("invalid stage composition")?;
-                    if let Err(reason) = composition.resolve(std::slice::from_ref(id)) {
-                        incompatible.push(format!("{} on {id}: {reason}", entry.revision));
-                        continue;
-                    }
+                if let Err(reason) = check_stages(&p) {
+                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                    continue;
                 }
                 let mut missing = 0u128;
                 let mut incomplete = false;
@@ -214,13 +219,29 @@ pub fn choose(
         let result = bridge::bind(
             &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python}),
         )?;
-        let mut plan = result["plans"]
+        let mut eligible = Vec::new();
+        let mut rejected = Vec::new();
+        for candidate in result["plans"]
             .as_array()
             .context("missing fallback plans")?
             .iter()
             .filter(|p| policy(p, row))
+        {
+            match check_stages(candidate) {
+                Ok(()) => eligible.push(candidate),
+                Err(reason) => rejected.push(reason.to_string()),
+            }
+        }
+        let mut plan = eligible
+            .into_iter()
             .min_by_key(|p| (latency(p), p["id"].as_str()))
-            .context("incompatible fallback package")?
+            .with_context(|| {
+                if rejected.is_empty() {
+                    "incompatible fallback package".to_owned()
+                } else {
+                    format!("incompatible fallback package: {}", rejected.join("; "))
+                }
+            })?
             .clone();
         let key = plan["plugin"].as_str().context("missing fallback worker")?;
         let cmd = result["workers"][key].clone();

@@ -178,6 +178,17 @@ def probe():
                 next(iter(build()["release_resolution"].values()))["route"]
                 == "fallback"
             )
+            row["fallback_package"] = str(bad_stage)
+            assert "does not support" in build(success=False)
+            fallback_spec = json.loads(staged_manifest.read_text())
+            native_target = fallback_spec["targets"]["test"]
+            valid = dict(native_target, profile="compatible", step_ms=4)
+            del valid["stage_composition"]
+            fallback_spec["targets"]["test"] = [dict(native_target, profile="faster"), valid]
+            staged_manifest.write_text(json.dumps(fallback_spec))
+            (fallback,) = build()["plans"]
+            assert fallback["profile"] == "compatible" and fallback["options"]["muxrt_resolution"]["route"] == "fallback"
+            staged_manifest.write_text(json.dumps(staged))
             del row["fallback_package"]
             assert "no compatible optimized release" in build(success=False)
             # A later index may drop a variant that is still verified and installed locally.

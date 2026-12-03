@@ -1,0 +1,67 @@
+{
+  "previous": [
+    {
+      "capacity_mib": 2047,
+      "gpu_grants": {
+        "holder": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        }
+      },
+      "foreground_plan": "cpu",
+      "background_turns": [
+        8
+      ]
+    },
+    {
+      "capacity_mib": 2048,
+      "gpu_grants": {
+        "gpu": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        },
+        "holder": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        }
+      },
+      "foreground_plan": "gpu",
+      "background_turns": [
+        8
+      ]
+    }
+  ],
+  "current": [
+    {
+      "capacity_mib": 2047,
+      "gpu_grants": {
+        "holder": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        }
+      },
+      "foreground_plan": "cpu",
+      "background_turns": [
+        1,
+        7
+      ]
+    },
+    {
+      "capacity_mib": 2048,
+      "gpu_grants": {
+        "gpu": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        },
+        "holder": {
+          "reserved_mib": 1024,
+          "backed_bytes": 805306368
+        }
+      },
+      "foreground_plan": "gpu",
+      "background_turns": [
+        8
+      ]
+    }
+  ]
+}

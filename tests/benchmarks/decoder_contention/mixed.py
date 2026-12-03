@@ -61,6 +61,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("generator", "asr", "embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--worker-cpus", type=int, nargs="+")
+    parser.add_argument("--step-slice-ms", type=int, default=42)
     parser.add_argument("--profile", default="mtp-draft-int8")
     parser.add_argument(
         "--isolated-stream",
@@ -101,6 +103,9 @@ def main():
             dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib)
             for p, mib in zip(packages, [1280, 192, 192, 768])
         ]
+        if args.worker_cpus:
+            for row in rows:
+                row["worker_cpus"] = args.worker_cpus
         rows[0]["profile"] = args.profile
         dep = folder / "deployment.json"
         dep.write_text(json.dumps(dict(models=rows)))
@@ -112,7 +117,7 @@ def main():
                     "--deployment",
                     str(dep),
                     "--step-slice-ms",
-                    "42",
+                    str(args.step_slice_ms),
                 ],
                 env=env,
             )
@@ -257,7 +262,11 @@ def main():
                     confirmed = instances[plan]["load_report"]["stage_bindings"]
                     assert confirmed == description["stage_bindings"]
                     bindings[plan] = confirmed
+            if args.worker_cpus:
+                for state in instances.values():
+                    assert os.sched_getaffinity(state["host_cpu"]["pid"]) == set(args.worker_cpus)
             result = dict(
+                **({"worker_cpus": args.worker_cpus} if args.worker_cpus else {}),
                 stage_bindings=bindings,
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 response_target_ms=args.response_target_ms,

@@ -1,0 +1,314 @@
+{
+  "historical": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        50.236308976309374,
+        99.38592597609386
+      ],
+      [
+        40.87222501402721,
+        92.94200502336025
+      ]
+    ],
+    "final_ms": [
+      109.70366699621081,
+      117.18335101613775
+    ],
+    "final_competing_generation_ms": [
+      37.043,
+      39.923
+    ],
+    "decision_median_wait_ms": 18.4447115,
+    "embedding_median_elapsed_ms": 5.7181999999999995,
+    "generation_tokens_per_active_second": 276.7943937622346
+  },
+  "historical-engine-old": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        51.19281398947351,
+        95.4916029877495
+      ],
+      [
+        49.725188000593334,
+        93.39526001713239
+      ]
+    ],
+    "final_ms": [
+      107.30470099952072,
+      110.47343100653961
+    ],
+    "final_competing_generation_ms": [
+      36.534,
+      36.561
+    ],
+    "decision_median_wait_ms": 10.380123000000001,
+    "embedding_median_elapsed_ms": 12.754766499999999,
+    "generation_tokens_per_active_second": 274.67207666129707
+  },
+  "historical-engine-current": {
+    "chunks": 12,
+    "above_target": 1,
+    "preview_ms": [
+      [
+        48.79301899927668,
+        95.52384298876859
+      ],
+      [
+        41.970004996983334,
+        94.67795601813123
+      ]
+    ],
+    "final_ms": [
+      120.05794097785838,
+      112.36750200623646
+    ],
+    "final_competing_generation_ms": [
+      40.909,
+      38.084
+    ],
+    "decision_median_wait_ms": 16.339963,
+    "embedding_median_elapsed_ms": 18.490523500000002,
+    "generation_tokens_per_active_second": 278.47961757503685
+  },
+  "pipe-mixed-legacy": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        48.14318200806156,
+        95.22789399488829
+      ],
+      [
+        45.56463198969141,
+        95.68697999930009
+      ]
+    ],
+    "final_ms": [
+      111.54489099862985,
+      106.33334101294167
+    ],
+    "final_competing_generation_ms": [
+      40.702,
+      40.577
+    ],
+    "decision_median_wait_ms": 15.939492499999998,
+    "embedding_median_elapsed_ms": 14.916220499999998,
+    "generation_tokens_per_active_second": 278.9286636946297
+  },
+  "pipe-mixed-staged": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        46.818078990327194,
+        56.814745999872684
+      ],
+      [
+        42.27009101305157,
+        65.18242400488816
+      ]
+    ],
+    "final_ms": [
+      110.46684900065884,
+      113.27673800406046
+    ],
+    "final_competing_generation_ms": [
+      39.922,
+      40.28
+    ],
+    "decision_median_wait_ms": 15.357723499999999,
+    "embedding_median_elapsed_ms": 14.561164999999999,
+    "generation_tokens_per_active_second": 279.07911588237556
+  },
+  "qualified-wave-off": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        41.45855602109805,
+        60.29438599944115
+      ],
+      [
+        40.815126994857565,
+        55.08623999776319
+      ]
+    ],
+    "final_ms": [
+      109.88740200991742,
+      106.35721901780926
+    ],
+    "final_competing_generation_ms": [
+      39.197,
+      39.304
+    ],
+    "decision_median_wait_ms": 6.9108375,
+    "embedding_median_elapsed_ms": 10.2227405,
+    "generation_tokens_per_active_second": 279.5755462215425
+  },
+  "qualified-wave-hint": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        33.29996098182164,
+        55.39920000592247
+      ],
+      [
+        31.379293999634683,
+        51.97606101864949
+      ]
+    ],
+    "final_ms": [
+      102.89073799503967,
+      91.67302801506594
+    ],
+    "final_competing_generation_ms": [
+      32.829,
+      37.403999999999996
+    ],
+    "decision_median_wait_ms": 1.309248,
+    "embedding_median_elapsed_ms": 9.578614,
+    "generation_tokens_per_active_second": 280.6590384085753
+  },
+  "qualified-placement-inherited": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        31.73342498484999,
+        51.75685498397797
+      ],
+      [
+        31.078230997081846,
+        54.27460701321252
+      ]
+    ],
+    "final_ms": [
+      98.18738600006327,
+      96.98719199514017
+    ],
+    "final_competing_generation_ms": [
+      34.124,
+      33.377
+    ],
+    "decision_median_wait_ms": 1.762214,
+    "embedding_median_elapsed_ms": 5.3152585,
+    "generation_tokens_per_active_second": 280.73849552352107
+  },
+  "qualified-placement-pinned": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        32.43279902380891,
+        49.19412700110115
+      ],
+      [
+        35.417798993876204,
+        48.4336209774483
+      ]
+    ],
+    "final_ms": [
+      98.98483799770474,
+      100.61608199612238
+    ],
+    "final_competing_generation_ms": [
+      32.915,
+      36.665
+    ],
+    "decision_median_wait_ms": 1.288211,
+    "embedding_median_elapsed_ms": 8.100742499999999,
+    "generation_tokens_per_active_second": 281.67583043385457
+  },
+  "wave-hint-all-inherited": {
+    "chunks": 24,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        33.29996098182164,
+        55.39920000592247
+      ],
+      [
+        31.379293999634683,
+        51.97606101864949
+      ],
+      [
+        31.73342498484999,
+        51.75685498397797
+      ],
+      [
+        31.078230997081846,
+        54.27460701321252
+      ]
+    ],
+    "final_ms": [
+      102.89073799503967,
+      91.67302801506594,
+      98.18738600006327,
+      96.98719199514017
+    ],
+    "final_competing_generation_ms": [
+      32.829,
+      37.403999999999996,
+      34.124,
+      33.377
+    ],
+    "decision_median_wait_ms": 1.512012,
+    "embedding_median_elapsed_ms": 6.9005545,
+    "generation_tokens_per_active_second": 280.69876134308697
+  },
+  "bge-compare-resident": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        35.692303004907444,
+        54.40462098340504
+      ],
+      [
+        30.21606197580695,
+        54.515370982699096
+      ]
+    ],
+    "final_ms": [
+      105.55533599108458,
+      95.64733199658804
+    ],
+    "final_competing_generation_ms": [
+      34.423,
+      35.06
+    ],
+    "decision_median_wait_ms": 1.153084,
+    "embedding_median_elapsed_ms": 10.155795,
+    "generation_tokens_per_active_second": 281.1885509652755
+  },
+  "bge-compare-streamed": {
+    "chunks": 12,
+    "above_target": 0,
+    "preview_ms": [
+      [
+        31.347982003353536,
+        47.13934601750225
+      ],
+      [
+        32.33315399847925,
+        48.45632900833152
+      ]
+    ],
+    "final_ms": [
+      100.49243300454691,
+      104.36941898660734
+    ],
+    "final_competing_generation_ms": [
+      37.816,
+      38.071
+    ],
+    "decision_median_wait_ms": 1.4428725,
+    "embedding_median_elapsed_ms": 7.446695499999999,
+    "generation_tokens_per_active_second": 281.9172365844617
+  }
+}

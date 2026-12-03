@@ -42,6 +42,7 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         shutil.copyfile(Path(__file__).with_name("whisper_encoder_turns.py"), destination / extension)
         manifest["files"].append(extension)
         target["worker_options"]["encoder_layer_boundary"] = encoder_boundary
+        target["outside_pool_mib"] = 224
     if encoder == "waveform-graph":
         audio["attributes"]["input"] = "waveform"
     encoder = {

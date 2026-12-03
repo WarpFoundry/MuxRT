@@ -107,4 +107,5 @@ def fix_capacity(plan, row):
         *plan.get("step_batch", {}).values(),
     )
     plan["max_sessions"] = row.get("max_sessions", plan.get("max_sessions", concurrent))
-    plan["fixed_memory"] = {"outside_pool_mib": row.get("outside_pool_mib", 192)}
+    package_headroom = (plan.get("fixed_memory") or {}).get("outside_pool_mib", 192)
+    plan["fixed_memory"] = {"outside_pool_mib": row.get("outside_pool_mib", package_headroom)}

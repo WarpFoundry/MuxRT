@@ -261,6 +261,10 @@ pub fn choose(
         plan["worker_cpus"] = json!(cpus);
     }
     plan["max_sessions"] = json!(row.max_sessions.unwrap_or_else(|| capacity(&plan)));
-    plan["fixed_memory"] = json!({"outside_pool_mib":row.outside_pool_mib.unwrap_or(192)});
+    let headroom = row
+        .outside_pool_mib
+        .or_else(|| plan["fixed_memory"]["outside_pool_mib"].as_u64())
+        .unwrap_or(192);
+    plan["fixed_memory"] = json!({"outside_pool_mib":headroom});
     Ok((command, plan))
 }

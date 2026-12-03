@@ -239,6 +239,11 @@ def build_target(
 
     if "worker_options" in target and "python_worker" not in target:
         raise ValueError("worker_options requires python_worker")
+    if "outside_pool_mib" in target:
+        headroom = target["outside_pool_mib"]
+        if type(headroom) is not int or not 0 <= headroom < 1 << 64:
+            raise ValueError("outside_pool_mib must be a nonnegative integer in MiB")
+        plan["fixed_memory"] = {"outside_pool_mib": headroom}
     for field in ("context", "chunk", "decode_batch"):
         if field in target:
             limit = target[field]

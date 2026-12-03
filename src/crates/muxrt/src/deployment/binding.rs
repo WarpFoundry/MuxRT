@@ -107,6 +107,12 @@ pub fn bind(
         "model": entry.spec.model, "id": format!("{}@{}@{candidate}",entry.spec.model,entry.revision),
         "compute": [id], "tasks": tasks, "requires": {id:target.get("requires").cloned().unwrap_or(json!([]))}
     });
+    if let Some(headroom) = target.get("outside_pool_mib") {
+        let mib = headroom
+            .as_u64()
+            .context("outside_pool_mib must be a nonnegative integer in MiB")?;
+        plan["fixed_memory"] = json!({"outside_pool_mib":mib});
+    }
     if let Some(p) = profile {
         plan["profile"] = json!(p)
     }

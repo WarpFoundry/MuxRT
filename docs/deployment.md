@@ -30,7 +30,7 @@ target/release/muxrt serve catalog.json /tmp/muxrt.sock
 
 每个域的额度 = 常驻内存 + 允许增长的缓存 + 可同时驻留的额外批量图 + max(加载临时内存，最大前向工作区 + 最大会话数 × 单会话内存)。常驻部分含权重和计划声明的常驻状态。最大批量、序列长度或输入形状决定实际需验证的执行范围。模型包通过资源声明及边界预热表达这些上限。配置 `memory_profile` 后还会用代表性输入测量并校准。启动时既检查已批额度，也重新读取支持探测的设备余量。任一域的额度不足，该实例启动失败。
 
-CUDA 后端依赖 `cuda.bindings` 和 PyTorch 的 `cudaMallocAsync`。它在就绪前实际分配私有池，池容量从总额度扣除已测 CUDA 上下文占用和池外余量后向下对齐。每模型的 `outside_pool_mib` 默认是 192 MiB。插件直接调用其他分配器时仍需自行约束池外开销。Intel NPU 的原生后端提前装载、预热图和端口缓冲，峰值预算计入实际共享的主存域。该预算约束参与同一引擎预约的实例，操作系统和其他应用仍可申请共享主存。[GPU 和 NPU 真机验收](acceptance.md#固定额度与串行预启动)
+The CUDA backend uses `cuda.bindings` and PyTorch's `cudaMallocAsync`. Before marking the instance ready, it measures the initialized context and backs a private pool inside the fixed grant. A release target may set `outside_pool_mib` for driver and library allocations, including CUDA Graph storage. An explicit deployment value takes precedence, including zero. The default for older targets is 192 MiB. Raising this value leaves less space in the private pool at the same total grant. The backend checks actual driver use after warmup. Plugins using separate allocators must budget those allocations. The native Intel NPU backend loads and warms graphs and port buffers against the shared host memory domain. Other applications and the OS also use that domain. [Hardware qualification](acceptance.md#固定额度与串行预启动)
 
 ## 在服务运行中单独启动模型，并按实测值分配显存
 

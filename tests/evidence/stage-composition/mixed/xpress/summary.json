@@ -1,0 +1,32 @@
+{
+  "historical": {
+    "trials": 10,
+    "median": {
+      "wait_ms": 14.620004,
+      "generator_ms": 462.6273335,
+      "total_ms": 464.2217654909473
+    },
+    "decoder_sha256": "50406b671d217fe6c73034984b9208fdcdfd3a4e5f0180b20e8bd2146f23aa00",
+    "binary_sha256": "2c68f2fc8d19c0ec0ef8713487a6bda81585487378eb07414cb47790da29dada"
+  },
+  "original-plugin": {
+    "trials": 10,
+    "median": {
+      "wait_ms": 13.939387499999999,
+      "generator_ms": 459.1133545,
+      "total_ms": 461.06471549137495
+    },
+    "decoder_sha256": "50406b671d217fe6c73034984b9208fdcdfd3a4e5f0180b20e8bd2146f23aa00",
+    "binary_sha256": "730c1817bf2605e9a029f040296fab656a8022a058a1ca8d5f8a3d518634a102"
+  },
+  "hint-enabled": {
+    "trials": 10,
+    "median": {
+      "wait_ms": 14.059713,
+      "generator_ms": 458.608263,
+      "total_ms": 460.7121089939028
+    },
+    "decoder_sha256": "3bf8592ef06afabd40274fce2e1803e8bb7bb1489b4a052f48165d9a54f0c3c1",
+    "binary_sha256": "730c1817bf2605e9a029f040296fab656a8022a058a1ca8d5f8a3d518634a102"
+  }
+}

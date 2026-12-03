@@ -22,3 +22,15 @@ The four-model client can also release generation, embedding and decision reques
 Latency starts at the scheduled release and ends at delivery to the client. Each row pools two independent starts with 12 requests per role. Nearest-rank P95 is the maximum with this sample size. All 36 audio boundaries met the target. Transcripts, generation token IDs and decisions matched across conditions. The largest absolute difference between embedding coordinates was 9.31e-8. The current optimized and pre-composition arms ran in current/old/old/current order. The two current-service whole-package starts followed. The historical binary used the current Python worker support from the checkout. The third row changes both model providers and the yield setting.
 
 Recompute from all six raw traces with `python3 -m tests.benchmarks.decoder_contention.coincident_report tests/evidence/stage-composition/mixed/coincident`. [Per-start measurements and output checks](coincident/summary.json)
+
+## Foreground arrival during 4B verification
+
+The original 4B XPress benchmark starts a 160-token generation and submits one CUDA decision 85 ms later. Both models have fixed grants, with a 42 ms service slice. Every trace confirmed that the decision ran after generation began and before it finished. The original package manifest, prompt IDs and 160-token output digest matched the historical run. The current executable ran ten trials per decoder in two starts each, in hint/archived/archived/hint order.
+
+| Configuration | Median decision wait ms | Median generation elapsed ms |
+| --- | ---: | ---: |
+| Historical executable and decoder | 14.62 | 462.63 |
+| Current executable with the archived decoder | 13.94 | 459.11 |
+| Current executable with the current decoder and cooperative hint | 14.06 | 458.61 |
+
+Both current configurations met the historical timings on this single prompt. Enabling the hint with the newer decoder did not further reduce decision wait in this comparison. Run `tests.benchmarks.decoder_contention.replay` with the panel and manifest from the original test. For the original-plugin arm export the decoder from commit `df8b60e`. For the other arm select the checkout's decoder and set `MUXRT_COOPERATIVE_YIELD=1`. [Current receipts](xpress/summary.json) · [Historical receipts](../../small-gpu/decoder-contention)

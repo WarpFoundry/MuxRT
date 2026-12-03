@@ -1,0 +1,49 @@
+{
+  "before": {
+    "requests": {
+      "asr": 12,
+      "generation": 12,
+      "embedding": 12,
+      "decision": 12
+    },
+    "scheduled_to_completion_p95_ms": {
+      "asr": 92.36896899528801,
+      "generation": 492.41814500419423,
+      "embedding": 33.25032998691313,
+      "decision": 33.560919982846826
+    },
+    "scheduled_to_completion_max_ms": {
+      "asr": 92.36896899528801,
+      "generation": 492.41814500419423,
+      "embedding": 33.25032998691313,
+      "decision": 33.560919982846826
+    },
+    "max_submission_lateness_ms": 1.783788000466302,
+    "audio_deadline_misses": 0,
+    "generation_tokens_per_active_s": 282.36602702513
+  },
+  "after": {
+    "requests": {
+      "asr": 12,
+      "generation": 12,
+      "embedding": 12,
+      "decision": 12
+    },
+    "scheduled_to_completion_p95_ms": {
+      "asr": 120.22856899420731,
+      "generation": 490.7345410028938,
+      "embedding": 34.602222993271425,
+      "decision": 33.34872500272468
+    },
+    "scheduled_to_completion_max_ms": {
+      "asr": 120.22856899420731,
+      "generation": 490.7345410028938,
+      "embedding": 34.602222993271425,
+      "decision": 33.34872500272468
+    },
+    "max_submission_lateness_ms": 2.03250499907881,
+    "audio_deadline_misses": 1,
+    "generation_tokens_per_active_s": 282.3502378805534
+  },
+  "max_embedding_coordinate_error": 0
+}

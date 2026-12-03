@@ -1,0 +1,132 @@
+{
+  "panel_sha256": "e4f5ff6504937f2b95809967723bfa7aedb757de4eedf7beb6fd86d4d693d462",
+  "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+  "draft_revision": "03326e5043815da1f81b109078b2889737c26017",
+  "upstream_revision": "005e03b81cec38b7da6399833d609ee89a2587f2",
+  "fp8_revision": "11ecd2182a4efedc61eaf8f91f599e62e77791e1",
+  "batch": 1,
+  "warmup_prompts": 4,
+  "max_output_tokens": 64,
+  "official": "official_full",
+  "source_thresholds": {
+    "official_full": 0.0,
+    "official_confidence": 0.3
+  },
+  "arms": {
+    "ar": {
+      "steps": null,
+      "tokens_per_step": null
+    },
+    "official_confidence": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445
+    },
+    "official": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445
+    },
+    "learned": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12242997346
+      }
+    },
+    "history": {
+      "steps": 483,
+      "tokens_per_step": 5.478260869565218,
+      "lookup_rounds": 15,
+      "lookup_proposed": 336,
+      "lookup_accepted": 93,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12242997346
+      }
+    },
+    "full": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12242997346
+      }
+    },
+    "graph": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12368178894
+      }
+    },
+    "graph_full": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12368178894
+      }
+    },
+    "graph_bf16_draft": {
+      "steps": 480,
+      "tokens_per_step": 5.5125,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 14391094990
+      }
+    },
+    "graph_extension": {
+      "steps": 495,
+      "tokens_per_step": 5.345454545454546,
+      "lookup_rounds": 0,
+      "lookup_proposed": 0,
+      "lookup_accepted": 0,
+      "extension_rounds": 48,
+      "extension_proposed": 366,
+      "extension_accepted": 54,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12427955438
+      }
+    },
+    "tile64": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12368178894
+      }
+    },
+    "tile64_full": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12368178894
+      }
+    },
+    "installed": {
+      "steps": 486,
+      "tokens_per_step": 5.444444444444445
+    }
+  }
+}

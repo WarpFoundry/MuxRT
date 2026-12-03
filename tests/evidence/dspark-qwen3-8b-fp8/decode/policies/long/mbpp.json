@@ -174,6 +174,38 @@
         "MBPP/428": "pass",
         "MBPP/948": "pass"
       }
+    },
+    "tile64": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
+    },
+    "tile64_full": {
+      "counts": {
+        "pass": 5,
+        "fail": 3
+      },
+      "by_question": {
+        "MBPP/192": "pass",
+        "MBPP/208": "pass",
+        "MBPP/259": "fail",
+        "MBPP/266": "pass",
+        "MBPP/331": "fail",
+        "MBPP/348": "fail",
+        "MBPP/428": "pass",
+        "MBPP/948": "pass"
+      }
     }
   }
 }

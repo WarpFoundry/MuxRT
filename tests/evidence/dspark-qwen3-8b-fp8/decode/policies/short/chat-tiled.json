@@ -1,0 +1,53 @@
+{
+  "request": {
+    "id": "resident-graph-chat",
+    "task": "chat",
+    "model": "decode5-graph-packedfp8-slice-draftpack-tile64-detached",
+    "input": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Which planet is known as the Red Planet?"
+        },
+        {
+          "role": "assistant",
+          "content": "Mars."
+        },
+        {
+          "role": "user",
+          "content": "Repeat the planet name only."
+        }
+      ],
+      "max_tokens": 24,
+      "temperature": 0,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "graph_output": {
+    "accepted_tokens": 2,
+    "input_tokens": 40,
+    "output_tokens": 3,
+    "proposed_tokens": 7,
+    "text": "Mars",
+    "token_ids": [
+      44,
+      1561,
+      151645
+    ],
+    "verification_steps": 1,
+    "verification_tokens": 2
+  },
+  "ordinary_reference": {
+    "input_tokens": 40,
+    "output_tokens": 3,
+    "text": "Mars",
+    "token_ids": [
+      44,
+      1561,
+      151645
+    ]
+  },
+  "compiler_package_importable": false
+}

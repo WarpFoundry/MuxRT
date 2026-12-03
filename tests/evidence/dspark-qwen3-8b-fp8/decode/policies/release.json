@@ -1,0 +1,113 @@
+{
+  "model": "Qwen3-8B-FP8-DSpark-Resident",
+  "manifest_sha256": "96470ce5513b126bd05b906817e32d42afbbe8c6f1712c798ce454efcbce2391",
+  "compiler_package_importable": false,
+  "column_tile": 64,
+  "confidence_threshold": 0.0,
+  "input": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Which planet is known as the Red Planet?"
+      },
+      {
+        "role": "assistant",
+        "content": "Mars."
+      },
+      {
+        "role": "user",
+        "content": "Repeat the planet name only."
+      }
+    ],
+    "max_tokens": 24,
+    "temperature": 0,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "profiles": {
+    "ar": {
+      "output": {
+        "input_tokens": 40,
+        "output_tokens": 3,
+        "text": "Mars",
+        "token_ids": [
+          44,
+          1561,
+          151645
+        ]
+      },
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808
+      }
+    },
+    "dspark": {
+      "output": {
+        "accepted_tokens": 2,
+        "input_tokens": 40,
+        "output_tokens": 3,
+        "proposed_tokens": 7,
+        "text": "Mars",
+        "token_ids": [
+          44,
+          1561,
+          151645
+        ],
+        "verification_steps": 1,
+        "verification_tokens": 2
+      },
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808
+      }
+    }
+  },
+  "target_checkpoint_shards": [
+    "model-00001-of-00002.safetensors",
+    "model-00002-of-00002.safetensors"
+  ],
+  "target_shards_share_source_inodes": true,
+  "draft_checkpoint_shards": [
+    "model.safetensors"
+  ],
+  "draft_shards_share_source_inodes": true,
+  "selection": {
+    "selected": "graph-packedfp8-slice-draftpack-full-tile64",
+    "rule": "Highest geometric mean of the two matched throughput ratios among profiles reproducing all fastest-upstream sequences on both panels.",
+    "candidates": {
+      "graph-packedfp8-slice-draftpack": {
+        "geometric_mean": 1.6584192115547736,
+        "ratios": [
+          1.7099083276034788,
+          1.6084805465031653
+        ]
+      },
+      "graph-packedfp8-slice-draftpack-full": {
+        "geometric_mean": 1.6821754210135231,
+        "ratios": [
+          1.7104226092646553,
+          1.6543947277910305
+        ]
+      },
+      "graph-packedfp8-slice-draftpack-tile64-detached": {
+        "geometric_mean": 1.6628547381019048,
+        "ratios": [
+          1.7161250318233165,
+          1.6112380093250882
+        ]
+      },
+      "graph-packedfp8-slice-draftpack-full-tile64": {
+        "geometric_mean": 1.68586433383432,
+        "ratios": [
+          1.7146475888132418,
+          1.6575642543910516
+        ]
+      }
+    }
+  },
+  "matches_long_profile_except_model_name": true,
+  "verified_payload_files": 47
+}

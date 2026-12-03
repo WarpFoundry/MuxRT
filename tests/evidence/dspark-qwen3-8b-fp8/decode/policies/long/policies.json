@@ -103,6 +103,26 @@
         "peak_mib": 15360,
         "used_bytes": 12484581614
       }
+    },
+    "tile64": {
+      "steps": 2954,
+      "tokens_per_step": 3.023696682464455,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12424805070
+      }
+    },
+    "tile64_full": {
+      "steps": 2872,
+      "tokens_per_step": 3.1100278551532035,
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "pool_limit_bytes": 14898167808,
+        "peak_mib": 15360,
+        "used_bytes": 12424805070
+      }
     }
   }
 }

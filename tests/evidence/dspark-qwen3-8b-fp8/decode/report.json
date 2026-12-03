@@ -1,0 +1,87 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 106.22416700820787,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 3.922515929006347,
+          "paired_prompt_bootstrap_95": [
+            3.424253977105843,
+            4.404518150515392
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 27.080620940936907,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 0.254938416592567,
+          "paired_prompt_bootstrap_95": [
+            0.22703959118183037,
+            0.29203441315101786
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "muxrt": {
+      "decode_tok_s": 117.62642916347043,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.1073415068943917,
+          "paired_prompt_bootstrap_95": [
+            1.093413352061914,
+            1.1264935446232123
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 4.343564699643143,
+          "paired_prompt_bootstrap_95": [
+            3.794093922842948,
+            4.855002447801587
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "433891ad39580fd2e1ef2c6529e8bcbe9aa037d658890c94f4af135141779992",
+    "ar": "0f99875a2508addc47f00dc87884be7a34719ef01ab3ee0add0c4c44f82c3eae",
+    "muxrt": "98c1015b8265b6ea9a3f2f78fe65d343c4c5b884cadabbae44ac4475aeda570d"
+  }
+}

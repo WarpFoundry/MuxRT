@@ -1,0 +1,87 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 212.89562679052258,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 3.0971084643497493,
+          "paired_prompt_bootstrap_95": [
+            2.62608559424912,
+            3.571789402148467
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 68.74012623100718,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 0.322881814282844,
+          "paired_prompt_bootstrap_95": [
+            0.2799717137424703,
+            0.380794899568056
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "muxrt": {
+      "decode_tok_s": 225.3521287210569,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.0585099004536662,
+          "paired_prompt_bootstrap_95": [
+            1.0396549845976244,
+            1.0811456447203487
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 3.27831997229306,
+          "paired_prompt_bootstrap_95": [
+            2.7728118841199176,
+            3.766080198435284
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "41093604c8ef951ee13f42c9ae0f38a7bd6f0fa40b2a505f249152a1048782b1",
+    "ar": "73eedf83193471a3140da4ca2991e221c5ec06af62478aba29e650259e816012",
+    "muxrt": "81150e82033385df20b461c5cda910f8c4059b83c5a5b82eaf0745417742b7b9"
+  }
+}

@@ -1,6 +1,21 @@
 # Speculative decoding qualification
 
-All measurements in this report use one RTX 5060 Ti with 16 GiB, one request in flight and greedy decoding. A timed MuxRT request goes through the service socket, scheduler and resident model worker. Each upstream implementation runs independently with the same local checkpoints and rendered prompt IDs. Rates include prefill and output delivery. A result applies to the stated checkpoint, proposal policy, precision, implementation and workload. A paper's results on different hardware and concurrency require a separate comparison.
+All measurements in this report use one RTX 5060 Ti with 16 GiB, one request in flight and greedy decoding. A timed MuxRT request goes through the service socket, scheduler and resident model worker. Each upstream implementation runs independently with the same local checkpoints and rendered prompt IDs. The original end-to-end rates include prefill and output delivery. The decode-only section uses a separate first-token clock. A result applies to the stated checkpoint, proposal policy, precision, implementation and workload. A paper's results on different hardware and concurrency require a separate comparison.
+
+## Fivefold decode milestone
+
+The following runs time the interval following the first generated token until the complete output is available. Each model ran serially at batch one on the frozen 14-prompt upstream panel with three passes and natural EOS up to 64 tokens. Each arm returned 2,646 post-prefill tokens. The target and draft retain all layers, channels and vocabulary rows. Rates are aggregated decode tokens/s.
+
+| Target and precision | MuxRT configuration | Official ordinary | Official DSpark | MuxRT | Ratio to official DSpark | Whole outputs equal to official DSpark |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen3-4B BF16 | Eager verifier with four rounds per scheduling slice | 42.88 | 165.69 | 174.63 | 1.05× | 42/42 |
+| Qwen3-4B BF16 | Graph verifier, W4A16 draft MLP and draft vocabulary | 42.88 | 165.69 | 184.07 | 1.11× | 42/42 |
+| Qwen3-4B full-width W4A16 target MLP | Graph verifier, BF16 draft | 68.74 | 212.90 | 225.35 | 1.06× | 42/42 |
+| Qwen3-8B-FP8 | Shared target input quantization with four rounds per slice | 27.08 | 106.22 | 117.63 | 1.11× | 42/42 |
+
+The W4A16 target arm changes the target weights' numerical representation. Its 225.35 tok/s is 5.26× the ordinary BF16 rate, but its sequences diverged from the official BF16 DSpark result in all 42 requests. Matched W4A16 ordinary generation reached 68.74 tok/s and the independent DSpark evaluator using the exact same W4A16 target reached 212.90. For the W4A16 **draft-only** arm, the target stayed BF16 and 21/42 outputs also matched independent BF16 ordinary generation. The 95% paired prompt interval for its throughput ratio to official BF16 DSpark was 1.067–1.155. These checkpoint runs fall below the 5× official speculative decode requirement.
+
+A separate eager BF16 instrumented pass measured 164 rounds. Target verification averaged 24.37 ms per round; draft proposal averaged 5.95 ms, including 3.46 ms in the draft body and 1.86 ms in the vocabulary projection. At 5.38 committed tokens per round, reaching the 4B BF16 goal of 828.46 tok/s would require an average of 6.49 ms per round. The CUDA-event experiment used the packaged model directly for attribution; throughput rows above come from actual MuxRT service calls. [BF16 request traces](../tests/evidence/dspark-qwen3-4b/decode/bf16/report.json) · [Matched W4A16 traces](../tests/evidence/dspark-qwen3-4b/decode/w4a16/report.json) · [FP8 traces](../tests/evidence/dspark-qwen3-8b-fp8/decode/report.json) · [Round timings](../tests/evidence/dspark-qwen3-4b/decode/round-phases.json)
 
 ## Reproducible speed and tokens
 

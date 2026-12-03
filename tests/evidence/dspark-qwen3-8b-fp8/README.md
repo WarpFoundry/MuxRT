@@ -26,3 +26,13 @@ python tests/benchmarks/dspark/benchmark.py stage \
   --norm "$AXON_RUNTIME/norm.py" --norm-mode affine --selector "$AXON_RUNTIME/dspark_markov.py" \
   --fp8-shared-input "$AXON_RUNTIME/fp8_shared_input.py"
 ```
+
+## Independent 32-prompt run with natural stops
+
+A separate workload used eight prompts per source from MMLU-Pro, MBPP, CMRC2018 and CrossWOZ, two measured passes, batch one, greedy decoding, native EOS and at most 256 generated tokens. The FP8 target and BF16 block-7 draft are the same as above. The 8B tokenizer rendered the prompt histories independently. The package used a 704-token context with a 15,360 MiB device grant. Four prompts were warmed before each measured arm. Both arms emitted 8,996 tokens in 64 requests.
+
+| Upstream DSpark | MuxRT DSpark | MuxRT / upstream | Complete output agreement |
+| ---: | ---: | ---: | ---: |
+| 54.80 tok/s | 59.62 tok/s | 1.088× | 32/32 distinct, 64/64 requests |
+
+The paired 95% bootstrap interval across whole prompt IDs is 1.079–1.094. Prompt lengths and early stops affect throughput. Compare rates within the same workload. [Raw service and upstream transcripts and statistics](long/comparison.json)

@@ -1,0 +1,78 @@
+{
+  "arms": {
+    "official": {
+      "waves": 64,
+      "sequences": 64,
+      "output_tokens": 8996,
+      "elapsed_s": 164.17039344104705,
+      "output_tok_s": 54.79672559370718,
+      "wave_p50_ms": 1710.8772600040538,
+      "wave_p95_ms": 7308.802585001104,
+      "draft": {
+        "waves": 64,
+        "accepted_tokens": 6018,
+        "proposed_tokens": 12710,
+        "acceptance_rate": 0.4734854445318647
+      },
+      "verification": {
+        "waves": 64,
+        "steps": 2974
+      },
+      "acceptance_length": {
+        "waves": 64,
+        "committed_tokens": 8932,
+        "steps": 2974,
+        "tokens_per_step": 3.003362474781439
+      }
+    },
+    "muxrt": {
+      "waves": 64,
+      "sequences": 64,
+      "output_tokens": 8996,
+      "elapsed_s": 150.8891329918406,
+      "output_tok_s": 59.619933003965656,
+      "wave_p50_ms": 1594.8514620104106,
+      "wave_p95_ms": 6682.937720004702,
+      "draft": {
+        "waves": 64,
+        "accepted_tokens": 6018,
+        "proposed_tokens": 12718,
+        "acceptance_rate": 0.4731876081144834
+      },
+      "verification": {
+        "waves": 64,
+        "steps": 2972
+      },
+      "acceptance_length": {
+        "waves": 64,
+        "committed_tokens": 8932,
+        "steps": 2972,
+        "tokens_per_step": 3.005383580080754
+      }
+    }
+  },
+  "pairs_over_official": {
+    "muxrt": {
+      "exact_requests": 64,
+      "requests": 64,
+      "exact_prompt_ids_all_repeats": 32,
+      "unique_prompts": 32,
+      "exact_through_first_stop_requests": 64,
+      "exact_through_first_stop_unique": 32,
+      "first_differing_token_zero_based": {},
+      "throughput_ratio": 1.0880199931291583,
+      "paired_prompt_bootstrap_95": [
+        1.0785126419554572,
+        1.094210517666876
+      ]
+    }
+  },
+  "trace_sha256": {
+    "official": "e6584573d1f0cb532c4b58a8e7f287bb8e06866bfbac7dbd6402106662dfb217",
+    "muxrt": "c3dd1776b9c1c69966e1db44eb9bae9ffda9408eca3386a29af69778d327a6ec"
+  },
+  "stop_ids": [
+    151645,
+    151643
+  ]
+}

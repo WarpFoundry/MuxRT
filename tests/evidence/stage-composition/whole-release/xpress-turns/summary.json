@@ -1,0 +1,111 @@
+{
+  "historical_highs": {
+    "decode_tok_s": 117.32153578701731,
+    "request_tok_s": 112.76704193597585
+  },
+  "model": "Qwen3-4B",
+  "service_sha256": "bdc8a8912b3ce993dc46563fa56b315ac7d4a2e75a729c65a75786e334dbdd99",
+  "solo_order": [
+    "archive-1",
+    "twelve-1",
+    "four-1",
+    "four-2",
+    "twelve-2"
+  ],
+  "solo": {
+    "archive": {
+      "exact": 64,
+      "distinct_prompts": 32,
+      "starts": [
+        {
+          "decode_tok_s": 117.35680746374742,
+          "request_tok_s": 112.79949215773348
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 117.35680746374742,
+        "request_tok_s": 112.79949215773348
+      }
+    },
+    "four": {
+      "exact": 128,
+      "distinct_prompts": 32,
+      "starts": [
+        {
+          "decode_tok_s": 117.0243260122147,
+          "request_tok_s": 112.49063140957934
+        },
+        {
+          "decode_tok_s": 117.30482363889845,
+          "request_tok_s": 112.75092927641123
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 117.16440694435465,
+        "request_tok_s": 112.62062993784963
+      }
+    },
+    "twelve": {
+      "exact": 128,
+      "distinct_prompts": 32,
+      "starts": [
+        {
+          "decode_tok_s": 117.74231280116543,
+          "request_tok_s": 113.15425491554349
+        },
+        {
+          "decode_tok_s": 117.68630157475164,
+          "request_tok_s": 113.11601085675356
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 117.71430052509493,
+        "request_tok_s": 113.13512965415507
+      }
+    }
+  },
+  "contention_order": [
+    "four-1",
+    "twelve-1",
+    "twelve-2",
+    "four-2"
+  ],
+  "contention": {
+    "four": {
+      "requests": 10,
+      "wait_ms": 17.450432499999998,
+      "generator_ms": 484.539799,
+      "total_ms": 486.10084601386916,
+      "dispatch_counts": [
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    "twelve": {
+      "requests": 10,
+      "wait_ms": 17.41897,
+      "generator_ms": 485.019932,
+      "total_ms": 486.376836503041,
+      "dispatch_counts": [
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    }
+  }
+}

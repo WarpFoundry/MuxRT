@@ -18,7 +18,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(folder, cfg, env, binary, speech, pcm, staged):
+def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
     with serve(folder, cfg, env, binary=binary) as sock:
         job = dict(
             model="latent-denoiser",
@@ -27,6 +27,9 @@ def trial(folder, cfg, env, binary, speech, pcm, staged):
             trace=True,
             input={"noise": [0.5, -0.25]},
         )
+        if denoising:
+            job.update(denoising)
+        expected_steps = job["input"].get("steps", 3)
         control = call(sock, dict(job, id="control"))
         assert "ok" in control, control
         transcript = call(sock, dict(speech, id="control-asr"))["ok"]
@@ -73,7 +76,7 @@ def trial(folder, cfg, env, binary, speech, pcm, staged):
                 out = future.result()
                 assert out["ok"] == control["ok"], out
                 trace = [r for r in out["trace"] if r["phase"] == "denoise"]
-                assert len(trace) == 3
+                assert len(trace) == expected_steps
                 service_us.extend(r["finish_us"] - r["dispatch_us"] for r in trace)
                 turns.extend(
                     ("denoise", r["dispatch_us"], r["finish_us"]) for r in trace

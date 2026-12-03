@@ -4,7 +4,7 @@ from pathlib import Path
 from runtime.linear_speculation import LinearDecoder
 
 
-class DraftSession:
+class EagerDraft:
     def __init__(self, model):
         from transformers import DynamicCache
         from transformers.cache_utils import DynamicLayer
@@ -12,6 +12,20 @@ class DraftSession:
         self.cache = DynamicCache(config=model.config.get_text_config())
         if not self.cache.layers or any(type(layer) is not DynamicLayer for layer in self.cache.layers):
             raise ValueError("the autoregressive assistant requires fully croppable dense KV state")
+    def truncate(self, length):
+        excess = self.cache.get_seq_length() - length
+        if excess > 0:
+            self.cache.crop(-excess)
+
+    def next_token(self, inputs):
+        logits = self.model(inputs, past_key_values=self.cache, use_cache=True, logits_to_keep=1).logits
+        return logits[:, -1:].argmax(-1)
+
+
+class DraftSession:
+    def __init__(self, model, runner=None):
+        self.model = model
+        self.runner = runner if runner is not None else EagerDraft(model)
         self.committed = []
         self.cached_prefix = 0
         self.provisional = []
@@ -30,15 +44,12 @@ class DraftSession:
         if not width:
             return []
         # Verification can reject an arbitrary suffix of the draft KV.
-        excess = self.cache.get_seq_length() - self.cached_prefix
-        if excess > 0:
-            self.cache.crop(-excess)
+        self.runner.truncate(self.cached_prefix)
         inputs = torch.tensor([self.committed[self.cached_prefix:]], device=self.model.device)
         self.cached_prefix = len(self.committed)
         candidates = []
         for _ in range(width):
-            logits = self.model(inputs, past_key_values=self.cache, use_cache=True, logits_to_keep=1).logits
-            inputs = logits[:, -1:].argmax(-1)
+            inputs = self.runner.next_token(inputs)
             candidates.append(inputs)
             if stops and int(inputs[0, 0]) in stops:
                 break
@@ -47,14 +58,24 @@ class DraftSession:
         return ids
 
 
+    def close(self):
+        close = getattr(self.runner, "close", None)
+        if close:
+            close()
+
+
 class AssistedDecoder(LinearDecoder):
     def __init__(self, target, assistant, options):
         self.assistant = assistant
+        self.runner = None
+        capacity = options.get("assistant_graph_capacity", 0)
+        if capacity:
+            self.runner = target.assistant_runner_factory(assistant, capacity)
         super().__init__(target, options, getattr(target, "open_speculative_verifier", None),
                          getattr(target, "prepare_speculative_request", None))
 
     def new_proposer(self):
-        return DraftSession(self.assistant)
+        return DraftSession(self.assistant, self.runner() if self.runner else None)
 
     def probe(self, config):
         state = self.open("spec-generate", dict(input_ids=config["input_ids"], max_new_tokens=self.width + 2))

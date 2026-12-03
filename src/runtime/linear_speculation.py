@@ -41,9 +41,10 @@ class LinearSession:
         self.accepted = self.proposed = self.calls = 0
 
     def close(self):
-        release = getattr(self.verifier, 'close', None)
-        if release:
-            release()
+        for component in (self.verifier, self.proposer):
+            release = getattr(component, 'close', None)
+            if release:
+                release()
 
 
 class LinearDecoder:

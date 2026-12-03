@@ -1,0 +1,36 @@
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from tests.benchmarks.stage_composition.panel import validate_output_tokens
+from tests.benchmarks.stage_composition.whole_release_report import historical_highs, request_policy
+
+
+class GenerationPolicyTest(unittest.TestCase):
+    def test_frozen_output_must_still_respect_requested_stop_and_cap(self):
+        validate_output_tokens([4, 9], 3, {9})
+        validate_output_tokens([4, 9, 2], 3, set())
+        with self.assertRaisesRegex(ValueError, "beyond explicit stop"):
+            validate_output_tokens([4, 9, 2], 3, {9})
+        with self.assertRaisesRegex(ValueError, "limit"):
+            validate_output_tokens([4, 9, 2], 2, set())
+
+    def test_different_policies_on_identical_bytes_are_ineligible(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def save(name, ids):
+                trace = root / (name + ".jsonl")
+                trace.write_bytes(b'{}\n')
+                receipt = dict(trace_sha256=hashlib.sha256(trace.read_bytes()).hexdigest(), request_policy=dict(
+                    task="rsi-generate", max_output_tokens=64, explicit_stop_ids=ids))
+                (root / (name + "-receipt.json")).write_text(json.dumps(receipt))
+                return trace
+            candidate = save("candidate", [3, 5])
+            self.assertEqual(request_policy(candidate), request_policy(save("reordered", [5, 3])))
+            with self.assertRaisesRegex(ValueError, "different generation request policy"):
+                historical_highs({}, {}, [save("other", [])], candidate, root)
+            candidate.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, "different trace"):
+                request_policy(candidate)

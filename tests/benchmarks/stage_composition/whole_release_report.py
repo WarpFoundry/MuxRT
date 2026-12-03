@@ -1,6 +1,7 @@
 """Recheck the paired decode and request measurements for whole optimized releases."""
 
 import argparse
+import hashlib
 from pathlib import Path
 import json
 
@@ -24,12 +25,30 @@ def service_trials(path):
     return load(path, raw="\n".join(map(json.dumps, rows)).encode())
 
 
+def request_policy(trace):
+    stem = trace.name.removesuffix(".gz").removesuffix(".jsonl")
+    receipt = trace.with_name(stem + "-receipt.json")
+    if not receipt.is_file():
+        return None
+    metadata = json.loads(receipt.read_text())
+    policy = metadata.get("request_policy")
+    if policy is None:
+        return None
+    if metadata["trace_sha256"] != hashlib.sha256(trace.read_bytes()).hexdigest():
+        raise ValueError(f"request policy receipt belongs to a different trace: {trace}")
+    return policy["task"], policy["max_output_tokens"], frozenset(policy["explicit_stop_ids"])
+
+
 def historical_highs(reference, prior_rates, traces, candidate, root):
     best = {metric: dict(value=value, source="frozen reference") for metric, value in prior_rates.items()}
+    current_policy = request_policy(candidate)
     for trace in traces:
         path = trace.resolve()
         if path == candidate.resolve():
             raise ValueError(f"the candidate cannot serve as its own history: {path}")
+        prior_policy = request_policy(path)
+        if current_policy is not None and prior_policy is not None and current_policy != prior_policy:
+            raise ValueError(f"historical trace used a different generation request policy: {path}")
         saved = service_trials(path)
         if saved.keys() != reference.keys() or any(
             saved[key][field] != row[field]

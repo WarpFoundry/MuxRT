@@ -346,8 +346,12 @@ class DSpark:
             verifier.commit_tree(path)
             start += len(emitted)
             current = predictions[:, last:last + 1].clone()
-            indices = current.new_tensor(path)
-            features = torch.cat(taps, dim=-1).index_select(1, indices)
+            # Nodes on a committed path have strictly increasing indices starting at zero.
+            if last == len(path) - 1:
+                features = torch.cat([tap[:, :len(path)] for tap in taps], dim=-1)
+            else:
+                indices = current.new_tensor(path)
+                features = torch.cat(taps, dim=-1).index_select(1, indices)
             yield step
 
 

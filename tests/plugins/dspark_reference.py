@@ -50,6 +50,37 @@ class DSparkVerification(unittest.TestCase):
         self.assertEqual(actual["verification_tokens"], len(actual["token_ids"]) - 1)
         return actual
 
+    def test_tree_features_survive_graph_reuse_on_main_and_sibling_paths(self):
+        from unittest.mock import Mock
+
+        choices = torch.tensor([[2, 3, 4, 5], [12, 13, 14, 15]])
+        selector = SimpleNamespace(top_two=lambda logits, anchor: choices)
+        target = SimpleNamespace(speculative_target=self.target, build_draft_selector=lambda _: selector)
+        engine = DSpark(target, self.draft, 0, side_branches=True)
+        taps = [torch.arange(9).reshape(1, 9, 1), torch.arange(10, 19).reshape(1, 9, 1)]
+        seen = []
+        def scores(masks, positions, cache, features, start):
+            seen.append(features.clone())
+            return None, None
+        engine.draft_scores = scores
+        predictions = [torch.tensor([p]) for p in (
+            [2, 3, 9, 0, 0, 0, 0, 0, 0], [2, 13, 0, 0, 0, 0, 17, 0, 0], [31] * 9)]
+        verifier = Mock()
+        verifier.verify.side_effect = [(p, taps) for p in predictions]
+        result = dict(token_ids=[1], verification_steps=0, verification_tokens=0, proposed_tokens=0, accepted_tokens=0)
+        rounds = engine.tree_rounds(verifier, result, torch.tensor([[1]]), torch.zeros(1, 4, dtype=torch.long),
+                                    None, None, torch.zeros(1, 1, 2), 1, 8, set())
+        expected = []
+        for path in ([0, 1, 2], [0, 1, 6]):
+            next(rounds)
+            self.assertEqual(verifier.commit_tree.call_args.args, (path,))
+            expected.append(torch.cat(taps, -1)[:, path])
+            for tap in taps:
+                tap.add_(100)
+        self.assertEqual(next(rounds)["output"]["token_ids"], [1, 2, 3, 9, 2, 13, 17, 31])
+        for actual, reference in zip(seen[1:], expected, strict=True):
+            torch.testing.assert_close(actual, reference)
+
     def test_extended_queries_preserve_trained_prefix_and_greedy_target(self):
         from transformers import DynamicCache
 

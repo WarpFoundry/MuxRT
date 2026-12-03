@@ -1,0 +1,24 @@
+{
+  "control": {
+    "deployment": {
+      "profile": "dspark",
+      "max_sessions": 1,
+      "outside_pool_mib": 1024,
+      "prewarm": false
+    },
+    "manifest_sha256": "36c24f56ae213a4dc51fbc4a7754cbfc44fd07e8bc6dc489af796017959f680f",
+    "adapter_sha256": "635dfc1d751d3cb092cc16010df3f3391003984f670132244de8aeccfb023693"
+  },
+  "candidate": {
+    "deployment": {
+      "profile": "dspark",
+      "max_sessions": 1,
+      "outside_pool_mib": 1024,
+      "prewarm": false
+    },
+    "manifest_sha256": "36c24f56ae213a4dc51fbc4a7754cbfc44fd07e8bc6dc489af796017959f680f",
+    "adapter_sha256": "57b4f03b2eac3549b74dadedc9994364736b81503f894b54db54b5bb0fc6480b"
+  },
+  "service_sha256": "3be2c0af901ec3bb48fa1725722fd973e914c104bd3e4e64408ac7ec7a373e61",
+  "shared_files": 48
+}

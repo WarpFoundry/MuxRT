@@ -67,3 +67,23 @@ python tests/benchmarks/dspark/decode_report.py results \
 Use `stage --verifier-graph` for a package backed by the separately installed AxonMill dense CUDA verifier. Its fixed-width causal pass calculates every candidate position, then commits only the confident prefix accepted by the target. Requests exceeding the graph capacity use eager verification. The graph and request-owned cache may be released independently. `--rounds-per-step` controls how many verification rounds the worker can perform within one scheduling budget; the default is one.
 
 For a W4A16 target comparison, export a full-width MLP overlay with the companion AxonMill `evidence/dspark/pack.py` and use `stage --mlp-overlay PATH`. Use the same overlay package for independent `record --arm ar` and `record --arm official` runs. The benchmark keeps BF16 and matched W4 references separate.
+
+## Packed FP8 target and a W4A16 draft
+
+Use the Qwen3-8B-FP8 and matching DSpark block-7 revisions above. The following opt-in recipe keeps the target's FP8 codes and scales. The offline packer encodes every MLP and vocabulary row in the draft. Run it with the AxonMill checkout on the compiler's Python path, TorchAO 0.13.0, PyTorch 2.8.0 and CUDA. Allocate a new destination directory for each command.
+
+```bash
+PYTHONPATH="$AXONMILL" "$WORKER" "$AXONMILL/evidence/dspark/pack.py" \
+  "$DRAFT" "$DRAFT_OVERLAY" --include-head
+ops="$AXONMILL/axonmill/runtime"
+python tests/benchmarks/dspark/benchmark.py stage \
+  --target "$TARGET" --draft "$DRAFT" --output "$PACKAGE" \
+  --model Qwen3-8B-FP8-DSpark-W4Draft --context 704 --grant-mib 15360 \
+  --fp8-kernel-revision 11ecd2182a4efedc61eaf8f91f599e62e77791e1 \
+  --fp8-shared-input "$ops/fp8_shared_input.py" --fp8-packed \
+  --norm "$ops/norm.py" --norm-mode affine --selector "$ops/dspark_markov.py" \
+  --draft-overlay "$DRAFT_OVERLAY" --overlay-runtime "$ops/torchao_weights.py" \
+  --rounds-per-step 4 --chat-adapter "$AXONMILL/evidence/chat_request.py"
+```
+
+Select `dspark` for speculation or `ar` for ordinary decoding. Both profiles accept `chat` with the checkpoint template and `spec-generate` with pre-rendered token IDs. Weights, operator modules and the template adapter are included in the staged files. The worker needs the pinned CUDA kernel, DeepSpec, Transformers and the matching TorchAO/PyTorch libraries. For performance comparisons keep the independent official reference in a stock package and run the reference and the served package one at a time.

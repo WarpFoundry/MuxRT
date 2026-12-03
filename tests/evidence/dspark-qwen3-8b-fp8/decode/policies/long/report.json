@@ -321,6 +321,144 @@
           "distinct_prompts": 32
         }
       }
+    },
+    "graph_full": {
+      "decode_tok_s": 99.81056094989368,
+      "decode_tokens": 8932,
+      "ratios": {
+        "official": {
+          "ratio": 1.6543947277910305,
+          "paired_prompt_bootstrap_95": [
+            1.6349165170708269,
+            1.6683064740229536
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 3.7178094072226715,
+          "paired_prompt_bootstrap_95": [
+            3.09422833724411,
+            4.706979764866434
+          ],
+          "exact_requests": 28,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 1.2120399412241334,
+          "paired_prompt_bootstrap_95": [
+            1.1766163715057585,
+            1.2467510111587239
+          ],
+          "exact_requests": 48,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "official_confidence": {
+          "ratio": 1.669628084405604,
+          "paired_prompt_bootstrap_95": [
+            1.6138315988839516,
+            1.7281101631539257
+          ],
+          "exact_requests": 46,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "graph_bf16_draft": {
+      "decode_tok_s": 84.67652028573319,
+      "decode_tokens": 8932,
+      "ratios": {
+        "official": {
+          "ratio": 1.403542745328659,
+          "paired_prompt_bootstrap_95": [
+            1.3835974641724378,
+            1.4239210800105127
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 3.154086708792468,
+          "paired_prompt_bootstrap_95": [
+            2.60197590161672,
+            4.058469588938538
+          ],
+          "exact_requests": 28,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 1.0282611749041923,
+          "paired_prompt_bootstrap_95": [
+            1.0000232512252585,
+            1.060052209306729
+          ],
+          "exact_requests": 48,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "official_confidence": {
+          "ratio": 1.4164663038991925,
+          "paired_prompt_bootstrap_95": [
+            1.3725869737146799,
+            1.4651173335436696
+          ],
+          "exact_requests": 46,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "graph_extension": {
+      "decode_tok_s": 96.86828980182248,
+      "decode_tokens": 8896,
+      "ratios": {
+        "official": {
+          "ratio": 1.605625561194078,
+          "paired_prompt_bootstrap_95": [
+            1.5492099552319167,
+            1.66275260711399
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 3.6082137567344392,
+          "paired_prompt_bootstrap_95": [
+            2.961454410861449,
+            4.67438592199295
+          ],
+          "exact_requests": 30,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 1.1763107546988323,
+          "paired_prompt_bootstrap_95": [
+            1.1343534059817217,
+            1.2182750270370457
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "official_confidence": {
+          "ratio": 1.6204098604621262,
+          "paired_prompt_bootstrap_95": [
+            1.5739176123443885,
+            1.6659867526189853
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
     }
   },
   "sha256": {
@@ -330,6 +468,9 @@
     "learned": "8336ba069a5d7a0affa36c3d57c1005ddee59d574975af1479f09b79157397f7",
     "history": "8a2a7a5010d8a2171ce9a0070785ebd0c227dac0646990dd29cecc8eeff01da0",
     "full": "2faf9103f399250eddee3776a8eb730d066f956ee0d25f3e7f1b86a46c545cd8",
-    "graph": "051dd5e74a1e8e7a4f297654150ab33718136d63ee2860e2c8b04be4c105124d"
+    "graph": "051dd5e74a1e8e7a4f297654150ab33718136d63ee2860e2c8b04be4c105124d",
+    "graph_full": "d138f463a0a6ee60ea88b3da0b981a51c55a24ead68c6b08a9f4b34a5d85fd54",
+    "graph_bf16_draft": "b1e31278b289930ea47c0d6c0107eaebbe83f63ae68dada6aa914b91e4acd324",
+    "graph_extension": "3503eee7dd63d4efb5919cf79d77cfd62eefcaa40db88639dec69ee42ae17424"
   }
 }

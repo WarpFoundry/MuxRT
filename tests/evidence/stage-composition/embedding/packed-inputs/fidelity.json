@@ -1,0 +1,46 @@
+{
+  "legacy": "bge-small-zh-v1.5@86cf98620ae52c1c260c9063bb438d4978c67b8ba30e2a2bde459ba13532a749@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "staged": "bge-small-zh-v1.5@0527137ffeb418f9f28fe8d3b87caa149ca566ae3a096ddc6644f8f662d08a33@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "encode": {
+      "forward": "embedding.cuda.graph"
+    }
+  },
+  "comparisons": [
+    {
+      "texts": 3,
+      "tokens": 62,
+      "max_abs_error": 9.313225746154785e-08
+    },
+    {
+      "texts": 1,
+      "tokens": 10,
+      "max_abs_error": 1.1920928955078125e-07
+    },
+    {
+      "texts": 4,
+      "tokens": 17,
+      "max_abs_error": 1.4901161193847656e-07
+    },
+    {
+      "texts": 1,
+      "tokens": 92,
+      "max_abs_error": 0.0
+    },
+    {
+      "texts": 8,
+      "tokens": 32,
+      "max_abs_error": 0.0
+    },
+    {
+      "texts": 3,
+      "tokens": 62,
+      "max_abs_error": 9.313225746154785e-08
+    },
+    {
+      "texts": 3,
+      "tokens": 62,
+      "max_abs_error": 9.313225746154785e-08
+    }
+  ]
+}

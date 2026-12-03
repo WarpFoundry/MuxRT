@@ -7,7 +7,7 @@ def load_staged(plan):
     backend = load(plan)
     model = backend.model
     torch = backend.torch
-    eager = model.encode_tensors
+    eager = model.encode_inputs
     width, length = plan["options"]["graph_shape"]
 
     def bind(selected):
@@ -17,32 +17,32 @@ def load_staged(plan):
         if not 1 <= width <= 8 * plan["max_sessions"] or not 1 <= length <= model.limit:
             raise ValueError("capture shape exceeds the embedding input envelope")
         with torch.inference_mode():
-            ids = torch.zeros((width, length), device="cuda", dtype=torch.long)
-            types = torch.zeros_like(ids)
-            mask = torch.ones_like(ids)
+            host = torch.zeros((3, width, length), dtype=torch.long, pin_memory=True)
+            packed = torch.zeros_like(host, device="cuda")
+            ids, types, mask = packed.unbind()
+            mask.fill_(1)
             stream = torch.cuda.Stream()
             stream.wait_stream(torch.cuda.current_stream())
             with torch.cuda.stream(stream):
-                eager(ids, types, mask)
+                model.encode_tensors(ids, types, mask)
             torch.cuda.current_stream().wait_stream(stream)
             graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(graph):
-                output = eager(ids, types, mask)
+                output = model.encode_tensors(ids, types, mask)
 
         def forward(input_ids, token_types, attention_mask):
             rows, tokens = input_ids.shape
             if rows > width or tokens > length:
                 return eager(input_ids, token_types, attention_mask)
             # Mask the unused suffix. The package consumes the output synchronously.
-            for source, target in zip(
-                (input_ids, token_types, attention_mask), (ids, types, mask)
-            ):
-                target[:rows, :tokens].copy_(source)
-            mask[:rows, tokens:].zero_()
+            for index, source in enumerate((input_ids, token_types, attention_mask)):
+                host[index, :rows, :tokens].copy_(source)
+            host[2, :rows, tokens:].zero_()
+            model.transfers.copy_into(packed, host, "encoded_input")
             graph.replay()
             return output[:rows]
 
-        model.encode_tensors = forward
+        model.encode_inputs = forward
         return supported
 
     backend.bind_stages = bind

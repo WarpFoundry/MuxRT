@@ -1,13 +1,58 @@
-"""Report Python's installed distribution versions without importing model code."""
+"""Identify the worker environment and selected installed adapters without loading models."""
 
+import hashlib
 from importlib import metadata
+from importlib.machinery import PathFinder
 import json
+import os
+from pathlib import Path
 import sys
 
-if __name__ == "__main__":
+
+def adapter_sources(module):
+    # Walk the import path without executing parent package initializers.
+    search = sys.path
+    parts = module.split(".")
+    files = []
+    for length in range(1, len(parts) + 1):
+        spec = PathFinder.find_spec(".".join(parts[:length]), search)
+        if spec is None:
+            return None
+        if spec.has_location:
+            try:
+                with open(spec.origin, "rb") as source:
+                    digest = hashlib.sha256()
+                    for chunk in iter(lambda: source.read(1 << 20), b""):
+                        digest.update(chunk)
+                    files.append((spec.origin, digest.hexdigest()))
+            except OSError:
+                return None
+        search = spec.submodule_search_locations
+        if length < len(parts) and search is None:
+            return None
+    return files if spec.has_location else None
+
+
+def identity():
     versions = []
     for distribution in metadata.distributions():
         info = distribution.metadata
         if name := info.get("Name"):
             versions.append((name, info.get("Version", "")))
-    print(json.dumps([sys.version, sorted(versions)]))
+    result = [sys.version, sorted(versions)]
+    modules = json.loads(os.environ.get("MUXRT_PROFILE_ADAPTERS", "[]"))
+    if modules:
+        if "__file__" not in globals():
+            return None
+        src = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(src))
+        sys.path.append(str(src / "compat/plugin-paths"))
+        sources = {module: adapter_sources(module) for module in modules}
+        if any(files is None for files in sources.values()):
+            return None
+        result.append(sources)
+    return result
+
+
+if __name__ == "__main__":
+    print(json.dumps(identity()))

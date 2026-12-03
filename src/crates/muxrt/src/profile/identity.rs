@@ -48,6 +48,17 @@ pub(super) fn cache_file(
         // In that case the actual launch can still calibrate after installation.
         let identity = install::materialize(plugin, plan, root).and_then(|(mut command, _)| {
             command.args = command.profile_identity_args.take().unwrap_or(args);
+            let modules: Vec<_> = ["task_runner", "speculative_decoding"]
+                .iter()
+                .map(|role| &plan.options[*role])
+                .filter(|adapter| adapter["source"] == "installed")
+                .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
+                .map(|(module, _)| module)
+                .collect();
+            command.env.insert(
+                "MUXRT_PROFILE_ADAPTERS".into(),
+                serde_json::to_string(&modules)?,
+            );
             probe::provider_sample::<Value>(&command, "runtime identity", root)
         });
         match identity {

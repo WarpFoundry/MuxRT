@@ -1,3 +1,5 @@
 # DFlash linear and tree service replay
 
 The frozen 4B BF16 and 8B FP8 linear winners and their fastest archived tree variants were tested through the shared service. Each run warmed the 16-prompt panel, then served three passes of 64 output tokens at batch one. All 192 request outputs match their original MuxRT sequences. Decode throughput measures from the first generated token to receipt of the complete response. The historical 8B tree remains faster than this replay. [Per-profile results and original log paths](summary.json)
+
+The 8B FP8 tree was also repackaged with the current cooperative DFlash plugin. Four independent starts in 12/4/4/12-round order exercised the same verifier graph, W9/S7 tree, 64-token cap, 16 warm-ups and frozen reply sequences. The isolated runner had no competing arrivals. Each of the four runs reproduced all 48 outputs. The slices influence the frequency of scheduler returns; this test measures solo throughput. The original immutable package replay remains in the comparison above. [Slice crossover and plugin digest](8b-tree-slices/summary.json)

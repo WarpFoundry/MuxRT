@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination):
+def stage(source, destination, encoder="eager"):
     shutil.copytree(source, destination, copy_function=os.link)
     declaration = destination / "muxrt_model.json"
     manifest = json.loads(declaration.read_text())
@@ -26,15 +26,24 @@ def stage(source, destination):
         version=1,
         attributes=dict(semantics="greedy-with-suppression"),
     )
+    if encoder == "waveform-graph":
+        audio["attributes"]["input"] = "waveform"
+    encoder = {
+        "eager": "whisper.audio",
+        "mel-graph": "whisper.audio.graph",
+        "waveform-graph": "whisper.waveform.graph",
+    }[encoder]
+    if encoder != "whisper.audio":
+        target["worker_options"].pop("weight_stream_mib", None)
     target["stage_composition"] = dict(
         stages=dict(
-            encode=dict(forward=dict(requires=audio, provider="whisper.audio")),
+            encode=dict(forward=dict(requires=audio, provider=encoder)),
             decode=dict(
                 selection=dict(requires=greedy, provider="whisper.greedy.cuda")
             ),
         ),
         providers={
-            "whisper.audio": dict(offers=audio, devices=["cuda"]),
+            encoder: dict(offers=audio, devices=["cuda"]),
             "whisper.greedy.cuda": dict(offers=greedy, devices=["cuda"]),
         },
     )
@@ -47,5 +56,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument(
+        "--encoder", choices=["eager", "mel-graph", "waveform-graph"], default="eager"
+    )
     args = parser.parse_args()
-    stage(args.source, args.destination)
+    stage(args.source, args.destination, args.encoder)

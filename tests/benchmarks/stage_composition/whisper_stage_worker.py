@@ -1,13 +1,82 @@
 """Whisper regression package selecting encoder and greedy-decoder providers at load."""
 
+from types import SimpleNamespace
+
 from worker import load, serve
+
+
+def waveform_frontend(extractor, torch):
+    import numpy as np
+
+    # Keep the checkpoint's filter bank, padding length and frame spacing.
+    filters = torch.as_tensor(
+        extractor.mel_filters.T.copy(), dtype=torch.float32, device="cuda"
+    )
+    window = torch.hann_window(extractor.n_fft, device="cuda")
+
+    def prepare(samples, sampling_rate, return_tensors):
+        if sampling_rate != extractor.sampling_rate or return_tensors != "pt":
+            raise ValueError("unexpected audio format")
+        padded = np.zeros(extractor.n_samples, dtype=np.float32)
+        padded[: len(samples)] = samples
+        return SimpleNamespace(input_features=torch.from_numpy(padded))
+
+    def log_mel(waveform):
+        fft = torch.stft(
+            waveform,
+            n_fft=extractor.n_fft,
+            hop_length=extractor.hop_length,
+            window=window,
+            return_complex=True,
+        )
+        power = fft[:, :-1].abs().square()
+        mel = (filters @ power).clamp_min_(1e-10).log10_()
+        return torch.maximum(mel, mel.amax() - 8).add_(4).mul_(0.25).unsqueeze(0)
+
+    return prepare, log_mel
+
+
+def graph_encoder(backend, waveform):
+    torch = backend.torch
+    if backend.managed is not None:
+        raise ValueError("encoder capture requires resident weights")
+    encoder = backend.model.encode
+    eager = encoder
+    if waveform:
+        prepare, log_mel = waveform_frontend(backend.model.features, torch)
+        backend.model.features = prepare
+
+        def eager(samples):
+            return encoder(log_mel(samples))
+
+    graph = static_input = static_output = None
+
+    def forward(features):
+        nonlocal graph, static_input, static_output
+        # The release's fixed warmup calls the encoder with its boundary shape.
+        if graph is None:
+            static_input = features.clone()
+            stream = torch.cuda.Stream()
+            stream.wait_stream(torch.cuda.current_stream())
+            with torch.cuda.stream(stream):
+                eager(static_input)
+            torch.cuda.current_stream().wait_stream(stream)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                static_output = eager(static_input)
+        if features.shape != static_input.shape:
+            return eager(features)
+        static_input.copy_(features)
+        graph.replay()
+        # Sessions own their cross-attention KV after the next graph replay.
+        return [tuple(t.clone() for t in pair) for pair in static_output]
+
+    return forward
 
 
 def load_staged(plan):
     backend = load(plan)
     model = backend.model
-
-    encoders = {"whisper.audio": type(model).encode}
 
     def bind_stages(selected):
         applied = {}
@@ -15,7 +84,12 @@ def load_staged(plan):
             for slot, provider in slots.items():
                 if (stage, slot) == ("encode", "forward"):
                     # Keep the package's complete encoder as one callable.
-                    model.encode = encoders[provider].__get__(model)
+                    if provider in ("whisper.audio.graph", "whisper.waveform.graph"):
+                        model.encode = graph_encoder(
+                            backend, provider == "whisper.waveform.graph"
+                        )
+                    elif provider != "whisper.audio":
+                        raise ValueError(f"unknown Whisper encoder {provider}")
                 elif (stage, slot, provider) == (
                     "decode",
                     "selection",

@@ -1,4 +1,4 @@
-"""Optional DSpark linear drafter for a target with a causal forward and HF cache ABI."""
+"""Optional DSpark drafter for a target with a causal forward and HF cache ABI."""
 
 from pathlib import Path
 from time import perf_counter_ns
@@ -16,7 +16,7 @@ class DecodeSession:
 
 
 class DSpark:
-    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0):
+    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0, side_branches=False, branch_lengths=None):
         self.target = target
         self.decoder = target.speculative_target
         self.draft = draft
@@ -34,6 +34,13 @@ class DSpark:
         self.rounds_per_step = rounds_per_step
         build_selector = getattr(target, "build_draft_selector", None)
         self.selector = build_selector(draft) if build_selector else None
+        self.tree_parents = ()
+        if side_branches or branch_lengths:
+            from runtime.speculation import branch_layout
+            if threshold or extension_width or lookup_width or not callable(getattr(self.selector, "top_two", None)):
+                raise ValueError("side branches require full learned proposals and a top-two selector")
+            self.branch_lengths = tuple(branch_lengths) if branch_lengths else (1,) * draft.block_size
+            self.tree_parents = branch_layout(draft.block_size, self.branch_lengths)
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
 
     def open(self, task, payload):
@@ -84,7 +91,7 @@ class DSpark:
         rounds = step["output"]["verification_steps"]
         return dict(ready=rounds > 0, verification_steps=rounds)
 
-    def propose(self, masks, positions, draft_cache, features, start):
+    def draft_scores(self, masks, positions, draft_cache, features, start):
         from deepspec.eval.dspark.draft_ops import forward_dspark_draft_block
 
         hidden = forward_dspark_draft_block(
@@ -92,7 +99,10 @@ class DSpark:
             past_key_values_draft=draft_cache, target_hidden_states=features,
             start=start, block_size=self.draft.block_size,
         )
-        logits = self.draft.compute_logits(hidden)
+        return hidden, self.draft.compute_logits(hidden)
+
+    def propose(self, masks, positions, draft_cache, features, start):
+        hidden, logits = self.draft_scores(masks, positions, draft_cache, features, start)
         if self.selector is None:
             candidates, _ = self.draft.sample_draft_tokens(
                 logits, first_prev_token_ids=masks[:, 0], temperature=0.0, hidden_states=hidden,
@@ -126,9 +136,12 @@ class DSpark:
     def rounds(self, payload):
         factory = getattr(self.target, "open_dspark_verifier", None)
         verifier = None
-        if factory is not None:
-            verifier = factory(tuple(self.draft.target_layer_ids), self.verify_width + 1,
-                               len(payload["input_ids"]) + payload["max_new_tokens"])
+        length = len(payload["input_ids"]) + payload["max_new_tokens"]
+        layers = tuple(self.draft.target_layer_ids)
+        if self.tree_parents:
+            verifier = self.target.open_dspark_tree_verifier(layers, self.tree_parents, length)
+        elif factory is not None:
+            verifier = factory(layers, self.verify_width + 1, length)
         try:
             yield from self._rounds(payload, verifier)
         finally:
@@ -179,6 +192,10 @@ class DSpark:
         yield step
         start = len(ids)
         masks = torch.full((1, width), self.draft.mask_token_id, device=device, dtype=torch.long)
+        if verifier is not None and self.tree_parents:
+            yield from self.tree_rounds(verifier, result, current, masks, positions, draft_cache,
+                                        features, start, cap, stops)
+            return
         while len(tokens) < cap:
             masks[:, :1] = current
             remaining = cap - len(tokens)
@@ -257,6 +274,65 @@ class DSpark:
             yield step
 
 
+    def tree_rounds(self, verifier, result, current, masks, positions, cache, features, start, cap, stops):
+        import torch
+        from runtime.speculation import greedy_tree_commit
+
+        parents = self.tree_parents
+        children = [[] for _ in parents]
+        for node, parent in enumerate(parents[1:], 1):
+            children[parent].append(node)
+        width = self.draft.block_size
+        result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
+        uniform_siblings = self.branch_lengths == (1,) * width
+        tokens = result["token_ids"]
+        while len(tokens) < cap:
+            masks[:, :1] = current
+            _, logits = self.draft_scores(masks, positions, cache, features, start)
+            candidates = self.selector.top_two(logits, current)
+            if uniform_siblings:
+                nodes = torch.cat((current, candidates.reshape(1, -1)), dim=1)
+            else:
+                parts = [current, candidates[:1]]
+                for depth, length in enumerate(self.branch_lengths):
+                    if length:
+                        alternate = candidates[1:, depth:depth + 1]
+                        parts.append(alternate)
+                        if length > 1:
+                            parts.append(self.selector(logits[:, depth + 1:depth + length], alternate, None))
+                nodes = torch.cat(parts, dim=1)
+            predictions, taps = verifier.verify(nodes)
+            packed = torch.cat((nodes, predictions), dim=1)[0].tolist()
+            emitted, path = greedy_tree_commit(packed[:len(parents)], packed[len(parents):],
+                                               children, cap - len(tokens), stops)
+            tokens.extend(emitted)
+            result["tree_rounds"] += 1
+            result["verification_steps"] += 1
+            result["verification_tokens"] += len(emitted)
+            # Count a terminal target token as accepted if it matched a child.
+            last = path[-1]
+            terminal = next((c for c in children[last] if packed[c] == emitted[-1]), None)
+            alternatives = [node for node in path if node > width]
+            if terminal is not None and terminal > width:
+                alternatives.append(terminal)
+            if alternatives:
+                result["sibling_hits"] += 1
+                result["branch_tokens"] += len(alternatives)
+                result["fork_hits_by_depth"][parents[alternatives[0]]] += 1
+            result["accepted_tokens"] += len(path) - 1 + int(terminal is not None)
+            result["proposed_tokens"] += len(parents) - 1
+            step = dict(phase="verify", work=dict(unit="output_tokens", count=len(emitted)))
+            if tokens[-1] in stops or len(tokens) == cap:
+                yield dict(step, output=result)
+                return
+            verifier.commit_tree(path)
+            start += len(emitted)
+            current = predictions[:, last:last + 1].clone()
+            indices = current.new_tensor(path)
+            features = torch.cat(taps, dim=-1).index_select(1, indices)
+            yield step
+
+
 def bind(target, context, options):
     from deepspec.modeling.dspark.qwen3 import Qwen3DSparkModel
 
@@ -274,4 +350,5 @@ def bind(target, context, options):
         raise ValueError("incompatible DSpark checkpoint and target configuration")
     return DSpark(target, draft, threshold, int(options.get("rounds_per_step", 1)),
                   int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)),
-                  int(options.get("extension_width", 0)))
+                  int(options.get("extension_width", 0)), bool(options.get("side_branches", False)),
+                  options.get("branch_lengths"))

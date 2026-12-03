@@ -30,6 +30,11 @@ def panel(args):
 
 
 def stage(args):
+    if args.branch_lengths:
+        args.side_branches = True
+    if args.side_branches and (not args.graph_runtime or not args.selector or args.threshold != 0
+                               or args.extension_width or args.lookup_width):
+        raise ValueError("side branches require a bundled verifier, a top-two selector and full learned blocks")
     if args.fp8_verify_tile and not (args.fp8_packed and (args.graph_runtime or args.verifier_graph)):
         raise ValueError("explicit FP8 verifier tiling requires a packed FP8 graph profile")
     root = args.output
@@ -52,13 +57,15 @@ def stage(args):
     if args.verifier_graph:
         if args.graph_runtime:
             files = ["dense_verifier.py", "speculative_graph.py", "speculative_gdn.py"]
+            if args.side_branches:
+                files.append("dense_tree_verifier.py")
             if args.norm and args.norm_mode != "draft":
                 files.extend(["graph_norm.py", "norm.py"])
             for filename in files:
                 shutil.copyfile(args.graph_runtime / filename, root / filename)
                 optional_files.append(filename)
         (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context,
-                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile}))
+                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile, "side_branches": args.side_branches, "branch_lengths": args.branch_lengths}))
         optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
@@ -138,7 +145,8 @@ def stage(args):
                                               options=dict(checkpoint="draft", confidence_threshold=args.threshold,
                                                            rounds_per_step=args.rounds_per_step,
                                                            lookup_width=args.lookup_width, lookup_ngram=args.lookup_ngram,
-                                                           extension_width=args.extension_width)),
+                                                           extension_width=args.extension_width, side_branches=args.side_branches,
+                                                           branch_lengths=args.branch_lengths)),
                   plugin_warmups=dict(speculative_decoding=probe))
     manifest = dict(abi=1, model=args.model, tasks=tasks, entrypoint="target:load",
                     files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
@@ -300,6 +308,8 @@ def main():
         if action == "stage":
             p.add_argument("--chat-adapter", type=Path, help="stage the checkpoint chat renderer for both profiles")
             p.add_argument("--lookup-width", type=int, default=0)
+            p.add_argument("--branch-lengths", nargs="+", type=int)
+            p.add_argument("--side-branches", action="store_true")
             p.add_argument("--graph-runtime", type=Path, help="bundle the resident verifier from this operator directory")
             p.add_argument("--fp8-verify-tile", default=0, type=int, choices=(0, 32, 64, 128))
             p.add_argument("--extension-width", type=int, default=0)

@@ -51,17 +51,21 @@ def load(context):
     if (root / "vocab_precision.py").is_file():
         from .vocab_precision import bind
         bind(model)
+    graph_config = root / "verifier_graph.json"
+    graph_options = json.loads(graph_config.read_text()) if graph_config.is_file() else None
     if (root / "target_norm.py").is_file():
         from .target_norm import bind
         config = root / "norm_config.json"
         settings = json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True}
-        if (root / "verifier_graph.json").is_file():
+        if graph_options is not None:
             if (root / "graph_norm.py").is_file():
                 from .graph_norm import bind as bind_graph_norm
             else:
                 from axonmill.runtime.graph_norm import bind as bind_graph_norm
-            extension = json.loads((root / "verifier_graph.json").read_text()).get("extension_width", 0)
-            width = max(extension, json.loads((root / "draft/config.json").read_text())["block_size"]) + 1
+            extension = graph_options.get("extension_width", 0)
+            draft_width = json.loads((root / "draft/config.json").read_text())["block_size"]
+            tree_width = sum(graph_options.get("branch_lengths") or [1] * draft_width) if graph_options.get("side_branches") else 0
+            width = max(extension, draft_width + tree_width) + 1
             bind_graph_norm(model, width, settings["fuse_reduction"], classes=("Qwen3RMSNorm",))
         else:
             bind(model, root, settings)
@@ -121,16 +125,15 @@ def load(context):
             return build(draft)
         return None
 
-    if (root / "verifier_graph.json").is_file():
+    if graph_options is not None:
         if (root / "dense_verifier.py").is_file():
             from .dense_verifier import DenseVerifier
         else:
             from axonmill.runtime.dense_verifier import DenseVerifier
-        graph_options = json.loads((root / "verifier_graph.json").read_text())
         capacity = graph_options["capacity"]
         graph = None
 
-        def open_verifier(layers, width, length):
+        def open_verifier(layers, width, length, parents=None):
             nonlocal graph
             # The body graph captures decoder-block outputs. HF's final hidden
             # state is post-norm, and its embedding tap precedes block zero.
@@ -143,10 +146,17 @@ def load(context):
                         bind_fp8_graph(model, width, column_tile=graph_options["column_tile"])
                     else:
                         bind_fp8_graph(model, width)
-                graph = DenseVerifier(model, layers, capacity)
+                if parents:
+                    from .dense_tree_verifier import DenseTreeVerifier
+                    graph = DenseTreeVerifier(model, layers, capacity, parents)
+                else:
+                    graph = DenseVerifier(model, layers, capacity)
             return graph.open()
 
         generate.open_dspark_verifier = open_verifier
+        if graph_options.get("side_branches"):
+            generate.open_dspark_tree_verifier = lambda layers, parents, length: open_verifier(
+                layers, len(parents), length, parents)
 
     generate.prepare_speculative_request = prepare
     generate.build_draft_selector = build_draft_selector

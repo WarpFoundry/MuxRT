@@ -114,3 +114,17 @@ absent from its Python import path. The FP8 variant also requires
 Supply `--fp8-verify-tile 64` to select the optional column-tiled kernel
 for a split, block-128 FP8 verifier of up to 16 rows. The default dispatch
 uses the pinned kernel's own tiling.
+
+For tree verification, stage with `--threshold 0 --side-branches` and supply
+the bundled graph runtime and the top-two Markov selector with `--selector`.
+For a seven-position draft the default tree contains the anchor, seven primary
+tokens, and one alternative at each depth. The target scores all 15 nodes
+together. Each node can attend to the committed prefix and its own ancestors.
+Only the selected path enters the request's KV cache. If the tree cannot fit
+in the graph capacity, the worker uses linear verification for that request.
+
+Use `--branch-lengths 4 2 1` to spend the same seven extra slots on longer
+continuations from the first three forks. Extra draft tokens use the learned
+Markov selector conditioned on their own preceding token. Compare the number
+of target passes, end-to-end decode time, output agreement and task scores
+when changing the tree. Kernel reduction order can change greedy choices.

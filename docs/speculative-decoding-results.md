@@ -61,6 +61,16 @@ The W4A16 profile packs every row of the draft MLPs and the private proposal voc
 A bandwidth estimate explains why scheduling and draft-only changes cannot close the entire gap for a single block-7 draft at the current target precision. The GPU driver reports a 14,001 MHz peak memory clock, a 128-bit bus and 32 MiB L2. A dense target pass through the selected 4B BF16 matrices consumes 8.04 GB of weights. The 8B FP8 equivalent including scales uses 8.19 GB. Allowing all L2 to persist across rounds, peak DDR bandwidth, zero draft cost and eight committed tokens per round gives optimistic ceilings of 447 and 439 tok/s, respectively. The corresponding 5× official DSpark thresholds are 828 and 531 tok/s. This estimate assumes one verification round per weight scan, existing weight encodings and batch one. Longer verified spans or fewer stored bytes per weight change the bound. [4B device estimate](../tests/evidence/dspark-qwen3-4b/decode/weight-traffic.json) · [8B device estimate](../tests/evidence/dspark-qwen3-8b-fp8/decode/weight-traffic.json)
 
 
+## Learned and history proposals
+
+On the Qwen3-4B BF16 held-out panel, checking request-local suffixes before
+the learned draft reduced graph throughput from 99.96 to 96.89 tok/s. The
+two served profiles produced identical outputs in all 64 trials. The
+prompt-paired 95% interval for their speed ratio was 0.953–0.982. Both
+profiles and both upstream controls passed every original MBPP assertion on
+seven of eight unique coding questions. The history-first policy is opt-in.
+[4B paired measurements](../tests/evidence/dspark-qwen3-4b/decode/heldout/history/report.json) · [MBPP results](../tests/evidence/dspark-qwen3-4b/decode/heldout/history/mbpp.json)
+
 ## Qwen3.5-0.8B native MTP
 
 The frozen panel contains eight GSM8K prompts and two each from MMLU-Pro, MBPP, CMRC2018 and CrossWOZ. Each arm generated 64 tokens three times for each prompt, with one request in flight. Decode timing starts at the first host-visible token and ends on delivery of the completed response. All arms used the same original BF16 target shard. The INT4 and INT8 profiles quantize only the private proposal head and retain every vocabulary row.

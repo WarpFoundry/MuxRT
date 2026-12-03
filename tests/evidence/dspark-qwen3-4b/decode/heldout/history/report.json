@@ -1,0 +1,154 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 92.99478304180418,
+      "decode_tokens": 8504,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 2.1803605607403465,
+          "paired_prompt_bootstrap_95": [
+            1.7895717985063793,
+            2.812782766344077
+          ],
+          "exact_requests": 40,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 0.9303511769070503,
+          "paired_prompt_bootstrap_95": [
+            0.9060063986207476,
+            0.9629219595686793
+          ],
+          "exact_requests": 52,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 42.65110308646731,
+      "decode_tokens": 8438,
+      "ratios": {
+        "official": {
+          "ratio": 0.4586397396861956,
+          "paired_prompt_bootstrap_95": [
+            0.3555198118998277,
+            0.5587928916955809
+          ],
+          "exact_requests": 40,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 0.42669602159339526,
+          "paired_prompt_bootstrap_95": [
+            0.33115665042404585,
+            0.5207061609765041
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "learned": {
+      "decode_tok_s": 99.95664578075245,
+      "decode_tokens": 8504,
+      "ratios": {
+        "official": {
+          "ratio": 1.0748629386641904,
+          "paired_prompt_bootstrap_95": [
+            1.0385057586871471,
+            1.1037449642527382
+          ],
+          "exact_requests": 52,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 2.3435887596648706,
+          "paired_prompt_bootstrap_95": [
+            1.9204689246926137,
+            3.0197189207530033
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    },
+    "history": {
+      "decode_tok_s": 96.8913818535968,
+      "decode_tokens": 8504,
+      "ratios": {
+        "official": {
+          "ratio": 1.041901262461583,
+          "paired_prompt_bootstrap_95": [
+            1.0040725469139293,
+            1.070143266940069
+          ],
+          "exact_requests": 52,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 2.2717204208568123,
+          "paired_prompt_bootstrap_95": [
+            1.8807779929567705,
+            2.8839408002187965
+          ],
+          "exact_requests": 36,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "learned": {
+          "ratio": 0.9693340657520753,
+          "paired_prompt_bootstrap_95": [
+            0.9525123480735868,
+            0.9815193012400589
+          ],
+          "exact_requests": 64,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "5d683f9534e287ef6fc96630b5ce985df58e406d443f407bf9ef49c900b1487f",
+    "ar": "5f18c905cb9cc9b3c3097a5ceca6d130d70de93a5ea377054f0e94f4e3ddba05",
+    "learned": "d62e24acedba09b93268709807bfda8256d563e952705eea258ce9c9fdd06f84",
+    "history": "ab8fd7a666b7965347a71942d9ff2ce5dfb793fd474782caaf0f059d09fb70b0"
+  }
+}

@@ -37,15 +37,20 @@ class Thinker:
             "text": ("thinker.causal", self.model.model),
         }
         self.forward = {}
+        self.decode = self.model.model
         confirmed = {}
         for stage, slots in selected.items():
             name, fn = providers[stage]
+            if stage == "text" and slots.get("decode") == "thinker.text-axis":
+                from .text_attention import bind_text_attention
+                self.decode = bind_text_attention(fn)
+                slots = {key: value for key, value in slots.items() if key != "decode"}
             if stage == "text" and slots == {"forward": name, "turn": "thinker.greedy-four"}:
                 self.enable_text_turns()
             elif slots != {"forward": name}:
                 raise ValueError(f"unsupported {stage} implementation")
             self.forward[stage] = fn
-            confirmed[stage] = dict(slots)
+            confirmed[stage] = dict(selected[stage])
         return confirmed
 
     def enable_text_turns(self):
@@ -175,7 +180,8 @@ class Thinker:
             positions = state.next_position.view(1, 1, 1).expand(3, -1, -1)
             state.next_position = state.next_position + 1
             embeddings = self.model.get_input_embeddings()(state.next_token)
-        out = self.forward["text"](
+        forward = self.decode if phase == "decode" else self.forward["text"]
+        out = forward(
             inputs_embeds=embeddings,
             position_ids=positions,
             past_key_values=state.cache,

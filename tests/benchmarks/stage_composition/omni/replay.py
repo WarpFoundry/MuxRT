@@ -19,7 +19,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def stage(package, checkpoint, group_text=False):
+def stage(package, checkpoint, group_text=False, text_attention=False):
     package.mkdir()
     dest = package / "checkpoint"
     dest.mkdir()
@@ -46,6 +46,13 @@ def stage(package, checkpoint, group_text=False):
         contract = dict(name="thinker.text-turn", version=1, attributes=dict(decoding="greedy"))
         slots["text"]["turn"] = dict(requires=contract, provider="thinker.greedy-four")
         providers["thinker.greedy-four"] = dict(offers=contract, devices=["cuda"])
+    if text_attention:
+        name = "thinker.text-axis"
+        contract = dict(name="thinker.text-decode", version=1, attributes=dict(dtype="bf16", input="single-token"))
+        slots["text"]["decode"] = dict(requires=contract, provider=name)
+        providers[name] = dict(offers=contract, devices=["cuda"])
+        shutil.copyfile(Path(__file__).with_name("text_attention.py"), package / "text_attention.py")
+        files.append("text_attention.py")
     target = dict(
         resident_mib={"$device": 10880, "cpu:0": 10000},
         work_mib={"$device": 768},
@@ -69,6 +76,7 @@ def main():
     for name in ("checkpoint", "worker", "binary", "wav", "output"):
         p.add_argument(name, type=Path)
     p.add_argument("--paired-repeats", type=int, default=0, help="repeat warmed staged and reference calls in alternating order")
+    p.add_argument("--text-attention", action="store_true", help="bind causal attention for equal-axis text positions")
     p.add_argument("--group-text", action="store_true", help="bind the four-token cooperative text turn")
     p.add_argument("--step-slice-ms", type=int, help="soft service budget for each cooperative dispatch")
     args = p.parse_args()
@@ -94,7 +102,7 @@ def main():
     with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
         root = Path(tmp)
         pkg = root / "release"
-        stage(pkg, args.checkpoint, args.group_text)
+        stage(pkg, args.checkpoint, args.group_text, args.text_attention)
         env = dict(
             os.environ,
             MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
@@ -127,12 +135,14 @@ def main():
         )
         with serve(root, cfg, env, binary=args.binary.resolve()) as sock:
             (plan_id,) = call(sock, {"models": True})["plans"]
+            start_ns = time.perf_counter_ns()
             started = call(sock, {"start_model": plan_id})
             assert "error" not in started, started
             deadline = time.monotonic() + 240
             while True:
                 status = call(sock, {"instances": True})["instances"][plan_id]
                 if status["state"] == "ready":
+                    ready_ms = (time.perf_counter_ns() - start_ns) / 1e6
                     break
                 if status["recovery"] or time.monotonic() >= deadline:
                     raise RuntimeError(status)
@@ -210,7 +220,7 @@ def main():
                 overlap_us=min(last) - max(first),
             )
             if paired:
-                evidence.update(step_slice_ms=args.step_slice_ms, paired=paired, worker_pid=instance["host_cpu"]["pid"],
+                evidence.update(ready_ms=ready_ms, step_slice_ms=args.step_slice_ms, paired=paired, worker_pid=instance["host_cpu"]["pid"],
                                 fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
                                 controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
             args.output.write_text(json.dumps(evidence, indent=2) + "\n")

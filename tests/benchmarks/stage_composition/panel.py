@@ -19,6 +19,8 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--tokens", type=int, required=True)
     parser.add_argument("--mtp", action="store_true")
+    parser.add_argument("--record-token-differences", action="store_true",
+                        help="Record differing sequences when comparing distinct proposal profiles")
     parser.add_argument("--stop-id", type=int, action="append", default=[])
     parser.add_argument("--warmup", type=int, default=4)
     parser.add_argument("--worker-cpus", type=int, nargs="+")
@@ -100,8 +102,11 @@ def main():
                 if expected != actual:
                     index = next((j for j, pair in enumerate(zip(expected, actual))
                                   if pair[0] != pair[1]), min(len(expected), len(actual)))
-                    raise AssertionError(dict(id=row["id"], repeat=row["repeat"], position=index,
-                                              expected=expected[index:index + 1], actual=actual[index:index + 1]))
+                    difference = dict(id=row["id"], repeat=row["repeat"], position=index,
+                                      expected=expected[index:index + 1], actual=actual[index:index + 1])
+                    if not args.record_token_differences:
+                        raise AssertionError(difference)
+                    measured["first_token_difference"] = difference
                 stream.write(json.dumps(measured) + "\n")
 
         stop = call(sock, {"stop_model": plan})

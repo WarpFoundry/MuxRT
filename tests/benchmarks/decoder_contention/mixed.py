@@ -242,7 +242,9 @@ def main():
                         peer_samples.append(
                             dict(
                                 role=role,
-                                **({"generation_turns": [
+                                **({"verification": {k: value[k] for k in
+                                    ("proposed_tokens", "accepted_tokens", "verification_steps")
+                                    if k in value}, "generation_turns": [
                                     dict(phase=t["phase"], dispatch_us=t["dispatch_us"],
                                          finish_us=t["finish_us"], work=t["work"],
                                          worker_us=(t.get("resources") or {}).get("worker_step_us"))

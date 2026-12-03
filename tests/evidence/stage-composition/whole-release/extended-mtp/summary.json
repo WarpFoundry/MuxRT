@@ -1,0 +1,91 @@
+{
+  "control": {
+    "starts": [
+      {
+        "trace": "2-control.jsonl.gz",
+        "decode_tok_s": 341.606619650654,
+        "request_tok_s": 327.70069762515357,
+        "slices": 370,
+        "verification_rounds": 7356
+      },
+      {
+        "trace": "3-control.jsonl.gz",
+        "decode_tok_s": 341.4377571956967,
+        "request_tok_s": 326.8419715473051,
+        "slices": 370,
+        "verification_rounds": 7356
+      }
+    ],
+    "exact_requests": 256,
+    "pooled": {
+      "decode_tok_s": 341.5221675500596,
+      "request_tok_s": 327.27077128416244
+    },
+    "cancellations": 16,
+    "cancellation_timing": {
+      "cancel_ack_ms": {
+        "median": 0.7879085,
+        "p95": 1.172869
+      },
+      "cancel_final_ms": {
+        "median": 2.8380055,
+        "p95": 9.162083
+      },
+      "next_dispatch_ms": {
+        "median": 1.408183,
+        "p95": 7.370633
+      },
+      "next_response_ms": {
+        "median": 41.68601099999999,
+        "p95": 47.277275
+      }
+    }
+  },
+  "candidate": {
+    "starts": [
+      {
+        "trace": "1-candidate.jsonl.gz",
+        "decode_tok_s": 342.44633397145685,
+        "request_tok_s": 328.47993566653514,
+        "slices": 220,
+        "verification_rounds": 7356
+      },
+      {
+        "trace": "4-candidate.jsonl.gz",
+        "decode_tok_s": 342.2290530361315,
+        "request_tok_s": 328.252131552219,
+        "slices": 220,
+        "verification_rounds": 7356
+      }
+    ],
+    "exact_requests": 256,
+    "pooled": {
+      "decode_tok_s": 342.33765902686855,
+      "request_tok_s": 328.36599409957006
+    },
+    "cancellations": 16,
+    "cancellation_timing": {
+      "cancel_ack_ms": {
+        "median": 0.8482885,
+        "p95": 1.166698
+      },
+      "cancel_final_ms": {
+        "median": 3.756501,
+        "p95": 9.463747
+      },
+      "next_dispatch_ms": {
+        "median": 2.193533,
+        "p95": 7.9741789999999995
+      },
+      "next_response_ms": {
+        "median": 42.416688,
+        "p95": 47.521545
+      }
+    }
+  },
+  "fixed_mib": {
+    "cpu:0": 4096,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+  },
+  "background_tokens": 256
+}

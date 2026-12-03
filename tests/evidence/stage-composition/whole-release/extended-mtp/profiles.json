@@ -1,0 +1,41 @@
+{
+  "candidate": {
+    "deployment": {
+      "prewarm": false,
+      "outside_pool_mib": 1280
+    },
+    "manifest_sha256": "21d077f31038422987dfe78e4721c6c41da8fc29c69da2c91908b799e348fd19",
+    "limits": {
+      "rounds_per_step": 48,
+      "slice_ms": 384.0
+    }
+  },
+  "control": {
+    "deployment": {
+      "prewarm": false,
+      "outside_pool_mib": 1280
+    },
+    "manifest_sha256": "9a8c51cf3086e96b0a1a581725889744404453b0482cac72fd2be17b531755ca",
+    "limits": {
+      "rounds_per_step": 24,
+      "slice_ms": 192.0
+    }
+  },
+  "shared_files": 29,
+  "binary_sha256": "902d0ebeb6193238bdaf61c08d8fd40a005c9d75865850a2efca35e78276b189",
+  "controller_commit": "ffa4dd9",
+  "gpu": "RTX 5060 Ti",
+  "batch": 1,
+  "warmups": 4,
+  "worker_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "new_tokens": 256
+}

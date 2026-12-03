@@ -1,0 +1,83 @@
+{
+  "abi": 1,
+  "model": "AxonMill-Qwen3.5-0.8B-stock",
+  "entrypoint": "model:build",
+  "files": [
+    "ARCHITECTURE-LICENSE",
+    "WEIGHTS-LICENSE",
+    "architecture.py",
+    "checkpoint/chat_template.jinja",
+    "checkpoint/config.json",
+    "checkpoint/merges.txt",
+    "checkpoint/model.safetensors-00001-of-00001.safetensors",
+    "checkpoint/model.safetensors.index.json",
+    "checkpoint/tokenizer.json",
+    "checkpoint/tokenizer_config.json",
+    "checkpoint/vocab.json",
+    "model.py",
+    "recipe.json",
+    "runtime.json",
+    "source.json",
+    "draft-vocab-int4.safetensors",
+    "libint8_decode.so",
+    "qwen35_mtp.py",
+    "speculative_gdn.py",
+    "speculative_graph.py",
+    "hybrid_verifier.py",
+    "dense_verifier.py",
+    "mtp_draft_vocab.py",
+    "int8_decode.py",
+    "grouped.py",
+    "projections.py",
+    "mlp_contract.py",
+    "draft_chain_graph.py",
+    "qwen35_mtp_graph.py"
+  ],
+  "tasks": [
+    "chat",
+    "rsi-score",
+    "rsi-generate"
+  ],
+  "targets": {
+    "cuda": {
+      "context": 4096,
+      "max_sessions": 1,
+      "requires": [
+        "cuda"
+      ],
+      "resident_mib": {
+        "$device": 3210,
+        "cpu:0": 4096
+      },
+      "work_mib": {
+        "$device": 1792
+      },
+      "session_mib": {
+        "$device": 256
+      },
+      "worker_timeout_ms": 180000,
+      "speculative_decoding": {
+        "entrypoint": "qwen35_mtp:bind",
+        "options": {
+          "draft_tokens": 3,
+          "graph_capacity": 640,
+          "gdn_strategy": "snapshots",
+          "capture_draft": true,
+          "resident_target": true,
+          "resident_draft": true,
+          "rounds_per_step": 48,
+          "slice_ms": 384.0,
+          "norm": null,
+          "draft_vocab_precision": "int4",
+          "pack_mlp": true,
+          "pack_parallel": true,
+          "direct_graph_projections": false,
+          "pad_tail": true
+        }
+      },
+      "plugin_warmups": {
+        "speculative_decoding": {}
+      }
+    }
+  }
+}

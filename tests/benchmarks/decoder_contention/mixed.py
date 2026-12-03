@@ -72,6 +72,8 @@ def main():
         action="store_true",
         help="Keep the same resident models and submit only audio during replay",
     )
+    parser.add_argument("--coincident-arrivals", action="store_true",
+                        help="Schedule all three peer requests at the audio chunk boundary")
     parser.add_argument("--response-target-ms", type=int)
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
@@ -192,7 +194,8 @@ def main():
                     due = (offset + len(block)) / 32000
                     pending = {
                         role: pool.submit(
-                            run_at, due + delay, dict(jobs[role], id=f"{role}-{seq}")
+                            run_at, due if args.coincident_arrivals else due + delay,
+                            dict(jobs[role], id=f"{role}-{seq}")
                         )
                         for role, delay in [
                             ("generation", -0.08),
@@ -280,6 +283,9 @@ def main():
                 **({"worker_cpus": args.worker_cpus} if args.worker_cpus else {}),
                 **({"role_cpus": placement} if placement else {}),
                 stage_bindings=bindings,
+                **(dict(peer_arrivals="coincident", generation_tokens=controls["generation"]["token_ids"],
+                        embedding_control=controls["embedding"], decision_control=controls["decision"])
+                   if args.coincident_arrivals else {}),
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 response_target_ms=args.response_target_ms,
                 cancellation_checked=True,

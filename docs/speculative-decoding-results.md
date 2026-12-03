@@ -61,6 +61,22 @@ The W4A16 profile packs every row of the draft MLPs and the private proposal voc
 A bandwidth estimate explains why scheduling and draft-only changes cannot close the entire gap for a single block-7 draft at the current target precision. The GPU driver reports a 14,001 MHz peak memory clock, a 128-bit bus and 32 MiB L2. A dense target pass through the selected 4B BF16 matrices consumes 8.04 GB of weights. The 8B FP8 equivalent including scales uses 8.19 GB. Allowing all L2 to persist across rounds, peak DDR bandwidth, zero draft cost and eight committed tokens per round gives optimistic ceilings of 447 and 439 tok/s, respectively. The corresponding 5× official DSpark thresholds are 828 and 531 tok/s. This estimate assumes one verification round per weight scan, existing weight encodings and batch one. Longer verified spans or fewer stored bytes per weight change the bound. [4B device estimate](../tests/evidence/dspark-qwen3-4b/decode/weight-traffic.json) · [8B device estimate](../tests/evidence/dspark-qwen3-8b-fp8/decode/weight-traffic.json)
 
 
+## Qwen3.5-0.8B native MTP
+
+The frozen panel contains eight GSM8K prompts and two each from MMLU-Pro, MBPP, CMRC2018 and CrossWOZ. Each arm generated 64 tokens three times for each prompt, with one request in flight. Decode timing starts at the first host-visible token and ends on delivery of the completed response. All arms used the same original BF16 target shard. The INT4 and INT8 profiles quantize only the private proposal head and retain every vocabulary row.
+
+| Configuration | Decode tok/s | Exact outputs vs fastest upstream MTP |
+| --- | ---: | ---: |
+| SGLang 0.5.23 native MTP, width 2 | 316.80 | 48/48 |
+| SGLang 0.5.23 native MTP, width 4 | 292.54 | 36/48 |
+| SGLang 0.5.23 ordinary | 246.92 | 30/48 |
+| MuxRT width 2, BF16 proposal | 277.18 | 30/48 |
+| MuxRT width 2, INT8 proposal vocabulary | 308.83 | 30/48 |
+| MuxRT width 4, INT8 proposal vocabulary | 312.67 | 33/48 |
+| MuxRT width 2, INT4 proposal vocabulary | 329.67 | 36/48 |
+
+The group-64 INT4 profile reached 1.041× the fastest of four upstream MTP configurations across SGLang 0.5.10 and 0.5.23. Its prompt-paired 95% throughput interval was 1.023–1.057. It matched ordinary SGLang 0.5.23 on 36/48 requests. Repeats share prompts and exact output equality is distinct from benchmark task accuracy. The fivefold threshold on this panel is 1,584 tok/s. [Paired results](../tests/evidence/mtp-decode/qwen35-08b/report.json) · [Configuration and checkpoint](../tests/evidence/mtp-decode/qwen35-08b/protocol.json) · [Frozen input IDs](../tests/evidence/mtp-decode/qwen35-08b/panel.jsonl.gz)
+
 ## Reproducible speed and tokens
 
 | Target | Method and reference | Workload | Upstream tok/s | MuxRT tok/s | Exact full outputs |

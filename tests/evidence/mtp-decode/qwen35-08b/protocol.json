@@ -1,0 +1,89 @@
+{
+  "checkpoint": "Qwen/Qwen3.5-0.8B",
+  "revision": "2fc06364715b967f1860aea9cf38778875588b17",
+  "whole_checkpoint_sha256": {
+    "model.safetensors-00001-of-00001.safetensors": "04b1c301231dd422b8860db31311ab2721511346a32cb1e079c4c4e5f1fe4696"
+  },
+  "sglang_image_id": "sha256:f03ef4cca294612156f302f757f880db691f61d3c4d6ae0c6a40f20bf68344ec",
+  "sglang_version": "0.5.10",
+  "sglang_speculative_algorithm": "NEXTN",
+  "batch": 1,
+  "warm_all_prompts": true,
+  "output_budget": 64,
+  "prompts": 16,
+  "repeats": 3,
+  "draft_widths": [
+    2,
+    4
+  ],
+  "official_trace": "sglang_523_width2",
+  "ar_trace": "sglang_523_ar",
+  "sglang_523_image_id": "sha256:f3a303d4028dc4597e312c96ada28fa19509f46559601a94e89dc630ac1ef152",
+  "server_options": {
+    "0.5.10": "radix cache disabled",
+    "0.5.23": "extra_buffer Mamba radix cache; unique prefix namespace per request"
+  },
+  "panel_sha256": "16694cff12c945993915aaddddeca472f10ceaea77a8bd5e2b87929120bbc294",
+  "muxrt_options": {
+    "muxrt_width2_int4": {
+      "draft_tokens": 2,
+      "graph_capacity": 256,
+      "gdn_strategy": "snapshots",
+      "capture_draft": true,
+      "resident_target": true,
+      "rounds_per_step": 4,
+      "slice_ms": 32.0,
+      "norm": null,
+      "draft_vocab_precision": "int4",
+      "pack_mlp": true,
+      "pack_parallel": true,
+      "direct_graph_projections": false,
+      "pad_tail": true
+    },
+    "muxrt_width2_int8": {
+      "draft_tokens": 2,
+      "graph_capacity": 256,
+      "gdn_strategy": "snapshots",
+      "capture_draft": true,
+      "resident_target": true,
+      "rounds_per_step": 4,
+      "slice_ms": 32.0,
+      "norm": null,
+      "draft_vocab_precision": "int8",
+      "pack_mlp": true,
+      "pack_parallel": true,
+      "direct_graph_projections": false,
+      "pad_tail": true
+    },
+    "muxrt_width2_bf16": {
+      "draft_tokens": 2,
+      "graph_capacity": 256,
+      "gdn_strategy": "snapshots",
+      "capture_draft": true,
+      "resident_target": true,
+      "rounds_per_step": 8,
+      "slice_ms": 64.0,
+      "norm": "affine",
+      "draft_vocab_precision": "bf16",
+      "pack_mlp": true,
+      "pack_parallel": true,
+      "direct_graph_projections": false,
+      "pad_tail": true
+    },
+    "muxrt_width4_int8": {
+      "draft_tokens": 4,
+      "graph_capacity": 256,
+      "gdn_strategy": "snapshots",
+      "capture_draft": true,
+      "resident_target": true,
+      "rounds_per_step": 4,
+      "slice_ms": 32.0,
+      "norm": null,
+      "draft_vocab_precision": "int8",
+      "pack_mlp": true,
+      "pack_parallel": true,
+      "direct_graph_projections": false,
+      "pad_tail": true
+    }
+  }
+}

@@ -242,7 +242,12 @@ def main():
                         peer_samples.append(
                             dict(
                                 role=role,
-                                **({"prefill_turns": [
+                                **({"generation_turns": [
+                                    dict(phase=t["phase"], dispatch_us=t["dispatch_us"],
+                                         finish_us=t["finish_us"], work=t["work"],
+                                         worker_us=(t.get("resources") or {}).get("worker_step_us"))
+                                    for t in trace
+                                ], "prefill_turns": [
                                     {k: t[k] for k in ("phase", "dispatch_us", "finish_us")}
                                     for t in trace if t["phase"].startswith("prefill")
                                 ]} if role == "generation" else {}),

@@ -63,9 +63,11 @@ def trial(fixture, native_worker=None):
             for profile in profiles:
                 profile["native_worker"] = "bin/classify"
         (root / "muxrt_model.json").write_text(json.dumps(declaration))
-        config = json.loads(
-            subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", root])
-        )
+        deployment = root / "deployment.json"
+        deployment.write_text(json.dumps(dict(models=[dict(path=".", device="npu", prewarm=False)])))
+        config = json.loads(subprocess.check_output(
+            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment]
+        ))
         plans = {p["profile"]: p for p in config["plans"]}
         good, bad = plans["blank"], plans["bad-shape"]
         (device,) = good["compute"]

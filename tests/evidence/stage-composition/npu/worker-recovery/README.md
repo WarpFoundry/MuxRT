@@ -1,0 +1,7 @@
+# Device worker loss during staged DDIM inference
+
+The original input-stream fault is injected immediately after the final denoising step, before the worker can send its output. The SDK restores the last committed boundary on the other device and replays input sequence 1. Both transfer directions were exercised under elastic and fixed grants. The ten-byte model payload, accepted input sequence and partial outputs are checked against standalone runs. Each destination latent is within 0.002 of both device controls.
+
+The service also keeps a session alive on the peer and a second waiting session on the source. After the failure, the peer retains its process ID, stages and grant. A late input on the lost session is rejected while the replacement processes another request. The replacement retains the same declared providers and original device grant, has a new process ID and produces its own device's exact control output. The fixed profile admits two sessions: 418 MiB of CUDA quota plus 768 MiB of host quota on the GPU plan and 146 MiB of shared host quota on the NPU plan. These values are scheduler reservations.
+
+Run `python3 -m tests.integration.recover_input_devices PACKAGE WORKER_PYTHON OUTPUT` using the [three-step dual-device package](../README.md). Add `--fixed` for fixed admission. Build the stream_input and recover_input SDK examples alongside the service. [Elastic receipts](generation-elastic.json) · [Fixed receipts](generation-fixed.json)

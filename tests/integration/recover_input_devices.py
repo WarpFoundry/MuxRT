@@ -10,6 +10,7 @@ from pathlib import Path
 
 from tests.scheduler.device_headroom import catalog
 from tests.runtime.package_checkpoints import job, serve
+from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import ROOT, call
 
 INSTRUMENT = """
@@ -25,7 +26,7 @@ def load_model(context):
         advance = model.step
         def step(state):
             result = advance(state)
-            if "output" in result:
+            if "output" in result and not Path(marker).exists():
                 Path(marker).write_text(str(os.getpid()))
                 os.kill(os.getpid(), signal.SIGKILL)
             return result
@@ -34,7 +35,7 @@ def load_model(context):
 """
 
 
-def service_fault(root, cfg, env, source, target, chunks, expected):
+def service_fault(root, cfg, env, source, target, chunks, source_output, peer_output):
     def append(sock, ident, chunk):
         return call(sock, {"append_input": ident, "chunk": chunk})
 
@@ -45,6 +46,22 @@ def service_fault(root, cfg, env, source, target, chunks, expected):
             ("survivor", target),
         ):
             assert call(sock, dict(job(ident), plan=plan["id"]))["next_sequence"] == 0
+        def workers():
+            instances = call(sock, {"instances": True})["instances"]
+            return {
+                p["id"]: dict(pid=instances[p["id"]]["host_cpu"]["pid"],
+                              stages=(instances[p["id"]].get("load_report") or {}).get("stage_bindings"),
+                              fixed=(instances[p["id"]].get("load_report") or {}).get("fixed_memory"))
+                for p in (source, target)
+            }
+
+        def grants():
+            return {r["plan"]: r["reserved_mib"] for r in call(sock, {"resources": True})["owners"]
+                    if r["kind"] == "resident"}
+
+        before = workers()
+        initial = grants()
+        assert set(initial) == {source["id"], target["id"]}
         assert append(sock, "active", chunks[0])["next_sequence"] == 1
         active = append(sock, "active", chunks[1])
         late = append(sock, "waiting", chunks[0])
@@ -58,12 +75,32 @@ def service_fault(root, cfg, env, source, target, chunks, expected):
             late["last_boundary_next_sequence"] == 0
             and "unconfirmed_input_sequence" not in late
         )
+        assert grants() == {target["id"]: initial[target["id"]]}
         assert append(sock, "survivor", chunks[0])["next_sequence"] == 1
-        assert append(sock, "survivor", chunks[1])["ok"] == expected
+        assert append(sock, "survivor", chunks[1])["ok"] == peer_output
+        wait_for_state(sock, source["id"], lambda row: (row.get("recovery") or {}).get("retry_after_ms", 0) == 0)
+        assert call(sock, dict(job("replacement"), plan=source["id"]))["next_sequence"] == 0
+        after = workers()
+        assert after[source["id"]]["pid"] != before[source["id"]]["pid"]
+        assert after[target["id"]] == before[target["id"]]
+        for plan in (source, target):
+            ident = plan["id"]
+            assert after[ident]["stages"] == before[ident]["stages"]
+            if plan.get("fixed_memory"):
+                assert after[ident]["fixed"]["reserved_mib"] == initial[ident]
+        stale = append(sock, "waiting", chunks[0])
+        assert "error" in stale and grants() == initial
+        assert append(sock, "replacement", chunks[0])["next_sequence"] == 1
+        assert append(sock, "replacement", chunks[1])["ok"] == source_output
         return {
             "in_flight": active,
             "between_inputs": late,
             "peer_matches_control": True,
+            "replacement_matches_control": True,
+            "stale_append": stale,
+            "workers_before": before,
+            "workers_after": after,
+            "restored_grants_mib": initial,
         }
 
 
@@ -98,7 +135,7 @@ def run(root, cfg, source, target):
         assert marker.exists() and not Path("/proc", marker.read_text()).exists()
         marker.unlink()
         fault = service_fault(
-            root, cfg, env, source, target, lines[1:], control[-1]["ok"]
+            root, cfg, env, source, target, lines[1:], original[-1]["ok"], control[-1]["ok"]
         )
     finally:
         del source["options"]["kill_after_forward"]
@@ -140,6 +177,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("package", "python", "report"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--fixed", action="store_true", help="reserve both model instances for two simultaneous sessions")
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -147,7 +185,10 @@ if __name__ == "__main__":
         shutil.copytree(args.package, package)
         with (package / "muxrt_model.py").open("a") as f:
             f.write(INSTRUMENT)
-        cfg = catalog(package, "--python", args.python)
+        cfg = catalog(package, "--python", args.python, "--legacy-elastic")
+        if args.fixed:
+            for plan in cfg["plans"]:
+                plan.update(max_sessions=2, fixed_memory={"outside_pool_mib": 192})
         plans = {p["compute"][0].split(":")[0]: p for p in cfg["plans"]}
         record = {}
         for src, dst in (("cuda", "npu"), ("npu", "cuda")):

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from time import perf_counter_ns
 import tempfile
 
 from tests.integration.gpu_instance_isolation import wait_for_state
@@ -15,7 +16,7 @@ from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call
 
 
-def trial(fixture, native_worker=None):
+def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -83,7 +84,8 @@ def trial(fixture, native_worker=None):
             input={"tensors": image},
             trace=True,
         )
-        with serve(root, dict(config, prewarm=[good["id"], bad["id"]]), env) as sock:
+        latency_us = []
+        with serve(root, dict(config, prewarm=[good["id"], bad["id"]]), env, binary=binary) as sock:
             state = wait_for_state(
                 sock, good["id"], lambda row: row["state"] == "ready"
             )
@@ -123,6 +125,12 @@ def trial(fixture, native_worker=None):
                 assert good["input_equals"] and good["input_optional"]
                 (root / "bin/classify").unlink()
                 (root / spec["blob"]).unlink()
+            for i in range(requests):
+                job = dict(request, id=f"repeat-{i}", trace=False)
+                start = perf_counter_ns()
+                repeated = call(sock, job)
+                latency_us.append((perf_counter_ns() - start) / 1000)
+                assert repeated["ok"] == result["ok"]
             values = result["ok"]["tensors"][score_name]["values"]
             assert len(values) == len(expected) and all(
                 abs(a - b) <= 0.1 + 0.02 * abs(b) for a, b in zip(values, expected)
@@ -151,6 +159,7 @@ def trial(fixture, native_worker=None):
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
             sdk_matches_service=True,
+            **({"request_latency_us": latency_us} if requests else {}),
             **(
                 {"installed_worker_sha256": sha(native_worker)} if native_worker else {}
             ),
@@ -162,5 +171,7 @@ if __name__ == "__main__":
     cli.add_argument("fixture", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--native-worker", type=Path)
+    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
+    cli.add_argument("--measure-requests", type=int, default=0)
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests), indent=2) + "\n")

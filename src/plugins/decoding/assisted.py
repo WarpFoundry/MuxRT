@@ -30,8 +30,9 @@ class DraftSession:
         if not width:
             return []
         # Verification can reject an arbitrary suffix of the draft KV.
-        if self.cache.get_seq_length() > self.cached_prefix:
-            self.cache.crop(self.cached_prefix)
+        excess = self.cache.get_seq_length() - self.cached_prefix
+        if excess > 0:
+            self.cache.crop(-excess)
         inputs = torch.tensor([self.committed[self.cached_prefix:]], device=self.model.device)
         self.cached_prefix = len(self.committed)
         candidates = []

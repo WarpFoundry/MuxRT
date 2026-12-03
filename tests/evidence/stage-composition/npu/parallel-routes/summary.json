@@ -1,0 +1,42 @@
+{
+  "historical-elastic": {
+    "urgent_ms": [
+      106.162515,
+      105.057136
+    ],
+    "dispatch_overlap_us": [
+      104053,
+      103845
+    ]
+  },
+  "staged-elastic": {
+    "urgent_ms": [
+      105.187499,
+      104.596143
+    ],
+    "dispatch_overlap_us": [
+      103487,
+      103474
+    ]
+  },
+  "historical-fixed": {
+    "urgent_ms": [
+      103.889459,
+      106.666241
+    ],
+    "dispatch_overlap_us": [
+      102866,
+      104685
+    ]
+  },
+  "staged-fixed": {
+    "urgent_ms": [
+      105.978266,
+      106.55631699999999
+    ],
+    "dispatch_overlap_us": [
+      103861,
+      103845
+    ]
+  }
+}

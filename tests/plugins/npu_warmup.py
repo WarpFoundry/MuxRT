@@ -16,7 +16,7 @@ from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call
 
 
-def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0):
+def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0, trace_latency=False, worker_cpus=None):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -65,7 +65,10 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
                 profile["native_worker"] = "bin/classify"
         (root / "muxrt_model.json").write_text(json.dumps(declaration))
         deployment = root / "deployment.json"
-        deployment.write_text(json.dumps(dict(models=[dict(path=".", device="npu", prewarm=False)])))
+        model = dict(path=".", device="npu", prewarm=False)
+        if worker_cpus:
+            model["worker_cpus"] = worker_cpus
+        deployment.write_text(json.dumps(dict(models=[model])))
         config = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment]
         ))
@@ -85,12 +88,15 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             trace=True,
         )
         latency_us = []
+        breakdown = []
         with serve(root, dict(config, prewarm=[good["id"], bad["id"]]), env, binary=binary) as sock:
             state = wait_for_state(
                 sock, good["id"], lambda row: row["state"] == "ready"
             )
             delta = int(counter.read_text()) - before
             receipt = state["warmup_report"]
+            if worker_cpus:
+                assert os.sched_getaffinity(receipt["worker_pid"]) == set(worker_cpus)
             assert (
                 delta > 0
                 and receipt["completed_submissions"] == 1
@@ -126,12 +132,20 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
                 (root / "bin/classify").unlink()
                 (root / spec["blob"]).unlink()
             for i in range(-warm_requests, requests):
-                job = dict(request, id=f"repeat-{i}", trace=False)
+                job = dict(request, id=f"repeat-{i}", trace=trace_latency)
                 start = perf_counter_ns()
                 repeated = call(sock, job)
                 elapsed_us = (perf_counter_ns() - start) / 1000
                 if i >= 0:
                     latency_us.append(elapsed_us)
+                    if trace_latency:
+                        turn = repeated["trace"][-1]
+                        breakdown.append(dict(
+                            service_us=repeated["elapsed_ms"] * 1000,
+                            queue_us=repeated["first_dispatch_ms"] * 1000,
+                            dispatch_us=turn["finish_us"] - turn["dispatch_us"],
+                            submit_and_wait_us=turn["resources"]["submit_and_wait_us"],
+                        ))
                 assert repeated["ok"] == result["ok"]
             values = result["ok"]["tensors"][score_name]["values"]
             assert len(values) == len(expected) and all(
@@ -161,6 +175,8 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
             sdk_matches_service=True,
+            **({"worker_cpus": worker_cpus} if worker_cpus else {}),
+            **({"breakdown": breakdown} if trace_latency else {}),
             **({"request_latency_us": latency_us, "warm_requests": warm_requests} if requests else {}),
             **(
                 {"installed_worker_sha256": sha(native_worker)} if native_worker else {}
@@ -176,5 +192,7 @@ if __name__ == "__main__":
     cli.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
     cli.add_argument("--measure-requests", type=int, default=0)
     cli.add_argument("--warm-requests", type=int, default=0)
+    cli.add_argument("--trace-latency", action="store_true")
+    cli.add_argument("--worker-cpus", type=int, nargs="+")
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests, a.trace_latency, a.worker_cpus), indent=2) + "\n")

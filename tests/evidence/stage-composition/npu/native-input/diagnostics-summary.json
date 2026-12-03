@@ -1,0 +1,135 @@
+{
+  "prior": {
+    "requests": 404,
+    "median_us": 1073.027,
+    "p95_us": 1700.046,
+    "median_us_by_start": [
+      1371.088,
+      1073.314,
+      1050.741,
+      1060.442
+    ]
+  },
+  "current": {
+    "requests": 404,
+    "median_us": 1388.733,
+    "p95_us": 2073.928,
+    "median_us_by_start": [
+      1657.746,
+      1038.874,
+      1392.126,
+      1495.614
+    ]
+  },
+  "trace-prior": {
+    "requests": 404,
+    "median_us": 1416.649,
+    "p95_us": 2312.886,
+    "median_us_by_start": [
+      1312.879,
+      1531.993,
+      1074.638,
+      2144.665
+    ],
+    "trace_medians_us": {
+      "service_us": 991.771,
+      "queue_us": 6.588,
+      "dispatch_us": 980.5,
+      "submit_and_wait_us": 463.0
+    }
+  },
+  "trace-current": {
+    "requests": 404,
+    "median_us": 1404.086,
+    "p95_us": 1827.99,
+    "median_us_by_start": [
+      1408.112,
+      1416.309,
+      1323.447,
+      1445.27
+    ],
+    "trace_medians_us": {
+      "service_us": 909.161,
+      "queue_us": 6.23,
+      "dispatch_us": 885.5,
+      "submit_and_wait_us": 460.0
+    }
+  },
+  "placement-original": {
+    "requests": 804,
+    "median_us": 1499.362,
+    "p95_us": 2159.229,
+    "median_us_by_start": [
+      1828.086,
+      1962.793,
+      1344.773,
+      1049.349
+    ]
+  },
+  "placement-worker0": {
+    "requests": 804,
+    "median_us": 1637.258,
+    "p95_us": 2197.768,
+    "median_us_by_start": [
+      1441.033,
+      1806.456,
+      1778.254,
+      1481.383
+    ]
+  },
+  "placement-worker4": {
+    "requests": 804,
+    "median_us": 1782.733,
+    "p95_us": 2316.089,
+    "median_us_by_start": [
+      1970.164,
+      2007.546,
+      1698.378,
+      1618.624
+    ]
+  },
+  "placement-performance": {
+    "requests": 804,
+    "median_us": 1693.646,
+    "p95_us": 2150.735,
+    "median_us_by_start": [
+      1718.145,
+      1698.677,
+      1829.118,
+      1598.633
+    ]
+  },
+  "socket-reference": {
+    "requests": 804,
+    "median_us": 1066.752,
+    "p95_us": 1666.825,
+    "median_us_by_start": [
+      1052.109,
+      1062.112,
+      1476.136,
+      1062.787
+    ]
+  },
+  "socket-before": {
+    "requests": 804,
+    "median_us": 1281.017,
+    "p95_us": 1793.388,
+    "median_us_by_start": [
+      1050.467,
+      1657.521,
+      1041.492,
+      1588.724
+    ]
+  },
+  "socket-reused": {
+    "requests": 804,
+    "median_us": 1408.632,
+    "p95_us": 1854.492,
+    "median_us_by_start": [
+      1354.527,
+      1623.283,
+      1423.703,
+      1378.657
+    ]
+  }
+}

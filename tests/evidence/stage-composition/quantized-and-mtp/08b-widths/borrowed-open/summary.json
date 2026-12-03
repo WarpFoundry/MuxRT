@@ -1,0 +1,38 @@
+{
+  "muxrt_width2_bf16.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 256.24943212952894,
+    "request_tok_s": 257.3542333190395,
+    "reference_decode_tok_s": 277.1805070244516,
+    "decode_tok_s": 277.9352214274685
+  },
+  "muxrt_width2_int4.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 299.5023584050953,
+    "request_tok_s": 300.52089692062117,
+    "reference_decode_tok_s": 329.6677681753474,
+    "decode_tok_s": 330.1601783438114
+  },
+  "muxrt_width2_int8.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 282.59097352736273,
+    "request_tok_s": 284.5294735221103,
+    "reference_decode_tok_s": 308.83436299446976,
+    "decode_tok_s": 310.40133333927406
+  },
+  "muxrt_width4_int8.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 285.85988046308114,
+    "request_tok_s": 287.69301941123894,
+    "reference_decode_tok_s": 312.67365695479583,
+    "decode_tok_s": 314.4289985762366
+  }
+}

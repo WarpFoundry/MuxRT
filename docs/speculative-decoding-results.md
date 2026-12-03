@@ -15,10 +15,14 @@ All measurements in this report use one RTX 5060 Ti with 16 GiB, one request in 
 | SmolLM2-1.7B-Instruct, BF16 | Prompt lookup vs Transformers 5.15.0 | 32 different prompts × 2, 256 tokens | 112.31 | 120.50 | 64/64 |
 | SmolLM2-135M-Instruct, BF16 | Prompt lookup vs Transformers 5.15.0 | 16 mixed prompts × 3, 64 tokens | 201.35 | 202.76 | 48/48 |
 | Qwen3.5-0.8B, BF16 target | Native MTP with INT8 draft vocabulary vs SGLang 0.5.10 BF16 MTP | 8 GSM8K prompts × 16, 64 tokens | 266.52 | 290.12 | 128/128 |
+| SmolLM2-1.7B with 135M BF16 draft | Independent assistant vs Transformers 5.24.1 | 16 mixed prompts × 3, 64 tokens | 79.38 | 106.34 | 48/48 |
+| Same two SmolLM2 models | Independent assistant vs Transformers 5.5.4 | Same panel, separate environment | 82.15 | 105.48 | 48/48 |
 
 On 8B DSpark the operator reuses one input conversion for multiple FP8 projections and caches static scales. Both engines emitted the same 8,996 tokens in the longer mixed test. Compared with the 64-token independent AR baseline on 14 prompts, MuxRT and upstream DSpark each matched 45/70 sequences. On 4B DSpark each matched 35/70 against AR. [DSpark 4B](../tests/evidence/dspark-qwen3-4b/README.md) · [DSpark 8B, both workloads](../tests/evidence/dspark-qwen3-8b-fp8/README.md)
 
 The two leading DFlash configurations differ between workloads. The diverse 16-prompt author comparison required keeping the dense target's original projection matrices. A fused affine RMS pass retained the original reduction order. Sent through normal chat, the model can apply its own template and EOS, format the result and still use the speculative worker. The SmolLM2-135M lookup timing interval crosses equal speed. Its full token parity is repeatable on this panel.
+
+The stand-alone SmolLM2 draft uses a package-owned CUDA graph. MuxRT owns the request, candidate transaction and rollback. In the 5.24.1 experiment graph replay raised assisted throughput from 74.16 to 106.34 tok/s. MuxRT ordinary decode reached 94.03 tok/s on the same requests and reproduced the assisted output in 33/48 cases. A separate normal chat request returned the same reply and EOS in both profiles.
 
 ## Mixed-panel limitations
 

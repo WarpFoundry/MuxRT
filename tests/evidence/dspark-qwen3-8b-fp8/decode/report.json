@@ -77,11 +77,38 @@
           "distinct_prompts": 14
         }
       }
+    },
+    "packed": {
+      "decode_tok_s": 130.08317251935915,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.224609956313498,
+          "paired_prompt_bootstrap_95": [
+            1.2091414593182077,
+            1.2463212021950862
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 4.803552060459463,
+          "paired_prompt_bootstrap_95": [
+            4.189467684468606,
+            5.372901811249092
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
     }
   },
   "sha256": {
     "official": "433891ad39580fd2e1ef2c6529e8bcbe9aa037d658890c94f4af135141779992",
     "ar": "0f99875a2508addc47f00dc87884be7a34719ef01ab3ee0add0c4c44f82c3eae",
-    "muxrt": "98c1015b8265b6ea9a3f2f78fe65d343c4c5b884cadabbae44ac4475aeda570d"
+    "muxrt": "98c1015b8265b6ea9a3f2f78fe65d343c4c5b884cadabbae44ac4475aeda570d",
+    "packed": "38645802f25416cf6fa421e5ae976daed1daa6777c1ec1e82ba1da636b2c83b4"
   }
 }

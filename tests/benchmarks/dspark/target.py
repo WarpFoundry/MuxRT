@@ -42,6 +42,9 @@ def load(context):
     if (root / "fp8_shared_input.py").is_file():
         from .fp8_shared_input import bind
         bind(model)
+    if (root / "fp8_packed.json").is_file():
+        from axonmill.runtime.fp8_packed import bind
+        bind(model)
     if (root / "vocab_precision.py").is_file():
         from .vocab_precision import bind
         bind(model)

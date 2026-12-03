@@ -63,6 +63,11 @@ def stage(args):
                 raise ValueError("invalid overlay filename")
             os.link(overlay / file, root / directory / file)
             files.append(f"{directory}/{file}")
+    if args.fp8_packed:
+        if not args.fp8_shared_input:
+            raise ValueError("packed FP8 uses the base shared-input recipe on ungrouped projections")
+        (root / "fp8_packed.json").write_text("{}")
+        target_operators.append("fp8_packed.json")
     if args.fp8_shared_input:
         shutil.copyfile(args.fp8_shared_input, root / "fp8_shared_input.py")
         target_operators.append("fp8_shared_input.py")
@@ -262,6 +267,7 @@ def main():
             p.add_argument("--draft-overlay", type=Path, help="prepacked full-width TorchAO draft projections")
             p.add_argument("--mlp-overlay", type=Path, help="prepacked full-width TorchAO MLP weights")
             p.add_argument("--verifier-graph", action="store_true", help="use an installed AxonMill dense target graph")
+            p.add_argument("--fp8-packed", action="store_true", help="pack aligned full-width SM120 FP8 QKV and gate/up projections")
             p.add_argument("--fp8-shared-input", type=Path, help="reuse static scales and dynamic FP8 inputs for Qwen3 projections")
             p.add_argument("--fp8-kernel-revision", help="pin the Transformers finegrained-fp8 kernel for offline replay")
             p.add_argument("--vocab-precision", type=Path,

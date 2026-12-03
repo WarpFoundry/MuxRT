@@ -19,6 +19,13 @@ def prepare_runtime(root):
         _KERNEL_MODULE_MAPPING["finegrained-fp8"] = get_local_kernel(Path(metadata).parents[2], "finegrained_fp8")
 
 
+def bind_overlay(model, root):
+    path = root / "torchao/metadata.json"
+    if path.is_file():
+        from axonmill.runtime.torchao_weights import bind
+        bind(model, root, json.loads(path.read_text()))
+
+
 def load(context):
     import torch
     from transformers import AutoModelForCausalLM
@@ -31,6 +38,7 @@ def load(context):
     ).to(device).eval()
 
     root = Path(context["root"])
+    bind_overlay(model, root)
     if (root / "fp8_shared_input.py").is_file():
         from .fp8_shared_input import bind
         bind(model)
@@ -40,7 +48,13 @@ def load(context):
     if (root / "target_norm.py").is_file():
         from .target_norm import bind
         config = root / "norm_config.json"
-        bind(model, root, json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True})
+        settings = json.loads(config.read_text()) if config.is_file() else {"fuse_reduction": True}
+        if (root / "verifier_graph.json").is_file():
+            from axonmill.runtime.graph_norm import bind as bind_graph_norm
+            width = json.loads((root / "draft/config.json").read_text())["block_size"] + 1
+            bind_graph_norm(model, width, settings["fuse_reduction"], classes=("Qwen3RMSNorm",))
+        else:
+            bind(model, root, settings)
     if (root / "projections.py").is_file():
         from .projections import bind_qwen3
         bind_qwen3(model)
@@ -81,6 +95,23 @@ def load(context):
             from .markov_selector import build
             return build(draft)
         return None
+
+    if (root / "verifier_graph.json").is_file():
+        from axonmill.runtime.dense_verifier import DenseVerifier
+        capacity = json.loads((root / "verifier_graph.json").read_text())["capacity"]
+        graph = None
+
+        def open_verifier(layers, width, length):
+            nonlocal graph
+            # The body graph captures decoder-block outputs. HF's final hidden
+            # state is post-norm, and its embedding tap precedes block zero.
+            if length + width > capacity or min(layers) < 0 or max(layers) >= model.config.num_hidden_layers - 1:
+                return None
+            if graph is None:
+                graph = DenseVerifier(model, layers, capacity)
+            return graph.open()
+
+        generate.open_dspark_verifier = open_verifier
 
     generate.build_draft_selector = build_draft_selector
     generate.fixed_warmup = warm_boundary

@@ -54,3 +54,16 @@ python -c 'from huggingface_hub import snapshot_download; snapshot_download("ker
 ```
 
 Use `--fp8-kernel-revision 11ecd2182a4efedc61eaf8f91f599e62e77791e1 --grant-mib 15360 --context 320` for each 8B package. For the independent AR and official arms, stage a plain package and pass it explicitly to both `record` commands. Stage the candidate separately with its selected AxonMill operators. The model worker can run offline once both checkpoints, the package and the pinned CUDA implementation are present.
+
+## Decode-only timing
+
+Add `--measure-decode` to each `record` command and stage the MuxRT package with the current decoder. Run all three arms on the same host. The MuxRT worker samples the host monotonic clock when the first generated token has reached the host. The official DSpark evaluator samples it on entry to its post-first-token draft initialization after synchronizing the device. Stock ordinary generation samples it immediately before preparing the second forward, after synchronizing the first. These one-time markers preserve the original generation algorithms. The end timestamp is the benchmark client's receipt of the full output, including MuxRT's final scheduling and IPC. A request ending on its first token contributes zero tokens and zero decode time. Aggregate all later tokens divided by their total measured seconds. End-to-end timings remain in each trace.
+
+```bash
+python tests/benchmarks/dspark/decode_report.py results \
+  official=official.jsonl ar=ar.jsonl muxrt=muxrt.jsonl
+```
+
+Use `stage --verifier-graph` for a package backed by the separately installed AxonMill dense CUDA verifier. Its fixed-width causal pass calculates every candidate position, then commits only the confident prefix accepted by the target. Requests exceeding the graph capacity use eager verification. The graph and request-owned cache may be released independently. `--rounds-per-step` controls how many verification rounds the worker can perform within one scheduling budget; the default is one.
+
+For a W4A16 target comparison, export a full-width MLP overlay with the companion AxonMill `evidence/dspark/pack.py` and use `stage --mlp-overlay PATH`. Use the same overlay package for independent `record --arm ar` and `record --arm official` runs. The benchmark keeps BF16 and matched W4 references separate.

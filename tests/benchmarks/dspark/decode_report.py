@@ -1,0 +1,80 @@
+"""Compare paired wall-clock decode rates using the first generated token as the boundary."""
+import argparse
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import random
+import statistics
+
+
+def load(path):
+    result = {}
+    for line in path.read_text().splitlines():
+        row = json.loads(line)
+        key = row['id'], row['repeat']
+        n, seconds = row['decode_tokens'], row['decode_elapsed_s']
+        if key in result or n != len(row['token_ids'][0]) - 1 or n < 0:
+            raise ValueError(f'invalid output or duplicate trial: {key}')
+        if not 0 <= seconds <= row['elapsed_s'] or (seconds > 0) != (n > 0):
+            raise ValueError(f'invalid time window: {key}')
+        result[key] = row
+    if not result:
+        raise ValueError(f'empty trace: {path}')
+    return result
+
+
+def throughput(rows):
+    return sum(row['decode_tokens'] for row in rows) / sum(row['decode_elapsed_s'] for row in rows)
+
+
+def paired(reference, candidate):
+    if reference.keys() != candidate.keys():
+        raise ValueError('reference and candidate must cover identical prompts and repeats')
+    prompt_pairs = {}
+    exact = 0
+    for key, ref in reference.items():
+        row = candidate[key]
+        if ref['input_ids'] != row['input_ids']:
+            raise ValueError(f'unmatched inputs: {key}')
+        counts = prompt_pairs.setdefault(key[0], [0, 0., 0, 0.])
+        for i, item in enumerate((ref, row)):
+            counts[2*i] += item['decode_tokens']
+            counts[2*i+1] += item['decode_elapsed_s']
+        exact += ref['token_ids'] == row['token_ids']
+    rng = random.Random(117)
+    groups = list(prompt_pairs.values())
+    ratios = []
+    for _ in range(4000):
+        b, bt, c, ct = map(sum, zip(*rng.choices(groups, k=len(groups))))
+        if b and c:
+            ratios.append((c/ct)/(b/bt))
+    ci = statistics.quantiles(ratios, n=40, method='inclusive')
+    return dict(ratio=throughput(candidate.values()) / throughput(reference.values()),
+                paired_prompt_bootstrap_95=[ci[0], ci[-1]], exact_requests=exact,
+                requests=len(reference), distinct_prompts=len(groups))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('destination', type=Path)
+    parser.add_argument('traces', nargs='+', metavar='ARM=TRIALS')
+    args = parser.parse_args()
+    args.destination.mkdir(parents=True, exist_ok=True)
+    arms, hashes = {}, {}
+    for spec in args.traces:
+        name, value = spec.split('=', 1)
+        source = Path(value)
+        arms[name] = load(source)
+        raw = source.read_bytes()
+        (args.destination / f'{name}.jsonl.gz').write_bytes(gzip.compress(raw, mtime=0))
+        hashes[name] = hashlib.sha256(raw).hexdigest()
+    summary = {name: dict(decode_tok_s=throughput(rows.values()),
+                          decode_tokens=sum(r['decode_tokens'] for r in rows.values()),
+                          ratios={base: paired(arms[base], rows) for base in ('official', 'ar')})
+               for name, rows in arms.items()}
+    (args.destination / 'report.json').write_text(json.dumps(dict(arms=summary, sha256=hashes), indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    main()

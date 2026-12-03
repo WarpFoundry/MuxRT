@@ -45,10 +45,21 @@ def stage(args):
     shutil.copyfile(HERE / "target.py", root / "target.py")
     shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
     optional_files = []
+    if args.verifier_graph:
+        (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context}))
+        optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
+    if args.mlp_overlay:
+        meta = json.loads((args.mlp_overlay / "metadata.json").read_text())
+        (root / "torchao").mkdir()
+        for file in ["metadata.json", *meta["modules"].values()]:
+            if Path(file).name != file:
+                raise ValueError("invalid overlay filename")
+            os.link(args.mlp_overlay / file, root / "torchao" / file)
+            target_operators.append("torchao/" + file)
     if args.fp8_shared_input:
         shutil.copyfile(args.fp8_shared_input, root / "fp8_shared_input.py")
         target_operators.append("fp8_shared_input.py")
@@ -83,7 +94,8 @@ def stage(args):
     ar = dict(core, profile="ar", files=["target.py", *target_operators, *file_sets["target"]])
     dspark = dict(core, profile="dspark",
                   speculative_decoding=dict(entrypoint="dspark:bind",
-                                              options=dict(checkpoint="draft", confidence_threshold=args.threshold)),
+                                              options=dict(checkpoint="draft", confidence_threshold=args.threshold,
+                                                           rounds_per_step=args.rounds_per_step)),
                   plugin_warmups=dict(speculative_decoding=probe))
     manifest = dict(abi=1, model=args.model, tasks=["spec-generate"], entrypoint="target:load",
                     files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
@@ -112,7 +124,34 @@ def load_client(args):
         sys.path.insert(0, str(args.package.resolve().parent))
         factory = importlib.import_module(args.package.name + ".target")
         generate = factory.load(dict(root=args.package, device="cuda:0"))
-        return lambda payload: generate("spec-generate", payload)
+        if not args.measure_decode:
+            return lambda payload: generate("spec-generate", payload)
+
+        def ordinary(payload):
+            model = generate.speculative_target
+            original = model.prepare_inputs_for_generation
+            forwards = 0
+            start = None
+
+            def prepare(*values, **options):
+                nonlocal forwards, start
+                forwards += 1
+                if forwards == 2:
+                    torch.cuda.synchronize(model.device)
+                    start = time.perf_counter_ns()
+                return original(*values, **options)
+
+            # Preserve the signature inspected by Transformers' generation validator.
+            from functools import wraps
+            model.prepare_inputs_for_generation = wraps(original)(prepare)
+            try:
+                result = generate("spec-generate", payload)
+            finally:
+                del model.prepare_inputs_for_generation
+            result["decode_started_ns"] = start
+            return result
+
+        return ordinary
     from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator
 
     settings = SimpleNamespace(target_name_or_path=str(args.target), draft_name_or_path=str(args.draft),
@@ -127,11 +166,29 @@ def load_client(args):
         sys.path.insert(0, str(args.package.resolve().parent))
         projection = importlib.import_module(args.package.name + ".vocab_precision")
         projection.bind(evaluator.target_model)
+    if args.package and (args.package / "torchao/metadata.json").is_file():
+        sys.path.insert(0, str(args.package.resolve().parent))
+        factory = importlib.import_module(args.package.name + ".target")
+        factory.bind_overlay(evaluator.target_model, args.package)
     if evaluator.confidence_head_recorder is not None:
         evaluator.confidence_head_recorder.start()
 
+    start = None
+    if args.measure_decode:
+        original_init = evaluator._init_context
+
+        def timed_init(**kwargs):
+            nonlocal start
+            torch.cuda.synchronize(evaluator.device)
+            start = time.perf_counter_ns()
+            return original_init(**kwargs)
+
+        evaluator._init_context = timed_init
+
     @torch.inference_mode()
     def official(payload):
+        nonlocal start
+        start = None
         ids = torch.tensor([payload["input_ids"]], device=evaluator.device)
         response = evaluator.generate_one_sample(input_ids=ids, stop_token_ids=payload["stop_ids"])
         tokens = response.output_ids[0, ids.shape[1]:].tolist()
@@ -140,7 +197,8 @@ def load_client(args):
         for emitted, draft_count in zip(response.acceptance_lengths, response.accepted_draft_lengths, strict=True):
             accepted += min(remaining, draft_count)
             remaining -= min(remaining, emitted)
-        return dict(token_ids=tokens, proposed_tokens=sum(response.proposal_lengths), accepted_tokens=accepted,
+        timing = {"decode_started_ns": start} if args.measure_decode else {}
+        return dict(**timing, token_ids=tokens, proposed_tokens=sum(response.proposal_lengths), accepted_tokens=accepted,
                     verification_steps=response.verify_count, verification_tokens=len(tokens) - 1)
     return official
 
@@ -156,7 +214,8 @@ def record(args):
         stops = [stops]
 
     def run(row):
-        return client(dict(input_ids=row["input_ids"][0], max_new_tokens=args.tokens,
+        timing = {"measure_decode": True} if args.measure_decode else {}
+        return client(dict(**timing, input_ids=row["input_ids"][0], max_new_tokens=args.tokens,
                            temperature=0, stop_ids=stops))
 
     for row in prompts[:args.warmup]:
@@ -164,9 +223,16 @@ def record(args):
     with args.output.open("x") as handle:
         for repeat in range(args.repeats):
             for row in prompts:
-                begin = time.perf_counter()
+                begin = time.perf_counter_ns()
                 result = run(row)
-                elapsed = time.perf_counter() - begin
+                end = time.perf_counter_ns()
+                elapsed = (end - begin) / 1e9
+                if args.measure_decode:
+                    start = result.pop("decode_started_ns")
+                    count = len(result["token_ids"]) - 1
+                    if count and (start is None or not begin <= start <= end):
+                        raise ValueError("missing or inconsistent first-token timestamp")
+                    result.update(decode_tokens=count, decode_elapsed_s=(end - start) / 1e9 if count else 0)
                 result["token_ids"] = [result["token_ids"]]
                 print(json.dumps(dict(**row, repeat=repeat, elapsed_s=elapsed, **result)), file=handle, flush=True)
 
@@ -187,6 +253,9 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--rounds-per-step", type=int, default=1)
+            p.add_argument("--mlp-overlay", type=Path, help="prepacked full-width TorchAO MLP weights")
+            p.add_argument("--verifier-graph", action="store_true", help="use an installed AxonMill dense target graph")
             p.add_argument("--fp8-shared-input", type=Path, help="reuse static scales and dynamic FP8 inputs for Qwen3 projections")
             p.add_argument("--fp8-kernel-revision", help="pin the Transformers finegrained-fp8 kernel for offline replay")
             p.add_argument("--vocab-precision", type=Path,
@@ -202,6 +271,7 @@ def main():
             p.add_argument("--grant-mib", type=int, default=13824)
             p.add_argument("--context", type=int, default=2048)
         if action == "record":
+            p.add_argument("--measure-decode", action="store_true", help="record same-host wall time after the first generated token")
             p.add_argument("--arm", choices=("ar", "official", "muxrt"), required=True)
             p.add_argument("--panel", type=Path, required=True)
             p.add_argument("--package", type=Path)

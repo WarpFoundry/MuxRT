@@ -1,0 +1,40 @@
+{
+  "whole": {
+    "starts": [
+      {
+        "exact": 48,
+        "distinct_prompts": 16,
+        "output_tokens": 3072,
+        "reference_request_tok_s": 428.49293252084436,
+        "request_tok_s": 433.3796229466166
+      },
+      {
+        "exact": 48,
+        "distinct_prompts": 16,
+        "output_tokens": 3072,
+        "reference_request_tok_s": 428.49293252084436,
+        "request_tok_s": 433.5847444363896
+      }
+    ],
+    "request_tok_s": 433.48215942590053
+  },
+  "staged": {
+    "starts": [
+      {
+        "exact": 48,
+        "distinct_prompts": 16,
+        "output_tokens": 3072,
+        "reference_request_tok_s": 428.49293252084436,
+        "request_tok_s": 433.7289016640229
+      },
+      {
+        "exact": 48,
+        "distinct_prompts": 16,
+        "output_tokens": 3072,
+        "reference_request_tok_s": 428.49293252084436,
+        "request_tok_s": 432.56149827392915
+      }
+    ],
+    "request_tok_s": 433.1444133790085
+  }
+}

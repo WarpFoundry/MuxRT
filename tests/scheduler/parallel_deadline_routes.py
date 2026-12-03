@@ -46,6 +46,11 @@ def load_model(context):
         finally:
             if hasattr(state, "close"):
                 state.close()
+    if hasattr(sampler, "bind_stages"):
+        predict.bind_stages = sampler.bind_stages
+    def fixed_warmup(plan):
+        return predict("sample-latent", {"noise": [0.5, -0.25]})
+    predict.fixed_warmup = fixed_warmup
     return predict
 """
 
@@ -86,6 +91,25 @@ def replay(directory, cfg, binary, gpu, npu, expected, parallel):
                 sock, dict(template, id="measure-" + plan["id"], plan=plan["id"])
             )
             assert "ok" in measure, measure
+        def reservations():
+            return {row["plan"]: row["reserved_mib"] for row in call(sock, {"resources": True})["owners"]
+                    if row["kind"] == "resident" and row["plan"] in (gpu["id"], npu["id"])}
+
+        grants = reservations()
+        instances = call(sock, {"instances": True})["instances"]
+        bindings = {}
+        fixed_receipts = {}
+        for plan in (gpu, npu):
+            report = instances[plan["id"]]["load_report"]
+            if plan.get("fixed_memory"):
+                fixed = report["fixed_memory"]
+                assert fixed["reserved_mib"] == grants[plan["id"]]
+                fixed_receipts[plan["compute"][0]] = fixed
+            if "stage_composition" in plan:
+                selected = {stage: {slot: row["provider"] for slot, row in slots.items()}
+                            for stage, slots in plan["stage_composition"]["stages"].items()}
+                assert report["stage_bindings"] == selected
+                bindings[plan["compute"][0]] = selected
         gate = submit(
             dict(
                 template,
@@ -132,12 +156,14 @@ def replay(directory, cfg, binary, gpu, npu, expected, parallel):
             )
         delta = int(busy.read_text()) - before
         assert turns[0]["compute"] == (npu if parallel else gpu)["compute"], turns
-        assert turns[1]["compute"] == gpu["compute"], turns
+        assert turns[1]["compute"] == gpu["compute"] and turns[1]["elapsed_ms"] <= 1000, turns
         overlap = max(
             0, min(t["finish_us"] for t in turns) - max(t["dispatch_us"] for t in turns)
         )
         assert (overlap > 0) == parallel and (not parallel or delta > 0), turns
-        return {"turns": turns, "overlap_us": overlap, "npu_busy_delta_us": delta}
+        assert reservations() == grants and len(grants) == 2
+        return {"turns": turns, "overlap_us": overlap, "npu_busy_delta_us": delta,
+                "resident_grants_mib": grants, "stage_bindings": bindings, "fixed_receipts": fixed_receipts}
 
 
 def main(args):
@@ -145,7 +171,8 @@ def main(args):
         root = Path(tmp)
         package = root / "package"
         shutil.copytree(args.package, package)
-        with (package / "muxrt_model.py").open("a") as f:
+        entry = next(path for path in (package / "muxrt_model.py", package / "edge_model.py") if path.is_file())
+        with entry.open("a") as f:
             f.write(WRAPPER)
         cfg = json.loads(
             subprocess.check_output(
@@ -153,6 +180,7 @@ def main(args):
                     sys.executable,
                     ROOT / "tools/catalog.py",
                     package,
+                    "--legacy-elastic",
                     "--python",
                     args.python,
                 ]
@@ -166,14 +194,12 @@ def main(args):
             p["options"]["delay_ms"] = delay
             p["step_ms"] = delay
         # Hold both scheduler queues in one dispatch so both arrivals are visible together.
-        cfg["plans"].append(
-            dict(
-                gpu,
-                model="barrier",
-                id="arrival-barrier",
-                compute=gpu["compute"] + npu["compute"],
-            )
-        )
+        barrier = dict(gpu, model="barrier", id="arrival-barrier", compute=gpu["compute"] + npu["compute"])
+        barrier.pop("stage_composition", None)
+        cfg["plans"].append(barrier)
+        if args.fixed:
+            for plan in (gpu, npu):
+                plan.update(max_sessions=1, fixed_memory={"outside_pool_mib": 192})
         weights = [
             [v / 8 for v in r] for r in [(2, -1, 1, 0, 3, -3), (-2, 3, 0, 1, 1, 2)]
         ]
@@ -182,10 +208,11 @@ def main(args):
             "reference": expected,
             "worker_delay_ms": {"cuda": 100, "npu": 130},
             "deadline_ms": 1000,
+            "fixed": args.fixed,
         }
         for label, binary in [
             ("before", args.baseline),
-            ("after", ROOT / "target/release/muxrt"),
+            ("after", args.engine),
         ]:
             if binary:
                 result[label] = replay(
@@ -204,4 +231,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("package", "python", "output", "--baseline"):
         cli.add_argument(arg, type=Path)
+    cli.add_argument("--engine", type=Path, default=ROOT / "target/release/muxrt")
+    cli.add_argument("--fixed", action="store_true", help="reserve each model plan's declared peak at startup")
     main(cli.parse_args())

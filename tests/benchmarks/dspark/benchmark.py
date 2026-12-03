@@ -52,14 +52,17 @@ def stage(args):
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
-    if args.mlp_overlay:
-        meta = json.loads((args.mlp_overlay / "metadata.json").read_text())
-        (root / "torchao").mkdir()
+    for overlay, directory, files in ((args.mlp_overlay, "torchao", target_operators),
+                                      (args.draft_overlay, "draft_operators/torchao", optional_files)):
+        if overlay is None:
+            continue
+        meta = json.loads((overlay / "metadata.json").read_text())
+        (root / directory).mkdir(parents=True)
         for file in ["metadata.json", *meta["modules"].values()]:
             if Path(file).name != file:
                 raise ValueError("invalid overlay filename")
-            os.link(args.mlp_overlay / file, root / "torchao" / file)
-            target_operators.append("torchao/" + file)
+            os.link(overlay / file, root / directory / file)
+            files.append(f"{directory}/{file}")
     if args.fp8_shared_input:
         shutil.copyfile(args.fp8_shared_input, root / "fp8_shared_input.py")
         target_operators.append("fp8_shared_input.py")
@@ -166,10 +169,12 @@ def load_client(args):
         sys.path.insert(0, str(args.package.resolve().parent))
         projection = importlib.import_module(args.package.name + ".vocab_precision")
         projection.bind(evaluator.target_model)
-    if args.package and (args.package / "torchao/metadata.json").is_file():
-        sys.path.insert(0, str(args.package.resolve().parent))
-        factory = importlib.import_module(args.package.name + ".target")
-        factory.bind_overlay(evaluator.target_model, args.package)
+    if args.package:
+        for model, root in ((evaluator.target_model, args.package), (evaluator.draft_model, args.package / "draft_operators")):
+            if (root / "torchao/metadata.json").is_file():
+                sys.path.insert(0, str(args.package.resolve().parent))
+                factory = importlib.import_module(args.package.name + ".target")
+                factory.bind_overlay(model, root)
     if evaluator.confidence_head_recorder is not None:
         evaluator.confidence_head_recorder.start()
 
@@ -254,6 +259,7 @@ def main():
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
             p.add_argument("--rounds-per-step", type=int, default=1)
+            p.add_argument("--draft-overlay", type=Path, help="prepacked full-width TorchAO draft projections")
             p.add_argument("--mlp-overlay", type=Path, help="prepacked full-width TorchAO MLP weights")
             p.add_argument("--verifier-graph", action="store_true", help="use an installed AxonMill dense target graph")
             p.add_argument("--fp8-shared-input", type=Path, help="reuse static scales and dynamic FP8 inputs for Qwen3 projections")

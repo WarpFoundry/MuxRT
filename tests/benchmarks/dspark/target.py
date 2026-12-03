@@ -87,6 +87,7 @@ def load(context):
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
     def build_draft_selector(draft):
+        bind_overlay(draft, root / "draft_operators")
         bind_graph(draft, "draft", 0)
         if (root / "draft_norm.py").is_file():
             from .draft_norm import bind

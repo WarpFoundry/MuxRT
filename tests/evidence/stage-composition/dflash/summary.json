@@ -1,0 +1,50 @@
+{
+  "4b-tree": {
+    "reference": "tests/evidence/dflash-decode/qwen3-4b/branching/w12-s4.jsonl.gz",
+    "exact": 48,
+    "old": {
+      "decode_tok_s": 101.07803404096056,
+      "request_tok_s": 95.46584058777067
+    },
+    "current": {
+      "decode_tok_s": 101.4689184214176,
+      "request_tok_s": 95.82640305330644
+    }
+  },
+  "4b-linear": {
+    "reference": "tests/evidence/dflash-decode/qwen3-4b/draft_and_vocab_w4.jsonl.gz",
+    "exact": 48,
+    "old": {
+      "decode_tok_s": 92.57481940758169,
+      "request_tok_s": 87.96436611611242
+    },
+    "current": {
+      "decode_tok_s": 92.64413177703203,
+      "request_tok_s": 88.02883587856643
+    }
+  },
+  "8b-tree": {
+    "reference": "tests/evidence/dflash-decode/qwen3-8b-fp8/branching/w9-s7-tile64.jsonl.gz",
+    "exact": 48,
+    "old": {
+      "decode_tok_s": 96.34994725087157,
+      "request_tok_s": 87.99440839600592
+    },
+    "current": {
+      "decode_tok_s": 95.51125686722415,
+      "request_tok_s": 87.28660658213431
+    }
+  },
+  "8b-linear": {
+    "reference": "tests/evidence/dflash-decode/qwen3-8b-fp8/fused_w4.jsonl.gz",
+    "exact": 48,
+    "old": {
+      "decode_tok_s": 85.65167464116632,
+      "request_tok_s": 79.10243411471359
+    },
+    "current": {
+      "decode_tok_s": 85.7458958731775,
+      "request_tok_s": 79.19354224723554
+    }
+  }
+}

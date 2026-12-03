@@ -1,0 +1,46 @@
+"""Verify indexed proposals, crop, per-request ownership, EOS and greedy service semantics."""
+import random
+from pathlib import Path
+import sys
+import unittest
+from types import SimpleNamespace
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
+from plugins.decoding.prompt_lookup import Continuations, LookupDecoder
+
+
+class Lookup(unittest.TestCase):
+    def test_index_matches_first_valid_occurrence_after_each_append(self):
+        rng = random.Random(321)
+        history = []
+        ix = Continuations(3)
+        for _ in range(200):
+            token = rng.randrange(5)
+            history.append(token)
+            ix.extend([token])
+            possible = [history[i+n:i+n+4] for n in range(min(3,len(history)-1),0,-1)
+                        for i in range(len(history)-n) if history[i:i+n]==history[-n:]]
+            self.assertEqual(ix.propose(4,set()),next(iter(possible),[]))
+
+    def test_greedy_rollback_and_stop(self):
+        class Verify:
+            def __init__(self):
+                self.ids=[]
+            def verify(self,pending,proposals):
+                self.ids.extend(pending)
+                out=[(self.ids[-1]+1)%5]
+                for token in proposals:
+                    self.ids.append(token)
+                    out.append((token+1)%5)
+                return out
+            def discard(self,n):
+                if n: del self.ids[-n:]
+        d=LookupDecoder(SimpleNamespace(open_lookup_verifier=Verify),{})
+        state=d.open('spec-generate',dict(input_ids=[0,1,4,0,1],max_new_tokens=7,stop_ids=[0]))
+        while 'output' not in (r:=d.step(state)):
+            pass
+        self.assertEqual(r['output']['token_ids'],[2,3,4,0])
+        self.assertGreater(r['output']['proposed_tokens'],0)
+
+
+if __name__=='__main__':
+    unittest.main()

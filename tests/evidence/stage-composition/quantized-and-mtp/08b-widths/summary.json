@@ -1,0 +1,46 @@
+{
+  "muxrt_width2_bf16": {
+    "manifest_sha256": "6e1a85ff1c9114cd4c2e943cc5be7ad061db4e71493ceb5190c996c817c11624",
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 256.24943212952894,
+    "request_tok_s": 257.4360764100956,
+    "reference_decode_tok_s": 277.1805070244516,
+    "decode_tok_s": 278.0572607511831,
+    "frozen_sglang_exact": 30
+  },
+  "muxrt_width2_int4": {
+    "manifest_sha256": "240e976bb1c42e624166684a74b423d005073c520810975e016120246ede80b4",
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 299.5023584050953,
+    "request_tok_s": 300.62896076282675,
+    "reference_decode_tok_s": 329.6677681753474,
+    "decode_tok_s": 330.5174526250424,
+    "frozen_sglang_exact": 36
+  },
+  "muxrt_width2_int8": {
+    "manifest_sha256": "ecd64c87f3fbbb6a4b023500014423c3d39f73be4c3e9396eb2a1a4767738e1e",
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 282.59097352736273,
+    "request_tok_s": 284.3268670710233,
+    "reference_decode_tok_s": 308.83436299446976,
+    "decode_tok_s": 310.3858026531828,
+    "frozen_sglang_exact": 30
+  },
+  "muxrt_width4_int8": {
+    "manifest_sha256": "246230cfca4812b44b7303c3c84266d53f3bb68335aeedf1638449a721459c02",
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 285.85988046308114,
+    "request_tok_s": 287.33501573328925,
+    "reference_decode_tok_s": 312.67365695479583,
+    "decode_tok_s": 314.2237989384092,
+    "frozen_sglang_exact": 33
+  }
+}

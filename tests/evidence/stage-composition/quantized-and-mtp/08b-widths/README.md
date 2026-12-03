@@ -1,0 +1,5 @@
+# Qwen3.5-0.8B MTP proposal precision and width
+
+Four serial service starts used the original AxonMill packages with the draft, graph, projection and scheduler options from the [frozen protocol](../../../mtp-decode/qwen35-08b/protocol.json). All 16 prompts were warmed before three measured passes at batch one and a fixed 64-token output. Each received sequence was checked against its original MuxRT response. The official comparison uses the previously archived SGLang 0.5.23 NEXTN width-two output.
+
+The complete-request clock includes prefill and the reply. The decode clock runs from the worker's first-token timestamp to the client receiving the reply, counting the 63 subsequent tokens. Throughputs pool tokens and elapsed times separately for each configuration. Each configuration ran once. Small differences across revisions do not establish a repeatable speedup. The [summary](summary.json) identifies the package manifests and retains both clocks. Historical raw rows and current raw rows use matching basenames in the two directories.

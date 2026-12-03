@@ -1,6 +1,9 @@
 """Greedy proposal verification for decoders with host-visible token IDs."""
 
 
+from runtime.cooperation import yield_requested
+
+
 def greedy_commit(proposed, target_tokens, remaining, stop_ids=()):
     """Return emitted IDs and the number of accepted draft tokens.
 
@@ -47,6 +50,8 @@ def decode_slice(advance, state, *, max_rounds, budget_ms=None):
     unit = result['work']['unit']
     count = result['work']['count']
     for _ in range(1, max_rounds):
+        if yield_requested():
+            break
         if deadline is not None:
             now = perf_counter()
             if now + (now - started) >= deadline:

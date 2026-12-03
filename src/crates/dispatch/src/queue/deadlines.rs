@@ -132,6 +132,45 @@ impl Entry {
 }
 
 impl Dispatcher {
+    /// A newly ready request can ask an in-flight worker to return at its next
+    /// safe boundary. Preserve independent routes and the active request's priority.
+    pub fn should_yield_to(&self, index: usize, id: &str) -> bool {
+        if !self.policy.schedules_deadlines() {
+            return false;
+        }
+        let Some(waiting) = self.entries.get(id) else {
+            return false;
+        };
+        let now = Instant::now();
+        let mut busy = self
+            .entries
+            .values()
+            .filter(|e| e.bound == Some(index) && e.in_step)
+            .peekable();
+        if busy.peek().is_none()
+            || !busy.all(|e| {
+                e.job.id != id
+                    && (waiting.job.priority > e.job.priority
+                        || waiting.scheduling_ms(now).is_some_and(|left| {
+                            waiting.job.priority >= e.job.priority
+                                && e.scheduling_ms(now).is_none_or(|other| left < other)
+                        }))
+            })
+        {
+            return false;
+        }
+        let devices = &self.catalog.plans[index].compute;
+        let mut routes = self
+            .catalog
+            .plans
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| self.candidate(waiting, *i, p))
+            .peekable();
+        routes.peek().is_some()
+            && routes.all(|(_, p)| p.compute.iter().any(|d| devices.contains(d)))
+    }
+
     /// Bound requests retain their reservations until the worker acknowledges a safe point.
     pub fn expire_replies(&mut self) -> Vec<(String, Value)> {
         let now = Instant::now();

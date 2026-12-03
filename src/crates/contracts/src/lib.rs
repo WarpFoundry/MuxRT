@@ -523,7 +523,7 @@ impl Plan {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plugin {
     pub program: PathBuf,
     #[serde(default)]

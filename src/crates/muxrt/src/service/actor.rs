@@ -1,5 +1,5 @@
 //! Executes commands for one plan and reports their outcomes to the service.
-use super::{host_cpu::HostCpu, Event, Startup};
+use super::{host_cpu::HostCpu, yield_hint::YieldHint, Event, Startup};
 use anyhow::{Context, Result};
 use contracts::Catalog;
 use dispatch::queue::{Action, BoundaryCapture};
@@ -23,6 +23,7 @@ pub(super) enum ActorCommand {
     Retire(String),
 }
 pub(super) struct Actor {
+    pub(super) yield_hint: Option<YieldHint>,
     pub(super) host_cpu: Arc<OnceLock<HostCpu>>,
     pub(super) commands: Sender<ActorCommand>,
     pub(super) slot: Arc<Mutex<Option<Instance>>>,
@@ -50,6 +51,15 @@ impl Actor {
         let host_cpu = Arc::new(OnceLock::new());
         let counters = host_cpu.clone();
         let worker = slot.clone();
+        let mut plugin = cat.plugins[&plan.plugin].clone();
+        let yield_hint = YieldHint::attach(&mut plugin).unwrap_or_else(|err| {
+            journal.record(
+                muxrt::journal::Level::Info,
+                "yield_hint_unavailable",
+                || serde_json::json!({"plan": plan.id, "error": err.to_string()}),
+            );
+            None
+        });
         thread::spawn(move || {
             for command in rx {
                 let mut instance = worker.lock().unwrap();
@@ -122,7 +132,7 @@ impl Actor {
                     if instance.is_none() {
                         let worker = Instance::load_admitted(
                             &cat,
-                            &cat.plugins[&plan.plugin],
+                            &plugin,
                             &plan,
                             &need,
                             &root,
@@ -194,6 +204,7 @@ impl Actor {
         });
         Actor {
             commands: tx,
+            yield_hint,
             slot,
             host_cpu,
         }

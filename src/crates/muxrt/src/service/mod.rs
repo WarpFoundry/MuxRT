@@ -6,6 +6,7 @@ mod relocation;
 #[cfg(test)]
 mod tests;
 mod transport;
+mod yield_hint;
 
 use actor::{Actor, ActorCommand};
 use anyhow::{anyhow, Context, Result};
@@ -290,19 +291,21 @@ fn drive(
             let a = core.coalesce(a);
             let budget = core.step_budget(&a);
             let tier = core.pending_tier(&a);
-            actors
-                .entry(a.plan())
-                .or_insert_with(|| {
-                    Actor::spawn(
-                        a.plan(),
-                        core.launch_need(a.plan()),
-                        core.catalog.plans[a.plan()].for_worker().clone(),
-                        cat.clone(),
-                        root.clone(),
-                        tx.clone(),
-                        journal.clone(),
-                    )
-                })
+            let actor = actors.entry(a.plan()).or_insert_with(|| {
+                Actor::spawn(
+                    a.plan(),
+                    core.launch_need(a.plan()),
+                    core.catalog.plans[a.plan()].for_worker().clone(),
+                    cat.clone(),
+                    root.clone(),
+                    tx.clone(),
+                    journal.clone(),
+                )
+            });
+            if let Some(hint) = &mut actor.yield_hint {
+                hint.set(false);
+            }
+            actor
                 .commands
                 .send(ActorCommand::Run(a, budget, tier))
                 .map_err(|_| anyhow!("instance actor stopped"))?;

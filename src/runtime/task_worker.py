@@ -88,6 +88,8 @@ class ActiveSession:
 
 
 def serve(load, *, output=None, checkpoint_factory=None):
+    from runtime import cooperation
+    cooperation.attach()
     measure_steps = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
     sessions = {}
     backend = None

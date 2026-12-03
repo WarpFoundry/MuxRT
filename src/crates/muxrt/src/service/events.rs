@@ -8,6 +8,16 @@ use muxrt::{
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, id: &str) {
+    for (&index, actor) in actors.iter_mut() {
+        if let Some(hint) = &mut actor.yield_hint {
+            if core.should_yield_to(index, id) {
+                hint.set(true);
+            }
+        }
+    }
+}
+
 pub(super) fn deliver(
     journal: &Journal,
     clients: &mut BTreeMap<String, Reply>,
@@ -166,7 +176,8 @@ pub(super) fn event(
                 }
                 if let Some(composition) = &plan.stage_composition {
                     // The catalog has already validated this plan.
-                    description["stage_bindings"] = json!(composition.resolve(&plan.compute)
+                    description["stage_bindings"] = json!(composition
+                        .resolve(&plan.compute)
                         .expect("validated stage composition"));
                 }
                 if !plan.worker_cpus.is_empty() {
@@ -275,6 +286,7 @@ pub(super) fn event(
             match core.add(job) {
                 Ok(()) => {
                     journal.record(Level::Info, "request_accepted", || json!({"request_id":id}));
+                    notify_busy_workers(core, actors, &id);
                     if acknowledge {
                         let _ = reply.send(json!({"id":id,"accepted":true}));
                     }
@@ -293,6 +305,7 @@ pub(super) fn event(
         Event::Append(id, chunk, target, reply) => {
             match core.append_input_with_target(&id, chunk, target) {
                 Ok(()) => {
+                    notify_busy_workers(core, actors, &id);
                     clients.insert(id, reply);
                 }
                 Err(e) => {

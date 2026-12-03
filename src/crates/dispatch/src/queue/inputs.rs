@@ -83,6 +83,7 @@ impl Dispatcher {
             "expected input sequence {}",
             e.next_input
         );
+        e.input_accepted_at = Some(now);
         e.next_input += 1;
         // Appending changes the state used to predict the next forward.
         e.next_work_mib = None;

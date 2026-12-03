@@ -19,11 +19,54 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
+def attribute_chunks(chunks, trace, peer_turns):
+    """Attribute service-clock intervals from accepted input to its next boundary."""
+    groups = {}
+    active = None
+    for turn in trace:
+        if "input_sequence" in turn:
+            active = turn["input_sequence"]
+            groups[active] = []
+        if active is not None:
+            groups[active].append(turn)
+    assert sorted(groups) == list(range(len(chunks)))
+    for seq, chunk in enumerate(chunks):
+        turns = groups[seq]
+        accepted = turns[0]["input_accepted_us"]
+        first = turns[0]["dispatch_us"]
+        end = turns[-1]["finish_us"]
+        assert accepted <= first <= end
+        occupied = sum(t["finish_us"] - t["dispatch_us"] for t in turns)
+        peers = {}
+        for role, dispatch, finish in peer_turns:
+            overlap = max(0, min(end, finish) - max(accepted, dispatch))
+            if overlap:
+                peers[role] = peers.get(role, 0) + overlap / 1000
+        chunk.update(
+            input_sequence=seq,
+            accepted_us=accepted,
+            first_dispatch_us=first,
+            first_wait_ms=(first - accepted) / 1000,
+            service_elapsed_ms=(end - accepted) / 1000,
+            asr_dispatch_ms=occupied / 1000,
+            between_turns_ms=(end - first - occupied) / 1000,
+            competing_dispatch_ms=peers,
+            turns=[
+                {k: t[k] for k in ("phase", "dispatch_us", "finish_us")} for t in turns
+            ],
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("generator", "asr", "embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--profile", default="mtp-draft-int8")
+    parser.add_argument(
+        "--isolated-stream",
+        action="store_true",
+        help="Keep the same resident models and submit only audio during replay",
+    )
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, embed, _ = requests(args.wav, ref)
@@ -115,6 +158,8 @@ def main():
                 return response, dict(due_s=due, submitted_s=arrived, completed_s=done)
 
             peer_samples = []
+            peer_turns = []
+            partials = []
             chunks = []
             with ThreadPoolExecutor(4) as pool:
                 for seq, offset in enumerate(range(0, len(pcm), 64000)):
@@ -129,6 +174,7 @@ def main():
                             ("embedding", 0.01),
                             ("decision", 0.02),
                         ]
+                        if not args.isolated_stream
                     }
                     final = offset + len(block) == len(pcm)
                     audio, wall = run_at(
@@ -141,6 +187,8 @@ def main():
                         else audio.get("await_input")
                         and audio.get("next_sequence") == seq + 1
                     ), audio
+                    if not final:
+                        partials.append(audio["partial"])
                     chunks.append(
                         dict(
                             **wall,
@@ -150,6 +198,10 @@ def main():
                     )
                     for role, f in pending.items():
                         reply, wall = f.result()
+                        peer_turns.extend(
+                            (role, t["dispatch_us"], t["finish_us"])
+                            for t in reply["trace"]
+                        )
                         value = reply["ok"]
                         control = controls[role]
                         if role == "generation":
@@ -164,11 +216,15 @@ def main():
                                 elapsed_ms=reply["elapsed_ms"],
                             )
                         )
+            attribute_chunks(chunks, audio["trace"], peer_turns)
             ledger = call(sock, {"resources": True})
             assert not any(
                 r["kind"] in ("workspace", "session") for r in ledger["owners"]
             )
             result = dict(
+                workload="isolated-stream" if args.isolated_stream else "mixed",
+                partials=partials,
+                final_tokens=audio["ok"]["token_ids"],
                 audio_sha256=ref["asr"]["audio_sha256"],
                 audio_samples=len(pcm) // 2,
                 transcript=audio["ok"]["text"],

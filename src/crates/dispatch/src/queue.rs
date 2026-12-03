@@ -81,6 +81,7 @@ struct Entry {
     last_boundary_next_sequence: Option<u64>,
     protection: Option<Box<stream_checkpoint::Protection>>,
     pending_input: Option<InputChunk>,
+    input_accepted_at: Option<Instant>,
     cache_wait: Option<(String, u64)>,
     optional_cache_growth: Option<(String, u64)>,
     wanted_object: Option<ObjectDemand>,
@@ -719,6 +720,7 @@ impl Dispatcher {
                 next_input: 0,
                 last_boundary_next_sequence: None,
                 pending_input: None,
+                input_accepted_at: None,
                 cache_wait: None,
                 optional_cache_growth: None,
                 wanted_object: None,
@@ -1278,6 +1280,12 @@ impl Dispatcher {
         e.since = self.tick;
         if e.job.trace {
             let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            if let Action::Input { chunk, .. } = a {
+                row["input_sequence"] = json!(chunk.sequence);
+                if let Some(at) = e.input_accepted_at {
+                    row["input_accepted_us"] = json!(at.duration_since(self.origin).as_micros());
+                }
+            }
             if let Some(decision) = &resident.tier_decision {
                 row["execution_tier"] = decision.clone();
             }

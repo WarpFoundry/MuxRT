@@ -51,6 +51,15 @@ def load(plan):
         implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
                           else release_module(name))
         model = getattr(implementation, symbol)(model, context, adapter.get("options", {}))
+    receipt = context.get("provider", {}).get("fixed_memory")
+    if receipt is not None:
+        # A factory may return a slotted model; keep the device receipt on the plan.
+        plan["_fixed_device_receipt"] = receipt
+    return model
+
+
+def prepare_runner(plan, model):
+    """Adapt and check the hooks supplied by the bound runner."""
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
     )
@@ -73,10 +82,6 @@ def load(plan):
             getattr(model, method, None)
         ):
             raise TypeError(f"package declares {field} but does not implement {method}")
-    receipt = context.get("provider", {}).get("fixed_memory")
-    if receipt is not None:
-        # A factory may return a slotted model; keep the device receipt on the plan.
-        plan["_fixed_device_receipt"] = receipt
     return model
 
 
@@ -86,4 +91,5 @@ if __name__ == "__main__":
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as protocol:
         sys.stdout.flush()
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        serve(load, output=protocol, checkpoint_factory=PackageCheckpoint.for_model)
+        serve(load, output=protocol, prepare_runner=prepare_runner,
+              checkpoint_factory=PackageCheckpoint.for_model)

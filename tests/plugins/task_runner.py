@@ -13,6 +13,47 @@ from tests.runtime.package_checkpoints import serve
 
 
 class TaskRunner(unittest.TestCase):
+    def test_selected_stage_installs_hooks_on_the_final_runner_before_validation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / "model.py"
+            entry.write_text("def load_model(context): return 3\n")
+            (root / "decoder.py").write_text(
+                "def attach(weight, context, options):\n"
+                "    def predict(task, value): return weight * value\n"
+                "    def bind(selected):\n"
+                "        assert not hasattr(predict, 'predict_batch'), 'bound twice'\n"
+                "        predict.predict_batch = lambda task, xs: [{'ok': predict(task, x)} for x in xs]\n"
+                "        predict.plugin_warmups = {'speculative_decoding': lambda cfg: {'ready': predict('score', 2) == 6}}\n"
+                "        predict.load_report = {'weight': weight}\n"
+                "        return selected\n"
+                "    predict.bind_stages = bind\n"
+                "    return predict\n"
+            )
+            selected = {"score": {"projection": "dense"}}
+            plan = dict(
+                compute=["cpu:0"],
+                options=dict(entry=str(entry), revision="local",
+                             speculative_decoding=dict(entrypoint="decoder:attach")),
+                stage_bindings=selected, plugin_warmups={"speculative_decoding": {}},
+                batch={"score": 2},
+            )
+            rows = [dict(id=str(x), task="score", input=x) for x in (2, 5)]
+            commands = [
+                dict(op="load", plan=plan),
+                dict(op="warmup_plugin", plugin="speculative_decoding", config={}),
+                dict(op="batch", requests=rows),
+                dict(op="unload"),
+            ]
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(row) + "\n" for row in commands), text=True,
+            )
+            loaded, warmed, batch, _ = map(json.loads, wire.splitlines())
+            self.assertEqual(loaded.get("ok"), {"stage_bindings": selected, "weight": 3}, loaded)
+            self.assertEqual(warmed.get("ok"), {"ready": True}, warmed)
+            self.assertEqual([row["ok"]["output"] for row in batch["ok"]], [6, 15])
+
     def test_package_runner_precedes_optional_decoder_and_uses_release_files(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)

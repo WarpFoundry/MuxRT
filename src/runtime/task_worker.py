@@ -87,7 +87,7 @@ class ActiveSession:
         return result
 
 
-def serve(load, *, output=None, checkpoint_factory=None):
+def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     from runtime import cooperation
     cooperation.attach()
     measure_steps = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
@@ -179,19 +179,22 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 req["plan"].pop("_fixed_device_receipt", None)
                 loaded_plan = req["plan"]
                 backend = load(loaded_plan)
-                device_receipt = req["plan"].get("_fixed_device_receipt")
-                next_work = getattr(backend, "next_work_mib", None)
-                read_pools = getattr(backend, "resident_pool_bytes", None)
-                resident_demand = getattr(backend, "resident_demand", None)
-                result = getattr(backend, "load_report", None)
-                if "stage_bindings" in loaded_plan:
-                    selected = loaded_plan["stage_bindings"]
+                selected = loaded_plan.get("stage_bindings")
+                if selected is not None:
                     bind = getattr(backend, "bind_stages", None)
                     if selected and not callable(bind):
                         raise ValueError("package must implement bind_stages for the selected providers")
                     confirmed = bind(selected) if selected else {}
                     if confirmed != selected:
                         raise ValueError("worker did not bind the selected stage providers")
+                if prepare_runner is not None:
+                    backend = prepare_runner(loaded_plan, backend)
+                device_receipt = req["plan"].get("_fixed_device_receipt")
+                next_work = getattr(backend, "next_work_mib", None)
+                read_pools = getattr(backend, "resident_pool_bytes", None)
+                resident_demand = getattr(backend, "resident_demand", None)
+                result = getattr(backend, "load_report", None)
+                if selected is not None:
                     if result is not None and not isinstance(result, dict):
                         result = {"model_report": result}
                     result = dict(result or {}, stage_bindings=confirmed)

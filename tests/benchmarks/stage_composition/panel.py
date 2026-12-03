@@ -28,6 +28,14 @@ def generated_tokens(task, output):
     return output["token_ids"][0] if task == "rsi-generate" else output["token_ids"]
 
 
+def validate_output_tokens(tokens, limit, stops):
+    if len(tokens) > limit:
+        raise ValueError(f"worker returned {len(tokens)} tokens for a limit of {limit}")
+    for index, token in enumerate(tokens[:-1]):
+        if token in stops:
+            raise ValueError(f"worker continued beyond explicit stop ID {token} at output index {index}")
+
+
 def worker_receipt(instance):
     report = instance["load_report"]
     return dict(pid=instance["host_cpu"]["pid"], stage_bindings=report.get("stage_bindings", {}),
@@ -84,9 +92,11 @@ def main():
         if args.receipt:
             started = worker_receipt(instance)
 
+        task = "rsi-generate" if args.mtp else "spec-generate"
+        stops = set(args.stop_id)
+
         def run(row, i):
             ids = row["input_ids"]
-            task = "rsi-generate" if args.mtp else "spec-generate"
             data = generation_input(task, ids, args.tokens, args.stop_id)
             if "decode_elapsed_s" in row:
                 data["measure_decode"] = True
@@ -98,6 +108,7 @@ def main():
             assert "ok" in response, response
             result = response["ok"]
             tokens = generated_tokens(task, result)
+            validate_output_tokens(tokens, args.tokens, stops)
             measured = dict(
                 id=row["id"],
                 repeat=row["repeat"],
@@ -152,6 +163,7 @@ def main():
                     raise ValueError("live worker grant differs from the scheduler reservation")
             receipt = dict(plan=plan, model=model, revision=selected["revision"], profile=selected["profile"],
                            compute=selected["compute"], requests=len(reference), worker=started,
+                           request_policy=dict(task=task, max_output_tokens=args.tokens, explicit_stop_ids=args.stop_id),
                            trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
                            controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
 

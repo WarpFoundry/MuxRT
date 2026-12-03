@@ -31,9 +31,7 @@ def bind(req):
         workers, plans, errors, _ = model_package.describe_targets(
             Path(req["fallback"]), args, queues, ROOT, binders
         )
-        if not plans and errors:
-            raise ValueError(str(errors))
-        return dict(workers=workers, plans=plans)
+        return dict(workers=workers, plans=plans, rejected=list(errors.values()))
 
     queue, target = req["queue"], req["target"]
     binders = package_binders(extension, {queue["provider"]}) if "provider_options" in target else {}

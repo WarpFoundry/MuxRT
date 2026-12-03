@@ -220,7 +220,11 @@ pub fn choose(
             &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python}),
         )?;
         let mut eligible = Vec::new();
-        let mut rejected = Vec::new();
+        let mut rejected: Vec<String> = result
+            .get("rejected")
+            .map(|value| serde_json::from_value(value.clone()))
+            .transpose()?
+            .unwrap_or_default();
         for candidate in result["plans"]
             .as_array()
             .context("missing fallback plans")?

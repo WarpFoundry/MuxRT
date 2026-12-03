@@ -179,7 +179,10 @@ def probe():
                 == "fallback"
             )
             row["fallback_package"] = str(bad_stage)
-            assert "does not support" in build(success=False)
+            rejection = build(success=False)
+            assert all(part in rejection for part in (
+                "incompatible fallback package", "forward.kernel", "native", "cuda:test"
+            )), rejection
             fallback_spec = json.loads(staged_manifest.read_text())
             native_target = fallback_spec["targets"]["test"]
             valid = dict(native_target, profile="compatible", step_ms=4)

@@ -13,6 +13,15 @@ MUXRT_MODEL = {
     "targets": {
         "cuda": {
             "requires": ["cuda"],
+            "stage_composition": {
+                "stages": {"denoise": {"predict_noise": {
+                    "requires": {"name": "ddim-xy-f32", "version": 1},
+                    "provider": "prepared",
+                }}},
+                "providers": {"prepared": {
+                    "offers": {"name": "ddim-xy-f32", "version": 1}, "devices": ["cuda"],
+                }},
+            },
             "resident_mib": {"$device": 384, "cpu:0": 768},
             "session_mib": {"$device": 1},
             "work_mib": {"$device": 32},
@@ -73,10 +82,29 @@ class Sampler:
 
     def __init__(self, weights):
         self.weights = weights
+        self.predict_noise = self.reference_noise
         self.load_report = {
             "device": str(weights.device),
             "hidden_channels": weights.shape[0],
         }
+
+    def reference_noise(self, x, index):
+        w = self.weights
+        hidden = torch.tanh(x @ w[:, :2].T + w[:, 2] * (1 - ALPHAS[index]) + w[:, 3])
+        return hidden @ w[:, 4:]
+
+    def bind_stages(self, selected):
+        if selected != {"denoise": {"predict_noise": "prepared"}}:
+            raise ValueError("unsupported noise predictor")
+        w = self.weights
+        projection, bias, readout = w[:, :2].T, w[:, 3], w[:, 4:]
+        time_bias = tuple(w[:, 2] * (1 - alpha) for alpha in ALPHAS[:-1])
+
+        def prepared_noise(x, index):
+            return torch.tanh(x @ projection + time_bias[index] + bias) @ readout
+
+        self.predict_noise = prepared_noise
+        return {"denoise": {"predict_noise": "prepared"}}
 
     def open(self, task, data):
         return State(data["noise"], task == "guided-latent")
@@ -119,10 +147,8 @@ class Sampler:
         if any(state.index != index for state in states):
             raise ValueError("denoising timesteps must match")
         alpha, following = ALPHAS[index : index + 2]
-        w = self.weights
         x = torch.stack([s.x for s in states])
-        hidden = torch.tanh(x @ w[:, :2].T + w[:, 2] * (1 - alpha) + w[:, 3])
-        eps = hidden @ w[:, 4:]
+        eps = self.predict_noise(x, index)
         clean = (x - math.sqrt(1 - alpha) * eps) / math.sqrt(alpha)
         updated = math.sqrt(following) * clean + math.sqrt(1 - following) * eps
         for state, latent in zip(states, updated.unbind(), strict=True):
@@ -140,7 +166,7 @@ class Sampler:
                 result["output"] = {
                     "latent": state.x.tolist(),
                     "device": str(state.x.device),
-                    "hidden_channels": w.shape[0],
+                    "hidden_channels": self.weights.shape[0],
                 }
             else:
                 result["next_phase"] = "denoise"

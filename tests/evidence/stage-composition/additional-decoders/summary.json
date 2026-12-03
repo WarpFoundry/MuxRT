@@ -1,4 +1,26 @@
 {
+  "assisted524": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 106.33865628610701
+    },
+    "replay": {
+      "request_tok_s": 106.80806206081529
+    },
+    "source": "AxonMill/evidence/assisted/5.24.1/graph.jsonl.gz"
+  },
+  "assisted55": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 105.48173620537156
+    },
+    "replay": {
+      "request_tok_s": 106.03045122608992
+    },
+    "source": "AxonMill/evidence/assisted/5.5.4/graph.jsonl.gz"
+  },
   "eagle": {
     "distinct_prompts": 16,
     "exact": 48,

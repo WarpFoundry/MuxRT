@@ -1,0 +1,69 @@
+{
+  "controller_commit": "e45bd39",
+  "controller_sha256": "a11a2a7d8b3c7de9be6da0fea3c10ee51beba2c198d255fe52903d8b6e67a8ff",
+  "dflash_commit": "f40c767",
+  "dspark_commit": "062f15e",
+  "warmups": 4,
+  "batch": 1,
+  "worker_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "cooperative_yield": true,
+  "packages": {
+    "4b-long": {
+      "manifest_sha256": "77514996f25c7b34ea854b87837c0c0263198ae1c7ae39f9c34baa5c8d157b3c",
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      }
+    },
+    "4b-short": {
+      "manifest_sha256": "aba529e5bf3f2e662366695efc1828270bd2389ffbe7fc3cf075df64de7d8f88",
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      }
+    },
+    "8b-long": {
+      "manifest_sha256": "22e391b8dd031ff157caf00b92df3e46a81c437b6814c6ae8f05d1606d4761b7",
+      "deployment": {
+        "profile": "dspark",
+        "max_sessions": 1,
+        "outside_pool_mib": 1024,
+        "prewarm": false
+      }
+    },
+    "8b-short": {
+      "manifest_sha256": "36c24f56ae213a4dc51fbc4a7754cbfc44fd07e8bc6dc489af796017959f680f",
+      "deployment": {
+        "profile": "dspark",
+        "max_sessions": 1,
+        "outside_pool_mib": 1024,
+        "prewarm": false
+      }
+    },
+    "08b-long": {
+      "manifest_sha256": "21d077f31038422987dfe78e4721c6c41da8fc29c69da2c91908b799e348fd19",
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      }
+    },
+    "08b-short": {
+      "manifest_sha256": "b35c12b13dc56f4192918366363269dcdef742ea4abccd642b0d1263a203d984",
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280
+      }
+    }
+  }
+}

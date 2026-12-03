@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from plugins.decoding.assisted import AssistedDecoder
+from plugins.decoding.assisted import AssistedDecoder, DraftSession
 
 
 class AssistedTest(unittest.TestCase):
@@ -39,3 +39,29 @@ class AssistedTest(unittest.TestCase):
                 self.assertEqual(results[idx]["token_ids"], expect[0, len(prompt):].tolist())
                 self.assertGreater(results[idx]["proposed_tokens"], results[idx]["accepted_tokens"])
                 states[idx].close()
+
+    def test_full_acceptance_then_partial_rejection_reuses_only_valid_draft_kv(self):
+        try:
+            import torch
+            from transformers import LlamaConfig, LlamaForCausalLM
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        torch.manual_seed(294)
+        torch.set_num_threads(1)
+        config = LlamaConfig(vocab_size=48, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                             num_attention_heads=4, num_key_value_heads=2, eos_token_id=None, pad_token_id=0)
+        model = LlamaForCausalLM(config).eval()
+        session = DraftSession(model)
+        history = [5, 3, 8]
+        session.extend(history)
+        with torch.inference_mode():
+            for accepted in (4, 1, 0, 2):
+                proposals = session.propose(4, set())
+                ids = torch.tensor([history])
+                greedy = model.generate(ids, attention_mask=torch.ones_like(ids), max_new_tokens=4,
+                                        do_sample=False)[0, len(history):].tolist()
+                self.assertEqual(proposals, greedy)
+                replacement = (greedy[min(accepted, 3)] + 1) % config.vocab_size
+                tokens = proposals[:accepted] + [replacement]
+                session.extend(tokens)
+                history.extend(tokens)

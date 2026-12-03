@@ -420,18 +420,28 @@ def describe_targets(folder, args, queues, root, binders):
     return describe_release(args, queues, root, binders, spec, model, release, revision, declaration)
 
 
-def check_stage_device(composition, device):
-    # Placement precedes native plan validation. Only selected providers constrain
-    # the physical queue; an unused implementation may target different hardware.
+def check_stage_placement(composition, device):
+    # An unselected provider does not constrain placement. Native validation
+    # still checks the complete ABI declaration before any worker starts.
     for stage, slots in composition["stages"].items():
         for slot, requirement in slots.items():
+            location = f"{stage}.{slot}"
             provider = requirement.get("provider")
             if provider is None:
-                continue
-            supported = composition["providers"][provider]["devices"]
+                if requirement.get("optional", False):
+                    continue
+                raise IncompatibleTarget(f"{location}: missing required provider")
+            selected = composition["providers"].get(provider)
+            if selected is None:
+                raise IncompatibleTarget(f"{location}: unknown provider {provider}")
+            needed, offered = requirement["requires"], selected["offers"]
+            if (needed["name"] != offered["name"] or needed["version"] != offered["version"]
+                    or needed.get("attributes", {}) != offered.get("attributes", {})):
+                raise IncompatibleTarget(f"{location}: incompatible contract for {provider}")
+            supported = selected["devices"]
             if device not in supported and device.partition(":")[0] not in supported:
                 raise IncompatibleTarget(
-                    f"{stage}.{slot}: provider {provider} cannot execute on {device}"
+                    f"{location}: provider {provider} cannot execute on {device}"
                 )
 
 
@@ -451,7 +461,7 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
                 continue
             try:
                 if "stage_composition" in config:
-                    check_stage_device(config["stage_composition"], device)
+                    check_stage_placement(config["stage_composition"], device)
                 worker, command, plan = build_target(
                     args,
                     root,

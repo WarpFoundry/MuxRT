@@ -78,6 +78,26 @@ def trial():
         (plan,) = json.loads(subprocess.check_output(cmd))["plans"]
         assert plan["compute"] == ["cuda:a"]
 
+        # All local profiles are emitted together. One unusable profile would
+        # otherwise make native catalog validation reject its healthy sibling.
+        provider["offers"] = dict(contract, attributes={})
+        wrong = json.loads(json.dumps(target))
+        wrong["stage_composition"]["providers"]["local"]["offers"]["version"] = 2
+        missing = json.loads(json.dumps(target))
+        del missing["stage_composition"]["stages"]["encode"]["compute"]["provider"]
+        manifest["targets"]["dual-queue"] = [
+            dict(wrong, profile="wrong-version"),
+            dict(missing, profile="missing-provider"),
+            dict(target, profile="healthy"),
+        ]
+        spec.write_text(json.dumps(manifest))
+        catalog = json.loads(subprocess.check_output(cmd))
+        assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
+        for profile in ("wrong-version", "missing-provider"):
+            deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
+            fail = subprocess.run(cmd, text=True, capture_output=True)
+            assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr
+
 
 if __name__ == "__main__":
     trial()

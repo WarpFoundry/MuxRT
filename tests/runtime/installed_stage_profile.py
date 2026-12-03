@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import shlex
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,7 +11,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False):
+def trial(root, python, binary, *, helper=False, opaque_probe=False):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -33,6 +34,15 @@ def trial(root, python, binary, *, helper=False):
     env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
                MUXRT_CACHE=str(root / "cache"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONPATH=os.pathsep.join([str(installed), os.environ.get("PYTHONPATH", "")]))
+    if opaque_probe:
+        launcher = root / "worker"
+        launcher.write_text(
+            "#!/bin/sh\n"
+            "case \"$1\" in */python_identity.py) echo '{\"runtime\":\"static\"}'; exit 0;; esac\n"
+            f"exec {shlex.quote(str(python))} \"$@\"\n"
+        )
+        launcher.chmod(0o755)
+        env["MUXRT_MODEL_PYTHON"] = str(launcher)
     rows = []
     for size in (1, 1, 64 << 20, 64 << 20):
         if helper:
@@ -68,11 +78,15 @@ if __name__ == "__main__":
     for arg in ("python", "binary", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
+    cli.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
-        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper)
+        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper, opaque_probe=args.opaque_probe)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
-    assert [r["source"] for r in rows] == ["measured", "cache", "measured", "cache"], rows
-    assert rows[0]["key"] == rows[1]["key"] != rows[2]["key"] == rows[3]["key"]
+    if args.opaque_probe:
+        assert all(r["source"] == "measured" for r in rows), rows
+    else:
+        assert [r["source"] for r in rows] == ["measured", "cache", "measured", "cache"], rows
+        assert rows[0]["key"] == rows[1]["key"] != rows[2]["key"] == rows[3]["key"]
     assert rows[2]["tensor_bytes"] - rows[0]["tensor_bytes"] >= (63 << 20)

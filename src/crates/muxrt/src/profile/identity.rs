@@ -47,19 +47,19 @@ pub(super) fn cache_file(
         .as_ref()
         .context("missing memory profile")?
         .python_modules;
-    let mut reusable = dependencies.is_empty();
+    let modules: Vec<_> = ["task_runner", "speculative_decoding"]
+        .iter()
+        .map(|role| &plan.options[*role])
+        .filter(|adapter| adapter["source"] == "installed")
+        .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
+        .map(|(module, _)| module)
+        .collect();
+    let mut reusable = dependencies.is_empty() && modules.is_empty();
     if let Some(args) = identity_args {
         // A released launcher or argument may be unavailable before acquisition.
         // In that case the actual launch can still calibrate after installation.
         let identity = install::materialize(plugin, plan, root).and_then(|(mut command, _)| {
             command.args = command.profile_identity_args.take().unwrap_or(args);
-            let modules: Vec<_> = ["task_runner", "speculative_decoding"]
-                .iter()
-                .map(|role| &plan.options[*role])
-                .filter(|adapter| adapter["source"] == "installed")
-                .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
-                .map(|(module, _)| module)
-                .collect();
             if !dependencies.is_empty() {
                 command.env.insert(
                     "MUXRT_PROFILE_MODULES".into(),
@@ -74,11 +74,18 @@ pub(super) fn cache_file(
         });
         match identity {
             Ok(value) if !value.is_null() => {
-                reusable = dependencies.iter().all(|name| {
-                    value["python_modules"].get(name).is_some_and(|files| {
-                        files.as_array().is_some_and(|files| !files.is_empty())
-                    })
-                });
+                // The built-in adapter-only probe uses [interpreter, distributions, sources].
+                let sources = value.get("python_modules").or_else(|| value.get(2));
+                reusable = dependencies
+                    .iter()
+                    .map(String::as_str)
+                    .chain(modules.iter().copied())
+                    .all(|name| {
+                        sources
+                            .and_then(|map| map.get(name))
+                            .and_then(Value::as_array)
+                            .is_some_and(|files| !files.is_empty())
+                    });
                 hash.update(serde_json::to_vec(&value)?);
             }
             _ => reusable = false,

@@ -49,7 +49,8 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
         program = root / "bin" / "projection-worker"
         program.parent.mkdir()
         probes = root / "profile-probes"
-        env.update(MUXRT_MODEL_PYTHON=program.name,
+        env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
+                   PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
     if change_script:
         deployment_file = root / "deployment.json"
@@ -69,7 +70,8 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
             allocation = 'import os\nSIZE = int(os.environ["PROJECTION_STORAGE"])'
             program.write_text(
                 "#!/bin/sh\n"
-                f'case "$1" in */python_identity.py) echo probe >> {shlex.quote(str(probes))};; esac\n'
+                'case "$1" in */python_identity.py) role=probe;; *) role=worker;; esac\n'
+                f'echo "$role|$CUDA_VISIBLE_DEVICES|$PYTORCH_ALLOC_CONF|$PYTORCH_CUDA_ALLOC_CONF" >> {shlex.quote(str(probes))}\n'
                 f'export PROJECTION_STORAGE={size:08d}\nexec {shlex.quote(str(python))} "$@"\n'
             )
             probes.write_text("")
@@ -105,7 +107,9 @@ def attach(weight, context, options):
             rows.append(dict(plan=plan, bytes=size, source=record["source"], key=record["key"],
                              tensor_bytes=record["load"]["tensor_bytes"], output=reply["ok"]))
         if change_launcher:
-            rows[-1]["identity_probes"] = len(probes.read_text().splitlines())
+            launches = [row.split("|") for row in probes.read_text().splitlines()]
+            rows[-1]["identity_probes"] = sum(role == "probe" for role, *_ in launches)
+            rows[-1]["launch_environments"] = launches
     return rows
 
 
@@ -130,3 +134,10 @@ if __name__ == "__main__":
         assert [r["source"] for r in rows] == ["measured", "cache", "measured", "cache"], rows
         assert rows[0]["key"] == rows[1]["key"] != rows[2]["key"] == rows[3]["key"]
     assert rows[2]["tensor_bytes"] - rows[0]["tensor_bytes"] >= (63 << 20)
+
+    if args.change_launcher:
+        for row in rows:
+            environments = row["launch_environments"]
+            assert {role for role, *_ in environments} == {"probe", "worker"}
+            expected = [row["plan"].rsplit("@cuda:", 1)[1], "backend:cudaMallocAsync", "backend:cudaMallocAsync"]
+            assert all(values == expected for _, *values in environments), row

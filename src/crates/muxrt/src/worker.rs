@@ -55,12 +55,6 @@ impl Peer {
             taskset
         };
         command.args(&plugin.args).envs(&plugin.env);
-        if plan.fixed_memory.is_some() && plan.compute[0].starts_with("cuda:") {
-            command
-                .env("PYTORCH_CUDA_ALLOC_CONF", "backend:cudaMallocAsync")
-                .env("PYTORCH_ALLOC_CONF", "backend:cudaMallocAsync")
-                .env("CUDA_VISIBLE_DEVICES", &plan.compute[0][5..]);
-        }
         let mut child = command
             .current_dir(root)
             .stdin(Stdio::piped())

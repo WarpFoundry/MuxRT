@@ -266,12 +266,20 @@ pub fn prepare_worker(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plug
 }
 
 pub(super) fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
-    let mut plugin = Plugin {
-        program: plugin.program.clone(),
-        args: plugin.args.clone(),
-        env: plugin.env.clone(),
-        profile_identity_args: plugin.profile_identity_args.clone(),
-    };
+    let mut plugin = plugin.clone();
+    // Identity probes, calibration and inference must see the same fixed CUDA placement.
+    if let Some(uuid) = plan.compute.first().and_then(|id| id.strip_prefix("cuda:")) {
+        if plan.fixed_memory.is_some() {
+            for key in ["PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF"] {
+                plugin
+                    .env
+                    .insert(key.into(), "backend:cudaMallocAsync".into());
+            }
+            plugin
+                .env
+                .insert("CUDA_VISIBLE_DEVICES".into(), uuid.into());
+        }
+    }
     let mut plan = plan.clone();
     if plan.release.is_empty() {
         return Ok((plugin, plan));

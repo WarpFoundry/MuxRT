@@ -1,0 +1,242 @@
+{
+  "before": [
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "measured",
+      "key": "2c2530b3ed6693ea5e9d44b7d348497969134e626f96055745c44918cc102bf1",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:native",
+          "backend:native"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "cache",
+      "key": "2c2530b3ed6693ea5e9d44b7d348497969134e626f96055745c44918cc102bf1",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:native",
+          "backend:native"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "measured",
+      "key": "cb0bf89b834533745f6588bc8674005f4439a8794324fcf8b48ac5cb281c0ec5",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ],
+      "identity_probes": 2,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:native",
+          "backend:native"
+        ],
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:native",
+          "backend:native"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "cache",
+      "key": "cb0bf89b834533745f6588bc8674005f4439a8794324fcf8b48ac5cb281c0ec5",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:native",
+          "backend:native"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    }
+  ],
+  "after": [
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "measured",
+      "key": "aa300dfe8299f7b8b2e8c347c164776b7dc57ec6576e47b7066fe0e2117f1735",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 1,
+      "source": "cache",
+      "key": "aa300dfe8299f7b8b2e8c347c164776b7dc57ec6576e47b7066fe0e2117f1735",
+      "tensor_bytes": 1,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "measured",
+      "key": "e84f6918c993b3dca0121f8347a24a297358235880065f12e88c26b0ef77902b",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ],
+      "identity_probes": 2,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    },
+    {
+      "plan": "projection@322fed3efd519694ea2f40288c09ea6257feb562726165e0d3ee68fa5bcd2071@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "bytes": 67108864,
+      "source": "cache",
+      "key": "e84f6918c993b3dca0121f8347a24a297358235880065f12e88c26b0ef77902b",
+      "tensor_bytes": 67108864,
+      "output": [
+        6
+      ],
+      "identity_probes": 1,
+      "launch_environments": [
+        [
+          "probe",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ],
+        [
+          "worker",
+          "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+          "backend:cudaMallocAsync",
+          "backend:cudaMallocAsync"
+        ]
+      ]
+    }
+  ]
+}

@@ -32,6 +32,7 @@ pub(crate) struct Peer {
     log: WorkerLog,
     stdout: BufReader<ChildStdout>,
     timeout: Duration,
+    stateless_infer: bool,
     bounded_staging: bool,
     step_budget: bool,
     warmup_report: Value,
@@ -77,6 +78,7 @@ impl Peer {
             log,
             stdout,
             timeout,
+            stateless_infer: false,
             bounded_staging: false,
             step_budget: false,
             warmup_report: Value::Null,
@@ -90,6 +92,7 @@ impl Peer {
         rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
+        peer.stateless_infer = hello["stateless_infer"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)

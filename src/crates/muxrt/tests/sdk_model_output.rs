@@ -43,3 +43,42 @@ def load(plan):
     assert_eq!(executor.step("retry")?.output, Some(json!(7)));
     Ok(())
 }
+
+#[test]
+fn stateless_worker_receives_one_command_and_keeps_serving_after_an_error() -> anyhow::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let entry = directory.path().join("stateless.py");
+    fs::write(
+        &entry,
+        r#"import json, sys
+for line in sys.stdin:
+    req = json.loads(line)
+    op = req["op"]
+    if op == "hello":
+        reply = {"ok": {"abi": 1, "stateless_infer": True}}
+    elif op in ("load", "unload"):
+        reply = {"ok": {}}
+    elif op == "infer":
+        value = req["request"]["input"]
+        reply = ({"error": "invalid output", "error_kind": "model_output_error"}
+                 if value == 0 else {"ok": {"phase": "forward", "output": value}})
+    else:
+        raise AssertionError(op)
+    print(json.dumps(reply), flush=True)
+    if op == "unload":
+        break
+"#,
+    )?;
+    let catalog: Catalog = serde_json::from_value(json!({
+        "version":1, "devices":{"cpu":64},
+        "plugins":{"probe":{"program":"python3","args":[entry]}},
+        "plans":[{"id":"probe","model":"probe","tasks":["apply"],"compute":["cpu"],"plugin":"probe",
+            "resident_mib":{"cpu":16},"session_mib":{},"work_mib":{}}]
+    }))?;
+    let mut executor = Executor::load(&catalog, "probe", directory.path())?;
+    let request = |value| serde_json::from_value(json!({"task":"apply","id":"reuse","input":value}));
+    let error = executor.start(request(0)?).unwrap_err().downcast::<RequestFailure>()?;
+    assert!(matches!(error, RequestFailure::ModelOutput(_)));
+    assert_eq!(executor.start(request(9)?)?.output, Some(json!(9)));
+    Ok(())
+}

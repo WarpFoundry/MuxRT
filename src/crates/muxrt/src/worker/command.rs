@@ -40,16 +40,34 @@ impl Instance {
             InstanceCommand::Step { id, start, .. } => {
                 if let Some(job) = start {
                     let mut metadata = ReplyMetadata::default();
-                    if let Err(reason) =
-                        p.call_reported(json!({"op":"open","request":job}), &mut metadata)?
-                    {
-                        return Ok(if metadata.plan_input_mismatch {
-                            Outcome::OpenDeclined(reason)
-                        } else if let Some(owner) = metadata.session_owner {
-                            Outcome::SessionBusy { owner, reason }
-                        } else {
-                            Outcome::Rejected(RequestFailure::InvalidRequest(reason))
-                        });
+                    let op = if p.stateless_infer { "infer" } else { "open" };
+                    let mut command = json!({"op":op,"request":job});
+                    if p.stateless_infer && p.step_budget {
+                        if let Some(budget) = budget {
+                            command["budget_ms"] = json!(budget.remaining_ms());
+                        }
+                    }
+                    match p.call_reported(command, &mut metadata)? {
+                        Ok(value) if p.stateless_infer => {
+                            let progress: Progress = serde_json::from_value(value)?;
+                            ensure!(
+                                progress.output.is_some(),
+                                "stateless inference returned no output"
+                            );
+                            return Ok(Outcome::Advanced(progress));
+                        }
+                        Ok(_) => {}
+                        Err(reason) => {
+                            return Ok(if metadata.plan_input_mismatch {
+                                Outcome::OpenDeclined(reason)
+                            } else if let Some(owner) = metadata.session_owner {
+                                Outcome::SessionBusy { owner, reason }
+                            } else if p.stateless_infer && metadata.model_output_error {
+                                Outcome::Rejected(RequestFailure::ModelOutput(reason))
+                            } else {
+                                Outcome::Rejected(RequestFailure::InvalidRequest(reason))
+                            });
+                        }
                     }
                 }
                 id

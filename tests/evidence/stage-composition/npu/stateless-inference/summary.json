@@ -1,0 +1,74 @@
+{
+  "short-one": {
+    "requests": 404,
+    "median_us": 914.813,
+    "p95_us": 1325.439,
+    "start_medians_us": [
+      922.027,
+      890.215,
+      921.757,
+      900.154
+    ],
+    "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "short-two": {
+    "requests": 404,
+    "median_us": 1125.289,
+    "p95_us": 2006.899,
+    "start_medians_us": [
+      1191.285,
+      915.71,
+      989.694,
+      1785.885
+    ],
+    "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "short-history": {
+    "requests": 404,
+    "median_us": 1331.519,
+    "p95_us": 1603.427,
+    "start_medians_us": [
+      1392.095,
+      1385.059,
+      1335.9,
+      1009.789
+    ],
+    "worker_sha256": "d95dc1f8a5a9fd556e02ecc33ded9fcca82853233a7f862134d36a76fee5ede5"
+  },
+  "warm-one": {
+    "requests": 1204,
+    "median_us": 1732.325,
+    "p95_us": 2122.1,
+    "start_medians_us": [
+      1700.651,
+      1637.45,
+      1825.871,
+      1840.108
+    ],
+    "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "warm-two": {
+    "requests": 1204,
+    "median_us": 1668.447,
+    "p95_us": 2280.164,
+    "start_medians_us": [
+      1670.067,
+      1785.75,
+      1879.835,
+      1264.542
+    ],
+    "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "warm-history": {
+    "requests": 1204,
+    "median_us": 2143.511,
+    "p95_us": 2661.05,
+    "start_medians_us": [
+      2192.04,
+      2056.187,
+      2030.76,
+      2269.812
+    ],
+    "worker_sha256": "d95dc1f8a5a9fd556e02ecc33ded9fcca82853233a7f862134d36a76fee5ede5"
+  }
+}

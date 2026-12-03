@@ -556,7 +556,7 @@ static void serve() {
             auto req = Json::parse(line);
             auto op = req.at("op").get<std::string>();
             Json result;
-            if (op == "hello") result = {{"abi",1}};
+            if (op == "hello") result = {{"abi",1},{"stateless_infer",true}};
             else if (op == "load") {
                 const auto& plan = req.at("plan");
                 auto id = plan.at("compute").at(0).get<std::string>();
@@ -680,6 +680,12 @@ static void serve() {
                 }
                 result = {{"released_mib",released},{"released_batch_widths",widths},{"released_graph_bytes",bytes}};
                 report_memory(result);
+            } else if (op == "infer") {
+                if (!graph) throw runtime_error("graph not loaded");
+                const auto& job = req.at("request");
+                if (sessions.count(job.at("id").get<std::string>())) throw runtime_error("duplicate session");
+                result = graph->infer(job.at("input").at("tensors"));
+                report_memory(result["telemetry"]);
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");
                 auto& job = req.at("request");

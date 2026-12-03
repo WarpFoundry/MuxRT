@@ -1,0 +1,77 @@
+{
+  "base": {
+    "source_sha256_uncompressed": "c53c35441cc0a0ee08f58bdec1cb624aa8cc2718a154afc45acf8d93b8e42802",
+    "positions": 4749,
+    "requests": 120,
+    "score": 100.0,
+    "kl": 0.0,
+    "current": {
+      "timed_wall_s": 127.19866570000886,
+      "prefill_s": 123.83313117499347,
+      "observation_s": 2.185874361952301,
+      "kl_math_s": 0.025220023992005736,
+      "setup_warm_s": 3.475290654983837,
+      "cuda_peak_mib": 9240.52880859375
+    },
+    "reference": {
+      "timed_wall_s": 128.36008626502007,
+      "prefill_s": 124.7974041866837,
+      "observation_s": 2.2230723056709394,
+      "kl_math_s": 0.027255004039034247,
+      "setup_warm_s": 8.959876565029845,
+      "cuda_peak_mib": 9240.54052734375
+    },
+    "warm_generation_median_s": 0.3178815520077478,
+    "previous_generation_median_s": 0.3209068200085312
+  },
+  "fused": {
+    "source_sha256_uncompressed": "e962510ff85746303879d38a8bb1202451fee647fd36e9e3b551ad4435837ba5",
+    "positions": 4749,
+    "requests": 120,
+    "score": 100.0,
+    "kl": 0.0,
+    "current": {
+      "timed_wall_s": 118.8835303329979,
+      "prefill_s": 115.94582813390298,
+      "observation_s": 2.1346907420956995,
+      "kl_math_s": 0.026479009975446388,
+      "setup_warm_s": 3.469902398006525,
+      "cuda_peak_mib": 9175.27880859375
+    },
+    "reference": {
+      "timed_wall_s": 127.46580779307988,
+      "prefill_s": 122.0766939172754,
+      "observation_s": 2.1917332449229434,
+      "kl_math_s": 0.030547358677722514,
+      "setup_warm_s": 10.85008891695179,
+      "cuda_peak_mib": 9175.29052734375
+    },
+    "warm_generation_median_s": 0.32255201501538977,
+    "previous_generation_median_s": 0.323568400926888
+  },
+  "w8": {
+    "source_sha256_uncompressed": "332d972e17f669bcd45926be7c120a84374b32bffe97ce354c7ca67b3dd4b6c3",
+    "positions": 4749,
+    "requests": 120,
+    "score": 43.11433885960998,
+    "kl": 0.8413145560488192,
+    "current": {
+      "timed_wall_s": 119.12870003699209,
+      "prefill_s": 116.14631632503006,
+      "observation_s": 2.1356310030678287,
+      "kl_math_s": 0.029065162205370143,
+      "setup_warm_s": 2.9994980650080834,
+      "cuda_peak_mib": 8606.40380859375
+    },
+    "reference": {
+      "timed_wall_s": 127.38325077807531,
+      "prefill_s": 120.6477308277972,
+      "observation_s": 2.1701638349331915,
+      "kl_math_s": 0.03223472379613668,
+      "setup_warm_s": 15.185880724922754,
+      "cuda_peak_mib": 8606.41552734375
+    },
+    "warm_generation_median_s": 0.3065961140091531,
+    "previous_generation_median_s": 0.30879214697051793
+  }
+}

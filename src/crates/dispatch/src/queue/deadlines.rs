@@ -598,10 +598,17 @@ impl Dispatcher {
             .values()
             .filter_map(|e| {
                 let left = e.scheduling_ms(now)?;
+                // Aging earns the ordinary peer a turn. Its optional work must
+                // still fit around a bound stream waiting for this response.
+                let waiting_chunk = e.input_target_ms.is_some()
+                    && e.bound.is_some()
+                    && !e.in_step
+                    && first.scheduling_ms(now).is_none()
+                    && e.job.priority >= first.job.priority;
                 if e.job.id == first.job.id
                     || e.input_wait
                     || e.cancelled
-                    || self.policy.rank(&e.job, self.tick - e.since) < rank
+                    || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
                     || !self.catalog.plans.iter().enumerate().any(|(i, p)| {
                         self.candidate(e, i, p)
                             && p.compute.iter().any(|d| plan.compute.contains(d))

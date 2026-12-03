@@ -5053,6 +5053,9 @@ fn short_turns_share_a_slice_and_a_waiting_peer_still_gets_the_device() {
         done(&mut d, &turn, false);
     }
     let peer = step(&mut d, "peer");
+    // Aging earns a turn even while the stream is runnable. With an unknown
+    // response tail, the peer should stop at its first cooperative boundary.
+    assert_eq!(d.step_budget(&peer).unwrap().remaining_ms(), 0.);
     done(&mut d, &peer, true);
     let next = step(&mut d, "stream");
     done(&mut d, &next, true);

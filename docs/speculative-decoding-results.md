@@ -30,7 +30,7 @@ On the 32 held-out prompts with a 256-token cap and natural EOS, the same 8B con
 | CMRC2018 | 64.5 | 85.1 | 16/16 | 3.19 |
 | CrossWOZ | 39.7 | 55.0 | 0/16 | 2.00 |
 
-Restoring the BF16 draft while keeping the same packed FP8 target restored **64/64** complete held-out sequences, including every multi-turn dialogue. This version delivered 72.85 tok/s (1.22× official DSpark, 95% paired interval 1.214–1.222) and 130.08 tok/s with 42/42 exact sequences on the short panel. The W4A16 draft improves throughput at the cost of sequence agreement on the held-out workload. To reproduce the BF16 draft profile, stage the packed target with the draft checkpoint and omit the draft overlay options in the package recipe.
+Restoring the BF16 draft while keeping the same packed FP8 target restored **64/64** complete held-out sequences, including every multi-turn dialogue. This version delivered 72.85 tok/s (1.22× official DSpark, 95% paired interval 1.214–1.222) and 130.08 tok/s with 42/42 exact sequences on the short panel. With the same BF16 draft and ungrouped target projections sharing their input quantization, MuxRT delivered 65.06 tok/s and also matched 64/64 sequences. Packing the projections raised throughput by 12.0% at the same observed fidelity. The W4A16 draft improves throughput at the cost of sequence agreement on the held-out workload. To reproduce the BF16 draft profile, stage the packed target with the draft checkpoint and omit the draft overlay options in the package recipe.
 
 Before packing the draft, instrumented target verification averaged 29.49 ms per round and draft proposal took 9.58 ms. [8B proposal and verification timing](../tests/evidence/dspark-qwen3-8b-fp8/decode/round-phases.json)
 

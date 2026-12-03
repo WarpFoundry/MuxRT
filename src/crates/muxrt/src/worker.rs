@@ -191,20 +191,19 @@ impl Peer {
                 e.into()
             });
         }
-        let line = budget.receive(&mut self.stdout).map_err(|e| {
+        let reply = budget.receive(&mut self.stdout).map_err(|e| {
             if e.kind() == io::ErrorKind::TimedOut {
                 timed_out()
             } else {
                 e.into()
             }
         })?;
-        if line.is_empty() {
+        let Some(mut v) = reply else {
             return Err(match self.child.try_wait()? {
                 Some(status) => anyhow!("worker exited during {op} ({status})"),
                 None => anyhow!("worker closed its reply channel during {op}"),
             });
-        }
-        let mut v: Value = serde_json::from_slice(&line)?;
+        };
         if v["error_kind"] == "fixed_memory_exhausted" {
             anyhow::bail!("fixed memory exhausted during {op}: {}", v["error"]);
         }

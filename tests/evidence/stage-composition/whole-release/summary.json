@@ -1,0 +1,122 @@
+{
+  "08b-long": {
+    "reference": "tests/evidence/stage-composition/whole-release/reference-08b-long.jsonl.gz",
+    "replay": "08b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 336.40338376603967,
+      "request_tok_s": 322.4615080818578
+    },
+    "current": {
+      "decode_tok_s": 337.64256526188564,
+      "request_tok_s": 323.92812652457354
+    },
+    "ratio": 1.0036836178101818,
+    "paired_prompt_bootstrap_95": [
+      1.0033229479161387,
+      1.0040330365527075
+    ],
+    "exact_requests": 128,
+    "requests": 128,
+    "distinct_prompts": 64
+  },
+  "08b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz",
+    "replay": "08b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 345.9796141706392,
+      "request_tok_s": 312.6965538190602
+    },
+    "current": {
+      "decode_tok_s": 347.2570666302337,
+      "request_tok_s": 313.8653219729501
+    },
+    "ratio": 1.0036922766754819,
+    "paired_prompt_bootstrap_95": [
+      1.0026875992914301,
+      1.004601832115534
+    ],
+    "exact_requests": 48,
+    "requests": 48,
+    "distinct_prompts": 16
+  },
+  "4b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz",
+    "replay": "4b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 116.91673765016512,
+      "request_tok_s": 112.39589641322677
+    },
+    "current": {
+      "decode_tok_s": 117.12327117567565,
+      "request_tok_s": 112.57856499479934
+    },
+    "ratio": 1.0017665009275962,
+    "paired_prompt_bootstrap_95": [
+      1.0014096172695413,
+      1.0021113075251786
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32
+  },
+  "4b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "replay": "4b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 240.8268510440388,
+      "request_tok_s": 211.8809643387422
+    },
+    "current": {
+      "decode_tok_s": 240.88719334497102,
+      "request_tok_s": 211.98384618739811
+    },
+    "ratio": 1.0002505630110208,
+    "paired_prompt_bootstrap_95": [
+      0.9993550580337217,
+      1.0015221981426772
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14
+  },
+  "8b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz",
+    "replay": "8b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 106.30216418619,
+      "request_tok_s": 94.50780288361759
+    },
+    "current": {
+      "decode_tok_s": 106.4952784811572,
+      "request_tok_s": 94.67044149293409
+    },
+    "ratio": 1.0018166544062919,
+    "paired_prompt_bootstrap_95": [
+      1.0010791659554261,
+      1.0022258488227738
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32
+  },
+  "8b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz",
+    "replay": "8b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 209.8525570770937,
+      "request_tok_s": 182.20958492853472
+    },
+    "current": {
+      "decode_tok_s": 210.0340152921558,
+      "request_tok_s": 182.46723811176585
+    },
+    "ratio": 1.0008646938478591,
+    "paired_prompt_bootstrap_95": [
+      0.9975217471892913,
+      1.0028260533242386
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14
+  }
+}

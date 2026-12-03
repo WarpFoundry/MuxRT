@@ -1,0 +1,24 @@
+{
+  "control": {
+    "deployment": {
+      "prewarm": false,
+      "outside_pool_mib": 1280,
+      "profile": "dflash"
+    },
+    "manifest_sha256": "1f0767275ba917827fcbcc6dbad92a3526460b8c17c00fc7afe8a2ab4b7a77fa",
+    "adapter_sha256": "4d0c029f576b4f957b387ed8e5c80b8f96adf6452219d72a7e4dca70eac5950a"
+  },
+  "candidate": {
+    "deployment": {
+      "prewarm": false,
+      "outside_pool_mib": 1280,
+      "profile": "dflash"
+    },
+    "manifest_sha256": "aba529e5bf3f2e662366695efc1828270bd2389ffbe7fc3cf075df64de7d8f88",
+    "adapter_sha256": "4d0c029f576b4f957b387ed8e5c80b8f96adf6452219d72a7e4dca70eac5950a"
+  },
+  "identical_shared_model_files": 16,
+  "service_sha256": "3be2c0af901ec3bb48fa1725722fd973e914c104bd3e4e64408ac7ec7a373e61",
+  "service_source": "59e9050",
+  "adapter_source": "f40c767"
+}

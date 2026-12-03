@@ -1,0 +1,89 @@
+{
+  "control": {
+    "pooled": {
+      "requests": 256,
+      "decode_tok_s": 340.9589479849211,
+      "request_tok_s": 327.13966255327824,
+      "slices": 1372,
+      "verification_rounds": 14712,
+      "max_rounds_per_slice": 12,
+      "mean_rounds_per_slice": 10.723032069970845,
+      "slice_p95_ms": 95.25924649497028,
+      "slice_max_ms": 95.98443598952144
+    },
+    "starts": [
+      {
+        "requests": 128,
+        "decode_tok_s": 340.87922916248465,
+        "request_tok_s": 327.0385647149618,
+        "slices": 686,
+        "verification_rounds": 7356,
+        "max_rounds_per_slice": 12,
+        "mean_rounds_per_slice": 10.723032069970845,
+        "slice_p95_ms": 95.28413474617992,
+        "slice_max_ms": 95.58439400279894
+      },
+      {
+        "requests": 128,
+        "decode_tok_s": 341.0387041025441,
+        "request_tok_s": 327.2408229159239,
+        "slices": 686,
+        "verification_rounds": 7356,
+        "max_rounds_per_slice": 12,
+        "mean_rounds_per_slice": 10.723032069970845,
+        "slice_p95_ms": 95.21355900506023,
+        "slice_max_ms": 95.98443598952144
+      }
+    ],
+    "delta_from_prior_high": {
+      "decode_tok_s": 0.0272933583588042,
+      "request_tok_s": 0.0259933654648421
+    }
+  },
+  "longer": {
+    "pooled": {
+      "requests": 256,
+      "decode_tok_s": 341.79460495366516,
+      "request_tok_s": 328.0116345156929,
+      "slices": 740,
+      "verification_rounds": 14712,
+      "max_rounds_per_slice": 24,
+      "mean_rounds_per_slice": 19.88108108108108,
+      "slice_p95_ms": 191.5662950006663,
+      "slice_max_ms": 191.95990997832268
+    },
+    "starts": [
+      {
+        "requests": 128,
+        "decode_tok_s": 341.69233133535386,
+        "request_tok_s": 327.8747899371574,
+        "slices": 370,
+        "verification_rounds": 7356,
+        "max_rounds_per_slice": 24,
+        "mean_rounds_per_slice": 19.88108108108108,
+        "slice_p95_ms": 191.62464531254955,
+        "slice_max_ms": 191.95990997832268
+      },
+      {
+        "requests": 128,
+        "decode_tok_s": 341.8969398143503,
+        "request_tok_s": 328.1485933711312,
+        "slices": 370,
+        "verification_rounds": 7356,
+        "max_rounds_per_slice": 24,
+        "mean_rounds_per_slice": 19.88108108108108,
+        "slice_p95_ms": 191.4761124920915,
+        "slice_max_ms": 191.80030201096088
+      }
+    ],
+    "delta_from_prior_high": {
+      "decode_tok_s": 0.8629503271028511,
+      "request_tok_s": 0.8979653278794899
+    }
+  },
+  "historical_highs": {
+    "decode_tok_s": 340.9316546265623,
+    "request_tok_s": 327.1136691878134
+  },
+  "service_sha256": "d000816626048a626b5c022d923392745341bc13b7c405970eef8d583df5dcea"
+}

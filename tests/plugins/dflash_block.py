@@ -213,6 +213,52 @@ class BlockDecoding(unittest.TestCase):
         first.close()
         second.close()
 
+    def test_buffered_draft_overwrites_rejected_suffix_in_place(self):
+        import torch
+        from plugins.decoding.dflash_block import DenseDraftCache
+
+        cache = DenseDraftCache(8)
+        # K/V arrive with heads before time and need not be contiguous.
+        first = torch.arange(24).reshape(1, 4, 2, 3).transpose(1, 2)
+        second = first[..., :3, :] + 50
+        keys, values = cache.update(first, first + 10, 0)
+        pointers = (keys.data_ptr(), values.data_ptr())
+        cache.crop(-2)
+        keys, values = cache.update(second, second + 10, 0)
+        expected = torch.cat((first[..., :2, :], second), dim=-2)
+        self.assertTrue(torch.equal(keys, expected))
+        self.assertTrue(torch.equal(values, expected + 10))
+        self.assertEqual((keys.data_ptr(), values.data_ptr()), pointers)
+        self.assertEqual(cache.get_seq_length(), 5)
+
+    def test_buffered_draft_keeps_sessions_independent_and_within_the_plan(self):
+        from unittest.mock import Mock
+
+        base = SimpleNamespace(speculative_target=self.model, open_dflash_verifier=Mock(return_value=None))
+        plugin = DFlash(base, self.plugin.draft, 4, 1, buffered_draft_context=18)
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            plugin.open("spec-generate", dict(input_ids=[1, 2, 3], max_new_tokens=16))
+        base.open_dflash_verifier.assert_not_called()
+        for invalid in [0, -1]:
+            with self.assertRaisesRegex(ValueError, "positive plan context"):
+                DFlash(base, self.plugin.draft, 4, 1, buffered_draft_context=invalid)
+        incompatible = SimpleNamespace(block_size=4, config=SimpleNamespace(layer_types=["linear_attention"]))
+        with self.assertRaisesRegex(ValueError, "full-attention"):
+            DFlash(base, incompatible, 4, 1, buffered_draft_context=18)
+        warm = plugin.probe(dict(input_ids=[3, 1], max_new_tokens=6))
+        self.assertEqual(warm["draft_cache_positions"], 22)
+        self.assertEqual(warm["draft_cache_bytes"], 2 * 3 * 2 * 22 * 8 * 4)
+        inputs = [([1, 3, 2], 15), ([4, 9, 5], 9)]
+        sessions = [plugin.open("spec-generate", dict(input_ids=ids, max_new_tokens=cap)) for ids, cap in inputs]
+        outputs = {}
+        while len(outputs) < len(sessions):
+            for i, session in enumerate(sessions):
+                if i not in outputs and "output" in (reply := plugin.step(session)):
+                    outputs[i] = reply["output"]
+        for i, (ids, cap) in enumerate(inputs):
+            self.assertEqual(outputs[i], self.decode(ids, cap))
+            sessions[i].close()
+
     def test_custom_fixed_verifier(self):
         from transformers import DynamicCache
         target, draft = self.model, self.plugin.draft

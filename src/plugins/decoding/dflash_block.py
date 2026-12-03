@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from runtime.cooperation import yield_requested
+from runtime.extension import PlanInputMismatch
 from time import perf_counter, perf_counter_ns
 
 
@@ -22,6 +23,36 @@ class AttentionCache:
         self.cache.crop(consumed - width)
 
 
+class DenseDraftCache:
+    """Per-session append buffer for a full-attention draft with speculative rollback."""
+
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.layers = {}
+        self.lengths = {}
+
+    def update(self, key, value, layer_idx, *args, **kwargs):
+        if layer_idx not in self.layers:
+            self.layers[layer_idx] = tuple(
+                state.new_empty((*state.shape[:-2], self.capacity, state.shape[-1]))
+                for state in (key, value)
+            )
+        start = self.lengths.get(layer_idx, 0)
+        end = start + key.shape[-2]
+        keys, values = self.layers[layer_idx]
+        keys[..., start:end, :].copy_(key)
+        values[..., start:end, :].copy_(value)
+        self.lengths[layer_idx] = end
+        return keys[..., :end, :], values[..., :end, :]
+
+    def get_seq_length(self, layer_idx=0):
+        return self.lengths.get(layer_idx, 0)
+
+    def crop(self, delta):
+        for layer_idx in self.lengths:
+            self.lengths[layer_idx] += delta
+
+
 class Session(SimpleNamespace):
     def close(self):
         release = getattr(getattr(self, 'target_cache', None), 'close', None)
@@ -30,7 +61,7 @@ class Session(SimpleNamespace):
 
 
 class DFlash:
-    def __init__(self, base, draft, width, rounds_per_step, min_width=None, sibling_count=0, continuation_length=0):
+    def __init__(self, base, draft, width, rounds_per_step, min_width=None, sibling_count=0, continuation_length=0, buffered_draft_context=None):
         self.base = base
         self.target = base.speculative_target
         self.draft = draft
@@ -39,6 +70,13 @@ class DFlash:
         self.rounds_per_step = rounds_per_step
         if not 2 <= self.min_width <= width <= draft.block_size or rounds_per_step < 1:
             raise ValueError('invalid draft width or rounds per scheduling step')
+        self.buffered_draft_context = buffered_draft_context
+        if buffered_draft_context is not None:
+            if type(buffered_draft_context) is not int or buffered_draft_context < 1:
+                raise ValueError("buffered DFlash drafts require a positive plan context")
+            kinds = getattr(draft.config, "layer_types", None)
+            if not kinds or any(kind != "full_attention" for kind in kinds):
+                raise ValueError("buffered DFlash drafts require full-attention layers")
         self.parents = ()
         if sibling_count or continuation_length:
             from runtime.speculation import branch_layout
@@ -78,6 +116,8 @@ class DFlash:
         if (not isinstance(ids, list) or not ids or not all(type(i) is int for i in ids)
                 or type(cap) is not int or cap < 1 or data.get('temperature', 0) != 0):
             raise ValueError('spec-generate requires a single token sequence, positive cap and greedy decoding')
+        if self.buffered_draft_context is not None and len(ids) + cap > self.buffered_draft_context:
+            raise PlanInputMismatch("request exceeds the buffered DFlash context")
         device = self.target.device
         verifier = getattr(self.base, 'open_dflash_verifier', None)
         factory = getattr(self.base, 'open_speculative_cache', None)
@@ -94,8 +134,11 @@ class DFlash:
             if close is not None:
                 close()
             raise ValueError("adaptive DFlash requires a verifier accepting variable proposal lengths")
-        draft_cache = DynamicCache(config=self.draft.config)
-        draft_cache.activate_past_recording()
+        if self.buffered_draft_context is not None:
+            draft_cache = DenseDraftCache(len(ids) + cap + self.width)
+        else:
+            draft_cache = DynamicCache(config=self.draft.config)
+            draft_cache.activate_past_recording()
         stops = set(data.get('stop_ids', []))
         return Session(format_output=format_output, prompt=torch.tensor([ids], device=device), length=len(ids), cap=cap,
                                position=torch.arange(len(ids) + cap + self.width, device=device)[None],
@@ -306,6 +349,9 @@ class DFlash:
 
     def probe(self, config):
         s = self.open('spec-generate', config)
+        if self.buffered_draft_context is not None:
+            # Exercise the maximum storage allocation in the declared startup probe.
+            s.draft_cache.capacity = self.buffered_draft_context + self.width
         try:
             while 'output' not in self.step(s):
                 pass
@@ -313,7 +359,13 @@ class DFlash:
             s.close()
         if not s.proposed:
             raise RuntimeError('warmup did not verify any proposals')
-        return dict(ready=True, proposed_tokens=s.proposed, verification_steps=s.rounds)
+        receipt = dict(ready=True, proposed_tokens=s.proposed, verification_steps=s.rounds)
+        if self.buffered_draft_context is not None:
+            receipt['draft_cache_positions'] = s.draft_cache.capacity
+            receipt['draft_cache_bytes'] = sum(
+                t.numel() * t.element_size() for bank in s.draft_cache.layers.values() for t in bank
+            )
+        return receipt
 
 
 def bind(target, context, options):
@@ -341,9 +393,13 @@ def bind(target, context, options):
             draft.propose_from_hidden = build(draft, path, checkpoint, options)
         else:
             draft.refine_proposals = target.build_dflash_refiner(path, checkpoint, options)
+    cache = options.get("draft_cache", "dynamic")
+    if cache not in ("dynamic", "dense_buffer"):
+        raise ValueError("unknown DFlash draft cache")
+    context_limit = context["plan"].get("context", 0) if cache == "dense_buffer" else None
     return DFlash(target, draft, options.get('block_size', draft.block_size),
                   options.get('rounds_per_step', 4), options.get('min_block_size'), options.get('sibling_count', 0),
-                  options.get('continuation_length', 0))
+                  options.get('continuation_length', 0), context_limit)
 
 
 bind.requires_bound_target = True

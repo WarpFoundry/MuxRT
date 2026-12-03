@@ -2,9 +2,6 @@
 
 from types import SimpleNamespace
 
-from worker import load, serve
-
-
 def waveform_frontend(extractor, torch):
     import numpy as np
 
@@ -74,16 +71,16 @@ def graph_encoder(backend, waveform):
     return forward
 
 
-def decoder_turns(backend, limit):
+def decoder_turns(backend, limit, report_once=False):
     from time import perf_counter
     from runtime.cooperation import yield_requested
 
     step = backend.step
 
-    def run(session, budget_ms):
+    def advance(session, budget_ms, single):
         started = perf_counter()
         deadline = started + budget_ms * 0.001
-        result = step(session)
+        result = single(session)
         tokens = result.get("tokens", 0)
         for _ in range(1, limit):
             if result.get("next_phase") != "asr_decode" or result["phase"] != "asr_decode":
@@ -92,16 +89,29 @@ def decoder_turns(backend, limit):
             if now + (now - started) >= deadline or yield_requested():
                 break
             started = now
-            result = step(session)
+            result = single(session)
             tokens += result.get("tokens", 0)
         if tokens:
             result["tokens"] = tokens
         return result
 
-    return run
+    if report_once:
+        if backend.managed is not None:
+            raise ValueError("turn-level reporting requires resident decoder weights")
+
+        def run(session, budget_ms):
+            def turn():
+                yield advance(session, budget_ms, next)
+            # The package backend synchronizes its stream and samples memory once
+            # after this iterator returns the complete turn to MuxRT.
+            return step(turn())
+        return run
+    return lambda session, budget_ms: advance(session, budget_ms, step)
 
 
 def load_staged(plan):
+    from worker import load
+
     backend = load(plan)
     model = backend.model
 
@@ -117,8 +127,12 @@ def load_staged(plan):
                         )
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
-                elif (stage, slot, provider) == ("decode", "turn", "whisper.decoder.bounded-turn"):
-                    backend.step_with_budget = decoder_turns(backend, plan["options"]["decoder_turn_steps"])
+                elif (stage, slot) == ("decode", "turn") and provider in (
+                    "whisper.decoder.bounded-turn", "whisper.decoder.turn-report"
+                ):
+                    backend.step_with_budget = decoder_turns(
+                        backend, plan["options"]["decoder_turn_steps"], provider == "whisper.decoder.turn-report"
+                    )
                 elif (stage, slot, provider) == (
                     "decode",
                     "selection",
@@ -142,4 +156,6 @@ def load_staged(plan):
 
 
 if __name__ == "__main__":
+    from worker import serve
+
     serve(load_staged)

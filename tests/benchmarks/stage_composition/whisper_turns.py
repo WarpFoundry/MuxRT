@@ -54,8 +54,8 @@ def replay(packages, wav, binary, worker):
                 report = state["load_report"]
                 declared = json.loads((package / "muxrt_model.json").read_text())["targets"]["cuda"]
                 limit = declared["worker_options"].get("decoder_turn_steps", 1)
-                assert report["stage_bindings"]["decode"].get("turn") == (
-                    "whisper.decoder.bounded-turn" if limit > 1 else None)
+                selected = declared["stage_composition"]["stages"]["decode"].get("turn", {})
+                assert report["stage_bindings"]["decode"].get("turn") == selected.get("provider")
                 assert all(t <= limit for turns in widths.values() for t in turns)
                 if limit > 1:
                     assert max(widths["full"]) > 1

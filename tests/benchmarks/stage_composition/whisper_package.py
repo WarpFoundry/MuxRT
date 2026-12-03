@@ -7,9 +7,11 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, encoder="eager", decoder_turn_steps=1):
+def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False):
     if decoder_turn_steps < 1:
         raise ValueError("decoder_turn_steps must be positive")
+    if report_once and decoder_turn_steps == 1:
+        raise ValueError("turn-level reporting needs a multi-step decoder turn")
     shutil.copytree(source, destination, copy_function=os.link)
     declaration = destination / "muxrt_model.json"
     manifest = json.loads(declaration.read_text())
@@ -50,7 +52,7 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1):
         },
     )
     if decoder_turn_steps > 1:
-        provider = "whisper.decoder.bounded-turn"
+        provider = "whisper.decoder.turn-report" if report_once else "whisper.decoder.bounded-turn"
         contract = dict(name="whisper.decoder.turn", version=1)
         composition = target["stage_composition"]
         composition["stages"]["decode"]["turn"] = dict(requires=contract, provider=provider)
@@ -69,5 +71,6 @@ if __name__ == "__main__":
         "--encoder", choices=["eager", "mel-graph", "waveform-graph"], default="eager"
     )
     parser.add_argument("--decoder-turn-steps", type=int, default=1)
+    parser.add_argument("--report-once", action="store_true")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.encoder, args.decoder_turn_steps)
+    stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once)

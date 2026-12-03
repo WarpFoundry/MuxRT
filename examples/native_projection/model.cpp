@@ -45,14 +45,24 @@ class Projection final : public muxrt::ForwardModel, public muxrt::RequestBatch,
         for (const auto col : columns) compact.push_back(values.at(col));
     }
 
+    void gemv() {
+        const float alpha = 1, beta = 0;
+        check(cublasSgemv(blas.handle, CUBLAS_OP_N, 2, columns.size(), &alpha, weights.data, 2,
+                         input.data, 1, &beta, output.data, 1));
+    }
+    void one_column_gemm() {
+        const float alpha = 1, beta = 0;
+        check(cublasSgemm(blas.handle, CUBLAS_OP_N, CUBLAS_OP_N, 2, 1, columns.size(),
+                         &alpha, weights.data, 2, input.data, columns.size(), &beta, output.data, 2));
+    }
+    void (Projection::*scalar_kernel)() = &Projection::gemv;
+    muxrt::Json bindings;
     using Scores = std::array<float, 2>;
     Scores project(const std::vector<float>& values) {
         std::vector<float> compact;
         gather(values, compact);
         check(cudaMemcpy(input.data, compact.data(), compact.size()*sizeof(float), cudaMemcpyHostToDevice));
-        const float alpha = 1, beta = 0;
-        check(cublasSgemv(blas.handle, CUBLAS_OP_N, 2, columns.size(), &alpha, weights.data, 2,
-                         input.data, 1, &beta, output.data, 1));
+        (this->*scalar_kernel)();
         std::array<float, 2> scores{};
         check(cudaMemcpy(scores.data(), output.data, sizeof(scores), cudaMemcpyDeviceToHost));
         return scores;
@@ -124,7 +134,15 @@ class Projection final : public muxrt::ForwardModel, public muxrt::RequestBatch,
         }
     };
 public:
-    Projection(const std::filesystem::path& root, std::string device) : device(std::move(device)) {
+    Projection(const std::filesystem::path& root, const muxrt::Json& plan)
+        : device(plan.at("compute").at(0).get<std::string>()) {
+        if (plan.contains("stage_bindings")) {
+            const muxrt::Json supported = {{"project", {{"single", "one-column-gemm"}}}};
+            if (plan.at("stage_bindings") != supported)
+                throw std::invalid_argument("unsupported scalar projection provider");
+            scalar_kernel = &Projection::one_column_gemm;
+            bindings = supported;
+        }
         std::ifstream file(root / "weights.json");
         muxrt::Json spec = muxrt::Json::parse(file);
         width = spec.at("input_width").get<int>();
@@ -177,7 +195,9 @@ public:
         check(cudaGetDevice(&ordinal));
         cudaDeviceProp props{};
         check(cudaGetDeviceProperties(&props, ordinal));
-        return {{"device_name", props.name}, {"worker_pid", getpid()}, {"retained_columns", columns}};
+        muxrt::Json report = {{"device_name", props.name}, {"worker_pid", getpid()}, {"retained_columns", columns}};
+        if (!bindings.is_null()) report["stage_bindings"] = bindings;
+        return report;
     }
     muxrt::Json warmup(const muxrt::Json&) override {
         return {{"zero_projection", project(std::vector<float>(width, 0))}};
@@ -187,7 +207,7 @@ public:
     }
 };
 std::unique_ptr<muxrt::ForwardModel> load(const std::filesystem::path& root, const muxrt::Json& plan) {
-    return std::make_unique<Projection>(root, plan.at("compute").at(0).get<std::string>());
+    return std::make_unique<Projection>(root, plan);
 }
 }
 int main() {

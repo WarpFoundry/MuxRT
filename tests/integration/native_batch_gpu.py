@@ -72,11 +72,22 @@ def rejected_batch_pool(sock, plan, device, vector):
     return owners[0]["resident_pool_bytes"][device]["allocated"]
 
 
-def run(folder, binary, previous, previous_service):
+def run(folder, binary, previous, previous_service, service, staged):
     shutil.copytree(ROOT / "examples/native_projection", folder / "model")
     program = folder / "model/bin/project"
     program.parent.mkdir()
     shutil.copyfile(binary, program)
+
+    if staged:
+        manifest = folder / "model/muxrt_model.json"
+        package = json.loads(manifest.read_text())
+        contract = dict(name="packed-column-projection", version=1,
+                        attributes={"weights": "signed-i4-columns", "output": "f32x2"})
+        package["targets"]["cuda"]["stage_composition"] = dict(
+            stages={"project": {"single": dict(requires=contract, provider="one-column-gemm")}},
+            providers={"one-column-gemm": dict(offers=contract, devices=["cuda"])},
+        )
+        manifest.write_text(json.dumps(package))
 
     def discover():
         return json.loads(
@@ -86,6 +97,7 @@ def run(folder, binary, previous, previous_service):
                     ROOT / "tools/catalog.py",
                     folder / "model",
                     "--gpu-only",
+                    "--legacy-elastic",
                     "--python",
                     "/no/model/python",
                 ]
@@ -132,7 +144,7 @@ def run(folder, binary, previous, previous_service):
         record["limits"][str(limit)] = {}
         for jobs in (singles, steps):
             task = jobs[0]["task"]
-            command = [ROOT / "target/release/muxrt", "run", path]
+            command = [service, "run", path]
             raw = subprocess.check_output(
                 command,
                 text=True,
@@ -183,10 +195,15 @@ def run(folder, binary, previous, previous_service):
                     Counter(members[0] for members in turns.values())
                 ),
             )
-    with serve(folder, config, env) as sock, ThreadPoolExecutor(1) as pool:
+    with serve(folder, config, env, binary=service) as sock, ThreadPoolExecutor(1) as pool:
         assert call(sock, request("warm", "project", vectors[0]))["ok"] == project(
             vectors[0]
         )
+        if staged:
+            selected = call(sock, {"models": True})["plans"][plan["id"]]["stage_bindings"]
+            active = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
+            assert selected == active["stage_bindings"] == {"project": {"single": "one-column-gemm"}}
+            record["stage_bindings"] = selected
         long = [vectors[0]] * 640
         short = [vectors[1]] * 5
         in_flight = pool.submit(call, sock, request("long", "project-window", long))
@@ -242,9 +259,11 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--previous-worker", type=Path)
     parser.add_argument("--previous-service", type=Path)
+    parser.add_argument("--service", type=Path, default=ROOT / "target/release/muxrt")
+    parser.add_argument("--staged", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         report = run(
-            Path(tmp), args.binary, args.previous_worker, args.previous_service
+            Path(tmp), args.binary, args.previous_worker, args.previous_service, args.service.resolve(), args.staged
         )
     args.output.write_text(json.dumps(report, indent=2) + "\n")

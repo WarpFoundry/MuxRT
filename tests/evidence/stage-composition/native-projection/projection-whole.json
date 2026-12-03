@@ -1,0 +1,72 @@
+{
+  "revision": "7b33089f2539358c64da4886cfd2cc84d9d50ff7d3e8efe0a7c5b5716b6ea75c",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "limits": {
+    "1": {
+      "project": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 0,
+        "dispatches_by_width": {
+          "1": 7
+        }
+      },
+      "project-window": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 0,
+        "dispatches_by_width": {
+          "1": 27
+        }
+      }
+    },
+    "2": {
+      "project": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 4,
+        "dispatches_by_width": {
+          "2": 4
+        }
+      },
+      "project-window": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 10,
+        "dispatches_by_width": {
+          "1": 8,
+          "2": 10
+        }
+      }
+    },
+    "4": {
+      "project": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 2,
+        "dispatches_by_width": {
+          "4": 2
+        }
+      },
+      "project-window": {
+        "correct": 7,
+        "rejected": 1,
+        "gemm_calls": 6,
+        "dispatches_by_width": {
+          "1": 7,
+          "4": 4,
+          "3": 1,
+          "2": 1
+        }
+      }
+    }
+  },
+  "live_clients": {
+    "long_steps": 640,
+    "short_steps": 5,
+    "shared_gemm_calls": 4,
+    "short_completed_before_long": true,
+    "request_owners_after": 0
+  },
+  "pool_bytes_after_all_rejected": 16
+}

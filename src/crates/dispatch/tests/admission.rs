@@ -5035,6 +5035,7 @@ fn missed_input_target_never_expires_the_stream_or_carries_into_the_next_append(
 #[test]
 fn short_turns_share_a_slice_and_a_waiting_peer_still_gets_the_device() {
     let mut cat = catalog();
+    cat.plans[0].max_sessions = std::num::NonZeroUsize::new(2);
     cat.step_slice_ms = std::num::NonZeroU64::new(6);
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
     d.add(job("stream", "large", 0)).unwrap();
@@ -5116,5 +5117,26 @@ fn an_independent_replica_needs_a_free_session_to_suppress_a_yield_hint() {
         }
         let foreground = step(&mut d, "interactive");
         assert_eq!(foreground.plan(), if cpu_slots == 1 { 0 } else { 2 });
+    }
+}
+
+#[test]
+fn a_deadline_does_not_shorten_a_turn_on_a_replica_without_a_session_slot() {
+    for gpu_slots in [1, 2] {
+        let mut cat = catalog();
+        cat.step_slice_ms = std::num::NonZeroU64::new(80);
+        cat.plans[0].max_sessions = std::num::NonZeroUsize::new(gpu_slots);
+        cat.plans[0].step_ms = 50;
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("active", "large", 0)).unwrap();
+        let turn = step(&mut d, "active");
+        let mut urgent = job("urgent", "large", 4);
+        urgent.deadline_ms = Some(30);
+        d.add(urgent).unwrap();
+        let limit = d.step_budget(&turn).unwrap().remaining_ms();
+        assert_eq!(limit, if gpu_slots == 1 { 80. } else { 0. });
+        done(&mut d, &turn, true);
+        let next = step(&mut d, "urgent");
+        done(&mut d, &next, true);
     }
 }

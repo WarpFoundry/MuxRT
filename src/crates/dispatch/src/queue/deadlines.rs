@@ -621,6 +621,7 @@ impl Dispatcher {
                     || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
                     || !self.catalog.plans.iter().enumerate().any(|(i, p)| {
                         self.candidate(e, i, p)
+                            && self.has_session_slot(e, i)
                             && p.compute.iter().any(|d| plan.compute.contains(d))
                     })
                 {

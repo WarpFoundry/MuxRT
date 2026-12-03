@@ -13,6 +13,20 @@ from tests.integration.service import call
 from tests.runtime.package_checkpoints import serve
 
 
+def generation_input(task, ids, limit, stops):
+    if task == "rsi-generate":
+        data = dict(input_ids=ids, output_tokens=limit)
+    else:
+        data = dict(input_ids=ids[0], max_new_tokens=limit, temperature=0)
+    if stops:
+        data["stop_ids"] = stops
+    return data
+
+
+def generated_tokens(task, output):
+    return output["token_ids"][0] if task == "rsi-generate" else output["token_ids"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("deployment", "reference", "binary", "output"):
@@ -61,12 +75,7 @@ def main():
         def run(row, i):
             ids = row["input_ids"]
             task = "rsi-generate" if args.mtp else "spec-generate"
-            if args.mtp:
-                data = dict(input_ids=ids, output_tokens=args.tokens)
-            else:
-                data = dict(input_ids=ids[0], max_new_tokens=args.tokens, temperature=0)
-            if args.stop_id:
-                data["stop_ids"] = args.stop_id
+            data = generation_input(task, ids, args.tokens, args.stop_id)
             if "decode_elapsed_s" in row:
                 data["measure_decode"] = True
             begin = perf_counter_ns()
@@ -76,7 +85,7 @@ def main():
             end = perf_counter_ns()
             assert "ok" in response, response
             result = response["ok"]
-            tokens = result["token_ids"][0] if args.mtp else result["token_ids"]
+            tokens = generated_tokens(task, result)
             measured = dict(
                 id=row["id"],
                 repeat=row["repeat"],

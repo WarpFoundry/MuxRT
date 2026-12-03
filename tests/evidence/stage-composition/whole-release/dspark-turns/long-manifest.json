@@ -1,0 +1,140 @@
+{
+  "abi": 1,
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "tasks": [
+    "spec-generate",
+    "chat"
+  ],
+  "entrypoint": "target:load",
+  "files": [
+    "target.py",
+    "dspark.py",
+    "chat_request.py",
+    "torchao_weights.py",
+    "fp8_packed.py",
+    "grouped.py",
+    "fp8_graph.py",
+    "fp8_verify_tile.py",
+    "fp8_shared_input.py",
+    "fp8_kernel_revision.txt",
+    "target_norm.py",
+    "norm_config.json",
+    "dense_verifier.py",
+    "speculative_graph.py",
+    "speculative_gdn.py",
+    "dense_tree_verifier.py",
+    "graph_norm.py",
+    "norm.py",
+    "verifier_graph.json",
+    "markov_selector.py",
+    "draft_operators/torchao/metadata.json",
+    "draft_operators/torchao/layers.0.mlp.down_proj.pt",
+    "draft_operators/torchao/layers.0.mlp.gate_proj.pt",
+    "draft_operators/torchao/layers.0.mlp.up_proj.pt",
+    "draft_operators/torchao/layers.1.mlp.down_proj.pt",
+    "draft_operators/torchao/layers.1.mlp.gate_proj.pt",
+    "draft_operators/torchao/layers.1.mlp.up_proj.pt",
+    "draft_operators/torchao/layers.2.mlp.down_proj.pt",
+    "draft_operators/torchao/layers.2.mlp.gate_proj.pt",
+    "draft_operators/torchao/layers.2.mlp.up_proj.pt",
+    "draft_operators/torchao/layers.3.mlp.down_proj.pt",
+    "draft_operators/torchao/layers.3.mlp.gate_proj.pt",
+    "draft_operators/torchao/layers.3.mlp.up_proj.pt",
+    "draft_operators/torchao/layers.4.mlp.down_proj.pt",
+    "draft_operators/torchao/layers.4.mlp.gate_proj.pt",
+    "draft_operators/torchao/layers.4.mlp.up_proj.pt",
+    "draft_operators/torchao/lm_head.pt",
+    "target/config.json",
+    "target/generation_config.json",
+    "target/merges.txt",
+    "target/model-00001-of-00002.safetensors",
+    "target/model-00002-of-00002.safetensors",
+    "target/model.safetensors.index.json",
+    "target/tokenizer.json",
+    "target/tokenizer_config.json",
+    "target/vocab.json",
+    "draft/config.json",
+    "draft/model.safetensors"
+  ],
+  "targets": {
+    "cuda": [
+      {
+        "requires": [
+          "cuda"
+        ],
+        "resident_mib": {
+          "$device": 14592,
+          "cpu:0": 2048
+        },
+        "session_mib": {
+          "$device": 256
+        },
+        "work_mib": {
+          "$device": 512
+        },
+        "context": 704,
+        "profile": "ar",
+        "files": [
+          "target.py",
+          "chat_request.py",
+          "torchao_weights.py",
+          "fp8_packed.py",
+          "grouped.py",
+          "fp8_graph.py",
+          "fp8_verify_tile.py",
+          "fp8_shared_input.py",
+          "fp8_kernel_revision.txt",
+          "target_norm.py",
+          "norm_config.json",
+          "target/config.json",
+          "target/generation_config.json",
+          "target/merges.txt",
+          "target/model-00001-of-00002.safetensors",
+          "target/model-00002-of-00002.safetensors",
+          "target/model.safetensors.index.json",
+          "target/tokenizer.json",
+          "target/tokenizer_config.json",
+          "target/vocab.json"
+        ]
+      },
+      {
+        "requires": [
+          "cuda"
+        ],
+        "resident_mib": {
+          "$device": 14592,
+          "cpu:0": 2048
+        },
+        "session_mib": {
+          "$device": 256
+        },
+        "work_mib": {
+          "$device": 512
+        },
+        "context": 704,
+        "profile": "dspark",
+        "speculative_decoding": {
+          "entrypoint": "dspark:bind",
+          "options": {
+            "checkpoint": "draft",
+            "confidence_threshold": 0.0,
+            "rounds_per_step": 12,
+            "lookup_width": 0,
+            "lookup_ngram": 5,
+            "extension_width": 0,
+            "side_branches": true
+          }
+        },
+        "plugin_warmups": {
+          "speculative_decoding": {
+            "input_ids": [
+              17,
+              19,
+              23
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

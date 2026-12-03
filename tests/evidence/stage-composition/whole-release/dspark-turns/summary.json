@@ -1,0 +1,96 @@
+{
+  "8b-long": {
+    "source_files": 48,
+    "decoder_sha256": "94af758c61c21d960b275d630cb00464a6fb7cfe4326383adafccafc11442ac9",
+    "four": {
+      "decode_tok_s": 106.62115748189488,
+      "request_tok_s": 94.76305969447553
+    },
+    "prior_highs": {
+      "decode_tok_s": 106.62512743087758,
+      "request_tok_s": 94.77542299243622
+    },
+    "twelve": [
+      {
+        "decode_tok_s": 106.94745652512204,
+        "request_tok_s": 95.02351938768004
+      },
+      {
+        "decode_tok_s": 106.94101592705537,
+        "request_tok_s": 95.01991726216598
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 106.94423612911923,
+      "request_tok_s": 95.02171829078526
+    },
+    "exact": 128
+  },
+  "8b-short": {
+    "source_files": 48,
+    "decoder_sha256": "785ba39e5194df3f5a99f0059eef5e67aa9aa2621f0d233678d8debeaeb8db93",
+    "four": {
+      "decode_tok_s": 210.66385779230004,
+      "request_tok_s": 182.9294366949665
+    },
+    "prior_highs": {
+      "decode_tok_s": 210.71483586578495,
+      "request_tok_s": 183.0042441584511
+    },
+    "twelve": [
+      {
+        "decode_tok_s": 211.15089575431296,
+        "request_tok_s": 183.21824314325738
+      },
+      {
+        "decode_tok_s": 211.18961187549664,
+        "request_tok_s": 183.31767575440873
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 211.17025204034374,
+      "request_tok_s": 183.26794596196365
+    },
+    "exact": 84
+  },
+  "cancellation": {
+    "four": {
+      "observations": 16,
+      "next_response_ms": {
+        "median": 178.9553345,
+        "p95": 207.939812
+      },
+      "next_dispatch_ms": {
+        "median": 20.117416000000002,
+        "p95": 48.145768
+      },
+      "cancel_ack_ms": {
+        "median": 0.9174355000000001,
+        "p95": 1.050441
+      },
+      "cancel_final_ms": {
+        "median": 21.419839,
+        "p95": 49.651947
+      }
+    },
+    "twelve": {
+      "observations": 16,
+      "next_response_ms": {
+        "median": 178.469898,
+        "p95": 207.937374
+      },
+      "next_dispatch_ms": {
+        "median": 19.299532,
+        "p95": 48.332834999999996
+      },
+      "cancel_ack_ms": {
+        "median": 0.9806285,
+        "p95": 1.261614
+      },
+      "cancel_final_ms": {
+        "median": 20.810470499999997,
+        "p95": 50.120797
+      }
+    }
+  }
+}

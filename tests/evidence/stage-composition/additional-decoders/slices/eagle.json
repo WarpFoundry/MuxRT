@@ -1,0 +1,30 @@
+{
+  "12-1": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 60.69292914844891,
+    "request_tok_s": 60.88992169443804
+  },
+  "4-1": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 60.69292914844891,
+    "request_tok_s": 60.70811610645517
+  },
+  "4-2": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 60.69292914844891,
+    "request_tok_s": 60.686598707346725
+  },
+  "12-2": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 60.69292914844891,
+    "request_tok_s": 60.89222423855317
+  }
+}

@@ -109,17 +109,8 @@ impl Dispatcher {
     /// that has no other route instead of waiting forever behind a lifetime grant.
     pub fn fixed_capacity_denials(&mut self) -> Vec<(String, Value)> {
         let mut held = Ledger::new(&self.catalog.devices);
-        if !self
-            .residents
-            .iter()
-            .any(|(i, _)| self.catalog.plans[*i].fixed_memory.is_some())
-        {
+        if !self.charge_fixed_grants(&mut held) {
             return Vec::new();
-        }
-        for (i, r) in &self.residents {
-            if self.catalog.plans[*i].fixed_memory.is_some() {
-                held.charge(&r.charged);
-            }
         }
         let mut replies = Vec::new();
         self.entries.retain(|id,e| {

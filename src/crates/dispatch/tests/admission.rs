@@ -5181,3 +5181,42 @@ fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
         }
     }
 }
+
+#[test]
+fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
+    for (capacity, expected_route) in [(109, 0), (110, 2)] {
+        let mut cat = catalog();
+        cat.devices.insert("cpu".into(), capacity);
+        cat.plans[2].model = "large".into();
+        let holder = serde_json::from_value(plan("holder", "cpu", 40)).unwrap();
+        cat.plans.push(holder);
+        for p in &mut cat.plans[2..] {
+            p.fixed_memory = Some(contracts::FixedMemory {
+                outside_pool_mib: 0,
+            });
+            p.max_sessions = std::num::NonZeroUsize::new(1);
+        }
+        assert_eq!(cat.plans[3].fixed_peak()["cpu"], 50);
+        assert_eq!(cat.plans[2].fixed_peak()["cpu"], 60);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("warm", "holder", 0)).unwrap();
+        let warm = step(&mut d, "warm");
+        done(&mut d, &warm, true);
+
+        let mut background = job("background", "large", 0);
+        background.devices = vec!["gpu".into()];
+        d.add(background).unwrap();
+        let active = step(&mut d, "background");
+        d.add(job("foreground", "large", 4)).unwrap();
+        assert!(d.fixed_capacity_denials().is_empty());
+        assert_eq!(
+            d.should_yield_to(active.plan(), "foreground"),
+            expected_route == 0
+        );
+        if expected_route == 0 {
+            assert!(d.next_action().is_none());
+            done(&mut d, &active, false);
+        }
+        assert_eq!(step(&mut d, "foreground").plan(), expected_route);
+    }
+}

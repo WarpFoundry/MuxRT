@@ -34,6 +34,18 @@ impl Dispatcher {
         }
     }
 
+    /// Lifetime grants cannot be borrowed while their instances remain resident.
+    pub(super) fn charge_fixed_grants(&self, held: &mut Ledger) -> bool {
+        let mut charged = false;
+        for (&i, resident) in &self.residents {
+            if self.catalog.plans[i].fixed_memory.is_some() {
+                held.charge(&resident.charged);
+                charged = true;
+            }
+        }
+        charged
+    }
+
     pub(super) fn ledger(&self) -> Ledger<'_> {
         let mut ledger = Ledger::new(&self.catalog.devices);
         self.charges(|_, amount| ledger.charge(amount));

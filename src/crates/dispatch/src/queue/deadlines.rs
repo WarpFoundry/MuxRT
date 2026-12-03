@@ -154,9 +154,24 @@ impl Dispatcher {
         let now = Instant::now();
         let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
         let mut targets = Vec::new();
+        let mut fixed_grants = None;
         for (route, plan) in routes {
             if !self.has_session_slot(waiting, route) {
                 continue;
+            }
+            if plan.fixed_memory.is_some() && !self.residents.contains_key(&route) {
+                let held = fixed_grants.get_or_insert_with(|| {
+                    let mut ledger = Ledger::new(&self.catalog.devices);
+                    self.charge_fixed_grants(&mut ledger);
+                    ledger
+                });
+                if plan
+                    .resident_mib
+                    .iter()
+                    .any(|(domain, &need)| need > held.unreserved(domain))
+                {
+                    continue;
+                }
             }
             let mut owners = self
                 .residents

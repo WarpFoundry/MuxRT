@@ -20,7 +20,11 @@ def worker():
 
     class Counter:
         def __init__(self, plan):
-            self.device = plan["compute"][0]
+            device = plan["compute"][0]
+            self.device = "cuda:0" if device.startswith("cuda:GPU-") else device
+
+        def fixed_warmup(self, plan):
+            return {"sample": torch.ones(1, device=self.device).int().item()}
 
         def open(self, task, data):
             if data.get("hold"):

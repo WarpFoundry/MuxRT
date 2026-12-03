@@ -1,0 +1,154 @@
+{
+  "arms": {
+    "official": {
+      "decode_tok_s": 107.39767909331748,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 3.9658499458913017,
+          "paired_prompt_bootstrap_95": [
+            3.4627671490100895,
+            4.454479641737953
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "previous": {
+          "ratio": 0.616575920162266,
+          "paired_prompt_bootstrap_95": [
+            0.5986713985765403,
+            0.6349014906874663
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "ar": {
+      "decode_tok_s": 27.080620940936907,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 0.2521527575787429,
+          "paired_prompt_bootstrap_95": [
+            0.22449311265052177,
+            0.28878638302904563
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "previous": {
+          "ratio": 0.15547131852556623,
+          "paired_prompt_bootstrap_95": [
+            0.1389369703914849,
+            0.17731545074838945
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "previous": {
+      "decode_tok_s": 174.18403084092762,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.6218602888948812,
+          "paired_prompt_bootstrap_95": [
+            1.5750474910996486,
+            1.6703654169142257
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 6.432054538957015,
+          "paired_prompt_bootstrap_95": [
+            5.6396664615750005,
+            7.197508325229654
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "previous": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    },
+    "tree": {
+      "decode_tok_s": 198.50583036527036,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.8483251411121213,
+          "paired_prompt_bootstrap_95": [
+            1.749052325711555,
+            1.9554688343711888
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 7.3301801608690385,
+          "paired_prompt_bootstrap_95": [
+            6.700216092270803,
+            7.924162135618569
+          ],
+          "exact_requests": 27,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "previous": {
+          "ratio": 1.1396327746402566,
+          "paired_prompt_bootstrap_95": [
+            1.0792108214016225,
+            1.2069106857965373
+          ],
+          "exact_requests": 42,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
+    }
+  },
+  "sha256": {
+    "official": "206ac9563a2d9f8f179b26475ddca2528e97bed1e755cb749301957adf00300d",
+    "ar": "0f99875a2508addc47f00dc87884be7a34719ef01ab3ee0add0c4c44f82c3eae",
+    "previous": "d5656eb1f6e60c356d71b019fd5f43ac7f2444a8dec87e3507abd40068298b26",
+    "tree": "e5beb176d9f303ada83d6382b674e0545f54fb39fed11ed5e8cec0a03307bf56"
+  }
+}

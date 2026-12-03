@@ -1,0 +1,91 @@
+{
+  "model": "Qwen3-8B-FP8-DSpark-Tree",
+  "manifest_sha256": "f79b7d8c6135780c40e61e57932ecaa670bd716adbef3dc9b35947016861e1c8",
+  "compiler_package_importable": false,
+  "column_tile": 64,
+  "confidence_threshold": 0.0,
+  "side_branches": true,
+  "context": 320,
+  "input": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "Which planet is known as the Red Planet?"
+      },
+      {
+        "role": "assistant",
+        "content": "Mars."
+      },
+      {
+        "role": "user",
+        "content": "Repeat the planet name only."
+      }
+    ],
+    "max_tokens": 24,
+    "temperature": 0,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "profiles": {
+    "ar": {
+      "output": {
+        "input_tokens": 40,
+        "output_tokens": 3,
+        "text": "Mars",
+        "token_ids": [
+          44,
+          1561,
+          151645
+        ]
+      },
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808
+      }
+    },
+    "dspark": {
+      "output": {
+        "accepted_tokens": 2,
+        "branch_tokens": 0,
+        "fork_hits_by_depth": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "input_tokens": 40,
+        "output_tokens": 3,
+        "proposed_tokens": 14,
+        "sibling_hits": 0,
+        "text": "Mars",
+        "token_ids": [
+          44,
+          1561,
+          151645
+        ],
+        "tree_rounds": 1,
+        "verification_steps": 1,
+        "verification_tokens": 2
+      },
+      "fixed_memory": {
+        "backend": "cuda-private-async",
+        "peak_mib": 15360,
+        "pool_limit_bytes": 14898167808
+      }
+    }
+  },
+  "target_checkpoint_shards": [
+    "model-00001-of-00002.safetensors",
+    "model-00002-of-00002.safetensors"
+  ],
+  "target_shards_share_source_inodes": true,
+  "draft_checkpoint_shards": [
+    "model.safetensors"
+  ],
+  "draft_shards_share_source_inodes": true
+}

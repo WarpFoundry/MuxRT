@@ -402,7 +402,7 @@ def build_target(
     return worker, command, plan
 
 
-def describe_targets(folder, args, queues, root, binders):
+def describe_targets(folder, args, queues, root, binders, *, selected_profile=None):
     declaration = package_file(folder)
     if declaration is None:
         raise ValueError(f"missing model package declaration in {folder}")
@@ -417,7 +417,8 @@ def describe_targets(folder, args, queues, root, binders):
         raise ValueError("model package must declare tasks and deployment targets")
     release, revision = artifacts(folder, declaration, spec["files"], source)
     model = spec.get("model", folder.name)
-    return describe_release(args, queues, root, binders, spec, model, release, revision, declaration)
+    return describe_release(args, queues, root, binders, spec, model, release, revision, declaration,
+                            selected_profile=selected_profile)
 
 
 def check_stage_placement(composition, device):
@@ -445,13 +446,15 @@ def check_stage_placement(composition, device):
                 )
 
 
-def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False):
+def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False, selected_profile=None):
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
         target = spec["targets"].get(queue["provider"])
         if target is None or not queue["ready"]:
             continue
         for profile, config in target_profiles(target):
+            if selected_profile is not None and profile != selected_profile:
+                continue
             candidate = (
                 device
                 if profile is None

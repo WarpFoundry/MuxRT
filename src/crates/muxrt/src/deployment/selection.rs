@@ -216,7 +216,7 @@ pub fn choose(
             .map(|(id, q)| (id.to_string(), (*q).clone()))
             .collect();
         let result = bridge::bind(
-            &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python}),
+            &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python,"profile":row.profile}),
         )?;
         let mut eligible = Vec::new();
         let mut rejected: Vec<String> = result

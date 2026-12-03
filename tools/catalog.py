@@ -22,7 +22,7 @@ def devices():
     return discover(ROOT)[0]
 
 
-def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters):
+def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None):
     choices = []
     backend_errors = []
     package_targets = ()
@@ -42,7 +42,7 @@ def local_candidates(folder, args, capacity, features, queues, backends, errors,
             break
     if packaged and not choices:
         workers, candidates, rejected, package_targets = model_package.describe_targets(
-            folder.resolve(), args, queues, ROOT, binders
+            folder.resolve(), args, queues, ROOT, binders, selected_profile=selected_profile
         )
         choices.append((workers, candidates))
         for device, reason in rejected.items():
@@ -112,7 +112,7 @@ def build(args):
             choices, backend_errors = [({plugin: cloud["plugins"][plugin]}, [plan])], []
         else:
             choices, backend_errors = local_candidates(folder, args, capacity, features, queues,
-                backends, errors, package_binders, overrides, default_adapters)
+                backends, errors, package_binders, overrides, default_adapters, row.get("profile"))
         if not choices:
             if backend_errors:
                 raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))

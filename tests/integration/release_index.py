@@ -31,6 +31,10 @@ def run():
         device = root / "device_plugin.py"
         device.write_text("""PLUGIN_ID='test'
 DEVICE_ABI=1
+def bind_package(queue, target, release):
+ from pathlib import Path
+ Path(__file__).with_name('unselected-bind').touch()
+ raise ValueError('unselected test profile invoked its device binder')
 def probe():
  return {'domains':{'cuda:test':4096},'compute':{'cuda:test':dict(ready=True,memory_domains=['cuda:test'],features=['test-arch'])}}
 """)
@@ -167,7 +171,14 @@ def probe():
             cloud_row = row.copy()
             row.clear()
             row.update(path=str(preferred), device="cuda:test", profile="plain")
+            marker = root / "unselected-bind"
+            unused = dict(target, profile="unused", provider_options={})
+            spec["targets"]["test"].append(unused)
+            manifest.write_text(json.dumps(spec))
             (plain,) = build()["plans"]
+            assert not marker.exists(), "local profile selection ran an unrelated device binder"
+            spec["targets"]["test"].pop()
+            manifest.write_text(json.dumps(spec))
             assert plain["profile"] == "plain"
             del row["profile"]
             assert {p["profile"] for p in build()["plans"]} == {"plain", "experimental"}
@@ -205,6 +216,13 @@ def probe():
             staged_manifest.write_text(json.dumps(fallback_spec))
             (fallback,) = build()["plans"]
             assert fallback["profile"] == "compatible" and fallback["options"]["muxrt_resolution"]["route"] == "fallback"
+            fallback_spec["targets"]["test"].append(unused)
+            staged_manifest.write_text(json.dumps(fallback_spec))
+            row["profile"] = "compatible"
+            (fallback,) = build()["plans"]
+            assert fallback["profile"] == "compatible"
+            assert not marker.exists(), "fallback profile selection ran an unrelated device binder"
+            del row["profile"]
             staged_manifest.write_text(json.dumps(staged))
             del row["fallback_package"]
             assert "no compatible optimized release" in build(success=False)

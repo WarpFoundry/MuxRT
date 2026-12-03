@@ -29,7 +29,7 @@ def bind(req):
         queues = req["queues"]
         binders = package_binders(extension, {q["provider"] for q in queues.values()})
         workers, plans, errors, _ = model_package.describe_targets(
-            Path(req["fallback"]), args, queues, ROOT, binders
+            Path(req["fallback"]), args, queues, ROOT, binders, selected_profile=req.get("profile")
         )
         return dict(workers=workers, plans=plans, rejected=list(errors.values()))
 

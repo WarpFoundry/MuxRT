@@ -1,0 +1,116 @@
+{
+  "fused-prior": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 336.658,
+    "per_start_median_ms": [
+      335.71,
+      338.202
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "fused-current": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 334.137,
+    "per_start_median_ms": [
+      332.513,
+      334.608
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "fused-released": {
+    "starts": 1,
+    "warm_requests": 3,
+    "warm_median_ms": 334.4,
+    "per_start_median_ms": [
+      334.4
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "base-prior": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 331.044,
+    "per_start_median_ms": [
+      330.757,
+      331.47
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "base-current": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 330.043,
+    "per_start_median_ms": [
+      329.81,
+      330.277
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "base-released": {
+    "starts": 1,
+    "warm_requests": 3,
+    "warm_median_ms": 328.962,
+    "per_start_median_ms": [
+      328.962
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "w8-prior": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 320.831,
+    "per_start_median_ms": [
+      322.193,
+      318.632
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "w8-current": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 319.956,
+    "per_start_median_ms": [
+      319.166,
+      319.977
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "w8-released": {
+    "starts": 1,
+    "warm_requests": 3,
+    "warm_median_ms": 318.941,
+    "per_start_median_ms": [
+      318.941
+    ],
+    "next_request_h2d_weight_bytes": 0
+  },
+  "bounded-same-grant": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 2237.723,
+    "per_start_median_ms": [
+      2180.93,
+      2287.894
+    ]
+  },
+  "resident-same-grant": {
+    "starts": 2,
+    "warm_requests": 6,
+    "warm_median_ms": 334.613,
+    "per_start_median_ms": [
+      334.339,
+      334.629
+    ]
+  },
+  "bounded-transfer": {
+    "starts": 1,
+    "warm_requests": 3,
+    "warm_median_ms": 2271.191,
+    "per_start_median_ms": [
+      2271.191
+    ],
+    "next_request_h2d_weight_bytes": 15256780800
+  }
+}

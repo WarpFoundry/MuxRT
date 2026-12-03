@@ -1,0 +1,1 @@
+{"messages": [{"role": "user", "content": "Copy this sequence exactly: red blue green gold red blue green gold red blue green gold."}], "max_tokens": 12, "chat_template_kwargs": {"enable_thinking": false}}

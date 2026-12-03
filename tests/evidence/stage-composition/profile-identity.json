@@ -1,0 +1,67 @@
+[
+  {
+    "provider": "compact",
+    "weight": 2,
+    "revision": "e435c2228a7bb800cdfbb3498a3c72919e051cf9d54001b4c635a68a545fe994",
+    "key": "2d7233f1dd7290f33222fdae661aaa2bd68dde037ea25ad71f97f1c99718fa8a",
+    "source": "measured",
+    "tensor_bytes": 1,
+    "load_peak_mib": 252,
+    "output": [
+      4,
+      8
+    ]
+  },
+  {
+    "provider": "compact",
+    "weight": 2,
+    "revision": "e435c2228a7bb800cdfbb3498a3c72919e051cf9d54001b4c635a68a545fe994",
+    "key": "2d7233f1dd7290f33222fdae661aaa2bd68dde037ea25ad71f97f1c99718fa8a",
+    "source": "cache",
+    "tensor_bytes": 1,
+    "load_peak_mib": 252,
+    "output": [
+      4,
+      8
+    ]
+  },
+  {
+    "provider": "expanded",
+    "weight": 2,
+    "revision": "013d85604896c5c700291ee528556f7e964e03dbd2089f885da8e2d3d5c2ce9f",
+    "key": "3db7eee2b06251c8e80b044bf067e2ad321ab53744d045b4a69549d094e2a156",
+    "source": "measured",
+    "tensor_bytes": 67108864,
+    "load_peak_mib": 284,
+    "output": [
+      4,
+      8
+    ]
+  },
+  {
+    "provider": "expanded",
+    "weight": 3,
+    "revision": "c23ea462f691af4cbd8167d83cba83ec02fefe1565c9909418b8e77bf470aa36",
+    "key": "388dccb3deb12a60244548eebfaf4dfd6c9ab1ff9cc82cbb7c3243613ad7d359",
+    "source": "measured",
+    "tensor_bytes": 67108864,
+    "load_peak_mib": 284,
+    "output": [
+      6,
+      12
+    ]
+  },
+  {
+    "provider": "expanded",
+    "weight": 3,
+    "revision": "c23ea462f691af4cbd8167d83cba83ec02fefe1565c9909418b8e77bf470aa36",
+    "key": "388dccb3deb12a60244548eebfaf4dfd6c9ab1ff9cc82cbb7c3243613ad7d359",
+    "source": "cache",
+    "tensor_bytes": 67108864,
+    "load_peak_mib": 284,
+    "output": [
+      6,
+      12
+    ]
+  }
+]

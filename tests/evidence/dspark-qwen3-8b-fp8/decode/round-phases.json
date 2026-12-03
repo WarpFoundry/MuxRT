@@ -1,0 +1,170 @@
+[
+  {
+    "id": "gsm8k/0",
+    "steps": 10,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 294.6597423553467,
+      "draft_body": 59.23484754562378,
+      "draft_vocabulary": 29.316256046295166,
+      "draft_selection": 3.433888018131256,
+      "draft": 92.57283306121826
+    }
+  },
+  {
+    "id": "gsm8k/1",
+    "steps": 11,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 322.4112033843994,
+      "draft_body": 64.88160037994385,
+      "draft_vocabulary": 32.24003219604492,
+      "draft_selection": 3.5757440328598022,
+      "draft": 101.34102630615234
+    }
+  },
+  {
+    "id": "gsm8k/2",
+    "steps": 9,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 266.42463874816895,
+      "draft_body": 53.33897638320923,
+      "draft_vocabulary": 26.376896381378174,
+      "draft_selection": 3.2918400317430496,
+      "draft": 83.55519962310791
+    }
+  },
+  {
+    "id": "gsm8k/3",
+    "steps": 12,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 355.16147232055664,
+      "draft_body": 70.80239915847778,
+      "draft_vocabulary": 35.172703981399536,
+      "draft_selection": 5.068544030189514,
+      "draft": 111.8077449798584
+    }
+  },
+  {
+    "id": "gsm8k/4",
+    "steps": 12,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 352.9629440307617,
+      "draft_body": 71.43180894851685,
+      "draft_vocabulary": 35.173280000686646,
+      "draft_selection": 7.129087969660759,
+      "draft": 114.4356164932251
+    }
+  },
+  {
+    "id": "gsm8k/5",
+    "steps": 10,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 294.6903018951416,
+      "draft_body": 59.21836757659912,
+      "draft_vocabulary": 29.302976369857788,
+      "draft_selection": 5.140160039067268,
+      "draft": 94.24697589874268
+    }
+  },
+  {
+    "id": "gsm8k/6",
+    "steps": 9,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 264.9894714355469,
+      "draft_body": 53.29145574569702,
+      "draft_vocabulary": 26.375295877456665,
+      "draft_selection": 4.152640029788017,
+      "draft": 84.33299255371094
+    }
+  },
+  {
+    "id": "gsm8k/7",
+    "steps": 12,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 358.0764808654785,
+      "draft_body": 71.02297639846802,
+      "draft_vocabulary": 35.16364812850952,
+      "draft_selection": 6.10547199845314,
+      "draft": 113.04604911804199
+    }
+  },
+  {
+    "id": "math500/0",
+    "steps": 9,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 264.5227165222168,
+      "draft_body": 53.33497619628906,
+      "draft_vocabulary": 26.385504007339478,
+      "draft_selection": 6.712960064411163,
+      "draft": 86.97619247436523
+    }
+  },
+  {
+    "id": "math500/1",
+    "steps": 10,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 294.71273612976074,
+      "draft_body": 59.696768283843994,
+      "draft_vocabulary": 29.319711923599243,
+      "draft_selection": 5.654271945357323,
+      "draft": 95.26307010650635
+    }
+  },
+  {
+    "id": "mbpp/0",
+    "steps": 12,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 353.426082611084,
+      "draft_body": 88.5581431388855,
+      "draft_vocabulary": 35.18067216873169,
+      "draft_selection": 8.671456098556519,
+      "draft": 133.13110446929932
+    }
+  },
+  {
+    "id": "mbpp/1",
+    "steps": 11,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 322.80610847473145,
+      "draft_body": 64.1371841430664,
+      "draft_vocabulary": 32.23788833618164,
+      "draft_selection": 7.160351932048798,
+      "draft": 104.17677021026611
+    }
+  },
+  {
+    "id": "mt-bench/0",
+    "steps": 21,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 621.4259510040283,
+      "draft_body": 123.15113592147827,
+      "draft_vocabulary": 61.55068802833557,
+      "draft_selection": 14.853088080883026,
+      "draft": 200.8108777999878
+    }
+  },
+  {
+    "id": "mt-bench/1",
+    "steps": 12,
+    "tokens": 63,
+    "stage_ms": {
+      "target": 351.38975715637207,
+      "draft_body": 70.72048044204712,
+      "draft_vocabulary": 35.171712160110474,
+      "draft_selection": 10.029216051101685,
+      "draft": 116.61849689483643
+    }
+  }
+]

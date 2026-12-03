@@ -420,6 +420,21 @@ def describe_targets(folder, args, queues, root, binders):
     return describe_release(args, queues, root, binders, spec, model, release, revision, declaration)
 
 
+def check_stage_device(composition, device):
+    # Placement precedes native plan validation. Only selected providers constrain
+    # the physical queue; an unused implementation may target different hardware.
+    for stage, slots in composition["stages"].items():
+        for slot, requirement in slots.items():
+            provider = requirement.get("provider")
+            if provider is None:
+                continue
+            supported = composition["providers"][provider]["devices"]
+            if device not in supported and device.partition(":")[0] not in supported:
+                raise IncompatibleTarget(
+                    f"{stage}.{slot}: provider {provider} cannot execute on {device}"
+                )
+
+
 def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False):
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
@@ -435,6 +450,8 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
             if not set(config.get("requires", [])) <= set(queue.get("features", [])):
                 continue
             try:
+                if "stage_composition" in config:
+                    check_stage_device(config["stage_composition"], device)
                 worker, command, plan = build_target(
                     args,
                     root,

@@ -1,0 +1,15 @@
+{
+  "rounds_per_step": 12,
+  "slice_ms": 96,
+  "cooperative_yield": true,
+  "exact": 128,
+  "distinct_prompts": 64,
+  "reference": {
+    "request_tok_s": 322.4615080818578,
+    "decode_tok_s": 336.40338376603967
+  },
+  "replay": {
+    "request_tok_s": 326.937972348366,
+    "decode_tok_s": 340.8667337307531
+  }
+}

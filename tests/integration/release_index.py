@@ -83,6 +83,14 @@ def probe():
             providers={"native": dict(offers=contract, devices=["npu"])},
         )
         staged_manifest.write_text(json.dumps(staged))
+        python_only = package("incompatible-python", "test-arch", 1)
+        python_spec = json.loads(staged_manifest.read_text())
+        python_target = python_spec["targets"]["test"]
+        del python_target["native_worker"]
+        python_target["entrypoint"] = "model:load"
+        python_spec["files"] = ["model.py"]
+        (python_only / "model.py").write_text("def load(context): raise AssertionError('incompatible target')")
+        (python_only / "muxrt_model.json").write_text(json.dumps(python_spec))
         cmd = [
             sys.executable,
             ROOT / "tools/publish_index.py",
@@ -91,6 +99,7 @@ def probe():
             slow,
             preferred,
             bad_stage,
+            python_only,
         ]
         dep = root / "deployment.json"
         row = dict(
@@ -136,9 +145,14 @@ def probe():
             provider.write_text("#!/bin/sh\nprintf '%s\\n' '" + json.dumps(fragment) + "'\n")
             provider.chmod(0o755)
             binary = os.getenv("MUXRT_BIN") or ROOT / "target/release/muxrt"
+            # Record attempts to enter an optional runtime on the native-only host.
+            attempted = root / "python-called"
+            (tools / "python3").write_text(f"#!/bin/sh\n: > '{attempted}'\nexit 1\n")
+            (tools / "python3").chmod(0o755)
             direct = subprocess.run([binary, "resolve", dep], check=True, text=True, capture_output=True,
                 env=dict(os.environ, PATH=str(tools), MUXRT_CACHE=str(root / "cache"),
                          MUXRT_DEVICE_INVENTORY=str(provider)))
+            assert not attempted.exists(), "an incompatible stage invoked the optional Python adapter"
             native = json.loads(direct.stdout)["plans"][0]
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
             # Users can pin a profile even if another was ranked faster.

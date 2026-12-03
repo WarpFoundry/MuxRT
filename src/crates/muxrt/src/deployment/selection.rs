@@ -46,12 +46,11 @@ fn policy(p: &Value, row: &Row) -> bool {
                 && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
         })
 }
-fn check_stages(plan: &Value) -> Result<()> {
-    if let Some(spec) = plan.get("stage_composition") {
+fn check_stages(target: &Value, devices: &[String]) -> Result<()> {
+    if let Some(spec) = target.get("stage_composition") {
         let composition: contracts::StageComposition =
             serde_json::from_value(spec.clone()).context("invalid stage composition")?;
-        let devices: Vec<String> = serde_json::from_value(plan["compute"].clone())?;
-        composition.resolve(&devices)?;
+        composition.resolve(devices)?;
     }
     Ok(())
 }
@@ -140,6 +139,10 @@ pub fn choose(
                         continue;
                     }
                 }
+                if let Err(reason) = check_stages(target, std::slice::from_ref(id)) {
+                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                    continue;
+                }
                 let (command, mut p) = match binding::bind(entry, id, q, profile, target, extension)
                 {
                     Ok(Some(bound)) => bound,
@@ -150,10 +153,6 @@ pub fn choose(
                     }
                 };
                 if !policy(&p, row) {
-                    continue;
-                }
-                if let Err(reason) = check_stages(&p) {
-                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
                     continue;
                 }
                 let mut missing = 0u128;
@@ -231,7 +230,8 @@ pub fn choose(
             .iter()
             .filter(|p| policy(p, row))
         {
-            match check_stages(candidate) {
+            let devices: Vec<String> = serde_json::from_value(candidate["compute"].clone())?;
+            match check_stages(candidate, &devices) {
                 Ok(()) => eligible.push(candidate),
                 Err(reason) => rejected.push(reason.to_string()),
             }

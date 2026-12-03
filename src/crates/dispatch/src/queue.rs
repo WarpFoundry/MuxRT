@@ -82,6 +82,8 @@ struct Entry {
     protection: Option<Box<stream_checkpoint::Protection>>,
     pending_input: Option<InputChunk>,
     input_accepted_at: Option<Instant>,
+    input_target_ms: Option<std::num::NonZeroU64>,
+    input_slice_start_ms: f64,
     cache_wait: Option<(String, u64)>,
     optional_cache_growth: Option<(String, u64)>,
     wanted_object: Option<ObjectDemand>,
@@ -721,6 +723,8 @@ impl Dispatcher {
                 last_boundary_next_sequence: None,
                 pending_input: None,
                 input_accepted_at: None,
+                input_target_ms: None,
+                input_slice_start_ms: 0.,
                 cache_wait: None,
                 optional_cache_growth: None,
                 wanted_object: None,
@@ -1277,11 +1281,25 @@ impl Dispatcher {
             self.catalog.plans[plan].step_batch_group(progress.batch_key, &progress.telemetry);
         self.sequence += 1;
         e.ticket = self.sequence;
-        e.since = self.tick;
+        // Let short cooperative steps spend one configured service slice before
+        // resetting the chunk's queue age. Other requests age on every turn.
+        let retain_age = e.input_target_ms.is_some()
+            && self.policy.schedules_deadlines()
+            && self
+                .catalog
+                .step_slice_ms
+                .is_some_and(|slice| e.working_ms - e.input_slice_start_ms < slice.get() as f64);
+        if !retain_age {
+            e.since = self.tick;
+            e.input_slice_start_ms = e.working_ms;
+        }
         if e.job.trace {
             let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
             if let Action::Input { chunk, .. } = a {
                 row["input_sequence"] = json!(chunk.sequence);
+                if let Some(target) = e.input_target_ms {
+                    row["response_target_ms"] = json!(target);
+                }
                 if let Some(at) = e.input_accepted_at {
                     row["input_accepted_us"] = json!(at.duration_since(self.origin).as_micros());
                 }
@@ -1307,6 +1325,7 @@ impl Dispatcher {
                 e.batch_group = None;
                 return None;
             }
+            e.input_target_ms = None;
             e.input_wait = true;
             e.last_boundary_next_sequence = Some(e.next_input);
             e.batch_group = None;

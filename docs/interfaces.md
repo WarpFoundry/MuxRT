@@ -73,3 +73,15 @@ SDK 直连和共享服务可将运行事件写入同一目录。启动进程前�
 ### Worker execution timing
 
 Set `MUXRT_MEASURE_WORKER_STEPS=1` before starting a cooperative Python worker and request a trace to inspect its host-side execution time. A single tick reports `resources.worker_step_us`. Batched forwards and ticks report the same `worker_batch_us` interval on each successful row. Count that interval once per batch. Timing begins after parsing the command and ends before the final pool sample, response encoding and transport. Asynchronous device work can outlive this interval. Compare it to the service dispatch-to-finish time when diagnosing contention. The default leaves the timing clock disabled.
+
+### Response target for an input chunk
+
+A shared-service client can set `response_target_ms` on an individual append. The positive integer is measured from dispatcher acceptance until the next input boundary or final response. The interactive policy uses it when ordering runnable work and computing the time available for competing steps. Reaching the target leaves the session live. The request's existing `deadline_ms` continues to govern expiry and cancellation across the whole session. Every append selects its own target. After a rejected chunk, send the target again when retrying its sequence.
+
+```json
+{"append_input":"stream-7","response_target_ms":120,"chunk":{"sequence":0,"end":false,"data":{"value":17}}}
+```
+
+With native HTTP, send the same body to `/muxrt/v1/input` with `id` in place of `append_input`. Rust service clients can call `Client::append_input_with_target`. Omitting the field preserves the existing scheduling path. Direct single-instance SDK execution has no shared queue to arbitrate.
+
+For an active target with an unknown number of steps to the next boundary, one measured step gives insufficient information to promise time to competing work. The interactive policy retains the input's queue age across short steps for up to a configured service slice (`step_slice_ms`, charged using completed dispatch time). Other ready requests continue to age, and the scheduler reconsiders them at each step. An indivisible worker step can exceed the slice. When tracing is enabled, the input dispatch row records the sequence, service acceptance timestamp and selected target. The final response trace contains intermediate yields in the same clock domain.

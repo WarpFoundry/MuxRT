@@ -38,10 +38,11 @@ async def trial():
         folder = Path(tmp)
         (folder / "muxrt_model.py").write_text(MODEL)
         config = json.loads(subprocess.check_output([
-            sys.executable, ROOT / "tools/catalog.py", folder, "--python", sys.executable
+            sys.executable, ROOT / "tools/catalog.py", folder, "--python", sys.executable, "--device", "cpu:0"
         ]))
         body = {"model": "interactive", "messages": [{"role":"user", "content":"start"}], "max_tokens": 1}
-        with serve(folder, config, dict(os.environ, MUXRT_CACHE=str(folder / "cache"))) as sock:
+        binary = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / "release/muxrt"
+        with serve(folder, config, dict(os.environ, MUXRT_CACHE=str(folder / "cache")), binary=binary) as sock:
             async with TestClient(TestServer(application(sock))) as client:
                 for route in ["/v1/chat/completions", "/v1/messages"]:
                     response = await client.post(route, json=body)
@@ -49,16 +50,23 @@ async def trial():
                     assert response.status == 422 and "additional input" in error["message"], (response.status, error)
                     assert error["type"] == "invalid_request_error"
                     assert not any(owner.get("request") for owner in call(sock, {"resources": True})["owners"])
-                for options in [{}, {"id": "client-owned"}]:
+                for options in [{}, {"id": "client-owned", "trace": True}]:
                     response = await client.post("/muxrt/v1/infer", json=dict(
                         model="interactive", task="chat", input={}, **options))
                     first = await response.json()
                     assert first.get("partial") == {"need":"value"} and first["next_sequence"] == 0, first
                     if options:
                         assert first["id"] == options["id"]
-                    final = await client.post("/muxrt/v1/input", json={
-                        "id":first["id"], "chunk":{"sequence":0, "end":True, "data":{"value":17}}})
-                    assert (await final.json())["ok"] == {"value":17}
+                    append = {"id":first["id"], "chunk":{"sequence":0, "end":True, "data":{"value":17}}}
+                    if options:
+                        bad = await client.post("/muxrt/v1/input", json=dict(append, response_target_ms=0))
+                        assert bad.status == 400
+                        append["response_target_ms"] = 120
+                    final = await client.post("/muxrt/v1/input", json=append)
+                    receipt = await final.json()
+                    assert receipt["ok"] == {"value":17}
+                    if options:
+                        assert receipt["trace"][-1]["response_target_ms"] == 120
 
                 ident = "late-input"
                 opened = await client.post("/muxrt/v1/infer", json=dict(

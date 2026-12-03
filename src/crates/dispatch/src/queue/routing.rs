@@ -212,7 +212,7 @@ impl Dispatcher {
             .collect();
         ranked.sort_by_key(|(rank, e)| (*rank, e.ticket));
         let has_deadlines = self.policy.schedules_deadlines()
-            && ranked.iter().any(|(_, e)| e.job.deadline_ms.is_some());
+            && ranked.iter().any(|(_, e)| e.scheduling_ms(now).is_some());
         if has_deadlines {
             for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
                 self.order_deadlines(group, now);

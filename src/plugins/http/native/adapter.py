@@ -12,10 +12,16 @@ async def infer(service, body):
 
 
 async def append(service, body):
-    fields(body, {"id","chunk"})
+    fields(body, {"id","chunk","response_target_ms"})
     if not isinstance(body.get("chunk"),dict):
         raise APIError(400,"chunk must be an object")
-    return checked(await service.command({"append_input":name(body,"id"),"chunk":body["chunk"]}))
+    command = {"append_input":name(body,"id"),"chunk":body["chunk"]}
+    if "response_target_ms" in body:
+        target = body["response_target_ms"]
+        if type(target) is not int or not 0 < target < 2**64:
+            raise APIError(400, "response_target_ms must be a positive integer")
+        command["response_target_ms"] = target
+    return checked(await service.command(command))
 
 
 async def cancel(service, body):

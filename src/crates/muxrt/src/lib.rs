@@ -71,6 +71,15 @@ impl Client {
     pub fn append_input(&self, id: &str, chunk: &InputChunk) -> Result<Value> {
         self.exchange(json!({"append_input":id, "chunk":chunk}))
     }
+    /// Ask the shared scheduler to serve this append within a soft response target.
+    pub fn append_input_with_target(
+        &self,
+        id: &str,
+        chunk: &InputChunk,
+        target_ms: std::num::NonZeroU64,
+    ) -> Result<Value> {
+        self.exchange(json!({"append_input":id, "chunk":chunk, "response_target_ms":target_ms}))
+    }
     /// Move a live session at its next safe point to a compatible resident plan.
     pub fn relocate(&self, id: &str, target: &str, staging_mib: u64) -> Result<Value> {
         self.exchange(json!({"relocate":id, "target":target, "staging_mib":staging_mib}))

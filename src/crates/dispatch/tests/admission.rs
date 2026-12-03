@@ -4997,3 +4997,85 @@ fn fixed_graphs_and_cache_are_resident_while_load_and_forward_have_distinct_peak
     assert!(accounting.session_mib.is_empty());
     assert_eq!(accounting.for_worker().session_mib["host"], 3);
 }
+
+#[test]
+fn missed_input_target_never_expires_the_stream_or_carries_into_the_next_append() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.add(job("stream", "large", 0)).unwrap();
+    let wait = || serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+    let chunk = |sequence| serde_json::from_value(json!({"sequence":sequence,"data":{}})).unwrap();
+    let open = step(&mut d, "stream");
+    d.complete(&open, wait(), 1.);
+    d.append_input_with_target("stream", chunk(0), std::num::NonZeroU64::new(1))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    assert!(d.expire_replies().is_empty());
+    assert!(d.next_deadline_in().is_none());
+    let input = d.next_action().unwrap();
+    assert!(matches!(input, Action::Input { .. }));
+    assert!(d.retry_rejected_input(&input, 1.));
+    d.append_input_with_target("stream", chunk(0), std::num::NonZeroU64::new(2))
+        .unwrap();
+    let retry = d.next_action().unwrap();
+    assert_eq!(
+        d.complete(&retry, wait(), 1.).unwrap().1["next_sequence"],
+        1
+    );
+    d.append_input("stream", chunk(1)).unwrap();
+    let last = d.next_action().unwrap();
+    let finished = serde_json::from_value(json!({"phase":"final","output":42})).unwrap();
+    let (_, reply) = d.complete(&last, finished, 1.).unwrap();
+    assert_eq!(reply["ok"], 42);
+    let trace = reply["trace"].as_array().unwrap();
+    assert_eq!(trace[1]["response_target_ms"], 2);
+    assert_eq!(trace[2]["input_sequence"], 1);
+    assert!(trace[2].get("response_target_ms").is_none());
+}
+
+#[test]
+fn short_turns_share_a_slice_and_a_waiting_peer_still_gets_the_device() {
+    let mut cat = catalog();
+    cat.step_slice_ms = std::num::NonZeroU64::new(6);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("stream", "large", 0)).unwrap();
+    let open = step(&mut d, "stream");
+    let wait = serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+    d.complete(&open, wait, 1.);
+    d.add(job("peer", "large", 0)).unwrap();
+    let chunk = serde_json::from_value(json!({"sequence":0,"data":{}})).unwrap();
+    d.append_input_with_target("stream", chunk, std::num::NonZeroU64::new(120))
+        .unwrap();
+    let first = d.next_action().unwrap();
+    assert!(matches!(first, Action::Input { .. }));
+    done(&mut d, &first, false);
+    for _ in 1..6 {
+        let turn = step(&mut d, "stream");
+        done(&mut d, &turn, false);
+    }
+    let peer = step(&mut d, "peer");
+    done(&mut d, &peer, true);
+    let next = step(&mut d, "stream");
+    done(&mut d, &next, true);
+    assert!(d.idle());
+}
+
+#[test]
+fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
+    let mut cat = catalog();
+    cat.plans[1].resident_mib.insert("gpu".into(), 1);
+    cat.plans[1].step_ms = 10000;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("stream", "large", 0)).unwrap();
+    let open = step(&mut d, "stream");
+    let wait = serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+    d.complete(&open, wait, 1.);
+    let chunk = serde_json::from_value(json!({"sequence":0,"data":{}})).unwrap();
+    d.append_input_with_target("stream", chunk, std::num::NonZeroU64::new(1))
+        .unwrap();
+    let mut hard = job("hard", "other", 0);
+    hard.deadline_ms = Some(5000);
+    d.add(hard).unwrap();
+    let first = step(&mut d, "hard");
+    done(&mut d, &first, true);
+    assert!(matches!(d.next_action(), Some(Action::Input { .. })));
+}

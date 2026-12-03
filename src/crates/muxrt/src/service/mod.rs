@@ -53,7 +53,7 @@ enum Event {
     Relocate(relocation::Move),
     Moved(relocation::Finished),
     Submit(Request, Reply, bool),
-    Append(String, InputChunk, Reply),
+    Append(String, InputChunk, Option<std::num::NonZeroU64>, Reply),
     Cancel(String, Reply),
     Prepared(usize, Result<(), String>, f64),
     Captured(BoundaryCapture, Result<SavedBoundary, String>),

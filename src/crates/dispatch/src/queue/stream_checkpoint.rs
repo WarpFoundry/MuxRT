@@ -90,6 +90,7 @@ impl Entry {
         let protection = self.protection.as_mut().unwrap();
         let partial = Arc::unwrap_or_clone(protection.pending.take().unwrap());
         protection.replay = None;
+        self.input_target_ms = None;
         self.input_wait = true;
         self.last_boundary_next_sequence = Some(self.next_input);
         json!({"await_input":true,"next_sequence":self.next_input,"partial":partial,"checkpoint":result})

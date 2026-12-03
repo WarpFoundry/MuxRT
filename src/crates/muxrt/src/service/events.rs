@@ -282,23 +282,25 @@ pub(super) fn event(
                 }
             }
         }
-        Event::Append(id, chunk, reply) => match core.append_input(&id, chunk) {
-            Ok(()) => {
-                clients.insert(id, reply);
-            }
-            Err(e) => {
-                let mut response = e
-                    .downcast_ref::<dispatch::queue::StreamDeadline>()
-                    .map(|expiry| expiry.response.clone())
-                    .unwrap_or_else(|| json!({"error":e.to_string()}));
-                if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
-                    response = loss.response();
-                    response["error"] = json!(e.to_string());
+        Event::Append(id, chunk, target, reply) => {
+            match core.append_input_with_target(&id, chunk, target) {
+                Ok(()) => {
+                    clients.insert(id, reply);
                 }
-                response["id"] = json!(id);
-                let _ = reply.send(response);
+                Err(e) => {
+                    let mut response = e
+                        .downcast_ref::<dispatch::queue::StreamDeadline>()
+                        .map(|expiry| expiry.response.clone())
+                        .unwrap_or_else(|| json!({"error":e.to_string()}));
+                    if let Some(loss) = e.downcast_ref::<dispatch::queue::StreamLoss>() {
+                        response = loss.response();
+                        response["error"] = json!(e.to_string());
+                    }
+                    response["id"] = json!(id);
+                    let _ = reply.send(response);
+                }
             }
-        },
+        }
         Event::Cancel(id, reply) => {
             let answer = match core.cancel(&id) {
                 Ok(queued) => {

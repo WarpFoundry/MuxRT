@@ -62,6 +62,16 @@ impl StreamReceipts {
 
 impl Dispatcher {
     pub fn append_input(&mut self, id: &str, chunk: InputChunk) -> Result<()> {
+        self.append_input_with_target(id, chunk, None)
+    }
+
+    /// A soft target covers this append through its next boundary or completion.
+    pub fn append_input_with_target(
+        &mut self,
+        id: &str,
+        chunk: InputChunk,
+        target_ms: Option<std::num::NonZeroU64>,
+    ) -> Result<()> {
         if let Some(receipt) = self.stream_receipts.take(id) {
             return Err(receipt);
         }
@@ -84,6 +94,8 @@ impl Dispatcher {
             e.next_input
         );
         e.input_accepted_at = Some(now);
+        e.input_target_ms = target_ms;
+        e.input_slice_start_ms = e.working_ms;
         e.next_input += 1;
         // Appending changes the state used to predict the next forward.
         e.next_work_mib = None;
@@ -101,6 +113,7 @@ impl Dispatcher {
             self.residents.get_mut(plan).unwrap().busy = None;
             let e = self.entries.get_mut(id).unwrap();
             e.in_step = false;
+            e.input_target_ms = None;
             e.next_input = chunk.sequence;
             e.working_ms += ms;
             e.cancelled |= e.remaining_ms(Instant::now()) == Some(0.);

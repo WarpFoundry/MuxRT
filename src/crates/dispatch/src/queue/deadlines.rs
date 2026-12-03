@@ -64,6 +64,19 @@ impl std::fmt::Display for StreamDeadline {
 impl std::error::Error for StreamDeadline {}
 
 impl Entry {
+    pub(super) fn scheduling_ms(&self, now: Instant) -> Option<f64> {
+        let chunk = self
+            .input_target_ms
+            .zip(self.input_accepted_at)
+            .map(|(ms, accepted)| {
+                (ms.get() as f64 - now.duration_since(accepted).as_secs_f64() * 1000.).max(0.)
+            });
+        self.remaining_ms(now)
+            .into_iter()
+            .chain(chunk)
+            .reduce(f64::min)
+    }
+
     fn deadline_state(&self) -> &'static str {
         if self.parked.is_some() {
             "checkpoint"
@@ -353,6 +366,16 @@ impl Dispatcher {
         (shortest, longest.filter(|_| !unknown))
     }
 
+    // An append may take many steps to reach the next input boundary. A
+    // single-step sample alone gives no end-to-end estimate for that response.
+    fn response_cost(&self, e: &Entry, forecast: Option<f64>) -> Option<f64> {
+        if e.input_target_ms.is_some() && e.remaining_steps.is_none() {
+            None
+        } else {
+            forecast
+        }
+    }
+
     // Only charge work that every compatible route must run alone on this same queue.
     // Loading may be shared, and a later step may yield, move, or join a batch.
     fn serial_turn(&self, e: &Entry) -> Option<(&str, f64)> {
@@ -535,7 +558,7 @@ impl Dispatcher {
             .entries
             .values()
             .filter_map(|e| {
-                let left = e.remaining_ms(now)?;
+                let left = e.scheduling_ms(now)?;
                 if e.job.id == first.job.id
                     || e.input_wait
                     || e.cancelled
@@ -548,7 +571,11 @@ impl Dispatcher {
                     return None;
                 }
                 let (finish, _) = self.cost_range(e);
-                Some(((left - finish.unwrap_or(left)).max(0.), left, e))
+                Some((
+                    (left - self.response_cost(e, finish).unwrap_or(left)).max(0.),
+                    left,
+                    e,
+                ))
             })
             .collect();
         let mut margins: Vec<_> = timed
@@ -695,15 +722,26 @@ impl Dispatcher {
     /// Merge timed rows by latest start with FIFO ordinary rows in the same priority/aging cohort.
     /// Lending covers one turn. Admission is re-evaluated when the device reaches a safe point.
     pub(super) fn order_deadlines<'a>(&self, group: &mut [(QueueRank, &'a Entry)], now: Instant) {
-        if group.len() < 2 || !group.iter().any(|(_, e)| e.job.deadline_ms.is_some()) {
+        if group.len() < 2 || !group.iter().any(|(_, e)| e.scheduling_ms(now).is_some()) {
             return;
         }
+        // A best-effort chunk must not displace a hard deadline in its cohort.
+        let hard = group.iter().any(|(_, e)| e.job.deadline_ms.is_some());
         let mut ordinary = VecDeque::new();
         let mut timed = Vec::new();
         for &(_, e) in group.iter() {
             let (finish, turn) = self.cost_range(e);
-            if let Some(left) = e.remaining_ms(now) {
-                timed.push((left - finish.unwrap_or(left), left, e));
+            let left = if hard {
+                e.remaining_ms(now)
+            } else {
+                e.scheduling_ms(now)
+            };
+            if let Some(left) = left {
+                timed.push((
+                    left - self.response_cost(e, finish).unwrap_or(left),
+                    left,
+                    e,
+                ));
             } else {
                 ordinary.push_back((turn, e));
             }

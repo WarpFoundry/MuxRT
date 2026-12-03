@@ -35,7 +35,15 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     } else if let Some(id) = v.get("cancel").and_then(Value::as_str) {
         Event::Cancel(id.into(), reply)
     } else if let Some(id) = v["append_input"].as_str() {
-        Event::Append(id.into(), serde_json::from_value(v["chunk"].take())?, reply)
+        Event::Append(
+            id.into(),
+            serde_json::from_value(v["chunk"].take())?,
+            v.get("response_target_ms")
+                .map(|value| serde_json::from_value(value.clone()))
+                .transpose()
+                .context("response_target_ms must be a positive integer")?,
+            reply,
+        )
     } else {
         if let Some(job) = v.get_mut("submit") {
             Event::Submit(serde_json::from_value(job.take())?, reply, true)

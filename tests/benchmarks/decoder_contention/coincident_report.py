@@ -50,7 +50,10 @@ def report(folder):
     for name in ("old", "current-whole", "current"):
         with gzip.open(folder / (name + ".json.gz"), "rt") as src:
             groups[name] = json.load(src)
-    reference = groups["old"][0]
+    return compare(groups, groups["old"][0])
+
+
+def compare(groups, reference):
     largest_error = 0
     for runs in groups.values():
         for run in runs:

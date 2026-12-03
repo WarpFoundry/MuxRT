@@ -77,6 +77,16 @@ impl Entry {
             .reduce(f64::min)
     }
 
+    // An equal- or lower-priority soft target cannot shorten a turn that is
+    // already serving a hard deadline. A peer with its own hard limit can.
+    fn competing_ms(&self, active: &Entry, now: Instant) -> Option<f64> {
+        if active.job.deadline_ms.is_some() && self.job.priority <= active.job.priority {
+            self.remaining_ms(now)
+        } else {
+            self.scheduling_ms(now)
+        }
+    }
+
     fn deadline_state(&self) -> &'static str {
         if self.parked.is_some() {
             "checkpoint"
@@ -151,9 +161,9 @@ impl Dispatcher {
             || !busy.all(|e| {
                 e.job.id != id
                     && (waiting.job.priority > e.job.priority
-                        || waiting.scheduling_ms(now).is_some_and(|left| {
+                        || waiting.competing_ms(e, now).is_some_and(|left| {
                             waiting.job.priority >= e.job.priority
-                                && e.scheduling_ms(now).is_none_or(|other| left < other)
+                                && e.competing_ms(waiting, now).is_none_or(|other| left < other)
                         }))
             })
         {
@@ -597,7 +607,7 @@ impl Dispatcher {
             .entries
             .values()
             .filter_map(|e| {
-                let left = e.scheduling_ms(now)?;
+                let left = e.competing_ms(first, now)?;
                 // Aging earns the ordinary peer a turn. Its optional work must
                 // still fit around a bound stream waiting for this response.
                 let waiting_chunk = e.input_target_ms.is_some()

@@ -5079,6 +5079,9 @@ fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
     hard.deadline_ms = Some(5000);
     d.add(hard).unwrap();
     let first = step(&mut d, "hard");
+    assert!(!d.should_yield_to(first.plan(), "stream"));
+    // The same ordering applies to a worker negotiating the dispatch budget.
+    assert!(d.step_budget(&first).is_none());
     done(&mut d, &first, true);
     assert!(matches!(d.next_action(), Some(Action::Input { .. })));
 }

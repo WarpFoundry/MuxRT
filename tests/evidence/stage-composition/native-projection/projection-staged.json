@@ -61,6 +61,11 @@
       }
     }
   },
+  "sdk_output": [
+    -5.0,
+    9.5
+  ],
+  "unsupported_provider_rejected": true,
   "stage_bindings": {
     "project": {
       "single": "one-column-gemm"

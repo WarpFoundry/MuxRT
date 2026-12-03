@@ -110,6 +110,23 @@ def run(folder, binary, previous, previous_service, service, staged):
     env = dict(os.environ, MUXRT_POLICY="round-robin", MUXRT_CACHE=str(folder / "cache"))
     path = folder / "catalog.json"
     record = {"revision": plan["options"]["revision"], "device": device, "limits": {}}
+    if staged:
+        path.write_text(json.dumps(config))
+        command = [service.parent / "examples/stream_input", path, plan["id"]]
+        row = json.dumps(request("direct", "project", [1, 0, 3, 0])) + "\n"
+        reply = json.loads(subprocess.check_output(command, input=row, text=True, env=env))
+        assert reply["ok"] == project([1, 0, 3, 0])
+        record["sdk_output"] = reply["ok"]
+
+        # The contract matches, but this worker does not implement the advertised kernel.
+        incompatible = json.loads(json.dumps(config))
+        composition = incompatible["plans"][0]["stage_composition"]
+        composition["providers"]["missing"] = composition["providers"].pop("one-column-gemm")
+        composition["stages"]["project"]["single"]["provider"] = "missing"
+        path.write_text(json.dumps(incompatible))
+        denied = subprocess.run(command, input=row, text=True, capture_output=True, env=env)
+        assert denied.returncode and "unsupported scalar projection provider" in denied.stderr, denied
+        record["unsupported_provider_rejected"] = True
     if previous:
         shutil.copyfile(previous, program)
         old = discover()

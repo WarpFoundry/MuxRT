@@ -10,14 +10,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "compat/plugin-paths")
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
-class ModelOutputError(ValueError):
-    pass
-
-
-def forward_result(output):
-    if output is None:
-        raise ModelOutputError("predict must return a JSON result")
-    return {"phase": "forward", "work": {"unit": "calls", "count": 1}, "output": output}
+from plugins.tasks.one_shot import ModelOutputError, forward_result
 
 
 def batch_row(row, *, step=False):

@@ -19,6 +19,15 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
+def dispatch_overlap_ms(start, end, turns):
+    by_label = {}
+    for label, dispatch, finish in turns:
+        overlap = min(end, finish) - max(start, dispatch)
+        if overlap > 0:
+            by_label[label] = by_label.get(label, 0.) + overlap / 1000
+    return by_label
+
+
 def attribute_chunks(chunks, trace, peer_turns):
     """Attribute service-clock intervals from accepted input to its next boundary."""
     groups = {}
@@ -37,11 +46,6 @@ def attribute_chunks(chunks, trace, peer_turns):
         end = turns[-1]["finish_us"]
         assert accepted <= first <= end
         occupied = sum(t["finish_us"] - t["dispatch_us"] for t in turns)
-        peers = {}
-        for role, dispatch, finish in peer_turns:
-            overlap = max(0, min(end, finish) - max(accepted, dispatch))
-            if overlap:
-                peers[role] = peers.get(role, 0) + overlap / 1000
         chunk.update(
             input_sequence=seq,
             accepted_us=accepted,
@@ -50,7 +54,7 @@ def attribute_chunks(chunks, trace, peer_turns):
             service_elapsed_ms=(end - accepted) / 1000,
             asr_dispatch_ms=occupied / 1000,
             between_turns_ms=(end - first - occupied) / 1000,
-            competing_dispatch_ms=peers,
+            competing_dispatch_ms=dispatch_overlap_ms(accepted, end, peer_turns),
             turns=[
                 {k: t[k] for k in ("phase", "tokens", "dispatch_us", "finish_us")} for t in turns
             ],
@@ -227,10 +231,8 @@ def main():
                     )
                     for role, f in pending.items():
                         reply, wall = f.result()
-                        peer_turns.extend(
-                            (role, t["dispatch_us"], t["finish_us"])
-                            for t in reply["trace"]
-                        )
+                        trace = reply["trace"]
+                        peer_turns.extend((role, t["phase"], t["dispatch_us"], t["finish_us"]) for t in trace)
                         value = reply["ok"]
                         control = controls[role]
                         if role == "generation":
@@ -242,10 +244,16 @@ def main():
                                 role=role,
                                 **wall,
                                 queue_ms=reply["first_dispatch_ms"],
+                                first_dispatch_us=trace[0]["dispatch_us"],
                                 elapsed_ms=reply["elapsed_ms"],
                             )
                         )
-            attribute_chunks(chunks, audio["trace"], peer_turns)
+            attribute_chunks(chunks, audio["trace"], [(role, start, end) for role, _, start, end in peer_turns])
+            phases = [(f"{role}/{phase}", start, end) for role, phase, start, end in peer_turns]
+            phases.extend((f"asr/{t['phase']}", t["dispatch_us"], t["finish_us"]) for t in audio["trace"])
+            for row in peer_samples:
+                end = row["first_dispatch_us"]
+                row["queue_overlap_ms"] = dispatch_overlap_ms(end - 1000 * row["queue_ms"], end, phases)
             # A missed soft target still returns a boundary that accepts cancellation.
             check_id = "cancel-after-boundary"
             assert call(sock, open_voice(check_id))["await_input"]

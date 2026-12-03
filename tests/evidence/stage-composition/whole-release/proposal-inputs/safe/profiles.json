@@ -1,0 +1,57 @@
+{
+  "controller_sha256": "cb6c70865e41bd9f93753225c29a0d0e2ec85e8fbc758e90aa447dfa986a27bb",
+  "configs": {
+    "long-control": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "files": {
+        "muxrt_model.json": "77514996f25c7b34ea854b87837c0c0263198ae1c7ae39f9c34baa5c8d157b3c",
+        "dflash_block.py": "4d0c029f576b4f957b387ed8e5c80b8f96adf6452219d72a7e4dca70eac5950a",
+        "target.py": "b357c7bdf09768c2287ce412b1ee417d65ff5224d1c5f634b9980085c200beda",
+        "xpress_refiner.py": "6ab5023d3ff78fbcf38471d45749c01f47c7c63cfca276d2ec396cabf7acd126"
+      }
+    },
+    "long-candidate": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "files": {
+        "muxrt_model.json": "77514996f25c7b34ea854b87837c0c0263198ae1c7ae39f9c34baa5c8d157b3c",
+        "dflash_block.py": "8140b41c2083b16636b7c25e329a544167d1913530cddd4cd684c9c8d0ac41c2",
+        "target.py": "caf5b03fd8940e4dffbb3aa48f2c8fa7090456f8d09d6d0f839dce80563ee5e6",
+        "xpress_refiner.py": "a925b3b945debe180df77f30021a88d6f80074b85ba7c6e10ae85d91e816f5b0"
+      }
+    },
+    "short-control": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "files": {
+        "muxrt_model.json": "aba529e5bf3f2e662366695efc1828270bd2389ffbe7fc3cf075df64de7d8f88",
+        "dflash_block.py": "4d0c029f576b4f957b387ed8e5c80b8f96adf6452219d72a7e4dca70eac5950a",
+        "target.py": "b357c7bdf09768c2287ce412b1ee417d65ff5224d1c5f634b9980085c200beda",
+        "xpress_refiner.py": "6ab5023d3ff78fbcf38471d45749c01f47c7c63cfca276d2ec396cabf7acd126"
+      }
+    },
+    "short-candidate": {
+      "deployment": {
+        "prewarm": false,
+        "outside_pool_mib": 1280,
+        "profile": "dflash"
+      },
+      "files": {
+        "muxrt_model.json": "aba529e5bf3f2e662366695efc1828270bd2389ffbe7fc3cf075df64de7d8f88",
+        "dflash_block.py": "8140b41c2083b16636b7c25e329a544167d1913530cddd4cd684c9c8d0ac41c2",
+        "target.py": "caf5b03fd8940e4dffbb3aa48f2c8fa7090456f8d09d6d0f839dce80563ee5e6",
+        "xpress_refiner.py": "a925b3b945debe180df77f30021a88d6f80074b85ba7c6e10ae85d91e816f5b0"
+      }
+    }
+  }
+}

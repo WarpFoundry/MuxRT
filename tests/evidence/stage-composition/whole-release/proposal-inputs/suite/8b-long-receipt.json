@@ -1,0 +1,26 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@ee07295384d0f5efe44b5cde0b2d1f8564f983952d32d010225f45d98c49a29a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "ee07295384d0f5efe44b5cde0b2d1f8564f983952d32d010225f45d98c49a29a",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 977389,
+    "stage_bindings": {},
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "trace_sha256": "06d831e9fd1e7a99f70d7fac836e4cfa2ddfcaa742c2e052f0d24aecaa04939f",
+  "controller_sha256": "cb6c70865e41bd9f93753225c29a0d0e2ec85e8fbc758e90aa447dfa986a27bb"
+}

@@ -1,0 +1,194 @@
+{
+  "08b-long": {
+    "reference": "tests/evidence/stage-composition/whole-release/reference-08b-long.jsonl.gz",
+    "replay": "08b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 336.40338376603967,
+      "request_tok_s": 322.4615080818578
+    },
+    "current": {
+      "decode_tok_s": 342.4439487728454,
+      "request_tok_s": 328.6780512613925
+    },
+    "ratio": 1.0179563146457729,
+    "paired_prompt_bootstrap_95": [
+      1.0175416192154796,
+      1.018361726779439
+    ],
+    "exact_requests": 128,
+    "requests": 128,
+    "distinct_prompts": 64,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 342.44633397145685,
+        "source": "tests/evidence/stage-composition/whole-release/extended-mtp/1-candidate.jsonl.gz",
+        "delta_tok_s": -0.00238519861147779
+      },
+      "request_tok_s": {
+        "value": 328.537035469936,
+        "source": "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite/08b-long.jsonl.gz",
+        "delta_tok_s": 0.14101579145653886
+      }
+    }
+  },
+  "08b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz",
+    "replay": "08b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 345.9796141706392,
+      "request_tok_s": 312.6965538190602
+    },
+    "current": {
+      "decode_tok_s": 353.13994640846965,
+      "request_tok_s": 319.13794663963625
+    },
+    "ratio": 1.020695821211879,
+    "paired_prompt_bootstrap_95": [
+      1.019729278243561,
+      1.0215769363556215
+    ],
+    "exact_requests": 48,
+    "requests": 48,
+    "distinct_prompts": 16,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 352.8669396582849,
+        "source": "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite/08b-short.jsonl.gz",
+        "delta_tok_s": 0.27300675018477705
+      },
+      "request_tok_s": {
+        "value": 318.7041879128046,
+        "source": "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite/08b-short.jsonl.gz",
+        "delta_tok_s": 0.433758726831627
+      }
+    }
+  },
+  "4b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz",
+    "replay": "4b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 116.91673765016512,
+      "request_tok_s": 112.39589641322677
+    },
+    "current": {
+      "decode_tok_s": 117.94768456412828,
+      "request_tok_s": 113.34629958755221
+    },
+    "ratio": 1.0088177872106552,
+    "paired_prompt_bootstrap_95": [
+      1.008399150568762,
+      1.0092786648142016
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 117.98508802805217,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": -0.037403463923894265
+      },
+      "request_tok_s": {
+        "value": 113.39188470227313,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": -0.04558511472092164
+      }
+    }
+  },
+  "4b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "replay": "4b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 240.8268510440388,
+      "request_tok_s": 211.8809643387422
+    },
+    "current": {
+      "decode_tok_s": 242.51598302273516,
+      "request_tok_s": 213.07619872638554
+    },
+    "ratio": 1.0070138855836614,
+    "paired_prompt_bootstrap_95": [
+      1.0064203806462824,
+      1.0077114157966718
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 242.90476833292976,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz",
+        "delta_tok_s": -0.3887853101946064
+      },
+      "request_tok_s": {
+        "value": 213.51216308901246,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz",
+        "delta_tok_s": -0.43596436262691896
+      }
+    }
+  },
+  "8b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz",
+    "replay": "8b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 106.30216418619,
+      "request_tok_s": 94.50780288361759
+    },
+    "current": {
+      "decode_tok_s": 106.95192941373232,
+      "request_tok_s": 95.02541906314794
+    },
+    "ratio": 1.0061124364919254,
+    "paired_prompt_bootstrap_95": [
+      1.0059020633440012,
+      1.006296999959767
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 106.99203542745009,
+        "source": "tests/evidence/stage-composition/whole-release/accepted-tree-features/long/candidate.jsonl.gz",
+        "delta_tok_s": -0.04010601371777511
+      },
+      "request_tok_s": {
+        "value": 95.06914510289776,
+        "source": "tests/evidence/stage-composition/whole-release/accepted-tree-features/long/candidate.jsonl.gz",
+        "delta_tok_s": -0.043726039749827805
+      }
+    }
+  },
+  "8b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz",
+    "replay": "8b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 209.8525570770937,
+      "request_tok_s": 182.20958492853472
+    },
+    "current": {
+      "decode_tok_s": 211.41120445445958,
+      "request_tok_s": 183.54251249905698
+    },
+    "ratio": 1.0074273451754665,
+    "paired_prompt_bootstrap_95": [
+      1.006155709672059,
+      1.0089143444906405
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 211.38439666064866,
+        "source": "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite/8b-short.jsonl.gz",
+        "delta_tok_s": 0.026807793810917246
+      },
+      "request_tok_s": {
+        "value": 183.45967215746347,
+        "source": "tests/evidence/stage-composition/whole-release/draft-cache/combined/8b-short.jsonl.gz",
+        "delta_tok_s": 0.08284034159350995
+      }
+    }
+  }
+}

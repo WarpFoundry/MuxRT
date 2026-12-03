@@ -1,0 +1,15 @@
+{
+  "graph_capacity": 1280,
+  "rounds_per_step": 12,
+  "first_mismatch": {
+    "id": "MMLU-Pro/8950",
+    "repeat": 0,
+    "position": 197,
+    "expected": [
+      874
+    ],
+    "actual": [
+      1041
+    ]
+  }
+}

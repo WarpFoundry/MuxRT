@@ -44,7 +44,12 @@ def main():
             instance = call(sock, {"instances": True})["instances"][plan]
             if instance["state"] == "ready":
                 break
-            if instance["recovery"] or monotonic() >= deadline:
+            admission = instance.get("lifecycle", {}).get("prewarm", {}).get("status")
+            if (
+                admission in ("skipped_capacity", "incompatible")
+                or instance["recovery"]
+                or monotonic() >= deadline
+            ):
                 raise RuntimeError(instance)
             sleep(0.1)
 
@@ -90,7 +95,12 @@ def main():
         with gzip.open(args.output, "xt") as stream:
             for i, row in enumerate(reference):
                 measured = run(row, i)
-                assert measured["token_ids"] == row["token_ids"][0], (row["id"], row["repeat"])
+                expected, actual = row["token_ids"][0], measured["token_ids"]
+                if expected != actual:
+                    index = next((j for j, pair in enumerate(zip(expected, actual))
+                                  if pair[0] != pair[1]), min(len(expected), len(actual)))
+                    raise AssertionError(dict(id=row["id"], repeat=row["repeat"], position=index,
+                                              expected=expected[index:index + 1], actual=actual[index:index + 1]))
                 stream.write(json.dumps(measured) + "\n")
 
 

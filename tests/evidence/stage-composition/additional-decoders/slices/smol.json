@@ -1,0 +1,16 @@
+{
+  "smol-long-12": {
+    "exact": 64,
+    "distinct_prompts": 32,
+    "output_tokens": 16384,
+    "reference_request_tok_s": 120.50022242089409,
+    "request_tok_s": 122.0361011975005
+  },
+  "smol-short-12": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 136.6789303026822,
+    "request_tok_s": 137.60672956952865
+  }
+}

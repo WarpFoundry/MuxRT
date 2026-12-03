@@ -22,7 +22,7 @@ def run(package, args):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         dep = root / "deployment.json"
-        dep.write_text(json.dumps(dict(models=[dict(path=str(package), outside_pool_mib=224),
+        dep.write_text(json.dumps(dict(models=[dict(path=str(package), outside_pool_mib=args.asr_outside_pool_mib),
                                                 dict(path=str(stage_decision(root)), outside_pool_mib=768)])))
         env = dict(os.environ, MUXRT_COOPERATIVE_YIELD="1", MUXRT_POLICY="interactive", OMP_NUM_THREADS="4",
                    MUXRT_MODEL_PYTHON=str(args.worker.absolute()), HF_HUB_OFFLINE="1", MUXRT_CACHE=str(root / "cache"))
@@ -31,7 +31,7 @@ def run(package, args):
         with serve(root, cfg, env, binary=args.binary.resolve()) as sock:
             audio = call(sock, dict(speech, id="warm"))["ok"]
             expected = call(sock, dict(urgent, id="warm-peer"))["ok"]
-            offsets = [1, 5, 3, 7, 2, 6, 4, 8]
+            offsets = args.offset_ms
             samples = []
             for iteration in range(args.repeats):
                 for delay in offsets if iteration % 2 == 0 else reversed(offsets):
@@ -65,7 +65,11 @@ if __name__ == "__main__":
     for key in ("whole", "split", "wav", "worker", "binary", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--repeats", type=int, default=4)
+    parser.add_argument("--offset-ms", type=int, nargs="+", default=[1, 5, 3, 7, 2, 6, 4, 8])
+    parser.add_argument("--asr-outside-pool-mib", type=int, default=224)
     args = parser.parse_args()
+    if min(args.offset_ms) < 0:
+        parser.error("--offset-ms requires nonnegative delays")
     trials = []
     for name in ("whole", "split", "split", "whole"):
         result = run(getattr(args, name).resolve(), args)

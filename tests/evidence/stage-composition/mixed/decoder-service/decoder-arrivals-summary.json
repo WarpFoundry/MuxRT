@@ -1,0 +1,66 @@
+{
+  "four": {
+    "all": {
+      "samples": 64,
+      "decision_queue_ms": {
+        "median": 1.0298365,
+        "p95": 1.7839690000000001
+      },
+      "decision_wall_ms": {
+        "median": 3.250799505622126,
+        "p95": 4.358984006103128
+      },
+      "audio_service_ms": {
+        "median": 46.0579785,
+        "p95": 47.628016
+      }
+    },
+    "during_decode": {
+      "samples": 63,
+      "decision_queue_ms": {
+        "median": 1.0382200000000001,
+        "p95": 1.7839690000000001
+      },
+      "decision_wall_ms": {
+        "median": 3.2554730132687837,
+        "p95": 4.358984006103128
+      },
+      "audio_service_ms": {
+        "median": 46.035833,
+        "p95": 47.628016
+      }
+    }
+  },
+  "eight": {
+    "all": {
+      "samples": 64,
+      "decision_queue_ms": {
+        "median": 1.0318095,
+        "p95": 1.725398
+      },
+      "decision_wall_ms": {
+        "median": 2.9811154963681474,
+        "p95": 4.147550003835931
+      },
+      "audio_service_ms": {
+        "median": 43.684791000000004,
+        "p95": 45.092868
+      }
+    },
+    "during_decode": {
+      "samples": 64,
+      "decision_queue_ms": {
+        "median": 1.0318095,
+        "p95": 1.725398
+      },
+      "decision_wall_ms": {
+        "median": 2.9811154963681474,
+        "p95": 4.147550003835931
+      },
+      "audio_service_ms": {
+        "median": 43.684791000000004,
+        "p95": 45.092868
+      }
+    }
+  }
+}

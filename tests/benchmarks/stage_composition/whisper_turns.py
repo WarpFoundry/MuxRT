@@ -15,7 +15,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def replay(packages, wav, binary, worker):
+def replay(packages, wav, binary, worker, outside_pool_mib=192):
     reference = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, _, _ = requests(wav, reference)
     with wave.open(str(wav)) as src:
@@ -36,7 +36,7 @@ def replay(packages, wav, binary, worker):
             env = dict(os.environ, MUXRT_MODEL_PYTHON=str(worker), MUXRT_CACHE=str(root / "cache"),
                        MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
             deployment = root / "deployment.json"
-            deployment.write_text(json.dumps(dict(models=[dict(path=str(package), outside_pool_mib=192, prewarm=False)])))
+            deployment.write_text(json.dumps(dict(models=[dict(path=str(package), outside_pool_mib=outside_pool_mib, prewarm=False)])))
             cfg = json.loads(subprocess.check_output(
                 [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"],
                 env=env))
@@ -73,7 +73,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("control", "bounded", "wav", "binary", "worker", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
     args = parser.parse_args()
     result = replay(dict(control=args.control.resolve(), bounded=args.bounded.resolve()), args.wav,
-                    args.binary.resolve(), args.worker.absolute())
+                    args.binary.resolve(), args.worker.absolute(), args.asr_outside_pool_mib)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

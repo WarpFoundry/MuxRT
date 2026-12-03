@@ -1,0 +1,72 @@
+"""Verify suspended Whisper encodings across reuse of one instance's captured buffers."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import wave
+
+
+def audit(package, wav):
+    meta = json.loads((package / "muxrt_model.json").read_text())
+    options = meta["targets"]["cuda"]["worker_options"]
+    sys.path.insert(0, str(package / "worker"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+    from worker import load
+    from whisper_stage_worker import waveform_frontend
+    from whisper_encoder_turns import bind
+    import numpy as np
+    import torch
+    from runtime import cooperation
+
+    device = "cuda:" + os.environ.get("CUDA_VISIBLE_DEVICES", "0")
+    plan = dict(tasks=meta["tasks"], compute=[device], resident_mib={device: meta["targets"]["cuda"]["resident_mib"]["$device"]},
+                options={k: str(package / v.removeprefix("@release/")) if isinstance(v, str) and v.startswith("@release/") else v
+                         for k, v in options.items()})
+    with TemporaryDirectory() as tmp, torch.inference_mode():
+        hint = Path(tmp) / "yield"
+        hint.write_bytes(b"\0")
+        os.environ["MUXRT_WORKER_YIELD_PAGE"] = str(hint)
+        cooperation.attach()
+        backend = load(plan)
+        model = backend.model
+        eager = model.encode
+        prepare, mel = waveform_frontend(model.features, torch)
+        with wave.open(str(wav)) as src:
+            pcm = np.frombuffer(src.readframes(src.getnframes()), dtype="<i2").astype("float32") / 32768
+        signals = [pcm, pcm[::-1], pcm[:16000], np.zeros(32000, dtype=np.float32)]
+        waves = [prepare(s, 16000, "pt").input_features.cuda() for s in signals]
+        expected = [eager(mel(s)) for s in waves]
+        bind(backend, options["encoder_layer_boundary"], prepare, mel)
+        model.encode(waves[0])  # Package startup captures and warms both halves.
+        states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
+        hint.write_bytes(b"\1")
+        boundaries = [next(state) for state in states[:3]]
+        assert all(b["phase"] == "asr_encoder_layers" for b in boundaries)
+        states[1].close()
+        hint.write_bytes(b"\0")
+        checked = []
+        for i in (3, 2, 0):
+            try:
+                next(states[i])
+            except StopIteration as done:
+                result = done.value
+            else:
+                raise AssertionError("unexpected additional yield")
+            count = 0
+            for layers in zip(result, expected[i], strict=True):
+                for actual, reference in zip(*layers, strict=True):
+                    assert torch.equal(actual, reference), i
+                    count += actual.numel()
+            checked.append(dict(session=i, exact_elements=count))
+        return dict(checked=checked, cancelled_session=1, boundaries=boundaries)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("package", "wav", "output"):
+        parser.add_argument(key, type=Path)
+    args = parser.parse_args()
+    args.output.write_text(json.dumps(audit(args.package, args.wav), indent=2) + "\n")

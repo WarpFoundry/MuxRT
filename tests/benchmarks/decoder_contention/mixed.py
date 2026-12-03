@@ -81,6 +81,7 @@ def main():
     parser.add_argument("--coincident-arrivals", action="store_true",
                         help="Schedule all three peer requests at the audio chunk boundary")
     parser.add_argument("--response-target-ms", type=int)
+    parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, embed, _ = requests(args.wav, ref)
@@ -112,7 +113,7 @@ def main():
         packages = [args.generator, args.asr, args.embedding, probe]
         rows = [
             dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib)
-            for p, mib in zip(packages, [1280, 192, 192, 768])
+            for p, mib in zip(packages, [1280, args.asr_outside_pool_mib, 192, 768])
         ]
         roles = ("generation", "asr", "embedding", "decision")
         placement = args.role_cpus or {}

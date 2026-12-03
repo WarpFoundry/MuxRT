@@ -31,6 +31,23 @@ def throughput(rows):
     return sum(row['decode_tokens'] for row in rows) / seconds
 
 
+def by_source(rows):
+    groups = {}
+    total_seconds = sum(row['decode_elapsed_s'] for row in rows.values())
+    for (prompt, _), row in rows.items():
+        source = prompt.partition('/')[0]
+        group = groups.setdefault(source, dict(decode_tokens=0, decode_seconds=0., verification_steps=0))
+        group['decode_tokens'] += row['decode_tokens']
+        group['decode_seconds'] += row['decode_elapsed_s']
+        group['verification_steps'] += row.get('verification_steps', 0)
+    for group in groups.values():
+        tokens, seconds, steps = group['decode_tokens'], group['decode_seconds'], group['verification_steps']
+        group.update(decode_tok_s=tokens / seconds if seconds else None,
+                     fraction_of_decode_time=seconds / total_seconds,
+                     tokens_per_verification=tokens / steps if steps else None)
+    return groups
+
+
 def paired(reference, candidate):
     if reference.keys() != candidate.keys():
         raise ValueError('reference and candidate must cover identical prompts and repeats')
@@ -64,6 +81,7 @@ def main():
     parser.add_argument('traces', nargs='+', metavar='ARM=TRIALS')
     parser.add_argument('--compare-to', action='append', default=[], metavar='ARM',
                         help='also report paired speed and token agreement against this measured arm')
+    parser.add_argument('--by-source', action='store_true', help='include throughput and time share by prompt source')
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
     arms, hashes = {}, {}
@@ -82,6 +100,9 @@ def main():
                           decode_tokens=sum(r['decode_tokens'] for r in rows.values()),
                           ratios={base: paired(arms[base], rows) for base in references})
                for name, rows in arms.items()}
+    if args.by_source:
+        for name, rows in arms.items():
+            summary[name]['by_source'] = by_source(rows)
     (args.destination / 'report.json').write_text(json.dumps(dict(arms=summary, sha256=hashes), indent=2) + '\n')
 
 

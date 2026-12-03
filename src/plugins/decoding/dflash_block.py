@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from runtime.cooperation import yield_requested
 from time import perf_counter, perf_counter_ns
 
 
@@ -276,6 +277,8 @@ class DFlash:
                     s.decode_started_ns = perf_counter_ns()
             for _ in range(self.rounds_per_step):
                 if s.emitted == s.cap or s.ended:
+                    break
+                if s.emitted > before and yield_requested():
                     break
                 if deadline is not None:
                     started = perf_counter()

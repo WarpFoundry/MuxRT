@@ -80,6 +80,19 @@ class BlockDecoding(unittest.TestCase):
                 reply = engine.step_with_budget(state, budget)
                 self.assertEqual(reply["work"]["count"], count)
 
+    def test_arrival_hint_returns_after_a_committed_round(self):
+        from unittest.mock import patch
+        from plugins.decoding.dflash_block import Session
+
+        engine = DFlash(SimpleNamespace(speculative_target=self.model), self.plugin.draft, 4, 4)
+        state = Session(emitted=1, cap=100, ended=False, last_round_s=0.)
+        def advance(session):
+            session.emitted += 2
+        with patch.object(engine, "round", advance), patch("plugins.decoding.dflash_block.yield_requested", return_value=True):
+            self.assertEqual(engine.step_with_budget(state, None)["work"]["count"], 2)
+        with patch.object(engine, "round", advance):
+            self.assertEqual(engine.step_with_budget(state, None)["work"]["count"], 8)
+
     def test_tree_verification_and_capacity_fallback(self):
         import torch
 

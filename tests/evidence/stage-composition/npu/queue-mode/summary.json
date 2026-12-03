@@ -1,0 +1,80 @@
+{
+  "worker_sha256": {
+    "sync": "899ae504692883498e9140f3c814dc2acd70af2e2c73a81a229158d1827c2007",
+    "original": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "groups": {
+    "warm": {
+      "sync": {
+        "samples": 1204,
+        "median_us": 1722.2295,
+        "p95_us": 2119.05185,
+        "start_medians_us": [
+          1906.129,
+          1695.38,
+          1731.307,
+          1573.414
+        ]
+      },
+      "original": {
+        "samples": 1204,
+        "median_us": 1744.6775,
+        "p95_us": 2155.6152,
+        "start_medians_us": [
+          1970.372,
+          1420.954,
+          1866.599,
+          1565.203
+        ]
+      }
+    },
+    "warm-reversed": {
+      "sync": {
+        "samples": 1204,
+        "median_us": 1691.3785,
+        "p95_us": 2077.4425,
+        "start_medians_us": [
+          1706.865,
+          1786.141,
+          1656.278,
+          1614.569
+        ]
+      },
+      "original": {
+        "samples": 1204,
+        "median_us": 1722.2155,
+        "p95_us": 2169.4055,
+        "start_medians_us": [
+          1687.803,
+          1651.639,
+          1661.119,
+          1921.535
+        ]
+      }
+    },
+    "short": {
+      "sync": {
+        "samples": 404,
+        "median_us": 1213.041,
+        "p95_us": 2025.57655,
+        "start_medians_us": [
+          1105.313,
+          1732.438,
+          1336.717,
+          906.04
+        ]
+      },
+      "original": {
+        "samples": 404,
+        "median_us": 1093.6985,
+        "p95_us": 1754.004,
+        "start_medians_us": [
+          941.07,
+          897.178,
+          1208.734,
+          1620.449
+        ]
+      }
+    }
+  }
+}

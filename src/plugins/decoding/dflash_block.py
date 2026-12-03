@@ -133,7 +133,9 @@ class DFlash:
                             position_ids=s.position[:, start - s.features.shape[1]:start + width],
                             past_key_values=s.draft_cache, use_cache=True)
         s.draft_cache.crop(start - s.draft_cache.get_seq_length())
-        head = self.target.get_output_embeddings()
+        head = getattr(self.draft, "proposal_output_head", None)
+        if head is None:
+            head = self.target.get_output_embeddings()
         ids[:, 1:] = self.draft.compute_logits(hidden[:, 1:], head).argmax(-1)
         verify = getattr(s.target_cache, 'verify', None)
         if verify:

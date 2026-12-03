@@ -62,6 +62,23 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_private_proposal_vocabulary_cannot_change_target_verification(self):
+        import torch
+        from unittest.mock import patch
+
+        ids = [13, 19, 2, 7]
+        expected = self.decode(ids, 12)["token_ids"]
+        calls = []
+
+        def propose(hidden):
+            calls.append(hidden.shape[1])
+            return hidden.new_zeros((*hidden.shape[:-1], self.model.config.vocab_size))
+
+        with patch.object(self.plugin.draft, "proposal_output_head", propose, create=True):
+            actual = self.decode(ids, 12)
+        self.assertTrue(calls)
+        self.assertEqual(actual["token_ids"], expected)
+
     def test_package_maps_chat_to_its_decoder_and_formats_the_result(self):
         payload = dict(input_ids=[4, 12, 19], max_new_tokens=7)
         expected = self.decode(payload['input_ids'], payload['max_new_tokens'])

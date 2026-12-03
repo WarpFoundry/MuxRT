@@ -4,6 +4,8 @@
 
 首版交付纯 GPU 与纯 NPU 小模型推理，以及同机 GPU、NPU 运行不同模型时的统一调度。纯 CPU、单模型分层和 TPU 等保留接口与已有能力。27B 记录供历史追溯。用受控的独显显存、共享主存和固定到达负载构造资源竞争。
 
+The [multi-model execution and scheduling plan](multi-model-execution.md) defines the next implementation sequence, measured baselines and mixed-workload acceptance gates.
+
 ## 交付对象与当前起点
 
 面向一台 PC 上同时运行的多个应用、Agent、模型和执行实例，交付可单独嵌入的执行器，以及可跨进程共享的本机调度服务。两种入口使用同一套工作项、会话、取消与完成语义。模型量化、剪枝和算子融合的自进化属于另一个项目，本项目的研发排期只包含推理运行时能力。核心与设备路径优先 Rust、C/C++，测试和当前原型适配可用 Python。模型前向组织、生命周期、调度和状态管理由本项目实现；外部引擎只进入对照环境。

@@ -8,6 +8,10 @@ MuxRT primarily executes hardware-specific releases produced by an independent o
 
 When no suitable optimized release is available, users may opt into a separately installed Transformers worker for a tested subset of models also supported by SGLang. It uses the standard checkpoint and matching Transformers implementation. The worker may select compatible standalone kernels from sgl-kernel or FlashInfer. This fallback and user-supplied native or Python packages share MuxRT scheduling, fixed device admission and per-instance isolation. Complete third-party inference engines serve as external benchmarks.
 
+## Task execution and shared scheduling
+
+A model package may provide a complete runner or compose compatible task modules. Model type supplies a default. The package declares the executable stages, session state and supported yield points. The global scheduler chooses a compatible instance, execution profile and grant using device time, urgency and physical memory. Model-specific computation stays inside the isolated worker. The four layers and ten ownership boundaries are refined in the [multi-model execution and scheduling plan](multi-model-execution.md).
+
 ## 一、产品定位与自研边界
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。

@@ -1,0 +1,132 @@
+{
+  "controllers": {
+    "previous": "b6fd4b236904fbdd71ab2803ec6223902c9e5aff1555da2e043d7c5cb3cb815c",
+    "current": "8d033f56a813a2b8460ae709e569ae1a190c44c800d14240df50b8a4e49e9f83"
+  },
+  "registry_gets": 30,
+  "results": {
+    "0": {
+      "selected": "projection@58593611f20e73a46f96ca8e93c8b0553816726922ceee27aca4b804772ad563@cuda:fixture@profile=native",
+      "samples": {
+        "previous": [
+          {
+            "ms": 7.102079,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.63451,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 7.224541,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.505041,
+            "adapter_starts": 0
+          }
+        ],
+        "current": [
+          {
+            "ms": 7.17746,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.2289,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.191339,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.886714,
+            "adapter_starts": 0
+          }
+        ]
+      }
+    },
+    "1": {
+      "selected": "projection@a1b1170b7b21fa9ac44a974c041feac593048984479c56e2d658625f7f0cbc47@cuda:fixture@profile=native",
+      "samples": {
+        "previous": [
+          {
+            "ms": 30.802195,
+            "adapter_starts": 1
+          },
+          {
+            "ms": 30.494153,
+            "adapter_starts": 1
+          },
+          {
+            "ms": 30.067303,
+            "adapter_starts": 1
+          },
+          {
+            "ms": 30.116788,
+            "adapter_starts": 1
+          }
+        ],
+        "current": [
+          {
+            "ms": 6.722438,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.494366,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 6.833458,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 7.167871,
+            "adapter_starts": 0
+          }
+        ]
+      }
+    },
+    "8": {
+      "selected": "projection@51efdd3b50bc4621c5113e71f2db9783e5209b3a4d133464cce101aeb3a8f94a@cuda:fixture@profile=native",
+      "samples": {
+        "previous": [
+          {
+            "ms": 191.41894,
+            "adapter_starts": 8
+          },
+          {
+            "ms": 192.101321,
+            "adapter_starts": 8
+          },
+          {
+            "ms": 190.411924,
+            "adapter_starts": 8
+          },
+          {
+            "ms": 192.473236,
+            "adapter_starts": 8
+          }
+        ],
+        "current": [
+          {
+            "ms": 7.741275,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 7.020789,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 10.774766,
+            "adapter_starts": 0
+          },
+          {
+            "ms": 8.836876,
+            "adapter_starts": 0
+          }
+        ]
+      }
+    }
+  }
+}

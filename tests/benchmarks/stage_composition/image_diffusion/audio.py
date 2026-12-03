@@ -19,6 +19,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("checkpoint", "asr", "worker", "binary", "wav", "solo", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--compare-to-graph", choices=("cuda.ddim-step", "cuda.ddim-time-table"))
     args = parser.parse_args()
     _, speech, _, _ = requests(args.wav, json.loads((EVIDENCE / "reference.json").read_text()))
     with wave.open(str(args.wav)) as wav:
@@ -27,7 +28,8 @@ def main():
     job = dict(model="image-denoiser", task="sample",
                input=dict(steps=baseline["steps"], seed=baseline["seed"]))
     runs = []
-    for provider in ("cuda.eager", "cuda.graph", "cuda.graph", "cuda.eager"):
+    control, candidate = ("cuda.graph", args.compare_to_graph) if args.compare_to_graph else ("cuda.eager", "cuda.graph")
+    for provider in (control, candidate, candidate, control):
         with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
             root = Path(tmp)
             pkg = root / "release"

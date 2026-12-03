@@ -1,0 +1,56 @@
+{
+  "suites": [
+    "tests/evidence/stage-composition/whole-release",
+    "tests/evidence/stage-composition/whole-release/combined-profiles",
+    "tests/evidence/stage-composition/whole-release/draft-cache/combined",
+    "tests/evidence/stage-composition/whole-release/draft-cache/suite",
+    "tests/evidence/stage-composition/whole-release/extended-mtp/suite",
+    "tests/evidence/stage-composition/whole-release/frame-replay",
+    "tests/evidence/stage-composition/whole-release/grant-admission",
+    "tests/evidence/stage-composition/whole-release/mtp-turn-ownership/selected/suite",
+    "tests/evidence/stage-composition/whole-release/mtp-turn-ownership/suite",
+    "tests/evidence/stage-composition/whole-release/projected-tree/suite",
+    "tests/evidence/stage-composition/whole-release/proposal-inputs/suite",
+    "tests/evidence/stage-composition/whole-release/proposal-inputs/verified",
+    "tests/evidence/stage-composition/whole-release/qualified-profiles",
+    "tests/evidence/stage-composition/whole-release/session-slots",
+    "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite",
+    "tests/evidence/stage-composition/whole-release/short-turns/suite"
+  ],
+  "additional": {
+    "08b-long": [
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/long-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/long-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/long-4-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/verified/08b-long.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/long-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/long-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/long-4-candidate.jsonl.gz"
+    ],
+    "08b-short": [
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/short-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/short-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/draft-tail-proposals/short-4-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/suite/08b-short.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/short-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/short-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/short-4-candidate.jsonl.gz"
+    ],
+    "4b-long": [
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz"
+    ],
+    "4b-short": [
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz"
+    ],
+    "8b-long": [
+      "tests/evidence/stage-composition/whole-release/projected-tree/long/4-candidate.jsonl.gz"
+    ],
+    "8b-short": [
+      "tests/evidence/stage-composition/whole-release/projected-tree/short/1-candidate.jsonl.gz"
+    ]
+  }
+}

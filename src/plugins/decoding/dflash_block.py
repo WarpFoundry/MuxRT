@@ -123,8 +123,8 @@ class DFlash:
         # A graph-backed target may require a fixed width up to the final round.
         width = s.width if getattr(s.target_cache, 'fixed_width', False) else min(s.width, s.cap - i)
         # Verify the pending anchor followed by parallel draft positions.
+        # The output buffer starts masked. Only committed positions are ever written.
         ids = s.out[:, i:i + width].clone()
-        ids[:, 1:] = self.draft.mask_token_id
         embedding = self.target.get_input_embeddings()(ids)
         scale = self.draft.config.dflash_config.get('input_embedding_scale', 1.0)
         if scale != 1.0:

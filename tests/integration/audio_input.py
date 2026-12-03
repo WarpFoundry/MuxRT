@@ -67,8 +67,10 @@ def replay(catalog, wav):
             finished = call(sock, {"resources": True})
             plan = next(p for p in json.loads(catalog.read_text())["plans"] if p["id"] == reply["plan"])
             live = [r for r in listening["owners"] if r["kind"] == "session"]
-            expected = dict(kind="session", plan=plan["id"], request=ident, reserved_mib=plan["session_mib"])
-            if plan.get("lazy_session_domains"):
+            fixed = plan.get("fixed_memory") is not None
+            separate_session = {} if fixed else plan["session_mib"]
+            expected = dict(kind="session", plan=plan["id"], request=ident, reserved_mib=separate_session)
+            if not fixed and plan.get("lazy_session_domains"):
                 zeros = {d: 0 for d in plan["lazy_session_domains"]}
                 expected.update(session_allocated_bytes=zeros, sampled_session_bytes=zeros)
             assert live == [expected]
@@ -78,8 +80,11 @@ def replay(catalog, wav):
                     assert sum(r["reserved_mib"].get(domain, 0) for r in snap["owners"]) == stats["reserved_mib"]
             for domain, size in plan["session_mib"].items():
                 base = idle["domains"][domain]["reserved_mib"]
-                assert listening["domains"][domain]["reserved_mib"] == base + size
+                assert listening["domains"][domain]["reserved_mib"] == base + separate_session.get(domain, 0)
                 assert finished["domains"][domain]["reserved_mib"] == base
+                if fixed:
+                    owner, = [r for r in idle["owners"] if r.get("plan") == plan["id"] and r["kind"] == "resident"]
+                    assert owner["reserved_mib"][domain] >= plan["resident_mib"][domain] + size
             trace = reply["trace"]
             device, = plan["compute"]
             held = [t["resources"]["session_allocated_bytes"][device] for t in trace
@@ -92,7 +97,7 @@ def replay(catalog, wav):
             assert len(boundaries) == len(partials)+1
             for t in trace:
                 if t["phase"] == "asr_encode":
-                    assert t["reserved_work_mib"] == plan["work_mib"]
+                    assert t["reserved_work_mib"] == ({} if fixed else plan["work_mib"])
                     assert t["work"]["unit"] == "audio_samples"
             assert call(sock, open_voice("cancelled"))["await_input"]
             assert call(sock, {"cancel":"cancelled"})["cancel_requested"]

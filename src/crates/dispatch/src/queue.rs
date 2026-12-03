@@ -209,6 +209,7 @@ impl ResidentPool {
 
 #[derive(Default)]
 struct Resident {
+    load_confirmed: bool,
     load_report: Value,
     warmup_report: Value,
     prewarming: bool,
@@ -884,6 +885,7 @@ impl Dispatcher {
         let resident = self.residents.get_mut(&index).unwrap();
         resident.report_pools(&report);
         resident.load_report = report;
+        resident.load_confirmed = true;
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);
     }
     fn advanced(p: &Progress) -> bool {

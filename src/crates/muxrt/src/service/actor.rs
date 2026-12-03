@@ -127,7 +127,6 @@ impl Actor {
                     let _ = events.send(event);
                     break;
                 }
-                let mut loaded = None;
                 let result: Result<Outcome> = (|| {
                     if instance.is_none() {
                         let worker = Instance::load_admitted(
@@ -138,18 +137,21 @@ impl Actor {
                             &root,
                             journal.clone(),
                         )?;
-                        loaded = Some(Startup {
+                        let startup = Startup {
                             elapsed_ms: start.elapsed().as_secs_f64() * 1000.,
                             load: worker.load_report().clone(),
                             // A scheduled prewarm delivers its own receipt via Outcome::Ready.
                             demand_warmup: (!matches!(a, Action::Prewarm { .. })
                                 && !worker.warmup_report().is_null())
                             .then(|| worker.warmup_report().clone()),
-                        });
+                        };
                         if let Some(handle) = HostCpu::open(worker.worker_pid()) {
                             let _ = counters.set(handle);
                         }
                         *instance = Some(worker);
+                        events
+                            .send(Event::Loaded(index, startup))
+                            .map_err(|_| anyhow::anyhow!("service stopped during model load"))?;
                     }
                     let instance = instance.as_mut().context("missing instance")?;
                     if let Some(id) = tier_id {
@@ -192,7 +194,6 @@ impl Actor {
                         a,
                         out,
                         start.elapsed().as_secs_f64() * 1000.0,
-                        loaded,
                         retirement_ms,
                     ))
                     .is_err()

@@ -339,13 +339,13 @@ pub(super) fn event(
             };
             let _ = reply.send(answer);
         }
-        Event::Done(a, out, ms, loaded, retirement_ms) => {
-            if let Some(startup) = loaded {
-                core.loaded(a.plan(), startup.elapsed_ms, startup.load);
-                if let Some(receipt) = startup.demand_warmup {
-                    core.record_warmup(a.plan(), receipt);
-                }
+        Event::Loaded(index, startup) => {
+            core.loaded(index, startup.elapsed_ms, startup.load);
+            if let Some(receipt) = startup.demand_warmup {
+                core.record_warmup(index, receipt);
             }
+        }
+        Event::Done(a, out, ms, retirement_ms) => {
             if matches!(a, Action::Unload { .. }) {
                 actors.remove(&a.plan());
             }

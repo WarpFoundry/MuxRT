@@ -58,7 +58,8 @@ enum Event {
     Cancel(String, Reply),
     Prepared(usize, Result<(), String>, f64),
     Captured(BoundaryCapture, Result<SavedBoundary, String>),
-    Done(Action, Outcome, f64, Option<Startup>, Option<f64>),
+    Loaded(usize, Startup),
+    Done(Action, Outcome, f64, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
     QueueHealth(

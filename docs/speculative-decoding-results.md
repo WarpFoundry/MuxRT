@@ -30,6 +30,8 @@ On the 32 held-out prompts with a 256-token cap and natural EOS, the same 8B con
 | CMRC2018 | 64.5 | 85.1 | 16/16 | 3.19 |
 | CrossWOZ | 39.7 | 55.0 | 0/16 | 2.00 |
 
+Restoring the BF16 draft while keeping the same packed FP8 target restored **64/64** complete held-out sequences, including every multi-turn dialogue. This version delivered 72.85 tok/s (1.22× official DSpark, 95% paired interval 1.214–1.222) and 130.08 tok/s with 42/42 exact sequences on the short panel. The W4A16 draft improves throughput at the cost of sequence agreement on the held-out workload. To reproduce the BF16 draft profile, stage the packed target with the draft checkpoint and omit the draft overlay options in the package recipe.
+
 Before packing the draft, instrumented target verification averaged 29.49 ms per round and draft proposal took 9.58 ms. [8B proposal and verification timing](../tests/evidence/dspark-qwen3-8b-fp8/decode/round-phases.json)
 
 On 32 separate mixed-domain prompts with natural EOS and a 256-token cap, the BF16 4B target with W4A16 draft measured 99.96 tok/s, versus 92.99 for official BF16 DSpark and 42.65 for official ordinary generation. The two speculative arms both generated 8,504 post-prefill tokens in 64 requests, but only 52/64 complete outputs agreed. The paired throughput ratio was 1.075 (95% interval 1.039–1.104). [Held-out timings and full outputs](../tests/evidence/dspark-qwen3-4b/decode/heldout/report.json)

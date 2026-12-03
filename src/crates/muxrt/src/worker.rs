@@ -91,9 +91,27 @@ impl Peer {
         self.call(command)?.map_err(|reason| anyhow!(reason))
     }
     pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
-        self.load_report = self
-            .call(json!({"op":"load","plan":plan}))?
-            .map_err(|s| anyhow!(s))?;
+        let mut command = json!({"op":"load","plan":plan});
+        let bindings = if let Some(composition) = &plan.stage_composition {
+            let selected = serde_json::to_value(composition.resolve(&plan.compute)?)?;
+            let wire_plan = &mut command["plan"];
+            wire_plan
+                .as_object_mut()
+                .unwrap()
+                .remove("stage_composition");
+            wire_plan["stage_bindings"] = selected.clone();
+            Some(selected)
+        } else {
+            None
+        };
+        self.load_report = self.call(command)?.map_err(|s| anyhow!(s))?;
+        if let Some(selected) = bindings {
+            ensure!(
+                self.load_report.get("stage_bindings") == Some(&selected),
+                "worker did not confirm the selected stage bindings for {}",
+                plan.id
+            );
+        }
         if !self.bounded_staging {
             if let Some(report) = self.load_report.as_object_mut() {
                 report.remove("snapshot_group");

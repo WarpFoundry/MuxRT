@@ -164,6 +164,11 @@ pub(super) fn event(
                 if let Some(selection) = plan.options.get("muxrt_resolution") {
                     description["resolution"] = selection.clone();
                 }
+                if let Some(composition) = &plan.stage_composition {
+                    // The catalog has already validated this plan.
+                    description["stage_bindings"] = json!(composition.resolve(&plan.compute)
+                        .expect("validated stage composition"));
+                }
                 if !plan.input_workspace.is_empty() {
                     description["input_workspace"] = json!(plan.input_workspace);
                 }

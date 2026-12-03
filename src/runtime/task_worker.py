@@ -182,6 +182,17 @@ def serve(load, *, output=None, checkpoint_factory=None):
                 read_pools = getattr(backend, "resident_pool_bytes", None)
                 resident_demand = getattr(backend, "resident_demand", None)
                 result = getattr(backend, "load_report", None)
+                if "stage_bindings" in loaded_plan:
+                    selected = loaded_plan["stage_bindings"]
+                    bind = getattr(backend, "bind_stages", None)
+                    if selected and not callable(bind):
+                        raise ValueError("package must implement bind_stages for the selected providers")
+                    confirmed = bind(selected) if selected else {}
+                    if confirmed != selected:
+                        raise ValueError("worker did not bind the selected stage providers")
+                    if result is not None and not isinstance(result, dict):
+                        result = {"model_report": result}
+                    result = dict(result or {}, stage_bindings=confirmed)
                 if checkpoint_factory is not None:
                     checkpoint = checkpoint_factory(req["plan"], backend)
                     if isinstance(result, dict):

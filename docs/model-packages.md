@@ -454,3 +454,40 @@ echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":tr
 | `resident_pool_bytes()` | 按域报告包括所有可选对象在内的总额度和实际物理存储。没有池报告时，调度器把已授予且尚未确认归还的对象额度保守地视为未兑现承诺。 |
 
 实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../src/crates/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../tests/scheduler/package_resident_grant.py)。
+
+### Stage bindings
+
+An ABI 1 target may declare `stage_composition` when its model runner exposes replaceable stages. Stage names and slot names belong to the package. A release with an indivisible graph can keep its existing target declaration.
+
+```json
+{
+  "stage_composition": {
+    "stages": {
+      "decode": {
+        "verify": {
+          "requires": {
+            "name": "verify-proposals",
+            "version": 1,
+            "attributes": {"dtype": "bf16", "kv": "paged-v2", "semantics": "greedy"}
+          },
+          "provider": "packed-verifier"
+        }
+      }
+    },
+    "providers": {
+      "packed-verifier": {
+        "offers": {
+          "name": "verify-proposals",
+          "version": 1,
+          "attributes": {"dtype": "bf16", "kv": "paged-v2", "semantics": "greedy"}
+        },
+        "devices": ["cuda"]
+      }
+    }
+  }
+}
+```
+
+Contract name, version and all attributes must match. A provider must support each selected compute queue by family or exact ID. An optional slot may omit its provider. The release owns the implementation identified by each provider ID. Include implementation files in the release so a changed implementation gets a new revision and memory profile identity.
+
+The worker receives only the selected stage map in the existing LOAD request. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.

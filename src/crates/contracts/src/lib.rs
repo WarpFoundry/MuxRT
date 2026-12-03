@@ -1,4 +1,6 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
+mod stage_composition;
+pub use stage_composition::{StageBindings, StageComposition};
 mod execution;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
@@ -139,6 +141,8 @@ pub struct MemoryProfile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_composition: Option<StageComposition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed_memory: Option<FixedMemory>,
     #[serde(skip)]

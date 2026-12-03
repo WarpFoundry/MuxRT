@@ -86,6 +86,7 @@ pub fn choose(
     );
     let mut best: Option<(Rank, Value, Value)> = None;
     let mut errors = Vec::new();
+    let mut incompatible = Vec::new();
     for (order, entry) in entries.iter().enumerate().filter(|(_, e)| {
         e.spec.model == row.model && row.revision.as_ref().is_none_or(|r| r == &e.revision)
     }) {
@@ -141,6 +142,15 @@ pub fn choose(
                 if !policy(&p, row) {
                     continue;
                 }
+                if let Some(spec) = p.get("stage_composition") {
+                    let composition: contracts::StageComposition =
+                        serde_json::from_value(spec.clone())
+                            .context("invalid stage composition")?;
+                    if let Err(reason) = composition.resolve(std::slice::from_ref(id)) {
+                        incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                        continue;
+                    }
+                }
                 let mut missing = 0u128;
                 let mut incomplete = false;
                 for obj in p["release"]
@@ -188,6 +198,13 @@ pub fn choose(
             errors.join("; ")
         );
         if row.fallback_package.is_none() || row.revision.is_some() {
+            if !incompatible.is_empty() {
+                bail!(
+                    "no compatible optimized release for {}: {}",
+                    row.model,
+                    incompatible.join("; ")
+                );
+            }
             bail!("no compatible optimized release for {}", row.model)
         }
         let filtered: serde_json::Map<_, _> = devices

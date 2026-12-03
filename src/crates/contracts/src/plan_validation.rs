@@ -7,6 +7,9 @@ use std::collections::BTreeSet;
 impl Plan {
     pub fn validate_resources(&self, catalog: &Catalog) -> Result<()> {
         let id = &self.id;
+        if let Some(composition) = &self.stage_composition {
+            composition.resolve(&self.compute)?;
+        }
         ensure!(
             !self.compute.is_empty(),
             "missing compute queue in plan {id}"

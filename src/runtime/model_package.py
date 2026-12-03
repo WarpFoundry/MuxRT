@@ -268,6 +268,8 @@ def build_target(
         if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
             raise ValueError("speculative_decoding requires a registered startup probe")
         plan["options"][role] = plugin
+    if "stage_composition" in target:
+        plan["stage_composition"] = target["stage_composition"]
     if "execution_tiers" in target:
         plan["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:

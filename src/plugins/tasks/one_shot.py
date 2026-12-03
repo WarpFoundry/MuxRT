@@ -25,6 +25,7 @@ class SingleForward:
         self.predict = predict
         self.load_report = getattr(predict, "load_report", None)
         self.warmup = getattr(predict, "warmup", None)
+        self.bind_stages = getattr(predict, "bind_stages", None)
         self.plugin_warmups = getattr(predict, "plugin_warmups", {})
         self.fixed_memory_receipt = getattr(predict, "fixed_memory_receipt", None)
         self.fixed_warmup = getattr(predict, "fixed_warmup", None)

@@ -67,6 +67,7 @@ pub fn bind(
             "python_worker",
             "entrypoint",
             "worker_options",
+            "task_runner",
             "speculative_decoding"
         ]
         .iter()
@@ -116,6 +117,7 @@ pub fn bind(
         "decode_batch",
         "plugin_warmups",
         "execution_tiers",
+        "stage_composition",
         "memory_profile",
         "warmup",
         "input_equals",

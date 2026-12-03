@@ -56,3 +56,53 @@ fn legacy_plan_can_only_charge_domains_present_in_the_catalog() -> anyhow::Resul
     assert!(!dir.path().join("invoked").exists());
     Ok(())
 }
+
+#[test]
+fn staged_package_must_confirm_selected_providers_before_any_warmup() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    // This ABI worker implements the protocol directly, without the Python package loader.
+    std::fs::write(
+        dir.path().join("worker.py"),
+        r#"import json, sys
+for line in sys.stdin:
+    cmd = json.loads(line)
+    op = cmd["op"]
+    with open("operations", "a") as log:
+        print(op, file=log)
+    result = None
+    if op == "hello":
+        result = {"abi": 1}
+    if op == "load":
+        plan = cmd["plan"]
+        assert "stage_composition" not in plan
+        assert plan["stage_bindings"] == {"project": {"forward": "kernel"}}
+        result = {"stage_bindings": plan["stage_bindings"]} if plan["options"]["confirm"] else {}
+    print(json.dumps({"ok": result}), flush=True)
+    if op == "unload":
+        break
+"#,
+    )?;
+    let contract = json!({"name":"matvec","version":1});
+    let mut cfg = json!({"version":1,"devices":{"processor":64},
+        "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+        "plans":[{"id":"p","model":"any","plugin":"p","tasks":["test"],"compute":["processor"],
+            "resident_mib":{},"session_mib":{},"work_mib":{},"warmup":{},
+            "stage_composition":{"stages":{"project":{"forward":{"requires":contract,"provider":"kernel"}}},
+            "providers":{"kernel":{"offers":contract,"devices":["processor"]}}}}]});
+    for confirm in [false, true] {
+        cfg["plans"][0]["options"]["confirm"] = json!(confirm);
+        let catalog: Catalog = serde_json::from_value(cfg.clone())?;
+        let loaded = Executor::load(&catalog, "p", dir.path());
+        if confirm {
+            drop(loaded?);
+        } else {
+            let err = loaded.err().expect("missing binding receipt was accepted");
+            assert!(format!("{err:#}").contains("did not confirm"), "{err:#}");
+        }
+        let calls = std::fs::read_to_string(dir.path().join("operations"))?;
+        assert_eq!(calls.lines().filter(|op| *op == "load").count(), 1);
+        assert_eq!(calls.lines().any(|op| op == "warmup"), confirm);
+        std::fs::remove_file(dir.path().join("operations"))?;
+    }
+    Ok(())
+}

@@ -52,7 +52,7 @@ def attribute_chunks(chunks, trace, peer_turns):
             between_turns_ms=(end - first - occupied) / 1000,
             competing_dispatch_ms=peers,
             turns=[
-                {k: t[k] for k in ("phase", "dispatch_us", "finish_us")} for t in turns
+                {k: t[k] for k in ("phase", "tokens", "dispatch_us", "finish_us")} for t in turns
             ],
         )
 

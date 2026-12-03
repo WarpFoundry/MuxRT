@@ -7,7 +7,9 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, encoder="eager"):
+def stage(source, destination, encoder="eager", decoder_turn_steps=1):
+    if decoder_turn_steps < 1:
+        raise ValueError("decoder_turn_steps must be positive")
     shutil.copytree(source, destination, copy_function=os.link)
     declaration = destination / "muxrt_model.json"
     manifest = json.loads(declaration.read_text())
@@ -47,6 +49,13 @@ def stage(source, destination, encoder="eager"):
             "whisper.greedy.cuda": dict(offers=greedy, devices=["cuda"]),
         },
     )
+    if decoder_turn_steps > 1:
+        provider = "whisper.decoder.bounded-turn"
+        contract = dict(name="whisper.decoder.turn", version=1)
+        composition = target["stage_composition"]
+        composition["stages"]["decode"]["turn"] = dict(requires=contract, provider=provider)
+        composition["providers"][provider] = dict(offers=contract, devices=["cuda"])
+        target["worker_options"]["decoder_turn_steps"] = decoder_turn_steps
     # This is the only hard-linked file whose contents change.
     declaration.unlink()
     declaration.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -59,5 +68,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--encoder", choices=["eager", "mel-graph", "waveform-graph"], default="eager"
     )
+    parser.add_argument("--decoder-turn-steps", type=int, default=1)
     args = parser.parse_args()
-    stage(args.source, args.destination, args.encoder)
+    stage(args.source, args.destination, args.encoder, args.decoder_turn_steps)

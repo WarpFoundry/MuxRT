@@ -74,6 +74,33 @@ def graph_encoder(backend, waveform):
     return forward
 
 
+def decoder_turns(backend, limit):
+    from time import perf_counter
+    from runtime.cooperation import yield_requested
+
+    step = backend.step
+
+    def run(session, budget_ms):
+        started = perf_counter()
+        deadline = started + budget_ms * 0.001
+        result = step(session)
+        tokens = result.get("tokens", 0)
+        for _ in range(1, limit):
+            if result.get("next_phase") != "asr_decode" or result["phase"] != "asr_decode":
+                break
+            now = perf_counter()
+            if now + (now - started) >= deadline or yield_requested():
+                break
+            started = now
+            result = step(session)
+            tokens += result.get("tokens", 0)
+        if tokens:
+            result["tokens"] = tokens
+        return result
+
+    return run
+
+
 def load_staged(plan):
     backend = load(plan)
     model = backend.model
@@ -90,6 +117,8 @@ def load_staged(plan):
                         )
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
+                elif (stage, slot, provider) == ("decode", "turn", "whisper.decoder.bounded-turn"):
+                    backend.step_with_budget = decoder_turns(backend, plan["options"]["decoder_turn_steps"])
                 elif (stage, slot, provider) == (
                     "decode",
                     "selection",

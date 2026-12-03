@@ -95,6 +95,7 @@ def trial(folder, cfg, env, binary, speech, pcm, staged):
             transcript=transcript["text"],
             token_ids=transcript["token_ids"],
             chunk_response_ms=[r["lag_ms"] for r in chunks],
+            audio_turn_widths=[[t["tokens"] for t in chunk["turns"] if t["tokens"]] for chunk in chunks],
             fixed_grants=grants,
             bindings=bindings,
             denoise_turn_us=service_us,
@@ -106,6 +107,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     for key in ("worker", "binary", "asr", "wav", "output"):
         cli.add_argument(key, type=Path)
+    cli.add_argument("--step-slice-ms", type=int)
     args = cli.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, _, _ = requests(args.wav, ref)
@@ -131,7 +133,8 @@ def main():
         p = folder / "deployment.json"
         p.write_text(json.dumps(deployment))
         catalog = subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", "--deployment", p], env=env
+            [sys.executable, ROOT / "tools/catalog.py", "--deployment", p,
+             *(["--step-slice-ms", str(args.step_slice_ms)] if args.step_slice_ms is not None else [])], env=env
         )
         for staged in (False, True, True, False):
             cfg = json.loads(catalog)

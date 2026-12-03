@@ -1,0 +1,194 @@
+"""Replay a timestamped speech stream alongside generation, embedding and a CUDA decision."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import gzip
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import wave
+
+from tests.benchmarks.decoder_contention.replay import stage_decision
+from tests.integration.audio_input import open_voice, piece
+from tests.integration.four_gpu_tasks import EVIDENCE, requests
+from tests.integration.service import ROOT, call
+from tests.runtime.package_checkpoints import serve
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("generator", "asr", "embedding", "wav", "worker", "binary", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--profile", default="mtp-draft-int8")
+    args = parser.parse_args()
+    ref = json.loads((EVIDENCE / "reference.json").read_text())
+    _, speech, embed, _ = requests(args.wav, ref)
+    panel = ROOT / "tests/evidence/mtp-decode/qwen35-08b/panel.jsonl.gz"
+    with gzip.open(panel, "rt") as inp:
+        prompt = json.loads(next(inp))["input_ids"]
+    with wave.open(str(args.wav)) as inp:
+        assert (
+            inp.getframerate() == 16000
+            and inp.getsampwidth() == 2
+            and inp.getnchannels() == 1
+        )
+        pcm = inp.readframes(inp.getnframes())
+    with (
+        TemporaryDirectory(dir=args.generator.resolve().parent) as folder,
+        TemporaryDirectory() as ipc,
+    ):
+        folder = Path(folder)
+        probe = stage_decision(folder)
+        env = dict(
+            os.environ,
+            HF_HUB_OFFLINE="1",
+            OMP_NUM_THREADS="4",
+            MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
+            MUXRT_CACHE=str(folder / "cache"),
+            MUXRT_POLICY="interactive",
+            MUXRT_MEASURE_WORKER_STEPS="1",
+        )
+        packages = [args.generator, args.asr, args.embedding, probe]
+        rows = [
+            dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib)
+            for p, mib in zip(packages, [1280, 192, 192, 768])
+        ]
+        rows[0]["profile"] = args.profile
+        dep = folder / "deployment.json"
+        dep.write_text(json.dumps(dict(models=rows)))
+        cfg = json.loads(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    str(ROOT / "tools/catalog.py"),
+                    "--deployment",
+                    str(dep),
+                    "--step-slice-ms",
+                    "42",
+                ],
+                env=env,
+            )
+        )
+        assert len(cfg["plans"]) == 4
+        assert all(p.get("fixed_memory") is not None for p in cfg["plans"])
+        devices = {tuple(p["compute"]) for p in cfg["plans"]}
+        assert len(devices) == 1 and all(
+            len(d) == 1 and d[0].startswith("cuda:") for d in devices
+        )
+        gen = dict(
+            model=json.loads((args.generator / "muxrt_model.json").read_text())[
+                "model"
+            ],
+            task="rsi-generate",
+            trace=True,
+            input=dict(input_ids=prompt, output_tokens=128),
+        )
+        decision = dict(
+            model="decision-probe",
+            task="decision",
+            trace=True,
+            priority=8,
+            input=dict(features=[0.0, 1.0]),
+        )
+        with serve(Path(ipc), cfg, env, binary=args.binary.resolve()) as sock:
+            controls = {}
+            jobs = dict(generation=gen, embedding=embed, decision=decision)
+            for role, job in {"asr": speech, **jobs}.items():
+                response = call(sock, dict(job, id="isolated-" + role))
+                assert "ok" in response, (role, response.get("error"))
+                controls[role] = response["ok"]
+            stream = "paced-audio"
+            opened = call(sock, open_voice(stream))
+            assert opened["await_input"]
+            origin = time.monotonic()
+
+            def run_at(due, job):
+                time.sleep(max(0, origin + due - time.monotonic()))
+                arrived = time.monotonic() - origin
+                response = call(sock, job)
+                done = time.monotonic() - origin
+                assert "error" not in response, response
+                return response, dict(due_s=due, submitted_s=arrived, completed_s=done)
+
+            peer_samples = []
+            chunks = []
+            with ThreadPoolExecutor(4) as pool:
+                for seq, offset in enumerate(range(0, len(pcm), 64000)):
+                    block = pcm[offset : offset + 64000]
+                    due = (offset + len(block)) / 32000
+                    pending = {
+                        role: pool.submit(
+                            run_at, due + delay, dict(jobs[role], id=f"{role}-{seq}")
+                        )
+                        for role, delay in [
+                            ("generation", -0.08),
+                            ("embedding", 0.01),
+                            ("decision", 0.02),
+                        ]
+                    }
+                    final = offset + len(block) == len(pcm)
+                    audio, wall = run_at(
+                        due, piece(stream, seq, offset // 2, block, final)
+                    )
+                    assert (
+                        audio.get("ok", {}).get("token_ids")
+                        == controls["asr"]["token_ids"]
+                        if final
+                        else audio.get("await_input")
+                        and audio.get("next_sequence") == seq + 1
+                    ), audio
+                    chunks.append(
+                        dict(
+                            **wall,
+                            audio_end_s=due,
+                            lag_ms=1000 * (wall["completed_s"] - due),
+                        )
+                    )
+                    for role, f in pending.items():
+                        reply, wall = f.result()
+                        value = reply["ok"]
+                        control = controls[role]
+                        if role == "generation":
+                            assert value["token_ids"] == control["token_ids"]
+                        else:
+                            assert value == control
+                        peer_samples.append(
+                            dict(
+                                role=role,
+                                **wall,
+                                queue_ms=reply["first_dispatch_ms"],
+                                elapsed_ms=reply["elapsed_ms"],
+                            )
+                        )
+            ledger = call(sock, {"resources": True})
+            assert not any(
+                r["kind"] in ("workspace", "session") for r in ledger["owners"]
+            )
+            result = dict(
+                audio_sha256=ref["asr"]["audio_sha256"],
+                audio_samples=len(pcm) // 2,
+                transcript=audio["ok"]["text"],
+                all_peers_match_isolated=True,
+                final_tokens_match_one_shot=True,
+                clip_seconds=len(pcm) / 32000,
+                profile=args.profile,
+                generated_tokens_per_request=128,
+                slice_ms=cfg["step_slice_ms"],
+                plans=[p["id"] for p in cfg["plans"]],
+                reservations=[
+                    o["reserved_mib"]
+                    for o in ledger["owners"]
+                    if o["kind"] == "resident"
+                ],
+                audio_chunks=chunks,
+                peers=peer_samples,
+            )
+            args.output.write_text(json.dumps(result, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

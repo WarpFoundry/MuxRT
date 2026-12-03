@@ -11,6 +11,12 @@ Design revision, 2026-12-03. The product keeps its four layers and ten responsib
 | A historical four-model fixed-session replay missed all ten 250 ms decision deadlines. The shared-session arm also missed all ten. These are outcomes for those arrivals and revisions. [Fixed replay](../tests/evidence/small-gpu/four-model-110s-fixed.json) and [shared replay](../tests/evidence/small-gpu/four-model-110s-shared.json). | Allocation policy alone cannot establish responsiveness. Replay the arrival trace and measure queuing, blocking and execution separately before attributing a miss. |
 | A cooperative denoiser fixture executed on CUDA and Intel NPU, preserved session state and rejected an underfunded graph. [Denoiser receipt](../tests/evidence/intel-npu/cooperative-denoiser.json). | Reuse the existing session and device boundaries. Qualification of a complete diffusion pipeline still needs conditioning, denoising and final decode with production weights. |
 
+## Implemented and measured
+
+Cooperative packages can select a task runner at load time and independently select a decoder. The default one-shot runner retains batching and fixed-memory hooks. Both the service and the standalone Rust SDK exercise package binding. The optional worker timer distinguishes host execution from dispatch round-trip time. [Package contract](model-packages.md) and [worker timing](interfaces.md#worker-execution-timing).
+
+On the RTX 5060 Ti, accounting for the last completed verification round before starting another reduced median decision wait from 43.98 to 14.62 ms during Qwen3-4B XPress generation. Median generator completion increased from 458.88 to 462.63 ms. A separate Qwen3.5-0.8B, Whisper, BGE and decision replay matched all isolated controls. The largest speech chunk lag was 429 ms across six chunks. The current replay establishes a baseline for audio-aware scheduling. Cross-device routing under this workload, overload recovery and full diffusion still need qualification. [Reproduction and traces](../tests/benchmarks/decoder_contention/README.md).
+
 ## Module boundaries
 
 The service and the standalone SDK share the executor and package contracts. The service arbitrates among applications. The SDK can drive one local instance and still participates in host-wide launch and memory admission.
@@ -53,7 +59,7 @@ Access protocols and logs span these owners. Propagate request, session, instanc
 
 Resolve one executable package per configured model and compatible device. Prefer the hardware-specific package containing architecture, weights and operators. Allow the configured optional Transformers fallback when a matching optimized package is unavailable. A native package can provide its own operators and runner without loading Python or Transformers. Use GPU by default, honor explicit NPU placement, and consider alternate devices only when deployment policy permits them.
 
-The package declares a task entrypoint, supported input bounds and optional execution profiles. A task label can provide a default adapter. The executable contract and capabilities determine the actual combination. Bind and validate it at worker startup. Keep direct function calls, tensors and kernel sequences inside the worker. The proposed folder for reusable execution adapters is `src/plugins/tasks/`. Architecture code, quantization layouts and custom kernels remain distributable in model packages. Add a common adapter after a second compatible implementation demonstrates a shared contract.
+The package declares a task entrypoint, supported input bounds and optional execution profiles. A task label can provide a default adapter. The executable contract and capabilities determine the actual combination. Bind and validate it at worker startup. Keep direct function calls, tensors and kernel sequences inside the worker. The folder for reusable execution adapters is `src/plugins/tasks/`. Architecture code, quantization layouts and custom kernels remain distributable in model packages. Add a common adapter after a second compatible implementation demonstrates a shared contract.
 
 | Task or composition | Natural step and owned state | Scheduling decision |
 | --- | --- | --- |

@@ -1,0 +1,225 @@
+{
+  "audio_sha256": "59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e",
+  "audio_samples": 176000,
+  "transcript": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+  "all_peers_match_isolated": true,
+  "final_tokens_match_one_shot": true,
+  "clip_seconds": 11.0,
+  "profile": "mtp-draft-int8",
+  "generated_tokens_per_request": 128,
+  "slice_ms": 42,
+  "plans": [
+    "Qwen3.5-0.8B-MTP-edge@844360d3a3c31126f8f314e64c31c6dbdb95b0e83fb9870fa50e689ee487c1e2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=mtp-draft-int8",
+    "whisper-tiny@3f684ca7d3892629bcc7ab075160682f3c118339140ea1e221433f44ad0dd9e9@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "bge-small-zh-v1.5@86cf98620ae52c1c260c9063bb438d4978c67b8ba30e2a2bde459ba13532a749@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "decision-probe@cbaf5488a7a43d1108fb3ce41b7f3493019067ad49fafd925513f2bc88b5088f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "reservations": [
+    {
+      "cpu:0": 4096,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5365
+    },
+    {
+      "cpu:0": 1040,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+    },
+    {
+      "cpu:0": 1088,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+    },
+    {
+      "cpu:0": 512,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1624
+    }
+  ],
+  "audio_chunks": [
+    {
+      "due_s": 2.0,
+      "submitted_s": 2.0000923489860725,
+      "completed_s": 2.0235456219816115,
+      "audio_end_s": 2.0,
+      "lag_ms": 23.545621981611475
+    },
+    {
+      "due_s": 4.0,
+      "submitted_s": 4.000058784993598,
+      "completed_s": 4.265576550998958,
+      "audio_end_s": 4.0,
+      "lag_ms": 265.5765509989578
+    },
+    {
+      "due_s": 6.0,
+      "submitted_s": 6.000140861986438,
+      "completed_s": 6.016572366992477,
+      "audio_end_s": 6.0,
+      "lag_ms": 16.572366992477328
+    },
+    {
+      "due_s": 8.0,
+      "submitted_s": 8.000190677994397,
+      "completed_s": 8.41414808499394,
+      "audio_end_s": 8.0,
+      "lag_ms": 414.14808499393985
+    },
+    {
+      "due_s": 10.0,
+      "submitted_s": 10.000198310997803,
+      "completed_s": 10.011906304978766,
+      "audio_end_s": 10.0,
+      "lag_ms": 11.906304978765547
+    },
+    {
+      "due_s": 11.0,
+      "submitted_s": 11.000192530977074,
+      "completed_s": 11.428907587978756,
+      "audio_end_s": 11.0,
+      "lag_ms": 428.90758797875606
+    }
+  ],
+  "peers": [
+    {
+      "role": "generation",
+      "due_s": 1.92,
+      "submitted_s": 1.9201785159821156,
+      "completed_s": 2.3658317829831503,
+      "queue_ms": 0.062437,
+      "elapsed_ms": 444.07605
+    },
+    {
+      "role": "embedding",
+      "due_s": 2.01,
+      "submitted_s": 2.01016600697767,
+      "completed_s": 2.021423167985631,
+      "queue_ms": 0.112205,
+      "elapsed_ms": 9.657817000000001
+    },
+    {
+      "role": "decision",
+      "due_s": 2.02,
+      "submitted_s": 2.020063231990207,
+      "completed_s": 2.021888780989684,
+      "queue_ms": 0.258983,
+      "elapsed_ms": 1.155656
+    },
+    {
+      "role": "generation",
+      "due_s": 3.92,
+      "submitted_s": 3.9200693979801144,
+      "completed_s": 4.394730913976673,
+      "queue_ms": 0.025958000000000002,
+      "elapsed_ms": 473.488562
+    },
+    {
+      "role": "embedding",
+      "due_s": 4.01,
+      "submitted_s": 4.010074429999804,
+      "completed_s": 4.03212961598183,
+      "queue_ms": 17.188251,
+      "elapsed_ms": 20.731991
+    },
+    {
+      "role": "decision",
+      "due_s": 4.02,
+      "submitted_s": 4.020066777971806,
+      "completed_s": 4.032409180974355,
+      "queue_ms": 11.255446000000001,
+      "elapsed_ms": 11.910499999999999
+    },
+    {
+      "role": "generation",
+      "due_s": 5.92,
+      "submitted_s": 5.920230567979161,
+      "completed_s": 6.359751306998078,
+      "queue_ms": 0.066708,
+      "elapsed_ms": 437.98432199999996
+    },
+    {
+      "role": "embedding",
+      "due_s": 6.01,
+      "submitted_s": 6.010147645982215,
+      "completed_s": 6.015400928998133,
+      "queue_ms": 0.015677,
+      "elapsed_ms": 4.0940129999999995
+    },
+    {
+      "role": "decision",
+      "due_s": 6.02,
+      "submitted_s": 6.02006480898126,
+      "completed_s": 6.048028987977887,
+      "queue_ms": 26.784084999999997,
+      "elapsed_ms": 27.507751
+    },
+    {
+      "role": "generation",
+      "due_s": 7.92,
+      "submitted_s": 7.920230015995912,
+      "completed_s": 8.403200710978126,
+      "queue_ms": 0.063991,
+      "elapsed_ms": 481.394077
+    },
+    {
+      "role": "embedding",
+      "due_s": 8.01,
+      "submitted_s": 8.010089504998177,
+      "completed_s": 8.02102247698349,
+      "queue_ms": 0.079968,
+      "elapsed_ms": 9.660388000000001
+    },
+    {
+      "role": "decision",
+      "due_s": 8.02,
+      "submitted_s": 8.020067835983355,
+      "completed_s": 8.021555016981438,
+      "queue_ms": 0.068464,
+      "elapsed_ms": 0.7892469999999999
+    },
+    {
+      "role": "generation",
+      "due_s": 9.92,
+      "submitted_s": 9.920087683974998,
+      "completed_s": 10.363958523987094,
+      "queue_ms": 0.064719,
+      "elapsed_ms": 442.157425
+    },
+    {
+      "role": "embedding",
+      "due_s": 10.01,
+      "submitted_s": 10.010239200986689,
+      "completed_s": 10.022448959993199,
+      "queue_ms": 0.537864,
+      "elapsed_ms": 10.695943
+    },
+    {
+      "role": "decision",
+      "due_s": 10.02,
+      "submitted_s": 10.020061117975274,
+      "completed_s": 10.023112465976737,
+      "queue_ms": 1.261536,
+      "elapsed_ms": 2.331013
+    },
+    {
+      "role": "generation",
+      "due_s": 10.92,
+      "submitted_s": 10.920239946979564,
+      "completed_s": 11.398934878990985,
+      "queue_ms": 0.05638,
+      "elapsed_ms": 477.42096499999997
+    },
+    {
+      "role": "embedding",
+      "due_s": 11.01,
+      "submitted_s": 11.01007015799405,
+      "completed_s": 11.026719384972239,
+      "queue_ms": 12.290779,
+      "elapsed_ms": 15.632469
+    },
+    {
+      "role": "decision",
+      "due_s": 11.02,
+      "submitted_s": 11.020068500976777,
+      "completed_s": 11.02716384397354,
+      "queue_ms": 5.810682,
+      "elapsed_ms": 6.6283
+    }
+  ]
+}

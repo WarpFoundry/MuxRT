@@ -1,0 +1,46 @@
+{
+  "gpu": "RTX 5060 Ti 16 GiB",
+  "batch": 1,
+  "context": 288,
+  "maximum_output_tokens": 64,
+  "distinct_prompts": 16,
+  "repeats": 3,
+  "benchmark": "Same fixed multilingual panel as the parent report. All prompts warmed. Decode totals exclude the first token. Arms ran serially.",
+  "official": "SGLang 0.5.23 DFlash, width 16",
+  "author": "Original DFlash implementation",
+  "target": "Qwen3-8b-fp8",
+  "draft": "Full DFlash block-16 checkpoint; MuxRT uses its prepacked W4 MLP and vocabulary overlay for proposals.",
+  "trees": "Anchor plus primary positions, followed by one sibling at each of the first selected forks. Width and sibling count sum to 16 target graph rows.",
+  "verification": {
+    "official": {
+      "steps": 1086,
+      "tokens_per_verification": 2.7845303867403315,
+      "sibling_hits": null
+    },
+    "ar": {
+      "steps": null,
+      "tokens_per_verification": null,
+      "sibling_hits": null
+    },
+    "author": {
+      "steps": null,
+      "tokens_per_verification": null,
+      "sibling_hits": null
+    },
+    "linear": {
+      "steps": 1170,
+      "tokens_per_verification": 2.5846153846153848,
+      "sibling_hits": null
+    },
+    "w9-s7": {
+      "steps": 1122,
+      "tokens_per_verification": 2.695187165775401,
+      "sibling_hits": 312
+    },
+    "w12-s4": {
+      "steps": 1101,
+      "tokens_per_verification": 2.7465940054495914,
+      "sibling_hits": 285
+    }
+  }
+}

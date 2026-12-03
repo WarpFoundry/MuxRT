@@ -61,7 +61,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("generator", "asr", "embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--worker-cpus", type=int, nargs="+")
+    affinity = parser.add_mutually_exclusive_group()
+    affinity.add_argument("--worker-cpus", type=int, nargs="+")
+    affinity.add_argument("--role-cpus", type=json.loads, metavar="JSON",
+                          help="CPU lists keyed by generation, asr, embedding or decision")
     parser.add_argument("--step-slice-ms", type=int, default=42)
     parser.add_argument("--profile", default="mtp-draft-int8")
     parser.add_argument(
@@ -103,9 +106,14 @@ def main():
             dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib)
             for p, mib in zip(packages, [1280, 192, 192, 768])
         ]
-        if args.worker_cpus:
-            for row in rows:
-                row["worker_cpus"] = args.worker_cpus
+        roles = ("generation", "asr", "embedding", "decision")
+        placement = args.role_cpus or {}
+        if placement.keys() - set(roles):
+            parser.error("unknown workload role in --role-cpus")
+        for role, row in zip(roles, rows, strict=True):
+            cpus = args.worker_cpus or placement.get(role)
+            if cpus is not None:
+                row["worker_cpus"] = cpus
         rows[0]["profile"] = args.profile
         dep = folder / "deployment.json"
         dep.write_text(json.dumps(dict(models=rows)))
@@ -262,11 +270,15 @@ def main():
                     confirmed = instances[plan]["load_report"]["stage_bindings"]
                     assert confirmed == description["stage_bindings"]
                     bindings[plan] = confirmed
-            if args.worker_cpus:
-                for state in instances.values():
-                    assert os.sched_getaffinity(state["host_cpu"]["pid"]) == set(args.worker_cpus)
+            for role, job in {"asr": speech, **jobs}.items():
+                cpus = args.worker_cpus or placement.get(role)
+                if cpus is not None:
+                    (plan_id,) = [p["id"] for p in cfg["plans"] if p["model"] == job["model"]]
+                    pid = instances[plan_id]["host_cpu"]["pid"]
+                    assert os.sched_getaffinity(pid) == set(cpus)
             result = dict(
                 **({"worker_cpus": args.worker_cpus} if args.worker_cpus else {}),
+                **({"role_cpus": placement} if placement else {}),
                 stage_bindings=bindings,
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 response_target_ms=args.response_target_ms,

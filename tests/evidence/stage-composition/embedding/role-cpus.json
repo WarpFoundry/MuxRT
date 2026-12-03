@@ -1,0 +1,43 @@
+{
+  "placement": {
+    "generation": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "asr": [
+      4,
+      5
+    ],
+    "embedding": [
+      6
+    ],
+    "decision": [
+      7
+    ]
+  },
+  "chunks": 12,
+  "above_target": 0,
+  "preview_ms": [
+    [
+      34.522784990258515,
+      45.4634859925136
+    ],
+    [
+      36.85755000333302,
+      54.77996901026927
+    ]
+  ],
+  "final_ms": [
+    101.18347697425634,
+    106.98066398617812
+  ],
+  "final_competing_generation_ms": [
+    35.348,
+    38.178
+  ],
+  "decision_median_wait_ms": 1.7878370000000001,
+  "embedding_median_elapsed_ms": 6.9336915,
+  "generation_tokens_per_active_second": 281.3791009357088
+}

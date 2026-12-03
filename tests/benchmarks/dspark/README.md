@@ -42,3 +42,15 @@ The precision diagnostic uses a separate staged package. Supply
 that same `--package` to all three `record` commands. Each arm retains the
 BF16 target body and uses FP32 output from the vocabulary GEMM. Keep
 its traces and reference metrics separate from the unmodified upstream comparison.
+
+## Qwen3-8B with the official FP8 target
+
+The second target uses `Qwen/Qwen3-8B-FP8` at `220b46e3b2180893580a4454f21f22d3ebb187d3` with the BF16 `deepseek-ai/dspark_qwen3_8b_block7` draft at `03326e5043815da1f81b109078b2889737c26017`. The three measured arms use the same quantized checkpoint. DeepSpec's paper used the BF16 target. The optional worker for the FP8 experiment uses `kernels==0.12.3` and `accelerate==1.12.0` with the versions above. On SM120, Transformers dispatches to the official fine-grained FP8 Triton implementation. [FP8 target](https://huggingface.co/Qwen/Qwen3-8B-FP8/tree/220b46e3b2180893580a4454f21f22d3ebb187d3) · [Draft](https://huggingface.co/deepseek-ai/dspark_qwen3_8b_block7/tree/03326e5043815da1f81b109078b2889737c26017) · [CUDA kernel](https://huggingface.co/kernels-community/finegrained-fp8/tree/11ecd2182a4efedc61eaf8f91f599e62e77791e1/build/torch-cuda)
+
+Download the pinned CUDA kernel once into the optional model worker's Hugging Face cache. Use the same `HF_HOME` for the AR, official and MuxRT workers.
+
+```bash
+python -c 'from huggingface_hub import snapshot_download; snapshot_download("kernels-community/finegrained-fp8", revision="11ecd2182a4efedc61eaf8f91f599e62e77791e1", allow_patterns=["build/torch-cuda/*"])'
+```
+
+Use `--fp8-kernel-revision 11ecd2182a4efedc61eaf8f91f599e62e77791e1 --grant-mib 15360 --context 320` for each 8B package. For the independent AR and official arms, stage a plain package and pass it explicitly to both `record` commands. Stage the candidate separately with its selected AxonMill operators. The model worker can run offline once both checkpoints, the package and the pinned CUDA implementation are present.

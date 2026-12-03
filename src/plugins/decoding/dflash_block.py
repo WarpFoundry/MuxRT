@@ -48,10 +48,15 @@ class DFlash:
                           for layer in self.draft.target_layer_ids], dim=-1)
 
     def open(self, task, data):
+        format_output = None
         if task != 'spec-generate':
-            if callable(getattr(self.base, 'open', None)):
-                return self.base.open(task, data)
-            return Session(call=(task, data))
+            prepare = getattr(self.base, 'prepare_speculative_request', None)
+            prepared = prepare(task, data) if prepare else None
+            if prepared is None:
+                if callable(getattr(self.base, 'open', None)):
+                    return self.base.open(task, data)
+                return Session(call=(task, data))
+            data, format_output = prepared
         import torch
         from transformers import DynamicCache
         ids, cap = data['input_ids'], data['max_new_tokens']
@@ -67,7 +72,7 @@ class DFlash:
         draft_cache = DynamicCache(config=self.draft.config)
         draft_cache.activate_past_recording()
         stops = set(data.get('stop_ids', []))
-        return Session(prompt=torch.tensor([ids], device=device), length=len(ids), cap=cap,
+        return Session(format_output=format_output, prompt=torch.tensor([ids], device=device), length=len(ids), cap=cap,
                                position=torch.arange(len(ids) + cap + self.width, device=device)[None],
                                out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
                                emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
@@ -176,9 +181,10 @@ class DFlash:
                     self.round(s)
         reply = dict(phase='speculative_decode', work=dict(unit='tokens', count=s.emitted-before))
         if s.emitted == s.cap or s.ended:
-            reply['output'] = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
+            output = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
                                    proposed_tokens=s.proposed, verification_steps=s.rounds,
                                    verification_tokens=s.emitted-1)
+            reply['output'] = s.format_output(output) if s.format_output else output
         return reply
 
     def probe(self, config):

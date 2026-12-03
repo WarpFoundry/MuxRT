@@ -48,6 +48,22 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_package_maps_chat_to_its_decoder_and_formats_the_result(self):
+        payload = dict(input_ids=[4, 12, 19], max_new_tokens=7)
+        expected = self.decode(payload['input_ids'], payload['max_new_tokens'])
+
+        def prepare(task, data):
+            self.assertEqual((task, data), ('chat', {'messages': []}))
+            return payload, lambda result: {'tokens': result['token_ids'], 'rounds': result['verification_steps']}
+
+        base = SimpleNamespace(speculative_target=self.model, prepare_speculative_request=prepare)
+        plugin = DFlash(base, self.plugin.draft, 4, 1)
+        session = plugin.open('chat', {'messages': []})
+        while 'output' not in (step := plugin.step(session)):
+            pass
+        session.close()
+        self.assertEqual(step['output'], {'tokens': expected['token_ids'], 'rounds': expected['verification_steps']})
+
     def test_custom_fixed_verifier(self):
         from transformers import DynamicCache
         target, draft = self.model, self.plugin.draft

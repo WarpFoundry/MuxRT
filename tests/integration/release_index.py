@@ -74,6 +74,15 @@ def probe():
         manifest.write_text(json.dumps(spec))
         slow = package("slow", "test-arch", 10)
         wrong = package("wrong", "other-arch", 1)
+        bad_stage = package("unsupported-stage", "test-arch", 1)
+        staged_manifest = bad_stage / "muxrt_model.json"
+        staged = json.loads(staged_manifest.read_text())
+        contract = dict(name="forward", version=1)
+        staged["targets"]["test"]["stage_composition"] = dict(
+            stages={"forward": {"kernel": dict(requires=contract, provider="native")}},
+            providers={"native": dict(offers=contract, devices=["npu"])},
+        )
+        staged_manifest.write_text(json.dumps(staged))
         cmd = [
             sys.executable,
             ROOT / "tools/publish_index.py",
@@ -81,6 +90,7 @@ def probe():
             wrong,
             slow,
             preferred,
+            bad_stage,
         ]
         dep = root / "deployment.json"
         row = dict(

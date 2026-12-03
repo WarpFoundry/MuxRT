@@ -1,0 +1,31 @@
+{
+  "target": "Qwen/Qwen3-8B-FP8",
+  "revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+  "configuration": "non-thinking checkpoint chat template; complete message history before the target turn",
+  "sources": {
+    "CMRC2018": 8,
+    "CrossWOZ": 8,
+    "GSM8K": 8,
+    "LogiQA-zh": 8,
+    "MBPP": 8,
+    "MMLU-Pro": 8,
+    "OPUS-100": 8,
+    "Spider": 8
+  },
+  "input_range": [
+    21,
+    396
+  ],
+  "max_input": 416,
+  "disjoint_source_groups": true,
+  "panel_sha256": "9ce3d2cde38dcff9c658943c38efa531e7d19233d666618f57b6dbdc2159d9a7",
+  "manifest_sha256": "f591770a39150d93ba227afc86a7bc3e3613573d52d47c5467940fc9bc53808a",
+  "rsi_samples_sha256": "48de21a0e2518c9af8dd9e553ee3ce8f99b7e73e05179c37e5b9331272a3b953",
+  "excluded_panel_sha256": [
+    "e628db40b4f06efdf627a723c10b776902770ac241637f886e1d63b8826d3025",
+    "e4f5ff6504937f2b95809967723bfa7aedb757de4eedf7beb6fd86d4d693d462",
+    "16694cff12c945993915aaddddeca472f10ceaea77a8bd5e2b87929120bbc294",
+    "224689271bfe96bd85f0b7b72cd940faebe1b228fc67353865dd4ec83f79570c"
+  ],
+  "use": "Reserved for qualification after development throughput reaches the target; no generated answers used to select these prompts."
+}

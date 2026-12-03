@@ -1,0 +1,35 @@
+{
+  "eagle": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 60.69292914844891
+    },
+    "replay": {
+      "request_tok_s": 60.67839738042801
+    },
+    "source": "AxonMill/evidence/eagle3/muxrt-eagle3-int8-confirm16.jsonl.gz"
+  },
+  "smol-lookup": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 136.6789303026822
+    },
+    "replay": {
+      "request_tok_s": 136.39126588123267
+    },
+    "source": "AxonMill/evidence/lookup/SmolLM2-1.7B-Instruct/graph.jsonl.gz"
+  },
+  "tiny-lookup": {
+    "distinct_prompts": 16,
+    "exact": 48,
+    "reference": {
+      "request_tok_s": 428.49293252084436
+    },
+    "replay": {
+      "request_tok_s": 431.3439438228768
+    },
+    "source": "AxonMill/evidence/lookup/SmolLM2-135M-Instruct/graph.jsonl.gz"
+  }
+}

@@ -56,7 +56,9 @@ def attribute_chunks(chunks, trace, peer_turns):
             between_turns_ms=(end - first - occupied) / 1000,
             competing_dispatch_ms=dispatch_overlap_ms(accepted, end, peer_turns),
             turns=[
-                {k: t[k] for k in ("phase", "tokens", "dispatch_us", "finish_us")} for t in turns
+                dict(phase=t["phase"], tokens=t["tokens"], dispatch_us=t["dispatch_us"],
+                     finish_us=t["finish_us"], worker_us=(t.get("resources") or {}).get("worker_step_us"))
+                for t in turns
             ],
         )
 

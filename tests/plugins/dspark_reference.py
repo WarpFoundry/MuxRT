@@ -106,6 +106,18 @@ class DSparkVerification(unittest.TestCase):
             self.assertGreater(result["decode_started_ns"], 0)
         self.assertEqual(len(closed), 2)
 
+    def test_chat_formatting_runs_after_verified_decoding(self):
+        def prepare(task, payload):
+            if task == "chat":
+                return {"input_ids": [1, 17, 6], "max_new_tokens": 5}, lambda output: {"decoded": output}
+        base = SimpleNamespace(speculative_target=self.target, prepare_speculative_request=prepare)
+        decoder = DSpark(base, self.draft, .3, rounds_per_step=3)
+        session = decoder.open("chat", {})
+        while "output" not in (reply := decoder.step(session)):
+            pass
+        session.close()
+        self.assertEqual(reply["output"]["decoded"]["token_ids"], self.compare(self.target, self.draft, 5, [])["token_ids"])
+
     def test_fully_accepted_tail_and_prefill_eos(self):
         target, draft = copy.deepcopy(self.target), copy.deepcopy(self.draft)
         with torch.no_grad():

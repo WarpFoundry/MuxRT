@@ -22,7 +22,10 @@ def prepare_runtime(root):
 def bind_overlay(model, root):
     path = root / "torchao/metadata.json"
     if path.is_file():
-        from axonmill.runtime.torchao_weights import bind
+        if Path(__file__).with_name("torchao_weights.py").is_file():
+            from .torchao_weights import bind
+        else:
+            from axonmill.runtime.torchao_weights import bind
         bind(model, root, json.loads(path.read_text()))
 
 
@@ -42,8 +45,8 @@ def load(context):
     if (root / "fp8_shared_input.py").is_file():
         from .fp8_shared_input import bind
         bind(model)
-    if (root / "fp8_packed.json").is_file():
-        from axonmill.runtime.fp8_packed import bind
+    if (root / "fp8_packed.py").is_file():
+        from .fp8_packed import bind
         bind(model)
     if (root / "vocab_precision.py").is_file():
         from .vocab_precision import bind
@@ -72,9 +75,22 @@ def load(context):
 
     bind_graph(model, "target", 1)
 
+    prepare = None
+    if (root / "chat_request.py").is_file():
+        from transformers import AutoTokenizer
+        from .chat_request import chat_preparer
+        tokenizer = AutoTokenizer.from_pretrained(root / "target", local_files_only=True)
+        capacity = context.get("plan", {}).get("context", model.config.max_position_embeddings)
+        prepare = chat_preparer(model, tokenizer, capacity)
+
     @torch.inference_mode()
     def generate(task, payload):
-        if task != "spec-generate" or payload.get("temperature", 0) != 0:
+        formatter = None
+        if task != "spec-generate" and prepare is not None:
+            prepared = prepare(task, payload)
+            if prepared is not None:
+                payload, formatter = prepared
+        if (task != "spec-generate" and formatter is None) or payload.get("temperature", 0) != 0:
             raise ValueError("expected greedy spec-generate")
         ids = torch.tensor([payload["input_ids"]], device=device)
         output = model.generate(
@@ -82,7 +98,8 @@ def load(context):
             max_new_tokens=payload["max_new_tokens"], eos_token_id=payload["stop_ids"] or None,
             pad_token_id=model.generation_config.pad_token_id,
         )
-        return dict(token_ids=output[0, ids.shape[1]:].tolist())
+        result = dict(token_ids=output[0, ids.shape[1]:].tolist())
+        return formatter(result) if formatter is not None else result
 
     def warm_boundary(plan):
         ids = [model.config.bos_token_id] * max(1, int(plan["context"]) - 2)
@@ -117,6 +134,7 @@ def load(context):
 
         generate.open_dspark_verifier = open_verifier
 
+    generate.prepare_speculative_request = prepare
     generate.build_draft_selector = build_draft_selector
     generate.fixed_warmup = warm_boundary
     generate.speculative_target = model

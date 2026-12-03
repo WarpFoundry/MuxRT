@@ -52,11 +52,20 @@ def stage(args):
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
+    tasks = ["spec-generate"]
+    if args.chat_adapter:
+        shutil.copyfile(args.chat_adapter, root / "chat_request.py")
+        target_operators.append("chat_request.py")
+        tasks.append("chat")
     for overlay, directory, files in ((args.mlp_overlay, "torchao", target_operators),
                                       (args.draft_overlay, "draft_operators/torchao", optional_files)):
         if overlay is None:
             continue
         meta = json.loads((overlay / "metadata.json").read_text())
+        loader = args.overlay_runtime or (overlay / "torchao_weights.py")
+        if loader.is_file() and "torchao_weights.py" not in target_operators:
+            shutil.copyfile(loader, root / "torchao_weights.py")
+            target_operators.append("torchao_weights.py")
         (root / directory).mkdir(parents=True)
         for file in ["metadata.json", *meta["modules"].values()]:
             if Path(file).name != file:
@@ -66,8 +75,9 @@ def stage(args):
     if args.fp8_packed:
         if not args.fp8_shared_input:
             raise ValueError("packed FP8 uses the base shared-input recipe on ungrouped projections")
-        (root / "fp8_packed.json").write_text("{}")
-        target_operators.append("fp8_packed.json")
+        for filename in ("fp8_packed.py", "grouped.py"):
+            shutil.copyfile(args.fp8_shared_input.parent / filename, root / filename)
+            target_operators.append(filename)
     if args.fp8_shared_input:
         shutil.copyfile(args.fp8_shared_input, root / "fp8_shared_input.py")
         target_operators.append("fp8_shared_input.py")
@@ -105,7 +115,7 @@ def stage(args):
                                               options=dict(checkpoint="draft", confidence_threshold=args.threshold,
                                                            rounds_per_step=args.rounds_per_step)),
                   plugin_warmups=dict(speculative_decoding=probe))
-    manifest = dict(abi=1, model=args.model, tasks=["spec-generate"], entrypoint="target:load",
+    manifest = dict(abi=1, model=args.model, tasks=tasks, entrypoint="target:load",
                     files=["target.py", "dspark.py", *target_operators, *optional_files, *file_sets["target"], *file_sets["draft"]],
                     targets=dict(cuda=[ar, dspark]))
     (root / "muxrt_model.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -263,7 +273,9 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--chat-adapter", type=Path, help="stage the checkpoint chat renderer for both profiles")
             p.add_argument("--rounds-per-step", type=int, default=1)
+            p.add_argument("--overlay-runtime", type=Path, help="bundle the loader for an existing TorchAO overlay")
             p.add_argument("--draft-overlay", type=Path, help="prepacked full-width TorchAO draft projections")
             p.add_argument("--mlp-overlay", type=Path, help="prepacked full-width TorchAO MLP weights")
             p.add_argument("--verifier-graph", action="store_true", help="use an installed AxonMill dense target graph")

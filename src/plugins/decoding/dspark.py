@@ -7,8 +7,9 @@ from runtime.speculation import decode_slice, greedy_commit
 
 
 class DecodeSession:
-    def __init__(self, steps):
+    def __init__(self, steps, format_output=None):
         self.steps = steps
+        self.format_output = format_output
 
     def close(self):
         self.steps.close()
@@ -30,6 +31,12 @@ class DSpark:
     def open(self, task, payload):
         if task == "spec-generate":
             return DecodeSession(self.rounds(payload))
+        prepare = getattr(self.target, "prepare_speculative_request", None)
+        if prepare:
+            prepared = prepare(task, payload)
+            if prepared is not None:
+                request, format_output = prepared
+                return DecodeSession(self.rounds(request), format_output)
         if callable(getattr(self.target, "open", None)):
             return self.target.open(task, payload)
         return DecodeSession(self.forward(task, payload))
@@ -45,7 +52,10 @@ class DSpark:
 
         if isinstance(session, DecodeSession):
             with torch.inference_mode():
-                return decode_slice(next, session.steps, max_rounds=self.rounds_per_step, budget_ms=budget_ms)
+                reply = decode_slice(next, session.steps, max_rounds=self.rounds_per_step, budget_ms=budget_ms)
+            if session.format_output is not None and "output" in reply:
+                reply["output"] = session.format_output(reply["output"])
+            return reply
         limited = getattr(self.target, "step_with_budget", None)
         return limited(session, budget_ms) if limited and budget_ms is not None else self.target.step(session)
 

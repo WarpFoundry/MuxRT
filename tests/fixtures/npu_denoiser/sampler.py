@@ -25,6 +25,17 @@ class Sampler:
         self.load_report = {"npu_graph_storage": context["provider"]["storage"]}
         self.device = context["device"]
 
+    def graph_at(self, index):
+        return self.graphs[str(index)]
+
+    def bind_stages(self, selected):
+        expected = {"denoise": {"step": "compiled-ddim"}}
+        if selected != expected:
+            raise ValueError("unsupported NPU denoising stage")
+        ordered = tuple(self.graph_at(i) for i in range(len(self.graphs)))
+        self.graph_at = ordered.__getitem__
+        return expected
+
     def open(self, task, data):
         return State(data["noise"], task == "guided-latent")
 
@@ -32,7 +43,7 @@ class Sampler:
         index = state.index
         inputs = {"latent": state.latent}
         outputs = {"updated": state.latent}
-        self.graphs[str(index)](inputs, outputs=outputs)
+        self.graph_at(index)(inputs, outputs=outputs)
         state.index += 1
         row = dict(
             phase="denoise",
@@ -52,7 +63,7 @@ class Sampler:
         return row
 
     def next_work_mib(self, state):
-        graph = self.graphs[str(state.index)]
+        graph = self.graph_at(state.index)
         size = graph.staging_bytes({"latent": state.latent}, outputs={"updated": state.latent})
         return {"cpu:0": 1 + (size + 1048575) // 1048576}
 

@@ -19,7 +19,8 @@ from tests.integration.service_relocation import wait_for
 def run(package, python, *, check_workspace=False):
     config = json.loads(
         subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", package, "--python", python]
+            # This relocation regression measures per-step workspace reservations on both queues.
+            [sys.executable, ROOT / "tools/catalog.py", package, "--python", python, "--legacy-elastic"]
         )
     )
     plans = {p["compute"][0].split(":")[0]: p for p in config["plans"]}
@@ -103,6 +104,11 @@ def run(package, python, *, check_workspace=False):
                 wait_for(sock, source["id"], "ready")
                 held = call(sock, dict(job, id="held", task="guided-latent"))
                 assert held.get("partial") == {"completed_noise_steps": 1}, held
+                if source.get("stage_composition"):
+                    selected = call(sock, {"models": True})["plans"][source["id"]]["stage_bindings"]
+                    active = call(sock, {"instances": True})["instances"][source["id"]]["load_report"]["stage_bindings"]
+                    assert active == selected and active
+                    record.setdefault("stage_bindings", {})[src] = active
                 if src == "npu":
                     load = call(sock, {"instances": True})["instances"][source["id"]][
                         "load_report"

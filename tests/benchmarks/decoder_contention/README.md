@@ -30,3 +30,22 @@ python3 -m tests.benchmarks.decoder_contention.mixed \
 ```
 
 The [four-model receipt](../../evidence/small-gpu/decoder-contention/mixed.json) uses the Qwen3.5-0.8B MTP INT8 draft profile. Its longest chunk lag was 429 ms. The separate [fixed](../../evidence/small-gpu/decoder-contention/audio-fixed.json) and [elastic](../../evidence/small-gpu/decoder-contention/audio-elastic.json) resource snapshots come from `tests.integration.audio_input`, which also exercises rejected input, retry and cancellation.
+
+## Per-chunk response targets
+
+The [paired stream report](../../evidence/small-gpu/stream-response/summary.json) compares the same warm four-model deployment with and without an append target. The target of 120 ms was selected from the paced isolated final response (76 ms) plus approximately one configured 42 ms service slice. The receipts count client lag from scheduled audio availability, including submission and transport. The scheduler measures its target from acceptance. The per-turn timestamps use a single service clock. `competing_dispatch_ms` is the part of peer dispatch intervals that overlaps the accepted chunk through its last ASR step. Peers' host/worker dispatch intervals include transport and device execution.
+
+The run order on the RTX 5060 Ti was off, on, on, off. All four used the same release binary (SHA-256 `2bf878f03da650d1a0f6de323f2d32fda492e37954ac54bd67f667352cf54f65`). Each run used its own warmed isolated controls. Fixed allocations and input arrivals were identical. The six-chunk paced isolated run also kept all four models resident. Its attribution build had the same trace fields and omitted the new scheduling policy.
+
+```bash
+replay=(python3 -m tests.benchmarks.decoder_contention.mixed "$MTP_PACKAGE" "$WHISPER_PACKAGE" "$BGE_PACKAGE" "$JFK_WAV" "$MODEL_PYTHON" "$MUXRT_BIN")
+"${replay[@]}" "$run_dir/isolated.json" --isolated-stream
+for trial in off1 on1 on2 off2; do
+    flags=()
+    case "$trial" in on*) flags+=(--response-target-ms 120);; esac
+    "${replay[@]}" "$run_dir/$trial.json" "${flags[@]}"
+done
+python3 -m tests.benchmarks.decoder_contention.stream_report "$run_dir"
+```
+
+The report compares partial outputs, final token IDs, grants and scheduled arrivals across runs. Each mixed run also checks peer outputs against controls and cancels a live stream. Generation tokens per active second divides the number of output tokens by the summed elapsed durations of generation requests. This excludes idle gaps in the offered load. There were two mixed trials per setting on one recording. Results characterize this load and device.

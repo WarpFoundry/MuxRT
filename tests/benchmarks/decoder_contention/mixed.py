@@ -67,6 +67,7 @@ def main():
         action="store_true",
         help="Keep the same resident models and submit only audio during replay",
     )
+    parser.add_argument("--response-target-ms", type=int)
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, embed, _ = requests(args.wav, ref)
@@ -144,6 +145,17 @@ def main():
                 response = call(sock, dict(job, id="isolated-" + role))
                 assert "ok" in response, (role, response.get("error"))
                 controls[role] = response["ok"]
+
+            def grants():
+                ledger = call(sock, {"resources": True})
+                return {
+                    o["plan"]: o["reserved_mib"]
+                    for o in ledger["owners"]
+                    if o["kind"] == "resident"
+                }
+
+            initial_grants = grants()
+            assert len(initial_grants) == len(packages)
             stream = "paced-audio"
             opened = call(sock, open_voice(stream))
             assert opened["await_input"]
@@ -177,9 +189,10 @@ def main():
                         if not args.isolated_stream
                     }
                     final = offset + len(block) == len(pcm)
-                    audio, wall = run_at(
-                        due, piece(stream, seq, offset // 2, block, final)
-                    )
+                    command = piece(stream, seq, offset // 2, block, final)
+                    if args.response_target_ms is not None:
+                        command["response_target_ms"] = args.response_target_ms
+                    audio, wall = run_at(due, command)
                     assert (
                         audio.get("ok", {}).get("token_ids")
                         == controls["asr"]["token_ids"]
@@ -217,12 +230,30 @@ def main():
                             )
                         )
             attribute_chunks(chunks, audio["trace"], peer_turns)
+            # A missed soft target still returns a boundary that accepts cancellation.
+            check_id = "cancel-after-boundary"
+            assert call(sock, open_voice(check_id))["await_input"]
+            check = piece(check_id, 0, 0, pcm[:64000], False)
+            if args.response_target_ms is not None:
+                assert "error" in call(sock, dict(check, response_target_ms=0))
+                check["response_target_ms"] = 1
+            assert call(sock, check)["next_sequence"] == 1
+            assert call(sock, {"cancel": check_id})["cancel_requested"]
+            assert "error" in call(sock, piece(check_id, 1, 32000, b"", True))
+            assert (
+                call(sock, dict(decision, id="peer-after-cancel"))["ok"]
+                == controls["decision"]
+            )
             ledger = call(sock, {"resources": True})
+            assert grants() == initial_grants
             assert not any(
                 r["kind"] in ("workspace", "session") for r in ledger["owners"]
             )
             result = dict(
                 workload="isolated-stream" if args.isolated_stream else "mixed",
+                response_target_ms=args.response_target_ms,
+                cancellation_checked=True,
+                fixed_grants_unchanged=True,
                 partials=partials,
                 final_tokens=audio["ok"]["token_ids"],
                 audio_sha256=ref["asr"]["audio_sha256"],

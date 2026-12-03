@@ -23,6 +23,16 @@
           "exact_requests": 30,
           "requests": 48,
           "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 1.1539122228145577,
+          "paired_prompt_bootstrap_95": [
+            1.1269289427061775,
+            1.180197852551376
+          ],
+          "exact_requests": 33,
+          "requests": 48,
+          "distinct_prompts": 16
         }
       }
     },
@@ -47,6 +57,16 @@
             1.0
           ],
           "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 0.5071257437388104,
+          "paired_prompt_bootstrap_95": [
+            0.4125401952744636,
+            0.6000655602956657
+          ],
+          "exact_requests": 24,
           "requests": 48,
           "distinct_prompts": 16
         }
@@ -75,6 +95,16 @@
           "exact_requests": 24,
           "requests": 48,
           "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 1.0,
+          "paired_prompt_bootstrap_95": [
+            1.0,
+            1.0
+          ],
+          "exact_requests": 48,
+          "requests": 48,
+          "distinct_prompts": 16
         }
       }
     },
@@ -99,6 +129,16 @@
             2.593035655528114
           ],
           "exact_requests": 27,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 1.063225099145417,
+          "paired_prompt_bootstrap_95": [
+            1.0427046136567593,
+            1.085825135705156
+          ],
+          "exact_requests": 36,
           "requests": 48,
           "distinct_prompts": 16
         }
@@ -127,6 +167,16 @@
           "exact_requests": 27,
           "requests": 48,
           "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 1.0836603448255246,
+          "paired_prompt_bootstrap_95": [
+            1.0618007461363794,
+            1.108007103007443
+          ],
+          "exact_requests": 36,
+          "requests": 48,
+          "distinct_prompts": 16
         }
       }
     },
@@ -151,6 +201,16 @@
             2.6949525129399237
           ],
           "exact_requests": 27,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "author": {
+          "ratio": 1.095273389721128,
+          "paired_prompt_bootstrap_95": [
+            1.0523497721247193,
+            1.137353519471076
+          ],
+          "exact_requests": 36,
           "requests": 48,
           "distinct_prompts": 16
         }

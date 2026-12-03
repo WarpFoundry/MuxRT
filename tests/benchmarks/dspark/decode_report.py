@@ -62,6 +62,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
     parser.add_argument('traces', nargs='+', metavar='ARM=TRIALS')
+    parser.add_argument('--compare-to', action='append', default=[], metavar='ARM',
+                        help='also report paired speed and token agreement against this measured arm')
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
     arms, hashes = {}, {}
@@ -72,9 +74,13 @@ def main():
         raw = source.read_bytes()
         (args.destination / f'{name}.jsonl.gz').write_bytes(gzip.compress(raw, mtime=0))
         hashes[name] = hashlib.sha256(raw).hexdigest()
+    references = list(dict.fromkeys(['official', 'ar', *args.compare_to]))
+    missing = set(references).difference(arms)
+    if missing:
+        parser.error('missing reference traces: ' + ', '.join(sorted(missing)))
     summary = {name: dict(decode_tok_s=throughput(rows.values()),
                           decode_tokens=sum(r['decode_tokens'] for r in rows.values()),
-                          ratios={base: paired(arms[base], rows) for base in ('official', 'ar')})
+                          ratios={base: paired(arms[base], rows) for base in references})
                for name, rows in arms.items()}
     (args.destination / 'report.json').write_text(json.dumps(dict(arms=summary, sha256=hashes), indent=2) + '\n')
 

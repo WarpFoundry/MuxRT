@@ -12,6 +12,8 @@ When no suitable optimized release is available, users may opt into a separately
 
 A model package may provide a complete runner or compose compatible task modules. Model type supplies a default. The package declares the executable stages, session state and supported yield points. The global scheduler chooses a compatible instance, execution profile and grant using device time, urgency and physical memory. Model-specific computation stays inside the isolated worker. The four layers and ten ownership boundaries are refined in the [multi-model execution and scheduling plan](multi-model-execution.md).
 
+A release may keep its full implementation fused or expose selected stage capabilities. The load path resolves each selected provider against the stage contract, device and representation before inference. The package owns stage order and performs bound calls inside its worker. The deployment selects a release, the plan identifies its executable combination and profiling envelope, and the instance acknowledges its active bindings and resource grant. A retired instance cannot commit work or release a replacement's grant. Qualification must compare existing optimal profiles on their original workloads, with outputs and end-to-end costs recorded.
+
 ## 一、产品定位与自研边界
 
 面向 PC 等端侧设备，提供两个可以独立使用的核心：**全局调度器**统管多个应用、Agent、模型和运行时实例对整机资源的竞争；**自研推理执行器**负责把特定模型在特定硬件上算对、算快。调度器应能拉起多个独立的自研运行时，转发请求，并根据设备状态统筹执行。

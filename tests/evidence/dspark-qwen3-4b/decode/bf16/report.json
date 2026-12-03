@@ -181,6 +181,32 @@
           "distinct_prompts": 14
         }
       }
+    },
+    "eager_draft_w4": {
+      "decode_tok_s": 181.99687489892094,
+      "decode_tokens": 2646,
+      "ratios": {
+        "official": {
+          "ratio": 1.0984052414405,
+          "paired_prompt_bootstrap_95": [
+            1.0465712516019565,
+            1.1508730554081716
+          ],
+          "exact_requests": 39,
+          "requests": 42,
+          "distinct_prompts": 14
+        },
+        "ar": {
+          "ratio": 4.244510641125171,
+          "paired_prompt_bootstrap_95": [
+            3.6635058022145954,
+            4.904974956519307
+          ],
+          "exact_requests": 21,
+          "requests": 42,
+          "distinct_prompts": 14
+        }
+      }
     }
   },
   "sha256": {
@@ -190,6 +216,7 @@
     "graph": "fa2f0312cfdb0927ac170d56da168d13ddd398fd840945f8e6be701ee19181ad",
     "graph_affine_slice": "b7c435370b1fc00e54c3ea40e73aa1eb2980be6f8fe36edc4695812d7305f027",
     "eager_slice": "af390351e069435dce3334a78f9e87cbad06069dfdb5024da5ff8943a59f6fbb",
-    "draft_w4": "9f9f17c5f5e317e1c9b2e308e817f9e6803ceb45310ea57312a1f1104056cda6"
+    "draft_w4": "9f9f17c5f5e317e1c9b2e308e817f9e6803ceb45310ea57312a1f1104056cda6",
+    "eager_draft_w4": "0a439ae67cdcf41e2b1266b1bef74eebf7771264514f84ba2c58e2175fbc4581"
   }
 }

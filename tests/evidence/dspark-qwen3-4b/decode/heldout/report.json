@@ -129,6 +129,32 @@
           "distinct_prompts": 32
         }
       }
+    },
+    "eager_draft_w4": {
+      "decode_tok_s": 102.33016610160773,
+      "decode_tokens": 8554,
+      "ratios": {
+        "official": {
+          "ratio": 1.10038609429958,
+          "paired_prompt_bootstrap_95": [
+            1.0828543234012382,
+            1.1175619097980538
+          ],
+          "exact_requests": 54,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 2.3992384415979124,
+          "paired_prompt_bootstrap_95": [
+            1.969078392008645,
+            3.0998597897173203
+          ],
+          "exact_requests": 38,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      }
     }
   },
   "sha256": {
@@ -136,6 +162,7 @@
     "ar": "5f18c905cb9cc9b3c3097a5ceca6d130d70de93a5ea377054f0e94f4e3ddba05",
     "draft_w4": "d62e24acedba09b93268709807bfda8256d563e952705eea258ce9c9fdd06f84",
     "graph_bf16": "1eaf98528b6dbc5ddd8963c1970b36750195c984e72b5a2871713e6f5db92cd1",
-    "eager_bf16": "e9c38880a259ac31f6bc32070a3cc61c9e5f4006a7d35758bd652913bd148b6d"
+    "eager_bf16": "e9c38880a259ac31f6bc32070a3cc61c9e5f4006a7d35758bd652913bd148b6d",
+    "eager_draft_w4": "41e02c1e962f10964071f237aca788e588bfb5b96b21a99a497083f2f9364ba5"
   }
 }

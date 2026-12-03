@@ -129,6 +129,32 @@
           "distinct_prompts": 16
         }
       }
+    },
+    "draft_and_vocab_w4": {
+      "decode_tok_s": 92.57481940758169,
+      "decode_tokens": 3024,
+      "ratios": {
+        "official": {
+          "ratio": 0.949182587779163,
+          "paired_prompt_bootstrap_95": [
+            0.909733376969409,
+            0.9882843035862916
+          ],
+          "exact_requests": 33,
+          "requests": 48,
+          "distinct_prompts": 16
+        },
+        "ar": {
+          "ratio": 2.159766888673742,
+          "paired_prompt_bootstrap_95": [
+            1.8080831718286583,
+            2.6949525129399237
+          ],
+          "exact_requests": 27,
+          "requests": 48,
+          "distinct_prompts": 16
+        }
+      }
     }
   },
   "sha256": {
@@ -136,6 +162,7 @@
     "ar": "4037d24b99d1a19d89dc1fbfe9ad677bc40f601ba81f9f3d9fdff0f0bbca1f33",
     "author": "73d53b93790d03e3ee65ce89e7744c94b3c01707cfd77e11f19fabd5e6d6ade2",
     "muxrt": "ed6ea4b370a6f0f4ff0ca59d735d7a501d9e972d698a4396a7bca9755c3420c4",
-    "draft_w4": "97feb8778815d12f0643a9ac9a6297ca454199d6d49c4483dfc735d85d0e8d44"
+    "draft_w4": "97feb8778815d12f0643a9ac9a6297ca454199d6d49c4483dfc735d85d0e8d44",
+    "draft_and_vocab_w4": "197a05d2755a35db33093111a69e55050365ad3b9a969e1fe925d8c595784a50"
   }
 }

@@ -179,6 +179,14 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             # A different release can decline calibration even when the system helper supports it.
             shutil.copyfile(fixture / spec["blob"], root / spec["blob"])
             executable = root / "bin/classify"
+            # Replay the real profile with only its PCI device identity changed.
+            wrong_queue = "npu:0000:ff:00.0"
+            sample = good["options"]["npu_memory_profile"]["graphs"][spec["sha256"]]
+            payload = json.dumps(dict(sample, ports=spec["ports"], queue=wrong_queue))
+            executable.write_text(f"#!/usr/bin/env python3\nprint({payload!r})\n")
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            queue_error = f"NPU profile queue {wrong_queue} differs from plan queue {device}"
+            assert rejected.returncode and queue_error in rejected.stderr, rejected.stderr
             executable.write_text("#!/bin/sh\necho packaged-profiler-declined >&2\nexit 1\n")
             rejected = subprocess.run(command, capture_output=True, text=True)
             assert rejected.returncode and "packaged-profiler-declined" in rejected.stderr, rejected.stderr
@@ -194,7 +202,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             sdk_matches_service=True,
             **(dict(memory_profile=good["options"]["npu_memory_profile"],
                     fixed_grant=owners[0]["reserved_mib"],
-                    package_profile_refusal_propagated=True) if profile_package else {}),
+                    mismatched_queue_error=queue_error, package_profile_refusal_propagated=True) if profile_package else {}),
             **({"worker_cpus": worker_cpus} if worker_cpus else {}),
             **({"breakdown": breakdown} if trace_latency else {}),
             **({"request_latency_us": latency_us, "warm_requests": warm_requests} if requests else {}),

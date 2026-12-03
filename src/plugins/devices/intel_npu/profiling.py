@@ -43,6 +43,8 @@ def measure(spec, plan, command):
             f"NPU profiling failed for {plan['id']} ({spec['blob']}): {proc.stderr.strip()}"
         )
     result = json.loads(proc.stdout)
+    if result["queue"] != plan["compute"][0]:
+        raise ValueError(f"NPU profile queue {result['queue']} differs from plan queue {plan['compute'][0]}")
     if result["sha256"] != spec["sha256"] or result["ports"] != spec["ports"]:
         raise ValueError("NPU profiling receipt disagrees with the declared graph")
     return result

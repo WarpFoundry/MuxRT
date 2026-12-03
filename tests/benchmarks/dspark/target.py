@@ -4,10 +4,26 @@ import json
 from pathlib import Path
 
 
+def prepare_runtime(root):
+    revision = Path(root) / "fp8_kernel_revision.txt"
+    if revision.is_file():
+        from huggingface_hub import hf_hub_download
+        from kernels import get_local_kernel
+        from transformers.integrations.hub_kernels import _KERNEL_MODULE_MAPPING
+
+        # Resolve this exact CUDA build without a network request in the model worker.
+        metadata = hf_hub_download(
+            "kernels-community/finegrained-fp8", "build/torch-cuda/metadata.json",
+            revision=revision.read_text().strip(), local_files_only=True,
+        )
+        _KERNEL_MODULE_MAPPING["finegrained-fp8"] = get_local_kernel(Path(metadata).parents[2], "finegrained_fp8")
+
+
 def load(context):
     import torch
     from transformers import AutoModelForCausalLM
 
+    prepare_runtime(context["root"])
     device = "cuda" if context["device"].startswith("cuda:") else "cpu"
     model = AutoModelForCausalLM.from_pretrained(
         Path(context["root"]) / "target", dtype=torch.bfloat16, attn_implementation="sdpa",

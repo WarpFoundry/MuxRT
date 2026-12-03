@@ -49,6 +49,9 @@ def stage(args):
         shutil.copyfile(args.selector, root / "markov_selector.py")
         optional_files.append("markov_selector.py")
     target_operators = []
+    if args.fp8_kernel_revision:
+        (root / "fp8_kernel_revision.txt").write_text(args.fp8_kernel_revision + "\n")
+        target_operators.append("fp8_kernel_revision.txt")
     if args.vocab_precision:
         shutil.copyfile(args.vocab_precision, root / "vocab_precision.py")
         target_operators.append("vocab_precision.py")
@@ -112,6 +115,10 @@ def load_client(args):
     settings = SimpleNamespace(target_name_or_path=str(args.target), draft_name_or_path=str(args.draft),
                                tasks=[], max_new_tokens=args.tokens, temperature=0.0,
                                confidence_threshold=args.threshold, seed=980406, tensorboard_dir=None, step=None)
+    if args.package and (args.package / "fp8_kernel_revision.txt").is_file():
+        sys.path.insert(0, str(args.package.resolve().parent))
+        factory = importlib.import_module(args.package.name + ".target")
+        factory.prepare_runtime(args.package)
     evaluator = Qwen3DSparkEvaluator(0, settings)
     if args.package and (args.package / "vocab_precision.py").is_file():
         sys.path.insert(0, str(args.package.resolve().parent))
@@ -177,6 +184,7 @@ def main():
             p.add_argument("--model", default="dspark-comparison")
             p.add_argument("--threshold", type=float, default=.3)
         if action == "stage":
+            p.add_argument("--fp8-kernel-revision", help="pin the Transformers finegrained-fp8 kernel for offline replay")
             p.add_argument("--vocab-precision", type=Path,
                            help="use BF16 vocabulary weights with FP32 output in all three comparison arms")
             p.add_argument("--norm", type=Path, help="package a target RMS normalization operator")

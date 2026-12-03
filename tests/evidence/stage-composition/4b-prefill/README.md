@@ -19,3 +19,5 @@ MUXRT_ROOT="$PWD" "$MODEL_PYTHON" "$MODEL_CHECKOUT/tools/generation_latency.py" 
 ```
 
 [Original teacher, observations and measurements](../../4b) · [Per-arm comparisons and stream digests](summary.json) · [All current row timings and generation results](reports.json.gz)
+
+The separate 19-prompt and three-trajectory gate also reproduced all 640 scored positions in each original observation stream, including the independent INT8-only and prune-only variants. Four of five prefill totals were lower in this replay. BF16 base measured 9.467 seconds against 9.454 seconds. The original full-panel results above use their own corpus and timing. [Gate comparisons](gate/summary.json) · [All gate measurements](gate/reports.json.gz)

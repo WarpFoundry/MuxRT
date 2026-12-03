@@ -22,3 +22,15 @@ Two independent starts of the b73878d controller used the same checkpoint, worke
 | both | 11 | 313.95 / 312.24 | 316.57 / 315.64 |
 
 Reproduce by adding `--paired-repeats 4` to the replay command above and running two independent service starts. [Paired service and client medians](../../../evidence/stage-composition/omni/warm-summary.json) · [Ordered calls, fixed grants and outputs](../../../evidence/stage-composition/omni/warm-pairs.json.gz)
+
+## Package-owned text scheduling
+
+The package optionally binds `thinker.greedy-four` to its text turn. The shared decoder-slice helper advances up to four consecutive greedy text steps within the service budget and checks the live yield hint between tokens. Vision, audio and prefill each retain their own dispatch. Four fresh starts ran grouped, single, single and grouped with a 42 ms service budget and cooperative yields. Each arm contributed eight warmed client timings per input and execution path. All 96 timed calls returned the frozen outputs. Each start also verified two overlapping image and audio sessions.
+
+| Input | Staged client ms, single / grouped | Reference client ms in the same starts | Decode dispatches, single / grouped |
+|---|---:|---:|---|
+| image | 204.44 / 202.23 | 202.95 / 202.87 | [9, 9] / [5, 5] |
+| audio | 423.55 / 418.91 | 418.72 / 417.51 | [17, 17] / [9, 9] |
+| both | 317.03 / 313.14 | 314.89 / 314.87 | [10, 10] / [5, 5] |
+
+Counts come from the first matched staged request in each start. The reference always uses the same resident Transformers generate path. Reproduce with `MUXRT_COOPERATIVE_YIELD=1`, `--paired-repeats 4 --step-slice-ms 42` and `--group-text` for the grouped arm. [Paired results](../../../evidence/stage-composition/omni/bounded-text-summary.json) · [Traces, bindings, grants and token counts](../../../evidence/stage-composition/omni/bounded-text-turns.json.gz)

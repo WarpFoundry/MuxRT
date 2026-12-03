@@ -40,11 +40,32 @@ class Thinker:
         confirmed = {}
         for stage, slots in selected.items():
             name, fn = providers[stage]
-            if slots != {"forward": name}:
+            if stage == "text" and slots == {"forward": name, "turn": "thinker.greedy-four"}:
+                self.enable_text_turns()
+            elif slots != {"forward": name}:
                 raise ValueError(f"unsupported {stage} implementation")
             self.forward[stage] = fn
-            confirmed[stage] = {"forward": name}
+            confirmed[stage] = dict(slots)
         return confirmed
+
+    def enable_text_turns(self):
+        from runtime.speculation import decode_slice
+
+        single = self.step
+
+        def advance(state):
+            result = single(state)
+            if result["phase"] == "decode" and result.get("next_phase") == "decode":
+                del result["next_phase"]
+            return result
+
+        def step(state, budget_ms=None):
+            result = decode_slice(advance, state, max_rounds=4, budget_ms=budget_ms)
+            if result["phase"] == "decode" and "output" not in result:
+                result["next_phase"] = "decode"
+            return result
+
+        self.step = self.step_with_budget = step
 
     def open(self, task, data):
         content = []

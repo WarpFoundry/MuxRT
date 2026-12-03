@@ -19,7 +19,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def stage(package, checkpoint):
+def stage(package, checkpoint, group_text=False):
     package.mkdir()
     dest = package / "checkpoint"
     dest.mkdir()
@@ -42,6 +42,10 @@ def stage(package, checkpoint):
         contract = dict(name=id, version=1, attributes=dict(dtype="bf16"))
         slots[stage] = {"forward": dict(requires=contract, provider=id)}
         providers[id] = dict(offers=contract, devices=["cuda"])
+    if group_text:
+        contract = dict(name="thinker.text-turn", version=1, attributes=dict(decoding="greedy"))
+        slots["text"]["turn"] = dict(requires=contract, provider="thinker.greedy-four")
+        providers["thinker.greedy-four"] = dict(offers=contract, devices=["cuda"])
     target = dict(
         resident_mib={"$device": 10880, "cpu:0": 10000},
         work_mib={"$device": 768},
@@ -65,6 +69,8 @@ def main():
     for name in ("checkpoint", "worker", "binary", "wav", "output"):
         p.add_argument(name, type=Path)
     p.add_argument("--paired-repeats", type=int, default=0, help="repeat warmed staged and reference calls in alternating order")
+    p.add_argument("--group-text", action="store_true", help="bind the four-token cooperative text turn")
+    p.add_argument("--step-slice-ms", type=int, help="soft service budget for each cooperative dispatch")
     args = p.parse_args()
     if args.paired_repeats < 0:
         p.error("--paired-repeats must be nonnegative")
@@ -88,7 +94,7 @@ def main():
     with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
         root = Path(tmp)
         pkg = root / "release"
-        stage(pkg, args.checkpoint)
+        stage(pkg, args.checkpoint, args.group_text)
         env = dict(
             os.environ,
             MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
@@ -114,6 +120,7 @@ def main():
                     ROOT / "tools/catalog.py",
                     "--deployment",
                     declaration,
+                    *(["--step-slice-ms", str(args.step_slice_ms)] if args.step_slice_ms else []),
                 ],
                 env=env,
             )
@@ -143,14 +150,17 @@ def main():
                     "both": ["audio", "vision"],
                 }[name]
                 phases = [turn["phase"] for turn in response["trace"]]
-                assert phases == expected + ["prefill"] + ["decode"] * (
-                    len(response["ok"]["token_ids"]) - 1
-                ), phases
+                prefix = expected + ["prefill"]
+                assert phases[:len(prefix)] == prefix and all(p == "decode" for p in phases[len(prefix):]), phases
+                counts = [t["work"]["count"] for t in response["trace"][len(prefix):]]
+                assert sum(counts) == len(response["ok"]["token_ids"]) - 1, counts
+                assert all(1 <= n <= (4 if args.group_text else 1) for n in counts), counts
                 rows.append(
                     dict(
                         input=name,
                         output=response["ok"],
                         phases=phases,
+                        decode_turn_tokens=counts,
                         elapsed_ms=response["elapsed_ms"],
                         reference_elapsed_ms=baseline["elapsed_ms"],
                     )
@@ -200,7 +210,7 @@ def main():
                 overlap_us=min(last) - max(first),
             )
             if paired:
-                evidence.update(paired=paired, worker_pid=instance["host_cpu"]["pid"],
+                evidence.update(step_slice_ms=args.step_slice_ms, paired=paired, worker_pid=instance["host_cpu"]["pid"],
                                 fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
                                 controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
             args.output.write_text(json.dumps(evidence, indent=2) + "\n")

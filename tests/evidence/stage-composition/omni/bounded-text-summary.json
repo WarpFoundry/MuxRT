@@ -1,0 +1,60 @@
+{
+  "single": {
+    "image": {
+      "staged_client_ms": 204.444098,
+      "reference_client_ms": 202.9479295,
+      "decode_dispatches": [
+        9,
+        9
+      ],
+      "max_tokens_per_dispatch": 1
+    },
+    "audio": {
+      "staged_client_ms": 423.551061,
+      "reference_client_ms": 418.7227035,
+      "decode_dispatches": [
+        17,
+        17
+      ],
+      "max_tokens_per_dispatch": 1
+    },
+    "both": {
+      "staged_client_ms": 317.025265,
+      "reference_client_ms": 314.8942745,
+      "decode_dispatches": [
+        10,
+        10
+      ],
+      "max_tokens_per_dispatch": 1
+    }
+  },
+  "grouped": {
+    "image": {
+      "staged_client_ms": 202.2333455,
+      "reference_client_ms": 202.873277,
+      "decode_dispatches": [
+        5,
+        5
+      ],
+      "max_tokens_per_dispatch": 2
+    },
+    "audio": {
+      "staged_client_ms": 418.9073045,
+      "reference_client_ms": 417.5140355,
+      "decode_dispatches": [
+        9,
+        9
+      ],
+      "max_tokens_per_dispatch": 2
+    },
+    "both": {
+      "staged_client_ms": 313.141695,
+      "reference_client_ms": 314.8734445,
+      "decode_dispatches": [
+        5,
+        5
+      ],
+      "max_tokens_per_dispatch": 2
+    }
+  }
+}

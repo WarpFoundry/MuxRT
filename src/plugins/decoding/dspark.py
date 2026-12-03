@@ -1,8 +1,9 @@
 """Optional DSpark linear drafter for a target with a causal forward and HF cache ABI."""
 
 from pathlib import Path
+from time import perf_counter_ns
 
-from runtime.speculation import greedy_commit
+from runtime.speculation import decode_slice, greedy_commit
 
 
 class DecodeSession:
@@ -14,11 +15,14 @@ class DecodeSession:
 
 
 class DSpark:
-    def __init__(self, target, draft, threshold):
+    def __init__(self, target, draft, threshold, rounds_per_step=1):
         self.target = target
         self.decoder = target.speculative_target
         self.draft = draft
         self.threshold = threshold
+        if rounds_per_step < 1:
+            raise ValueError("a speculative step requires at least one round")
+        self.rounds_per_step = rounds_per_step
         build_selector = getattr(target, "build_draft_selector", None)
         self.selector = build_selector(draft) if build_selector else None
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
@@ -34,12 +38,16 @@ class DSpark:
         yield dict(phase="forward", work=dict(unit="calls", count=1), output=self.target(task, payload))
 
     def step(self, session):
+        return self.step_with_budget(session, None)
+
+    def step_with_budget(self, session, budget_ms):
         import torch
 
         if isinstance(session, DecodeSession):
             with torch.inference_mode():
-                return next(session.steps)
-        return self.target.step(session)
+                return decode_slice(next, session.steps, max_rounds=self.rounds_per_step, budget_ms=budget_ms)
+        limited = getattr(self.target, "step_with_budget", None)
+        return limited(session, budget_ms) if limited and budget_ms is not None else self.target.step(session)
 
     def fixed_warmup(self, plan):
         # Fill this profile's maximum input boundary and verify a real draft round.
@@ -73,16 +81,28 @@ class DSpark:
             )
         else:
             candidates = self.selector(logits, masks[:, 0], hidden)
+        width = None
         if self.threshold and self.draft.confidence_head is not None:
             import torch
 
             prev = torch.cat((masks[:, :1], candidates[:, :-1]), dim=1)
             confidences = self.draft.predict_confidence_step(hidden, prev_token_ids=prev)
-            width = (confidences.float().flatten().sigmoid() >= self.threshold).int().cumprod(0).sum().item()
-            candidates = candidates[:, :width]
-        return candidates
+            width = (confidences.float().flatten().sigmoid() >= self.threshold).int().cumprod(0).sum()
+        return candidates, width
 
     def rounds(self, payload):
+        factory = getattr(self.target, "open_dspark_verifier", None)
+        verifier = None
+        if factory is not None:
+            verifier = factory(tuple(self.draft.target_layer_ids), self.draft.block_size + 1,
+                               len(payload["input_ids"]) + payload["max_new_tokens"])
+        try:
+            yield from self._rounds(payload, verifier)
+        finally:
+            if verifier is not None:
+                verifier.close()
+
+    def _rounds(self, payload, verifier):
         import torch
         from deepspec.modeling.dspark.common import extract_context_feature
         from transformers import DynamicCache
@@ -96,16 +116,20 @@ class DSpark:
         prompt = torch.tensor([ids], device=device)
         width = self.draft.block_size
         positions = torch.arange(len(ids) + cap + width + 1, device=device)[None, :]
-        target_cache, draft_cache = DynamicCache(), DynamicCache()
+        target_cache = verifier.cache if verifier is not None else DynamicCache()
+        draft_cache = DynamicCache()
         layers = self.draft.target_layer_ids
         prefill = self.decoder(input_ids=prompt, past_key_values=target_cache,
                                use_cache=True, output_hidden_states=True, logits_to_keep=1)
         current = prefill.logits[:, -1].argmax(-1, keepdim=True)
         tokens = [current.item()]
+        decode_start = perf_counter_ns() if payload.get("measure_decode") else None
         features = extract_context_feature(prefill.hidden_states, layers)
         del prefill
         result = dict(token_ids=tokens, proposed_tokens=0, accepted_tokens=0,
                       verification_steps=0, verification_tokens=0)
+        if decode_start is not None:
+            result["decode_started_ns"] = decode_start
         step = dict(phase="prefill", work=dict(unit="input_tokens", count=len(ids)))
         if len(tokens) == cap or tokens[-1] in stops:
             yield dict(step, output=result)
@@ -115,16 +139,28 @@ class DSpark:
         masks = torch.full((1, width), self.draft.mask_token_id, device=device, dtype=torch.long)
         while len(tokens) < cap:
             masks[:, :1] = current
-            candidates = self.propose(masks, positions, draft_cache, features, start)
-            candidates = candidates[:, :cap - len(tokens)]
-            block = torch.cat((current, candidates), dim=1)
-            verify = self.decoder(input_ids=block, position_ids=positions[:, start:start + block.shape[1]],
-                                  past_key_values=target_cache, use_cache=True, output_hidden_states=True)
-            choices = verify.logits.argmax(-1)
-            # Move only token IDs across the device boundary, in a single transfer.
-            host_ids = torch.cat((candidates, choices), dim=1)[0].tolist()
-            count = candidates.shape[1]
-            emitted, accepted = greedy_commit(host_ids[:count], host_ids[count:], cap - len(tokens), stops)
+            candidates, confident = self.propose(masks, positions, draft_cache, features, start)
+            remaining = cap - len(tokens)
+            if verifier is None:
+                count = min(confident.item() if confident is not None else candidates.shape[1], remaining)
+                candidates = candidates[:, :count]
+                block = torch.cat((current, candidates), dim=1)
+                verify = self.decoder(input_ids=block, position_ids=positions[:, start:start + block.shape[1]],
+                                      past_key_values=target_cache, use_cache=True, output_hidden_states=True)
+                choices = verify.logits.argmax(-1)
+            else:
+                # The fixed causal graph can verify all positions before the host
+                # needs the confidence prefix. Never commit beyond that prefix.
+                block = torch.cat((current, candidates), dim=1)
+                choices, taps = verifier.verify(block)
+            parts = [candidates, choices]
+            read_confidence = verifier is not None and confident is not None
+            if read_confidence:
+                parts.append(confident.view(1, 1))
+            host_ids = torch.cat(parts, dim=1)[0].tolist()
+            split = candidates.shape[1]
+            count = min(host_ids[-1] if read_confidence else split, remaining)
+            emitted, accepted = greedy_commit(host_ids[:count], host_ids[split:split + count + 1], remaining, stops)
             tokens.extend(emitted)
             result["proposed_tokens"] += count
             result["accepted_tokens"] += accepted
@@ -136,9 +172,15 @@ class DSpark:
                 return
             current = choices[:, accepted:accepted + 1]
             start += len(emitted)
-            target_cache.crop(start)
-            features = extract_context_feature(verify.hidden_states, layers)[:, :len(emitted)]
-            del verify
+            if verifier is None:
+                target_cache.crop(start)
+                features = extract_context_feature(verify.hidden_states, layers)[:, :len(emitted)]
+                del verify
+            else:
+                verifier.commit(len(emitted), width + 1)
+                # Graph outputs are borrowed until the worker runs another request.
+                current = current.clone()
+                features = torch.cat([tap[:, :len(emitted)] for tap in taps], dim=-1)
             yield step
 
 
@@ -157,4 +199,4 @@ def bind(target, context, options):
     if (cfg.model_type, cfg.num_hidden_layers, cfg.hidden_size, cfg.vocab_size) != (
             "qwen3", draft.config.num_target_layers, draft.config.hidden_size, draft.config.vocab_size):
         raise ValueError("incompatible DSpark checkpoint and target configuration")
-    return DSpark(target, draft, threshold)
+    return DSpark(target, draft, threshold, int(options.get("rounds_per_step", 1)))

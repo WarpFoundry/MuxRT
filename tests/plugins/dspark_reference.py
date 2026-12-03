@@ -56,6 +56,56 @@ class DSparkVerification(unittest.TestCase):
         stopped = self.compare(self.target, self.draft, 14, [result["token_ids"][1]])
         self.assertEqual(stopped["token_ids"], result["token_ids"][:2])
 
+    def test_borrowed_graph_taps_and_predictions_survive_interleaved_requests(self):
+        from transformers import DynamicCache
+
+        target = self.target
+        width = self.draft.block_size + 1
+        shared_predictions = torch.empty((1, width), dtype=torch.long)
+        shared_taps = [torch.empty((1, width, target.config.hidden_size)) for _ in range(2)]
+        closed = []
+
+        class Slot:
+            def __init__(self, layers):
+                self.cache = DynamicCache()
+                self.layers = layers
+
+            def verify(self, ids):
+                self.start = self.cache.get_seq_length()
+                if ids.shape[1] != width:
+                    raise AssertionError(f"expected {width} verifier inputs, got {ids.shape[1]}")
+                result = target(ids, past_key_values=self.cache, use_cache=True, output_hidden_states=True)
+                shared_predictions.copy_(result.logits.argmax(-1))
+                for dest, layer in zip(shared_taps, self.layers, strict=True):
+                    dest.copy_(result.hidden_states[layer + 1])
+                return shared_predictions, shared_taps
+
+            def commit(self, consumed, block_width):
+                self.cache.crop(self.start + consumed)
+
+            def close(self):
+                closed.append(self)
+
+        p = DSpark(SimpleNamespace(speculative_target=target, open_dspark_verifier=lambda layers, w, n: Slot(layers)),
+                   self.draft, .3)
+        eager = DSpark(SimpleNamespace(speculative_target=target), self.draft, .3)
+        payloads = [dict(input_ids=ids, max_new_tokens=11, measure_decode=True) for ids in ([1, 5], [6, 9, 4])]
+        sessions = [p.open("spec-generate", row) for row in payloads]
+        outputs = [None, None]
+        while None in outputs:
+            for i, session in enumerate(sessions):
+                if outputs[i] is None:
+                    outputs[i] = p.step(session).get("output")
+        for session, row, result in zip(sessions, payloads, outputs, strict=True):
+            session.close()
+            ordinary = eager.open("spec-generate", row)
+            while "output" not in (reply := eager.step(ordinary)):
+                pass
+            ordinary.close()
+            self.assertEqual(result["token_ids"], reply["output"]["token_ids"])
+            self.assertGreater(result["decode_started_ns"], 0)
+        self.assertEqual(len(closed), 2)
+
     def test_fully_accepted_tail_and_prefill_eos(self):
         target, draft = copy.deepcopy(self.target), copy.deepcopy(self.draft)
         with torch.no_grad():

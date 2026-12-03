@@ -16,17 +16,21 @@ class DecodeSession:
 
 
 class DSpark:
-    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5):
+    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0):
         self.target = target
         self.decoder = target.speculative_target
         self.draft = draft
         self.threshold = threshold
         if rounds_per_step < 1:
             raise ValueError("a speculative step requires at least one round")
-        if lookup_width < 0 or lookup_ngram < 1:
+        if min(lookup_width, extension_width) < 0 or lookup_ngram < 1:
             raise ValueError("invalid DSpark history proposal limits")
+        if 0 < extension_width < draft.block_size:
+            raise ValueError("extension width must cover the trained draft block")
         self.lookup_width = lookup_width
         self.lookup_ngram = lookup_ngram
+        self.extension_width = extension_width
+        self.verify_width = max(draft.block_size, extension_width)
         self.rounds_per_step = rounds_per_step
         build_selector = getattr(target, "build_draft_selector", None)
         self.selector = build_selector(draft) if build_selector else None
@@ -104,11 +108,26 @@ class DSpark:
             width = (confidences.float().flatten().sigmoid() >= self.threshold).int().cumprod(0).sum()
         return candidates, width
 
+    def extend_proposal(self, candidates, confidence, history, remaining, stops):
+        """Append an observed continuation after a still-unverified learned prefix."""
+        import torch
+
+        room = min(remaining, self.extension_width)
+        if confidence is None:
+            ids = candidates[0].tolist()[:room]
+        else:
+            values = torch.cat((candidates, confidence.view(1, 1)), dim=1)[0].tolist()
+            ids = values[:min(room, values[-1])]
+        extra = history.propose(room - len(ids), stops, after=ids) if 0 < len(ids) < room else []
+        if extra:
+            return candidates.new_tensor([ids + extra]), len(extra)
+        return candidates[:, :len(ids)], 0
+
     def rounds(self, payload):
         factory = getattr(self.target, "open_dspark_verifier", None)
         verifier = None
         if factory is not None:
-            verifier = factory(tuple(self.draft.target_layer_ids), self.draft.block_size + 1,
+            verifier = factory(tuple(self.draft.target_layer_ids), self.verify_width + 1,
                                len(payload["input_ids"]) + payload["max_new_tokens"])
         try:
             yield from self._rounds(payload, verifier)
@@ -145,12 +164,14 @@ class DSpark:
         if decode_start is not None:
             result["decode_started_ns"] = decode_start
         history = None
-        if self.lookup_width:
+        if self.lookup_width or self.extension_width:
             from runtime.continuations import Continuations
             history = Continuations(self.lookup_ngram, min_ngram=self.lookup_ngram)
             history.extend(ids)
             history.extend(tokens)
             result.update(lookup_rounds=0, lookup_proposed=0, lookup_accepted=0)
+            if self.extension_width:
+                result.update(extension_rounds=0, extension_proposed=0, extension_accepted=0)
         step = dict(phase="prefill", work=dict(unit="input_tokens", count=len(ids)))
         if len(tokens) == cap or tokens[-1] in stops:
             yield dict(step, output=result)
@@ -162,10 +183,11 @@ class DSpark:
             masks[:, :1] = current
             remaining = cap - len(tokens)
             copied = []
-            if history is not None:
+            extra = 0
+            if self.lookup_width:
                 limit = min(remaining, self.lookup_width)
                 if verifier is not None:
-                    limit = min(limit, width)
+                    limit = min(limit, self.verify_width)
                 copied = history.propose(limit, stops)
             if len(copied) >= min(width, remaining):
                 candidates = torch.tensor([copied], device=device, dtype=torch.long)
@@ -174,6 +196,9 @@ class DSpark:
             else:
                 copied = []
                 candidates, confident = self.propose(masks, positions, draft_cache, features, start)
+                if self.extension_width:
+                    candidates, extra = self.extend_proposal(candidates, confident, history, remaining, stops)
+                    confident = None
             if verifier is None:
                 count = min(confident.item() if confident is not None else candidates.shape[1], remaining)
                 candidates = candidates[:, :count]
@@ -185,8 +210,9 @@ class DSpark:
                 # The fixed causal graph can verify all positions before the host
                 # needs the confidence prefix. Never commit beyond that prefix.
                 block = torch.cat((current, candidates), dim=1)
-                if copied and block.shape[1] < width + 1:
-                    block = torch.nn.functional.pad(block, (0, width + 1 - block.shape[1]))
+                pad = self.verify_width + 1 - block.shape[1]
+                if pad:
+                    block = torch.nn.functional.pad(block, (0, pad))
                 choices, taps = verifier.verify(block)
             parts = [candidates, choices]
             read_confidence = verifier is not None and confident is not None
@@ -202,6 +228,10 @@ class DSpark:
             if copied:
                 result["lookup_proposed"] += count
                 result["lookup_accepted"] += accepted
+            if extra:
+                result["extension_rounds"] += 1
+                result["extension_proposed"] += extra
+                result["extension_accepted"] += max(0, accepted - (count - extra))
             result["proposed_tokens"] += count
             result["accepted_tokens"] += accepted
             result["verification_steps"] += 1
@@ -217,7 +247,7 @@ class DSpark:
                 latest = extract_context_feature(verify.hidden_states, layers)[:, :len(emitted)]
                 del verify
             else:
-                verifier.commit(len(emitted), width + 1)
+                verifier.commit(len(emitted), self.verify_width + 1)
                 # Graph outputs are borrowed until the worker runs another request.
                 current = current.clone()
                 latest = torch.cat([tap[:, :len(emitted)] for tap in taps], dim=-1)
@@ -243,4 +273,5 @@ def bind(target, context, options):
             "qwen3", draft.config.num_target_layers, draft.config.hidden_size, draft.config.vocab_size):
         raise ValueError("incompatible DSpark checkpoint and target configuration")
     return DSpark(target, draft, threshold, int(options.get("rounds_per_step", 1)),
-                  int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)))
+                  int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)),
+                  int(options.get("extension_width", 0)))

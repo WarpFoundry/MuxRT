@@ -28,6 +28,13 @@ class Lookup(unittest.TestCase):
         index.extend([1, 2, 3])
         self.assertEqual(index.propose(4, {2}), [4])
 
+    def test_read_continuation_after_an_unverified_prefix(self):
+        index = Continuations(3, min_ngram=3)
+        index.extend([1, 2, 3, 7, 8, 9, 1, 2])
+        self.assertEqual(index.propose(2, set(), after=[3]), [7, 8])
+        self.assertEqual(index.propose(2, set()), [])
+        self.assertEqual(index.tokens, [1, 2, 3, 7, 8, 9, 1, 2])
+
     def test_greedy_rollback_and_stop(self):
         class Verify:
             def __init__(self):

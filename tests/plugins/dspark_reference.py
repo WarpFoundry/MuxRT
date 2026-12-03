@@ -93,6 +93,27 @@ class DSparkVerification(unittest.TestCase):
         self.assertGreater(calls[0], len(payload["input_ids"]))
         self.assertLess(actual["lookup_accepted"], actual["lookup_proposed"])
 
+    def test_extend_learned_prefix_without_advancing_history_or_draft(self):
+        target = copy.deepcopy(self.target)
+        draft = copy.deepcopy(self.draft)
+        with torch.no_grad():
+            for model in (target, draft):
+                for parameter in model.parameters():
+                    parameter.zero_()
+        plugin = DSpark(SimpleNamespace(speculative_target=target), draft, 0, extension_width=12, lookup_ngram=3)
+        session = plugin.open("spec-generate", dict(input_ids=[0] * 24, max_new_tokens=19, stop_ids=[]))
+        try:
+            while "output" not in (reply := plugin.step(session)):
+                pass
+        finally:
+            session.close()
+        output = reply["output"]
+        self.assertEqual(output["token_ids"], [0] * 19)
+        self.assertEqual(output["lookup_rounds"], 0)
+        self.assertEqual(output["verification_steps"], 2)
+        self.assertGreaterEqual(output["extension_accepted"], 8)
+        self.assertEqual(output["extension_accepted"], output["extension_proposed"])
+
     def test_borrowed_graph_taps_and_predictions_survive_interleaved_requests(self):
         from transformers import DynamicCache
 

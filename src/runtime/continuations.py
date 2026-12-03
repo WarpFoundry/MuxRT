@@ -20,10 +20,12 @@ class Continuations:
                 index.setdefault(tuple(self.tokens[-size:]), start)
             self.tokens.append(token)
 
-    def propose(self, width, stops):
-        largest = min(len(self.tokens), self.minimum + len(self.positions) - 1)
+    def propose(self, width, stops, *, after=()):
+        maximum = self.minimum + len(self.positions) - 1
+        suffix = self.tokens[-maximum:] + list(after) if after else self.tokens
+        largest = min(len(suffix), maximum)
         for size in range(largest, self.minimum - 1, -1):
-            at = self.positions[size - self.minimum].get(tuple(self.tokens[-size:]))
+            at = self.positions[size - self.minimum].get(tuple(suffix[-size:]))
             if at is not None:
                 candidates = self.tokens[at:at + width]
                 for i, token in enumerate(candidates):

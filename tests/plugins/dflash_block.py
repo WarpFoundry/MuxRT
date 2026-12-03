@@ -159,6 +159,33 @@ class BlockDecoding(unittest.TestCase):
         self.assertGreaterEqual(reply["output"]["accepted_tokens"], 6)
         self.assertGreater(reply["output"]["sibling_hits"], 0)
 
+    def test_proposer_remapping_keeps_target_history_and_predictions(self):
+        import torch
+        from unittest.mock import patch
+
+        plugin = self.plugin
+        prompt, cap = [1, 7, 9], 8
+        ids = torch.tensor([prompt])
+        with torch.inference_mode():
+            reference = self.model.generate(ids, attention_mask=torch.ones_like(ids), do_sample=False,
+                                            max_new_tokens=cap, eos_token_id=None,
+                                            pad_token_id=0)[0, len(prompt):].tolist()
+
+        def remap(hidden, anchor, previous, forks):
+            anchor.add_(1).remainder_(plugin.target.config.vocab_size)
+            previous.fill_(0)
+            return anchor.expand(1, hidden.shape[1] - 1), None
+
+        with torch.inference_mode(), patch.object(plugin.draft, "propose_from_hidden", remap, create=True):
+            state = plugin.open("spec-generate", dict(input_ids=prompt, max_new_tokens=cap))
+            try:
+                while "output" not in (result := plugin.step(state)):
+                    pass
+                self.assertEqual(result["output"]["token_ids"], reference)
+                self.assertEqual(state.prompt.tolist(), [prompt])
+            finally:
+                state.close()
+
     def test_private_proposal_vocabulary_cannot_change_target_verification(self):
         import torch
         from unittest.mock import patch

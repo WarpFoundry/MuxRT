@@ -253,9 +253,13 @@ class DFlash:
         start = s.length + i
         # A graph-backed target may require a fixed width up to the final round.
         width = s.width if getattr(s.target_cache, 'fixed_width', False) else min(s.proposal_width, s.cap - i)
-        # Verify the pending anchor followed by parallel draft positions.
-        # The output buffer starts masked. Only committed positions are ever written.
-        ids = s.out[:, i:i + width].clone()
+        # Draft adapters can remap both history IDs in place. Keep their input private
+        # and always build the target verifier's block from the committed anchor.
+        if i:
+            window = s.out[:, i - 1:i + width].clone()
+        else:
+            window = torch.cat((s.prompt[:, -1:], s.out[:, :width]), dim=1)
+        previous, ids = window.split((1, width), dim=1)
         embedding = self.target.get_input_embeddings()(ids)
         scale = self.draft.config.dflash_config.get('input_embedding_scale', 1.0)
         if scale != 1.0:
@@ -264,13 +268,13 @@ class DFlash:
                             position_ids=s.position[:, start - s.features.shape[1]:start + width],
                             past_key_values=s.draft_cache, use_cache=True)
         s.draft_cache.crop(start - s.draft_cache.get_seq_length())
-        previous = s.out[:, i - 1:i] if i else s.prompt[:, -1:]
         forks = len(self.parents) - self.width if s.tree else 0
         best, alternate = self.proposals(hidden, ids[:, :1], previous, forks)
+        anchor = s.out[:, i:i + 1]
         if s.tree:
-            self.verify_tree(s, ids[:, :1], best, alternate)
+            self.verify_tree(s, anchor, best, alternate)
             return
-        ids[:, 1:] = best
+        ids = torch.cat((anchor, best), dim=1)
         verify = getattr(s.target_cache, 'verify', None)
         if verify:
             prediction, taps = verify(ids)

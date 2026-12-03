@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from time import perf_counter
+from time import perf_counter, perf_counter_ns
 
 
 class AttentionCache:
@@ -76,7 +76,7 @@ class DFlash:
                                position=torch.arange(len(ids) + cap + self.width, device=device)[None],
                                out=torch.full((1, cap + self.width), self.draft.mask_token_id, device=device),
                                emitted=0, proposed=0, accepted=0, rounds=0, width=self.width,
-                               stop=stops, ended=False,
+                               stop=stops, ended=False, measure_decode=data.get("measure_decode", False),
                                target_cache=target_cache, draft_cache=draft_cache, features=None)
 
     def start(self, s):
@@ -177,6 +177,10 @@ class DFlash:
         with torch.inference_mode():
             if not s.emitted:
                 self.start(s)
+                if s.measure_decode:
+                    if self.target.device.type == 'cuda':
+                        torch.cuda.synchronize(self.target.device)
+                    s.decode_started_ns = perf_counter_ns()
             for _ in range(self.rounds_per_step):
                 if s.emitted == s.cap or s.ended:
                     break
@@ -191,6 +195,8 @@ class DFlash:
             output = dict(token_ids=s.out[0, :s.emitted].tolist(), accepted_tokens=s.accepted,
                                    proposed_tokens=s.proposed, verification_steps=s.rounds,
                                    verification_tokens=s.emitted-1)
+            if s.measure_decode:
+                output['decode_started_ns'] = s.decode_started_ns
             reply['output'] = s.format_output(output) if s.format_output else output
         return reply
 

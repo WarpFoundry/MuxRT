@@ -33,6 +33,20 @@ class BlockDecoding(unittest.TestCase):
             pass
         return step['output']
 
+    def test_measurement_starts_once_even_if_rounds_share_a_slice(self):
+        from time import perf_counter_ns
+
+        prompt = dict(input_ids=[1, 7, 9], max_new_tokens=6, measure_decode=True)
+        before = perf_counter_ns()
+        session = self.plugin.open("spec-generate", prompt)
+        while "output" not in (reply := self.plugin.step(session)):
+            pass
+        session.close()
+        result = reply["output"]
+        self.assertTrue(before <= result["decode_started_ns"] <= perf_counter_ns())
+        self.assertEqual(result["token_ids"], self.decode(prompt['input_ids'], 6)['token_ids'])
+        self.assertNotIn('decode_started_ns', self.decode(prompt['input_ids'], 1))
+
     def test_tokens_cap_and_eos(self):
         import torch
         ids = [13, 19, 2, 7]

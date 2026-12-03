@@ -1,0 +1,106 @@
+{
+  "abi": 1,
+  "model": "dflash-comparison",
+  "tasks": [
+    "spec-generate",
+    "chat"
+  ],
+  "entrypoint": "target:load",
+  "files": [
+    "target.py",
+    "chat_request.py",
+    "release.json",
+    "dflash_block.py",
+    "target/config.json",
+    "target/generation_config.json",
+    "target/merges.txt",
+    "target/model-00001-of-00003.safetensors",
+    "target/model-00002-of-00003.safetensors",
+    "target/model-00003-of-00003.safetensors",
+    "target/model.safetensors.index.json",
+    "target/tokenizer.json",
+    "target/tokenizer_config.json",
+    "target/vocab.json",
+    "draft/config.json",
+    "draft/model.safetensors",
+    "xpress_refiner.py"
+  ],
+  "targets": {
+    "cuda": [
+      {
+        "requires": [
+          "cuda"
+        ],
+        "resident_mib": {
+          "$device": 12160,
+          "cpu:0": 2048
+        },
+        "session_mib": {
+          "$device": 256
+        },
+        "work_mib": {
+          "$device": 512
+        },
+        "context": 704,
+        "profile": "ar",
+        "files": [
+          "target.py",
+          "chat_request.py",
+          "release.json",
+          "target/config.json",
+          "target/generation_config.json",
+          "target/merges.txt",
+          "target/model-00001-of-00003.safetensors",
+          "target/model-00002-of-00003.safetensors",
+          "target/model-00003-of-00003.safetensors",
+          "target/model.safetensors.index.json",
+          "target/tokenizer.json",
+          "target/tokenizer_config.json",
+          "target/vocab.json"
+        ]
+      },
+      {
+        "requires": [
+          "cuda"
+        ],
+        "resident_mib": {
+          "$device": 12160,
+          "cpu:0": 2048
+        },
+        "session_mib": {
+          "$device": 256
+        },
+        "work_mib": {
+          "$device": 512
+        },
+        "context": 704,
+        "speculative_decoding": {
+          "entrypoint": "dflash_block:bind",
+          "options": {
+            "trained_for": "1cfa9a7208912126459214e8b04321603b3df60c",
+            "draft_path": "draft",
+            "block_size": 16,
+            "rounds_per_step": 12,
+            "proposal_refiner": "xpress",
+            "draft_architecture": "Qwen3XPressModel",
+            "refine_passes": null,
+            "refine_candidates": null,
+            "capture_refiner": true,
+            "draft_cache": "dense_buffer"
+          }
+        },
+        "plugin_warmups": {
+          "speculative_decoding": {
+            "input_ids": [
+              17,
+              19,
+              23
+            ],
+            "max_new_tokens": 17
+          }
+        },
+        "profile": "dflash"
+      }
+    ]
+  }
+}

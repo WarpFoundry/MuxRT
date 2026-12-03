@@ -1,0 +1,90 @@
+{
+  "device": "RTX 5060 Ti 16 GiB",
+  "batch": 1,
+  "panels": {
+    "4b-short": {
+      "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+      "samples": 42,
+      "exact_sequences": 42,
+      "reference_decode_tok_s": 240.8268510440388,
+      "measured_decode_tok_s": 241.0156457242016,
+      "full_request_tok_s": 211.9342526277261
+    },
+    "8b-short": {
+      "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz",
+      "samples": 42,
+      "exact_sequences": 42,
+      "reference_decode_tok_s": 209.8525570770937,
+      "measured_decode_tok_s": 210.08664283278324,
+      "full_request_tok_s": 182.4019826326818
+    },
+    "8b-long": {
+      "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz",
+      "samples": 64,
+      "exact_sequences": 64,
+      "reference_decode_tok_s": 106.30216418619,
+      "measured_decode_tok_s": 105.56647546115968,
+      "full_request_tok_s": 93.91312024650694
+    },
+    "08b-short": {
+      "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz",
+      "samples": 48,
+      "exact_sequences": 48,
+      "reference_decode_tok_s": 345.9796141706392,
+      "measured_decode_tok_s": 345.14960548342043,
+      "full_request_tok_s": 310.9460150891684
+    },
+    "4b-long": {
+      "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz",
+      "samples": 64,
+      "exact_sequences": 64,
+      "reference_decode_tok_s": 116.91673765016512,
+      "measured_decode_tok_s": 117.07532601683259,
+      "full_request_tok_s": 112.5296837320321
+    }
+  },
+  "mixed": {
+    "legacy-1": {
+      "final_response_ms": 111.3245970045682,
+      "over_120ms": 0,
+      "dispatches": 53,
+      "bindings": []
+    },
+    "staged-1": {
+      "final_response_ms": 117.24439501995221,
+      "over_120ms": 0,
+      "dispatches": 53,
+      "bindings": [
+        {
+          "decode": {
+            "selection": "whisper.greedy.cuda"
+          },
+          "encode": {
+            "forward": "whisper.audio"
+          }
+        }
+      ]
+    },
+    "staged-2": {
+      "final_response_ms": 111.37693299679086,
+      "over_120ms": 0,
+      "dispatches": 53,
+      "bindings": [
+        {
+          "decode": {
+            "selection": "whisper.greedy.cuda"
+          },
+          "encode": {
+            "forward": "whisper.audio"
+          }
+        }
+      ]
+    },
+    "legacy-2": {
+      "final_response_ms": 115.73730301461183,
+      "over_120ms": 0,
+      "dispatches": 53,
+      "bindings": []
+    }
+  }
+}

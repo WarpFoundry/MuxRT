@@ -1,0 +1,79 @@
+"""Replay a frozen MuxRT winner through the public service with its original output budget."""
+
+import argparse
+import gzip
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter_ns
+
+from tests.integration.service import call
+from tests.runtime.package_checkpoints import serve
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("deployment", "reference", "binary", "output"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--tokens", type=int, required=True)
+    parser.add_argument("--mtp", action="store_true")
+    parser.add_argument("--stop-id", type=int, action="append", default=[])
+    parser.add_argument("--warmup", type=int, default=4)
+    args = parser.parse_args()
+    config = json.loads(args.deployment.read_text())
+    package = Path(config["models"][0]["path"])
+    model = json.loads((package / "muxrt_model.json").read_text())["model"]
+    with gzip.open(args.reference, "rt") as stream:
+        reference = [json.loads(line) for line in stream]
+    with (
+        TemporaryDirectory() as directory,
+        serve(
+            Path(directory), config, dict(os.environ), binary=args.binary.resolve()
+        ) as sock,
+    ):
+        plans = call(sock, {"instances": True})["instances"]
+        (plan,) = plans
+        start = call(sock, {"start_model": plan})
+        assert "error" not in start, start
+
+        def run(row, i):
+            ids = row["input_ids"]
+            task = "rsi-generate" if args.mtp else "spec-generate"
+            if args.mtp:
+                data = dict(input_ids=ids, output_tokens=args.tokens)
+            else:
+                data = dict(input_ids=ids[0], max_new_tokens=args.tokens, temperature=0)
+            if args.stop_id:
+                data["stop_ids"] = args.stop_id
+            data["measure_decode"] = True
+            begin = perf_counter_ns()
+            response = call(
+                sock, dict(id=f"panel-{i}", model=model, task=task, input=data)
+            )
+            end = perf_counter_ns()
+            assert "ok" in response, response
+            result = response["ok"]
+            tokens = result["token_ids"][0] if args.mtp else result["token_ids"]
+            first = result["decode_started_ns"]
+            assert begin <= first <= end
+            return dict(
+                id=row["id"],
+                repeat=row["repeat"],
+                input_ids=ids,
+                token_ids=tokens,
+                elapsed_s=(end - begin) / 1e9,
+                decode_tokens=len(tokens) - 1,
+                decode_elapsed_s=(end - first) / 1e9 if len(tokens) > 1 else 0,
+            )
+
+        for i, row in enumerate(reference[: args.warmup]):
+            run(row, -1 - i)
+        with gzip.open(args.output, "xt") as stream:
+            for i, row in enumerate(reference):
+                measured = run(row, i)
+                stream.write(json.dumps(measured) + "\n")
+
+
+if __name__ == "__main__":
+    main()

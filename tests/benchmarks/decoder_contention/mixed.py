@@ -249,7 +249,16 @@ def main():
             assert not any(
                 r["kind"] in ("workspace", "session") for r in ledger["owners"]
             )
+            plans = call(sock, {"models": True})["plans"]
+            instances = call(sock, {"instances": True})["instances"]
+            bindings = {}
+            for plan, description in plans.items():
+                if "stage_bindings" in description:
+                    confirmed = instances[plan]["load_report"]["stage_bindings"]
+                    assert confirmed == description["stage_bindings"]
+                    bindings[plan] = confirmed
             result = dict(
+                stage_bindings=bindings,
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 response_target_ms=args.response_target_ms,
                 cancellation_checked=True,

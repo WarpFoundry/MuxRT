@@ -1,41 +1,22 @@
 --- a/dspark.py
 +++ b/dspark.py
-@@ -94,7 +94,7 @@
-         rounds = step["output"]["verification_steps"]
-         return dict(ready=rounds > 0, verification_steps=rounds)
- 
+@@ -97 +97 @@
 -    def draft_scores(self, masks, positions, draft_cache, features, start):
 +    def draft_hidden(self, masks, positions, draft_cache, features, start):
-         from deepspec.eval.dspark.draft_ops import forward_dspark_draft_block
-         if self.proposal_width > self.draft.block_size:
-             import torch
-@@ -110,13 +110,16 @@
-                 past_key_values=draft_cache, use_cache=True, is_causal=False,
-             )
-             draft_cache.crop(start)
+@@ -113,3 +113,3 @@
 -            return hidden, self.draft.compute_logits(hidden)
 -
 -        hidden = forward_dspark_draft_block(
 +            return hidden
 +
 +        return forward_dspark_draft_block(
-             self.draft, draft_input_ids=masks, position_ids=positions,
-             past_key_values_draft=draft_cache, target_hidden_states=features,
-             start=start, block_size=self.draft.block_size,
-         )
+@@ -119,0 +120,3 @@
 +
 +    def draft_scores(self, masks, positions, draft_cache, features, start):
 +        hidden = self.draft_hidden(masks, positions, draft_cache, features, start)
-         return hidden, self.draft.compute_logits(hidden)
- 
-     def propose(self, masks, positions, draft_cache, features, start):
-@@ -304,10 +307,15 @@
-         result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
-         uniform_siblings = self.branch_lengths == (1,) * width
-         tokens = result["token_ids"]
+@@ -306,0 +310 @@
 +        project = getattr(self.selector, "project_top_two", None)
-         while len(tokens) < cap:
-             masks[:, :1] = current
+@@ -309,2 +313,6 @@
 -            _, logits = self.draft_scores(masks, positions, cache, features, start)
 -            candidates = self.selector.top_two(logits, current)
 +            if project is None:
@@ -44,6 +25,3 @@
 +            else:
 +                hidden = self.draft_hidden(masks, positions, cache, features, start)
 +                logits, candidates = project(hidden, current)
-             if uniform_siblings:
-                 nodes = torch.cat((current, candidates.reshape(1, -1)), dim=1)
-             else:

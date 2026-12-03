@@ -1,0 +1,6 @@
+--- a/target.py
++++ b/target.py
+@@ -123 +123,2 @@
+-            return build(draft)
++            from .projected_tree import ProjectedTree
++            return ProjectedTree(draft, build(draft))

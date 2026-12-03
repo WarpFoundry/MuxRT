@@ -1,21 +1,12 @@
 --- a/markov_selector.py
 +++ b/markov_selector.py
-@@ -89,12 +89,16 @@
-             raise ValueError("two distinct choices require at least two tokens")
-         return self._select(base, previous, True)
- 
+@@ -92 +92,4 @@
 -    def _select(self, base, previous, two):
 +    def top_two_into(self, base, previous, tokens):
 +        return self._select(base, previous, True, tokens)
 +
 +    def _select(self, base, previous, two, tokens=None):
-         # The worker serializes decoder steps on one stream. The cache belongs to these weights.
-         batch, width, vocab = base.shape
-         if batch != 1 or vocab != self.vocab or base.stride(-1) != 1:
-             raise ValueError("cached Markov selection requires contiguous vocabulary rows at batch one")
+@@ -97 +100,2 @@
 -        tokens = torch.empty((2 if two else 1, width), dtype=torch.long, device=base.device)
 +        if tokens is None:
 +            tokens = torch.empty((2 if two else 1, width), dtype=torch.long, device=base.device)
-         for pos in range(width):
-             next_token = tokens[:1, pos]
-             _score_tiles[(self.blocks,)](base[:, pos], previous, self.embedding, self.projection,

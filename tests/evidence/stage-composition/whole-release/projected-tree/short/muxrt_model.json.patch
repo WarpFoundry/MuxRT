@@ -1,12 +1,6 @@
 --- a/muxrt_model.json
 +++ b/muxrt_model.json
-@@ -54,7 +54,8 @@
-     "target/tokenizer_config.json",
-     "target/vocab.json",
-     "draft/config.json",
+@@ -57 +57,2 @@
 -    "draft/model.safetensors"
 +    "draft/model.safetensors",
 +    "projected_tree.py"
-   ],
-   "targets": {
-     "cuda": [

@@ -1,0 +1,30 @@
+{
+  "candidate": {
+    "decode_tok_s": 106.98306529979169,
+    "request_tok_s": 95.05032986765107
+  },
+  "control": {
+    "decode_tok_s": 106.99901392798064,
+    "request_tok_s": 95.06110854234032
+  },
+  "exact_requests_per_start": 64,
+  "verification_proposed_accepted_per_start": [
+    2660,
+    37240,
+    6304
+  ],
+  "input_sha256": "a833fda4c7faec2d22b54b52d0da065845734cb250da5e422c18f744c34d60bc",
+  "source_sha256": {
+    "control": {
+      "markov_selector.py": "e3a8c90c13eff0640ba1b2f0f754ab29fea798612653cf7b00277bb779267404",
+      "dspark.py": "57b4f03b2eac3549b74dadedc9994364736b81503f894b54db54b5bb0fc6480b",
+      "target.py": "65a8fab223a88c2678f36bba578d8b8a93a425315cc5f4e06a6e73ee7de6a124"
+    },
+    "candidate": {
+      "markov_selector.py": "b6d4e8b26a4f694e00fbf5bb399d646c22c03abdc9b139babece175fb591f94c",
+      "dspark.py": "3c73f89259c21ffe47f61606827dfd3c079717e629fc485b02b21ca3d0707795",
+      "target.py": "16bcead16cd180d994272f804a106ee786ddcbb4a3498a333a0858da2400e029",
+      "projected_tree.py": "ca230a1c36055fecee466d45a31154f332b3fc03c5f7d770c6284344f6256d9d"
+    }
+  }
+}

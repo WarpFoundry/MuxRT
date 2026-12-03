@@ -1,12 +1,6 @@
 --- a/target.py
 +++ b/target.py
-@@ -123,7 +123,8 @@
-             bind(draft, root, {"fuse_reduction": True})
-         if (root / "markov_selector.py").is_file():
-             from .markov_selector import build
+@@ -126 +126,2 @@
 -            return build(draft)
 +            from .projected_tree import ProjectedTree
 +            return ProjectedTree(draft, build(draft))
-         return None
- 
-     if graph_options is not None:

@@ -145,3 +145,28 @@ pub(super) fn outstanding(domain: &str) -> Result<(u64, u64)> {
     }
     Ok((sum, pending))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Stdio;
+
+    #[test]
+    fn delayed_cleanup_after_child_exit_preserves_replacement_grant() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let domain = temp.path().display().to_string();
+        let amount = Memory::from([(domain.clone(), 17)]);
+        let mut old = Command::new("cat").stdin(Stdio::piped()).spawn()?;
+        let previous = publish(&amount, old.id())?;
+        drop(old.stdin.take());
+        old.wait()?;
+        assert_eq!(outstanding(&domain)?, (0, 0));
+        let current = publish(&amount, std::process::id())?;
+        drop(previous);
+        assert_eq!(outstanding(&domain)?, (17, 17));
+        drop(current);
+        assert_eq!(outstanding(&domain)?, (0, 0));
+        fs::remove_dir(dir(&domain)?)?;
+        Ok(())
+    }
+}

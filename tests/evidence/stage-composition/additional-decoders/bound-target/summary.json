@@ -1,0 +1,64 @@
+{
+  "staged-1.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 428.49293252084436,
+    "request_tok_s": 432.29555709507684
+  },
+  "staged-2.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 428.49293252084436,
+    "request_tok_s": 432.6070708038089
+  },
+  "stock-1.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 428.49293252084436,
+    "request_tok_s": 432.73142645722646
+  },
+  "stock-2.jsonl.gz": {
+    "exact": 48,
+    "distinct_prompts": 16,
+    "output_tokens": 3072,
+    "reference_request_tok_s": 428.49293252084436,
+    "request_tok_s": 433.1042460098572
+  },
+  "staged_profile": {
+    "stages": {
+      "decode": {
+        "verify": {
+          "requires": {
+            "name": "lookup-verifier",
+            "version": 1,
+            "attributes": {
+              "dtype": "bf16",
+              "state": "per-request",
+              "capacity": "512"
+            }
+          },
+          "provider": "captured"
+        }
+      }
+    },
+    "providers": {
+      "captured": {
+        "offers": {
+          "name": "lookup-verifier",
+          "version": 1,
+          "attributes": {
+            "dtype": "bf16",
+            "state": "per-request",
+            "capacity": "512"
+          }
+        },
+        "devices": [
+          "cuda"
+        ]
+      }
+    }
+  }
+}

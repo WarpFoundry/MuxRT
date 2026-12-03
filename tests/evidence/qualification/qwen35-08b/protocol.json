@@ -1,0 +1,10 @@
+{
+  "target": "Qwen/Qwen3.5-0.8B",
+  "revision": "2fc06364715b967f1860aea9cf38778875588b17",
+  "frozen_inputs": "Same 64 source IDs and order as ../qwen3-8b-fp8/protocol.json; messages up to the target turn rendered with this checkpoint and thinking disabled.",
+  "range": [
+    21,
+    372
+  ],
+  "panel_sha256": "c18b67bcb560e8dd335bc16ee322cf220d914da6f1ad399f6d7da235b76440e3"
+}

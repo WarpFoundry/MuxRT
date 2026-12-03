@@ -1,5 +1,7 @@
 # Speculative decoding qualification
 
+The [multi-model qualification](../tests/evidence/speculative-decode/README.md) compares the newest measured configurations against the fastest official candidate on each matched panel. The experiment-specific comparisons below retain their original reference decoders.
+
 All measurements in this report use one RTX 5060 Ti with 16 GiB, one request in flight and greedy decoding. A timed MuxRT request goes through the service socket, scheduler and resident model worker. Each upstream implementation runs independently with the same local checkpoints and rendered prompt IDs. The original end-to-end rates include prefill and output delivery. The decode-only section uses a separate first-token clock. A result applies to the stated checkpoint, proposal policy, precision, implementation and workload. A paper's results on different hardware and concurrency require a separate comparison.
 
 ## Fivefold decode milestone

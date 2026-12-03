@@ -671,6 +671,67 @@
         }
       }
     },
+    "author_xpress": {
+      "decode_tok_s": 97.02166732305245,
+      "decode_tokens": 8906,
+      "request_output_tok_s": 88.43136387659817,
+      "ratios": {
+        "official": {
+          "ratio": 0.9537610383780739,
+          "paired_prompt_bootstrap_95": [
+            0.886406810005715,
+            1.0296681551448779
+          ],
+          "exact_requests": 30,
+          "requests": 64,
+          "distinct_prompts": 32
+        },
+        "ar": {
+          "ratio": 3.6139268635024853,
+          "paired_prompt_bootstrap_95": [
+            2.9398696568726383,
+            4.747388938402054
+          ],
+          "exact_requests": 30,
+          "requests": 64,
+          "distinct_prompts": 32
+        }
+      },
+      "by_source": {
+        "MMLU-Pro": {
+          "decode_tokens": 3718,
+          "decode_seconds": 19.45554506694316,
+          "verification_steps": 534,
+          "decode_tok_s": 191.10233032315497,
+          "fraction_of_decode_time": 0.21194805985555956,
+          "tokens_per_verification": 6.962546816479401
+        },
+        "MBPP": {
+          "decode_tokens": 710,
+          "decode_seconds": 3.717323027027305,
+          "verification_steps": 106,
+          "decode_tok_s": 190.9976601005207,
+          "fraction_of_decode_time": 0.04049639322485577,
+          "tokens_per_verification": 6.69811320754717
+        },
+        "CMRC2018": {
+          "decode_tokens": 398,
+          "decode_seconds": 4.349873701023171,
+          "verification_steps": 120,
+          "decode_tok_s": 91.49690941748102,
+          "fraction_of_decode_time": 0.04738737919581911,
+          "tokens_per_verification": 3.316666666666667
+        },
+        "CrossWOZ": {
+          "decode_tokens": 4080,
+          "decode_seconds": 64.27118677506223,
+          "verification_steps": 1748,
+          "decode_tok_s": 63.48101232795463,
+          "fraction_of_decode_time": 0.7001681677237656,
+          "tokens_per_verification": 2.334096109839817
+        }
+      }
+    },
     "official": {
       "decode_tok_s": 101.72534148390402,
       "decode_tokens": 8606,
@@ -745,13 +806,15 @@
     "masked_11_four_siblings": "ed3073641734157387ad8e30345e975642d5ae02e7634a46ab1a8a5f6057ed4f",
     "masked_11_all_siblings": "6134db4c8ede3ec62b80dcdd5848383500f22852af0c99ef834b18b93e830ce0",
     "muxrt_dflash": "e460a56d9c9878b0a1333721be57e28f99afc4489177f207b00876854b79ed4f",
+    "author_xpress": "6cc04091f441c82038c5547ea2d84486c7d9b88f56dd64e824e7be7aee495a5f",
     "official": "a857d5fd63a611969582a6f57365e8336ae429ebc599db668ac761078cdfe816"
   },
   "reference_selection": {
     "candidates": [
       "sglang_dflash",
       "dspark_full",
-      "dspark_default"
+      "dspark_default",
+      "author_xpress"
     ],
     "selected": "sglang_dflash",
     "criterion": "highest measured aggregate decode throughput"

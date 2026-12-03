@@ -1,0 +1,13 @@
+{
+  "source": "tests/evidence/dspark-qwen3-4b/decode/w4a16/muxrt.jsonl.gz",
+  "exact": 42,
+  "distinct_prompts": 14,
+  "reference": {
+    "request_tok_s": 186.33406756357095,
+    "decode_tok_s": 225.3521287210569
+  },
+  "replay": {
+    "request_tok_s": 187.11403575661083,
+    "decode_tok_s": 226.4130099798835
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "startup": {
+    "prior": {
+      "requests": 202,
+      "median_us": 1095.2585,
+      "p95_us": 2017.4703
+    },
+    "current": {
+      "requests": 202,
+      "median_us": 1241.0145,
+      "p95_us": 1521.4312499999996
+    }
+  },
+  "warmed": {
+    "prior": {
+      "requests": 1204,
+      "median_us": 2031.305,
+      "p95_us": 2577.7689
+    },
+    "current": {
+      "requests": 1204,
+      "median_us": 1905.017,
+      "p95_us": 2426.16005
+    }
+  }
+}

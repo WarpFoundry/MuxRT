@@ -16,7 +16,7 @@ from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call
 
 
-def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0):
+def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -125,11 +125,13 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
                 assert good["input_equals"] and good["input_optional"]
                 (root / "bin/classify").unlink()
                 (root / spec["blob"]).unlink()
-            for i in range(requests):
+            for i in range(-warm_requests, requests):
                 job = dict(request, id=f"repeat-{i}", trace=False)
                 start = perf_counter_ns()
                 repeated = call(sock, job)
-                latency_us.append((perf_counter_ns() - start) / 1000)
+                elapsed_us = (perf_counter_ns() - start) / 1000
+                if i >= 0:
+                    latency_us.append(elapsed_us)
                 assert repeated["ok"] == result["ok"]
             values = result["ok"]["tensors"][score_name]["values"]
             assert len(values) == len(expected) and all(
@@ -159,7 +161,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
             sdk_matches_service=True,
-            **({"request_latency_us": latency_us} if requests else {}),
+            **({"request_latency_us": latency_us, "warm_requests": warm_requests} if requests else {}),
             **(
                 {"installed_worker_sha256": sha(native_worker)} if native_worker else {}
             ),
@@ -173,5 +175,6 @@ if __name__ == "__main__":
     cli.add_argument("--native-worker", type=Path)
     cli.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
     cli.add_argument("--measure-requests", type=int, default=0)
+    cli.add_argument("--warm-requests", type=int, default=0)
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests), indent=2) + "\n")

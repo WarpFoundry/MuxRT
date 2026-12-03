@@ -32,6 +32,19 @@ An iteration can propose a sequence or tree, call the package's matching target 
 
 For linear greedy verification with host-visible token IDs, `runtime.speculation.greedy_commit(proposals, target_ids, remaining, stop_ids)` returns the emitted tokens and accepted draft length. Supply one target prediction per proposal and the extra bonus prediction. Implementations with device-resident tokens can implement this rule in a fused operation; trees and sampled decoding supply their own acceptance rule. The executable regression fixture exercises a forced mismatch, cache truncation, independent installation and a failing startup probe. [Regression](../tests/plugins/speculative_package.py)
 
+### Package-selected task execution
+
+A Python package target can declare an optional task runner. For example, a model factory can return a loaded encoder while a runner owns chunk ordering, session state and output formatting.
+
+```json
+"task_runner": {
+  "entrypoint": "audio.streaming:bind",
+  "options": {"frames_per_chunk": 32}
+}
+```
+
+The worker calls `bind(model, context, options)` once at startup. Return a callable for one-shot inference or an object with `open` and `step` for cooperative execution. Expose the warmup, fixed-memory, checkpoint and batch callbacks that the target plan declares. A package-local module must be listed in the target files. Use `"source": "installed"` for a trusted adapter installed in the worker environment. If a speculative decoder is configured it binds to the runner's result. Existing factories can continue to supply the complete runner directly. Native and standalone process packages implement their task loop inside their own worker.
+
 ## 接入设备插件
 
 可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：

@@ -55,9 +55,10 @@ def load(plan):
     if provider := plan["options"].get("package_context"):
         context["provider"] = load_module(provider).load_context(plan)
     module = plan["options"].get("package_module")
-    decoder = plan["options"].get("speculative_decoding")
-    if module or (decoder and decoder.get("source", "package") == "package"):
-        # Target and decoder can share relative imports from the same verified release.
+    adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
+                if role in plan["options"]]
+    if module or any(adapter.get("source", "package") == "package" for adapter in adapters):
+        # Package code and adapters share relative imports inside the verified release.
         initializer = entry.parent / "__init__.py"
         if initializer.is_file():
             namespace = load_module(initializer)
@@ -76,11 +77,11 @@ def load(plan):
     else:
         factory = load_module(entry).load_model
     model = factory(context)
-    if decoder:
-        name, symbol = decoder["entrypoint"].split(":")
-        implementation = (importlib.import_module(name) if decoder.get("source") == "installed"
+    for adapter in adapters:
+        name, symbol = adapter["entrypoint"].split(":")
+        implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
                           else release_module(name))
-        model = getattr(implementation, symbol)(model, context, decoder.get("options", {}))
+        model = getattr(implementation, symbol)(model, context, adapter.get("options", {}))
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
     )

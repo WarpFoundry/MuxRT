@@ -175,7 +175,7 @@ impl Dispatcher {
             .plans
             .iter()
             .enumerate()
-            .filter(|(i, p)| self.candidate(waiting, *i, p))
+            .filter(|(i, p)| self.candidate(waiting, *i, p) && self.has_session_slot(waiting, *i))
             .peekable();
         routes.peek().is_some()
             && routes.all(|(_, p)| p.compute.iter().any(|d| devices.contains(d)))
@@ -403,7 +403,7 @@ impl Dispatcher {
         let mut longest: Option<f64> = None;
         let mut unknown = false;
         for (i, _) in self.catalog.plans.iter().enumerate().filter(|(i, p)| {
-            self.candidate(e, *i, p) && (e.bound.is_some() || self.free_session_slots(*i) > 0)
+            self.candidate(e, *i, p) && self.has_session_slot(e, *i)
         }) {
             if let Some((turn, finish)) = self.costs(e, i, &stage) {
                 shortest = Some(shortest.map_or(finish, |ms| ms.min(finish)));

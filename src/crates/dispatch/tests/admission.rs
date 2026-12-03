@@ -5085,3 +5085,36 @@ fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
     done(&mut d, &first, true);
     assert!(matches!(d.next_action(), Some(Action::Input { .. })));
 }
+
+#[test]
+fn an_independent_replica_needs_a_free_session_to_suppress_a_yield_hint() {
+    for cpu_slots in [1, 2] {
+        let mut cat = catalog();
+        cat.plans[2].model = "large".into();
+        cat.plans[2].max_sessions = std::num::NonZeroUsize::new(cpu_slots);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        let mut stream = job("held-stream", "large", 0);
+        stream.devices = vec!["cpu".into()];
+        d.add(stream).unwrap();
+        let open = step(&mut d, "held-stream");
+        let boundary =
+            serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+        d.complete(&open, boundary, 1.);
+
+        let mut background = job("background", "large", 0);
+        background.devices = vec!["gpu".into()];
+        d.add(background).unwrap();
+        let active = step(&mut d, "background");
+        d.add(job("interactive", "large", 4)).unwrap();
+        assert_eq!(
+            d.should_yield_to(active.plan(), "interactive"),
+            cpu_slots == 1
+        );
+        if cpu_slots == 1 {
+            assert!(d.next_action().is_none());
+            done(&mut d, &active, false);
+        }
+        let foreground = step(&mut d, "interactive");
+        assert_eq!(foreground.plan(), if cpu_slots == 1 { 0 } else { 2 });
+    }
+}

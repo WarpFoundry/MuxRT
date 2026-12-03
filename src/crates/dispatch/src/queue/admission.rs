@@ -90,7 +90,7 @@ impl Dispatcher {
                     });
                     break 'requests;
                 }
-                if e.bound.is_none() && self.free_session_slots(i) == 0 {
+                if !self.has_session_slot(e, i) {
                     if traced {
                         observe(&e.job.id, &p.id, AdmissionObservation::SessionLimit);
                     }

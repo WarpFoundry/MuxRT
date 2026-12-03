@@ -1,0 +1,35 @@
+{
+  "baseline": [
+    {
+      "slots": 1,
+      "foreground_plan": "cuda:0",
+      "background_turns": [
+        8
+      ]
+    },
+    {
+      "slots": 2,
+      "foreground_plan": "cpu:0",
+      "background_turns": [
+        8
+      ]
+    }
+  ],
+  "candidate": [
+    {
+      "slots": 1,
+      "foreground_plan": "cuda:0",
+      "background_turns": [
+        1,
+        7
+      ]
+    },
+    {
+      "slots": 2,
+      "foreground_plan": "cpu:0",
+      "background_turns": [
+        8
+      ]
+    }
+  ]
+}

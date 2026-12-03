@@ -140,6 +140,10 @@ impl Dispatcher {
         replies
     }
 
+    pub(super) fn has_session_slot(&self, entry: &Entry, i: usize) -> bool {
+        entry.bound == Some(i) || self.free_session_slots(i) > 0
+    }
+
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         (entry.bound.is_some() || !entry.open_blockers.contains(&i))
             && (self.residents.contains_key(&i) || !self.awaiting_start_samples(i))

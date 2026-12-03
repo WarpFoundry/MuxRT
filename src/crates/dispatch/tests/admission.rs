@@ -5184,12 +5184,23 @@ fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
 
 #[test]
 fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
-    for (capacity, expected_route) in [(109, 0), (110, 2)] {
+    for (capacity, stop_holder) in [(109, false), (109, true), (110, false)] {
         let mut cat = catalog();
         cat.devices.insert("cpu".into(), capacity);
         cat.plans[2].model = "large".into();
-        let holder = serde_json::from_value(plan("holder", "cpu", 40)).unwrap();
-        cat.plans.push(holder);
+        // CPU and NPU have independent compute queues but consume the same physical RAM.
+        for (queue, domain) in [("gpu", "gpu"), ("cpu", "cpu"), ("npu", "cpu")] {
+            cat.compute_devices.insert(
+                queue.into(),
+                serde_json::from_value(json!({
+                    "ready":true, "memory_domains":[domain], "provider":"test"
+                }))
+                .unwrap(),
+            );
+        }
+        let mut holder = plan("holder", "cpu", 40);
+        holder["compute"] = json!(["npu"]);
+        cat.plans.push(serde_json::from_value(holder).unwrap());
         for p in &mut cat.plans[2..] {
             p.fixed_memory = Some(contracts::FixedMemory {
                 outside_pool_mib: 0,
@@ -5209,14 +5220,20 @@ fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
         let active = step(&mut d, "background");
         d.add(job("foreground", "large", 4)).unwrap();
         assert!(d.fixed_capacity_denials().is_empty());
-        assert_eq!(
-            d.should_yield_to(active.plan(), "foreground"),
-            expected_route == 0
-        );
-        if expected_route == 0 {
+        let blocked = capacity < 110;
+        assert_eq!(d.should_yield_to(active.plan(), "foreground"), blocked);
+        if stop_holder {
+            d.stop_model("holder").unwrap();
+            let unload = d.next_action().unwrap();
+            assert!(matches!(unload, Action::Unload { plan: 3 }));
+            assert!(d.should_yield_to(active.plan(), "foreground"));
+            done(&mut d, &unload, true);
+            assert!(!d.should_yield_to(active.plan(), "foreground"));
+        } else if blocked {
             assert!(d.next_action().is_none());
             done(&mut d, &active, false);
         }
+        let expected_route = if blocked && !stop_holder { 0 } else { 2 };
         assert_eq!(step(&mut d, "foreground").plan(), expected_route);
     }
 }

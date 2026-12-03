@@ -1,0 +1,78 @@
+{
+  "previous": [
+    {
+      "preferred": "cpu:0",
+      "protected_cpu": false,
+      "urgent_plan": "cpu:0",
+      "widths": {
+        "cpu:0": [
+          8
+        ],
+        "cuda:0": [
+          8
+        ]
+      },
+      "selected_queue_order": [
+        "active",
+        "urgent"
+      ]
+    },
+    {
+      "preferred": "cuda:0",
+      "protected_cpu": true,
+      "urgent_plan": "cuda:0",
+      "widths": {
+        "cpu:0": [
+          8
+        ],
+        "cuda:0": [
+          8
+        ]
+      },
+      "selected_queue_order": [
+        "active",
+        "urgent"
+      ]
+    }
+  ],
+  "current": [
+    {
+      "preferred": "cpu:0",
+      "protected_cpu": false,
+      "urgent_plan": "cpu:0",
+      "widths": {
+        "cpu:0": [
+          1,
+          7
+        ],
+        "cuda:0": [
+          8
+        ]
+      },
+      "selected_queue_order": [
+        "active",
+        "urgent",
+        "active"
+      ]
+    },
+    {
+      "preferred": "cuda:0",
+      "protected_cpu": true,
+      "urgent_plan": "cuda:0",
+      "widths": {
+        "cpu:0": [
+          8
+        ],
+        "cuda:0": [
+          1,
+          7
+        ]
+      },
+      "selected_queue_order": [
+        "active",
+        "urgent",
+        "active"
+      ]
+    }
+  ]
+}

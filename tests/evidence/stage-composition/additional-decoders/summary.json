@@ -43,6 +43,17 @@
     },
     "source": "AxonMill/evidence/lookup/Qwen3-4B/muxrt.jsonl.gz"
   },
+  "smol-long": {
+    "distinct_prompts": 32,
+    "exact": 64,
+    "reference": {
+      "request_tok_s": 120.50022242089409
+    },
+    "replay": {
+      "request_tok_s": 119.55934276528743
+    },
+    "source": "AxonMill/evidence/lookup/SmolLM2-1.7B-Instruct/long/muxrt.jsonl.gz"
+  },
   "smol-lookup": {
     "distinct_prompts": 16,
     "exact": 48,

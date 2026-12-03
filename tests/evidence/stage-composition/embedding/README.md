@@ -1,0 +1,5 @@
+# Shape-bounded embedding graph
+
+The fixture binds one GPU encoder stage on an independent BGE reference release. The reference model package exposes its tensor-only forward in commit c5454d7. This keeps tokenization, pooling semantics and the checkpoint implementation with the model. Capture holds resident weights and a single declared rectangle. Requests fitting the rectangle use a padded mask and smaller output view; wider batches or longer sequences call the same eager tensor forward. Outputs are converted to host values before another replay can overwrite captured storage.
+
+Prepare a release with `python3 -m tests.benchmarks.stage_composition.embedding_package ORIGINAL DESTINATION /path/to/muxrt-model-packages/encoders/bge.py --shape 4 32`. The service compared seven batches against the original weight-streamed package, including a reversed batch after intervening requests, a longer sequence and an eight-text eager fallback. Token usage was identical and the largest absolute component error was below 1.5e-7. [Paired vector comparisons](fidelity.json)

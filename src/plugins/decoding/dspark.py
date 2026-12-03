@@ -40,7 +40,8 @@ class DSpark:
         self.tree_parents = ()
         if side_branches or branch_lengths:
             from runtime.speculation import branch_layout
-            if threshold or extension_width or lookup_width or not callable(getattr(self.selector, "top_two", None)):
+            can_rank = any(callable(getattr(self.selector, op, None)) for op in ("top_two", "project_top_two"))
+            if threshold or extension_width or lookup_width or not can_rank:
                 raise ValueError("side branches require full learned proposals and a top-two selector")
             self.branch_lengths = tuple(branch_lengths) if branch_lengths else (1,) * self.proposal_width
             self.tree_parents = branch_layout(self.proposal_width, self.branch_lengths)
@@ -94,7 +95,7 @@ class DSpark:
         rounds = step["output"]["verification_steps"]
         return dict(ready=rounds > 0, verification_steps=rounds)
 
-    def draft_scores(self, masks, positions, draft_cache, features, start):
+    def draft_hidden(self, masks, positions, draft_cache, features, start):
         from deepspec.eval.dspark.draft_ops import forward_dspark_draft_block
         if self.proposal_width > self.draft.block_size:
             import torch
@@ -110,13 +111,16 @@ class DSpark:
                 past_key_values=draft_cache, use_cache=True, is_causal=False,
             )
             draft_cache.crop(start)
-            return hidden, self.draft.compute_logits(hidden)
+            return hidden
 
-        hidden = forward_dspark_draft_block(
+        return forward_dspark_draft_block(
             self.draft, draft_input_ids=masks, position_ids=positions,
             past_key_values_draft=draft_cache, target_hidden_states=features,
             start=start, block_size=self.draft.block_size,
         )
+
+    def draft_scores(self, masks, positions, draft_cache, features, start):
+        hidden = self.draft_hidden(masks, positions, draft_cache, features, start)
         return hidden, self.draft.compute_logits(hidden)
 
     def propose(self, masks, positions, draft_cache, features, start):
@@ -304,10 +308,15 @@ class DSpark:
         result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
         uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
+        project = getattr(self.selector, "project_top_two", None)
         while len(tokens) < cap:
             masks[:, :1] = current
-            _, logits = self.draft_scores(masks, positions, cache, features, start)
-            candidates = self.selector.top_two(logits, current)
+            if project is None:
+                _, logits = self.draft_scores(masks, positions, cache, features, start)
+                candidates = self.selector.top_two(logits, current)
+            else:
+                hidden = self.draft_hidden(masks, positions, cache, features, start)
+                logits, candidates = project(hidden, current)
             if uniform_siblings:
                 nodes = torch.cat((current, candidates.reshape(1, -1)), dim=1)
             else:

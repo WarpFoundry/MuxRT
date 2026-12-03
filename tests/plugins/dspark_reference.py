@@ -51,18 +51,33 @@ class DSparkVerification(unittest.TestCase):
         return actual
 
     def test_tree_features_survive_graph_reuse_on_main_and_sibling_paths(self):
+        for projected in (False, True):
+            with self.subTest(projected=projected):
+                self.check_tree_features(projected)
+
+    def check_tree_features(self, projected):
         from unittest.mock import Mock
 
         choices = torch.tensor([[2, 3, 4, 5], [12, 13, 14, 15]])
-        selector = SimpleNamespace(top_two=lambda logits, anchor: choices)
+        if projected:
+            hidden = torch.zeros(1, 4, 8)
+            def project(actual, anchor):
+                self.assertIs(actual, hidden)
+                return None, choices
+            selector = SimpleNamespace(project_top_two=project)
+        else:
+            selector = SimpleNamespace(top_two=lambda logits, anchor: choices)
         target = SimpleNamespace(speculative_target=self.target, build_draft_selector=lambda _: selector)
         engine = DSpark(target, self.draft, 0, side_branches=True)
         taps = [torch.arange(9).reshape(1, 9, 1), torch.arange(10, 19).reshape(1, 9, 1)]
         seen = []
         def scores(masks, positions, cache, features, start):
             seen.append(features.clone())
-            return None, None
-        engine.draft_scores = scores
+            return hidden if projected else (None, None)
+        if projected:
+            engine.draft_hidden = scores
+        else:
+            engine.draft_scores = scores
         predictions = [torch.tensor([p]) for p in (
             [2, 3, 9, 0, 0, 0, 0, 0, 0], [2, 13, 0, 0, 0, 0, 17, 0, 0], [31] * 9)]
         verifier = Mock()

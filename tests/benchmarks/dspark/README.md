@@ -135,3 +135,14 @@ queries can read the entire block. Both linear and tree policies verify every
 emission with the target. The draft configuration and checkpoint stay intact.
 Longer horizons change proposal quality and arithmetic shapes. Benchmark them
 on both short and long requests before selecting a package.
+
+## Package-owned tree projection
+
+A tree selector returned by the package's `build_draft_selector` can implement
+`project_top_two(draft_hidden, previous_token)`. It returns vocabulary logits
+for branch continuation and the same two rows of token IDs as `top_two`.
+The package controls the draft head, quantization and selection kernels together.
+Its returned buffers may be borrowed until the next projection on the same serial
+worker. A selector providing only `top_two(logits, previous_token)` keeps the
+existing projection path. Multi-token side branches also call the selector to
+extend their chosen prefix.

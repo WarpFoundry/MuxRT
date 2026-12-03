@@ -14,16 +14,22 @@ class DraftSession:
             raise ValueError("the autoregressive assistant requires fully croppable dense KV state")
         self.committed = []
         self.cached_prefix = 0
+        self.provisional = []
 
     def extend(self, tokens):
+        # The final draft candidate has no KV until it is used as an input.
+        for candidate, actual in zip(self.provisional, tokens):
+            if candidate != actual:
+                break
+            self.cached_prefix += 1
+        self.provisional = []
         self.committed.extend(tokens)
 
     def propose(self, width, stops):
         import torch
         if not width:
             return []
-        # Every input before the previous anchor is irrevocably committed.
-        # Drop speculative KV and replay the anchor plus the accepted tokens.
+        # Verification can reject an arbitrary suffix of the draft KV.
         if self.cache.get_seq_length() > self.cached_prefix:
             self.cache.crop(self.cached_prefix)
         inputs = torch.tensor([self.committed[self.cached_prefix:]], device=self.model.device)
@@ -35,7 +41,9 @@ class DraftSession:
             candidates.append(inputs)
             if stops and int(inputs[0, 0]) in stops:
                 break
-        return torch.cat(candidates, dim=1)[0].tolist()
+        ids = torch.cat(candidates, dim=1)[0].tolist()
+        self.provisional = ids[:-1]
+        return ids
 
 
 class AssistedDecoder(LinearDecoder):

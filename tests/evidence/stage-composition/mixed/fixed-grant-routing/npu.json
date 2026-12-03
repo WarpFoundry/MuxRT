@@ -1,0 +1,14 @@
+{
+  "control": {
+    "requests": 1204,
+    "median_us": 1412.388,
+    "p95_us": 1822.63145,
+    "service_sha256": "9537677937839fa5b15790ed66dfa62ed0a9c5e93ef1517f108b427c342b999b"
+  },
+  "candidate": {
+    "requests": 1204,
+    "median_us": 1466.717,
+    "p95_us": 1819.3427500000003,
+    "service_sha256": "d000816626048a626b5c022d923392745341bc13b7c405970eef8d583df5dcea"
+  }
+}

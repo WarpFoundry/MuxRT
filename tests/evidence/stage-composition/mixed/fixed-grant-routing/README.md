@@ -45,3 +45,14 @@ A second crossover ran candidate/control/control/candidate with the same binarie
 | Both orders | candidate | 335.60 | 416.95 | 58.00 | 19.37 | 17.11 | 0 |
 
 [Reverse-order and combined report](confirmation.json) · [Additional raw trials](confirmation.json.gz)
+
+## Warm Intel NPU latency
+
+Eight serial service starts used the same compiled MNIST graph and Level Zero worker on Intel AI Boost. The order was candidate/control/control/candidate/control/candidate/candidate/control. Each start used CPUs 0–7, discarded 64 warm-ups and timed 301 socket requests. Every start observed NPU activity, returned class 3, matched the SDK output and rejected the incompatible warm-up shape.
+
+| Controller | Requests | Median, µs | P95, µs |
+| --- | ---: | ---: | ---: |
+| Previous | 1,204 | 1412.39 | 1822.63 |
+| Updated | 1,204 | 1466.72 | 1819.34 |
+
+The two controllers used the same native worker and graph. The warmed single-model comparison measures client-to-service latency. [Summary and controller digests](npu.json) · [Raw latency samples and activity receipts](npu-trials.json.gz)

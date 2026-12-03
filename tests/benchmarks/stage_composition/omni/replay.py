@@ -1,0 +1,190 @@
+"""Compare scheduled multimodal Thinker stages against the checkpoint's greedy generate."""
+
+import argparse
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+from tempfile import TemporaryDirectory
+import wave
+
+from tests.integration.four_gpu_tasks import EVIDENCE
+from tests.integration.service import ROOT, call
+from tests.runtime.package_checkpoints import serve
+
+
+def stage(package, checkpoint):
+    package.mkdir()
+    dest = package / "checkpoint"
+    dest.mkdir()
+    files = ["runner.py"]
+    shutil.copyfile(Path(__file__).with_name("runner.py"), package / "runner.py")
+    for source in sorted(checkpoint.iterdir()):
+        if source.name in (
+            "spk_dict.pt",
+            "configuration.json",
+        ) or source.suffix not in (".safetensors", ".txt", ".json"):
+            continue
+        os.link(source, dest / source.name)
+        files.append("checkpoint/" + source.name)
+    slots, providers = {}, {}
+    for stage, id in (
+        ("audio", "thinker.audio"),
+        ("vision", "thinker.vision"),
+        ("text", "thinker.causal"),
+    ):
+        contract = dict(name=id, version=1, attributes=dict(dtype="bf16"))
+        slots[stage] = {"forward": dict(requires=contract, provider=id)}
+        providers[id] = dict(offers=contract, devices=["cuda"])
+    target = dict(
+        resident_mib={"$device": 10880, "cpu:0": 10000},
+        work_mib={"$device": 768},
+        session_mib={"$device": 160},
+        stage_composition=dict(stages=slots, providers=providers),
+        max_sessions=2,
+    )
+    spec = dict(
+        abi=1,
+        model="omni-thinker",
+        tasks=["respond", "reference"],
+        files=files,
+        entrypoint="runner:load",
+        targets={"cuda": target},
+    )
+    (package / "muxrt_model.json").write_text(json.dumps(spec))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for name in ("checkpoint", "worker", "binary", "wav", "output"):
+        p.add_argument(name, type=Path)
+    args = p.parse_args()
+    ref = json.loads((EVIDENCE / "reference.json").read_text())
+    assert (
+        hashlib.sha256(args.wav.read_bytes()).hexdigest() == ref["asr"]["audio_sha256"]
+    )
+    with wave.open(str(args.wav)) as w:
+        pcm = base64.b64encode(w.readframes(64000)).decode()
+    rgb = base64.b64encode(bytes([255, 0, 0]) * (112 * 112)).decode()
+    inputs = [
+        ("image", dict(rgb=rgb, text="What is the dominant color?")),
+        ("audio", dict(pcm=pcm, text="Transcribe this recording.")),
+        (
+            "both",
+            dict(
+                rgb=rgb, pcm=pcm, text="What color is the image and what do you hear?"
+            ),
+        ),
+    ]
+    with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
+        root = Path(tmp)
+        pkg = root / "release"
+        stage(pkg, args.checkpoint)
+        env = dict(
+            os.environ,
+            MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
+            MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
+            MUXRT_CACHE=str(root / "cache"),
+            HF_HUB_OFFLINE="1",
+            OMP_NUM_THREADS="4",
+            MUXRT_POLICY="round-robin",
+        )
+        deployment = {
+            "models": [
+                dict(
+                    path=str(pkg), prewarm=False, outside_pool_mib=1280, max_sessions=2
+                )
+            ]
+        }
+        declaration = root / "deployment.json"
+        declaration.write_text(json.dumps(deployment))
+        cfg = json.loads(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    ROOT / "tools/catalog.py",
+                    "--deployment",
+                    declaration,
+                ],
+                env=env,
+            )
+        )
+        with serve(root, cfg, env, binary=args.binary.resolve()) as sock:
+            (plan_id,) = call(sock, {"models": True})["plans"]
+            started = call(sock, {"start_model": plan_id})
+            assert "error" not in started, started
+            deadline = time.monotonic() + 240
+            while True:
+                status = call(sock, {"instances": True})["instances"][plan_id]
+                if status["state"] == "ready":
+                    break
+                if status["recovery"] or time.monotonic() >= deadline:
+                    raise RuntimeError(status)
+                time.sleep(0.1)
+            rows = []
+            for name, data in inputs:
+                job = dict(model="omni-thinker", input=data, trace=True)
+                baseline = call(sock, dict(job, id=name + "-ref", task="reference"))
+                assert "ok" in baseline, baseline
+                response = call(sock, dict(job, id=name, task="respond"))
+                assert response.get("ok") == baseline["ok"], (baseline, response)
+                expected = {
+                    "image": ["vision"],
+                    "audio": ["audio"],
+                    "both": ["audio", "vision"],
+                }[name]
+                phases = [turn["phase"] for turn in response["trace"]]
+                assert phases == expected + ["prefill"] + ["decode"] * (
+                    len(response["ok"]["token_ids"]) - 1
+                ), phases
+                rows.append(
+                    dict(
+                        input=name,
+                        output=response["ok"],
+                        phases=phases,
+                        elapsed_ms=response["elapsed_ms"],
+                        reference_elapsed_ms=baseline["elapsed_ms"],
+                    )
+                )
+            with ThreadPoolExecutor(2) as pool:
+                jobs = [
+                    pool.submit(
+                        call,
+                        sock,
+                        dict(
+                            id="overlap-" + name,
+                            model="omni-thinker",
+                            task="respond",
+                            input=data,
+                            trace=True,
+                        ),
+                    )
+                    for name, data in inputs[:2]
+                ]
+                outputs = [future.result() for future in jobs]
+            for response, row in zip(outputs, rows, strict=False):
+                assert response.get("ok") == row["output"], response
+            first = [response["trace"][0]["dispatch_us"] for response in outputs]
+            last = [response["trace"][-1]["finish_us"] for response in outputs]
+            assert max(first) < min(last), (first, last)
+            plan, instance = next(
+                iter(call(sock, {"instances": True})["instances"].items())
+            )
+            evidence = dict(
+                plan=plan,
+                bindings=instance["load_report"]["stage_bindings"],
+                requests=rows,
+                interleaved_image_audio_match=True,
+                overlap_us=min(last) - max(first),
+            )
+            args.output.write_text(json.dumps(evidence, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

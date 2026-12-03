@@ -52,6 +52,7 @@ The FP8 graph failure was traced to the Triton launcher's device-pointer lookup 
 | Same graph, short target tails padded to width 16 | 79.64 | 48/48 | 24/48 |
 | Same graph and padding, W4A16 draft MLPs and private vocabulary | 84.55 | 48/48 | 24/48 |
 | Same graph and padding, BF16 draft adapting between widths 4 and 16 | 74.01 | 48/48 | 24/48 |
+| Same adaptive policy with W4A16 draft MLPs and private vocabulary | 83.57 | 48/48 | 24/48 |
 | Fused residual target graph, BF16 draft | 81.29 | 21/48 | 15/48 |
 | Fused residual target graph, W4A16 draft MLPs and private vocabulary | 85.65 | 21/48 | 15/48 |
 

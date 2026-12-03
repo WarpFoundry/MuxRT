@@ -231,6 +231,36 @@
         "used_bytes": 11742343672
       },
       "requests": 48
+    },
+    "adaptive-w4": {
+      "release": {
+        "target_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+        "fp8_kernel_revision": "3c8fcc86c0e42b7abe5bcf666d3a3afdce93a0e8",
+        "fp8_packed": true,
+        "pad_verification": true,
+        "fp8_graph_width": 16,
+        "group_projections": true,
+        "pack_draft": true,
+        "graph_capacity": 288,
+        "resident_kv": true,
+        "gdn_strategy": "snapshots",
+        "fused_residual": false,
+        "shared_draft_context": false,
+        "affine_norm": false,
+        "pack_parallel": false
+      },
+      "fixed_memory": {
+        "backed_bytes": 12079595520,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "input_tokens": 286
+        },
+        "driver_mib": 11856,
+        "peak_mib": 12928,
+        "pool_limit_bytes": 12079595520,
+        "used_bytes": 10964087288
+      },
+      "requests": 48
     }
   },
   "private_proposal_overlay": {

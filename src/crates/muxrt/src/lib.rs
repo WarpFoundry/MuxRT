@@ -41,7 +41,7 @@ impl std::error::Error for WorkerFailure {}
 
 pub struct Client(pub PathBuf);
 impl Client {
-    fn exchange(&self, value: Value) -> Result<Value> {
+    fn exchange(&self, value: impl serde::Serialize) -> Result<Value> {
         let conn = UnixStream::connect(&self.0)?;
         {
             let mut frame = BufWriter::new(&conn);
@@ -66,10 +66,10 @@ impl Client {
         Ok(reply)
     }
     pub fn submit(&self, request: &Request) -> Result<Value> {
-        self.exchange(serde_json::to_value(request)?)
+        self.exchange(request)
     }
     pub fn append_input(&self, id: &str, chunk: &InputChunk) -> Result<Value> {
-        self.exchange(json!({"append_input":id, "chunk":chunk}))
+        self.send_input(id, chunk, None)
     }
     /// Ask the shared scheduler to serve this append within a soft response target.
     pub fn append_input_with_target(
@@ -78,7 +78,26 @@ impl Client {
         chunk: &InputChunk,
         target_ms: std::num::NonZeroU64,
     ) -> Result<Value> {
-        self.exchange(json!({"append_input":id, "chunk":chunk, "response_target_ms":target_ms}))
+        self.send_input(id, chunk, Some(target_ms))
+    }
+    fn send_input(
+        &self,
+        id: &str,
+        chunk: &InputChunk,
+        response_target_ms: Option<std::num::NonZeroU64>,
+    ) -> Result<Value> {
+        #[derive(serde::Serialize)]
+        struct Append<'a> {
+            append_input: &'a str,
+            chunk: &'a InputChunk,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            response_target_ms: Option<std::num::NonZeroU64>,
+        }
+        self.exchange(Append {
+            append_input: id,
+            chunk,
+            response_target_ms,
+        })
     }
     /// Move a live session at its next safe point to a compatible resident plan.
     pub fn relocate(&self, id: &str, target: &str, staging_mib: u64) -> Result<Value> {

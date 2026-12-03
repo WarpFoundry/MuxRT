@@ -8,6 +8,8 @@ import subprocess
 root = Path(__file__).resolve().parents[2]
 p = argparse.ArgumentParser()
 p.add_argument("catalog", type=Path)
+p.add_argument("--binary", type=Path, default=root / "target/release/muxrt")
+p.add_argument("--reference", type=Path, help="archived per-request token IDs")
 a = p.parse_args()
 jobs = [
     dict(
@@ -30,7 +32,7 @@ jobs = [
 
 def run(jobs):
     values = subprocess.run(
-        [root / "target/release/muxrt", "run", a.catalog],
+        [a.binary, "run", a.catalog],
         input="".join(json.dumps(x) + "\n" for x in jobs),
         capture_output=True,
         text=True,
@@ -54,4 +56,9 @@ for i, r in together.items():
         equal=True,
         batch_sizes=[t["resources"]["batch_requests"] for t in ticks],
     )
+if a.reference:
+    expected = json.loads(a.reference.read_text())
+    assert result.keys() == expected.keys()
+    for key, row in result.items():
+        assert row["token_ids"] == expected[key]["token_ids"], key
 print(json.dumps(result, indent=2))

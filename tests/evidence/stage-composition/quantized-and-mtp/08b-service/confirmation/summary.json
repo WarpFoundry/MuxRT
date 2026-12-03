@@ -1,0 +1,32 @@
+{
+  "ar": {
+    "exact": 128,
+    "distinct_prompts": 8,
+    "output_tokens": 8192,
+    "reference_request_tok_s": 73.38668317963358,
+    "request_tok_s": 74.51702395284227,
+    "matches_frozen_sglang": 128,
+    "service_starts": 1,
+    "warmup_per_start": 8
+  },
+  "bf16": {
+    "exact": 128,
+    "distinct_prompts": 8,
+    "output_tokens": 8192,
+    "reference_request_tok_s": 265.456428833147,
+    "request_tok_s": 266.43475259523706,
+    "matches_frozen_sglang": 128,
+    "service_starts": 4,
+    "warmup_per_start": 8
+  },
+  "int8": {
+    "exact": 128,
+    "distinct_prompts": 8,
+    "output_tokens": 8192,
+    "reference_request_tok_s": 290.1203048802519,
+    "request_tok_s": 292.0068661152807,
+    "matches_frozen_sglang": 128,
+    "service_starts": 1,
+    "warmup_per_start": 8
+  }
+}

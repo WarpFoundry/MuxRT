@@ -72,7 +72,10 @@ def main():
     affinity.add_argument("--role-cpus", type=json.loads, metavar="JSON",
                           help="CPU lists keyed by generation, asr, embedding or decision")
     parser.add_argument("--step-slice-ms", type=int, default=42)
-    parser.add_argument("--profile", default="mtp-draft-int8")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--profile", default="mtp-draft-int8")
+    profiles.add_argument("--package-default", dest="profile", action="store_const", const=None,
+                          help="use the generator package's default target")
     parser.add_argument(
         "--isolated-stream",
         action="store_true",
@@ -123,7 +126,8 @@ def main():
             cpus = args.worker_cpus or placement.get(role)
             if cpus is not None:
                 row["worker_cpus"] = cpus
-        rows[0]["profile"] = args.profile
+        if args.profile is not None:
+            rows[0]["profile"] = args.profile
         dep = folder / "deployment.json"
         dep.write_text(json.dumps(dict(models=rows)))
         cfg = json.loads(

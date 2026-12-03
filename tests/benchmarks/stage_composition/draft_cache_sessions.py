@@ -1,4 +1,4 @@
-"""Verify two interleaved full-attention draft caches under one fixed GPU grant."""
+"""Verify two interleaved speculative sessions under one fixed GPU grant."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import gzip
@@ -9,12 +9,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+from tests.benchmarks.stage_composition.panel import generated_tokens, generation_input
 from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def replay(deployment, reference, binary, tokens):
+def replay(deployment, reference, binary, tokens, task="spec-generate"):
     config = json.loads(deployment.read_text())
     config["models"][0]["max_sessions"] = 2
     with gzip.open(reference, "rt") as stream:
@@ -30,14 +31,18 @@ def replay(deployment, reference, binary, tokens):
         ]))
         (plan,) = catalog["plans"]
         with serve(root, catalog, dict(os.environ), binary=binary) as sock:
-            def request(ident, ids, limit):
-                return call(sock, dict(id=ident, plan=plan["id"], task="spec-generate", trace=True,
-                                       input=dict(input_ids=ids, max_new_tokens=limit,
-                                                  temperature=0, stop_ids=[151645, 151643])))
-            assert request("warm", a["input_ids"][0], 8)["ok"]["token_ids"] == a["token_ids"][0][:8]
+            stops = [151645, 151643] if task == "spec-generate" else []
+            def request(ident, ids, limit, stop_ids=stops):
+                data = generation_input(task, [ids], limit, stop_ids)
+                return call(sock, dict(id=ident, plan=plan["id"], task=task, trace=True, input=data))
+            def output(reply):
+                return generated_tokens(task, reply["ok"])
+            assert output(request("warm", a["input_ids"][0], 8)) == a["token_ids"][0][:8]
             state = call(sock, {"instances": True})["instances"][plan["id"]]
             warm = state["load_report"]["plugin_warmups"]["speculative_decoding"]
-            assert warm["ready"] and warm["draft_cache_positions"] > plan["context"] and warm["draft_cache_bytes"] > 0
+            assert warm["ready"]
+            if task == "spec-generate":
+                assert warm["draft_cache_positions"] > plan["context"] and warm["draft_cache_bytes"] > 0
             def owners():
                 return [o for o in call(sock, {"resources": True})["owners"] if o.get("plan") == plan["id"]]
             (resident,) = owners()
@@ -45,19 +50,29 @@ def replay(deployment, reference, binary, tokens):
             with ThreadPoolExecutor(2) as pool:
                 futures = [pool.submit(request, row["id"], row["input_ids"][0], tokens) for row in (a, b)]
                 replies = [f.result() for f in futures]
-            assert [r["ok"]["token_ids"] for r in replies] == [row["token_ids"][0] for row in (a, b)]
+            assert [output(r) for r in replies] == [row["token_ids"][0] for row in (a, b)]
             traces = [[(t["dispatch_us"], t["finish_us"]) for t in r["trace"]] for r in replies]
             assert max(t[0][0] for t in traces) < min(t[-1][1] for t in traces), traces
-            refused = request("outside", [17], plan["context"])
-            assert refused.get("error_kind") == "plan_input_mismatch" and "buffered DFlash context" in refused["error"], refused
-            assert request("after", b["input_ids"][0], 8)["ok"]["token_ids"] == b["token_ids"][0][:8]
+            boundary = {}
+            if task == "spec-generate":
+                refused = request("outside", [17], plan["context"])
+                assert refused.get("error_kind") == "plan_input_mismatch" and "buffered DFlash context" in refused["error"], refused
+                boundary["oversize"] = refused["error"]
+            else:
+                expected = b["token_ids"][0]
+                # Select the first occurrence of a generated token inside the frozen prefix.
+                index = next(i for i in range(4, len(expected)) if expected[i] not in expected[:i])
+                stopped = output(request("stop", b["input_ids"][0], tokens, [expected[index]]))
+                assert stopped == expected[:index + 1], stopped
+                boundary["explicit_stop"] = stopped
+            assert output(request("after", b["input_ids"][0], 8)) == b["token_ids"][0][:8]
             assert owners() == [resident]
             assert "error" not in call(sock, {"stop_model": plan["id"]})
             wait_for_state(sock, plan["id"], lambda state: state["state"] == "unloaded")
             assert not owners()
             return dict(plan=plan["id"], context=plan["context"], fixed_mib=resident["reserved_mib"],
                         probe=warm, requests=[a["id"], b["id"]], matched_tokens=[tokens, tokens],
-                        dispatch_intervals_us=traces, oversize=refused["error"], released=True)
+                        dispatch_intervals_us=traces, released=True, **boundary)
 
 
 if __name__ == "__main__":
@@ -65,6 +80,7 @@ if __name__ == "__main__":
     for arg in ("deployment", "reference", "binary", "output"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--tokens", type=int, default=256)
+    cli.add_argument("--task", choices=("spec-generate", "rsi-generate"), default="spec-generate")
     args = cli.parse_args()
-    result = replay(args.deployment, args.reference, args.binary.resolve(), args.tokens)
+    result = replay(args.deployment, args.reference, args.binary.resolve(), args.tokens, args.task)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

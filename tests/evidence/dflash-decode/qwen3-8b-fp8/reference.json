@@ -1,0 +1,20 @@
+{
+  "implementation": "SGLang",
+  "image": "lmsysorg/sglang:v0.5.23",
+  "model": "Qwen/Qwen3-8B-FP8",
+  "model_revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
+  "draft": "z-lab/Qwen3-8B-DFlash-b16",
+  "draft_revision": "9b41424b7109f9c5413454f481b09a82b85333f4",
+  "draft_safetensors_sha256": "c702878094f38ad5843e6ac40b327720b3147ffbf669a5d9ca1974865ca6c080",
+  "block_size": 16,
+  "max_running_requests": 1,
+  "output_budget": 64,
+  "cached_input_tokens": [
+    0
+  ],
+  "trace_sha256": "baf1d7a0e0139c3bf8ef1694dfc53633e953297cb8481b0c18aee7cf2d0dd2a9",
+  "decode_tok_s": 92.65922145632581,
+  "prompts": 16,
+  "requests": 48,
+  "local_image_id": "sha256:f3a303d4028dc4597e312c96ada28fa19509f46559601a94e89dc630ac1ef152"
+}

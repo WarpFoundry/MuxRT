@@ -1,0 +1,79 @@
+{
+  "input-buffered": {
+    "requests": 804,
+    "median_us": 927.911,
+    "p95_us": 1760.76,
+    "median_us_by_start": [
+      888.98,
+      957.934,
+      1310.098,
+      896.036
+    ]
+  },
+  "input-original": {
+    "requests": 804,
+    "median_us": 1141.988,
+    "p95_us": 2139.819,
+    "median_us_by_start": [
+      1631.319,
+      1050.029,
+      1005.374,
+      1109.737
+    ]
+  },
+  "input-reference": {
+    "requests": 804,
+    "median_us": 1561.918,
+    "p95_us": 2513.345,
+    "median_us_by_start": [
+      2320.608,
+      1358.702,
+      1681.819,
+      1463.278
+    ]
+  },
+  "final-short-buffered": {
+    "requests": 404,
+    "median_us": 1246.912,
+    "p95_us": 1747.412,
+    "median_us_by_start": [
+      936.917,
+      1560.572,
+      1240.336,
+      1238.195
+    ]
+  },
+  "final-short-reference": {
+    "requests": 404,
+    "median_us": 1346.68,
+    "p95_us": 1891.869,
+    "median_us_by_start": [
+      1082.753,
+      1565.604,
+      1220.973,
+      1395.647
+    ]
+  },
+  "final-warm-buffered": {
+    "requests": 1204,
+    "median_us": 1713.88,
+    "p95_us": 2244.072,
+    "median_us_by_start": [
+      1998.271,
+      1547.641,
+      1565.918,
+      1693.323
+    ]
+  },
+  "final-warm-reference": {
+    "requests": 1204,
+    "median_us": 2010.837,
+    "p95_us": 2579.78,
+    "median_us_by_start": [
+      1702.254,
+      1994.218,
+      2221.32,
+      2061.242
+    ]
+  }
+}

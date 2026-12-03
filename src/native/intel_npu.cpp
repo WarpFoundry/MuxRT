@@ -527,6 +527,9 @@ void edge_graph_close(Graph* g) { muxrt_graph_close(g); }
 }
 #else
 static void serve() {
+    // ABI replies are explicitly flushed. Read tensor frames through the C++ stream buffer.
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
     std::unique_ptr<Graph> graph;
     std::map<size_t, std::unique_ptr<Graph>> batches;
     Json deferred = Json::object(), batch_budgets = Json::object();
@@ -680,7 +683,7 @@ static void serve() {
             } else if (op == "open") {
                 if (!graph) throw runtime_error("graph not loaded");
                 auto& job = req.at("request");
-                if (!sessions.emplace(job.at("id").get<std::string>(), job.at("input").at("tensors")).second)
+                if (!sessions.emplace(job.at("id").get<std::string>(), std::move(job.at("input").at("tensors"))).second)
                     throw runtime_error("duplicate session");
             } else if (op == "tick") {
                 auto session = sessions.extract(req.at("id").get<std::string>());
@@ -690,7 +693,7 @@ static void serve() {
             } else if (op == "cancel") sessions.erase(req.at("id").get<std::string>());
             else if (op == "unload") { sessions.clear(); batches.clear(); graph.reset(); stop = true; }
             else throw runtime_error("unsupported operation " + op);
-            reply = {{"ok",result}};
+            reply["ok"] = std::move(result);
             if (op == "batch" && quota) {
                 report_memory(reply["batch_report"]);
                 if (!batch_budgets.empty())

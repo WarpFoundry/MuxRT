@@ -1,0 +1,242 @@
+{
+  "08b-long": {
+    "requests": 128,
+    "current": {
+      "decode_tok_s": 359.8080310408632,
+      "request_tok_s": 344.9193519197553
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 343.209591757723,
+        "source": "tests/evidence/stage-composition/whole-release/graph-token-readback/long-crossover/long-1-control.jsonl.gz",
+        "delta_tok_s": 16.598439283140237
+      },
+      "request_tok_s": {
+        "value": 329.473442934327,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/final-suite/08b-long.jsonl.gz",
+        "delta_tok_s": 15.445908985428275
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 360.0624260166926,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/per-model/08b-long.jsonl.gz",
+        "delta_tok_s": -0.25439497582937065
+      },
+      "request_tok_s": {
+        "value": 345.07137529826736,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/per-model/08b-long.jsonl.gz",
+        "delta_tok_s": -0.15202337851206948
+      }
+    },
+    "comparisons": [
+      "unchanged-hybrid",
+      "hybrid-target",
+      "hybrid-target-draft",
+      "hybrid-grouped",
+      "hybrid-gain",
+      "per-model"
+    ],
+    "release": "37c6d6470f05a4fbacdfb45d70e298771e36509b1773c192fb345ed2d9667268",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "08b-short": {
+    "requests": 48,
+    "current": {
+      "decode_tok_s": 365.7771260807791,
+      "request_tok_s": 330.6501128696817
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 353.38364261097536,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/shipped-suite/08b-short.jsonl.gz",
+        "delta_tok_s": 12.393483469803755
+      },
+      "request_tok_s": {
+        "value": 320.3494966290588,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/shipped-suite/08b-short.jsonl.gz",
+        "delta_tok_s": 10.300616240622901
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 365.55181386478216,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/hybrid-gain/08b-short.jsonl.gz",
+        "delta_tok_s": 0.22531221599695073
+      },
+      "request_tok_s": {
+        "value": 330.09673917548787,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/per-model/08b-short.jsonl.gz",
+        "delta_tok_s": 0.5533736941938514
+      }
+    },
+    "comparisons": [
+      "unchanged-hybrid",
+      "hybrid-target",
+      "hybrid-target-draft",
+      "hybrid-grouped",
+      "hybrid-gain",
+      "per-model"
+    ],
+    "release": "df0abddd9181a36a9c6bfe15a453f60d124b8f0a043ceb9964ce56e846c44903",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "4b-long": {
+    "requests": 64,
+    "current": {
+      "decode_tok_s": 123.95199211186764,
+      "request_tok_s": 118.8509413696822
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 117.98508802805217,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": 5.966904083815464
+      },
+      "request_tok_s": {
+        "value": 113.39188470227313,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": 5.459056667409072
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 124.08150979515459,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/4b-long.jsonl.gz",
+        "delta_tok_s": -0.12951768328694868
+      },
+      "request_tok_s": {
+        "value": 118.97636013840989,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/4b-long.jsonl.gz",
+        "delta_tok_s": -0.12541876872768398
+      }
+    },
+    "comparisons": [
+      "release",
+      "hybrid-grouped",
+      "prepared-mask",
+      "screen",
+      "per-model"
+    ],
+    "release": "d4d1edc479d45ec16b5040f1285e4866ab86dc32e6e7560b3c9f92e6e5941b38",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "4b-short": {
+    "requests": 42,
+    "current": {
+      "decode_tok_s": 248.33401449698573,
+      "request_tok_s": 217.77221228374685
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 242.90476833292976,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz",
+        "delta_tok_s": 5.429246164055968
+      },
+      "request_tok_s": {
+        "value": 213.72416894003922,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/final-suite/4b-short.jsonl.gz",
+        "delta_tok_s": 4.048043343707633
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 248.77030511249768,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/4b-short.jsonl.gz",
+        "delta_tok_s": -0.43629061551195036
+      },
+      "request_tok_s": {
+        "value": 217.9941190169412,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/release/4b-short.jsonl.gz",
+        "delta_tok_s": -0.22190673319434495
+      }
+    },
+    "comparisons": [
+      "release",
+      "hybrid-grouped",
+      "prepared-mask",
+      "screen",
+      "per-model"
+    ],
+    "release": "18a645771e49844329f72192da91bdbbd7ee2adddf10832cd153fb78417d2f09",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "8b-long": {
+    "requests": 64,
+    "current": {
+      "decode_tok_s": 111.44393652873141,
+      "request_tok_s": 98.53433699734532
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 107.20994911603309,
+        "source": "tests/evidence/stage-composition/whole-release/tree-column-storage/long/prewarmed/8b-long-1-candidate.jsonl.gz",
+        "delta_tok_s": 4.233987412698326
+      },
+      "request_tok_s": {
+        "value": 95.23446191791825,
+        "source": "tests/evidence/stage-composition/whole-release/tree-column-storage/long/selected/8b-long-1-candidate.jsonl.gz",
+        "delta_tok_s": 3.2998750794270677
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 111.61906882545826,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/8b-long.jsonl.gz",
+        "delta_tok_s": -0.1751322967268436
+      },
+      "request_tok_s": {
+        "value": 98.68201414446078,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/8b-long.jsonl.gz",
+        "delta_tok_s": -0.1476771471154592
+      }
+    },
+    "comparisons": [
+      "release",
+      "hybrid-grouped",
+      "prepared-mask",
+      "per-model"
+    ],
+    "release": "c49c58fe41ce3665a3fe154b4b9105e65aaa8151957dc698defba0626b89d7fd",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "8b-short": {
+    "requests": 42,
+    "current": {
+      "decode_tok_s": 215.80951665502238,
+      "request_tok_s": 186.84037493990388
+    },
+    "turn_start_highs": {
+      "decode_tok_s": {
+        "value": 212.5265588440688,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-short.jsonl.gz",
+        "delta_tok_s": 3.282957810953576
+      },
+      "request_tok_s": {
+        "value": 184.56063581824552,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-short.jsonl.gz",
+        "delta_tok_s": 2.2797391216583662
+      }
+    },
+    "including_experiments": {
+      "decode_tok_s": {
+        "value": 216.04074692501615,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/prepared-mask/8b-short.jsonl.gz",
+        "delta_tok_s": -0.23123026999377316
+      },
+      "request_tok_s": {
+        "value": 187.08300443270002,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/release/8b-short.jsonl.gz",
+        "delta_tok_s": -0.24262949279614077
+      }
+    },
+    "comparisons": [
+      "release",
+      "hybrid-grouped",
+      "prepared-mask",
+      "per-model"
+    ],
+    "release": "9907396c0d4fc8afb8364e33e11d5760ac8da8e87573773066311dd32aff2585",
+    "controller_sha256": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  }
+}

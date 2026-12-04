@@ -55,3 +55,18 @@ One service start per arm gives six arrivals per role, so the nearest-rank P95 i
 The instrumented 4B verification stage fell from 23.579 to 22.888 ms per complete round (2.93%). The 42 requests had the same inputs, outputs, accepted counts, proposal counts, verification steps and 369 complete rounds. Draft forward averaged 3.382 ms versus 3.362 ms in the control. Proposal refinement averaged 2.218 ms in both. These CUDA-event runs use the same six boundaries and exclude four warmups. [Grouped round events](grouped-rounds.jsonl.gz) · [Diagnostic service responses](round-diagnostic/4b-short.jsonl.gz) · [Earlier instrumentation](../xpress-rounds/README.md)
 
 The hybrid long release also interleaved two 256-token requests under a 25 ms service slice, returned the expected early-stop prefix on a later request and released its fixed grant. [Hybrid session receipts](hybrid-sessions.json)
+
+## Release qualification with per-model launchers
+
+The current release binary ran one fresh service per panel, four warmup requests and batch size one on the RTX 5060 Ti. All 388 frozen token sequences matched. Each panel retained its request policy and fixed grant. The two deltas compare with the highest matched observations recorded at the start of this optimization round. Measurements are single service starts per panel.
+
+| Panel | Requests | Decode tok/s | Full request tok/s | Decode delta | Full request delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 08b-short | 48 | 365.777 | 330.650 | +12.393 | +10.301 |
+| 08b-long | 128 | 359.808 | 344.919 | +16.598 | +15.446 |
+| 4b-short | 42 | 248.334 | 217.772 | +5.429 | +4.048 |
+| 4b-long | 64 | 123.952 | 118.851 | +5.967 | +5.459 |
+| 8b-short | 42 | 215.810 | 186.840 | +3.283 | +2.280 |
+| 8b-long | 64 | 111.444 | 98.534 | +4.234 | +3.300 |
+
+Across six panels and two rates per panel, 12/12 matched or exceeded the pre-existing highs and 2/12 matched or exceeded the highs including this round's exploratory panels. The exploratory runs include the per-model catalog crossover and a package variant that prepared the repeated attention mask once per verifier graph. The production selection was fixed before measurement. [Historical thresholds, package revisions and source paths](final-comparison.json) · [Final service traces](current-service/)

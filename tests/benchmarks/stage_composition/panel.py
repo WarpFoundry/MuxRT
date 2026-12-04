@@ -34,6 +34,8 @@ def validate_output_tokens(tokens, limit, stops):
     for index, token in enumerate(tokens[:-1]):
         if token in stops:
             raise ValueError(f"worker continued beyond explicit stop ID {token} at output index {index}")
+    if stops and len(tokens) < limit and (not tokens or tokens[-1] not in stops):
+        raise ValueError("worker ended before the token limit without a requested stop ID")
 
 
 def worker_receipt(instance):

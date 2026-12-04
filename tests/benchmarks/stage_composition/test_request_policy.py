@@ -22,6 +22,9 @@ class GenerationPolicyTest(unittest.TestCase):
     def test_frozen_output_must_still_respect_requested_stop_and_cap(self):
         validate_output_tokens([4, 9], 3, {9})
         validate_output_tokens([4, 9, 2], 3, set())
+        for early in ([], [4, 2]):
+            with self.assertRaisesRegex(ValueError, "without a requested stop ID"):
+                validate_output_tokens(early, 3, {9})
         with self.assertRaisesRegex(ValueError, "beyond explicit stop"):
             validate_output_tokens([4, 9, 2], 3, {9})
         with self.assertRaisesRegex(ValueError, "limit"):

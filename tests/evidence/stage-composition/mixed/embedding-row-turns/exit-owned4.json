@@ -1,0 +1,31 @@
+{
+  "plan": "bge-small-zh-v1.5@9a1c1733e12bc2b00663a8c64d3c3aa6b8c59697490342b2a35a2fd1d7ac4129@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "encode": {
+      "forward": "embedding.cuda.cls-graph",
+      "turn": "embedding.cuda.row-turn"
+    }
+  },
+  "exits": [
+    {
+      "shutdown": "eof",
+      "status": 0,
+      "allocator_warning": false,
+      "accelerator_error": false,
+      "usage": {
+        "input_tokens": 2666
+      },
+      "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+    },
+    {
+      "shutdown": "unload",
+      "status": 0,
+      "allocator_warning": false,
+      "accelerator_error": false,
+      "usage": {
+        "input_tokens": 2666
+      },
+      "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+    }
+  ]
+}

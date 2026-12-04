@@ -1,0 +1,87 @@
+{
+  "sdk_sha256": "da87f837939822ec2dec31a81c8e25568f12bab424b55727505ef669328501e3",
+  "plan": "bge-small-zh-v1.5@9a1c1733e12bc2b00663a8c64d3c3aa6b8c59697490342b2a35a2fd1d7ac4129@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "stage_composition": {
+    "stages": {
+      "encode": {
+        "forward": {
+          "requires": {
+            "name": "embedding.forward",
+            "version": 1,
+            "attributes": {
+              "output": "normalized-cls"
+            }
+          },
+          "provider": "embedding.cuda.cls-graph",
+          "optional": false
+        },
+        "turn": {
+          "requires": {
+            "name": "embedding.turn",
+            "version": 1,
+            "attributes": {
+              "unit": "texts"
+            }
+          },
+          "provider": "embedding.cuda.row-turn",
+          "optional": false
+        }
+      }
+    },
+    "providers": {
+      "embedding.cuda.cls-graph": {
+        "offers": {
+          "name": "embedding.forward",
+          "version": 1,
+          "attributes": {
+            "output": "normalized-cls"
+          }
+        },
+        "devices": [
+          "cuda"
+        ]
+      },
+      "embedding.cuda.row-turn": {
+        "offers": {
+          "name": "embedding.turn",
+          "version": 1,
+          "attributes": {
+            "unit": "texts"
+          }
+        },
+        "devices": [
+          "cuda"
+        ]
+      }
+    }
+  },
+  "fixed_memory": {
+    "outside_pool_mib": 192
+  },
+  "requests": [
+    {
+      "phase": [
+        "embedding"
+      ],
+      "tokens": 2666,
+      "vectors": 8,
+      "digest": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+    },
+    {
+      "phase": [
+        "embedding"
+      ],
+      "tokens": 2666,
+      "vectors": 8,
+      "digest": "01771e9244cb0ef7982095c2271a61e14c787a78fe9b99210611e58b32243879"
+    },
+    {
+      "phase": [
+        "embedding"
+      ],
+      "tokens": 2666,
+      "vectors": 8,
+      "digest": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+    }
+  ]
+}

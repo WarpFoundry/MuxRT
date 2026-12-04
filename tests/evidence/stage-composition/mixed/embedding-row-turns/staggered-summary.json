@@ -1,0 +1,40 @@
+{
+  "control": {
+    "yielding_requests": 0,
+    "completed_between_turns": 0,
+    "decision_ms": {
+      "n": 64,
+      "median": 7.2036659985315055,
+      "p95": 11.066298860532697
+    },
+    "decision_queue_ms": {
+      "n": 64,
+      "median": 5.9751465,
+      "p95": 9.9026207
+    },
+    "embedding_ms": {
+      "n": 64,
+      "median": 10.843176,
+      "p95": 11.84124145
+    }
+  },
+  "candidate": {
+    "yielding_requests": 43,
+    "completed_between_turns": 43,
+    "decision_ms": {
+      "n": 64,
+      "median": 4.385507490951568,
+      "p95": 6.9876724475761876
+    },
+    "decision_queue_ms": {
+      "n": 64,
+      "median": 3.2475335,
+      "p95": 5.43158325
+    },
+    "embedding_ms": {
+      "n": 64,
+      "median": 12.392861499999999,
+      "p95": 14.077062349999999
+    }
+  }
+}

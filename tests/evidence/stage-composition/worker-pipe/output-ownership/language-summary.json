@@ -1,0 +1,92 @@
+{
+  "08b-long": {
+    "requests": 128,
+    "current": {
+      "decode_tok_s": 359.5221986061605,
+      "request_tok_s": 344.5697763583088
+    },
+    "previous_release": {
+      "decode_tok_s": 359.8810002005984,
+      "request_tok_s": 345.3398841270489
+    },
+    "highest_previous": {
+      "decode_tok_s": 360.0624260166926,
+      "request_tok_s": 345.3398841270489
+    }
+  },
+  "08b-short": {
+    "requests": 48,
+    "current": {
+      "decode_tok_s": 365.6121358390686,
+      "request_tok_s": 330.09730290124963
+    },
+    "previous_release": {
+      "decode_tok_s": 366.2889660470189,
+      "request_tok_s": 331.42313895945364
+    },
+    "highest_previous": {
+      "decode_tok_s": 366.2889660470189,
+      "request_tok_s": 331.42313895945364
+    }
+  },
+  "4b-long": {
+    "requests": 64,
+    "current": {
+      "decode_tok_s": 124.0353412752821,
+      "request_tok_s": 118.92298845280068
+    },
+    "previous_release": {
+      "decode_tok_s": 123.82943841802832,
+      "request_tok_s": 118.76145548349662
+    },
+    "highest_previous": {
+      "decode_tok_s": 124.08150979515459,
+      "request_tok_s": 118.97636013840989
+    }
+  },
+  "4b-short": {
+    "requests": 42,
+    "current": {
+      "decode_tok_s": 248.32982409896556,
+      "request_tok_s": 217.7466787686793
+    },
+    "previous_release": {
+      "decode_tok_s": 248.39111344800273,
+      "request_tok_s": 217.77344937419886
+    },
+    "highest_previous": {
+      "decode_tok_s": 248.77030511249768,
+      "request_tok_s": 217.9941190169412
+    }
+  },
+  "8b-long": {
+    "requests": 64,
+    "current": {
+      "decode_tok_s": 111.28482507679793,
+      "request_tok_s": 98.4134658691585
+    },
+    "previous_release": {
+      "decode_tok_s": 111.411729573911,
+      "request_tok_s": 98.5132847267414
+    },
+    "highest_previous": {
+      "decode_tok_s": 111.61906882545826,
+      "request_tok_s": 98.68201414446078
+    }
+  },
+  "8b-short": {
+    "requests": 42,
+    "current": {
+      "decode_tok_s": 215.52661610879798,
+      "request_tok_s": 186.5271076287762
+    },
+    "previous_release": {
+      "decode_tok_s": 215.899564809036,
+      "request_tok_s": 186.96676229071522
+    },
+    "highest_previous": {
+      "decode_tok_s": 216.04074692501615,
+      "request_tok_s": 187.08300443270002
+    }
+  }
+}

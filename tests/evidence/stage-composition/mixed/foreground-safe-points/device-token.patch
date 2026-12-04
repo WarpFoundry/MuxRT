@@ -1,0 +1,21 @@
+--- a/worker/whisper.py
++++ b/worker/whisper.py
+@@ -133,7 +133,8 @@
+             scores[self.gen["suppress_tokens"]] = -torch.inf
+             if not output:
+                 scores[self.gen["begin_suppress_tokens"]] = -torch.inf
+-            token = int(scores.argmax())
++            next_id = scores.argmax()
++            token = int(next_id)
+             eos = token == self.gen["eos_token_id"]
+             if not eos:
+                 output.append(token)
+@@ -143,7 +144,7 @@
+                 yield dict(phase="asr_decode", tokens=int(not eos), output=result)
+                 return
+             pos += ids.shape[1]
+-            ids = torch.tensor([[token]], device="cuda")
++            ids = next_id.view(1, 1)
+             cache_bytes = sum(t.untyped_storage().nbytes() for pair in history for t in pair)
+             yield dict(phase="asr_decode", next_phase="asr_decode", tokens=1,
+                        telemetry=dict(session_allocated_bytes={self.cuda_domain: audio_bytes + cache_bytes,

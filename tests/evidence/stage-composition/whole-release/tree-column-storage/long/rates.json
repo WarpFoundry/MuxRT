@@ -1,0 +1,95 @@
+{
+  "first-use": [
+    {
+      "trace": "8b-long-1-candidate.jsonl.gz",
+      "revision": "11fe98a4adbbbe430c778d85da29ced0225f4b7b0d84587dbc2662eb8b8e47d3",
+      "requests": 64,
+      "decode_tok_s": 107.20068194902716,
+      "request_tok_s": 95.22220439518287,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 107.21514634059042,
+          "request_tok_s": 90.12795284948953
+        },
+        "1": {
+          "decode_tok_s": 107.18622145971857,
+          "request_tok_s": 100.92683508262571
+        }
+      }
+    }
+  ],
+  "prewarmed": [
+    {
+      "trace": "8b-long-1-candidate.jsonl.gz",
+      "revision": "539155dda1b848f6a9fe6c9bf632b3cb54e09f0edf0d7a6d0a8704c5863b2c38",
+      "requests": 64,
+      "decode_tok_s": 107.20994911603309,
+      "request_tok_s": 95.23327389362872,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 107.22500972594513,
+          "request_tok_s": 90.1410622480463
+        },
+        "1": {
+          "decode_tok_s": 107.19489273629303,
+          "request_tok_s": 100.93526731191518
+        }
+      }
+    },
+    {
+      "trace": "8b-long-2-candidate.jsonl.gz",
+      "revision": "539155dda1b848f6a9fe6c9bf632b3cb54e09f0edf0d7a6d0a8704c5863b2c38",
+      "requests": 64,
+      "decode_tok_s": 107.19957118808304,
+      "request_tok_s": 95.22418405484623,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 107.22971130709689,
+          "request_tok_s": 90.14241696607041
+        },
+        "1": {
+          "decode_tok_s": 107.1694480078727,
+          "request_tok_s": 100.9131498137902
+        }
+      }
+    }
+  ],
+  "selected": [
+    {
+      "trace": "8b-long-1-candidate.jsonl.gz",
+      "revision": "b184f5cbe0e4930417d09c14f5ffe94ba96c575b10b7024bb09fbad053cdbe82",
+      "requests": 64,
+      "decode_tok_s": 107.20994804895679,
+      "request_tok_s": 95.23446191791825,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 107.22631374761738,
+          "request_tok_s": 90.1414419921649
+        },
+        "1": {
+          "decode_tok_s": 107.19358734524958,
+          "request_tok_s": 100.9374602849851
+        }
+      }
+    }
+  ],
+  "matched-control": [
+    {
+      "trace": "8b-long-2-control.jsonl.gz",
+      "revision": "ee07295384d0f5efe44b5cde0b2d1f8564f983952d32d010225f45d98c49a29a",
+      "requests": 64,
+      "decode_tok_s": 106.98760322795655,
+      "request_tok_s": 95.0578512650649,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 106.99008173179455,
+          "request_tok_s": 89.97362773169853
+        },
+        "1": {
+          "decode_tok_s": 106.98512483894864,
+          "request_tok_s": 100.75108670471919
+        }
+      }
+    }
+  ]
+}

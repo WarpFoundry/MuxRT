@@ -1,0 +1,155 @@
+{
+  "first-use": [
+    {
+      "trace": "8b-short-1-candidate.jsonl.gz",
+      "revision": "72327c79f860caed41cb2491dea409b222fac87cbf48eea26b272932f5b835b6",
+      "requests": 42,
+      "decode_tok_s": 211.01785680770737,
+      "request_tok_s": 183.18153410119643,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 207.42485489847087,
+          "request_tok_s": 180.44073601516033
+        },
+        "1": {
+          "decode_tok_s": 212.90292998023645,
+          "request_tok_s": 184.64120796914068
+        },
+        "2": {
+          "decode_tok_s": 212.81997400448898,
+          "request_tok_s": 184.5256192890258
+        }
+      }
+    },
+    {
+      "trace": "8b-short-2-control.jsonl.gz",
+      "revision": "c324ac4d7370a3cd6178692d195e21251d50667612e72345eaa550e46f051281",
+      "requests": 42,
+      "decode_tok_s": 211.52857824875323,
+      "request_tok_s": 183.59168386733032,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.66344328478007,
+          "request_tok_s": 182.93879090359664
+        },
+        "1": {
+          "decode_tok_s": 211.98798608417985,
+          "request_tok_s": 183.9664654494577
+        },
+        "2": {
+          "decode_tok_s": 211.9396511493575,
+          "request_tok_s": 183.8733202625807
+        }
+      }
+    },
+    {
+      "trace": "8b-short-3-control.jsonl.gz",
+      "revision": "c324ac4d7370a3cd6178692d195e21251d50667612e72345eaa550e46f051281",
+      "requests": 42,
+      "decode_tok_s": 211.46259457908192,
+      "request_tok_s": 183.4717011650936,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.47517361292276,
+          "request_tok_s": 182.71689473838103
+        },
+        "1": {
+          "decode_tok_s": 211.94805647200727,
+          "request_tok_s": 183.87329815063342
+        },
+        "2": {
+          "decode_tok_s": 211.97151985266854,
+          "request_tok_s": 183.82960265571143
+        }
+      }
+    },
+    {
+      "trace": "8b-short-4-candidate.jsonl.gz",
+      "revision": "72327c79f860caed41cb2491dea409b222fac87cbf48eea26b272932f5b835b6",
+      "requests": 42,
+      "decode_tok_s": 212.18421574531354,
+      "request_tok_s": 184.05950658802826,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.9394500800596,
+          "request_tok_s": 183.12592514895485
+        },
+        "1": {
+          "decode_tok_s": 212.87684459152524,
+          "request_tok_s": 184.58645591160865
+        },
+        "2": {
+          "decode_tok_s": 212.74744266104372,
+          "request_tok_s": 184.47333076232275
+        }
+      }
+    }
+  ],
+  "prewarmed": [
+    {
+      "trace": "8b-short-1-candidate.jsonl.gz",
+      "revision": "a4123e84a48513398cb19b376c933a8cadbd97394aab0a453f44c5aba598ddd9",
+      "requests": 42,
+      "decode_tok_s": 212.33598056925672,
+      "request_tok_s": 184.10015191599348,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 211.5148456550631,
+          "request_tok_s": 183.46274878559467
+        },
+        "1": {
+          "decode_tok_s": 212.79458944288547,
+          "request_tok_s": 184.4563849851465
+        },
+        "2": {
+          "decode_tok_s": 212.70331715627015,
+          "request_tok_s": 184.3846634907609
+        }
+      }
+    },
+    {
+      "trace": "8b-short-2-candidate.jsonl.gz",
+      "revision": "a4123e84a48513398cb19b376c933a8cadbd97394aab0a453f44c5aba598ddd9",
+      "requests": 42,
+      "decode_tok_s": 212.42648865452801,
+      "request_tok_s": 184.2496786022601,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 211.61658966450415,
+          "request_tok_s": 183.62269461355962
+        },
+        "1": {
+          "decode_tok_s": 212.86207956180124,
+          "request_tok_s": 184.61875428804615
+        },
+        "2": {
+          "decode_tok_s": 212.80546265002008,
+          "request_tok_s": 184.5108352256138
+        }
+      }
+    }
+  ],
+  "selected": [
+    {
+      "trace": "8b-short-1-candidate.jsonl.gz",
+      "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63",
+      "requests": 42,
+      "decode_tok_s": 212.2969111654791,
+      "request_tok_s": 184.14269036715362,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 211.62813937318953,
+          "request_tok_s": 183.62048096442552
+        },
+        "1": {
+          "decode_tok_s": 212.63690345562338,
+          "request_tok_s": 184.45216232686278
+        },
+        "2": {
+          "decode_tok_s": 212.6288659421017,
+          "request_tok_s": 184.35768290000982
+        }
+      }
+    }
+  ]
+}

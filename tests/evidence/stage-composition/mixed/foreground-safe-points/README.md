@@ -22,3 +22,9 @@ The initial crossover reduced decision P95 from 17.75 to 11.96 ms. Its independe
 ## Speech token handoff
 
 The candidate reused the device argmax tensor as the next input after checking the token for EOS on the host. Both arms reproduced all 73 LibriSpeech utterances across two starts each with identical grants. Summed time across 146 requests rose from 5.815 to 6.026 seconds. Four-model speech P95 rose from 54.28 to 59.55 ms. The original speech package remains selected. [Isolated model change](device-token.patch) · [Corpus rows](device-token-corpus.json.gz) · [Mixed timings](device-token-summary.json) · [Mixed traces](device-token-starts.json.gz)
+
+## Dispatch admission
+
+When every matching queue is busy, the dispatcher can defer building its immutable memory views. Four pinned starts per binary with 16 resident models and 100,000 timed checks per start reduced the median busy poll from 486.55 to 192.03 ns. The same operation on an idle queue measured 33.61 versus 35.59 ns. Both binaries enforced the same model grants. [Raw polling measurements](admission-poll.json)
+
+On two independent starts per arm, the four-model replay measured speech P95 at 59.46 versus 55.89 ms, generation at 399.78 versus 398.26 ms, embedding at 21.00 versus 14.70 ms and decision at 15.94 versus 14.91 ms. All 24 audio deadlines held across the two arms. Each P95 used 12 requests, so tail differences include run-to-run variation. [Binary digests, per-start rates and tail attribution](admission-summary.json) · [Raw requests](admission-starts.json.gz)

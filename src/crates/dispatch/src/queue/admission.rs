@@ -1,5 +1,6 @@
 //! Select the next admissible action against physical headroom, reservations and pending receipts.
 use super::*;
+use std::cell::LazyCell;
 
 impl Dispatcher {
     pub fn next_action(&mut self) -> Option<Action> {
@@ -26,9 +27,11 @@ impl Dispatcher {
         let now = Instant::now();
         let (ranked, has_deadlines) = self.ranked_entries(now);
         let busy = self.busy_queues();
-        let ledger = self.ledger();
-        let available = self.available_for_grants();
-        let eventual = self.headroom_after_commitments();
+        // Busy queues can rule out every route before memory admission. Build each
+        // view on first use and reuse it for the rest of this scheduling decision.
+        let ledger = LazyCell::new(|| self.ledger());
+        let available = LazyCell::new(|| self.available_for_grants());
+        let eventual = LazyCell::new(|| self.headroom_after_commitments());
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;
@@ -160,7 +163,7 @@ impl Dispatcher {
                         },
                     )
                 };
-                for (device, free) in &available {
+                for (device, free) in available.iter() {
                     let extra = required
                         .iter()
                         .map(|m| m.get(device).copied().unwrap_or(0))
@@ -330,7 +333,7 @@ impl Dispatcher {
                                 .any(|d| r.charged.get(d).copied().unwrap_or(0) > 0)
                     });
                     // Defer destructive eviction if even retiring every idle donor cannot admit this turn.
-                    let mut after_eviction = ledger.clone();
+                    let mut after_eviction = (*ledger).clone();
                     for (_, donor) in idle.clone() {
                         after_eviction.release(&donor.charged);
                     }

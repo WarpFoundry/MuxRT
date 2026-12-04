@@ -1,0 +1,71 @@
+{
+  "starts": [
+    {
+      "arm": "prior",
+      "bound_denials_ns": 7.98141,
+      "bound_poll_ns": 485.79305,
+      "idle_hint_ns": 24.3849,
+      "idle_poll_ns": 33.98664,
+      "ready_denials_ns": 84.2939
+    },
+    {
+      "arm": "lazy",
+      "bound_denials_ns": 7.84726,
+      "bound_poll_ns": 189.35935,
+      "idle_hint_ns": 21.48932,
+      "idle_poll_ns": 35.39949,
+      "ready_denials_ns": 81.23677
+    },
+    {
+      "arm": "lazy",
+      "bound_denials_ns": 7.84158,
+      "bound_poll_ns": 190.40196,
+      "idle_hint_ns": 24.25972,
+      "idle_poll_ns": 32.16819,
+      "ready_denials_ns": 81.08847
+    },
+    {
+      "arm": "prior",
+      "bound_denials_ns": 7.97741,
+      "bound_poll_ns": 484.63285,
+      "idle_hint_ns": 24.80787,
+      "idle_poll_ns": 33.23459,
+      "ready_denials_ns": 80.0019
+    },
+    {
+      "arm": "lazy",
+      "bound_denials_ns": 8.00781,
+      "bound_poll_ns": 193.66803,
+      "idle_hint_ns": 24.50719,
+      "idle_poll_ns": 35.78134,
+      "ready_denials_ns": 81.01417
+    },
+    {
+      "arm": "prior",
+      "bound_denials_ns": 8.3177,
+      "bound_poll_ns": 495.54452,
+      "idle_hint_ns": 25.28685,
+      "idle_poll_ns": 31.66482,
+      "ready_denials_ns": 83.14932
+    },
+    {
+      "arm": "prior",
+      "bound_denials_ns": 8.96123,
+      "bound_poll_ns": 487.30808,
+      "idle_hint_ns": 24.51468,
+      "idle_poll_ns": 37.09286,
+      "ready_denials_ns": 81.46013
+    },
+    {
+      "arm": "lazy",
+      "bound_denials_ns": 7.87625,
+      "bound_poll_ns": 196.31684,
+      "idle_hint_ns": 24.74808,
+      "idle_poll_ns": 39.54327,
+      "ready_denials_ns": 80.52319
+    }
+  ],
+  "models": 16,
+  "iterations_per_start": 100000,
+  "cpu": 3
+}

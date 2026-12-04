@@ -1,0 +1,37 @@
+{
+  "plan": "dflash-comparison@d4d1edc479d45ec16b5040f1285e4866ab86dc32e6e7560b3c9f92e6e5941b38@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+  "model": "dflash-comparison",
+  "revision": "d4d1edc479d45ec16b5040f1285e4866ab86dc32e6e7560b3c9f92e6e5941b38",
+  "profile": "dflash",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 1399558,
+    "stage_bindings": {},
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "draft_cache_bytes": 14745600,
+        "draft_cache_positions": 720,
+        "proposed_tokens": 150,
+        "ready": true,
+        "verification_steps": 10
+      }
+    }
+  },
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "c9c8fd3dd9ab415313df03d99d92f89b4d1dce92a86b9336de6944dee11749af",
+  "controller_sha256": "c06aa2968f108ea6740b7dff7b1d91cefb282e01e004cc3939a186f25fa384e0"
+}

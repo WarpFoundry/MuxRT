@@ -1,0 +1,77 @@
+{
+  "diffusion": {
+    "solo": 152,
+    "interleaved": 8,
+    "images_checked": 160,
+    "untraced_one_step_ms": {
+      "cuda.graph": {
+        "n": 64,
+        "median": 5.296821502270177,
+        "p95": 5.7540339810657315
+      },
+      "cuda.ddim-step": {
+        "n": 64,
+        "median": 4.996782998205163,
+        "p95": 5.386038529104553
+      }
+    }
+  },
+  "omni": {
+    "bindings": {
+      "audio": {
+        "forward": "thinker.audio"
+      },
+      "text": {
+        "forward": "thinker.causal",
+        "turn": "thinker.greedy-four"
+      },
+      "vision": {
+        "forward": "thinker.vision"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 10000,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 11968
+    },
+    "slice_ms": 42,
+    "interleaved_image_audio_match": true,
+    "by_input": {
+      "image": {
+        "respond": {
+          "n": 4,
+          "median": 203.016669,
+          "p95": 203.75938105
+        },
+        "reference": {
+          "n": 4,
+          "median": 202.96250450000002,
+          "p95": 203.2201092
+        }
+      },
+      "audio": {
+        "respond": {
+          "n": 4,
+          "median": 422.072585,
+          "p95": 427.53494965
+        },
+        "reference": {
+          "n": 4,
+          "median": 420.87334350000003,
+          "p95": 423.12913784999995
+        }
+      },
+      "both": {
+        "respond": {
+          "n": 4,
+          "median": 317.960513,
+          "p95": 319.1550376
+        },
+        "reference": {
+          "n": 4,
+          "median": 317.14015900000004,
+          "p95": 318.1081075
+        }
+      }
+    }
+  }
+}

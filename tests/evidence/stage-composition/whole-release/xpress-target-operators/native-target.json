@@ -1,0 +1,21 @@
+{
+  "model": "Qwen3-4B XPress",
+  "package_profile": "dflash",
+  "panel": "short",
+  "controller_sha256": "2cbee094f26c4855b1b14d6fa537a4adb860d25976b6d8e9037660d46988d4ec",
+  "base_target_sha256": "caf5b03fd8940e4dffbb3aa48f2c8fa7090456f8d09d6d0f839dce80563ee5e6",
+  "candidate_target_sha256": "8a2e660cfea739e67d529f85c57336e78e652c6076b6e9033e7b73fef9d057cf",
+  "native_dense_sha256": "3263bf05a015487179e72b2e8acec78de29f52d90e77b278b7ad406370a6d848",
+  "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+  "first_difference": {
+    "id": "gsm8k/1",
+    "repeat": 0,
+    "position": 31,
+    "expected": [
+      1077
+    ],
+    "actual": [
+      1156
+    ]
+  }
+}

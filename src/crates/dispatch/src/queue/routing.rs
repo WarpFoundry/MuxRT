@@ -229,6 +229,16 @@ impl Dispatcher {
         stage: &Stage,
         now: Instant,
     ) -> Vec<(usize, &Plan)> {
+        // Continuations and parked images already have an owner. Keep all route
+        // eligibility checks on that plan, including live device availability.
+        if let Some(owner) = e.bound.or_else(|| e.parked.as_ref().map(|image| image.plan)) {
+            let plan = &self.catalog.plans[owner];
+            return if self.candidate(e, owner, plan) {
+                vec![(owner, plan)]
+            } else {
+                Vec::new()
+            };
+        }
         let mut candidates: Vec<_> = self
             .catalog
             .plans

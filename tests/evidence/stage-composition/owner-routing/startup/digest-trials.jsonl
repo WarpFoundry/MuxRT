@@ -1,0 +1,12 @@
+{"panel": "8B", "arm": "serial_digest", "seconds": 10.811567459983053, "files": 51, "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63", "size_bytes": 14926572462}
+{"panel": "8B", "arm": "parallel_digest", "seconds": 4.889564590004738, "files": 51, "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63", "size_bytes": 14926572462}
+{"panel": "8B", "arm": "parallel_digest", "seconds": 5.1808161360095255, "files": 51, "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63", "size_bytes": 14926572462}
+{"panel": "8B", "arm": "serial_digest", "seconds": 9.247394559992244, "files": 51, "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63", "size_bytes": 14926572462}
+{"panel": "4B", "arm": "serial_digest", "seconds": 5.799399140989408, "files": 18, "revision": "1c2de5c19942d844bcb272fca0c6ec89e3c63c4da05609f02c21f023b7d25df0", "size_bytes": 9296100297}
+{"panel": "4B", "arm": "parallel_digest", "seconds": 2.9799122309777886, "files": 18, "revision": "1c2de5c19942d844bcb272fca0c6ec89e3c63c4da05609f02c21f023b7d25df0", "size_bytes": 9296100297}
+{"panel": "4B", "arm": "parallel_digest", "seconds": 3.666021123994142, "files": 18, "revision": "1c2de5c19942d844bcb272fca0c6ec89e3c63c4da05609f02c21f023b7d25df0", "size_bytes": 9296100297}
+{"panel": "4B", "arm": "serial_digest", "seconds": 5.6447269700001925, "files": 18, "revision": "1c2de5c19942d844bcb272fca0c6ec89e3c63c4da05609f02c21f023b7d25df0", "size_bytes": 9296100297}
+{"panel": "0.8B", "arm": "serial_digest", "seconds": 0.9256115760072134, "files": 30, "revision": "0751c619809cbe454aebf1e9022164042adf97faf94b077db502d2e4e8eca521", "size_bytes": 1914180008}
+{"panel": "0.8B", "arm": "parallel_digest", "seconds": 0.46695849002571777, "files": 30, "revision": "0751c619809cbe454aebf1e9022164042adf97faf94b077db502d2e4e8eca521", "size_bytes": 1914180008}
+{"panel": "0.8B", "arm": "parallel_digest", "seconds": 0.4715443229943048, "files": 30, "revision": "0751c619809cbe454aebf1e9022164042adf97faf94b077db502d2e4e8eca521", "size_bytes": 1914180008}
+{"panel": "0.8B", "arm": "serial_digest", "seconds": 0.5089091419940814, "files": 30, "revision": "0751c619809cbe454aebf1e9022164042adf97faf94b077db502d2e4e8eca521", "size_bytes": 1914180008}

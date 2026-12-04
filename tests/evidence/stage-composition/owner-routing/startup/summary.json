@@ -1,0 +1,27 @@
+{
+  "service_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90",
+  "hash_seconds": {
+    "8B": {
+      "serial_digest": 10.029481009987649,
+      "parallel_digest": 5.035190363007132
+    },
+    "4B": {
+      "serial_digest": 5.7220630554948,
+      "parallel_digest": 3.322966677485965
+    },
+    "0.8B": {
+      "serial_digest": 0.7172603590006474,
+      "parallel_digest": 0.4692514065100113
+    }
+  },
+  "endpoint_and_ready": {
+    "serial_digest": {
+      "endpoint_s": 8.220649509996292,
+      "worker_ready_s": 34.8934529334947
+    },
+    "parallel_digest": {
+      "endpoint_s": 5.009433352010092,
+      "worker_ready_s": 30.886096222006017
+    }
+  }
+}

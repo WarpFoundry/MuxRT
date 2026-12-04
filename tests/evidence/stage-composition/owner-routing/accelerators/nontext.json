@@ -1,0 +1,38 @@
+{
+  "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90",
+  "ddim": {
+    "cuda.graph": {
+      "starts": 2,
+      "single_requests": 76,
+      "overlapped_requests": 4,
+      "short_step_median_ms": 5.474844001582824
+    },
+    "cuda.ddim-step": {
+      "starts": 2,
+      "single_requests": 76,
+      "overlapped_requests": 4,
+      "short_step_median_ms": 4.976568001438864
+    }
+  },
+  "omni": {
+    "image": {
+      "staged_client_median_ms": 204.621147,
+      "old_warm_pair_staged_client_median_ms": 204.640485,
+      "reference_client_median_ms": 202.283109,
+      "pairs": 4
+    },
+    "audio": {
+      "staged_client_median_ms": 424.9373785,
+      "old_warm_pair_staged_client_median_ms": 423.48276450000003,
+      "reference_client_median_ms": 421.75237500000003,
+      "pairs": 4
+    },
+    "both": {
+      "staged_client_median_ms": 315.2719005,
+      "old_warm_pair_staged_client_median_ms": 316.570293,
+      "reference_client_median_ms": 314.2103995,
+      "pairs": 4
+    }
+  },
+  "omni_overlap_us": 441591
+}

@@ -87,6 +87,8 @@ def main():
     parser.add_argument("--response-target-ms", type=int)
     parser.add_argument("--stream-priority", type=int, default=0,
                         help="priority of the live ASR stream (historical replay: 0)")
+    parser.add_argument("--decision-priority", type=int, default=8,
+                        help="request priority for the CUDA decision peer (historical replay: 8)")
     parser.add_argument("--embedding-input", type=Path, help="use a frozen JSON embedding request body")
     parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
     args = parser.parse_args()
@@ -170,7 +172,7 @@ def main():
             model="decision-probe",
             task="decision",
             trace=True,
-            priority=8,
+            priority=args.decision_priority,
             input=dict(features=[0.0, 1.0]),
         )
         with measured_service(Path(ipc), cfg, env, binary=args.binary.resolve()) as (sock, controller_digest):
@@ -269,6 +271,12 @@ def main():
                                     {k: t[k] for k in ("phase", "dispatch_us", "finish_us")}
                                     for t in trace if t["phase"].startswith("prefill")
                                 ]} if role == "generation" else {}),
+                                **({"embedding_turns": [
+                                    dict(phase=t["phase"], work=t["work"], dispatch_us=t["dispatch_us"],
+                                         finish_us=t["finish_us"],
+                                         worker_us=(t.get("resources") or {}).get("worker_step_us"))
+                                    for t in trace
+                                ]} if role == "embedding" else {}),
                                 **wall,
                                 queue_ms=reply["first_dispatch_ms"],
                                 first_dispatch_us=trace[0]["dispatch_us"],
@@ -325,6 +333,7 @@ def main():
                    if args.coincident_arrivals else {}),
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 stream_priority=args.stream_priority,
+                peer_priorities={role: job.get("priority", 0) for role, job in jobs.items()},
                 **({"embedding_input_sha256": embedding_digest} if embedding_digest else {}),
                 response_target_ms=args.response_target_ms,
                 cancellation_checked=True,

@@ -1,0 +1,46 @@
+{
+  "control": "f5f4f9d",
+  "candidate": "5afdd0d",
+  "service_binary_sha256": {
+    "control": "2cbee094f26c4855b1b14d6fa537a4adb860d25976b6d8e9037660d46988d4ec",
+    "candidate": "c876a93b0173376fe24068dca90ba44c3153afcf9af67fa29c792d8c56d456ea"
+  },
+  "poll_ns": {
+    "control": {
+      "bound_denials_ns": 7.847099999999999,
+      "bound_poll_ns": 818.753045,
+      "idle_hint_ns": 24.52177,
+      "idle_poll_ns": 346.58493,
+      "ready_denials_ns": 81.295255
+    },
+    "candidate": {
+      "bound_denials_ns": 8.216505,
+      "bound_poll_ns": 487.09375,
+      "idle_hint_ns": 24.255110000000002,
+      "idle_poll_ns": 33.65275,
+      "ready_denials_ns": 79.72546
+    }
+  },
+  "service": {
+    "1": {
+      "control": {
+        "request_median_ms": 0.45403099999999996,
+        "inter_tick_us_median_of_two_starts": 13.649750000000001
+      },
+      "candidate": {
+        "request_median_ms": 0.45488799999999996,
+        "inter_tick_us_median_of_two_starts": 13.73725
+      }
+    },
+    "16": {
+      "control": {
+        "request_median_ms": 0.47422200000000003,
+        "inter_tick_us_median_of_two_starts": 14.535
+      },
+      "candidate": {
+        "request_median_ms": 0.4549755,
+        "inter_tick_us_median_of_two_starts": 13.75225
+      }
+    }
+  }
+}

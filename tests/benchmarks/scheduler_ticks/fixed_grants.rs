@@ -48,10 +48,12 @@ fn main() {
         measure(|| assert!(black_box(core.yield_targets("waiting", |_| true)).is_empty()));
     let active = core.next_action().unwrap();
     let bound_denials = measure(|| assert!(black_box(core.fixed_capacity_denials()).is_empty()));
+    let bound_poll = measure(|| assert!(black_box(core.next_action()).is_none()));
     core.complete(&active, done, 1.);
+    let idle_poll = measure(|| assert!(black_box(core.next_action()).is_none()));
     println!(
         "{}",
         json!({"ready_denials_ns":ready_denials, "idle_hint_ns":idle_hints,
-                           "bound_denials_ns":bound_denials})
+                           "bound_denials_ns":bound_denials, "bound_poll_ns":bound_poll, "idle_poll_ns":idle_poll})
     );
 }

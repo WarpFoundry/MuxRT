@@ -53,7 +53,7 @@ def worker_job(folder, env):
 
 
 @contextmanager
-def service_job(folder, binary, env):
+def service_job(folder, binary, env, plans=1):
     target = {"resident_mib": {"cpu:0": 32}, "session_mib": {}, "work_mib": {}}
     manifest = {"abi": 1, "model": "tick-cost", "tasks": ["rsi-generate"], "files": ["fixture.py"],
                 "entrypoint": "fixture:load", "targets": {"linux-host": target}}
@@ -62,8 +62,11 @@ def service_job(folder, binary, env):
                                       "--device", "cpu:0", "--disable-device-plugin", "cuda",
                                       "--disable-device-plugin", "intel-npu"], env=env)
     path, ipc = folder / "catalog.json", folder / "service.sock"
-    path.write_bytes(catalog)
-    plan, = json.loads(catalog)["plans"]
+    catalog = json.loads(catalog)
+    plan, = catalog["plans"]
+    for i in range(1, plans):
+        catalog["plans"].append(dict(plan, id=f"peer-{i}", model=f"peer-{i}"))
+    path.write_text(json.dumps(catalog))
 
     def run(job):
         with socket.socket(socket.AF_UNIX) as connection:
@@ -112,12 +115,15 @@ def main():
     parser.add_argument("--muxrt", type=Path, required=True)
     parser.add_argument("--steps", type=int, default=28)
     parser.add_argument("--requests", type=int, default=29)
+    parser.add_argument("--plans", type=int, default=1, help="total catalog plans, including unrequested peers")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.steps < 2 or args.requests < 2:
         parser.error("steps and requests must each be at least two")
+    if args.plans < 1:
+        parser.error("plans must be positive")
     binary = args.muxrt.resolve()
-    report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests,
+    report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests, "plans": args.plans,
               "python": platform.python_version(), "kernel": platform.release(),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "roles": {}}
     with TemporaryDirectory() as tmp:
@@ -125,7 +131,7 @@ def main():
         shutil.copyfile(Path(__file__).with_name("fixture.py"), folder / "fixture.py")
         env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), CUDA_VISIBLE_DEVICES="")
         methods = {"local": nullcontext(local_job), "isolated_worker": worker_job(folder, env),
-                   "service": service_job(folder, binary, env)}
+                   "service": service_job(folder, binary, env, args.plans)}
         for name, manager in methods.items():
             with manager as run:
                 report["roles"][name] = sample(run, args.steps, args.requests)

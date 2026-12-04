@@ -16,7 +16,7 @@ from tests.runtime.package_checkpoints import measured_service
 from tests.integration.service import ROOT, call
 
 
-def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0, trace_latency=False, worker_cpus=None, profile_package=False):
+def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", requests=0, warm_requests=0, trace_latency=False, worker_cpus=None, profile_package=False, sdk=ROOT / "target/release/examples/stream_input"):
     spec = json.loads((fixture / "intel-npu.json").read_text())
     dataset = fixture / "test_data_set_0"
     source = dataset / "input_0.pb"
@@ -162,18 +162,13 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
                 abs(a - b) <= 0.1 + 0.02 * abs(b) for a, b in zip(values, expected)
             )
             assert values.index(max(values)) == expected.index(max(expected))
-        output = json.loads(
-            subprocess.check_output(
-                [
-                    ROOT / "target/release/examples/stream_input",
-                    root / "catalog.json",
-                    good["id"],
-                ],
-                input=json.dumps(request) + "\n",
-                text=True,
-                env=env,
-            )
-        )
+        with subprocess.Popen([sdk, root / "catalog.json", good["id"]], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True, env=env) as process:
+            sdk_digest = sha(Path(f"/proc/{process.pid}/exe"))
+            response, _ = process.communicate(json.dumps(request) + "\n")
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, process.args, output=response)
+        output = json.loads(response)
         assert output["ok"] == result["ok"]
         if profile_package:
             # A different release can decline calibration even when the system helper supports it.
@@ -200,7 +195,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             label=values.index(max(values)),
             max_abs_error=max(abs(a - b) for a, b in zip(values, expected)),
             invalid_warmup=failure["lifecycle"]["prewarm"]["error"],
-            sdk_matches_service=True,
+            sdk_matches_service=True, sdk_sha256=sdk_digest,
             **(dict(memory_profile=good["options"]["npu_memory_profile"],
                     fixed_grant=owners[0]["reserved_mib"],
                     mismatched_queue_error=queue_error, package_profile_refusal_propagated=True) if profile_package else {}),
@@ -219,10 +214,11 @@ if __name__ == "__main__":
     cli.add_argument("output", type=Path)
     cli.add_argument("--native-worker", type=Path)
     cli.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
+    cli.add_argument("--sdk", type=Path, default=ROOT / "target/release/examples/stream_input")
     cli.add_argument("--measure-requests", type=int, default=0)
     cli.add_argument("--warm-requests", type=int, default=0)
     cli.add_argument("--trace-latency", action="store_true")
     cli.add_argument("--worker-cpus", type=int, nargs="+")
     cli.add_argument("--profile-package", action="store_true")
     a = cli.parse_args()
-    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests, a.trace_latency, a.worker_cpus, a.profile_package), indent=2) + "\n")
+    a.output.write_text(json.dumps(trial(a.fixture, a.native_worker, a.binary.resolve(), a.measure_requests, a.warm_requests, a.trace_latency, a.worker_cpus, a.profile_package, a.sdk.resolve()), indent=2) + "\n")

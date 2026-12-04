@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def load_audio(path):
@@ -47,7 +47,7 @@ def replay(package, worker, binary, cases, outside_pool_mib):
         cmd = [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"]
         config = json.loads(subprocess.check_output(cmd, env=env))
         (plan,) = config["plans"]
-        with serve(root, config, env, binary=binary) as sock:
+        with measured_service(root, config, env, binary=binary) as (sock, controller_digest):
             def infer(ident, data):
                 start = perf_counter_ns()
                 reply = call(sock, dict(id=ident, plan=plan["id"], task="asr", input=data))
@@ -63,7 +63,7 @@ def replay(package, worker, binary, cases, outside_pool_mib):
                                  output_sha256=sha256(json.dumps(output, sort_keys=True).encode()).hexdigest(),
                                  latency_ms=duration))
             state = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
-            return dict(plan=plan["id"], stages=state["stage_bindings"], grant=state["fixed_memory"]["reserved_mib"],
+            return dict(controller_sha256=controller_digest, plan=plan["id"], stages=state["stage_bindings"], grant=state["fixed_memory"]["reserved_mib"],
                         rows=rows, median_ms=median(r["latency_ms"] for r in rows))
 
 

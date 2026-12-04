@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 from tests.integration.four_gpu_tasks import EVIDENCE
-from tests.integration.service import call
-from tests.runtime.package_checkpoints import serve
+from tests.integration.service import ROOT, call
+from tests.runtime.package_checkpoints import measured_service
 
 
 def measure(package, worker, binary, repeats, *, extended_shapes=False):
@@ -27,17 +27,18 @@ def measure(package, worker, binary, repeats, *, extended_shapes=False):
     with TemporaryDirectory() as folder:
         env = dict(
             os.environ,
+            MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
             MUXRT_CACHE=folder + "/cache",
             MUXRT_MODEL_PYTHON=str(worker.resolve()),
             OMP_NUM_THREADS="4",
         )
-        with serve(Path(folder), config, env, binary=binary.resolve()) as sock:
+        with measured_service(Path(folder), config, env, binary=binary.resolve()) as (sock, controller_digest):
             (plan,) = call(sock, {"models": True})["plans"]
             for iteration in range(-4, repeats):
                 for i, batch in enumerate(cases):
                     job = dict(
                         id=f"embedding-{iteration}-{i}",
-                        plan=plan,
+                        controller_sha256=controller_digest, plan=plan,
                         task="embedding",
                         input=dict(texts=batch, return_usage=True),
                     )
@@ -53,7 +54,7 @@ def measure(package, worker, binary, repeats, *, extended_shapes=False):
                         samples[i].append(elapsed)
             instance = call(sock, {"instances": True})["instances"][plan]
     return dict(
-        plan=plan,
+        controller_sha256=controller_digest, plan=plan,
         bindings=instance["load_report"]["stage_bindings"],
         output_sha256=hashes,
         request_ms=samples,

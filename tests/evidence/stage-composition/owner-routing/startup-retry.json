@@ -1,0 +1,7 @@
+{
+  "invalid_error": "Error: unknown provider missing for decode.verify",
+  "endpoint_after_rejection": false,
+  "models_after_same_path_retry": [
+    "linear-v1-cpu"
+  ]
+}

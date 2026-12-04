@@ -71,6 +71,18 @@ The package declares a task entrypoint, supported input bounds and optional exec
 
 Use a cache namespace incorporating model and adapter identity, weight/topology revision, layout, precision and device representation. Include tokenization/position semantics for reusable LLM prefixes. The resource ledger can aggregate bytes across packages while their tensor formats and per-request mutable state remain private.
 
+### Choosing a stage boundary
+
+A stage binding and a scheduler yield serve different purposes. A binding identifies which implementation a package will call. A yield marks a point at which another request can safely use the device. Binding an attention provider at startup can leave an entire verification round inside one worker dispatch. Conversely, a package with a single fixed implementation can expose many denoising steps as yields.
+
+| Decision | Owner | Observable check |
+| --- | --- | --- |
+| Which component can replace a stage? | The model package declares the slot and its representation. Plan resolution checks the selected provider, device and contract version. | A provider with a different KV representation or verification rule is rejected before inference. [Contract and tests](../src/crates/contracts/src/stage_composition.rs) |
+| When may another request run? | The worker reports a safe boundary after committing the package-defined unit. The scheduler grants the next turn using measured duration and pending deadlines. | The Omni Thinker grouped several text steps within a turn and kept its audio and vision stages independently scheduled. [Grouped and single-step replay](../tests/benchmarks/stage_composition/omni/README.md#package-owned-text-scheduling) |
+| Who may advance a session or return a grant? | Its live worker instance acknowledges the action. Replacement creates a separate execution owner even when the plan and request ID recur. | A real CUDA worker timed out with a pending reply. Its replacement completed the reused request and returned its grant. [Replacement receipts](../tests/evidence/stage-composition/owner-routing/replacement.json) |
+
+Qualify the model and the machine separately. Verify output and execution cost for the chosen package. Then replay the same mixed arrivals and report foreground tail latency alongside background throughput. The current four-role replay improved active generation and embedding latency while speech and decision P95 increased. Each role had six arrivals per arm. [Inputs, deadlines and timing breakdown](../tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/staged-mixed-summary.json)
+
 ## Shared scheduling contract
 
 Extend the existing plans, shape observations and worker commands with optional profile information. Existing ABI 1 packages continue through the one-shot or current stepped entrypoints. Names below describe proposed additions to the manifest and worker protocols.

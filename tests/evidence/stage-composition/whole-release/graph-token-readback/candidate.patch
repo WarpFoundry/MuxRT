@@ -1,0 +1,38 @@
+--- a/qwen35_mtp.py
++++ b/qwen35_mtp.py
+@@ -284,8 +284,14 @@
+             checked = self.body(input_ids=inputs, past_key_values=state.cache, use_cache=True)
+             hidden = checked.last_hidden_state
+             predictions = self.lm_head(hidden).argmax(dim=-1)
+-        trace = torch.cat((inputs[:, 1:], predictions), dim=1)[0].tolist()
+-        emitted, matched = greedy_commit(trace[:width], trace[width:], remaining, state.stop_ids)
++        if captured:
++            torch.cuda.current_stream(inputs.device).synchronize()
++            trace = self.graph.token_packet[0].tolist()
++            target_ids = trace[self.width:self.width + width + 1]
++        else:
++            trace = torch.cat((inputs[:, 1:], predictions), dim=1)[0].tolist()
++            target_ids = trace[width:]
++        emitted, matched = greedy_commit(trace[:width], target_ids, remaining, state.stop_ids)
+         if captured:
+             self.graph.commit(state.cache, len(emitted))
+         else:
+--- a/speculative_graph.py
++++ b/speculative_graph.py
+@@ -37,6 +37,7 @@
+         self.attention = []
+         self.recurrent = []
+         self.inputs = torch.empty_like(ids)
++        self.token_packet = torch.empty((batch, width * 2 - 1), device="cpu", dtype=ids.dtype, pin_memory=True)
+         self.offset = torch.zeros((), device=ids.device, dtype=ids.dtype)
+         self.local = torch.arange(width, device=ids.device)
+         self.positions = torch.empty_like(self.local)
+@@ -149,6 +150,8 @@
+         # capture to use preallocated storage. Keep all graph-local temporaries
+         # inside this call so CUDA can capture both allocation and release.
+         hidden, predictions, taps = self._forward()
++        packet = torch.cat((self.inputs[:, 1:], predictions), dim=1)
++        self.token_packet.copy_(packet, non_blocking=True)
+         sources = [hidden, predictions, *taps]
+         destinations = [self.result[0], self.result[1], *self.result[2]]
+         for idx, (_, transaction, _) in (self.static._axon_verification or {}).items():

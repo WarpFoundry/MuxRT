@@ -10,6 +10,17 @@ use std::{
     thread,
 };
 
+// The package owns the input schema. Move its parsed JSON tree into the
+// request instead of deserializing every token, sample or tensor element again.
+fn inference(mut envelope: Value) -> Result<contracts::Request> {
+    let input = envelope.get_mut("input").map(Value::take);
+    let mut job: contracts::Request = serde_json::from_value(envelope)?;
+    if let Some(input) = input {
+        job.input = input;
+    }
+    Ok(job)
+}
+
 fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let mut v: Value = serde_json::from_str(&text)?;
     drop(text);
@@ -46,9 +57,9 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
         )
     } else {
         if let Some(job) = v.get_mut("submit") {
-            Event::Submit(serde_json::from_value(job.take())?, reply, true)
+            Event::Submit(inference(job.take())?, reply, true)
         } else {
-            Event::Submit(serde_json::from_value(v)?, reply, false)
+            Event::Submit(inference(v)?, reply, false)
         }
     };
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
@@ -128,6 +139,20 @@ pub(super) fn start(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn inference_preserves_the_package_input_and_checks_request_metadata() -> Result<()> {
+        let envelope = json!({"id":"a","task":"model-defined","input":{"tokens":[1,3,5]}});
+        let tokens = envelope["input"]["tokens"].as_array().unwrap().as_ptr();
+        let job = inference(envelope)?;
+        assert_eq!(job.input["tokens"].as_array().unwrap().as_ptr(), tokens);
+        assert_eq!(job.input, json!({"tokens":[1,3,5]}));
+        assert!(inference(json!({"id":"a","task":"model-defined"}))?
+            .input
+            .is_null());
+        assert!(inference(json!({"id":"a","task":"model-defined","priority":"urgent"})).is_err());
+        Ok(())
+    }
 
     #[test]
     fn concurrent_client_can_cancel_while_submitter_waits() -> Result<()> {

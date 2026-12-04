@@ -1,0 +1,14 @@
+{
+  "binaries": {
+    "prior": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7",
+    "current": "c06aa2968f108ea6740b7dff7b1d91cefb282e01e004cc3939a186f25fa384e0",
+    "moved": "606b615961a0d437f9088ff1552d8e70a37e920617f697093cc416fb15c072de",
+    "shipping": "1368db05f4f9c3e612643794ebab45ff8b5c52d069500f7abe70fc0ea711875b"
+  },
+  "allocated_sections_compared": 29,
+  "different_sections": [
+    ".note.gnu.build-id"
+  ],
+  "experiment_text_sha256": "574b0bd37e908831e5eb1a12f9a1a9586dd6fb0497984d5044c98b5ec8069675",
+  "release_text_sha256": "574b0bd37e908831e5eb1a12f9a1a9586dd6fb0497984d5044c98b5ec8069675"
+}

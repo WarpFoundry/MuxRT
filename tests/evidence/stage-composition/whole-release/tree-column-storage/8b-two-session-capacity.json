@@ -1,0 +1,17 @@
+{
+  "state": "unloaded",
+  "resource": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "required_mib": 15616,
+  "headroom": {
+    "device_reserve_mib": 128,
+    "grantable_mib": 15481,
+    "limit_mib": 15851,
+    "observed_free_mib": 15609,
+    "probe_age_ms": 794,
+    "probe_provider": "cuda",
+    "probe_state": "ready",
+    "reserved_mib": 0,
+    "unreserved_mib": 15851
+  },
+  "owners": []
+}

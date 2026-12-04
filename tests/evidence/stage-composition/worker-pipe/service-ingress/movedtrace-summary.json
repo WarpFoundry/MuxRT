@@ -1,0 +1,114 @@
+{
+  "groups": {
+    "current": {
+      "pooled": {
+        "n": 602,
+        "median": 1656.42,
+        "p95": 2033.5594
+      },
+      "by_start": {
+        "movedtrace2-current": {
+          "n": 301,
+          "median": 1705.91,
+          "p95": 2050.292
+        },
+        "movedtrace3-current": {
+          "n": 301,
+          "median": 1608.027,
+          "p95": 2004.86
+        }
+      },
+      "trace_us": {
+        "service_us": {
+          "n": 602,
+          "median": 1069.604,
+          "p95": 1309.4738499999999
+        },
+        "queue_us": {
+          "n": 602,
+          "median": 7.7595,
+          "p95": 13.5001
+        },
+        "dispatch_us": {
+          "n": 602,
+          "median": 1059.0,
+          "p95": 1298.95
+        },
+        "submit_and_wait_us": {
+          "n": 602,
+          "median": 542.0,
+          "p95": 614.0
+        },
+        "client_outside_service_us": {
+          "n": 602,
+          "median": 579.904,
+          "p95": 804.5173
+        },
+        "dispatch_outside_device_submit_wait_us": {
+          "n": 602,
+          "median": 531.5,
+          "p95": 728.9
+        }
+      }
+    },
+    "moved": {
+      "pooled": {
+        "n": 602,
+        "median": 1012.2365,
+        "p95": 1954.26095
+      },
+      "by_start": {
+        "movedtrace1-moved": {
+          "n": 301,
+          "median": 737.73,
+          "p95": 995.2229999999998
+        },
+        "movedtrace4-moved": {
+          "n": 301,
+          "median": 1725.888,
+          "p95": 2013.39
+        }
+      },
+      "trace_us": {
+        "service_us": {
+          "n": 602,
+          "median": 650.2545,
+          "p95": 1287.0538
+        },
+        "queue_us": {
+          "n": 602,
+          "median": 4.785,
+          "p95": 9.20385
+        },
+        "dispatch_us": {
+          "n": 602,
+          "median": 645.0,
+          "p95": 1275.8
+        },
+        "submit_and_wait_us": {
+          "n": 602,
+          "median": 463.0,
+          "p95": 596.0
+        },
+        "client_outside_service_us": {
+          "n": 602,
+          "median": 322.72699999999986,
+          "p95": 731.6447999999999
+        },
+        "dispatch_outside_device_submit_wait_us": {
+          "n": 602,
+          "median": 263.5,
+          "p95": 703.0
+        }
+      }
+    }
+  },
+  "controller_sha256": {
+    "current": "c06aa2968f108ea6740b7dff7b1d91cefb282e01e004cc3939a186f25fa384e0",
+    "moved": "606b615961a0d437f9088ff1552d8e70a37e920617f697093cc416fb15c072de"
+  },
+  "native_worker_sha256": {
+    "current": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05",
+    "moved": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  }
+}

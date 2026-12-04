@@ -1,0 +1,52 @@
+{
+  "groups": {
+    "default": {
+      "pooled": {
+        "n": 602,
+        "median": 1639.9940000000001,
+        "p95": 1925.0576999999998
+      },
+      "by_start": {
+        "fc2-default": {
+          "n": 301,
+          "median": 1596.43,
+          "p95": 1918.934
+        },
+        "fc3-default": {
+          "n": 301,
+          "median": 1687.055,
+          "p95": 1942.6230000000003
+        }
+      },
+      "trace_us": {}
+    },
+    "fence": {
+      "pooled": {
+        "n": 602,
+        "median": 1653.753,
+        "p95": 2054.1656
+      },
+      "by_start": {
+        "fc1-fence": {
+          "n": 301,
+          "median": 1860.144,
+          "p95": 2118.02
+        },
+        "fc4-fence": {
+          "n": 301,
+          "median": 1305.884,
+          "p95": 1832.451
+        }
+      },
+      "trace_us": {}
+    }
+  },
+  "controller_sha256": {
+    "default": "606b615961a0d437f9088ff1552d8e70a37e920617f697093cc416fb15c072de",
+    "fence": "606b615961a0d437f9088ff1552d8e70a37e920617f697093cc416fb15c072de"
+  },
+  "native_worker_sha256": {
+    "default": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05",
+    "fence": "910b4c3cf4556e3fe8c29f851e39e2121163bef20d6be4f01a1c3e8874994077"
+  }
+}

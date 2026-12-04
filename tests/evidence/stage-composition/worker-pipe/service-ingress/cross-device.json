@@ -1,0 +1,104 @@
+{
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "worker_delay_ms": {
+    "cuda": 100,
+    "npu": 130
+  },
+  "deadline_ms": 1000,
+  "fixed": true,
+  "after": {
+    "turns": [
+      {
+        "id": "older",
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "max_abs_error": 0.0005830805133769656,
+        "dispatch_us": 3795767,
+        "finish_us": 3929298,
+        "elapsed_ms": 134.834222
+      },
+      {
+        "id": "urgent",
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "max_abs_error": 9.133110545622714e-08,
+        "dispatch_us": 3795778,
+        "finish_us": 3897391,
+        "elapsed_ms": 102.739611
+      }
+    ],
+    "overlap_us": 101613,
+    "npu_busy_delta_us": 2358,
+    "resident_grants_mib": {
+      "latent-denoiser@935b1b1261a0739b914ca6b266efaba214cfb66c77f8a9ee8af75bfbde1930dc@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "cpu:0": 768,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 417
+      },
+      "latent-denoiser@935b1b1261a0739b914ca6b266efaba214cfb66c77f8a9ee8af75bfbde1930dc@npu:0000:00:0b.0": {
+        "cpu:0": 145
+      }
+    },
+    "stage_bindings": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "denoise": {
+          "predict_noise": "prepared"
+        }
+      },
+      "npu:0000:00:0b.0": {
+        "denoise": {
+          "step": "compiled-ddim"
+        }
+      }
+    },
+    "fixed_receipts": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": {
+        "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "receipt": {
+          "backed_bytes": 100663296,
+          "backend": "cuda-private-async",
+          "boundary": {
+            "device": "cuda:0",
+            "hidden_channels": 2,
+            "latent": [
+              0.8653225898742676,
+              -0.2756262421607971
+            ]
+          },
+          "driver_mib": 326,
+          "peak_mib": 417,
+          "pool_limit_bytes": 100663296,
+          "used_bytes": 33554504
+        },
+        "reserved_mib": {
+          "cpu:0": 768,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 417
+        }
+      },
+      "npu:0000:00:0b.0": {
+        "device": "npu:0000:00:0b.0",
+        "receipt": {
+          "backed_bytes": 367476,
+          "backend": "intel-package-graphs",
+          "boundary": {
+            "device": "npu:0000:00:0b.0",
+            "hidden_channels": 2,
+            "latent": [
+              0.86590576171875,
+              -0.27581787109375
+            ]
+          },
+          "resident_graphs": 3
+        },
+        "reserved_mib": {
+          "cpu:0": 145
+        }
+      }
+    }
+  },
+  "controller_sha256": "1368db05f4f9c3e612643794ebab45ff8b5c52d069500f7abe70fc0ea711875b"
+}

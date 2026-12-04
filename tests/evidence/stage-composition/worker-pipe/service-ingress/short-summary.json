@@ -1,0 +1,72 @@
+{
+  "groups": {
+    "current": {
+      "pooled": {
+        "n": 404,
+        "median": 1144.0,
+        "p95": 1668.8252
+      },
+      "by_start": {
+        "short2-current": {
+          "n": 101,
+          "median": 907.625,
+          "p95": 1297.816
+        },
+        "short3-current": {
+          "n": 101,
+          "median": 1184.252,
+          "p95": 1467.6130000000003
+        },
+        "short5-current": {
+          "n": 101,
+          "median": 1106.331,
+          "p95": 1557.343
+        },
+        "short8-current": {
+          "n": 101,
+          "median": 1368.088,
+          "p95": 1750.862
+        }
+      },
+      "trace_us": {}
+    },
+    "moved": {
+      "pooled": {
+        "n": 404,
+        "median": 905.5899999999999,
+        "p95": 1357.4982
+      },
+      "by_start": {
+        "short1-moved": {
+          "n": 101,
+          "median": 1196.089,
+          "p95": 1457.4489999999998
+        },
+        "short4-moved": {
+          "n": 101,
+          "median": 887.796,
+          "p95": 1054.783
+        },
+        "short6-moved": {
+          "n": 101,
+          "median": 893.903,
+          "p95": 1029.476
+        },
+        "short7-moved": {
+          "n": 101,
+          "median": 898.833,
+          "p95": 978.525
+        }
+      },
+      "trace_us": {}
+    }
+  },
+  "controller_sha256": {
+    "current": "c06aa2968f108ea6740b7dff7b1d91cefb282e01e004cc3939a186f25fa384e0",
+    "moved": "606b615961a0d437f9088ff1552d8e70a37e920617f697093cc416fb15c072de"
+  },
+  "native_worker_sha256": {
+    "current": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05",
+    "moved": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  }
+}

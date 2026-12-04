@@ -1,0 +1,7 @@
+# Verify the executable that served the workload
+
+Each timed service start records the SHA-256 of its running Linux executable. All receipts here identify the same release. The scheduler fixture also checks the requested digest before accepting its result. [Summary](summary.json) · [Scheduler fixture](scheduler-ticks.json)
+
+The independent 48-request language replay matched the preceding 0.8B short panel on input IDs, output tokens, generation stop policy, plan revision and fixed grant. This repeat checks identity and output fidelity. The six-panel performance comparison remains in the [parent report](../README.md). [Trace](08b-short.jsonl.gz) · [Service receipt](08b-short-receipt.json)
+
+Four diffusion starts reproduced all 160 reference images, including overlapping requests. On 64 untraced one-step requests per provider, client median/P95 was 5.32/5.83 ms for the CUDA graph and 4.95/5.54 ms for DDIM step. The corresponding earlier P95s were 5.75 and 5.39 ms. Omni reproduced the image, audio and combined outputs with the same bindings and fixed grant. The combined-input service median was 302.94 ms over four paired repeats, versus 317.96 ms previously. One fresh NPU start verified the SDK response, the installed worker, the 113 MiB grant and queue mismatch handling. Its 301 warmed requests gave median/P95 of 1470/1989 µs. [Diffusion](diffusion.json.gz) · [Omni](omni.json.gz) · [Native NPU](npu.json.gz) · [Earlier diffusion and Omni](../../../mixed/foreground-safe-points/diffusion-omni-summary.json)

@@ -1,0 +1,53 @@
+{
+  "protocol": "warm-noop-cpu-tick-v1",
+  "steps": 4,
+  "requests": 4,
+  "plans": 1,
+  "python": "3.12.13",
+  "kernel": "6.18.36-amd64-desktop-rolling",
+  "binary_sha256": "1368db05f4f9c3e612643794ebab45ff8b5c52d069500f7abe70fc0ea711875b",
+  "roles": {
+    "local": {
+      "tick_intervals": 12,
+      "inter_tick_median_us": 0.155,
+      "inter_tick_p95_us": 0.29469999999999996,
+      "first_tick_median_us": 0.601,
+      "return_median_us": 0.37150000000000005,
+      "request_median_ms": 0.001486,
+      "request_ms": [
+        0.002327,
+        0.001682,
+        0.00129,
+        0.001016
+      ]
+    },
+    "isolated_worker": {
+      "tick_intervals": 12,
+      "inter_tick_median_us": 9.919,
+      "inter_tick_p95_us": 11.0753,
+      "first_tick_median_us": 17.6115,
+      "return_median_us": 6.9384999999999994,
+      "request_median_ms": 0.054109000000000004,
+      "request_ms": [
+        0.063448,
+        0.05661,
+        0.051608,
+        0.047932
+      ]
+    },
+    "service": {
+      "tick_intervals": 12,
+      "inter_tick_median_us": 16.1765,
+      "inter_tick_p95_us": 72.46385000000001,
+      "first_tick_median_us": 76.113,
+      "return_median_us": 93.4745,
+      "request_median_ms": 0.23536800000000002,
+      "request_ms": [
+        0.302039,
+        0.390358,
+        0.168697,
+        0.11439
+      ]
+    }
+  }
+}

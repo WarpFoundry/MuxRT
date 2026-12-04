@@ -14,11 +14,12 @@ def capture(backend, width, length, encode):
         stream = torch.cuda.Stream()
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
-            encode(ids, types, mask)
+            output = torch.empty_like(encode(ids, types, mask))
         torch.cuda.current_stream().wait_stream(stream)
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph):
-            output = encode(ids, types, mask)
+            # The instance owns the result across replays and graph destruction.
+            output.copy_(encode(ids, types, mask))
 
     def forward(input_ids, token_types, attention_mask):
         rows, tokens = input_ids.shape

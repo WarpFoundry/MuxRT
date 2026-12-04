@@ -26,10 +26,12 @@ def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
         start_new_session=True,
     )
     try:
-        for _ in range(1000):
-            if sock.exists():
-                break
-            assert proc.poll() is None
+        deadline = time.monotonic() + 240
+        while not sock.exists():
+            if proc.poll() is not None:
+                raise RuntimeError(f"service exited during catalog startup with status {proc.returncode}")
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"service did not publish {sock} within 240 seconds")
             time.sleep(0.01)
         yield sock
     finally:

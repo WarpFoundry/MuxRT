@@ -26,10 +26,9 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
     tx.send(Event::Resources(resources))?;
     tx.send(Event::Drain)?;
     drive(
-        &catalog_path,
+        startup::prepare(&catalog_path, Box::new(dispatch::policy::Interactive))?,
         rx,
         tx,
-        Box::new(dispatch::policy::Interactive),
     )?;
     assert_eq!(replies.into_iter().count(), 256);
     let reply = response.recv()?;
@@ -47,5 +46,31 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
             .any(|o| o["request"] == "example"),
         "no model dispatch before the final query"
     );
+    Ok(())
+}
+
+#[test]
+fn invalid_stage_provider_leaves_the_socket_path_available_for_retry() -> Result<()> {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/linear");
+    let fixture = tempfile::tempdir()?;
+    let catalog_path = fixture.path().join("catalog.json");
+    let socket = fixture.path().join("muxrt.sock");
+    let mut catalog: Value = serde_json::from_str(&linear::catalog(&example)?)?;
+    catalog["plans"][0]["stage_composition"] = json!({
+        "stages":{"decode":{"verify":{"requires":{"name":"verify","version":1},"provider":"missing"}}},
+        "providers":{}
+    });
+    fs::write(&catalog_path, serde_json::to_vec(&catalog)?)?;
+    let error = run(
+        &catalog_path,
+        Some(&socket),
+        Box::new(dispatch::policy::Interactive),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("unknown provider missing"),
+        "{error:#}"
+    );
+    assert!(!socket.exists());
     Ok(())
 }

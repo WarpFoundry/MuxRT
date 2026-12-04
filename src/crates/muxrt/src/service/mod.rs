@@ -3,17 +3,18 @@ mod actor;
 mod events;
 mod host_cpu;
 mod relocation;
+mod startup;
 #[cfg(test)]
 mod tests;
 mod transport;
 mod yield_hint;
 
 use actor::{Actor, ActorCommand};
-use anyhow::{anyhow, Context, Result};
-use contracts::{Catalog, InputChunk, Request};
+use anyhow::{anyhow, Result};
+use contracts::{InputChunk, Request};
 use dispatch::{
     policy::Policy,
-    queue::{Action, BoundaryCapture, BoundaryWork, Dispatcher, SavedBoundary},
+    queue::{Action, BoundaryCapture, BoundaryWork, SavedBoundary},
 };
 use muxrt::{
     journal::{Journal, Level},
@@ -25,10 +26,7 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     path::Path,
-    sync::{
-        mpsc::{self, Receiver, Sender},
-        Arc,
-    },
+    sync::mpsc::{self, Receiver, Sender},
     thread,
     time::{Duration, Instant},
 };
@@ -72,9 +70,10 @@ enum Event {
 }
 
 pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>) -> Result<()> {
+    let prepared = startup::prepare(catalog, policy)?;
     let (tx, rx) = mpsc::channel();
     let printer = transport::start(socket, tx.clone())?;
-    drive(catalog, rx, tx, policy)?;
+    drive(prepared, rx, tx)?;
     if let Some(h) = printer {
         h.join().map_err(|_| anyhow!("stdout thread stopped"))?;
     }
@@ -82,51 +81,22 @@ pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>
 }
 
 fn drive(
-    catalog_path: &Path,
+    prepared: startup::PreparedService,
     rx: Receiver<Event>,
     tx: Sender<Event>,
-    policy: Box<dyn Policy>,
 ) -> Result<()> {
-    let path = catalog_path.canonicalize()?;
-    let root = path.parent().context("catalog parent")?.to_owned();
-    let cat = Arc::new(muxrt::load_catalog(&path)?);
-    let mut accounting: Catalog = serde_json::from_value(serde_json::to_value(&*cat)?)?;
-    let mut receipts = Vec::new();
-    for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
-        if raw.memory_profile.is_some() {
-            *p = match muxrt::profile::cached(&cat, raw, &root) {
-                Ok(Some(report)) => {
-                    receipts.push((i, report.receipt()));
-                    muxrt::profile::apply(raw, &report)
-                }
-                Ok(None) => muxrt::profile::bootstrap(raw)?,
-                Err(error) => {
-                    receipts.push((
-                        i,
-                        json!({"source":"unavailable","error":format!("{error:#}")}),
-                    ));
-                    muxrt::profile::bootstrap(raw)?
-                }
-            };
-        }
-    }
-    let mut core = Dispatcher::new(accounting, policy)?;
-    for (i, report) in receipts {
-        core.record_memory_profile(i, report);
-    }
-    let probes = cat
-        .plans
-        .iter()
-        .map(|p| muxrt::ReleaseProbe::new(p, &root))
-        .collect::<Result<Vec<_>>>()?;
+    let startup::PreparedService {
+        catalog: cat,
+        root,
+        dispatcher: mut core,
+        probes,
+    } = prepared;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut pending = BTreeMap::new();
     let mut drain = false;
     let journal = Journal::from_env();
     let mut memory_samplers = Vec::new();
     if cat.live_probe {
-        core.begin_memory_probes()?;
-        core.begin_compute_probes();
         for owner in cat.compute_probes.keys() {
             let (owner, catalog, root, events) =
                 (owner.clone(), cat.clone(), root.clone(), tx.clone());

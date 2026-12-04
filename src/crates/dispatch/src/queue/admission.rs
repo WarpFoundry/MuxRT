@@ -19,6 +19,9 @@ impl Dispatcher {
                 return self.reserve_dispatch(Action::Unload { plan }, None);
             }
         }
+        if self.entries.is_empty() {
+            return self.next_prewarm(None);
+        }
         let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let now = Instant::now();
         let (ranked, has_deadlines) = self.ranked_entries(now);

@@ -54,11 +54,11 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }
 
-fn connection(mut conn: UnixStream, events: Sender<Event>) -> Result<()> {
+fn connection(mut conn: UnixStream, events: &Sender<Event>) -> Result<()> {
     let mut line = String::new();
     BufReader::new(&conn).read_line(&mut line)?;
     let (reply, answer) = mpsc::channel();
-    let out = match request(line, &events, reply) {
+    let out = match request(line, events, reply) {
         Ok(()) => answer.recv()?,
         Err(e) => json!({"error":e.to_string()}),
     };
@@ -77,18 +77,33 @@ fn connection(mut conn: UnixStream, events: Sender<Event>) -> Result<()> {
     Ok(())
 }
 
+fn serve_connections(connections: impl Iterator<Item = UnixStream>, events: Sender<Event>) {
+    // Reuse a waiting handler on sequential calls. A client awaiting completion
+    // must leave the listener free to accept concurrent work and cancellation.
+    let (handoff, waiting) = mpsc::sync_channel(0);
+    let handler_events = events.clone();
+    thread::spawn(move || {
+        for conn in waiting {
+            let _ = connection(conn, &handler_events);
+        }
+    });
+    for conn in connections {
+        if let Err(mpsc::TrySendError::Full(conn) | mpsc::TrySendError::Disconnected(conn)) =
+            handoff.try_send(conn)
+        {
+            let events = events.clone();
+            thread::spawn(move || connection(conn, &events));
+        }
+    }
+}
+
 pub(super) fn start(
     socket: Option<&Path>,
     events: Sender<Event>,
 ) -> Result<Option<thread::JoinHandle<()>>> {
     if let Some(path) = socket {
         let listener = UnixListener::bind(path)?;
-        thread::spawn(move || {
-            for conn in listener.incoming().flatten() {
-                let events = events.clone();
-                thread::spawn(move || connection(conn, events));
-            }
-        });
+        thread::spawn(move || serve_connections(listener.incoming().flatten(), events));
         Ok(None)
     } else {
         let (reply, answers) = mpsc::channel::<Value>();
@@ -115,11 +130,46 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn concurrent_client_can_cancel_while_submitter_waits() -> Result<()> {
+        let (events, commands) = mpsc::channel();
+        let (accepted, connections) = mpsc::channel();
+        let acceptor = thread::spawn(move || serve_connections(connections.into_iter(), events));
+        let (mut job, server) = UnixStream::pair()?;
+        accepted.send(server)?;
+        writeln!(job, "{}", json!({"id":"job","task":"text","input":{}}))?;
+        let timeout = Duration::from_secs(2);
+        let Event::Submit(_, pending, false) = commands.recv_timeout(timeout)? else {
+            anyhow::bail!("missing inference");
+        };
+        let (mut control, server) = UnixStream::pair()?;
+        accepted.send(server)?;
+        writeln!(control, "{}", json!({"cancel":"job"}))?;
+        let Event::Cancel(id, receipt) = commands.recv_timeout(timeout)? else {
+            anyhow::bail!("missing cancellation");
+        };
+        assert_eq!(id, "job");
+        receipt.send(json!({"ok":true}))?;
+        pending.send(json!({"error":"cancelled"}))?;
+        for (stream, expected) in [
+            (control, json!({"ok":true})),
+            (job, json!({"error":"cancelled"})),
+        ] {
+            stream.set_read_timeout(Some(timeout))?;
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line)?;
+            assert_eq!(serde_json::from_str::<Value>(&line)?, expected);
+        }
+        drop(accepted);
+        acceptor.join().unwrap();
+        Ok(())
+    }
+
+    #[test]
     fn send_acceptance_before_waiting_for_completion() -> Result<()> {
         let (mut client, server) = UnixStream::pair()?;
         client.set_read_timeout(Some(Duration::from_secs(2)))?;
         let (events, requests) = mpsc::channel();
-        let handler = thread::spawn(move || connection(server, events));
+        let handler = thread::spawn(move || connection(server, &events));
         writeln!(
             client,
             "{}",

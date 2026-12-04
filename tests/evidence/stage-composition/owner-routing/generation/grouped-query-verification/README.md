@@ -31,3 +31,7 @@ Only full-attention layers of the hybrid target and MTP head selected grouped ro
 Each arm ran the fixed 48 short and 128 long requests through one fresh process per panel. The exact output, request policy, worker grant and controller digest were checked against the corresponding prior trace. The standardized grouped release used the source in AxonMill commit `65bfa2f`; its observations are recorded separately from the initial target-and-draft experiment. [All hybrid release measurements](hybrid-comparison.json)
 
 Four 8B cancellation offsets each produced a cancelled terminal response and an exact eight-token foreground result. With the grouped package, cancel-to-terminal time ranged from 20.15 to 49.63 ms and the next response completed in 175.32–205.00 ms after acknowledgement. Both arms retained the same grant. [Control and candidate cancellation arrivals](8b-cancel.json)
+
+## One service with three model environments
+
+One release binary read a local deployment with MTP, XPress and FP8 DSpark packages. The service had no `PYTHONPATH`, `MUXRT_MODEL_PYTHON` or `MUXRT_CATALOG_TOOL` override. Each deployment row bound a persistent launcher from the user's model environment. The same service loaded each model on the RTX 5060 Ti, checked the first eight tokens of the frozen request, then unloaded it and returned its grant before the next start. This verifies serial use of three independent worker environments on one GPU. [Deployment, controller digest, plan IDs and process receipts](deployment.json)

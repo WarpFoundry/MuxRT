@@ -43,8 +43,14 @@ def definition(source):
     raise ValueError(f"{ENTRY} must declare a MUXRT_MODEL dictionary literal")
 
 
+def _file_sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def artifacts(folder, declaration, filenames, source):
     objects = {}
+    shards = []
     for name in [declaration, *filenames]:
         path = Path(name)
         if (
@@ -56,12 +62,23 @@ def artifacts(folder, declaration, filenames, source):
         ):
             raise ValueError(f"invalid package file {name!r}")
         item = folder / path
+        obj = objects[name] = {"source": str(item)}
         if name == declaration:
-            digest = hashlib.sha256(source).hexdigest()
+            obj["sha256"] = hashlib.sha256(source).hexdigest()
+        elif item.stat().st_size >= 8 << 20:
+            shards.append((name, item))
         else:
-            with item.open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        objects[name] = {"source": str(item), "sha256": digest}
+            obj["sha256"] = _file_sha256(item)
+    if len(shards) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(4, len(shards))) as workers:
+            digests = workers.map(_file_sha256, (path for _, path in shards))
+            for (name, _), digest in zip(shards, digests):
+                objects[name]["sha256"] = digest
+    elif shards:
+        name, item = shards[0]
+        objects[name]["sha256"] = _file_sha256(item)
     return objects, release_revision(objects)
 
 

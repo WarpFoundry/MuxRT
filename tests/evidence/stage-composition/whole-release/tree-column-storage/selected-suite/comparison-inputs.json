@@ -1,0 +1,60 @@
+{
+  "suites": [
+    "tests/evidence/stage-composition/whole-release",
+    "tests/evidence/stage-composition/whole-release/combined-profiles",
+    "tests/evidence/stage-composition/whole-release/draft-cache/combined",
+    "tests/evidence/stage-composition/whole-release/draft-cache/suite",
+    "tests/evidence/stage-composition/whole-release/extended-mtp/suite",
+    "tests/evidence/stage-composition/whole-release/frame-replay",
+    "tests/evidence/stage-composition/whole-release/grant-admission",
+    "tests/evidence/stage-composition/whole-release/mtp-turn-ownership/selected/suite",
+    "tests/evidence/stage-composition/whole-release/mtp-turn-ownership/suite",
+    "tests/evidence/stage-composition/whole-release/projected-tree/suite",
+    "tests/evidence/stage-composition/whole-release/proposal-inputs/suite",
+    "tests/evidence/stage-composition/whole-release/proposal-inputs/verified",
+    "tests/evidence/stage-composition/whole-release/qualified-profiles",
+    "tests/evidence/stage-composition/whole-release/recurrent-history-storage/selected/suite",
+    "tests/evidence/stage-composition/whole-release/session-slots",
+    "tests/evidence/stage-composition/whole-release/short-mtp-budget/suite",
+    "tests/evidence/stage-composition/whole-release/short-turns/suite"
+  ],
+  "additional": {
+    "08b-long": [
+      "tests/evidence/stage-composition/whole-release/graph-token-readback/08b-long.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/recurrent-history-storage/long-4-candidate.jsonl.gz"
+    ],
+    "08b-short": [
+      "tests/evidence/stage-composition/whole-release/graph-token-readback/08b-short.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/suite/08b-short.jsonl.gz"
+    ],
+    "4b-long": [
+      "tests/evidence/stage-composition/whole-release/direct-tap-outputs/4b-long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz"
+    ],
+    "4b-short": [
+      "tests/evidence/stage-composition/whole-release/direct-tap-outputs/4b-short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz"
+    ],
+    "8b-long": [
+      "tests/evidence/stage-composition/whole-release/projected-tree/long/4-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/long/8b-long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/long/8b-long-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/long/first-use/8b-long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/long/prewarmed/8b-long-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/long/prewarmed/8b-long-2-candidate.jsonl.gz"
+    ],
+    "8b-short": [
+      "tests/evidence/stage-composition/whole-release/projected-tree/short/1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/short/8b-short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/short/8b-short-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/short/8b-short-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/target-only-tree-tail/short/8b-short-4-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/first-use/8b-short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/first-use/8b-short-2-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/first-use/8b-short-3-control.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/first-use/8b-short-4-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/prewarmed/8b-short-1-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/whole-release/tree-column-storage/short/prewarmed/8b-short-2-candidate.jsonl.gz"
+    ]
+  }
+}

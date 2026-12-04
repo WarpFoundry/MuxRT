@@ -1,0 +1,34 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@b184f5cbe0e4930417d09c14f5ffe94ba96c575b10b7024bb09fbad053cdbe82@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "b184f5cbe0e4930417d09c14f5ffe94ba96c575b10b7024bb09fbad053cdbe82",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 1240044,
+    "stage_bindings": {},
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "57c29eb610c090fb935d00a298057654a9fabd5cee3c38b6e9f7838cf7f1e09e",
+  "controller_sha256": "5179f20934fda1a84914a26d3d01a8732a41e9eda98d999cae7f00d3a4d50144"
+}

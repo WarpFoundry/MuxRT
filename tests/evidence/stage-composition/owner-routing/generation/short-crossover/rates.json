@@ -1,0 +1,28 @@
+{
+  "4b-short-1-control.jsonl.gz": {
+    "decode_tok_s": 242.8202423005409,
+    "request_tok_s": 213.42294449541328
+  },
+  "4b-short-2-candidate.jsonl.gz": {
+    "decode_tok_s": 242.6801383384903,
+    "request_tok_s": 213.3068169428407
+  },
+  "4b-short-3-candidate.jsonl.gz": {
+    "decode_tok_s": 242.73195217274085,
+    "request_tok_s": 213.3009903010302
+  },
+  "4b-short-4-control.jsonl.gz": {
+    "decode_tok_s": 242.64091162712643,
+    "request_tok_s": 213.31071982375983
+  },
+  "pooled": {
+    "control": {
+      "decode_tok_s": 242.7305438412139,
+      "request_tok_s": 213.3668174028683
+    },
+    "candidate": {
+      "decode_tok_s": 242.70604249026067,
+      "request_tok_s": 213.3039035821451
+    }
+  }
+}

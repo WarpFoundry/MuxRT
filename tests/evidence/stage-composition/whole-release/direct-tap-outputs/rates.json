@@ -1,0 +1,24 @@
+{
+  "short": {
+    "measured": {
+      "decode_tok_s": 242.6981991107632,
+      "request_tok_s": 213.37622984706618
+    },
+    "preceding": {
+      "decode_tok_s": 242.72382986662274,
+      "request_tok_s": 213.30430349793073
+    },
+    "requests": 42
+  },
+  "long": {
+    "measured": {
+      "decode_tok_s": 117.91953819622292,
+      "request_tok_s": 113.30973563916946
+    },
+    "preceding": {
+      "decode_tok_s": 117.89344329301404,
+      "request_tok_s": 113.29580730886804
+    },
+    "requests": 64
+  }
+}

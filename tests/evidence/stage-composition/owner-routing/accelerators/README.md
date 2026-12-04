@@ -1,0 +1,9 @@
+# Cross-model checks of controller routing and socket changes
+
+The same RTX 5060 Ti BGE package served four tokenization and batching cases with each socket implementation. Two starts per arm, 64 measured calls per case and start, produced 1,024 identical result digests across matched inputs, including usage. The routing-only and handler-reuse median latencies in milliseconds were 2.978/2.581, 2.380/2.137, 3.009/2.543 and 2.581/2.344. The last input takes the package's eager path.
+
+The four-role GPU replay used coincident generation, streaming Whisper, embedding and decision arrivals. Two starts per arm compared the original controller with the routing and socket changes. Each arm met all 12 audio deadlines of 120 ms. ASR P95 changed from 55.40 to 58.92 ms. Active generation changed from 338.04 to 335.02 tok/s. A separate run of the validated-startup binary met all six audio deadlines and produced 337.38 active generation tok/s. The replay checks partial and final ASR, generated tokens, embeddings, decisions, cancellation and fixed grants.
+
+The unprivileged NPU container used the same native worker, graph, physical device and CPU affinity. Each of two starts per crossover arm warmed 64 calls and timed 301. Label 3 matched the reference. Original and routing-plus-socket medians were 1,394.62 and 1,354.75 µs, with P95 of 1,870.66 and 1,901.82 µs. A separate validated-startup run used the package's profiler, confirmed a 113 MiB fixed host grant and rejected a mismatched queue. It measured 1,425.07 µs median and 1,811.17 µs P95. Host device permissions were identical before and after these runs.
+
+[Controller hashes, timings and mixed replay results](summary.json) · [Embedding starts](embedding.json.gz) · [Four-model starts](mixed.json.gz) · [NPU receipts and samples](npu.json.gz)

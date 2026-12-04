@@ -83,6 +83,8 @@ A stage binding and a scheduler yield serve different purposes. A binding identi
 
 Qualify the model and the machine separately. Verify output and execution cost for the chosen package. Then replay the same mixed arrivals and report foreground tail latency alongside background throughput. The current four-role replay improved active generation and embedding latency while speech and decision P95 increased. Each role had six arrivals per arm. [Inputs, deadlines and timing breakdown](../tests/evidence/stage-composition/owner-routing/generation/grouped-query-verification/staged-mixed-summary.json)
 
+The Whisper encoder crossover measured the cost of an explicit device handoff. With decisions arriving one to eight milliseconds after speech, a package that could yield after encoder layer two completed 28 of 64 decisions inside the handoff. Decision P95 fell from 8.62 to 5.77 ms while speech service P95 moved from 46.81 to 46.99 ms. Treat this as an interactive profile for these arrivals. Qualify co-resident profiles together using fixed package revisions, grants and input arrivals. [Crossover and deployment receipts](../tests/evidence/stage-composition/mixed/encoder-handoff/ingress-replay/README.md)
+
 ## Shared scheduling contract
 
 Extend the existing plans, shape observations and worker commands with optional profile information. Existing ABI 1 packages continue through the one-shot or current stepped entrypoints. Names below describe proposed additions to the manifest and worker protocols.

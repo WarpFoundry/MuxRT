@@ -1,0 +1,61 @@
+{
+  "checked": [
+    {
+      "session": 3,
+      "exact_elements": 4608000
+    },
+    {
+      "session": 2,
+      "exact_elements": 4608000
+    },
+    {
+      "session": 0,
+      "exact_elements": 4608000
+    }
+  ],
+  "cancelled_session": 1,
+  "boundaries": [
+    {
+      "phase": "asr_encoder_layers",
+      "next_phase": "asr_encode",
+      "work": {
+        "unit": "layers",
+        "count": 1
+      },
+      "telemetry": {
+        "session_allocated_bytes": {
+          "cuda:0": 2304000,
+          "cpu:0": 352000
+        }
+      }
+    },
+    {
+      "phase": "asr_encoder_layers",
+      "next_phase": "asr_encode",
+      "work": {
+        "unit": "layers",
+        "count": 1
+      },
+      "telemetry": {
+        "session_allocated_bytes": {
+          "cuda:0": 2304000,
+          "cpu:0": 352000
+        }
+      }
+    },
+    {
+      "phase": "asr_encoder_layers",
+      "next_phase": "asr_encode",
+      "work": {
+        "unit": "layers",
+        "count": 1
+      },
+      "telemetry": {
+        "session_allocated_bytes": {
+          "cuda:0": 2304000,
+          "cpu:0": 32000
+        }
+      }
+    }
+  ]
+}

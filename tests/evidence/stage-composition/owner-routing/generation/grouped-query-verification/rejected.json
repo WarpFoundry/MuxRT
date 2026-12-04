@@ -15,5 +15,15 @@
     "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
     "candidate_sha256": "5d970f56a45f0496709127967ed484a829d08ddc9d73eda072506ff817334f75",
     "warmup_error": "CUDA error: invalid argument"
+  },
+  "gdn-gates-short": {
+    "module_sha256": "14e1c58a88052d41b7c8f9d9a3f8c9b958202bdba8deb2a7072a6506de71692a",
+    "error": "CUDA invalid argument during fixed worker graph warmup",
+    "measured_requests": 0
+  },
+  "gdn-gates-long": {
+    "module_sha256": "9952b88e5e89b48d5030ab513cbd0241fae1f69a9862865cac6e0d669b28fc15",
+    "error": "CUDA invalid argument during fixed worker graph warmup",
+    "measured_requests": 0
   }
 }

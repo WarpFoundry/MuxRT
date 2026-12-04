@@ -146,3 +146,9 @@ Its returned buffers may be borrowed until the next projection on the same seria
 worker. A selector providing only `top_two(logits, previous_token)` keeps the
 existing projection path. Multi-token side branches also call the selector to
 extend their chosen prefix.
+
+A dense tree verifier may opt into `--compact-tree-columns` with
+`--side-branches` and `--graph-runtime`. When a verified path visits a
+sibling, the package moves its KV column across the compatible resident
+layers in one CUDA launch. It prepares the operator during graph setup.
+The original per-layer copies remain available for other cache layouts.

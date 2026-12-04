@@ -36,6 +36,8 @@ def stage(args):
         raise ValueError("proposal horizon must cover the trained draft block")
     if args.branch_lengths:
         args.side_branches = True
+    if args.compact_tree_columns and not args.side_branches:
+        raise ValueError("column compaction requires a resident tree verifier")
     if args.side_branches and (not args.graph_runtime or not args.selector or args.threshold != 0
                                or args.extension_width or args.lookup_width):
         raise ValueError("side branches require a bundled verifier, a top-two selector and full learned blocks")
@@ -63,13 +65,16 @@ def stage(args):
             files = ["dense_verifier.py", "speculative_graph.py", "speculative_gdn.py"]
             if args.side_branches:
                 files.append("dense_tree_verifier.py")
+                if args.compact_tree_columns:
+                    files.append("tree_kv_columns.py")
             if args.norm and args.norm_mode != "draft":
                 files.extend(["graph_norm.py", "norm.py"])
             for filename in files:
                 shutil.copyfile(args.graph_runtime / filename, root / filename)
                 optional_files.append(filename)
         (root / "verifier_graph.json").write_text(json.dumps({"capacity": args.context,
-                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile, "side_branches": args.side_branches, "branch_lengths": args.branch_lengths, "proposal_horizon": horizon}))
+                "extension_width": args.extension_width, "column_tile": args.fp8_verify_tile,
+                **({"compact_tree_columns": True} if args.compact_tree_columns else {}), "side_branches": args.side_branches, "branch_lengths": args.branch_lengths, "proposal_horizon": horizon}))
         optional_files.append("verifier_graph.json")
     if args.selector:
         shutil.copyfile(args.selector, root / "markov_selector.py")
@@ -315,6 +320,8 @@ def main():
             p.add_argument("--proposal-horizon", type=int, help="append masked draft positions beyond the trained horizon")
             p.add_argument("--branch-lengths", nargs="+", type=int)
             p.add_argument("--side-branches", action="store_true")
+            p.add_argument("--compact-tree-columns", action="store_true",
+                           help="bundle the model operator that compacts resident tree KV across layers")
             p.add_argument("--graph-runtime", type=Path, help="bundle the resident verifier from this operator directory")
             p.add_argument("--fp8-verify-tile", default=0, type=int, choices=(0, 32, 64, 128))
             p.add_argument("--extension-width", type=int, default=0)

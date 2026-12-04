@@ -149,7 +149,8 @@ def load(context):
                         bind_fp8_graph(model, width)
                 if parents:
                     from .dense_tree_verifier import DenseTreeVerifier
-                    graph = DenseTreeVerifier(model, layers, capacity, parents)
+                    options = {"compact_columns": True} if graph_options.get("compact_tree_columns") else {}
+                    graph = DenseTreeVerifier(model, layers, capacity, parents, **options)
                 else:
                     graph = DenseVerifier(model, layers, capacity)
             return graph.open()

@@ -1,0 +1,22 @@
+{
+  "prompt": "MMLU-Pro/9430",
+  "includes_startup_probe": true,
+  "graph": {
+    "width": 4,
+    "state_shape": [
+      1,
+      16,
+      128,
+      128
+    ],
+    "dtype": "torch.bfloat16"
+  },
+  "observations": 522,
+  "layers": 18,
+  "counts": {
+    "state_equal": 413,
+    "conv_equal": 522,
+    "outputs_equal": 512
+  },
+  "max_state_difference": 0.000244140625
+}

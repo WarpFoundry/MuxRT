@@ -1,0 +1,7 @@
+# Recurrent prefix reconstruction on the 0.8B target
+
+An experimental package kept the same packed convolution and gate calculations as the snapshot verifier. It saved the normalized keys, decays and deltas instead of the dense recurrent state at each candidate position. A second kernel reconstructed the accepted prefix at commit. In a synthetic four-position test with 16 heads and 128-by-128 states, explicitly rounding the decay multiplication and using one fused multiply-add reproduced all four original states. The alternate 64-by-64 FP32 case already showed a discrepancy.
+
+Through the real service, the experimental release returned token 20171 instead of 49516 at index 55 on MMLU-Pro/9430. A separate replay retained the qualified snapshot verifier and computed both results on its actual inputs immediately before commit. Across startup and the failing prompt, 413 of 522 layer transactions had bitwise-identical recurrent states, 512 had identical block outputs and all 522 had identical convolution history. The maximum absolute state difference was 0.000244140625. The original verifier continued to match the frozen prompt. The compact journal was excluded from release and throughput qualification.
+
+[Real model states](real-states.json) · [Per-layer observations](actual-state.jsonl.gz) · [Synthetic fused update](check-fma.json) · [Separate multiply/add](check-separate.json) · [Original journal update](check.json)

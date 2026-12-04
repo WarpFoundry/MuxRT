@@ -1,0 +1,130 @@
+[
+  {
+    "state": "torch.float32",
+    "shape": [
+      1,
+      4,
+      6144
+    ],
+    "outputs_equal": true,
+    "prefixes": [
+      {
+        "accepted": 1,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 2.384185791015625e-07
+      },
+      {
+        "accepted": 2,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 2.384185791015625e-07
+      },
+      {
+        "accepted": 3,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 2.384185791015625e-07
+      },
+      {
+        "accepted": 4,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 1.7881393432617188e-07
+      }
+    ]
+  },
+  {
+    "state": "torch.float32",
+    "shape": [
+      2,
+      3,
+      1536
+    ],
+    "outputs_equal": true,
+    "prefixes": [
+      {
+        "accepted": 1,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 2.384185791015625e-07
+      },
+      {
+        "accepted": 2,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 2.384185791015625e-07
+      },
+      {
+        "accepted": 3,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 1.1920928955078125e-07
+      }
+    ]
+  },
+  {
+    "state": "torch.bfloat16",
+    "shape": [
+      1,
+      4,
+      6144
+    ],
+    "outputs_equal": true,
+    "prefixes": [
+      {
+        "accepted": 1,
+        "state_equal": true,
+        "conv_equal": true,
+        "max_abs": 0.0
+      },
+      {
+        "accepted": 2,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 0.0001220703125
+      },
+      {
+        "accepted": 3,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 0.0009765625
+      },
+      {
+        "accepted": 4,
+        "state_equal": false,
+        "conv_equal": true,
+        "max_abs": 0.00048828125
+      }
+    ]
+  },
+  {
+    "state": "torch.bfloat16",
+    "shape": [
+      2,
+      3,
+      1536
+    ],
+    "outputs_equal": true,
+    "prefixes": [
+      {
+        "accepted": 1,
+        "state_equal": true,
+        "conv_equal": true,
+        "max_abs": 0.0
+      },
+      {
+        "accepted": 2,
+        "state_equal": true,
+        "conv_equal": true,
+        "max_abs": 0.0
+      },
+      {
+        "accepted": 3,
+        "state_equal": true,
+        "conv_equal": true,
+        "max_abs": 0.0
+      }
+    ]
+  }
+]

@@ -1,0 +1,47 @@
+"""An embedding package can yield between independent rows of a long request."""
+
+from runtime.cooperation import yield_requested
+
+
+def bind_rows(backend, shape, minimum, encode, capture):
+    model = backend.model
+    width, length = shape
+    if not 1 <= width <= 8 or not 1 <= length <= model.limit:
+        raise ValueError("row graph exceeds the embedding request envelope")
+
+    def cls(ids, types, mask):
+        return encode(ids, types, mask, cls_only=True)
+
+    rows_graph = capture(backend, width, length, cls)
+    original = backend.openers["embedding"]
+
+    def steps(data):
+        texts = model.texts(data)
+        if len(texts) * length < minimum:
+            yield from original(data)
+            return
+        batch = model.tokenizer(texts, padding=True, return_tensors="pt")
+        ids, types, mask = batch.input_ids, batch.token_type_ids, batch.attention_mask
+        if ids.shape[1] > model.limit:
+            raise ValueError("text exceeds model context")
+        counts = mask.sum(dim=1).tolist()
+        if ids.shape[1] > length or ids.numel() < minimum:
+            vectors = model.encode_inputs(ids, types, mask).tolist()
+            yield dict(phase="embedding", tokens=sum(counts), work=dict(unit="texts", count=len(texts)),
+                       output=model.output(data, vectors, sum(counts)))
+            return
+        vectors = []
+        reported = 0
+        for begin in range(0, len(texts), width):
+            end = min(begin + width, len(texts))
+            # Host-owned results survive another session replaying the same graph.
+            vectors.extend(rows_graph(ids[begin:end], types[begin:end], mask[begin:end]).tolist())
+            progress = dict(phase="embedding", tokens=sum(counts[reported:end]),
+                            work=dict(unit="texts", count=end-reported))
+            if end == len(texts):
+                yield dict(progress, output=model.output(data, vectors, sum(counts)))
+            elif yield_requested():
+                yield dict(progress, next_phase="embedding")
+                reported = end
+
+    backend.openers["embedding"] = steps

@@ -7,9 +7,11 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, architecture, shape, *, cls_min_positions=None):
+def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None):
     if cls_min_positions is not None and cls_min_positions < 1:
         raise ValueError("CLS projection threshold must be positive")
+    if row_shape is not None and cls_min_positions is None:
+        raise ValueError("row turns require a CLS position threshold")
     shutil.copytree(source, destination, copy_function=os.link)
     manifest = destination / "muxrt_model.json"
     package = json.loads(manifest.read_text())
@@ -39,6 +41,15 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None):
         stages={"encode": {"forward": dict(requires=contract, provider=provider)}},
         providers={provider: dict(offers=contract, devices=["cuda"])},
     )
+    if row_shape is not None:
+        entry = "worker/embedding_row_turn.py"
+        shutil.copyfile(Path(__file__).with_name("embedding_row_turn.py"), destination / entry)
+        package["files"].append(entry)
+        options["row_shape"] = row_shape
+        turn = dict(name="embedding.turn", version=1, attributes={"unit": "texts"})
+        stages = target["stage_composition"]
+        stages["stages"]["encode"]["turn"] = dict(requires=turn, provider="embedding.cuda.row-turn")
+        stages["providers"]["embedding.cuda.row-turn"] = dict(offers=turn, devices=["cuda"])
     manifest.unlink()
     manifest.write_text(json.dumps(package, indent=2) + "\n")
 
@@ -51,5 +62,6 @@ if __name__ == "__main__":
         "--shape", type=int, nargs=2, required=True, metavar=("TEXTS", "TOKENS")
     )
     parser.add_argument("--cls-min-positions", type=int, help="minimum padded batch positions for the CLS-only final layer")
+    parser.add_argument("--row-shape", nargs=2, type=int, metavar=("ROWS", "TOKENS"))
     args = parser.parse_args()
-    stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions)
+    stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape)

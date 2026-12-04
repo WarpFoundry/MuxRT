@@ -3,16 +3,48 @@
 from worker import load, serve
 
 
+def capture(backend, width, length, encode):
+    """Capture one resident shape. The caller consumes the result before replay."""
+    torch = backend.torch
+    with torch.inference_mode():
+        host = torch.zeros((3, width, length), dtype=torch.long, pin_memory=True)
+        packed = torch.zeros_like(host, device="cuda")
+        ids, types, mask = packed.unbind()
+        mask.fill_(1)
+        stream = torch.cuda.Stream()
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            encode(ids, types, mask)
+        torch.cuda.current_stream().wait_stream(stream)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            output = encode(ids, types, mask)
+
+    def forward(input_ids, token_types, attention_mask):
+        rows, tokens = input_ids.shape
+        # Mask the unused suffix. The package consumes the output synchronously.
+        for index, source in enumerate((input_ids, token_types, attention_mask)):
+            host[index, :rows, :tokens].copy_(source)
+        host[2, :rows, tokens:].zero_()
+        backend.model.transfers.copy_into(packed, host, "encoded_input")
+        graph.replay()
+        return output[:rows]
+
+    return forward
+
+
 def load_staged(plan):
     backend = load(plan)
     model = backend.model
-    torch = backend.torch
     eager = model.encode_inputs
     width, length = plan["options"]["graph_shape"]
 
     def bind(selected):
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
+        turn = selected.get("encode", {}).get("turn")
+        if turn == "embedding.cuda.row-turn":
+            supported["encode"]["turn"] = turn
         if selected != supported or provider not in ("embedding.cuda.graph", "embedding.cuda.cls-graph"):
             raise ValueError("unsupported embedding stage bindings")
         if backend.managed is not None:
@@ -29,33 +61,20 @@ def load_staged(plan):
             model.encode_tensors = encode_pooled
         if not 1 <= width <= 8 * plan["max_sessions"] or not 1 <= length <= model.limit:
             raise ValueError("capture shape exceeds the embedding input envelope")
-        with torch.inference_mode():
-            host = torch.zeros((3, width, length), dtype=torch.long, pin_memory=True)
-            packed = torch.zeros_like(host, device="cuda")
-            ids, types, mask = packed.unbind()
-            mask.fill_(1)
-            stream = torch.cuda.Stream()
-            stream.wait_stream(torch.cuda.current_stream())
-            with torch.cuda.stream(stream):
-                model.encode_tensors(ids, types, mask)
-            torch.cuda.current_stream().wait_stream(stream)
-            graph = torch.cuda.CUDAGraph()
-            with torch.cuda.graph(graph):
-                output = model.encode_tensors(ids, types, mask)
+        short = capture(backend, width, length, model.encode_tensors)
 
-        def forward(input_ids, token_types, attention_mask):
-            rows, tokens = input_ids.shape
-            if rows > width or tokens > length:
-                return eager(input_ids, token_types, attention_mask)
-            # Mask the unused suffix. The package consumes the output synchronously.
-            for index, source in enumerate((input_ids, token_types, attention_mask)):
-                host[index, :rows, :tokens].copy_(source)
-            host[2, :rows, tokens:].zero_()
-            model.transfers.copy_into(packed, host, "encoded_input")
-            graph.replay()
-            return output[:rows]
+        def forward(ids, types, mask):
+            rows, tokens = ids.shape
+            if rows <= width and tokens <= length:
+                return short(ids, types, mask)
+            return eager(ids, types, mask)
 
         model.encode_inputs = forward
+        if turn:
+            from embedding_row_turn import bind_rows
+            if provider != "embedding.cuda.cls-graph":
+                raise ValueError("row turns require the normalized CLS provider")
+            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, capture)
         return supported
 
     backend.bind_stages = bind

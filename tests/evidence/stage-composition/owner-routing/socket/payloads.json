@@ -1,0 +1,44 @@
+{
+  "binary_sha256": {
+    "candidate": "c876a93b0173376fe24068dca90ba44c3153afcf9af67fa29c792d8c56d456ea",
+    "transport": "5179f20934fda1a84914a26d3d01a8732a41e9eda98d999cae7f00d3a4d50144"
+  },
+  "payloads": {
+    "16": {
+      "previous": {
+        "requests": 240,
+        "median_us": 122.21600000000001,
+        "p95_us": 207.4955
+      },
+      "current": {
+        "requests": 240,
+        "median_us": 110.6065,
+        "p95_us": 171.60100000000003
+      }
+    },
+    "8192": {
+      "previous": {
+        "requests": 240,
+        "median_us": 836.2175,
+        "p95_us": 977.69015
+      },
+      "current": {
+        "requests": 240,
+        "median_us": 853.081,
+        "p95_us": 955.3546000000001
+      }
+    },
+    "65536": {
+      "previous": {
+        "requests": 240,
+        "median_us": 7218.493,
+        "p95_us": 7434.6629
+      },
+      "current": {
+        "requests": 240,
+        "median_us": 6957.6545,
+        "p95_us": 7166.8222
+      }
+    }
+  }
+}

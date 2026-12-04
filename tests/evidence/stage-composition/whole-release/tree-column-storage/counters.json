@@ -1,0 +1,22 @@
+{
+  "long": {
+    "control": "target-only-tree-tail/long/8b-long-2-control.jsonl.gz",
+    "candidate": "tree-column-storage/long/selected/8b-long-1-candidate.jsonl.gz",
+    "matched_requests": 64,
+    "totals": {
+      "verification_steps": 2660,
+      "proposed_tokens": 37240,
+      "accepted_tokens": 6304
+    }
+  },
+  "short": {
+    "control": "target-only-tree-tail/short/8b-short-2-control.jsonl.gz",
+    "candidate": "tree-column-storage/short/selected/8b-short-1-candidate.jsonl.gz",
+    "matched_requests": 42,
+    "totals": {
+      "verification_steps": 393,
+      "proposed_tokens": 8646,
+      "accepted_tokens": 2289
+    }
+  }
+}

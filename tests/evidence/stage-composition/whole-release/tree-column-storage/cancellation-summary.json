@@ -1,0 +1,22 @@
+{
+  "previous": {
+    "requests": 16,
+    "starts": 2,
+    "p95_ms": {
+      "cancel_ack_ms": 1.204495,
+      "cancel_final_ms": 64.888871,
+      "next_dispatch_ms": 62.9704,
+      "next_response_ms": 222.440712
+    }
+  },
+  "current": {
+    "requests": 16,
+    "starts": 2,
+    "p95_ms": {
+      "cancel_ack_ms": 1.200501,
+      "cancel_final_ms": 64.974107,
+      "next_dispatch_ms": 63.473658,
+      "next_response_ms": 222.949989
+    }
+  }
+}

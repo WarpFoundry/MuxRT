@@ -16,3 +16,5 @@ Two earlier implementation choices failed qualification. Selecting cuBLASLt for 
 ## FP8 target and tree visibility
 
 The same package operator ran with a Qwen3-8B FP8 target and DSpark proposal tree. The query groups repeat each node's own visibility row. Each of 42 short and 64 long requests reproduced its frozen output, including branches with sibling nodes. The short panel improved from 212.486 to 215.994 decode tok/s and from 184.384 to 187.083 request tok/s. The long panel improved from 107.166 to 111.341 decode tok/s and from 95.204 to 98.464 request tok/s. Model weights, tree policy and fixed grants matched the preceding service. The package uses the same operator source as the 4B release. [8B package identity, rates and grants](8b-comparison.json)
+
+Two interleaved 4B requests returned their exact 256-token sequences after 44 and 28 dispatches. A request beyond the declared context was rejected. A subsequent request matched its reference prefix, and unload released the fixed grant. [Interleaved sessions](4b-sessions.json) · [Excluded package identities and failures](rejected.json)

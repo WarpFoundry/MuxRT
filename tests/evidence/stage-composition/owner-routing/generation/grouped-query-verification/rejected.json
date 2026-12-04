@@ -1,0 +1,19 @@
+{
+  "target-blas": {
+    "target_sha256": "9e9ae79251804d7154b611f3582dc805aff1c67d4e2971eaae8822cf7b6de12b",
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "first_difference": "{'id': 'gsm8k/1', 'repeat': 0, 'position': 54, 'expected': [3491], 'actual': [62619]}"
+  },
+  "target-activation": {
+    "target_sha256": "c39be622c9954d780717f0e9cbb7a317d19474de020c2a15b30c84373b3d8a37",
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "candidate_sha256": "281f6ef6b7f9d889b42993ff8e7f4b0c083a9acabe4f5dd50a3ee51abeaec185",
+    "warmup_error": "CUDA error: invalid argument"
+  },
+  "gatebuf": {
+    "target_sha256": "c39be622c9954d780717f0e9cbb7a317d19474de020c2a15b30c84373b3d8a37",
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "candidate_sha256": "5d970f56a45f0496709127967ed484a829d08ddc9d73eda072506ff817334f75",
+    "warmup_error": "CUDA error: invalid argument"
+  }
+}

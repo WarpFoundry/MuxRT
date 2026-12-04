@@ -45,6 +45,31 @@ def summarize(runs):
     )
 
 
+def tail_arrival(runs, role):
+    """Attribute the actual nearest-rank P95 request on the same client clock."""
+    arrivals = []
+    for start, run in enumerate(runs, 1):
+        rows = run["audio_chunks"] if role == "asr" else (p for p in run["peers"] if p["role"] == role)
+        for row in rows:
+            elapsed = 1000 * (row["completed_s"] - row["due_s"])
+            arrivals.append((elapsed, start, row))
+    arrivals.sort(key=lambda item: item[0])
+    elapsed, start, row = arrivals[ceil(0.95 * len(arrivals)) - 1]
+    speech = role == "asr"
+    queue = row["first_wait_ms"] if speech else row["queue_ms"]
+    service = row["service_elapsed_ms"] if speech else row["elapsed_ms"]
+    result = dict(start=start, due_s=row["due_s"], client_ms=elapsed,
+                  submitted_late_ms=1000 * (row["submitted_s"] - row["due_s"]),
+                  first_wait_ms=queue, after_first_dispatch_ms=service - queue)
+    if speech:
+        result.update(dispatch_ms=row["asr_dispatch_ms"], between_turns_ms=row["between_turns_ms"])
+    else:
+        result["queue_overlap_ms"] = row["queue_overlap_ms"]
+        if "dispatch_ms" in row:
+            result["dispatch_ms"] = row["dispatch_ms"]
+    return result
+
+
 def report(folder):
     groups = {}
     for name in ("old", "current-whole", "current"):

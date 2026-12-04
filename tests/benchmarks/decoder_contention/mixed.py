@@ -265,6 +265,7 @@ def main():
                                 **wall,
                                 queue_ms=reply["first_dispatch_ms"],
                                 first_dispatch_us=trace[0]["dispatch_us"],
+                                dispatch_ms=sum(t["finish_us"] - t["dispatch_us"] for t in trace) / 1000,
                                 elapsed_ms=reply["elapsed_ms"],
                             )
                         )

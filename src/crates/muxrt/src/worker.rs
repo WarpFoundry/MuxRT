@@ -19,6 +19,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Worker output and telemetry are model-owned JSON. The transport has already
+// parsed them. Decode the typed scheduling fields while retaining those trees.
+fn decode_progress(mut frame: Value) -> serde_json::Result<Progress> {
+    let Some(fields) = frame.as_object_mut() else {
+        return serde_json::from_value(frame);
+    };
+    let output = fields.remove("output").filter(|value| !value.is_null());
+    let telemetry = fields.remove("telemetry").unwrap_or(Value::Null);
+    let mut progress: Progress = serde_json::from_value(frame)?;
+    progress.output = output;
+    progress.telemetry = telemetry;
+    Ok(progress)
+}
+
 #[derive(Default)]
 struct ReplyMetadata {
     batch_report: Option<Value>,
@@ -538,5 +552,39 @@ impl Instance {
             Some(n) if n == mib => Ok(true),
             _ => Err(anyhow!("worker did not confirm resident grant")),
         }
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    #[test]
+    fn move_package_payloads_and_validate_scheduling_fields() {
+        let frame = json!({"phase":"forward", "output":{"vectors":[1,2,3]},
+                           "telemetry":{"samples":[7,11]}, "tokens":4});
+        let vectors = frame["output"]["vectors"].as_array().unwrap().as_ptr();
+        let samples = frame["telemetry"]["samples"].as_array().unwrap().as_ptr();
+        let progress = decode_progress(frame).unwrap();
+        assert_eq!(
+            progress.output.unwrap()["vectors"]
+                .as_array()
+                .unwrap()
+                .as_ptr(),
+            vectors
+        );
+        assert_eq!(
+            progress.telemetry["samples"].as_array().unwrap().as_ptr(),
+            samples
+        );
+        assert_eq!(progress.tokens, 4);
+        for frame in [
+            json!({"phase":"forward"}),
+            json!({"phase":"forward","output":null}),
+        ] {
+            let progress = decode_progress(frame).unwrap();
+            assert!(progress.output.is_none() && progress.telemetry.is_null());
+        }
+        assert!(decode_progress(json!({"phase":"forward","tokens":"four","output":[]})).is_err());
     }
 }

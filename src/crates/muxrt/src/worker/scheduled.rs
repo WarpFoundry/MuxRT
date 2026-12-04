@@ -216,7 +216,7 @@ impl Instance {
                             RequestFailure::InvalidRequest(e.into())
                         }))
                     } else {
-                        let p: Progress = serde_json::from_value(reply["ok"].take())?;
+                        let p = decode_progress(reply["ok"].take())?;
                         ensure!(*resume || p.output.is_some(), "batch work must be terminal");
                         items.push(Ok(p))
                     }

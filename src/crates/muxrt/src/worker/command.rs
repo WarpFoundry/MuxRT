@@ -101,7 +101,7 @@ impl Instance {
                     };
                     match reply {
                         Ok(value) if p.stateless_infer => {
-                            let progress: Progress = serde_json::from_value(value)?;
+                            let progress = decode_progress(value)?;
                             ensure!(
                                 progress.output.is_some(),
                                 "stateless inference returned no output"
@@ -183,7 +183,7 @@ impl Instance {
         }
         let mut meta = ReplyMetadata::default();
         match p.call_reported(command, &mut meta)? {
-            Ok(v) => Ok(Outcome::Advanced(serde_json::from_value(v)?)),
+            Ok(v) => Ok(Outcome::Advanced(decode_progress(v)?)),
             Err(e) => {
                 p.call(json!({"op":"cancel","id":id}))?
                     .map_err(|s| anyhow!(s))?;

@@ -1,0 +1,157 @@
+diff --git a/axonmill/runtime/hybrid_verifier.py b/axonmill/runtime/hybrid_verifier.py
+index 9c56f2f..d3f7961 100644
+--- a/axonmill/runtime/hybrid_verifier.py
++++ b/axonmill/runtime/hybrid_verifier.py
+@@ -7,8 +7,9 @@ from .speculative_graph import TargetGraph
+ 
+ 
+ class ResidentHybridGraph(TargetGraph):
+-    def __init__(self, body, lm_head, tap_layers=()):
+-        super().__init__(body, lm_head, tap_layers, mirror_attention=False)
++    def __init__(self, body, lm_head, tap_layers=(), *, capture_verification_ids=False):
++        super().__init__(body, lm_head, tap_layers, mirror_attention=False,
++                         capture_verification_ids=capture_verification_ids)
+         self.commits = {}
+ 
+     def _configure(self, source, ids, capacity):
+diff --git a/axonmill/runtime/qwen35_mtp.py b/axonmill/runtime/qwen35_mtp.py
+index 02db338..e4de238 100644
+--- a/axonmill/runtime/qwen35_mtp.py
++++ b/axonmill/runtime/qwen35_mtp.py
+@@ -129,11 +129,12 @@ class Decoder:
+         self.resident = options.get("resident_target", False)
+         if self.graph_capacity:
+             from .speculative_graph import TargetGraph
++            capture_ids = options.get("capture_verification_ids", False)
+             if self.resident:
+                 from .hybrid_verifier import ResidentHybridGraph
+-                self.graph = ResidentHybridGraph(self.body, self.lm_head)
++                self.graph = ResidentHybridGraph(self.body, self.lm_head, capture_verification_ids=capture_ids)
+             else:
+-                self.graph = TargetGraph(self.body, self.lm_head)
++                self.graph = TargetGraph(self.body, self.lm_head, capture_verification_ids=capture_ids)
+             if options.get("capture_draft", False):
+                 from .draft_chain_graph import DraftGraphs
+                 self.draft_graph = DraftGraphs(self.head, self.body, self.draft_lm_head, self.width, self.graph_capacity)
+@@ -284,8 +285,12 @@ class Decoder:
+             checked = self.body(input_ids=inputs, past_key_values=state.cache, use_cache=True)
+             hidden = checked.last_hidden_state
+             predictions = self.lm_head(hidden).argmax(dim=-1)
+-        trace = torch.cat((inputs[:, 1:], predictions), dim=1)[0].tolist()
+-        emitted, matched = greedy_commit(trace[:width], trace[width:], remaining, state.stop_ids)
++        if captured and self.graph.capture_verification_ids:
++            draft_ids, target_ids = self.graph.read_verification_ids(width)
++        else:
++            trace = torch.cat((inputs[:, 1:], predictions), dim=1)[0].tolist()
++            draft_ids, target_ids = trace[:width], trace[width:]
++        emitted, matched = greedy_commit(draft_ids, target_ids, remaining, state.stop_ids)
+         if captured:
+             self.graph.commit(state.cache, len(emitted))
+         else:
+diff --git a/axonmill/runtime/speculative_graph.py b/axonmill/runtime/speculative_graph.py
+index f7ea8a8..6135f8c 100644
+--- a/axonmill/runtime/speculative_graph.py
++++ b/axonmill/runtime/speculative_graph.py
+@@ -12,7 +12,9 @@ from . import speculative_gdn
+ class TargetGraph:
+     """Capture one block shape per decoder; returned tensors live until the next replay."""
+ 
+-    def __init__(self, body, lm_head, tap_layers=(), *, mirror_attention=True, shared_attention=None):
++    def __init__(self, body, lm_head, tap_layers=(), *, mirror_attention=True, shared_attention=None,
++                 capture_verification_ids=False):
++        self.capture_verification_ids = capture_verification_ids
+         self.shared_attention = shared_attention
+         self.mirror_attention = mirror_attention
+         self.body = body
+@@ -37,6 +39,9 @@ class TargetGraph:
+         self.attention = []
+         self.recurrent = []
+         self.inputs = torch.empty_like(ids)
++        if self.capture_verification_ids:
++            self.host_ids = torch.empty((batch, 2 * width - 1), dtype=ids.dtype,
++                                        device="cpu", pin_memory=True)
+         self.offset = torch.zeros((), device=ids.device, dtype=ids.dtype)
+         self.local = torch.arange(width, device=ids.device)
+         self.positions = torch.empty_like(self.local)
+@@ -144,11 +149,21 @@ class TargetGraph:
+         self.static._axon_verification = self.pending
+         return self.result
+ 
++    def read_verification_ids(self, width):
++        """Copy out the useful prefix of the last replay before the graph is reused."""
++        torch.cuda.current_stream(self.inputs.device).synchronize()
++        row = self.host_ids[0].tolist()
++        target_offset = self.inputs.shape[1] - 1
++        return row[:width], row[target_offset:target_offset + width + 1]
++
+     def _record_outputs(self):
+         # The fixed async allocator requires every tensor exposed outside the
+         # capture to use preallocated storage. Keep all graph-local temporaries
+         # inside this call so CUDA can capture both allocation and release.
+         hidden, predictions, taps = self._forward()
++        if self.capture_verification_ids:
++            packet = torch.cat((self.inputs[:, 1:], predictions), dim=1)
++            self.host_ids.copy_(packet, non_blocking=True)
+         sources = [hidden, predictions, *taps]
+         destinations = [self.result[0], self.result[1], *self.result[2]]
+         for idx, (_, transaction, _) in (self.static._axon_verification or {}).items():
+diff --git a/evidence/mtp/muxrt.py b/evidence/mtp/muxrt.py
+index 63ad719..84c00ca 100644
+--- a/evidence/mtp/muxrt.py
++++ b/evidence/mtp/muxrt.py
+@@ -14,6 +14,9 @@ from axonmill.runtime import __path__ as runtime_path
+ 
+ 
+ def stage(package, dest, args):
++    capture_ids = getattr(args, "capture_verification_ids", False)
++    if capture_ids and not args.graph_capacity:
++        raise ValueError("captured verification IDs require a target graph")
+     shutil.copytree(package, dest, copy_function=link)
+     manifest = json.loads((dest / "muxrt_model.json").read_bytes())
+     strategy = args.gdn_strategy or "snapshots"
+@@ -60,6 +63,8 @@ def stage(package, dest, args):
+                    draft_vocab_precision=precision if vocab else "bf16",
+                    pack_mlp=args.pack_mlp, pack_parallel=args.pack_parallel,
+                    direct_graph_projections=args.direct_projections, pad_tail=args.pad_tail)
++    if capture_ids:
++        options["capture_verification_ids"] = True
+     target["speculative_decoding"] = dict(entrypoint="qwen35_mtp:bind", options=options)
+     target.setdefault("plugin_warmups", {})["speculative_decoding"] = {}
+     save(dest / "muxrt_model.json", manifest)
+@@ -80,6 +85,7 @@ def main():
+     parser.add_argument("--pack-parallel", action="store_true")
+     parser.add_argument("--pack-mlp", action="store_true")
+     parser.add_argument("--direct-projections", action="store_true")
++    parser.add_argument("--capture-verification-ids", action="store_true")
+     parser.add_argument("--pad-tail", action="store_true")
+     parser.add_argument("--resident-draft", action="store_true")
+     parser.add_argument("--resident-target", action="store_true")
+diff --git a/tests/test_speculative_graph.py b/tests/test_speculative_graph.py
+index 9156495..9624223 100644
+--- a/tests/test_speculative_graph.py
++++ b/tests/test_speculative_graph.py
+@@ -5,6 +5,24 @@ import unittest
+ @unittest.skipUnless(importlib.util.find_spec("transformers") and importlib.util.find_spec("triton"),
+                      "requires the optional CUDA model worker")
+ class SpeculativeGraphTest(unittest.TestCase):
++    def test_readback_keeps_target_offset_when_tail_is_padded(self):
++        from unittest.mock import Mock, patch
++        import torch
++        from axonmill.runtime.speculative_graph import TargetGraph
++
++        graph = TargetGraph(None, None, capture_verification_ids=True)
++        graph.inputs = torch.zeros(1, 4, dtype=torch.long)
++        graph.host_ids = torch.tensor([[1, 2, 3, 10, 11, 12, 13]])
++        stream = Mock()
++        with patch("torch.cuda.current_stream", return_value=stream):
++            for width in range(4):
++                draft, target = graph.read_verification_ids(width)
++                self.assertEqual(draft, [1, 2, 3][:width])
++                self.assertEqual(target, [10, 11, 12, 13][:width + 1])
++        self.assertEqual(stream.synchronize.call_count, 4)
++        graph.host_ids.fill_(99)
++        self.assertEqual(target, [10, 11, 12, 13])
++
+     def test_interleaved_commits_restore_attention_and_recurrence(self):
+         self.run_interleaved(False)
+ 

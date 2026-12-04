@@ -1,0 +1,39 @@
+{
+  "starts": {
+    "long-1-control": {
+      "exact_requests": 128,
+      "decode_tok_s": 343.209591757723,
+      "request_tok_s": 329.30052821086025
+    },
+    "long-2-candidate": {
+      "exact_requests": 128,
+      "decode_tok_s": 342.8619964639977,
+      "request_tok_s": 328.88050311311116
+    },
+    "long-3-candidate": {
+      "exact_requests": 128,
+      "decode_tok_s": 342.736329096701,
+      "request_tok_s": 328.8940828845207
+    },
+    "long-4-control": {
+      "exact_requests": 128,
+      "decode_tok_s": 342.7081532512923,
+      "request_tok_s": 328.92636500863574
+    },
+    "packaged": {
+      "exact_requests": 128,
+      "decode_tok_s": 342.48257168515727,
+      "request_tok_s": 328.69005733867266
+    }
+  },
+  "pooled": {
+    "control": {
+      "decode_tok_s": 342.95868921680477,
+      "request_tok_s": 329.1133402648817
+    },
+    "candidate": {
+      "decode_tok_s": 342.7991512631923,
+      "request_tok_s": 328.88729285863855
+    }
+  }
+}

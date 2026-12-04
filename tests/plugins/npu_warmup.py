@@ -12,7 +12,7 @@ import tempfile
 
 from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.plugins.intel_npu import sha, tensor
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 from tests.integration.service import ROOT, call
 
 
@@ -99,7 +99,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
         )
         latency_us = []
         breakdown = []
-        with serve(root, dict(config, prewarm=[good["id"], bad["id"]]), env, binary=binary) as sock:
+        with measured_service(root, dict(config, prewarm=[good["id"], bad["id"]]), env, binary=binary) as (sock, controller_digest):
             state = wait_for_state(
                 sock, good["id"], lambda row: row["state"] == "ready"
             )
@@ -191,6 +191,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
             rejected = subprocess.run(command, capture_output=True, text=True)
             assert rejected.returncode and "packaged-profiler-declined" in rejected.stderr, rejected.stderr
         return dict(
+            controller_sha256=controller_digest,
             revision=good["options"]["revision"],
             device=device,
             warmup_busy_delta_us=delta,

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import time
 
 from tests.integration.service import call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def stage_decision(work):
@@ -118,7 +118,7 @@ def main():
         )
         with (
             TemporaryDirectory() as ipc,
-            serve(Path(ipc), cfg, env, binary=args.binary.resolve()) as sock,
+            measured_service(Path(ipc), cfg, env, binary=args.binary.resolve()) as (sock, controller_digest),
         ):
             reference = call(sock, dict(background, id="gen-warm"))
             assert "ok" in reference, reference.get("error")
@@ -163,7 +163,7 @@ def main():
             device=cfg["plans"][0]["compute"],
             package=model,
             decoder_sha256=hashlib.sha256(args.decoder.read_bytes()).hexdigest(),
-            binary_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+            binary_sha256=controller_digest,
             manifest_sha256=hashlib.sha256(
                 (pkg / "muxrt_model.json").read_bytes()
             ).hexdigest(),

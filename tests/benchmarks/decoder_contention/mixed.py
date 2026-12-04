@@ -17,7 +17,7 @@ from tests.benchmarks.decoder_contention.replay import stage_decision
 from tests.integration.audio_input import open_voice, piece
 from tests.integration.four_gpu_tasks import EVIDENCE, requests
 from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def dispatch_overlap_ms(start, end, turns):
@@ -173,7 +173,7 @@ def main():
             priority=8,
             input=dict(features=[0.0, 1.0]),
         )
-        with serve(Path(ipc), cfg, env, binary=args.binary.resolve()) as sock:
+        with measured_service(Path(ipc), cfg, env, binary=args.binary.resolve()) as (sock, controller_digest):
             controls = {}
             jobs = dict(generation=gen, embedding=embed, decision=decision)
             for role, job in {"asr": speech, **jobs}.items():
@@ -318,6 +318,7 @@ def main():
             result = dict(
                 **({"worker_cpus": args.worker_cpus} if args.worker_cpus else {}),
                 **({"role_cpus": placement} if placement else {}),
+                controller_sha256=controller_digest,
                 stage_bindings=bindings,
                 **(dict(peer_arrivals="coincident", generation_tokens=controls["generation"]["token_ids"],
                         embedding_control=controls["embedding"], decision_control=controls["decision"])

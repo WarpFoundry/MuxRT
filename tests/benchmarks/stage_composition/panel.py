@@ -11,7 +11,7 @@ from time import monotonic, perf_counter_ns, sleep
 
 from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def generation_input(task, ids, limit, stops):
@@ -88,9 +88,9 @@ def main():
         reference = [json.loads(line) for line in stream]
     with (
         TemporaryDirectory() as directory,
-        serve(
+        measured_service(
             Path(directory), config, dict(os.environ), binary=args.binary.resolve()
-        ) as sock,
+        ) as (sock, controller_digest),
     ):
         plans = call(sock, {"instances": True})["instances"]
         (plan,) = plans
@@ -171,7 +171,7 @@ def main():
                            compute=selected["compute"], requests=len(reference), worker=started,
                            request_policy=dict(task=task, max_output_tokens=args.tokens, explicit_stop_ids=args.stop_id),
                            trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
-                           controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+                           controller_sha256=controller_digest)
 
         stop = call(sock, {"stop_model": plan})
         if "error" in stop:

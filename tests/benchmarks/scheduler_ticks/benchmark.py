@@ -53,7 +53,7 @@ def worker_job(folder, env):
 
 
 @contextmanager
-def service_job(folder, binary, env, plans=1):
+def service_job(folder, binary, env, plans=1, *, expected_sha256=None):
     target = {"resident_mib": {"cpu:0": 32}, "session_mib": {}, "work_mib": {}}
     manifest = {"abi": 1, "model": "tick-cost", "tasks": ["rsi-generate"], "files": ["fixture.py"],
                 "entrypoint": "fixture:load", "targets": {"linux-host": target}}
@@ -83,6 +83,10 @@ def service_job(folder, binary, env, plans=1):
             if proc.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("CPU benchmark service did not start")
             time.sleep(.01)
+        if expected_sha256 is not None:
+            actual = hashlib.sha256(Path(f"/proc/{proc.pid}/exe").read_bytes()).hexdigest()
+            if actual != expected_sha256:
+                raise ValueError("running service differs from the recorded executable")
         subprocess.run([binary, "start", ipc, plan["id"]], check=True, stdout=subprocess.DEVNULL)
         yield run
     finally:
@@ -131,7 +135,7 @@ def main():
         shutil.copyfile(Path(__file__).with_name("fixture.py"), folder / "fixture.py")
         env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), CUDA_VISIBLE_DEVICES="")
         methods = {"local": nullcontext(local_job), "isolated_worker": worker_job(folder, env),
-                   "service": service_job(folder, binary, env, args.plans)}
+                   "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"])}
         for name, manager in methods.items():
             with manager as run:
                 report["roles"][name] = sample(run, args.steps, args.requests)

@@ -2,7 +2,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +12,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def slot(provider):
@@ -50,7 +49,7 @@ def trial(root, args, provider, reference, env):
     deployment.write_text(json.dumps(dict(models=[dict(path=str(pkg), outside_pool_mib=384, max_sessions=2)])))
     cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py",
                                               "--deployment", deployment], env=env))
-    with serve(root, cfg, env, binary=args.binary) as sock:
+    with measured_service(root, cfg, env, binary=args.binary) as (sock, controller_digest):
         def sample(case, job_id, trace_steps=True):
             start = perf_counter()
             request = dict(model="image-denoiser", task="sample", id=job_id, trace=trace_steps,
@@ -77,7 +76,7 @@ def trial(root, args, provider, reference, env):
         receipt = instance["load_report"]
         bindings = receipt.get("stage_bindings")
         assert bindings == ({"denoise": {slot(provider): provider}} if provider else None)
-        return dict(cold_request_ms=cold["ms"], solo=single, overlapping=overlapping,
+        return dict(service_sha256=controller_digest, cold_request_ms=cold["ms"], solo=single, overlapping=overlapping,
                     bindings=bindings, fixed=receipt["fixed_memory"])
 
 
@@ -106,9 +105,11 @@ def main():
         with TemporaryDirectory(dir=args.checkpoint.parent) as temp:
             root = Path(temp)
             arm = trial(root, args, provider, reference, dict(env, MUXRT_CACHE=str(root / "cache")))
+            if arms and arm["service_sha256"] != arms[0]["service_sha256"]:
+                raise ValueError("service executable changed between diffusion trials")
             arms.append(arm)
             assert arm["fixed"]["reserved_mib"] == arms[0]["fixed"]["reserved_mib"]
-    evidence = dict(direct=direct, service_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest(), arms=arms)
+    evidence = dict(direct=direct, service_sha256=arms[0]["service_sha256"], arms=arms)
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

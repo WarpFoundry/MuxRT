@@ -10,13 +10,14 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 
 from tests.integration.service import ROOT, call, comparison_env
 
 
 @contextmanager
-def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
+def _running_service(folder, config, env, binary):
     path, sock = folder / "catalog.json", folder / "engine.sock"
     path.write_text(json.dumps(config))
     proc = subprocess.Popen(
@@ -33,12 +34,26 @@ def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"service did not publish {sock} within 240 seconds")
             time.sleep(0.01)
-        yield sock
+        yield sock, proc
     finally:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=20)
         sock.unlink(missing_ok=True)
+
+
+@contextmanager
+def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
+    with _running_service(folder, config, env, binary) as (sock, _):
+        yield sock
+
+
+@contextmanager
+def measured_service(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
+    with _running_service(folder, config, env, binary) as (sock, process):
+        # A rebuild can replace the launch path while the original service still runs.
+        digest = sha256(Path(f"/proc/{process.pid}/exe").read_bytes()).hexdigest()
+        yield sock, digest
 
 
 def job(ident):

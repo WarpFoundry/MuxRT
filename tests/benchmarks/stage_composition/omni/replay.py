@@ -16,7 +16,7 @@ import wave
 
 from tests.integration.four_gpu_tasks import EVIDENCE
 from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def stage(package, checkpoint, group_text=False, text_attention=False):
@@ -133,7 +133,7 @@ def main():
                 env=env,
             )
         )
-        with serve(root, cfg, env, binary=args.binary.resolve()) as sock:
+        with measured_service(root, cfg, env, binary=args.binary.resolve()) as (sock, controller_digest):
             (plan_id,) = call(sock, {"models": True})["plans"]
             start_ns = time.perf_counter_ns()
             started = call(sock, {"start_model": plan_id})
@@ -222,7 +222,7 @@ def main():
             if paired:
                 evidence.update(ready_ms=ready_ms, step_slice_ms=args.step_slice_ms, paired=paired, worker_pid=instance["host_cpu"]["pid"],
                                 fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
-                                controller_sha256=hashlib.sha256(args.binary.read_bytes()).hexdigest())
+                                controller_sha256=controller_digest)
             args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

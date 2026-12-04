@@ -37,3 +37,17 @@ Four 8B cancellation offsets each produced a cancelled terminal response and an 
 One release binary read a local deployment with MTP, XPress and FP8 DSpark packages. The service had no `PYTHONPATH`, `MUXRT_MODEL_PYTHON` or `MUXRT_CATALOG_TOOL` override. Each deployment row bound a persistent launcher from the user's model environment. The same service loaded each model on the RTX 5060 Ti, checked the first eight tokens of the frozen request, then unloaded it and returned its grant before the next start. This verifies serial use of three independent worker environments on one GPU. [Deployment, controller digest, plan IDs and process receipts](deployment.json)
 
 An independent Gated DeltaNet kernel check evaluated eight value-tile and warp-count combinations at verification widths three and four. The GPU comparison used seeded inputs and checked both the complete FP32 state history and the BF16 output against the current kernel. Every alternative changed at least one bit. A separate gate-fusion package failed its real fixed-pool graph warmup at both generation lengths. The release retains its existing recurrent kernels. [Kernel measurements](recurrent-tiles.json)
+
+## Staged four-model contention
+
+The same target and draft changes also ran inside the staged generation package. It still reported `qwen35.layer-turn` for prefill and `qwen35.int4-vocabulary` for the proposal head. The comparison kept the 42 ms service slice, fixed grants and all arrival times. Each arm executed six requests per role. All six speech deadlines of 120 ms held in each arm. Frozen generation, speech partials and final tokens, embedding vectors and decisions matched.
+
+| Metric | Previous staged generator | Optimized staged generator |
+|---|---:|---:|
+| Active generation tok/s | 335.79 | 345.87 |
+| ASR P95, ms | 54.92 | 59.06 |
+| Generation P95, ms | 409.81 | 400.34 |
+| Embedding P95, ms | 19.38 | 14.70 |
+| Decision P95, ms | 10.51 | 15.13 |
+
+One service start per arm gives six arrivals per role, so the nearest-rank P95 is the slowest observed request. On the last speech chunk, time waiting for first dispatch was 7.61/8.35 ms and time in ASR dispatches was 44.67/46.91 ms. Both contributed to the latency difference. [Timing breakdown](staged-mixed-summary.json) · [Service replies and traces](staged-mixed.json.gz)

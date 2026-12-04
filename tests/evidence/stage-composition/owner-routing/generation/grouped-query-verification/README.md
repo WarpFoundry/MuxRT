@@ -51,3 +51,7 @@ The same target and draft changes also ran inside the staged generation package.
 | Decision P95, ms | 10.51 | 15.13 |
 
 One service start per arm gives six arrivals per role, so the nearest-rank P95 is the slowest observed request. On the last speech chunk, time waiting for first dispatch was 7.61/8.35 ms and time in ASR dispatches was 44.67/46.91 ms. Both contributed to the latency difference. [Timing breakdown](staged-mixed-summary.json) · [Service replies and traces](staged-mixed.json.gz)
+
+The instrumented 4B verification stage fell from 23.579 to 22.888 ms per complete round (2.93%). The 42 requests had the same inputs, outputs, accepted counts, proposal counts, verification steps and 369 complete rounds. Draft forward averaged 3.382 ms versus 3.362 ms in the control. Proposal refinement averaged 2.218 ms in both. These CUDA-event runs use the same six boundaries and exclude four warmups. [Grouped round events](grouped-rounds.jsonl.gz) · [Diagnostic service responses](round-diagnostic/4b-short.jsonl.gz) · [Earlier instrumentation](../xpress-rounds/README.md)
+
+The hybrid long release also interleaved two 256-token requests under a 25 ms service slice, returned the expected early-stop prefix on a later request and released its fixed grant. [Hybrid session receipts](hybrid-sessions.json)

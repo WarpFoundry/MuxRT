@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from tests.benchmarks.stage_composition.panel import generated_tokens, generation_input
+from tests.benchmarks.stage_composition.panel import generated_tokens, generation_input, start_ready
 from tests.integration.gpu_instance_isolation import wait_for_state
 from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
@@ -30,7 +30,11 @@ def replay(deployment, reference, binary, tokens, task="spec-generate"):
             sys.executable, ROOT / "tools/catalog.py", "--deployment", spec, "--step-slice-ms", "25"
         ]))
         (plan,) = catalog["plans"]
+        decoder = plan["options"]["speculative_decoding"]
+        buffered_dflash = (decoder["entrypoint"] == "dflash_block:bind"
+                           and decoder.get("options", {}).get("draft_cache") == "dense_buffer")
         with serve(root, catalog, dict(os.environ), binary=binary) as sock:
+            start_ready(sock, plan["id"])
             stops = [151645, 151643] if task == "spec-generate" else []
             def request(ident, ids, limit, stop_ids=stops):
                 data = generation_input(task, [ids], limit, stop_ids)
@@ -41,7 +45,7 @@ def replay(deployment, reference, binary, tokens, task="spec-generate"):
             state = call(sock, {"instances": True})["instances"][plan["id"]]
             warm = state["load_report"]["plugin_warmups"]["speculative_decoding"]
             assert warm["ready"]
-            if task == "spec-generate":
+            if buffered_dflash:
                 assert warm["draft_cache_positions"] > plan["context"] and warm["draft_cache_bytes"] > 0
             def owners():
                 return [o for o in call(sock, {"resources": True})["owners"] if o.get("plan") == plan["id"]]
@@ -54,7 +58,7 @@ def replay(deployment, reference, binary, tokens, task="spec-generate"):
             traces = [[(t["dispatch_us"], t["finish_us"]) for t in r["trace"]] for r in replies]
             assert max(t[0][0] for t in traces) < min(t[-1][1] for t in traces), traces
             boundary = {}
-            if task == "spec-generate":
+            if buffered_dflash:
                 refused = request("outside", [17], plan["context"])
                 assert refused.get("error_kind") == "plan_input_mismatch" and "buffered DFlash context" in refused["error"], refused
                 boundary["oversize"] = refused["error"]

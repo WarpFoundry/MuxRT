@@ -43,6 +43,25 @@ def worker_receipt(instance):
                 plugin_warmups=report.get("plugin_warmups", {}))
 
 
+def start_ready(sock, plan):
+    """Request fixed admission before sending a workload that can otherwise queue."""
+    start = call(sock, {"start_model": plan})
+    assert "error" not in start, start
+    deadline = monotonic() + 240
+    while True:
+        instance = call(sock, {"instances": True})["instances"][plan]
+        if instance["state"] == "ready":
+            return instance
+        admission = instance.get("lifecycle", {}).get("prewarm", {}).get("status")
+        if (
+            admission in ("skipped_capacity", "incompatible")
+            or instance["recovery"]
+            or monotonic() >= deadline
+        ):
+            raise RuntimeError(instance)
+        sleep(0.1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("deployment", "reference", "binary", "output"):
@@ -73,22 +92,7 @@ def main():
     ):
         plans = call(sock, {"instances": True})["instances"]
         (plan,) = plans
-        start = call(sock, {"start_model": plan})
-        assert "error" not in start, start
-        deadline = monotonic() + 240
-        while True:
-            instance = call(sock, {"instances": True})["instances"][plan]
-            if instance["state"] == "ready":
-                break
-            admission = instance.get("lifecycle", {}).get("prewarm", {}).get("status")
-            if (
-                admission in ("skipped_capacity", "incompatible")
-                or instance["recovery"]
-                or monotonic() >= deadline
-            ):
-                raise RuntimeError(instance)
-            sleep(0.1)
-
+        instance = start_ready(sock, plan)
         if args.receipt:
             started = worker_receipt(instance)
 

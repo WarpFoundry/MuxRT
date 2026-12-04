@@ -3,12 +3,22 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from tests.benchmarks.stage_composition.panel import validate_output_tokens
+from tests.benchmarks.stage_composition.panel import start_ready, validate_output_tokens
 from tests.benchmarks.stage_composition.whole_release_report import historical_highs, request_policy
 
 
 class GenerationPolicyTest(unittest.TestCase):
+    def test_capacity_denial_precedes_the_first_workload_request(self):
+        denied = {"state": "unloaded", "lifecycle": {"prewarm": {"status": "skipped_capacity"}}}
+        with patch("tests.benchmarks.stage_composition.panel.call",
+                   side_effect=[{}, {"instances": {"model": denied}}]) as call:
+            with self.assertRaisesRegex(RuntimeError, "skipped_capacity"):
+                start_ready("socket", "model")
+            self.assertEqual([item.args[1] for item in call.call_args_list],
+                             [{"start_model": "model"}, {"instances": True}])
+
     def test_frozen_output_must_still_respect_requested_stop_and_cap(self):
         validate_output_tokens([4, 9], 3, {9})
         validate_output_tokens([4, 9, 2], 3, set())

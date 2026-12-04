@@ -1,0 +1,37 @@
+{
+  "requests": 42,
+  "profiled_rounds": 369,
+  "verification_steps": 372,
+  "phases": {
+    "draft_inputs": {
+      "stream_ms_per_round": 0.04741203255931213,
+      "host_ms_per_round": 0.04786937398373984,
+      "stream_fraction": 0.0016199441311341388
+    },
+    "draft_forward": {
+      "stream_ms_per_round": 3.362181027084185,
+      "host_ms_per_round": 1.8341335962059622,
+      "stream_fraction": 0.11487685991571835
+    },
+    "proposal_refinement": {
+      "stream_ms_per_round": 2.2175316558620795,
+      "host_ms_per_round": 0.038762346883468836,
+      "stream_fraction": 0.07576720924216927
+    },
+    "target_verification": {
+      "stream_ms_per_round": 23.57890098592453,
+      "host_ms_per_round": 0.0712649105691057,
+      "stream_fraction": 0.8056288711722671
+    },
+    "readback": {
+      "stream_ms_per_round": 0.027796639563631882,
+      "host_ms_per_round": 27.24148647696477,
+      "stream_fraction": 0.0009497378765617251
+    },
+    "commit": {
+      "stream_ms_per_round": 0.03387377771036573,
+      "host_ms_per_round": 0.034195,
+      "stream_fraction": 0.001157377662149431
+    }
+  }
+}

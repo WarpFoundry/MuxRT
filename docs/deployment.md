@@ -34,6 +34,22 @@ The catalog records the CUDA memory usable by applications and the total memory 
 
 The CUDA backend uses `cuda.bindings` and PyTorch's `cudaMallocAsync`. Before marking the instance ready, it measures the initialized context and backs a private pool inside the fixed grant. A release target may set `outside_pool_mib` for driver and library allocations, including CUDA Graph storage. An explicit deployment value takes precedence, including zero. The default for older targets is 192 MiB. Raising this value leaves less space in the private pool at the same total grant. The backend checks actual driver use after warmup. Plugins using separate allocators must budget those allocations. The native Intel NPU backend loads and warms graphs and port buffers against the shared host memory domain. Other applications and the OS also use that domain. [Hardware qualification](acceptance.md#固定额度与串行预启动)
 
+
+### Python environments for local packages
+
+A local model row can set `worker_python` to its Python interpreter or executable worker wrapper. Relative paths start at the deployment file's directory. The catalog retains the virtual environment's interpreter symlink and resolves a separate worker command for that environment. For example, two packages on the same GPU can depend on different Transformers and kernel versions.
+
+```json
+{
+  "models": [
+    {"path": "packages/speech", "worker_python": "envs/speech/bin/python", "prewarm": false},
+    {"path": "packages/text", "worker_python": "envs/text/bin/python", "prewarm": false}
+  ]
+}
+```
+
+Omitting `worker_python` preserves the catalog's default interpreter. A local native worker uses its package executable. For a cloud release with a Transformers fallback, `fallback_python` selects the fallback interpreter.
+
 ## 在服务运行中单独启动模型，并按实测值分配显存
 
 同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。

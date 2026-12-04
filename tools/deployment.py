@@ -50,9 +50,15 @@ def read_deployment(path, roots):
             ):
                 raise ValueError("min_context must be positive")
         else:
-            if "path" not in row or row.keys() - common - {"path"}:
+            if "path" not in row or row.keys() - common - {"path", "worker_python"}:
                 raise ValueError("invalid model deployment fields")
             folder = (path.parent / row["path"]).resolve()
+            if "worker_python" in row:
+                executable = row["worker_python"]
+                if not isinstance(executable, str) or not executable.strip():
+                    raise ValueError("worker_python must be a nonempty interpreter path")
+                # Keep a venv interpreter's symlink. Resolving it can select the base environment.
+                row["worker_python"] = str((path.parent / executable).absolute())
             identity = folder
         if identity in seen:
             raise ValueError(f"duplicate model deployment {identity}")

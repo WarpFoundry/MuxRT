@@ -2,6 +2,8 @@
 """Build a local deployment catalog from actual device headroom and explicit model roots."""
 
 import argparse
+from copy import copy
+from urllib.parse import quote
 import json
 import os
 from pathlib import Path
@@ -111,7 +113,11 @@ def build(args):
             plugin = plan["plugin"]
             choices, backend_errors = [({plugin: cloud["plugins"][plugin]}, [plan])], []
         else:
-            choices, backend_errors = local_candidates(folder, args, capacity, features, queues,
+            model_args = args
+            if "worker_python" in row:
+                model_args = copy(args)
+                model_args.python = row["worker_python"]
+            choices, backend_errors = local_candidates(folder, model_args, capacity, features, queues,
                 backends, errors, package_binders, overrides, default_adapters, row.get("profile"))
         if not choices:
             if backend_errors:
@@ -136,6 +142,16 @@ def build(args):
                     fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")
+            if interpreter := row.get("worker_python"):
+                # Catalog adapters may share a worker name across packages. Qualify
+                # its launch command so two environments can coexist on one queue.
+                names = {name: f"{name}@python={quote(interpreter, safe='')}"
+                         for name, command in workers.items() if command["program"] == interpreter}
+                workers = {names.get(name, name): command for name, command in workers.items()}
+                for plan in candidates:
+                    if plan["plugin"] not in names:
+                        raise ValueError(f"selected plan {plan['id']} does not use worker_python")
+                    plan["plugin"] = names[plan["plugin"]]
             for name, worker in workers.items():
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")

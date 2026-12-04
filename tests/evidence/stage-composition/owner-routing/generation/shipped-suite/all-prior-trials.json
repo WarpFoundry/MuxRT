@@ -1,0 +1,128 @@
+{
+  "08b-long": {
+    "high": {
+      "decode_tok_s": {
+        "value": 343.209591757723,
+        "source": "tests/evidence/stage-composition/whole-release/graph-token-readback/long-crossover/long-1-control.jsonl.gz",
+        "delta_tok_s": -0.08890188097063856
+      },
+      "request_tok_s": {
+        "value": 329.473442934327,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/final-suite/08b-long.jsonl.gz",
+        "delta_tok_s": -0.07659427529466711
+      }
+    },
+    "prior_observations": 35,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/08b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/08b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/08b-long.jsonl.gz"
+    ]
+  },
+  "08b-short": {
+    "high": {
+      "decode_tok_s": {
+        "value": 353.13994640846965,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/suite/08b-short.jsonl.gz",
+        "delta_tok_s": 0.24369620250570279
+      },
+      "request_tok_s": {
+        "value": 319.2844260966619,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/final-suite/08b-short.jsonl.gz",
+        "delta_tok_s": 1.0650705323969305
+      }
+    },
+    "prior_observations": 30,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/08b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/08b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/08b-short.jsonl.gz"
+    ]
+  },
+  "4b-long": {
+    "high": {
+      "decode_tok_s": {
+        "value": 117.98508802805217,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": -0.05427679066490043
+      },
+      "request_tok_s": {
+        "value": 113.39188470227313,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/long-4-candidate.jsonl.gz",
+        "delta_tok_s": -0.03353414247426656
+      }
+    },
+    "prior_observations": 24,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/4b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/4b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/4b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/xpress-gate-up/4b-long.jsonl.gz"
+    ]
+  },
+  "4b-short": {
+    "high": {
+      "decode_tok_s": {
+        "value": 242.90476833292976,
+        "source": "tests/evidence/stage-composition/whole-release/proposal-inputs/borrowed/short-1-candidate.jsonl.gz",
+        "delta_tok_s": -0.024115895355436123
+      },
+      "request_tok_s": {
+        "value": 213.72416894003922,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/final-suite/4b-short.jsonl.gz",
+        "delta_tok_s": -0.10657723744759551
+      }
+    },
+    "prior_observations": 28,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/4b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/4b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/short-crossover/4b-short-1-control.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/short-crossover/4b-short-2-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/short-crossover/4b-short-3-candidate.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/short-crossover/4b-short-4-control.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/4b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/xpress-gate-up/4b-short.jsonl.gz"
+    ]
+  },
+  "8b-long": {
+    "high": {
+      "decode_tok_s": {
+        "value": 107.20994911603309,
+        "source": "tests/evidence/stage-composition/whole-release/tree-column-storage/long/prewarmed/8b-long-1-candidate.jsonl.gz",
+        "delta_tok_s": -0.04415196916335162
+      },
+      "request_tok_s": {
+        "value": 95.23446191791825,
+        "source": "tests/evidence/stage-composition/whole-release/tree-column-storage/long/selected/8b-long-1-candidate.jsonl.gz",
+        "delta_tok_s": -0.029962189743741874
+      }
+    },
+    "prior_observations": 29,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/8b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-long.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/8b-long.jsonl.gz"
+    ]
+  },
+  "8b-short": {
+    "high": {
+      "decode_tok_s": {
+        "value": 212.5265588440688,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-short.jsonl.gz",
+        "delta_tok_s": -0.04058924305346068
+      },
+      "request_tok_s": {
+        "value": 184.56063581824552,
+        "source": "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-short.jsonl.gz",
+        "delta_tok_s": -0.17624872283980153
+      }
+    },
+    "prior_observations": 33,
+    "additional_paths": [
+      "tests/evidence/stage-composition/owner-routing/generation/final-suite/8b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/handler-suite/8b-short.jsonl.gz",
+      "tests/evidence/stage-composition/owner-routing/generation/suite/8b-short.jsonl.gz"
+    ]
+  }
+}

@@ -43,6 +43,7 @@ pub fn bind(
     profile: Option<&str>,
     config: &Value,
     extension: &Value,
+    worker_python: Option<&std::path::Path>,
 ) -> Result<Option<(Value, Value)>> {
     let target = config.as_object().context("invalid target")?;
     let npu = intel_npu::single_graph(queue, config);
@@ -53,7 +54,8 @@ pub fn bind(
     {
         let args = json!({
             "spec": entry.spec, "revision": entry.revision, "release": entry.objects,
-            "device": id, "queue": queue, "profile": profile, "target": config, "extension": extension
+            "device": id, "queue": queue, "profile": profile, "target": config, "extension": extension,
+            "python": worker_python
         });
         let result = bridge::bind(&args)?;
         return Ok(if result.is_null() {

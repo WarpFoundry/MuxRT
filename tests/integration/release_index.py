@@ -161,10 +161,16 @@ def probe():
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
             # Users can pin a profile even if another was ranked faster.
             row["profile"] = "learned"
-            (learned,) = build()["plans"]
+            row["worker_python"] = "envs/optimized/bin/python"
+            selected = build()
+            (learned,) = selected["plans"]
+            assert selected["plugins"][learned["plugin"]]["program"] == str(root / row["worker_python"])
             assert learned["profile"] == "learned" and learned["step_ms"] == 1
             row["profile"] = "experimental"
-            (explicit,) = build()["plans"]
+            selected = build()
+            (explicit,) = selected["plans"]
+            assert selected["plugins"][explicit["plugin"]]["program"] == "@release/run"
+            del row["worker_python"]
             assert explicit["profile"] == "experimental" and explicit["step_ms"] == 3
             rejected = build(offline=True, success=False)
             assert "incompatible fallback package" in rejected, rejected

@@ -37,7 +37,7 @@ The CUDA backend uses `cuda.bindings` and PyTorch's `cudaMallocAsync`. Before ma
 
 ### Python environments for local packages
 
-A local model row can set `worker_python` to its Python interpreter or executable worker wrapper. Relative paths start at the deployment file's directory. The catalog retains the virtual environment's interpreter symlink and resolves a separate worker command for that environment. For example, two packages on the same GPU can depend on different Transformers and kernel versions.
+A model row can set `worker_python` to its Python interpreter or executable worker wrapper. Relative paths start at the deployment file's directory. The catalog retains the virtual environment's interpreter symlink and resolves a separate worker command for that environment. For example, two packages on the same GPU can depend on different Transformers and kernel versions.
 
 ```json
 {
@@ -48,7 +48,7 @@ A local model row can set `worker_python` to its Python interpreter or executabl
 }
 ```
 
-Omitting `worker_python` preserves the catalog's default interpreter. A local native worker uses its package executable. For a cloud release with a Transformers fallback, `fallback_python` selects the fallback interpreter.
+Omitting `worker_python` preserves the catalog's default interpreter. Native workers use their package executable. On a release-index row, `worker_python` selects the Python environment of the optimized package. The separate `fallback_python` field selects the Transformers fallback interpreter.
 
 ## 在服务运行中单独启动模型，并按实测值分配显存
 

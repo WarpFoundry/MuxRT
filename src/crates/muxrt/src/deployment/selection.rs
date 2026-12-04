@@ -143,8 +143,15 @@ pub fn choose(
                     incompatible.push(format!("{} on {id}: {reason}", entry.revision));
                     continue;
                 }
-                let (command, mut p) = match binding::bind(entry, id, q, profile, target, extension)
-                {
+                let (command, mut p) = match binding::bind(
+                    entry,
+                    id,
+                    q,
+                    profile,
+                    target,
+                    extension,
+                    row.worker_python.as_deref(),
+                ) {
                     Ok(Some(bound)) => bound,
                     Ok(None) => continue,
                     Err(err) => {

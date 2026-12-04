@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 from catalog import ROOT, model_package
+from deployment import python_plugin_name
 from runtime.extension import IncompatibleTarget, load_module
 
 
@@ -45,6 +46,8 @@ def bind(req):
         )
     except IncompatibleTarget:
         return None
+    if req.get("python") and command["program"] == python:
+        plan["plugin"] = python_plugin_name(plan["plugin"], python)
     return dict(command=command, plan=plan)
 
 

@@ -49,6 +49,7 @@ struct Row {
     max_sessions: Option<u64>,
     outside_pool_mib: Option<u64>,
     worker_cpus: Option<Vec<u32>>,
+    worker_python: Option<PathBuf>,
     fallback_package: Option<PathBuf>,
     fallback_python: Option<PathBuf>,
     prewarm: Option<bool>,
@@ -86,9 +87,19 @@ pub fn resolve_cloud(
             )),
             "duplicate model deployment"
         );
-        for path in [&mut row.fallback_package, &mut row.fallback_python]
-            .into_iter()
-            .flatten()
+        ensure!(
+            row.worker_python
+                .as_ref()
+                .is_none_or(|p| !p.to_string_lossy().trim().is_empty()),
+            "worker_python must be a nonempty interpreter path"
+        );
+        for path in [
+            &mut row.worker_python,
+            &mut row.fallback_package,
+            &mut row.fallback_python,
+        ]
+        .into_iter()
+        .flatten()
         {
             *path = root.join(&*path)
         }

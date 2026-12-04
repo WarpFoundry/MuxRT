@@ -1,6 +1,11 @@
 """Resolve the user's model placement before emitting runnable device plans."""
 
 import json
+from urllib.parse import quote
+
+
+def python_plugin_name(name, interpreter):
+    return f"{name}@python={quote(interpreter, safe='')}"
 
 
 def read_deployment(path, roots):
@@ -20,7 +25,7 @@ def read_deployment(path, roots):
     for row in data["models"]:
         if not isinstance(row, dict):
             raise ValueError("expected a model deployment object")
-        common = {"profile", "device", "max_sessions", "outside_pool_mib", "prewarm", "worker_cpus"}
+        common = {"profile", "device", "max_sessions", "outside_pool_mib", "prewarm", "worker_cpus", "worker_python"}
         if "release_index" in row:
             if "model" not in row or row.keys() - common - {
                 "model",
@@ -50,16 +55,16 @@ def read_deployment(path, roots):
             ):
                 raise ValueError("min_context must be positive")
         else:
-            if "path" not in row or row.keys() - common - {"path", "worker_python"}:
+            if "path" not in row or row.keys() - common - {"path"}:
                 raise ValueError("invalid model deployment fields")
             folder = (path.parent / row["path"]).resolve()
-            if "worker_python" in row:
-                executable = row["worker_python"]
-                if not isinstance(executable, str) or not executable.strip():
-                    raise ValueError("worker_python must be a nonempty interpreter path")
-                # Keep a venv interpreter's symlink. Resolving it can select the base environment.
-                row["worker_python"] = str((path.parent / executable).absolute())
             identity = folder
+        if "worker_python" in row:
+            executable = row["worker_python"]
+            if not isinstance(executable, str) or not executable.strip():
+                raise ValueError("worker_python must be a nonempty interpreter path")
+            # Keep a venv interpreter's symlink. Resolving it can select the base environment.
+            row["worker_python"] = str((path.parent / executable).absolute())
         if identity in seen:
             raise ValueError(f"duplicate model deployment {identity}")
         seen.add(identity)

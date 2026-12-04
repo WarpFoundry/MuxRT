@@ -3,7 +3,6 @@
 
 import argparse
 from copy import copy
-from urllib.parse import quote
 import json
 import os
 from pathlib import Path
@@ -16,7 +15,7 @@ sys.path.append(str(ROOT / "src" / "compat/plugin-paths"))
 from runtime.extension import load_module
 from runtime.device_plugins import discover
 from runtime import model_package
-from deployment import read_deployment, select, fix_capacity
+from deployment import read_deployment, select, fix_capacity, python_plugin_name
 
 
 def devices():
@@ -142,16 +141,14 @@ def build(args):
                     fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")
-            if interpreter := row.get("worker_python"):
+            if folder is not None and (interpreter := row.get("worker_python")):
                 # Catalog adapters may share a worker name across packages. Qualify
                 # its launch command so two environments can coexist on one queue.
-                names = {name: f"{name}@python={quote(interpreter, safe='')}"
+                names = {name: python_plugin_name(name, interpreter)
                          for name, command in workers.items() if command["program"] == interpreter}
                 workers = {names.get(name, name): command for name, command in workers.items()}
                 for plan in candidates:
-                    if plan["plugin"] not in names:
-                        raise ValueError(f"selected plan {plan['id']} does not use worker_python")
-                    plan["plugin"] = names[plan["plugin"]]
+                    plan["plugin"] = names.get(plan["plugin"], plan["plugin"])
             for name, worker in workers.items():
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")

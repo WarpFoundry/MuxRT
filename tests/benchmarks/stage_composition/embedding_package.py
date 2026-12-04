@@ -7,7 +7,9 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, architecture, shape):
+def stage(source, destination, architecture, shape, *, cls_min_positions=None):
+    if cls_min_positions is not None and cls_min_positions < 1:
+        raise ValueError("CLS projection threshold must be positive")
     shutil.copytree(source, destination, copy_function=os.link)
     manifest = destination / "muxrt_model.json"
     package = json.loads(manifest.read_text())
@@ -30,6 +32,9 @@ def stage(source, destination, architecture, shape):
         name="embedding.forward", version=1, attributes={"output": "normalized-cls"}
     )
     provider = "embedding.cuda.graph"
+    if cls_min_positions is not None:
+        options["cls_min_positions"] = cls_min_positions
+        provider = "embedding.cuda.cls-graph"
     target["stage_composition"] = dict(
         stages={"encode": {"forward": dict(requires=contract, provider=provider)}},
         providers={provider: dict(offers=contract, devices=["cuda"])},
@@ -45,5 +50,6 @@ if __name__ == "__main__":
     parser.add_argument(
         "--shape", type=int, nargs=2, required=True, metavar=("TEXTS", "TOKENS")
     )
+    parser.add_argument("--cls-min-positions", type=int, help="minimum padded batch positions for the CLS-only final layer")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.architecture, args.shape)
+    stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions)

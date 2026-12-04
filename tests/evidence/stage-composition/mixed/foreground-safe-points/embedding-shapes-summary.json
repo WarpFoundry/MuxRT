@@ -1,0 +1,120 @@
+{
+  "current": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.graph"
+      }
+    },
+    "grant": {
+      "cpu:0": 1088,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+    },
+    "selected_plan": "bge-small-zh-v1.5@d7d5acfe88c02e65fb7b34272b804e65669491bf5515968c4cdd19bc325d2ac6@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "request_ms": {
+      "three-text reference": {
+        "n": 80,
+        "median": 3.2446710000000003,
+        "p95": 3.89134725
+      },
+      "one short text": {
+        "n": 80,
+        "median": 2.1794979999999997,
+        "p95": 2.6894276
+      },
+      "three reversed texts": {
+        "n": 80,
+        "median": 3.0949955,
+        "p95": 3.9386945000000004
+      },
+      "one 92-token text": {
+        "n": 80,
+        "median": 2.484687,
+        "p95": 3.17803175
+      },
+      "4 x 128": {
+        "n": 80,
+        "median": 4.854775999999999,
+        "p95": 5.903855199999999
+      },
+      "8 x 512": {
+        "n": 80,
+        "median": 19.0404465,
+        "p95": 21.319898700000003
+      },
+      "4 x 512": {
+        "n": 80,
+        "median": 11.321646999999999,
+        "p95": 13.0588076
+      },
+      "8 x 256": {
+        "n": 80,
+        "median": 11.303101999999999,
+        "p95": 12.821346949999999
+      },
+      "8 x 255": {
+        "n": 80,
+        "median": 11.245191,
+        "p95": 12.487143699999999
+      }
+    }
+  },
+  "cls": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.cls-graph"
+      }
+    },
+    "grant": {
+      "cpu:0": 1088,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+    },
+    "selected_plan": "bge-small-zh-v1.5@23d4bbeef44744fe5c4f8c84aabcc1df38a0a5a621f64f56ffe0f7a477f5a40a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "request_ms": {
+      "three-text reference": {
+        "n": 80,
+        "median": 3.236655,
+        "p95": 3.90986145
+      },
+      "one short text": {
+        "n": 80,
+        "median": 2.1976440000000004,
+        "p95": 2.74402785
+      },
+      "three reversed texts": {
+        "n": 80,
+        "median": 2.938594,
+        "p95": 3.7808101499999998
+      },
+      "one 92-token text": {
+        "n": 80,
+        "median": 2.602139,
+        "p95": 3.4467624999999997
+      },
+      "4 x 128": {
+        "n": 80,
+        "median": 4.895866,
+        "p95": 5.895707649999999
+      },
+      "8 x 512": {
+        "n": 80,
+        "median": 16.155213500000002,
+        "p95": 18.2293929
+      },
+      "4 x 512": {
+        "n": 80,
+        "median": 9.515549499999999,
+        "p95": 11.35209635
+      },
+      "8 x 256": {
+        "n": 80,
+        "median": 9.939918500000001,
+        "p95": 11.631256899999999
+      },
+      "8 x 255": {
+        "n": 80,
+        "median": 11.182629500000001,
+        "p95": 12.41617035
+      }
+    }
+  }
+}

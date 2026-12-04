@@ -11,9 +11,22 @@ def load_staged(plan):
     width, length = plan["options"]["graph_shape"]
 
     def bind(selected):
-        supported = {"encode": {"forward": "embedding.cuda.graph"}}
-        if selected != supported or backend.managed is not None:
+        provider = selected.get("encode", {}).get("forward")
+        supported = {"encode": {"forward": provider}}
+        if selected != supported or provider not in ("embedding.cuda.graph", "embedding.cuda.cls-graph"):
+            raise ValueError("unsupported embedding stage bindings")
+        if backend.managed is not None:
             raise ValueError("the selected embedding graph requires resident weights")
+        if provider == "embedding.cuda.cls-graph":
+            minimum = plan["options"]["cls_min_positions"]
+            if type(minimum) is not int or minimum < 1:
+                raise ValueError("CLS projection threshold must be a positive integer")
+            encode_tensors = model.encode_tensors
+
+            def encode_pooled(ids, types, mask):
+                return encode_tensors(ids, types, mask, cls_only=ids.numel() >= minimum)
+
+            model.encode_tensors = encode_pooled
         if not 1 <= width <= 8 * plan["max_sessions"] or not 1 <= length <= model.limit:
             raise ValueError("capture shape exceeds the embedding input envelope")
         with torch.inference_mode():

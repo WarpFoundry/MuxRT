@@ -1,6 +1,7 @@
 """Replay a timestamped speech stream alongside generation, embedding and a CUDA decision."""
 
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
@@ -86,10 +87,16 @@ def main():
     parser.add_argument("--response-target-ms", type=int)
     parser.add_argument("--stream-priority", type=int, default=0,
                         help="priority of the live ASR stream (historical replay: 0)")
+    parser.add_argument("--embedding-input", type=Path, help="use a frozen JSON embedding request body")
     parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, embed, _ = requests(args.wav, ref)
+    embedding_digest = None
+    if args.embedding_input:
+        body = args.embedding_input.read_bytes()
+        embed["input"] = json.loads(body)
+        embedding_digest = hashlib.sha256(body).hexdigest()
     panel = ROOT / "tests/evidence/mtp-decode/qwen35-08b/panel.jsonl.gz"
     with gzip.open(panel, "rt") as inp:
         prompt = json.loads(next(inp))["input_ids"]
@@ -317,6 +324,7 @@ def main():
                    if args.coincident_arrivals else {}),
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 stream_priority=args.stream_priority,
+                **({"embedding_input_sha256": embedding_digest} if embedding_digest else {}),
                 response_target_ms=args.response_target_ms,
                 cancellation_checked=True,
                 fixed_grants_unchanged=True,

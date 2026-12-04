@@ -13,9 +13,12 @@ from tests.integration.service import call
 from tests.runtime.package_checkpoints import serve
 
 
-def measure(package, worker, binary, repeats):
+def measure(package, worker, binary, repeats, *, extended_shapes=False):
     texts = json.loads((EVIDENCE / "reference.json").read_text())["embedding"]["text"]
     cases = (texts, ["今天的天气很好。"], list(reversed(texts)), ["长文本" * 30])
+    if extended_shapes:
+        cases += (["中" * 126] * 4, ["中" * 510] * 8, ["中" * 510] * 4,
+                  ["中" * 254] * 8, ["中" * 253] * 8)
     samples = [[] for _ in cases]
     hashes = {}
     config = dict(
@@ -54,6 +57,7 @@ def measure(package, worker, binary, repeats):
         bindings=instance["load_report"]["stage_bindings"],
         output_sha256=hashes,
         request_ms=samples,
+        grant=instance["load_report"]["fixed_memory"]["reserved_mib"],
     )
 
 
@@ -62,6 +66,7 @@ if __name__ == "__main__":
     for name in ("package", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--repeats", type=int, default=25)
+    parser.add_argument("--extended-shapes", action="store_true")
     args = parser.parse_args()
-    data = measure(args.package, args.worker, args.binary, args.repeats)
+    data = measure(args.package, args.worker, args.binary, args.repeats, extended_shapes=args.extended_shapes)
     args.output.write_text(json.dumps(data, indent=2) + "\n")

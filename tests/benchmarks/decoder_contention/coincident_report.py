@@ -85,6 +85,7 @@ def compare(groups, reference):
             assert run["peer_arrivals"] == "coincident" and run["fixed_grants_unchanged"]
             assert run["cancellation_checked"] and run["all_peers_match_isolated"]
             assert run["final_tokens_match_one_shot"]
+            assert run.get("embedding_input_sha256") == reference.get("embedding_input_sha256")
             for key in ("slice_ms", "reservations", "response_target_ms", "profile", "audio_sha256",
                         "partials", "final_tokens", "decision_control", "generation_tokens"):
                 assert run[key] == reference[key], key

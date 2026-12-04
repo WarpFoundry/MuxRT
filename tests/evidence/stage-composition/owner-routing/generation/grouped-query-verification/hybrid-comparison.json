@@ -1,0 +1,54 @@
+{
+  "08b-short": {
+    "target": {
+      "decode_tok_s": 353.50752903444896,
+      "request_tok_s": 318.9474454556475,
+      "requests": 48,
+      "release": "0d4d92843b1766d979cb7b94066649888e4e1b243f9059ab3b1ab7c688462c22"
+    },
+    "target-draft": {
+      "decode_tok_s": 355.30859636260533,
+      "request_tok_s": 321.22901306905214,
+      "requests": 48,
+      "release": "62964924dc7aa834514824fcb4ac1d8a3ac0673a980dadf6ecf96d9aef611015"
+    },
+    "grouped": {
+      "decode_tok_s": 354.8219251173946,
+      "request_tok_s": 320.18164711965665,
+      "requests": 48,
+      "release": "09cdc272c51e2958c97519c48942e94937947c3bc4dc88ff8bbad5909403399c"
+    },
+    "gain": {
+      "decode_tok_s": 365.55181386478216,
+      "request_tok_s": 329.8383508143016,
+      "requests": 48,
+      "release": "df0abddd9181a36a9c6bfe15a453f60d124b8f0a043ceb9964ce56e846c44903"
+    }
+  },
+  "08b-long": {
+    "target": {
+      "decode_tok_s": 347.4776289981479,
+      "request_tok_s": 332.8372309835188,
+      "requests": 128,
+      "release": "84b1cdf484099f56ee4539e68c868a14e4dd3516636196a7e2824d072223984d"
+    },
+    "target-draft": {
+      "decode_tok_s": 349.6190886601572,
+      "request_tok_s": 335.1669804322064,
+      "requests": 128,
+      "release": "78b80e507d9cd8f2951d68da0868906eefd453d513c7c382f41f31d032741ff8"
+    },
+    "grouped": {
+      "decode_tok_s": 349.7924469382858,
+      "request_tok_s": 335.19232699046313,
+      "requests": 128,
+      "release": "eb250ed167b634064ea13f3a0e8fa0d281c81333a283d07895f34cb02ba648d8"
+    },
+    "gain": {
+      "decode_tok_s": 359.89918869630253,
+      "request_tok_s": 345.0401246769284,
+      "requests": 128,
+      "release": "37c6d6470f05a4fbacdfb45d70e298771e36509b1773c192fb345ed2d9667268"
+    }
+  }
+}

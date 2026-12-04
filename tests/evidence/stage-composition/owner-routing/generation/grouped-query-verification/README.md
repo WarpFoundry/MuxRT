@@ -18,3 +18,16 @@ Two earlier implementation choices failed qualification. Selecting cuBLASLt for 
 The same package operator ran with a Qwen3-8B FP8 target and DSpark proposal tree. The query groups repeat each node's own visibility row. Each of 42 short and 64 long requests reproduced its frozen output, including branches with sibling nodes. The short panel improved from 212.486 to 215.994 decode tok/s and from 184.384 to 187.083 request tok/s. The long panel improved from 107.166 to 111.341 decode tok/s and from 95.204 to 98.464 request tok/s. Model weights, tree policy and fixed grants matched the preceding service. The package uses the same operator source as the 4B release. [8B package identity, rates and grants](8b-comparison.json)
 
 Two interleaved 4B requests returned their exact 256-token sequences after 44 and 28 dispatches. A request beyond the declared context was rejected. A subsequent request matched its reference prefix, and unload released the fixed grant. [Interleaved sessions](4b-sessions.json) · [Excluded package identities and failures](rejected.json)
+
+## Hybrid Qwen3.5 target and MTP head
+
+Only full-attention layers of the hybrid target and MTP head selected grouped rows. The recurrent layers retained their original state and kernels. Preparing the frozen FP32 RMS gain once used the same input conversion, RMS reduction, scaling and final cast as the ordinary Qwen3.5 layer. The implementation and its BF16 unit test are in AxonMill commit `9cefada`.
+
+| 0.8B workload | Prior service | Grouped target | Grouped target and draft | Both with prepared gain |
+|---|---:|---:|---:|---:|
+| Short decode / request tok/s | 353.384 / 320.349 | 353.508 / 318.947 | 355.309 / 321.229 | 365.552 / 329.838 |
+| Long decode / request tok/s | 343.121 / 329.397 | 347.478 / 332.837 | 349.619 / 335.167 | 359.899 / 345.040 |
+
+Each arm ran the fixed 48 short and 128 long requests through one fresh process per panel. The exact output, request policy, worker grant and controller digest were checked against the corresponding prior trace. The standardized grouped release used the source in AxonMill commit `65bfa2f`; its observations are recorded separately from the initial target-and-draft experiment. [All hybrid release measurements](hybrid-comparison.json)
+
+Four 8B cancellation offsets each produced a cancelled terminal response and an exact eight-token foreground result. With the grouped package, cancel-to-terminal time ranged from 20.15 to 49.63 ms and the next response completed in 175.32–205.00 ms after acknowledgement. Both arms retained the same grant. [Control and candidate cancellation arrivals](8b-cancel.json)

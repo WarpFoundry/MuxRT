@@ -14,8 +14,10 @@ from .qwen35_mtp import Decoder
 
 class LayerPrefill(Decoder):
     def bind_stages(self, selected):
-        if selected != {"prefill": {"forward": "qwen35.layer-turn"}}:
+        provider = selected.get("prefill", {}).get("forward")
+        if provider not in ("qwen35.layer-turn", "qwen35.setup-turn") or selected != {"prefill": {"forward": provider}}:
             raise ValueError("unsupported Qwen3.5 prefill provider")
+        self.yield_after_setup = provider == "qwen35.setup-turn"
         self.step_with_budget = self.prefill_turn
         return selected
 
@@ -38,6 +40,11 @@ class LayerPrefill(Decoder):
         cursor = getattr(state, "prefill_cursor", None)
         if cursor is None:
             cursor = state.prefill_cursor = self.begin_prefill(state.ids)
+            if self.yield_after_setup and yield_requested():
+                torch.cuda.current_stream(cursor.hidden.device).synchronize()
+                state.prefill += perf_counter() - start
+                return dict(phase="prefill_setup", next_phase="prefill_layers",
+                            work=dict(unit="sessions", count=1))
         first = cursor.layer
         depth = self.body.config.num_hidden_layers
         while cursor.layer < depth:

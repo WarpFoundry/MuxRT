@@ -8,7 +8,7 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, group, decode_rounds=None, decode_slice_ms=None):
+def stage(source, destination, group, decode_rounds=None, decode_slice_ms=None, *, yield_after_setup=False):
     # The archived decoder and its first-token response schema form the control.
     digest = hashlib.sha256((source / "qwen35_mtp.py").read_bytes()).hexdigest()
     if digest != "838ec551a80b37c52dbf905be49215b1a6875cdce4958abc33ec3c0bf6cab99d":
@@ -30,7 +30,7 @@ def stage(source, destination, group, decode_rounds=None, decode_slice_ms=None):
         decoder["options"]["slice_ms"] = decode_slice_ms
     contract = dict(name="qwen35.hybrid-text-prefill", version=1,
                     attributes=dict(output="all-hidden-and-hybrid-cache"))
-    provider = "qwen35.layer-turn"
+    provider = "qwen35.setup-turn" if yield_after_setup else "qwen35.layer-turn"
     target["stage_composition"] = dict(
         stages=dict(prefill=dict(forward=dict(requires=contract, provider=provider))),
         providers={provider: dict(offers=contract, devices=["cuda"])},
@@ -47,5 +47,7 @@ if __name__ == "__main__":
     parser.add_argument("--layers-per-check", type=int, default=4)
     parser.add_argument("--decode-rounds", type=int)
     parser.add_argument("--decode-slice-ms", type=float)
+    parser.add_argument("--yield-after-setup", action="store_true")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.layers_per_check, args.decode_rounds, args.decode_slice_ms)
+    stage(args.source, args.destination, args.layers_per_check, args.decode_rounds, args.decode_slice_ms,
+          yield_after_setup=args.yield_after_setup)

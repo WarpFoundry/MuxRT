@@ -1,0 +1,186 @@
+{
+  "cases": {
+    "one-token": {
+      "input_tokens": 1,
+      "prefill_yields": 11,
+      "setup_yields": 1,
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          1
+        ],
+        "output_tokens": [
+          1
+        ],
+        "token_ids": [
+          [
+            846
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 0,
+        "accepted_tokens": 0,
+        "verification_steps": 0,
+        "verification_tokens": 0
+      }
+    },
+    "panel": {
+      "input_tokens": 93,
+      "prefill_yields": 11,
+      "setup_yields": 1,
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          93
+        ],
+        "output_tokens": [
+          32
+        ],
+        "token_ids": [
+          [
+            1206,
+            7995,
+            1204,
+            1691,
+            51864,
+            3520,
+            1396,
+            1834,
+            506,
+            279,
+            19719,
+            6,
+            2981,
+            11,
+            567,
+            1144,
+            310,
+            10724,
+            279,
+            2702,
+            1324,
+            314,
+            18237,
+            1292,
+            54628,
+            321,
+            31192,
+            279,
+            18237,
+            1292,
+            48005,
+            321
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 28,
+        "accepted_tokens": 16,
+        "verification_steps": 15,
+        "verification_tokens": 31
+      }
+    },
+    "long": {
+      "input_tokens": 512,
+      "prefill_yields": 11,
+      "setup_yields": 1,
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          512
+        ],
+        "output_tokens": [
+          8
+        ],
+        "token_ids": [
+          [
+            17,
+            791,
+            7478,
+            34793,
+            18075,
+            13,
+            2500,
+            1691
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 4,
+        "accepted_tokens": 4,
+        "verification_steps": 3,
+        "verification_tokens": 7
+      }
+    },
+    "chat": {
+      "input_tokens": 16,
+      "prefill_yields": 11,
+      "setup_yields": 1,
+      "identical_tensors": 50,
+      "output": {
+        "token_ids": [
+          332,
+          42373,
+          332,
+          369,
+          799,
+          314,
+          279,
+          1379
+        ],
+        "text": "**Earth** is one of the most"
+      }
+    },
+    "chat-one": {
+      "input_tokens": 15,
+      "prefill_yields": 11,
+      "setup_yields": 1,
+      "identical_tensors": 50,
+      "output": {
+        "token_ids": [
+          40
+        ],
+        "text": "I"
+      }
+    }
+  },
+  "unbound_single_turn": true,
+  "released_cancelled_hidden": true,
+  "solo_prefill_ms": {
+    "whole": [
+      18.265644990606233,
+      17.86976502626203,
+      18.20219200453721,
+      17.807216994697228,
+      17.84959400538355,
+      17.876074998639524,
+      17.889040027512237,
+      17.98865999444388,
+      17.883174994494766,
+      17.92631798889488,
+      17.949665983906016,
+      18.082604015944526
+    ],
+    "sliced": [
+      18.140492000384256,
+      18.341385992243886,
+      17.94007100397721,
+      18.105702009052038,
+      17.945800005691126,
+      17.953123984625563,
+      18.25257300515659,
+      18.106856005033478,
+      18.204865016741678,
+      18.24132099864073,
+      18.107743002474308,
+      18.070237012580037
+    ]
+  }
+}

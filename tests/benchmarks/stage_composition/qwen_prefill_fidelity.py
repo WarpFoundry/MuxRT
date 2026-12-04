@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from time import perf_counter
 import weakref
+from unittest.mock import patch
 
 import torch
 
@@ -14,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 from runtime.extension import load_module
 
 
-def replay(package, panel):
+def replay(package, panel, *, yield_after_setup=False):
     manifest = json.loads((package / "muxrt_model.json").read_text())
     target, = (t for t in manifest["targets"]["cuda"] if t["profile"] == "mtp-draft-int8")
     context = dict(root=package, plan=dict(context=target["context"]))
@@ -23,7 +24,8 @@ def replay(package, panel):
     runner = provider.bind(worker, context, target["speculative_decoding"]["options"])
     unbound = runner.open("rsi-generate", dict(input_ids=[[1, 2]], output_tokens=1))
     assert "output" in runner.step_with_budget(unbound, 0)
-    runner.bind_stages({"prefill": {"forward": "qwen35.layer-turn"}})
+    provider_id = "qwen35.setup-turn" if yield_after_setup else "qwen35.layer-turn"
+    runner.bind_stages({"prefill": {"forward": provider_id}})
     with gzip.open(panel, "rt") as stream:
         ids = json.loads(next(stream))["input_ids"][0]
     cases = [
@@ -38,17 +40,23 @@ def replay(package, panel):
         pair = {}
         for arm in ("whole", "sliced"):
             state = runner.open(task, data)
-            yields = 0
+            yields = setup_yields = 0
             def advance():
                 if arm == "whole":
                     return provider.Decoder.step_with_budget(runner, state, None)
-                return runner.step_with_budget(state, 0)
+                with patch.object(provider, "yield_requested", return_value=True):
+                    return runner.step_with_budget(state, 0)
             reply = advance()
             while not state.generated:
-                assert reply["phase"] == "prefill_layers"
-                yields += 1
+                if reply["phase"] == "prefill_setup":
+                    assert yields == setup_yields == state.prefill_cursor.layer == 0
+                    setup_yields += 1
+                else:
+                    assert reply["phase"] == "prefill_layers"
+                    yields += 1
                 reply = advance()
             if arm == "sliced":
+                assert setup_yields == int(yield_after_setup)
                 assert yields == (runner.body.config.num_hidden_layers - 1) // runner.group
             tensors = {"hidden": state.verified_hidden, "shifted": state.shifted}
             for idx, layer in enumerate(state.cache.layers):
@@ -68,10 +76,11 @@ def replay(package, panel):
                       if k not in ("prefill_s", "decode_s", "slice_rounds", "slice_ms")}
             pair[arm] = output
         assert pair["whole"] == pair["sliced"], label
-        results[label] = dict(input_tokens=state.lengths[0], prefill_yields=yields,
+        results[label] = dict(input_tokens=state.lengths[0], prefill_yields=yields, setup_yields=setup_yields,
                               identical_tensors=len(expected), output=output)
     state = runner.open("rsi-generate", cases[1][2])
-    assert runner.step_with_budget(state, 0)["phase"] == "prefill_layers"
+    with patch.object(provider, "yield_requested", return_value=True):
+        assert runner.step_with_budget(state, 0)["phase"] == ("prefill_setup" if yield_after_setup else "prefill_layers")
     ref = weakref.ref(state.prefill_cursor.hidden)
     del state
     assert ref() is None
@@ -92,5 +101,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "panel", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--yield-after-setup", action="store_true")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(replay(args.package, args.panel), indent=2) + "\n")
+    args.output.write_text(json.dumps(replay(args.package, args.panel, yield_after_setup=args.yield_after_setup), indent=2) + "\n")

@@ -12,3 +12,7 @@ Each cell represents one independent service start, batch one and four warmups. 
 The optional operator lives in AxonMill commit `fc6b930` in `axonmill/runtime/masked_query_groups.py`. The release uses a copy of that module inside the model package. Package hashes, prior results and per-start measurements are in the [4B comparison](4b-comparison.json).
 
 Two earlier implementation choices failed qualification. Selecting cuBLASLt for the worker changed GSM8K prompt 1 at output index 54 from token 3491 to 62619. A BF16 gate kernel matched 65,280 finite BF16 SiLU inputs and three additional packed projection tensors bit for bit, then failed the package's CUDA Graph warmup under the fixed allocator. The installation uses the original BLAS and gate implementation.
+
+## FP8 target and tree visibility
+
+The same package operator ran with a Qwen3-8B FP8 target and DSpark proposal tree. The query groups repeat each node's own visibility row. Each of 42 short and 64 long requests reproduced its frozen output, including branches with sibling nodes. The short panel improved from 212.486 to 215.994 decode tok/s and from 184.384 to 187.083 request tok/s. The long panel improved from 107.166 to 111.341 decode tok/s and from 95.204 to 98.464 request tok/s. Model weights, tree policy and fixed grants matched the preceding service. The package uses the same operator source as the 4B release. [8B package identity, rates and grants](8b-comparison.json)

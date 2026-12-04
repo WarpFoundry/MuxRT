@@ -1,0 +1,76 @@
+{
+  "8b-short": {
+    "prior": {
+      "decode_tok_s": 212.48596960101534,
+      "request_tok_s": 184.3843870954057,
+      "requests": 42,
+      "worker_pid": 1260224,
+      "revision": "e1620daca7e7557af0d3b5bc8e67fb7a411713efb722c47f98e516b5512dce63"
+    },
+    "release": {
+      "decode_tok_s": 215.99418845154943,
+      "request_tok_s": 187.08300443270002,
+      "requests": 42,
+      "worker_pid": 1280470,
+      "revision": "9907396c0d4fc8afb8364e33e11d5760ac8da8e87573773066311dd32aff2585"
+    },
+    "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90",
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 64,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "package": {
+      "directory": "Qwen3-8B-FP8-DSpark-Grouped-short",
+      "sha256": {
+        "target.py": "9f266eb8428fc206e62e18807aa1031c0802fe21ec547d122dbc7730252b4199",
+        "masked_query_groups.py": "9fb32ead6f12642ac0b137be7834582a044ee0e820046565105724ce596dfffc",
+        "muxrt_model.json": "c0267d112a1b0e54ec443d2d250434ae42ca0e22402c04c771a095ffa87ead0f"
+      }
+    }
+  },
+  "8b-long": {
+    "prior": {
+      "decode_tok_s": 107.16579714686974,
+      "request_tok_s": 95.20449972817451,
+      "requests": 64,
+      "worker_pid": 1265998,
+      "revision": "b184f5cbe0e4930417d09c14f5ffe94ba96c575b10b7024bb09fbad053cdbe82"
+    },
+    "release": {
+      "decode_tok_s": 111.34122048867965,
+      "request_tok_s": 98.46444720700316,
+      "requests": 64,
+      "worker_pid": 1282168,
+      "revision": "c49c58fe41ce3665a3fe154b4b9105e65aaa8151957dc698defba0626b89d7fd"
+    },
+    "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90",
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "policy": {
+      "task": "spec-generate",
+      "max_output_tokens": 256,
+      "explicit_stop_ids": [
+        151645,
+        151643
+      ]
+    },
+    "package": {
+      "directory": "Qwen3-8B-FP8-DSpark-Grouped-long",
+      "sha256": {
+        "target.py": "991745be663017f91ef2fb633a7a24d6380381eb2043e8764a8b8e2fefd5bf75",
+        "masked_query_groups.py": "9fb32ead6f12642ac0b137be7834582a044ee0e820046565105724ce596dfffc",
+        "muxrt_model.json": "a7cf542de936778b5c2fd2d590850e19092eadd642ec3aa8f5b2642edba0d945"
+      }
+    }
+  }
+}

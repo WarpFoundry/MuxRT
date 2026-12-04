@@ -7,3 +7,5 @@ The dispatcher probe used 16 resident fixed-grant plans. Each executable ran fou
 The second probe went through the public Unix service and a no-op Python model. Each of two starts per arm served 64 timed requests of 28 steps on CPUs 8–11. With 16 catalog plans, one loaded, the median inter-step interval decreased from 14.535 to 13.752 µs. With one plan it measured 13.650 and 13.737 µs. The service probe uses synthetic unrequested catalog entries, while the dispatcher probe holds all 16 resident grants.
 
 [Measurements and binary hashes](cpu.json) · [Individual starts](cpu-trials.json.gz)
+
+A separate real CUDA replay timed out a worker while a delayed reply still existed. Its replacement reused the same plan and request ID. The retired pipe was closed, the new worker returned 14 and then 18, and the final stop released the grant. Both worker identities and their confirmed stage bindings are recorded. [Replacement and grant receipt](replacement.json)

@@ -1,0 +1,46 @@
+{
+  "device": "npu:0000:00:0b.0",
+  "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05",
+  "controller_sha256": {
+    "prior": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90",
+    "new": "0da4f8320f564d392e5fb5d0d54ca6a2f46a5af6eb44ed6fabb8162f9d61f1c7"
+  },
+  "fixed_mib": 113,
+  "label": 3,
+  "max_abs_error": 0.05233001708984375,
+  "percentile_method": "inclusive linear interpolation",
+  "per_start": {
+    "1-new": {
+      "n": 301,
+      "median_us": 1398.534,
+      "p95_us": 1679.652
+    },
+    "2-prior": {
+      "n": 301,
+      "median_us": 1625.832,
+      "p95_us": 2067.236
+    },
+    "3-prior": {
+      "n": 301,
+      "median_us": 1708.631,
+      "p95_us": 2098.766
+    },
+    "4-new": {
+      "n": 301,
+      "median_us": 1405.015,
+      "p95_us": 1684.3209999999997
+    }
+  },
+  "pooled": {
+    "prior": {
+      "n": 602,
+      "median_us": 1672.8925,
+      "p95_us": 2085.7319
+    },
+    "new": {
+      "n": 602,
+      "median_us": 1402.2330000000002,
+      "p95_us": 1684.24385
+    }
+  }
+}

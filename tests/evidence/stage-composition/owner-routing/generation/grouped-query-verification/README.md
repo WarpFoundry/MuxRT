@@ -70,3 +70,7 @@ The current release binary ran one fresh service per panel, four warmup requests
 | 8b-long | 64 | 111.444 | 98.534 | +4.234 | +3.300 |
 
 Across six panels and two rates per panel, 12/12 matched or exceeded the pre-existing highs and 2/12 matched or exceeded the highs including this round's exploratory panels. The exploratory runs include the per-model catalog crossover and a package variant that prepared the repeated attention mask once per verifier graph. The production selection was fixed before measurement. [Historical thresholds, package revisions and source paths](final-comparison.json) · [Final service traces](current-service/)
+
+## Intel NPU service crossover
+
+Four fresh service starts ran current, prior, prior and current on the same physical Intel NPU, using one native worker build, 113 MiB of fixed host memory, 64 warmups and 301 measured requests per start. Each produced label 3 and matched the standalone SDK. Across the 602 samples per arm, median service latency changed from 1672.89 to 1402.23 µs and the interpolated P95 from 2085.73 to 1684.24 µs. Each start rejected the incompatible queue. [Per-start statistics and binary hashes](npu-summary.json) · [Samples and profile receipts](npu-crossover.json.gz) · [Initial standalone comparison run](npu-profile.json)

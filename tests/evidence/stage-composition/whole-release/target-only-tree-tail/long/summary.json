@@ -1,0 +1,71 @@
+{
+  "starts": [
+    {
+      "trace": "8b-long-1-candidate.jsonl.gz",
+      "revision": "1383510242c6a1f35314e1d38218474ea30e08894d50d8cf058b2470e785d155",
+      "requests": 64,
+      "decode_tok_s": 106.97368386774845,
+      "request_tok_s": 95.03353869749121,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 106.95660110791954,
+          "request_tok_s": 89.93039479898862
+        },
+        "1": {
+          "decode_tok_s": 106.9907720852545,
+          "request_tok_s": 100.75068522775123
+        }
+      }
+    },
+    {
+      "trace": "8b-long-2-control.jsonl.gz",
+      "revision": "ee07295384d0f5efe44b5cde0b2d1f8564f983952d32d010225f45d98c49a29a",
+      "requests": 64,
+      "decode_tok_s": 106.98760322795655,
+      "request_tok_s": 95.0578512650649,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 106.99008173179455,
+          "request_tok_s": 89.97362773169853
+        },
+        "1": {
+          "decode_tok_s": 106.98512483894864,
+          "request_tok_s": 100.75108670471919
+        }
+      }
+    }
+  ],
+  "baseline_trace_sha256": "5400f0a9c5268f5dfe9da0d2344249f1437b009723c3841658d532bb835ef0fc",
+  "changed": [
+    {
+      "id": "MMLU-Pro/8427",
+      "repeat": 0,
+      "fewer_proposals": 14
+    },
+    {
+      "id": "CrossWOZ/7687",
+      "repeat": 0,
+      "fewer_proposals": 14
+    },
+    {
+      "id": "CrossWOZ/10125",
+      "repeat": 0,
+      "fewer_proposals": 14
+    },
+    {
+      "id": "MMLU-Pro/8427",
+      "repeat": 1,
+      "fewer_proposals": 14
+    },
+    {
+      "id": "CrossWOZ/7687",
+      "repeat": 1,
+      "fewer_proposals": 14
+    },
+    {
+      "id": "CrossWOZ/10125",
+      "repeat": 1,
+      "fewer_proposals": 14
+    }
+  ]
+}

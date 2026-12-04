@@ -1,0 +1,90 @@
+{
+  "starts": [
+    {
+      "trace": "8b-short-1-candidate.jsonl.gz",
+      "revision": "718be52782f4548b8335d9dac7b512cd468f7d630db967e8ca8bc06d7cdadb2b",
+      "requests": 42,
+      "decode_tok_s": 211.61137130043898,
+      "request_tok_s": 183.66811374537096,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.83843800363286,
+          "request_tok_s": 183.08713377595564
+        },
+        "1": {
+          "decode_tok_s": 211.9956308142748,
+          "request_tok_s": 183.93686641487545
+        },
+        "2": {
+          "decode_tok_s": 212.00430342391653,
+          "request_tok_s": 183.98311663981525
+        }
+      }
+    },
+    {
+      "trace": "8b-short-2-control.jsonl.gz",
+      "revision": "c324ac4d7370a3cd6178692d195e21251d50667612e72345eaa550e46f051281",
+      "requests": 42,
+      "decode_tok_s": 211.48386150899435,
+      "request_tok_s": 183.51192096882875,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.52728302402284,
+          "request_tok_s": 182.8096835978759
+        },
+        "1": {
+          "decode_tok_s": 211.97485653365666,
+          "request_tok_s": 183.83927420251263
+        },
+        "2": {
+          "decode_tok_s": 211.95598030240592,
+          "request_tok_s": 183.89086644839338
+        }
+      }
+    },
+    {
+      "trace": "8b-short-3-control.jsonl.gz",
+      "revision": "c324ac4d7370a3cd6178692d195e21251d50667612e72345eaa550e46f051281",
+      "requests": 42,
+      "decode_tok_s": 211.55020788866236,
+      "request_tok_s": 183.58220444524343,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.76825581255778,
+          "request_tok_s": 183.01809715156637
+        },
+        "1": {
+          "decode_tok_s": 211.9388857565774,
+          "request_tok_s": 183.85483106037057
+        },
+        "2": {
+          "decode_tok_s": 211.94784194685704,
+          "request_tok_s": 183.8762984810629
+        }
+      }
+    },
+    {
+      "trace": "8b-short-4-candidate.jsonl.gz",
+      "revision": "718be52782f4548b8335d9dac7b512cd468f7d630db967e8ca8bc06d7cdadb2b",
+      "requests": 42,
+      "decode_tok_s": 211.6464005243751,
+      "request_tok_s": 183.6490007811216,
+      "by_repeat": {
+        "0": {
+          "decode_tok_s": 210.98767353819576,
+          "request_tok_s": 183.18962473583903
+        },
+        "1": {
+          "decode_tok_s": 212.0263410419969,
+          "request_tok_s": 183.91701672580123
+        },
+        "2": {
+          "decode_tok_s": 211.9282994172089,
+          "request_tok_s": 183.84210624352315
+        }
+      }
+    }
+  ],
+  "baseline_trace_sha256": "32c101faf827aeb944380cb7e55822e380aecda0539b6f51827d32d7a0c8dc49",
+  "changed": []
+}

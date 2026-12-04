@@ -1,0 +1,136 @@
+{
+  "4b-short": {
+    "control": {
+      "decode_tok_s": 242.88065243757433,
+      "request_tok_s": 213.61759170259162,
+      "requests": 42,
+      "worker_pid": 1257999,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 64,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "screen": {
+      "decode_tok_s": 247.9258013523481,
+      "request_tok_s": 217.5073901218767,
+      "requests": 42,
+      "worker_pid": 1275288,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 64,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "release": {
+      "decode_tok_s": 248.53599676204746,
+      "request_tok_s": 217.9941190169412,
+      "requests": 42,
+      "worker_pid": 1277976,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 64,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "package": {
+      "directory": "Qwen3-4B-XPress-Grouped-short",
+      "sha256": {
+        "masked_query_groups.py": "9fb32ead6f12642ac0b137be7834582a044ee0e820046565105724ce596dfffc",
+        "target.py": "9a512a682acc8db1c78d124e38a3b83664c90e203a9252dd92ee79ca1bf37bca",
+        "muxrt_model.json": "d01f20d921c4eacb1a179cf13219e619db8f6cbcbf1b4991c6ebf92241459eb4"
+      }
+    }
+  },
+  "4b-long": {
+    "control": {
+      "decode_tok_s": 117.93081123738727,
+      "request_tok_s": 113.35835055979886,
+      "requests": 64,
+      "worker_pid": 1263591,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 256,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "screen": {
+      "decode_tok_s": 123.80777847226639,
+      "request_tok_s": 118.71921290172607,
+      "requests": 64,
+      "worker_pid": 1275939,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 256,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "release": {
+      "decode_tok_s": 124.02047968558944,
+      "request_tok_s": 118.93744509950724,
+      "requests": 64,
+      "worker_pid": 1278529,
+      "fixed_mib": {
+        "cpu:0": 2048,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+      },
+      "policy": {
+        "task": "spec-generate",
+        "max_output_tokens": 256,
+        "explicit_stop_ids": [
+          151645,
+          151643
+        ]
+      },
+      "controller_sha256": "6a3bd1d3f45d2519240f951c2f0d33a2610e58d244ef806c6219db16bb309f90"
+    },
+    "package": {
+      "directory": "Qwen3-4B-XPress-Grouped-long",
+      "sha256": {
+        "masked_query_groups.py": "9fb32ead6f12642ac0b137be7834582a044ee0e820046565105724ce596dfffc",
+        "target.py": "9a512a682acc8db1c78d124e38a3b83664c90e203a9252dd92ee79ca1bf37bca",
+        "muxrt_model.json": "1574ba57d76bc395e9df403ad22dcb6204bc7b75633717c75e156614e17412df"
+      }
+    }
+  }
+}

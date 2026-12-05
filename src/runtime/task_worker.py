@@ -1,4 +1,5 @@
 """Cooperative ABI 1 session driver. The plan's adapter owns its execution graph."""
+from copy import deepcopy
 import json
 import os
 from time import perf_counter_ns
@@ -162,7 +163,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 verify = getattr(backend, "fixed_warmup", None)
                 if fixed_pool is not None and not (verify or loaded_plan.get("memory_profile") or loaded_plan.get("warmup") is not None):
                     raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
-                boundary = verify(loaded_plan) if verify else None
+                boundary = verify(deepcopy(loaded_plan)) if verify else None
                 result = fixed_pool.receipt() if fixed_pool is not None else device_receipt
                 if result is None:
                     report = getattr(backend, "fixed_memory_receipt", None)

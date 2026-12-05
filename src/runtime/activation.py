@@ -1,5 +1,7 @@
 """Activate a resolved plan in the Python worker before it serves a session."""
 
+from copy import deepcopy
+
 
 class DeviceBackedModel:
     """Carry the provider's fixed allocation receipt independently of the mutable plan."""
@@ -35,10 +37,11 @@ def compose_adapters(model, adapters, context, selected):
 
 
 def activate(plan, load, prepare_runner, checkpoint_factory):
-    selected = plan.get("stage_bindings")
-    # The factory and binder receive mutable package inputs. Retain the host's selection.
-    expected = None if selected is None else {stage: slots.copy() for stage, slots in selected.items()}
-    backend = load(plan)
+    expected = plan.get("stage_bindings")
+    # Release code can consume or normalize its own configuration during LOAD.
+    package_plan = deepcopy(plan)
+    selected = package_plan.get("stage_bindings")
+    backend = load(package_plan)
     device_receipt = None
     if isinstance(backend, DeviceBackedModel):
         backend, device_receipt = backend.model, backend.receipt

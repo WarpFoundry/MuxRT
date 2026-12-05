@@ -16,22 +16,23 @@ from runtime.session_checkpoint import PackageCheckpoint
 
 
 def load(plan):
-    entry = Path(plan["options"]["entry"])
+    # Keep the resolved imports separate from the configuration passed to release code.
+    options = deepcopy(plan["options"])
+    selected = deepcopy(plan.get("stage_bindings"))
+    entry = Path(options["entry"])
     context = {
         "root": entry.parent,
         "device": plan["compute"][0],
-        "revision": plan["options"]["revision"],
+        "revision": options["revision"],
         "plan": plan,
     }
     receipt = None
-    if provider := plan["options"].get("package_context"):
+    if provider := options.get("package_context"):
         context["provider"] = load_module(provider, source_identity=True).load_context(plan)
         receipt = deepcopy(context["provider"].get("fixed_memory"))
-    module = plan["options"].get("package_module")
-    adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
-                if role in plan["options"]]
-    entries = plan["options"].get("stage_entrypoints")
-    selected = plan.get("stage_bindings")
+    module = options.get("package_module")
+    adapters = [options[role] for role in ("task_runner", "speculative_decoding") if role in options]
+    entries = options.get("stage_entrypoints")
     uses_release = entries is not None or module or any(
         adapter.get("source", "package") == "package" for adapter in adapters
     )
@@ -40,7 +41,7 @@ def load(plan):
         if entries is not None:
             context["stage_providers"] = release.stage_providers(selected or {}, entries)
         factory = getattr(release.module(module or entry.stem),
-                          plan["options"]["package_factory"] if module else "load_model")
+                          options["package_factory"] if module else "load_model")
     else:
         factory = load_module(entry).load_model
     model = factory(context)

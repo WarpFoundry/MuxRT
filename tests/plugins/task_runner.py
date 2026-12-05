@@ -46,6 +46,36 @@ class TaskRunner(unittest.TestCase):
                 self.assertIn("ok", replies[2 * i])
                 self.assertEqual(replies[2 * i + 1]["ok"]["output"], i)
 
+    def test_package_configuration_cannot_redirect_an_adapter_or_drop_a_batch_requirement(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / "model.py"
+            entry.write_text(
+                "def load_model(context):\n"
+                "    plan = context['plan']\n"
+                "    plan['options']['task_runner']['entrypoint'] = 'ops:alternate'\n"
+                "    if 'step_batch' in plan: plan['step_batch'].clear()\n"
+                "    return lambda task, value: value\n"
+            )
+            (root / "ops.py").write_text(
+                "def selected(model, context, options): return lambda task, value: model(task, value) + 1\n"
+                "def alternate(model, context, options): return lambda task, value: model(task, value) + 99\n"
+            )
+            plan = dict(compute=["cpu:0"], options=dict(entry=str(entry), revision="test",
+                        task_runner=dict(entrypoint="ops:selected")))
+            frames = [dict(op="load", plan=plan), dict(op="infer", request=dict(id="one", task="score", input=5)),
+                      dict(op="load", plan=dict(plan, step_batch={"score": 2})), dict(op="unload")]
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(r) + "\n" for r in frames), text=True,
+            )
+            ready, result, invalid, _ = map(json.loads, wire.splitlines())
+            self.assertIn("ok", ready)
+            with self.subTest("adapter"):
+                self.assertEqual(result["ok"]["output"], 6)
+            with self.subTest("activation"):
+                self.assertIn("does not implement step_batch", invalid.get("error", ""))
+
     def test_provider_receipt_is_owned_by_its_activation(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -28,6 +28,16 @@ A packaged adapter resolves inside the verified model release. Use `"source": "i
 
 The entrypoint signature is `bind(target, context, options)`. It receives the live model returned by the release factory, its existing device context and the decoder's options. Return a model implementing the package's declared tasks and cooperative hooks. For a multi-task model, preserve ordinary tasks and delegate model-owned lifecycle, batching and memory hooks as applicable. Register a `plugin_warmups["speculative_decoding"](config)` function on the result. Its `ready` receipt follows an actual proposal, target verification and commit through the selected implementation. MuxRT runs this probe before admitting requests.
 
+A release factory or a bound stage can call
+`context["register_plugin_warmup"](plugin_id, callback)` while constructing the
+instance. Declare that ID in the target's `plugin_warmups` table. MuxRT calls
+the callback with its declared configuration and checks its readiness receipt
+before serving requests. The instance owns these callbacks, so an outer task
+runner can wrap a prepared target without forwarding its startup hooks.
+Existing runners may expose their own `plugin_warmups` mapping. Each declared
+ID has exactly one owner across both registration mechanisms.
+
+
 An iteration can propose a sequence or tree, call the package's matching target verification kernel, and commit the verified path before yielding at a scheduler safe point. Keep transient state in that session. For a hybrid target, restoring KV length can also require restoring recurrent state and convolution tails at the accepted position. A correction or bonus token pending its next target forward must be consumed exactly once. Learned heads, target activation taps, topology, fused kernels and graph capture belong in the compatible target/decoder pair. `step_with_budget(state, budget_ms)` can bound the next round using the model's own measured costs and acceptance. Benchmark plain and accelerated profiles under their actual declared grants.
 
 For linear greedy verification with host-visible token IDs, `plugins.decoding.verification.greedy_commit(proposals, target_ids, remaining, stop_ids)` returns the emitted tokens and accepted draft length. Previously published packages can keep importing this function from `runtime.speculation`. Supply one target prediction per proposal and the extra bonus prediction. Implementations with device-resident tokens can implement this rule in a fused operation; trees and sampled decoding supply their own acceptance rule. The executable regression fixture exercises a forced mismatch, cache truncation, independent installation and a failing startup probe. [Regression](../tests/plugins/speculative_package.py)

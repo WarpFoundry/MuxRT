@@ -3,12 +3,36 @@
 from copy import deepcopy
 
 
-class DeviceBackedModel:
-    """Carry the provider's fixed allocation receipt independently of the mutable plan."""
+class PackageActivation:
+    """Startup callbacks and physical backing belong to this load of the release."""
 
-    def __init__(self, model, receipt):
+    def __init__(self, model=None, receipt=None):
         self.model = model
         self.receipt = receipt
+        self.probes = {}
+
+    def register_warmup(self, name, probe):
+        if self.probes is None:
+            raise ValueError("plugin warmups can only be registered during activation")
+        if name in self.probes:
+            raise ValueError(f"plugin warmup already registered: {name}")
+        self.probes[name] = probe
+
+    def resolve_warmups(self, plan, runner):
+        legacy = getattr(runner, "plugin_warmups", {})
+        if not isinstance(legacy, dict):
+            raise ValueError("runner plugin_warmups must be a mapping")
+        for name, probe in legacy.items():
+            self.register_warmup(name, probe)
+        declared = plan.get("plugin_warmups", {})
+        if self.probes.keys() != declared.keys() or not all(map(callable, self.probes.values())):
+            raise ValueError(f"plugin warmup registrations must match the plan: declared={list(declared)}, registered={list(self.probes)}")
+        probes, self.probes = self.probes, None
+        return probes
+
+
+# ABI 1 loaders may wrap their model and physical backing receipt directly.
+DeviceBackedModel = PackageActivation
 
 
 class _BoundTargetAdapters:
@@ -42,9 +66,9 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     package_plan = deepcopy(plan)
     selected = package_plan.get("stage_bindings")
     backend = load(package_plan)
-    device_receipt = None
-    if isinstance(backend, DeviceBackedModel):
-        backend, device_receipt = backend.model, backend.receipt
+    package = backend if isinstance(backend, PackageActivation) else None
+    if package is not None:
+        backend, package.model = package.model, None
     if expected is not None:
         bind = getattr(backend, "bind_stages", None)
         if expected and not callable(bind):
@@ -75,4 +99,6 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
             if getattr(checkpoint, "verified_input_snapshot", False):
                 report["verified_input_snapshot"] = True
 
-    return backend, checkpoint, report, device_receipt
+    if package is not None:
+        return backend, checkpoint, report, package.receipt, package.resolve_warmups(plan, backend)
+    return backend, checkpoint, report, None, getattr(backend, "plugin_warmups", {})

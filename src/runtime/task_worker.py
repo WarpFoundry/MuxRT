@@ -97,6 +97,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     backend = None
     fixed_pool = None
     device_receipt = None
+    plugin_warmups = {}
     loaded_plan = None
     checkpoint = None
     read_pools = None
@@ -152,7 +153,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         return {"resident_pool_bytes": read_pools()}
 
     def respond(line):
-        nonlocal fixed_pool, device_receipt, loaded_plan, backend, checkpoint, read_pools, resident_demand, next_work
+        nonlocal fixed_pool, device_receipt, plugin_warmups, loaded_plan, backend, checkpoint, read_pools, resident_demand, next_work
         req = None
         op = None
         try:
@@ -192,7 +193,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
                 plan = req["plan"]
-                backend, checkpoint, result, device_receipt = activate(plan, load, prepare_runner, checkpoint_factory)
+                backend, checkpoint, result, device_receipt, plugin_warmups = activate(plan, load, prepare_runner, checkpoint_factory)
                 loaded_plan = plan
                 next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)
@@ -208,7 +209,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 backend.grow_cache(req["domain"], req["mib"])
                 result = {"granted_mib": req["mib"]}
             elif op == "warmup_plugin":
-                result = backend.plugin_warmups[req["plugin"]](req["config"])
+                result = plugin_warmups[req["plugin"]](req["config"])
             elif op == "warmup":
                 result = backend.warmup(req["config"])
             elif op == "infer":

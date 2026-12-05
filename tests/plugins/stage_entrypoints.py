@@ -72,15 +72,25 @@ class StageEntrypoints(unittest.TestCase):
                 "def load(context):\n"
                 "    stages = context['stage_providers']\n"
                 "    assert set(stages) == {'observe', 'decide'}\n"
+                "    ready = []\n"
+                "    def probe(config):\n"
+                "        ready.append(config['offset'])\n"
+                "        return dict(ready=True, offset=ready[0])\n"
                 "    def predict(task, value):\n"
+                "        assert ready == [3]\n"
                 "        first = stages['observe']['adjust'](value)\n"
                 "        assert type(first) is Reading\n"
                 "        return stages['decide']['adjust'](first)\n"
                 "    def bind(selected):\n"
                 "        assert selected['observe']['internal'] == 'built-in'\n"
+                "        context['register_plugin_warmup']('offset', probe)\n"
                 "        return selected\n"
                 "    predict.bind_stages = bind\n"
                 "    return predict\n"
+                "def wrap(target, context, options):\n"
+                "    def predict(task, value): return target(task, value)\n"
+                "    return predict\n"
+                "wrap.requires_bound_target = True\n"
             )
             contract = dict(name="sensor.offset", version=1)
             offer = dict(offers=contract, devices=["cpu"])
@@ -92,6 +102,8 @@ class StageEntrypoints(unittest.TestCase):
             )
             target = dict(stage_composition=spec, stage_entrypoints={"offset": "ops:adjust", "unused": "unused:load"},
                           resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
+            target["plugin_warmups"] = {"offset": {"offset": 3}}
+            target["task_runner"] = {"entrypoint": "model:wrap"}
             manifest = dict(abi=1, model="sensor", tasks=["measure"], files=["model.py", "ops.py", "unused.py"],
                             entrypoint="model:load", targets={"linux-host": target})
             path = package / "muxrt_model.json"
@@ -105,12 +117,26 @@ class StageEntrypoints(unittest.TestCase):
             with serve(work, catalog, env) as sock:
                 self.assertEqual(call(sock, request).get("ok"), 10)
                 receipt = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
+                self.assertEqual(receipt["plugin_warmups"]["offset"], {"ready": True, "offset": 3})
                 self.assertEqual(receipt["stage_bindings"], {
                     "observe": {"adjust": "offset", "internal": "built-in"}, "decide": {"adjust": "offset"}})
             sdk = ROOT / "target/release/examples/stream_input"
             result = subprocess.check_output([sdk, work / "catalog.json", plan["id"]],
                                              input=json.dumps(request) + "\n", text=True, env=env)
             self.assertEqual(json.loads(result)["ok"], 10)
+
+            # The outer adapter cannot claim a readiness callback already owned by a stage.
+            entry = package / "model.py"
+            original = entry.read_text()
+            entry.write_text(original.replace(
+                "def predict(task, value): return target(task, value)",
+                "context['register_plugin_warmup']('offset', lambda cfg: {'ready': True})\n"
+                "    def predict(task, value): return target(task, value)"))
+            conflicting = json.loads(subprocess.check_output(command, env=env))
+            with serve(work, conflicting, env) as sock:
+                failed = call(sock, dict(request, plan=conflicting["plans"][0]["id"]))
+                self.assertIn("plugin warmup already registered: offset", failed["error"])
+            entry.write_text(original)
 
             # Reject a bad selected export before calling the model factory.
             target["stage_entrypoints"]["offset"] = "ops:missing"

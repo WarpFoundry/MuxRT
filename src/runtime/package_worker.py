@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from task_worker import serve
-from runtime.activation import DeviceBackedModel, compose_adapters
+from runtime.activation import PackageActivation, compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
@@ -19,23 +19,22 @@ def load(plan):
     options = deepcopy(plan["options"])
     selected = deepcopy(plan.get("stage_bindings"))
     entry = Path(options["entry"])
+    activation = PackageActivation()
     context = {
+        "register_plugin_warmup": activation.register_warmup,
         "root": entry.parent,
         "device": plan["compute"][0],
         "revision": options["revision"],
         "plan": plan,
     }
-    receipt = None
     if provider := options.get("package_context"):
         context["provider"] = load_module(provider, source_identity=True).load_context(plan)
-        receipt = deepcopy(context["provider"].get("fixed_memory"))
+        activation.receipt = deepcopy(context["provider"].get("fixed_memory"))
     factory, providers, adapters = package_entrypoints(entry, options, selected)
     if providers is not None:
         context["stage_providers"] = providers
-    model = compose_adapters(factory(context), adapters, context, selected)
-    if receipt is not None:
-        return DeviceBackedModel(model, receipt)
-    return model
+    activation.model = compose_adapters(factory(context), adapters, context, selected)
+    return activation
 
 
 def prepare_runner(plan, model):
@@ -49,12 +48,6 @@ def prepare_runner(plan, model):
                 "load_model must return predict(task, input) or an object with open and step"
             )
         model = SingleForward(model)
-    declared = plan.get("plugin_warmups", {})
-    active = getattr(model, "plugin_warmups", {})
-    if not isinstance(active, dict) or declared.keys() != active.keys() or not all(
-        callable(probe) for probe in active.values()
-    ):
-        raise ValueError(f"plugin warmup registrations must match the plan: declared={list(declared)}, registered={active!r}")
     if plan.get("warmup") is not None and not callable(getattr(model, "warmup", None)):
         raise TypeError("package declares warmup but does not implement warmup(config)")
     for field, method in (("batch", "predict_batch"), ("step_batch", "step_batch")):

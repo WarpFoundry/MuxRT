@@ -57,6 +57,8 @@ A Python package target can declare an optional task runner. For example, a mode
 
 The worker calls `bind(model, context, options)` once at startup. Return a callable for one-shot inference or an object with `open` and `step` for cooperative execution. Expose the warmup, fixed-memory, checkpoint and batch callbacks that the target plan declares. A package-local module must be listed in the target files. Use `"source": "installed"` for a trusted adapter installed in the worker environment. If a speculative decoder is configured it binds to the runner's result. Existing factories can continue to supply the complete runner directly. Native and standalone process packages implement their task loop inside their own worker.
 
+A streaming runner can set `input_tick = True` on the object returned by its factory or outer adapter. The service and offline SDK then have the option to append a chunk and run one step in a single worker command. Qualify this choice with the release's real input sizes and arrival pattern. An omitted flag keeps the two commands separate. The dispatcher retains ownership of deadlines, and the runner retains ownership of input acceptance and session state. [Input turn protocol](interfaces.md#cooperative-turn-after-streaming-input)
+
 
 A Python package factory and its release-local adapters share one import
 namespace. They can exchange a state class imported from a sibling module

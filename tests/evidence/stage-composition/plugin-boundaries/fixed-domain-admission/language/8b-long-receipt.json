@@ -1,0 +1,78 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 4039933,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "rank": "wide-markov"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 816.5246400167234,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 44.341889035422355,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 52.99472401384264,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 65.66837901482359,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 14905.558452999685,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "b1de715e3c876dd8dbd68df0d723cbf982cc9d3a873b218a8a6786d230e42d1a",
+  "controller_sha256": "eb4857e39548942ca788f1dc97d47e6a96f07141560d5189d5f57c34c147f497"
+}

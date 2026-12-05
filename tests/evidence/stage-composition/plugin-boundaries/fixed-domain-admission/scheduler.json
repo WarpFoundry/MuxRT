@@ -1,0 +1,106 @@
+{
+  "warmup": 1000,
+  "iterations": 100000,
+  "affinity": [
+    12
+  ],
+  "models": 16,
+  "order": [
+    "base",
+    "grouped",
+    "grouped",
+    "base",
+    "base",
+    "grouped",
+    "grouped",
+    "base"
+  ],
+  "samples": {
+    "base": [
+      {
+        "bound_denials_ns": 8.40625,
+        "bound_poll_ns": 236.26164,
+        "idle_hint_ns": 40.52953,
+        "idle_poll_ns": 43.05163,
+        "ready_denials_ns": 130.3789,
+        "warm_request_ns": 1909.89654
+      },
+      {
+        "bound_denials_ns": 8.44665,
+        "bound_poll_ns": 237.0285,
+        "idle_hint_ns": 42.12524,
+        "idle_poll_ns": 42.65799,
+        "ready_denials_ns": 124.85597,
+        "warm_request_ns": 1916.18209
+      },
+      {
+        "bound_denials_ns": 8.40833,
+        "bound_poll_ns": 238.34418,
+        "idle_hint_ns": 41.96261,
+        "idle_poll_ns": 42.66996,
+        "ready_denials_ns": 125.11912,
+        "warm_request_ns": 1899.49513
+      },
+      {
+        "bound_denials_ns": 8.39309,
+        "bound_poll_ns": 250.78945,
+        "idle_hint_ns": 40.99795,
+        "idle_poll_ns": 42.80177,
+        "ready_denials_ns": 124.82353,
+        "warm_request_ns": 1902.57177
+      }
+    ],
+    "grouped": [
+      {
+        "bound_denials_ns": 8.38387,
+        "bound_poll_ns": 249.03496,
+        "idle_hint_ns": 40.85164,
+        "idle_poll_ns": 42.42378,
+        "ready_denials_ns": 124.28705,
+        "warm_request_ns": 1709.98888
+      },
+      {
+        "bound_denials_ns": 8.43991,
+        "bound_poll_ns": 225.36973,
+        "idle_hint_ns": 42.51965,
+        "idle_poll_ns": 32.31383,
+        "ready_denials_ns": 126.63597,
+        "warm_request_ns": 1713.88698
+      },
+      {
+        "bound_denials_ns": 8.41202,
+        "bound_poll_ns": 227.22999,
+        "idle_hint_ns": 33.12543,
+        "idle_poll_ns": 32.21416,
+        "ready_denials_ns": 125.54682,
+        "warm_request_ns": 1726.03658
+      },
+      {
+        "bound_denials_ns": 8.59183,
+        "bound_poll_ns": 236.55181,
+        "idle_hint_ns": 41.37001,
+        "idle_poll_ns": 42.65706,
+        "ready_denials_ns": 125.48423,
+        "warm_request_ns": 1709.92866
+      }
+    ]
+  },
+  "medians": {
+    "base": {
+      "bound_denials_ns": 8.40729,
+      "bound_poll_ns": 237.68634,
+      "idle_hint_ns": 41.48028,
+      "idle_poll_ns": 42.735865000000004,
+      "ready_denials_ns": 124.987545,
+      "warm_request_ns": 1906.234155
+    },
+    "grouped": {
+      "bound_denials_ns": 8.425965,
+      "bound_poll_ns": 231.8909,
+      "idle_hint_ns": 41.110825000000006,
+      "idle_poll_ns": 37.368805,
+      "ready_denials_ns": 125.515525,
+      "warm_request_ns": 1711.93793
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Matched plugin activations and fixed-grant scheduling
+
+An active Python model retains its live sessions until completion or cancellation. The 16-model CPU dispatch benchmark reduced median warm request cost from 1.906 to 1.712 µs. With pinned deployment identities, six GPU panels reproduced all 388 frozen language requests and reached 5 of twelve prior throughput highs. Two four-model starts preserved the expected outputs and grants, with all five historical performance targets still open. The same qualification covers an opaque pruned model, speech, Omni, diffusion, worker replacement and physical NPU inference through the SDK and service. [Measurements and replay instructions](../tests/evidence/stage-composition/plugin-boundaries/fixed-domain-admission/README.md)
+
 ## Speech decoder and shared embedding input providers
 
 Whisper now qualifies an independently selected token-sequence provider, including startup under a fixed grant, reentry after cancellation and an overlapping utterance. BGE can bind the same release tokenizer for ordinary inference and batches without a row-turn plugin. The installed four-task replay clears three of five historical records. Embedding and decision P95 remain open. [Hardware results and remaining gaps](../tests/evidence/stage-composition/plugin-boundaries/speech-token-stage/README.md)

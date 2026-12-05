@@ -3,14 +3,17 @@
 import argparse
 import gzip
 import json
+import os
 from pathlib import Path
 import sys
 from time import perf_counter_ns
 import weakref
+from tempfile import NamedTemporaryFile
 
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+from runtime import cooperation
 from runtime.release_modules import ReleaseModules
 
 
@@ -24,7 +27,7 @@ def snapshot(state):
     return {key: tensor.detach().cpu().clone() for key, tensor in tensors.items()}
 
 
-def replay(package, reference):
+def replay(package, reference, *, urgent=False):
     release = ReleaseModules(package)
     plan = json.loads((package / "muxrt_model.json").read_bytes())["targets"]["cuda"]
     selection = {stage: {slot: spec["provider"] for slot, spec in slots.items()}
@@ -72,7 +75,7 @@ def replay(package, reference):
         for label, state in states.items():
             if label in result:
                 continue
-            reply = decoder.step_with_budget(state, 0)
+            reply = decoder.step_with_budget(state, 60000 if urgent else 0)
             if not state.generated:
                 assert reply["phase"] == reply["next_phase"] == "prefill_layers"
                 boundaries[label].append(state.prefill_cursor.layer)
@@ -84,7 +87,7 @@ def replay(package, reference):
                 assert torch.equal(value, tensors[key]), (label, key)
             output = finish(state, reply)
             assert output == control, label
-            check_layers = spec["options"]["layers_per_check"]
+            check_layers = 1 if urgent else spec["options"]["layers_per_check"]
             assert boundaries[label] == list(range(check_layers, decoder.body.config.num_hidden_layers, check_layers))
             result[label] = dict(layers=boundaries[label], identical_tensors=len(tensors), output=output)
     assert result["explicit-first-stop"]["output"]["token_ids"] == [[first_token]]
@@ -95,5 +98,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("package", "reference", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--urgent-layer-handoff", action="store_true",
+                        help="require handoff at every layer with a live worker yield hint")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(replay(args.package.resolve(), args.reference), indent=2) + "\n")
+    if args.urgent_layer_handoff:
+        with NamedTemporaryFile() as page:
+            page.write(bytes([1]))
+            page.flush()
+            os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
+            cooperation.attach()
+            result = replay(args.package.resolve(), args.reference, urgent=True)
+            result["urgent_layer_handoff"] = True
+    else:
+        result = replay(args.package.resolve(), args.reference)
+    args.output.write_text(json.dumps(result, indent=2) + "\n")

@@ -27,7 +27,7 @@ def snapshot(state):
     return {key: tensor.detach().cpu().clone() for key, tensor in tensors.items()}
 
 
-def replay(package, reference, *, urgent=False, entry_handoff=False):
+def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False):
     release = ReleaseModules(package)
     plan = json.loads((package / "muxrt_model.json").read_bytes())["targets"]["cuda"]
     selection = {stage: {slot: spec["provider"] for slot, spec in slots.items()}
@@ -70,7 +70,14 @@ def replay(package, reference, *, urgent=False, entry_handoff=False):
             assert reply["phase"] == "prefill_entry" and reply["next_phase"] == "prefill_layers"
             assert reply["work"] == dict(unit="layers", count=0)
             assert not state.generated and not hasattr(state, "prefill_cursor")
-    assert decoder.step_with_budget(released, 0)["phase"] == "prefill_layers"
+    if setup_handoff:
+        for state in [released, *states.values()]:
+            reply = decoder.step_with_budget(state, 60000)
+            assert reply["phase"] == "prefill_setup" and reply["next_phase"] == "prefill_layers"
+            assert reply["work"] == dict(unit="sessions", count=1)
+            assert not state.generated and state.prefill_cursor.layer == 0
+    else:
+        assert decoder.step_with_budget(released, 0)["phase"] == "prefill_layers"
     hidden = weakref.ref(released.prefill_cursor.hidden)
     del released
     assert hidden() is None
@@ -108,14 +115,19 @@ if __name__ == "__main__":
                         help="require handoff at every layer with a live worker yield hint")
     parser.add_argument("--entry-handoff", action="store_true",
                         help="require a single yield before setup when an urgent peer is waiting")
+    parser.add_argument("--setup-handoff", action="store_true",
+                        help="require one yield after setup and before the first layer")
     args = parser.parse_args()
-    if args.urgent_layer_handoff or args.entry_handoff:
+    if args.urgent_layer_handoff or args.entry_handoff or args.setup_handoff:
         with NamedTemporaryFile() as page:
             page.write(bytes([1]))
             page.flush()
             os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
             cooperation.attach()
-            result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff)
+            result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff,
+                            setup_handoff=args.setup_handoff)
+            if args.setup_handoff:
+                result["setup_handoff"] = True
             if args.entry_handoff:
                 result["entry_handoff"] = True
             result["urgent_layer_handoff"] = True

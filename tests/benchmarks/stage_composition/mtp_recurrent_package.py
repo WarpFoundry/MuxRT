@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, runtime, layers_per_check=None, *, graph_prediction=False):
+def stage(source, destination, runtime, layers_per_check=None, *, graph_prediction=False, paired_gates=False):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "checkpoint/config.json").read_bytes())
     text_config = config.get("text_config", config)
@@ -28,12 +28,20 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
         raise ValueError("the source is missing the qualified MTP modules")
     contract = dict(name="mtp.recurrent-decay", version=1,
                     attributes=dict(parameter="fp32-negative-exp", layout="gdn-snapshots"))
-    key = "prepared-decay"
+    key = "paired-snapshot-gates" if paired_gates else "prepared-decay"
+    if paired_gates:
+        if not options.get("graph_capacity"):
+            raise ValueError("paired snapshot gates require a captured verifier")
+        manifest["files"].append("gdn_gates.py")
+        if "files" in target:
+            target["files"].append("gdn_gates.py")
+        replacements.add("gdn_gates.py")
     target["stage_composition"] = dict(
         stages={"verify": {"recurrent": dict(requires=contract, provider=key)}},
         providers={key: dict(offers=contract, devices=["cuda"])},
     )
-    target["stage_entrypoints"] = {key: "speculative_gdn:prepare_decay"}
+    entry = "prepare_snapshot_gates" if paired_gates else "prepare_decay"
+    target["stage_entrypoints"] = {key: f"speculative_gdn:{entry}"}
     decoder["entrypoint"] = "qwen35_mtp:bind_recurrent_stage"
     options.update(grouped_query_rows=True, norm="static_gain")
     if layers_per_check is not None:
@@ -80,5 +88,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--layers-per-check", type=int, help="also bind a resumable prefill provider")
     parser.add_argument("--graph-prediction", action="store_true", help="bind the dense BF16 greedy graph head")
+    parser.add_argument("--paired-gates", action="store_true", help="bind paired recurrent gates for snapshot verification")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.runtime, args.layers_per_check, graph_prediction=args.graph_prediction)
+    stage(args.source, args.destination, args.runtime, args.layers_per_check,
+          graph_prediction=args.graph_prediction, paired_gates=args.paired_gates)

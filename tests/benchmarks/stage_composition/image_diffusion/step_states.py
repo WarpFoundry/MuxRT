@@ -7,14 +7,16 @@ from time import perf_counter_ns
 
 import torch
 
+from providers import graph_forward, graph_step, table_step
 from runner import Sampler
 
 
 @torch.inference_mode()
 def audit(checkpoint, provider):
-    original = Sampler(checkpoint)
+    original = Sampler(checkpoint, {"denoise": {"forward": graph_forward}})
     original.bind_stages({"denoise": {"forward": "cuda.graph"}})
-    bound = Sampler(checkpoint)
+    factory = {"cuda.ddim-step": graph_step, "cuda.ddim-time-table": table_step}[provider]
+    bound = Sampler(checkpoint, {"denoise": {"advance": factory}})
     bound.bind_stages({"denoise": {"advance": provider}})
     rows = []
     for short in range(1, 26):

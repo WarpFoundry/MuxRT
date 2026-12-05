@@ -15,8 +15,16 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import measured_service
 
 
+PROVIDERS = {
+    "cuda.eager": ("forward", "providers:eager_forward"),
+    "cuda.graph": ("forward", "providers:graph_forward"),
+    "cuda.ddim-step": ("advance", "providers:graph_step"),
+    "cuda.ddim-time-table": ("advance", "providers:table_step"),
+}
+
+
 def slot(provider):
-    return "advance" if provider in ("cuda.ddim-step", "cuda.ddim-time-table") else "forward"
+    return PROVIDERS[provider][0]
 
 
 def stage(root, checkpoint, provider):
@@ -31,6 +39,9 @@ def stage(root, checkpoint, provider):
     target = dict(resident_mib={"$device": 1536, "cpu:0": 2048}, work_mib={"$device": 128},
                   session_mib={"$device": 2}, max_sessions=2)
     if provider:
+        files.append("providers.py")
+        shutil.copyfile(Path(__file__).with_name("providers.py"), root / "providers.py")
+        target["stage_entrypoints"] = {provider: PROVIDERS[provider][1]}
         if slot(provider) == "advance":
             contract = dict(name="image.ddim-step", version=1,
                             attributes=dict(dtype="float32", layout="NCHW", prediction="epsilon", eta="0"))

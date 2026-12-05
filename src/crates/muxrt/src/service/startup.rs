@@ -54,7 +54,7 @@ pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<Pr
     let path = catalog_path.canonicalize()?;
     let root = path.parent().context("catalog parent")?.to_owned();
     let cat = Arc::new(muxrt::load_catalog(&path)?);
-    let mut accounting: Catalog = serde_json::from_value(serde_json::to_value(&*cat)?)?;
+    let mut accounting = (*cat).clone();
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
         if raw.memory_profile.is_some() {

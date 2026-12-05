@@ -538,13 +538,13 @@ pub struct Plugin {
     pub profile_identity_args: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MemoryProbe {
     pub domains: Vec<String>,
     pub command: Plugin,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ComputeProbe {
     pub queues: Vec<String>,
     pub command: Plugin,
@@ -557,7 +557,7 @@ pub struct QueueHealth {
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default)]
 pub struct RestartPolicy {
     /// Delays after consecutive instance failures. After these, allow one trial per cooldown.
@@ -573,7 +573,7 @@ impl Default for RestartPolicy {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ComputeDevice {
     pub ready: bool,
     pub memory_domains: Vec<String>,
@@ -610,7 +610,7 @@ fn enabled() -> bool {
     true
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Catalog {
     /// Shared-service pending queue limit. Fixed deployments default to 128.
     #[serde(default, skip_serializing_if = "Option::is_none")]

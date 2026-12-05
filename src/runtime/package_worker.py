@@ -5,13 +5,13 @@ import importlib
 import os
 import sys
 from pathlib import Path
-from types import ModuleType
 
 from task_worker import serve
 from runtime.activation import DeviceBackedModel, compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
+from runtime.release_modules import ReleaseModules
 from runtime.session_checkpoint import PackageCheckpoint
 
 
@@ -30,23 +30,11 @@ def load(plan):
     module = plan["options"].get("package_module")
     adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
                 if role in plan["options"]]
-    if module or any(adapter.get("source", "package") == "package" for adapter in adapters):
-        # Package code and adapters share relative imports inside the verified release.
-        initializer = entry.parent / "__init__.py"
-        if initializer.is_file():
-            namespace = load_module(initializer)
-        else:
-            namespace = ModuleType(f"_muxrt_release_{entry.parent.name}")
-            namespace.__path__ = [str(entry.parent)]
-            sys.modules[namespace.__name__] = namespace
-
-        def release_module(name):
-            if name == "__init__" and initializer.is_file():
-                return namespace
-            return importlib.import_module(f"{namespace.__name__}.{name}")
-
-    if module:
-        factory = getattr(release_module(module), plan["options"]["package_factory"])
+    uses_release = module or any(adapter.get("source", "package") == "package" for adapter in adapters)
+    if uses_release:
+        release = ReleaseModules(entry.parent)
+        factory = getattr(release.module(module or entry.stem),
+                          plan["options"]["package_factory"] if module else "load_model")
     else:
         factory = load_module(entry).load_model
     model = factory(context)
@@ -55,7 +43,7 @@ def load(plan):
         for adapter in adapters:
             name, symbol = adapter["entrypoint"].split(":")
             implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
-                              else release_module(name))
+                              else release.module(name))
             yield getattr(implementation, symbol), adapter.get("options", {})
 
     model = compose_adapters(model, implementations(), context, plan.get("stage_bindings"))

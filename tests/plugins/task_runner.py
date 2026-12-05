@@ -13,6 +13,39 @@ from tests.runtime.package_checkpoints import serve
 
 
 class TaskRunner(unittest.TestCase):
+    def test_release_plugins_share_types_with_the_factory_across_loads(self):
+        with TemporaryDirectory() as directory:
+            commands = []
+            for revision, explicit_entry in enumerate((False, True, True)):
+                # Releases from different origins may use the same directory name.
+                root = Path(directory) / str(revision) / "release"
+                root.mkdir(parents=True)
+                (root / "state.py").write_text(f"class State: revision = {revision}\n")
+                (root / "model.py").write_text(
+                    "from .state import State\ndef load_model(context): return State()\n"
+                )
+                (root / "adapter.py").write_text(
+                    "from .state import State\n"
+                    "def attach(model, context, options):\n"
+                    "    assert isinstance(model, State), 'different release module identities'\n"
+                    "    return lambda task, data: model.revision\n"
+                )
+                options = dict(entry=str(root / "model.py"), revision=str(revision),
+                               task_runner=dict(entrypoint="adapter:attach"))
+                if explicit_entry:
+                    options.update(package_module="model", package_factory="load_model")
+                commands.extend((dict(op="load", plan=dict(compute=["cpu:0"], options=options)),
+                                 dict(op="infer", request=dict(id="one", task="score", input={}))))
+            commands.append(dict(op="unload"))
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(row) + "\n" for row in commands), text=True,
+            )
+            replies = list(map(json.loads, wire.splitlines()))
+            for i in range(3):
+                self.assertIn("ok", replies[2 * i])
+                self.assertEqual(replies[2 * i + 1]["ok"]["output"], i)
+
     def test_provider_receipt_is_owned_by_its_activation(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

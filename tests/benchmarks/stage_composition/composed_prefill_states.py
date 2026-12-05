@@ -45,6 +45,9 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
     cases = {"normal": dict(input_ids=[ids], output_tokens=16),
              "explicit-first-stop": dict(input_ids=[ids], output_tokens=16, stop_ids=[first_token]),
              "one-token": dict(input_ids=[[ids[0]]], output_tokens=1)}
+    reversed_ids = list(reversed(ids))
+    if reversed_ids != ids:
+        cases["same-shape-peer"] = dict(input_ids=[reversed_ids], output_tokens=4)
     provider = decoder.prefill_forward
     def finish(state, reply):
         while "output" not in reply:
@@ -61,6 +64,8 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
         reply = decoder.step_with_budget(state, None)
         assert state.generated
         expected[label] = snapshot(state), finish(state, reply)
+    if "same-shape-peer" in expected:
+        assert not torch.equal(expected["normal"][0]["hidden"], expected["same-shape-peer"][0]["hidden"])
     decoder.prefill_forward = provider
     states = {k: decoder.open("rsi-generate", dict(v, measure_decode=True)) for k, v in cases.items()}
     released = decoder.open("rsi-generate", cases["normal"])

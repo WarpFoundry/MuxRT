@@ -115,6 +115,7 @@ def load(context):
         output = generate("spec-generate", dict(input_ids=ids, max_new_tokens=2, stop_ids=[]))
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
+    prediction_factory = None
     project_tree = None
 
     def build_draft_selector(draft):
@@ -153,9 +154,12 @@ def load(context):
                 if parents:
                     from .dense_tree_verifier import DenseTreeVerifier
                     options = {"compact_columns": True} if graph_options.get("compact_tree_columns") else {}
+                    if prediction_factory is not None:
+                        options["prediction_factory"] = prediction_factory
                     graph = DenseTreeVerifier(model, layers, capacity, parents, **options)
                 else:
-                    graph = DenseVerifier(model, layers, capacity)
+                    options = {"prediction_factory": prediction_factory} if prediction_factory is not None else {}
+                    graph = DenseVerifier(model, layers, capacity, **options)
             return graph.open()
 
         generate.open_dspark_verifier = open_verifier
@@ -165,13 +169,15 @@ def load(context):
 
     if "stage_providers" in context:
         def bind_stages(selected):
-            nonlocal project_tree
+            nonlocal project_tree, prediction_factory
             confirmed = {}
             for stage, slots in selected.items():
                 for slot, provider in slots.items():
                     build = context["stage_providers"][stage][slot]
                     if (stage, slot) == ("verify", "attention"):
                         build(model)
+                    elif (stage, slot) == ("verify", "prediction"):
+                        prediction_factory = build(model.get_output_embeddings())
                     elif (stage, slot) == ("propose", "kv_cache"):
                         generate.new_dspark_draft_cache = build
                     elif (stage, slot) == ("propose", "tree_projection"):

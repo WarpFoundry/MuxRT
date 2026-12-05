@@ -45,6 +45,14 @@ A Python package target can declare an optional task runner. For example, a mode
 
 The worker calls `bind(model, context, options)` once at startup. Return a callable for one-shot inference or an object with `open` and `step` for cooperative execution. Expose the warmup, fixed-memory, checkpoint and batch callbacks that the target plan declares. A package-local module must be listed in the target files. Use `"source": "installed"` for a trusted adapter installed in the worker environment. If a speculative decoder is configured it binds to the runner's result. Existing factories can continue to supply the complete runner directly. Native and standalone process packages implement their task loop inside their own worker.
 
+
+A Python package factory and its release-local adapters share one import
+namespace. They can exchange a state class imported from a sibling module
+with normal Python type identity. Separate release directories can use the
+same module names. An adapter marked `source: installed` uses the worker
+interpreter's installed module. The worker resolves these entrypoints at load
+time. [Release imports](../src/runtime/release_modules.py) · [Factory and adapter regression](../tests/plugins/task_runner.py)
+
 ## 接入设备插件
 
 可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：

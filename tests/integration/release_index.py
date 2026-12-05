@@ -252,6 +252,24 @@ def probe():
             (store / (candidate["release"]["run"]["sha256"] + "-x")).unlink()
             assert "no compatible optimized release" in build(success=False)
 
+            # A replacement owns its graph format even when its provider ID matches a builtin.
+            device.write_text("""PLUGIN_ID='intel-npu'
+DEVICE_ABI=1
+def probe():
+    return {'domains':{}, 'compute':{'npu:test':dict(ready=True, memory_domains=['cpu:0'], features=[])}}
+def bind_package(queue, target, release):
+    return 'external-graph', {'program':'/bin/false'}, {'bound_blob':target['provider_options']['blob']}
+""")
+            spec = dict(abi=1, model="replacement-test", tasks=["probe"], files=["run"],
+                        targets={"intel-npu": dict(provider_options={"blob": "run"},
+                                                   resident_mib={"cpu:0": 8}, work_mib={}, session_mib={})})
+            (preferred / "muxrt_model.json").write_text(json.dumps(spec))
+            subprocess.run(cmd[:3] + [preferred], check=True)
+            row.clear()
+            row.update(model="replacement-test", release_index=url, device="npu:test")
+            (bound,) = build()["plans"]
+            assert bound["plugin"] == "external-graph" and bound["options"]["bound_blob"] == "run"
+
         finally:
             server.shutdown()
             thread.join()

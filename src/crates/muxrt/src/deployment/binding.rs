@@ -45,7 +45,7 @@ pub fn bind(
     worker_python: Option<&std::path::Path>,
 ) -> Result<Option<(Value, Value)>> {
     let target = config.as_object().context("invalid target")?;
-    let provider = devices::native_target(queue, config);
+    let provider = devices::native_target(queue, config, extension);
     if (config.get("native_worker").is_none() && provider.is_none())
         || (config.get("provider_options").is_some() && provider.is_none())
         || config.get("checkpoint_format").is_some()

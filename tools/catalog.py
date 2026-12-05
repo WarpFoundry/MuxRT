@@ -72,9 +72,10 @@ def build(args):
     if getattr(args, "gpu_reserve_mib", 128) < 0:
         raise ValueError("gpu-reserve-mib must be nonnegative")
     package_binders, memory_probes, compute_probes, plan_profilers = {}, {}, {}, {}
+    provider_overrides = {}
     capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
                                                  getattr(args,"disable_device_plugin",[]),
-                                                 package_binders=package_binders, memory_probes=memory_probes, compute_probes=compute_probes, plan_profilers=plan_profilers)
+                                                 package_binders=package_binders, memory_probes=memory_probes, compute_probes=compute_probes, plan_profilers=plan_profilers, provider_overrides=provider_overrides)
     features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))
     for device in allowed:
@@ -103,7 +104,7 @@ def build(args):
     if cloud_rows:
         from release_index import resolve_cloud
 
-        cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline)
+        cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline, provider_overrides)
         resolutions = cloud["release_resolution"]
         selected_cloud = iter(cloud["plans"])
     for folder, row in models:

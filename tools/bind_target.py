@@ -8,18 +8,21 @@ from urllib.parse import quote
 
 from catalog import ROOT, model_package
 from deployment import python_plugin_name
-from runtime.extension import IncompatibleTarget, load_module
+from runtime.device_plugins import registered
+from runtime.extension import IncompatibleTarget
 
 
 def package_binders(extension, providers):
-    defaults = sorted((ROOT / "src/plugins/devices").glob("*/device_plugin.py"))
-    overrides = map(Path, extension.get("device_plugins", []))
-    binders = {}
-    for path in [*defaults, *overrides]:
-        module = load_module(path)
-        if module.PLUGIN_ID in providers:
-            binders[module.PLUGIN_ID] = getattr(module, "bind_package", None)
-    return binders
+    paths = extension.get("provider_overrides")
+    overrides = (paths.values() if paths is not None else extension.get("device_plugins", []))
+    modules, errors = registered(ROOT, map(Path, overrides))
+    if paths is not None:
+        for name in providers.intersection(paths):
+            item = modules.get(name)
+            if item is None or not item[1] or item[0].__file__ != paths[name]:
+                raise ValueError(f"selected device provider {name} unavailable: {errors.get(paths[name], paths[name])}")
+    return {name: getattr(module, "bind_package", None)
+            for name, (module, _) in modules.items() if name in providers}
 
 
 def bind(req):

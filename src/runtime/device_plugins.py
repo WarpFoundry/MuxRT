@@ -2,10 +2,10 @@
 from runtime.extension import load_module
 
 
-def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None, compute_probes=None, plan_profilers=None):
+def registered(root, extensions):
     paths = sorted((root / "src/plugins/devices").glob("*/device_plugin.py"))
     providers, errors = {}, {}
-    for group in [paths, extensions]:
+    for group, external in [(paths, False), (extensions, True)]:
         seen = set()
         for path in group:
             try:
@@ -19,11 +19,17 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
             if name in seen:
                 raise ValueError(f"duplicate device plugin ID {name}")
             seen.add(name)
-            providers[name] = module
+            providers[name] = (module, external)
 
+    return providers, errors
+
+
+def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None,
+             compute_probes=None, plan_profilers=None, provider_overrides=None):
+    providers, errors = registered(root, extensions)
     domains, compute, resolvers = {}, {}, []
     queue_monitors = {}
-    for name, module in providers.items():
+    for name, (module, external) in providers.items():
         if name in disabled:
             continue
         try:
@@ -43,6 +49,8 @@ def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_p
             memory_probes[name] = {"domains": sorted(memory), "command": report["memory_probe"]}
         if report.get("compute_probe"):
             queue_monitors[name] = report["compute_probe"]
+        if external and provider_overrides is not None:
+            provider_overrides[name] = module.__file__
         domains.update(memory)
         compute.update(queues)
         if package_binders is not None and hasattr(module, "bind_package"):

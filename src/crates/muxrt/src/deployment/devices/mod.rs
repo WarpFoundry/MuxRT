@@ -30,8 +30,21 @@ const PROVIDERS: &[Provider] = &[
     },
 ];
 
-pub(super) fn native_target(queue: &Value, target: &Value) -> Option<NativeTarget> {
-    let provider = PROVIDERS.iter().find(|p| queue["provider"] == p.id)?;
+pub(super) fn native_target(
+    queue: &Value,
+    target: &Value,
+    extension: &Value,
+) -> Option<NativeTarget> {
+    let id = queue["provider"].as_str()?;
+    // Older catalog adapters supplied only paths. Their Python registry knows the IDs.
+    let legacy_overrides = extension.get("provider_overrides").is_none()
+        && extension["device_plugins"]
+            .as_array()
+            .is_some_and(|paths| !paths.is_empty());
+    if legacy_overrides || extension["provider_overrides"].get(id).is_some() {
+        return None;
+    }
+    let provider = PROVIDERS.iter().find(|p| id == p.id)?;
     (provider.native_target?)(target)
 }
 
@@ -87,12 +100,21 @@ mod tests {
     fn native_bindings_require_both_the_provider_and_its_target_format() {
         let queue = json!({"provider": "intel-npu"});
         let graph = json!({"provider_options": {"blob": "compiled"}});
-        assert_eq!(native_target(&queue, &graph).unwrap().plugin, "intel-npu");
+        assert_eq!(
+            native_target(&queue, &graph, &Value::Null).unwrap().plugin,
+            "intel-npu"
+        );
         for other in ["cuda", "external"] {
-            assert!(native_target(&json!({"provider": other}), &graph).is_none());
+            assert!(native_target(&json!({"provider": other}), &graph, &Value::Null).is_none());
         }
+        let replaced = json!({"provider_overrides": {"intel-npu": "/devices/alternative.py"}});
+        assert!(native_target(&queue, &graph, &replaced).is_none());
+        let unrelated = json!({"provider_overrides": {"external": "/devices/other.py"}});
+        assert!(native_target(&queue, &graph, &unrelated).is_some());
+        let legacy = json!({"device_plugins": ["/devices/alternative.py"]});
+        assert!(native_target(&queue, &graph, &legacy).is_none());
         let batched = json!({"provider_options": {"blob":"compiled", "batch_graphs":{}}});
-        assert!(native_target(&queue, &batched).is_none());
-        assert!(native_target(&queue, &json!({"native_worker":"program"})).is_none());
+        assert!(native_target(&queue, &batched, &Value::Null).is_none());
+        assert!(native_target(&queue, &json!({"native_worker":"program"}), &Value::Null).is_none());
     }
 }

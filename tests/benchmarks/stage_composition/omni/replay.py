@@ -224,11 +224,14 @@ def main():
                 requests=rows,
                 interleaved_image_audio_match=True,
                 overlap_us=min(last) - max(first),
+                ready_ms=ready_ms,
+                step_slice_ms=args.step_slice_ms,
+                worker_pid=instance["host_cpu"]["pid"],
+                fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
+                controller_sha256=controller_digest,
             )
             if paired:
-                evidence.update(ready_ms=ready_ms, step_slice_ms=args.step_slice_ms, paired=paired, worker_pid=instance["host_cpu"]["pid"],
-                                fixed_mib=instance["load_report"]["fixed_memory"]["reserved_mib"],
-                                controller_sha256=controller_digest)
+                evidence["paired"] = paired
             args.output.write_text(json.dumps(evidence, indent=2) + "\n")
 
 

@@ -101,8 +101,10 @@ def main():
     ):
         plans = call(sock, {"instances": True})["instances"]
         (plan,) = plans
+        start_requested = monotonic()
         instance = start_ready(sock, plan)
         if args.receipt:
+            ready_ms = (monotonic() - start_requested) * 1000
             started = worker_receipt(instance)
 
         task = "rsi-generate" if args.mtp else "spec-generate"
@@ -188,7 +190,7 @@ def main():
                 if grants != [started["fixed_mib"]]:
                     raise ValueError("live worker grant differs from the scheduler reservation")
             receipt = dict(plan=plan, model=model, revision=selected["revision"], profile=selected["profile"],
-                           compute=selected["compute"], requests=len(reference), worker=started,
+                           compute=selected["compute"], requests=len(reference), worker=started, manual_start_to_ready_ms=ready_ms,
                            request_policy=dict(task=task, max_output_tokens=args.tokens, explicit_stop_ids=args.stop_id),
                            trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
                            controller_sha256=controller_digest)

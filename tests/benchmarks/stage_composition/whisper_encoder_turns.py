@@ -3,7 +3,7 @@
 from runtime.cooperation import yield_requested
 
 
-def bind(backend, split, prepare, log_mel):
+def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
     model = backend.model
     torch = backend.torch
     if backend.managed is not None or not 0 < split < model.encoder_layers:
@@ -47,6 +47,11 @@ def bind(backend, split, prepare, log_mel):
         return finish()
 
     def turns(waveform, pcm_bytes):
+        if yield_before_encoding and yield_requested():
+            yield dict(phase="asr_waveform_ready", next_phase="asr_encode",
+                       work=dict(unit="audio_samples", count=0),
+                       telemetry=dict(session_allocated_bytes={
+                           model.cuda_domain: waveform.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
         samples.copy_(waveform)
         del waveform
         first_graph.replay()
@@ -64,3 +69,7 @@ def bind(backend, split, prepare, log_mel):
         return finish()
 
     model.encode, model.encode_turns = warmup, turns
+
+
+def bind_waveform_handoff(backend, split, prepare, log_mel):
+    bind(backend, split, prepare, log_mel, yield_before_encoding=True)

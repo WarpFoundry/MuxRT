@@ -17,9 +17,9 @@ def check(package):
     sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "src")]
     from embedding_stage_worker import load_staged
 
-    backend = load_staged(plan)
     selection = {stage: {slot: v["provider"] for slot, v in slots.items()}
                  for stage, slots in target["stage_composition"]["stages"].items()}
+    backend = load_staged(dict(plan, stage_bindings=selection))
     assert "turn" not in selection["encode"]
     assert backend.bind_stages(selection) == selection
     rows = [dict(texts=["", "查询进度。"], return_usage=True), dict(texts=["Hello!"], return_usage=True)]

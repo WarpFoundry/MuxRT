@@ -1,6 +1,10 @@
 """Whisper regression package selecting encoder and greedy-decoder providers at load."""
 
+from pathlib import Path
 from types import SimpleNamespace
+
+from runtime.release_modules import stage_loader
+
 
 def waveform_frontend(extractor, torch):
     import numpy as np
@@ -71,15 +75,9 @@ def graph_encoder(backend, waveform):
     return forward
 
 
-def load_staged(plan):
-    from pathlib import Path
-    from runtime.release_modules import ReleaseModules
+def _load_staged(plan, stages):
     from worker import load
 
-    entries = plan["options"].get("stage_entrypoints", {})
-    stages = ReleaseModules(Path(__file__).resolve().parents[1]).stage_providers(
-        plan.get("stage_bindings", {}), entries
-    ) if entries else {}
     backend = load(plan)
     model = backend.model
 
@@ -89,7 +87,10 @@ def load_staged(plan):
             for slot, provider in slots.items():
                 if (stage, slot) == ("encode", "forward"):
                     # Keep the package's complete encoder as one callable.
-                    if provider in ("whisper.audio.graph", "whisper.waveform.graph"):
+                    if factory := stages.get(stage, {}).get(slot):
+                        prepare, log_mel = waveform_frontend(model.features, backend.torch)
+                        factory(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel)
+                    elif provider in ("whisper.audio.graph", "whisper.waveform.graph"):
                         model.encode = graph_encoder(
                             backend, provider == "whisper.waveform.graph"
                         )
@@ -127,6 +128,9 @@ def load_staged(plan):
 
     backend.bind_stages = bind_stages
     return backend
+
+
+load_staged = stage_loader(_load_staged, Path(__file__).resolve().parents[1])
 
 
 if __name__ == "__main__":

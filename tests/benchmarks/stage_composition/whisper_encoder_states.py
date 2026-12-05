@@ -9,14 +9,14 @@ from tempfile import TemporaryDirectory
 import wave
 
 
-def audit(package, wav):
+def audit(package, wav, waveform_handoff=False):
     meta = json.loads((package / "muxrt_model.json").read_text())
     options = meta["targets"]["cuda"]["worker_options"]
     sys.path.insert(0, str(package / "worker"))
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
     from worker import load
     from whisper_stage_worker import waveform_frontend
-    from whisper_encoder_turns import bind
+    from runtime.release_modules import ReleaseModules
     import numpy as np
     import torch
     from runtime import cooperation
@@ -39,16 +39,36 @@ def audit(package, wav):
         signals = [pcm, pcm[::-1], pcm[:16000], np.zeros(32000, dtype=np.float32)]
         waves = [prepare(s, 16000, "pt").input_features.cuda() for s in signals]
         expected = [eager(mel(s)) for s in waves]
+        target = meta["targets"]["cuda"]
+        provider = target["stage_composition"]["stages"]["encode"]["forward"]["provider"]
+        exports = ReleaseModules(package).stage_providers(
+            {"encode": {"forward": provider}}, target.get("stage_entrypoints", {}))
+        if "encode" in exports:
+            bind = exports["encode"]["forward"]
+        else:
+            from whisper_encoder_turns import bind
         bind(backend, options["encoder_layer_boundary"], prepare, mel)
         model.encode(waves[0])  # Package startup captures and warms both halves.
         states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
         hint.write_bytes(b"\1")
         boundaries = [next(state) for state in states[:3]]
-        assert all(b["phase"] == "asr_encoder_layers" for b in boundaries)
-        states[1].close()
+        if waveform_handoff:
+            for i, boundary in enumerate(boundaries):
+                assert boundary["phase"] == "asr_waveform_ready"
+                assert boundary["work"]["count"] == 0
+                assert boundary["telemetry"]["session_allocated_bytes"] == {
+                    model.cuda_domain: waves[i].untyped_storage().nbytes(), "cpu:0": len(signals[i]) * 2}
+            states[1].close()
+            assert next(states[3])["phase"] == "asr_waveform_ready"
+            layers = [next(states[i]) for i in (0, 2, 3)]
+            states[3].close()
+        else:
+            layers = boundaries
+            states[1].close()
+        assert all(b["phase"] == "asr_encoder_layers" for b in layers)
         hint.write_bytes(b"\0")
         checked = []
-        for i in (3, 2, 0):
+        for i in ((2, 0) if waveform_handoff else (3, 2, 0)):
             try:
                 next(states[i])
             except StopIteration as done:
@@ -61,12 +81,14 @@ def audit(package, wav):
                     assert torch.equal(actual, reference), i
                     count += actual.numel()
             checked.append(dict(session=i, exact_elements=count))
-        return dict(checked=checked, cancelled_session=1, boundaries=boundaries)
+        return dict(checked=checked, cancelled_session=1, boundaries=boundaries,
+                    cancelled_at_layer=[3] if waveform_handoff else [1])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("package", "wav", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--waveform-handoff", action="store_true")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(audit(args.package, args.wav), indent=2) + "\n")
+    args.output.write_text(json.dumps(audit(args.package, args.wav, args.waveform_handoff), indent=2) + "\n")

@@ -1,5 +1,8 @@
 """Exercise a package-provided tensor stage with a bounded, instance-owned CUDA graph."""
 
+from pathlib import Path
+
+from runtime.release_modules import stage_loader
 from worker import load, serve
 
 
@@ -34,18 +37,13 @@ def capture(backend, width, length, encode):
     return forward
 
 
-def load_staged(plan):
+def _load_staged(plan, exports):
     backend = load(plan)
     model = backend.model
     eager = model.encode_inputs
     width, length = plan["options"]["graph_shape"]
 
     def bind(selected):
-        from pathlib import Path
-        from runtime.release_modules import ReleaseModules
-
-        entries = plan["options"].get("stage_entrypoints", {})
-        exports = ReleaseModules(Path(__file__).resolve().parents[1]).stage_providers(selected, entries) if entries else {}
         input_factory = exports.get("prepare", {}).get("tokenize")
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
@@ -99,6 +97,9 @@ def load_staged(plan):
 
     backend.bind_stages = bind
     return backend
+
+
+load_staged = stage_loader(_load_staged, Path(__file__).resolve().parents[1])
 
 
 if __name__ == "__main__":

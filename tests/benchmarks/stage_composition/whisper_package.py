@@ -8,7 +8,9 @@ import shutil
 
 
 def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
-          encoder_boundary=None, architecture=None, decoder_graph=None):
+          encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False):
+    if waveform_handoff and encoder_boundary is None:
+        raise ValueError("a waveform handoff needs a split waveform encoder")
     if decoder_turn_steps < 1:
         raise ValueError("decoder_turn_steps must be positive")
     if report_once and decoder_turn_steps == 1:
@@ -50,6 +52,8 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         "mel-graph": "whisper.audio.graph",
         "waveform-graph": "whisper.waveform.graph" if encoder_boundary is None else "whisper.waveform.split-graph",
     }[encoder]
+    if waveform_handoff:
+        encoder = "whisper.waveform.ready-handoff"
     if encoder != "whisper.audio":
         target["worker_options"].pop("weight_stream_mib", None)
     target["stage_composition"] = dict(
@@ -76,6 +80,9 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         manifest["files"].append(turns)
         symbol = "report_turn" if report_once else "decoder_turns"
         target["stage_entrypoints"] = {provider: f"worker.whisper_decoder_turns:{symbol}"}
+    if encoder_boundary is not None:
+        symbol = "bind_waveform_handoff" if waveform_handoff else "bind"
+        target.setdefault("stage_entrypoints", {})[encoder] = f"worker.whisper_encoder_turns:{symbol}"
     if decoder_graph is not None:
         if architecture is None or target["worker_options"].get("weight_stream_mib"):
             raise ValueError("the token graph needs a resident model with a decoder sequence interface")
@@ -108,6 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("--encoder-boundary", type=int)
     parser.add_argument("--architecture", type=Path)
     parser.add_argument("--decoder-graph", type=Path, help="bind an external resident token-sequence provider")
+    parser.add_argument("--waveform-handoff", action="store_true", help="yield prepared waveform storage before encoder dispatch on demand")
     args = parser.parse_args()
     stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
-          args.encoder_boundary, args.architecture, args.decoder_graph)
+          args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff)

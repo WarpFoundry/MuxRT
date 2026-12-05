@@ -21,9 +21,9 @@ def check(package, body):
     from runtime import cooperation
     from embedding_stage_worker import load_staged
 
-    backend = load_staged(plan)
     bindings = {stage: {name: slot["provider"] for name, slot in slots.items()}
                 for stage, slots in target["stage_composition"]["stages"].items()}
+    backend = load_staged(dict(plan, stage_bindings=bindings))
     assert backend.bind_stages(bindings) == bindings
     texts = body["texts"]
     with TemporaryDirectory() as tmp, backend.torch.inference_mode():

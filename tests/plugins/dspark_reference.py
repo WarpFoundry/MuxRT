@@ -29,6 +29,45 @@ class DSparkVerification(unittest.TestCase):
             setattr(draft_cfg, k, v)
         cls.draft = Qwen3DSparkModel(draft_cfg).eval()
 
+    def test_bound_draft_cache_owns_each_session_and_rejects_excess_context_at_open(self):
+        from plugins.decoding.draft_cache import DensePrefixCache
+        from runtime.extension import PlanInputMismatch
+
+        allocated = []
+
+        def allocate(capacity):
+            cache = DensePrefixCache(capacity)
+            allocated.append(cache)
+            return cache
+
+        target = SimpleNamespace(speculative_target=self.target, new_dspark_draft_cache=allocate)
+        with self.assertRaisesRegex(ValueError, "positive plan context"):
+            DSpark(target, self.draft, .3)
+        plugin = DSpark(target, self.draft, .3, context_limit=16)
+        inputs = [dict(input_ids=ids, max_new_tokens=12, stop_ids=[]) for ids in ([1, 17, 6], [3, 9, 22, 4])]
+        with self.assertRaises(PlanInputMismatch):
+            plugin.open("spec-generate", dict(inputs[1], max_new_tokens=13))
+        self.assertFalse(allocated)
+        control = DSpark(SimpleNamespace(speculative_target=self.target), self.draft, .3)
+
+        def finish(runner, session):
+            while "output" not in (reply := runner.step(session)):
+                pass
+            session.close()
+            return reply["output"]
+
+        expected = [finish(control, control.open("spec-generate", data)) for data in inputs]
+        sessions = [plugin.open("spec-generate", data) for data in inputs]
+        for _ in range(2):  # Prefill, then one verified proposal from each request.
+            for session in sessions:
+                self.assertNotIn("output", plugin.step(session))
+        self.assertEqual([cache.capacity for cache in allocated], [15 + self.draft.block_size, 16 + self.draft.block_size])
+        self.assertNotEqual(allocated[0].layers[0][0].data_ptr(), allocated[1].layers[0][0].data_ptr())
+        for session, reference in zip(sessions, expected):
+            result = finish(plugin, session)
+            for key in ("token_ids", "verification_steps", "accepted_tokens"):
+                self.assertEqual(result[key], reference[key])
+
     def compare(self, target, draft, cap, stops):
         # Upstream initialization normally selects a CUDA rank and builds real checkpoints.
         # Only model placement/loading is supplied here; its decoding loop remains unchanged.

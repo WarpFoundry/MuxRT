@@ -16,8 +16,12 @@ class DecodeSession:
 
 
 class DSpark:
-    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0, side_branches=False, branch_lengths=None, proposal_horizon=None):
+    def __init__(self, target, draft, threshold, rounds_per_step=1, lookup_width=0, lookup_ngram=5, extension_width=0, side_branches=False, branch_lengths=None, proposal_horizon=None, *, context_limit=None):
         self.target = target
+        self.new_draft_cache = getattr(target, "new_dspark_draft_cache", None)
+        self.draft_context_limit = context_limit if self.new_draft_cache is not None else None
+        if self.new_draft_cache is not None and (type(context_limit) is not int or context_limit < 1):
+            raise ValueError("a bounded DSpark draft cache requires a positive plan context")
         self.decoder = target.speculative_target
         self.draft = draft
         self.threshold = threshold
@@ -49,16 +53,23 @@ class DSpark:
 
     def open(self, task, payload):
         if task == "spec-generate":
-            return DecodeSession(self.rounds(payload))
+            return self.open_decode(payload)
         prepare = getattr(self.target, "prepare_speculative_request", None)
         if prepare:
             prepared = prepare(task, payload)
             if prepared is not None:
                 request, format_output = prepared
-                return DecodeSession(self.rounds(request), format_output)
+                return self.open_decode(request, format_output)
         if callable(getattr(self.target, "open", None)):
             return self.target.open(task, payload)
         return DecodeSession(self.forward(task, payload))
+
+    def open_decode(self, payload, format_output=None):
+        if (self.draft_context_limit is not None and
+                len(payload["input_ids"]) + payload["max_new_tokens"] > self.draft_context_limit):
+            from runtime.extension import PlanInputMismatch
+            raise PlanInputMismatch("request exceeds the profiled DSpark draft cache context")
+        return DecodeSession(self.rounds(payload), format_output)
 
     def forward(self, task, payload):
         yield dict(phase="forward", work=dict(unit="calls", count=1), output=self.target(task, payload))
@@ -185,7 +196,10 @@ class DSpark:
         width = self.proposal_width
         positions = torch.arange(len(ids) + cap + width + 1, device=device)[None, :]
         target_cache = verifier.cache if verifier is not None else DynamicCache()
-        draft_cache = DynamicCache()
+        if self.new_draft_cache is None:
+            draft_cache = DynamicCache()
+        else:
+            draft_cache = self.new_draft_cache(len(ids) + cap + width)
         layers = self.draft.target_layer_ids
         prefill = self.decoder(input_ids=prompt, past_key_values=target_cache,
                                use_cache=True, output_hidden_states=True, logits_to_keep=1)
@@ -382,7 +396,8 @@ def bind(target, context, options):
     return DSpark(target, draft, threshold, int(options.get("rounds_per_step", 1)),
                   int(options.get("lookup_width", 0)), int(options.get("lookup_ngram", 5)),
                   int(options.get("extension_width", 0)), bool(options.get("side_branches", False)),
-                  options.get("branch_lengths"), options.get("proposal_horizon"))
+                  options.get("branch_lengths"), options.get("proposal_horizon"),
+                  context_limit=context.get("plan", {}).get("context"))
 
 
 bind.requires_bound_target = True

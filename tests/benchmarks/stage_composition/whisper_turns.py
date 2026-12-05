@@ -59,7 +59,11 @@ def replay(packages, wav, binary, worker, outside_pool_mib=192):
                 assert all(t <= limit for turns in widths.values() for t in turns)
                 if limit > 1:
                     assert max(widths["full"]) > 1
-                arms[label] = dict(outputs=outputs, widths=widths, stages=report["stage_bindings"],
+                probes = report.get("plugin_warmups", {})
+                selected = report["stage_bindings"]["decode"].get("tokens")
+                if selected is not None:
+                    assert probes[selected]["ready"]
+                arms[label] = dict(plugin_warmups=probes, outputs=outputs, widths=widths, stages=report["stage_bindings"],
                                    fixed=report["fixed_memory"])
     control, bounded = arms["control"], arms["bounded"]
     assert control["outputs"] == bounded["outputs"]

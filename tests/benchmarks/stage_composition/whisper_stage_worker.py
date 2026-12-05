@@ -99,6 +99,8 @@ def load_staged(plan):
                         bind(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel)
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
+                elif (stage, slot) == ("decode", "tokens"):
+                    backend.plugin_warmups = {provider: stages[stage][slot](backend)}
                 elif (stage, slot) == ("decode", "turn"):
                     backend.step_with_budget = stages[stage][slot](backend, plan["options"]["decoder_turn_steps"])
                 elif (stage, slot, provider) == (

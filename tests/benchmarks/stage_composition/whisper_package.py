@@ -8,7 +8,7 @@ import shutil
 
 
 def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
-          encoder_boundary=None, architecture=None):
+          encoder_boundary=None, architecture=None, decoder_graph=None):
     if decoder_turn_steps < 1:
         raise ValueError("decoder_turn_steps must be positive")
     if report_once and decoder_turn_steps == 1:
@@ -76,6 +76,21 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         manifest["files"].append(turns)
         symbol = "report_turn" if report_once else "decoder_turns"
         target["stage_entrypoints"] = {provider: f"worker.whisper_decoder_turns:{symbol}"}
+    if decoder_graph is not None:
+        if architecture is None or target["worker_options"].get("weight_stream_mib"):
+            raise ValueError("the token graph needs a resident model with a decoder sequence interface")
+        module = "worker/whisper_decode_graph.py"
+        shutil.copyfile(decoder_graph, destination / module)
+        attention = decoder_graph.with_name("whisper_single_query.py")
+        shutil.copyfile(attention, destination / "worker" / attention.name)
+        manifest["files"].extend([module, "worker/" + attention.name])
+        provider = "whisper.decoder.session-graph"
+        contract = dict(name="whisper.greedy-sequence", version=1,
+                        attributes=dict(state="exclusive-or-private", selection="suppressed-argmax"))
+        composition = target["stage_composition"]
+        composition["stages"]["decode"]["tokens"] = dict(requires=contract, provider=provider)
+        composition["providers"][provider] = dict(offers=contract, devices=["cuda"], warmup={})
+        target.setdefault("stage_entrypoints", {})[provider] = "worker.whisper_decode_graph:bind"
     # Replace the hard link before writing the package-specific manifest.
     declaration.unlink()
     declaration.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -92,6 +107,7 @@ if __name__ == "__main__":
     parser.add_argument("--report-once", action="store_true")
     parser.add_argument("--encoder-boundary", type=int)
     parser.add_argument("--architecture", type=Path)
+    parser.add_argument("--decoder-graph", type=Path, help="bind an external resident token-sequence provider")
     args = parser.parse_args()
     stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
-          args.encoder_boundary, args.architecture)
+          args.encoder_boundary, args.architecture, args.decoder_graph)

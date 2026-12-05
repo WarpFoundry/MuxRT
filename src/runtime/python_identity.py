@@ -49,6 +49,10 @@ def identity():
     result = [sys.version, sorted(versions)]
     modules = json.loads(os.environ.get("MUXRT_PROFILE_ADAPTERS", "[]"))
     dependencies = json.loads(os.environ.get("MUXRT_PROFILE_MODULES", "[]"))
+    # An unmarked catalog may launch the engine package worker. Its activation
+    # code participates even when the release exposes no external adapter.
+    if sys.argv[1:] != ["--abi-worker"]:
+        dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension"))
     if modules or dependencies:
         if "__file__" not in globals():
             return None

@@ -600,3 +600,19 @@ can report those bytes without a separate control-plane command per copy.
 [Package builder](../tests/benchmarks/stage_composition/embedding_package.py) ·
 [Graph implementations](../tests/benchmarks/stage_composition/embedding_graph.py) ·
 [CUDA measurements](../tests/evidence/stage-composition/plugin-boundaries/embedding-graph-io/README.md)
+
+### Startup measurements for Python releases
+
+The engine-managed Python worker includes its stage binding and activation
+modules in the memory profile identity, including for a package with an
+internal forward and no external adapter. A change to the loaded code triggers
+a new measurement before a cached memory budget can be reused. The release
+revision can remain the same across this change.
+
+An ABI worker with its own entry script gets its own identity probe mode. The
+package can name external code used by its memory profile in
+`memory_profile.python_modules`. An older file-based Python probe with no
+worker-mode argument also fingerprints the engine loader. An old inline probe
+that cannot locate the module files falls back to measuring on startup.
+[GPU regression](../tests/runtime/installed_stage_profile.py) ·
+[Before and after receipts](../tests/evidence/stage-composition/plugin-boundaries/internal-stage-profile.json)

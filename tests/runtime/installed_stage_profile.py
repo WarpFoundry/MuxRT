@@ -30,7 +30,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, change_loader=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -46,6 +46,20 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
                                          providers={"gpu": dict(offers=contract, devices=["cuda"])}))
     if helper:
         target["memory_profile"]["python_modules"] = ["installed_projection.storage"]
+    if builtin_stage:
+        del target["task_runner"]
+        (package / "model.py").write_text(
+            "import torch\n"
+            "from runtime.release_modules import SIZE\n"
+            "def load(context):\n"
+            "    def bind(selected):\n"
+            "        predict.table = torch.full((SIZE,), 2, device='cuda', dtype=torch.int8)\n"
+            "        return selected\n"
+            "    def predict(task, values):\n"
+            "        return [int(predict.table[0].item()) * x for x in values]\n"
+            "    predict.bind_stages = bind\n"
+            "    return predict\n"
+        )
     spec = dict(abi=1, model="projection", entrypoint="model:load", tasks=["project"],
                 files=["model.py"], targets={"cuda": target})
     (package / "muxrt_model.json").write_text(json.dumps(spec))
@@ -175,6 +189,7 @@ if __name__ == "__main__":
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
     mode.add_argument("--change-loader", action="store_true", help="replace only the engine plugin loader")
+    mode.add_argument("--builtin-stage", action="store_true", help="change only the engine loader for a release with an internal stage")
     mode.add_argument("--change-context", action="store_true", help="replace a device context at the same size and mtime")
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
     args = cli.parse_args()
@@ -182,7 +197,8 @@ if __name__ == "__main__":
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(),
                      helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
-                     change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader,
+                     change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
+                     builtin_stage=args.builtin_stage,
                      prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1

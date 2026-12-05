@@ -144,7 +144,7 @@ def build_target(
         command = {
             "program": args.python,
             "args": [str(root / "src/runtime/abi_worker.py"), f"@release/{entry}"],
-            "profile_identity_args": [str(root / "src/runtime/python_identity.py")],
+            "profile_identity_args": [str(root / "src/runtime/python_identity.py"), "--abi-worker"],
             "env": queue.get("worker_env", {}),
         }
         if "stage_entrypoints" in target:

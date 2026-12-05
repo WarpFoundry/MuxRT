@@ -1,4 +1,5 @@
 """Import a trusted entry file as a package so its relative imports resolve beside it."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import sys
@@ -20,16 +21,23 @@ class SessionBusy(ValueError):
         self.owner = owner
 
 
-def load_module(path):
+def load_module(path, *, source_identity=False):
     path = Path(path).resolve()
     name = f"_muxrt_plugin_{abs(hash(path))}_{path.stem}"
+    source = path.read_bytes() if source_identity else None
+    if source is not None:
+        name += "_" + hashlib.sha256(source).hexdigest()
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[str(path.parent)])
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:
-        spec.loader.exec_module(module)
+        if source is None:
+            spec.loader.exec_module(module)
+        else:
+            # External registration files can be replaced within one timestamp tick.
+            exec(compile(source, str(path), "exec", dont_inherit=True), module.__dict__)
     except Exception:
         del sys.modules[name]
         raise

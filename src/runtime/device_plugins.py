@@ -9,7 +9,7 @@ def registered(root, extensions):
         seen = set()
         for path in group:
             try:
-                module = load_module(path)
+                module = load_module(path, source_identity=external)
                 name = module.PLUGIN_ID
                 if module.DEVICE_ABI != 1:
                     raise ValueError("unsupported device plugin ABI")

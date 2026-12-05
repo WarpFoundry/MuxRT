@@ -1,6 +1,7 @@
 """Exercise a trusted out-of-tree device provider, with real hardware inventory reported separately."""
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,10 +10,29 @@ import tempfile
 from tests.integration.service import ROOT
 
 
+def check_registration_update(root):
+    sys.path.insert(0, str(ROOT / "src"))
+    from runtime.device_plugins import registered
+
+    entry = root / "registration.py"
+    def revision(value):
+        entry.write_text(f"PLUGIN_ID='edge'\nDEVICE_ABI=1\nVALUE={value}\n")
+        os.utime(entry, (1000, 1000))
+        providers, errors = registered(root, [entry])
+        assert not errors
+        return providers["edge"][0]
+
+    before = revision(1)
+    after = revision(2)
+    assert before.VALUE == 1 and after.VALUE == 2 and before is not after
+    assert revision(2) is after
+
+
 def trial():
     model=ROOT/"examples/recurrent_sensor"
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)
+        check_registration_update(folder)
         plugin=folder/"device_plugin.py"
         (folder/"caps.py").write_text('QUEUE = "protocol-test:0"\n')
         plugin.write_text('''from .caps import QUEUE

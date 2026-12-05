@@ -1331,15 +1331,7 @@ impl Dispatcher {
                 e.batch_group = None;
                 return None;
             }
-            e.input_target_ms = None;
-            e.input_wait = true;
-            e.last_boundary_next_sequence = Some(e.next_input);
-            e.batch_group = None;
-            return Some((
-                id,
-                json!({"await_input":true,"next_sequence":e.next_input,
-                                    "partial":boundary.update}),
-            ));
+            return Some((id, e.input_boundary_reply(boundary.update)));
         }
         if released {
             let e = self.entries.remove(&id)?;

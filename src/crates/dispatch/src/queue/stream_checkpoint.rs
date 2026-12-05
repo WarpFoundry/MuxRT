@@ -90,10 +90,18 @@ impl Entry {
         let protection = self.protection.as_mut().unwrap();
         let partial = Arc::unwrap_or_clone(protection.pending.take().unwrap());
         protection.replay = None;
+        let mut reply = self.input_boundary_reply(partial);
+        reply["checkpoint"] = result;
+        reply
+    }
+
+    pub(super) fn input_boundary_reply(&mut self, partial: Value) -> Value {
         self.input_target_ms = None;
         self.input_wait = true;
         self.last_boundary_next_sequence = Some(self.next_input);
-        json!({"await_input":true,"next_sequence":self.next_input,"partial":partial,"checkpoint":result})
+        let mut reply = json!({"await_input":true,"next_sequence":self.next_input});
+        reply["partial"] = partial;
+        reply
     }
 }
 

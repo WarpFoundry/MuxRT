@@ -19,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Worker output and telemetry are model-owned JSON. The transport has already
+// Terminal outputs, partial updates and telemetry are model-owned JSON. The transport has already
 // parsed them. Decode the typed scheduling fields while retaining those trees.
 fn decode_progress(mut frame: Value) -> serde_json::Result<Progress> {
     let Some(fields) = frame.as_object_mut() else {
@@ -27,7 +27,14 @@ fn decode_progress(mut frame: Value) -> serde_json::Result<Progress> {
     };
     let output = fields.remove("output").filter(|value| !value.is_null());
     let telemetry = fields.remove("telemetry").unwrap_or(Value::Null);
+    let partial = fields
+        .get_mut("input_boundary")
+        .and_then(Value::as_object_mut)
+        .and_then(|boundary| boundary.remove("update"));
     let mut progress: Progress = serde_json::from_value(frame)?;
+    if let (Some(boundary), Some(update)) = (&mut progress.input_boundary, partial) {
+        boundary.update = update;
+    }
     progress.output = output;
     progress.telemetry = telemetry;
     Ok(progress)
@@ -577,6 +584,19 @@ impl Instance {
 #[cfg(test)]
 mod progress_tests {
     use super::*;
+
+    #[test]
+    fn move_partial_results_without_changing_boundary_validation() {
+        let frame = json!({"phase":"listen","input_boundary":{"update":{"samples":[1,2,3]}}});
+        let original = frame["input_boundary"]["update"]["samples"].as_array().unwrap().as_ptr();
+        let update = decode_progress(frame).unwrap().input_boundary.unwrap().update;
+        assert_eq!(update["samples"].as_array().unwrap().as_ptr(), original);
+        for boundary in [json!({}), json!({"update":null})] {
+            assert!(decode_progress(json!({"phase":"listen","input_boundary":boundary}))
+                .unwrap().input_boundary.unwrap().update.is_null());
+        }
+        assert!(decode_progress(json!({"phase":"listen","input_boundary":42})).is_err());
+    }
 
     #[test]
     fn move_package_payloads_and_validate_scheduling_fields() {

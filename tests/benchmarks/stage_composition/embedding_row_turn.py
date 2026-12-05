@@ -3,7 +3,7 @@
 from runtime.cooperation import yield_requested
 
 
-def bind_rows(backend, shape, minimum, encode, capture):
+def bind_rows(backend, shape, minimum, encode, capture, *, prepare=None, yield_after_prepare=False):
     model = backend.model
     width, length = shape
     if not 1 <= width <= 8 or not 1 <= length <= model.limit:
@@ -15,13 +15,17 @@ def bind_rows(backend, shape, minimum, encode, capture):
     rows_graph = capture(backend, width, length, cls)
     original = backend.openers["embedding"]
 
+    if prepare is None:
+        def prepare(texts):
+            batch = model.tokenizer(texts, padding=True, return_tensors="pt")
+            return batch.input_ids, batch.token_type_ids, batch.attention_mask
+
     def steps(data):
         texts = model.texts(data)
         if len(texts) * length < minimum:
             yield from original(data)
             return
-        batch = model.tokenizer(texts, padding=True, return_tensors="pt")
-        ids, types, mask = batch.input_ids, batch.token_type_ids, batch.attention_mask
+        ids, types, mask = prepare(texts)
         if ids.shape[1] > model.limit:
             raise ValueError("text exceeds model context")
         counts = mask.sum(dim=1).tolist()
@@ -30,6 +34,9 @@ def bind_rows(backend, shape, minimum, encode, capture):
             yield dict(phase="embedding", tokens=sum(counts), work=dict(unit="texts", count=len(texts)),
                        output=model.output(data, vectors, sum(counts)))
             return
+        if yield_after_prepare and yield_requested():
+            yield dict(phase="embedding_prepare", next_phase="embedding", tokens=0,
+                       work=dict(unit="texts", count=0))
         vectors = []
         reported = 0
         for begin in range(0, len(texts), width):

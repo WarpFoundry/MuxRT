@@ -7,11 +7,14 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None):
+def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None,
+          ids_only=False, yield_after_prepare=False):
     if cls_min_positions is not None and cls_min_positions < 1:
         raise ValueError("CLS projection threshold must be positive")
     if row_shape is not None and cls_min_positions is None:
         raise ValueError("row turns require a CLS position threshold")
+    if (ids_only or yield_after_prepare) and row_shape is None:
+        raise ValueError("row input and handoff providers require a row shape")
     shutil.copytree(source, destination, copy_function=os.link)
     manifest = destination / "muxrt_model.json"
     package = json.loads(manifest.read_text())
@@ -48,8 +51,19 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
         options["row_shape"] = row_shape
         turn = dict(name="embedding.turn", version=1, attributes={"unit": "texts"})
         stages = target["stage_composition"]
-        stages["stages"]["encode"]["turn"] = dict(requires=turn, provider="embedding.cuda.row-turn")
-        stages["providers"]["embedding.cuda.row-turn"] = dict(offers=turn, devices=["cuda"])
+        turn_provider = "embedding.cuda.prepared-row-turn" if yield_after_prepare else "embedding.cuda.row-turn"
+        stages["stages"]["encode"]["turn"] = dict(requires=turn, provider=turn_provider)
+        stages["providers"][turn_provider] = dict(offers=turn, devices=["cuda"])
+        if ids_only:
+            entry = "worker/embedding_row_inputs.py"
+            shutil.copyfile(Path(__file__).with_name("embedding_row_inputs.py"), destination / entry)
+            package["files"].append(entry)
+            inputs = dict(name="embedding.row-inputs", version=1,
+                          attributes=dict(layout="bert-ids-types-mask", padding="longest", device="host"))
+            stages["stages"]["prepare"] = {"tokenize": dict(requires=inputs, provider="embedding.tokenizer.ids-only")}
+            stages["providers"]["embedding.tokenizer.ids-only"] = dict(
+                offers=inputs, devices=["cuda"], requires_slots={"encode": {"turn": turn}},
+            )
     manifest.unlink()
     manifest.write_text(json.dumps(package, indent=2) + "\n")
 
@@ -63,5 +77,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--cls-min-positions", type=int, help="minimum padded batch positions for the CLS-only final layer")
     parser.add_argument("--row-shape", nargs=2, type=int, metavar=("ROWS", "TOKENS"))
+    parser.add_argument("--ids-only", action="store_true", help="bind the host tokenizer for row inputs")
+    parser.add_argument("--yield-after-prepare", action="store_true", help="offer a handoff before the row graph")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape)
+    stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape,
+          ids_only=args.ids_only, yield_after_prepare=args.yield_after_prepare)

@@ -34,15 +34,26 @@ def check(package, body):
         controls = [backend.step(backend.open("embedding", row)) for row in requests]
         sessions = [backend.open("embedding", row) for row in requests]
         path.write_bytes(b"\1")
-        first = [backend.step(session) for session in sessions[:3]]
-        assert all(r["next_phase"] == "embedding" and r["work"]["count"] == options["row_shape"][0] for r in first)
+        turns_by_session = [[backend.step(session)] for session in sessions[:3]]
+        prepared = bindings["encode"]["turn"] == "embedding.cuda.prepared-row-turn"
+        if prepared:
+            for turns in turns_by_session:
+                assert turns[0]["phase"] == "embedding_prepare" and turns[0]["tokens"] == 0
+                assert turns[0]["work"] == {"unit": "texts", "count": 0}
+            # Cancel one session while it holds prepared inputs, and resume two
+            # interleaved owners while the same graph and tokenizer serve both.
+            for i in (0, 2):
+                turns_by_session[i].append(backend.step(sessions[i]))
+        for i in (0, 2):
+            turn = turns_by_session[i][-1]
+            assert turn["next_phase"] == "embedding" and turn["work"]["count"] == options["row_shape"][0]
         sessions[1].close()
         path.write_bytes(b"\0")
         receipts = []
         for i in (3, 2, 0):
             result = backend.step(sessions[i])
             assert result["output"] == controls[i]["output"]
-            turns = [result] if i == 3 else [first[i], result]
+            turns = [result] if i == 3 else turns_by_session[i] + [result]
             assert sum(r["tokens"] for r in turns) == result["output"]["usage"]["input_tokens"]
             assert sum(r["work"]["count"] for r in turns) == len(texts)
             receipts.append(dict(session=i, rows=len(result["output"]["vectors"]),

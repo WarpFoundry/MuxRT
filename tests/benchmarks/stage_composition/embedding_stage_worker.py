@@ -44,7 +44,10 @@ def load_staged(plan):
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
         turn = selected.get("encode", {}).get("turn")
-        if turn == "embedding.cuda.row-turn":
+        tokenize = selected.get("prepare", {}).get("tokenize")
+        if tokenize == "embedding.tokenizer.ids-only" and turn:
+            supported["prepare"] = {"tokenize": tokenize}
+        if turn in ("embedding.cuda.row-turn", "embedding.cuda.prepared-row-turn"):
             supported["encode"]["turn"] = turn
         if selected != supported or provider not in ("embedding.cuda.graph", "embedding.cuda.cls-graph"):
             raise ValueError("unsupported embedding stage bindings")
@@ -75,7 +78,12 @@ def load_staged(plan):
             from embedding_row_turn import bind_rows
             if provider != "embedding.cuda.cls-graph":
                 raise ValueError("row turns require the normalized CLS provider")
-            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, capture)
+            prepare = None
+            if tokenize:
+                from embedding_row_inputs import bind as bind_inputs
+                prepare = bind_inputs(model.tokenizer, backend.torch)
+            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, capture,
+                      prepare=prepare, yield_after_prepare=turn == "embedding.cuda.prepared-row-turn")
         return supported
 
     backend.bind_stages = bind

@@ -73,6 +73,8 @@ def main():
     parser.add_argument("--record-token-differences", action="store_true",
                         help="Record differing sequences when comparing distinct proposal profiles")
     parser.add_argument("--receipt", type=Path, help="save the verified deployment and worker identity alongside the trace")
+    parser.add_argument("--record-service-times", action="store_true",
+                        help="save service admission and actor intervals already returned with each result")
     parser.add_argument("--record-slices", action="store_true",
                         help="keep the package-reported verification rounds and duration per dispatch")
     parser.add_argument("--stop-id", type=int, action="append", default=[])
@@ -123,6 +125,9 @@ def main():
                 elapsed_s=(end - begin) / 1e9,
                 decode_tokens=len(tokens) - 1,
             )
+            if args.record_service_times:
+                measured["service_ms"] = {key: response[key] for key in
+                                          ("elapsed_ms", "first_dispatch_ms", "work_ms")}
             if args.record_slices:
                 measured["slice_rounds"] = result.get("slice_rounds", [])
                 measured["slice_ms"] = result.get("slice_ms", [])

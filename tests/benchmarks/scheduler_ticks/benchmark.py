@@ -94,16 +94,16 @@ def service_job(folder, binary, env, plans=1, *, expected_sha256=None):
         proc.wait()
 
 
-def sample(run, steps, requests):
+def sample(run, steps, requests, warmups=1):
     intervals, ingress, egress, wall = [], [], [], []
-    for i in range(requests + 1):
+    for i in range(-warmups, requests):
         job = {"id": f"sample-{i}", "model": "tick-cost", "task": "rsi-generate", "input": {"steps": steps}}
         start = time.perf_counter_ns()
         stamps = run(job)
         end = time.perf_counter_ns()
         if len(stamps) != steps or not start <= stamps[0] <= stamps[-1] <= end:
             raise ValueError("unaligned model and client clocks")
-        if i:
+        if i >= 0:
             intervals.extend((b - a) / 1000 for a, b in zip(stamps, stamps[1:]))
             ingress.append((stamps[0] - start) / 1000)
             egress.append((end - stamps[-1]) / 1000)
@@ -111,7 +111,7 @@ def sample(run, steps, requests):
     return {"tick_intervals": len(intervals), "inter_tick_median_us": median(intervals),
             "inter_tick_p95_us": quantiles(intervals, n=100, method="inclusive")[94],
             "first_tick_median_us": median(ingress), "return_median_us": median(egress),
-            "request_median_ms": median(wall), "request_ms": wall}
+            "request_median_ms": median(wall), "request_ms": wall, "first_tick_us": ingress}
 
 
 def main():
@@ -119,15 +119,18 @@ def main():
     parser.add_argument("--muxrt", type=Path, required=True)
     parser.add_argument("--steps", type=int, default=28)
     parser.add_argument("--requests", type=int, default=29)
+    parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--plans", type=int, default=1, help="total catalog plans, including unrequested peers")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.steps < 2 or args.requests < 2:
         parser.error("steps and requests must each be at least two")
+    if args.warmups < 0:
+        parser.error("warmups must be nonnegative")
     if args.plans < 1:
         parser.error("plans must be positive")
     binary = args.muxrt.resolve()
-    report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests, "plans": args.plans,
+    report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests, "plans": args.plans, "warmups": args.warmups,
               "python": platform.python_version(), "kernel": platform.release(),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "roles": {}}
     with TemporaryDirectory() as tmp:
@@ -138,7 +141,7 @@ def main():
                    "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"])}
         for name, manager in methods.items():
             with manager as run:
-                report["roles"][name] = sample(run, args.steps, args.requests)
+                report["roles"][name] = sample(run, args.steps, args.requests, args.warmups)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
 
 

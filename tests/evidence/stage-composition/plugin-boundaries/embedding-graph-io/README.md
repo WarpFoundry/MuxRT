@@ -38,3 +38,7 @@ python3 -m tests.benchmarks.stage_composition.embedding_latency \
 ```
 
 For the mixed comparison reuse the prior [coincident workload and worker placement](../../worker-pipe/stream-turn/README.md). Use the same generation, speech and decision plans, switch only the embedding package, and run the trials serially. The final package code is in `b2f8b72`. The controller digest and plan revisions are in each service receipt. The language-only, NPU and Omni panels were outside this CUDA encoder experiment.
+
+## Recheck after the startup profile fix
+
+A rebuilt controller repeated the four-model crossover after the engine-managed Python identity probe began identifying its binding code for packages with an internal forward. All 24 speech chunks met the deadline. All four starts confirmed the fixed grants and reference outputs. Against 92 earlier matching starts, the second round-trip start reached 365.87 active generation tok/s versus the prior 365.51. It missed all four latency records. Embedding P95 was 12.06 and 13.95 ms with device output, and 14.06 and 12.25 ms with both copies captured. Neither provider consistently led across starts. [Four raw runs](profile-update-runs.json.gz) · [Matched records and per-start results](profile-update-summary.json)

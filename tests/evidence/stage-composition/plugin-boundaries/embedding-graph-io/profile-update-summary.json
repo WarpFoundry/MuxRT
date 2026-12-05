@@ -1,0 +1,101 @@
+{
+  "matched_starts": 92,
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.50540859793233,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    }
+  },
+  "max_embedding_abs_error": 0,
+  "starts": {
+    "resident-postfix1": {
+      "rates": {
+        "asr_p95_ms": 35.86299897870049,
+        "generation_p95_ms": 372.5093129905872,
+        "embedding_p95_ms": 12.059411965310574,
+        "decision_p95_ms": 12.404458015225828,
+        "generation_tok_s": 361.5472724534581
+      },
+      "speech_deadline_misses": 0,
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    },
+    "qualified-postfix1": {
+      "rates": {
+        "asr_p95_ms": 35.789045970886946,
+        "generation_p95_ms": 370.9352219593711,
+        "embedding_p95_ms": 14.060704968869686,
+        "decision_p95_ms": 14.21116798883304,
+        "generation_tok_s": 360.6201173389025
+      },
+      "speech_deadline_misses": 0,
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    },
+    "qualified-postfix2": {
+      "rates": {
+        "asr_p95_ms": 38.48743496928364,
+        "generation_p95_ms": 371.92086095456034,
+        "embedding_p95_ms": 12.249492981936783,
+        "decision_p95_ms": 12.596378976013511,
+        "generation_tok_s": 365.8738591587987
+      },
+      "speech_deadline_misses": 0,
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": true
+      }
+    },
+    "resident-postfix2": {
+      "rates": {
+        "asr_p95_ms": 39.86937605077401,
+        "generation_p95_ms": 373.08294704416767,
+        "embedding_p95_ms": 13.953490008134395,
+        "decision_p95_ms": 14.191662019584328,
+        "generation_tok_s": 360.2310551256349
+      },
+      "speech_deadline_misses": 0,
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    }
+  }
+}

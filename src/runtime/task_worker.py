@@ -173,7 +173,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
             if op == "hello":
-                result = {"abi": 1, "open_tick": True, "input_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+                result = {"abi": 1, "open_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "prepare_fixed_pool":
                 from plugins.devices.cuda.fixed_pool import FixedPool
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
@@ -317,8 +317,11 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 for row in rows:
                     row.setdefault("telemetry", {}).update(feedback)
             reply = {"ok": result}
-            if op == "load" and type(backend) is SingleForward:
-                reply["stateless_infer"] = True
+            if op == "load":
+                if type(backend) is SingleForward:
+                    reply["stateless_infer"] = True
+                if getattr(backend, "input_tick", False) is True:
+                    reply["input_tick"] = True
             if op in ("batch", "tick_batch") and read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
             wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)

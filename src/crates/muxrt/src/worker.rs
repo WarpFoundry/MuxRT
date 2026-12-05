@@ -128,7 +128,6 @@ impl Peer {
         if hello["stateless_infer"].as_bool() == Some(true) {
             peer.start_mode = RequestStart::StatelessWorker;
         }
-        peer.input_tick = hello["input_tick"].as_bool().unwrap_or(false);
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
@@ -275,6 +274,9 @@ impl Peer {
         }
         ensure!(v.get("ok").is_some(), "malformed worker reply");
         // A generic worker can identify a terminal forward only after binding its runner.
+        if op == "load" {
+            self.input_tick = v["input_tick"].as_bool().unwrap_or(false);
+        }
         if op == "load" && self.start_mode != RequestStart::StatelessWorker {
             self.start_mode = if v["stateless_infer"].as_bool() == Some(true) {
                 RequestStart::TerminalRunner

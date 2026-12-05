@@ -25,7 +25,10 @@ def worker(combined, stream):
         op = cmd["op"]
         out = None
         if op == "hello":
-            out = {"abi": 1, "open_tick": combined, "input_tick": stream}
+            out = {"abi": 1, "open_tick": combined}
+        elif op == "load" and stream:
+            print(json.dumps({"ok": {}, "input_tick": True}), flush=True)
+            continue
         elif stream and op == "open_tick":
             out = {"phase": "listen", "input_boundary": {"update": "ready"}}
         elif op == ("input_tick" if stream else "open_tick" if combined else "tick"):

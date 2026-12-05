@@ -44,14 +44,17 @@ class Receiver:
         return {"phase": "receive", "input_boundary": {"update": receipt}}
 
 
-def replay(binary, repeats, client=None):
+def replay(binary, repeats, client=None, *, separate=False):
     cases = {"pcm_64k": base64.b64encode(bytes(range(256)) * 250).decode(),
              "array_16": list(range(16)), "array_8192": list(range(8192)),
              "array_65536": list(range(65536))}
     plan = dict(id="cpu", model="receiver", tasks=["receive"], compute=["cpu:0"], plugin="receiver",
                 resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
+    args = [str(Path(__file__).resolve()), "--worker"]
+    if separate:
+        args.append("--separate")
     config = dict(version=1, devices={"cpu:0": 16384}, plans=[plan], plugins={"receiver": dict(
-        program=sys.executable, args=[str(Path(__file__).resolve()), "--worker"])})
+        program=sys.executable, args=args)})
     with TemporaryDirectory() as temp, serve(Path(temp), config, dict(os.environ), binary=binary) as sock:
         result = {}
         for case, data in cases.items():
@@ -78,19 +81,28 @@ def replay(binary, repeats, client=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--worker"]:
+    if sys.argv[1:] in (["--worker"], ["--worker", "--separate"]):
         sys.path.insert(0, str(ROOT / "src"))
         from runtime.task_worker import serve as worker
-        worker(lambda plan: Receiver())
+        receiver = Receiver()
+        receiver.input_tick = "--separate" not in sys.argv[2:]
+        worker(lambda plan: receiver)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         for key in ("control", "candidate", "output"):
             parser.add_argument(key, type=Path)
         parser.add_argument("--repeats", type=int, default=40)
         parser.add_argument("--clients", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"))
+        parser.add_argument("--control-separate", action="store_true",
+                            help="use a runner that opts out of combined input on the control arm")
+        parser.add_argument("--candidate-first", action="store_true",
+                            help="reverse the four treatment assignments")
         args = parser.parse_args()
         records = []
-        for arm in ("control", "candidate", "candidate", "control"):
+        first, second = ("candidate", "control") if args.candidate_first else ("control", "candidate")
+        for arm in (first, second, second, first):
             client = args.clients[arm == "candidate"].resolve() if args.clients else None
-            records.append(dict(arm=arm, samples_us=replay(getattr(args, arm).resolve(), args.repeats, client)))
+            samples = replay(getattr(args, arm).resolve(), args.repeats, client,
+                             separate=args.control_separate and arm == "control")
+            records.append(dict(arm=arm, samples_us=samples))
         args.output.write_text(json.dumps(records) + "\n")

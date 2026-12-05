@@ -1,0 +1,83 @@
+{
+  "service": {
+    "device": [
+      "npu:0000:00:0b.0"
+    ],
+    "underfunded": {
+      "reason": "published output exceeds checkpoint allowance",
+      "saved": false
+    },
+    "published": {
+      "bytes": 356,
+      "saved": true
+    },
+    "saved_owners": {
+      "active": {
+        "cpu:0": 1
+      },
+      "waiting": {
+        "cpu:0": 1
+      }
+    },
+    "source_reaped": true,
+    "healthy_peer_matches": true,
+    "final": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.935150146484375,
+        0.515472412109375
+      ]
+    },
+    "in_flight_trace": [
+      "denoise",
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise"
+    ],
+    "waiting_trace": [
+      "denoise",
+      "stream_recovery",
+      "restore",
+      "denoise",
+      "denoise"
+    ],
+    "remaining_request_owners": 0
+  },
+  "sdk": [
+    {
+      "checkpoint_bytes": 353,
+      "next_sequence": 0,
+      "partial": {
+        "completed_noise_steps": 1
+      }
+    },
+    {
+      "checkpoint_bytes": 353,
+      "next_sequence": 1,
+      "partial": {
+        "completed_noise_steps": 2
+      }
+    },
+    {
+      "recovered_at": 1,
+      "restore": {
+        "bytes": 353,
+        "payload_bytes": 10
+      }
+    },
+    {
+      "ok": {
+        "device": "npu:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          1.20611572265625,
+          0.40325927734375
+        ]
+      }
+    }
+  ],
+  "service_npu_busy_us": 12822,
+  "sdk_npu_busy_us": 4317
+}

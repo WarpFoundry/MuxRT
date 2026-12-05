@@ -9,3 +9,5 @@ The second probe went through the public Unix service and a no-op Python model. 
 [Measurements and binary hashes](cpu.json) · [Individual starts](cpu-trials.json.gz)
 
 A separate real CUDA replay timed out a worker while a delayed reply still existed. Its replacement reused the same plan and request ID. The retired pipe was closed, the new worker returned 14 and then 18, and the final stop released the grant. Both worker identities and their confirmed stage bindings are recorded. [Replacement and grant receipt](replacement.json)
+
+A separate replay measures fresh requests against catalogs of 1, 128 and 512 plans and checks independent language, speech, vision and device workloads. [Catalog selection and execution times](catalog-selectors/README.md)

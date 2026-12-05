@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Deployment catalog lookup and live routing
+
+A serial crossover compared three-step requests with one, 128 and 512 catalog entries and one warm worker. With 512 plans the median time to the first model step fell from 67.71 to 38.48 µs. With one plan it measured 32.67 and 33.58 µs. Four concurrent CUDA models reproduced their reference outputs and retained their fixed grants. All 388 frozen language requests matched, with all twelve final throughput rates below their matched historical peaks. The qualification also covers native NPU execution, an incompatible registry update, worker replacement, pruned INT8, Omni and image diffusion. [Results and receipts](../tests/evidence/stage-composition/owner-routing/catalog-selectors/README.md)
+
 ## Cross-stage compatibility and mixed-model scheduling
 
 A release can require another stage to provide a compatible input or execution contract. A cold HTTP deployment exercised both a compatible package and an update missing a required slot. The local SDK and service returned identical embedding results. In the staggered replay, median decision latency decreased from 4.09 to 3.64 ms. In the simultaneous four-model replay, decision P95 decreased from 14.43 to 12.03 ms while its median increased from 3.02 to 6.76 ms. All 388 frozen language requests reproduced their tokens. The twelve pooled rates were below their historical peaks on this start. [Full replay and archived receipts](../tests/evidence/stage-composition/mixed/embedding-row-turns/prepared-inputs/README.md)

@@ -2,7 +2,49 @@
 //! catalog and runtime observations. Ranking does not bind a session or reserve memory.
 use super::*;
 
+/// Plan IDs are unique at validation. Standalone callers can still edit their catalog.
+pub(super) struct PlanIds(BTreeMap<String, usize>);
+
+impl PlanIds {
+    pub(super) fn new(plans: &[Plan]) -> Result<Self> {
+        let mut ids = BTreeMap::new();
+        for (index, plan) in plans.iter().enumerate() {
+            ensure!(
+                ids.insert(plan.id.clone(), index).is_none(),
+                "duplicate plan {}",
+                plan.id
+            );
+        }
+        Ok(Self(ids))
+    }
+
+    pub(super) fn find(&self, plans: &[Plan], id: &str) -> Option<usize> {
+        self.0
+            .get(id)
+            .copied()
+            .filter(|&i| plans.get(i).is_some_and(|p| p.id == id))
+            .or_else(|| plans.iter().position(|p| p.id == id))
+    }
+
+    pub(super) fn candidates<'a>(
+        &self,
+        plans: &'a [Plan],
+        job: &Request,
+    ) -> impl Iterator<Item = (usize, &'a Plan)> {
+        let indices = match &job.plan {
+            Some(id) => self.find(plans, id).map_or(0..0, |i| i..i + 1),
+            None => 0..plans.len(),
+        };
+        indices.map(move |i| (i, &plans[i]))
+    }
+}
+
 impl Dispatcher {
+    /// Locate an explicit deployment plan without making an eligibility decision.
+    pub fn plan_position(&self, id: &str) -> Option<usize> {
+        self.plan_ids.find(&self.catalog.plans, id)
+    }
+
     pub(super) fn single_session_fits(&self, plan: &Plan, cold: bool, job: &Request) -> bool {
         if cold && plan.needs_memory_profile() {
             return Ledger::new(&self.catalog.devices)
@@ -38,10 +80,8 @@ impl Dispatcher {
     ) -> Result<()> {
         let mut earliest = None;
         for (i, p) in self
-            .catalog
-            .plans
-            .iter()
-            .enumerate()
+            .plan_ids
+            .candidates(&self.catalog.plans, job)
             .filter(|(i, p)| !excluded.contains_key(i) && self.fits_alone(*i, p, job))
         {
             let wait = self.retry_ms(i);
@@ -68,7 +108,7 @@ impl Dispatcher {
         if let Some(plan) = job
             .plan
             .as_ref()
-            .and_then(|id| self.catalog.plans.iter().find(|p| &p.id == id))
+            .and_then(|id| self.plan_position(id).map(|i| &self.catalog.plans[i]))
         {
             for key in &plan.compute {
                 if let Some(queue) = self.catalog.compute_devices.get(key).filter(|q| !q.ready) {
@@ -123,7 +163,7 @@ impl Dispatcher {
         self.entries.retain(|id,e| {
             if e.bound.is_some() || e.parked.is_some() || e.cancelled { return true; }
             let mut last = None;
-            for (i,p) in self.catalog.plans.iter().enumerate().filter(|(_,p)| p.accepts(&e.job) && p.compatible(&self.catalog)) {
+            for (i,p) in self.plan_ids.candidates(&self.catalog.plans, &e.job).filter(|(_,p)| p.accepts(&e.job) && p.compatible(&self.catalog)) {
                 if p.fixed_memory.is_none() || self.residents.contains_key(&i) { return true; }
                 let shortage = held.shortage(&[&p.resident_mib]);
                 if shortage.is_empty() { return true; }
@@ -188,10 +228,8 @@ impl Dispatcher {
                     && e.bound.is_none()
                     && e.parked.is_none()
                     && self
-                        .catalog
-                        .plans
-                        .iter()
-                        .enumerate()
+                        .plan_ids
+                        .candidates(&self.catalog.plans, &e.job)
                         .filter(|(i, plan)| self.candidate(e, *i, plan))
                         .all(|(index, plan)| {
                             self.policy.ready_width(plan, &e.job).is_some_and(|width| {
@@ -231,7 +269,10 @@ impl Dispatcher {
     ) -> Vec<(usize, &Plan)> {
         // Continuations and parked images already have an owner. Keep all route
         // eligibility checks on that plan, including live device availability.
-        if let Some(owner) = e.bound.or_else(|| e.parked.as_ref().map(|image| image.plan)) {
+        if let Some(owner) = e
+            .bound
+            .or_else(|| e.parked.as_ref().map(|image| image.plan))
+        {
             let plan = &self.catalog.plans[owner];
             return if self.candidate(e, owner, plan) {
                 vec![(owner, plan)]
@@ -240,10 +281,8 @@ impl Dispatcher {
             };
         }
         let mut candidates: Vec<_> = self
-            .catalog
-            .plans
-            .iter()
-            .enumerate()
+            .plan_ids
+            .candidates(&self.catalog.plans, &e.job)
             .filter(|(i, p)| self.candidate(e, *i, p))
             .collect();
         candidates.sort_by_key(|(i, p)| {

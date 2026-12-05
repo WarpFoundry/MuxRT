@@ -554,6 +554,7 @@ impl Action {
 
 pub struct Dispatcher {
     pub catalog: Catalog,
+    plan_ids: routing::PlanIds,
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
     stream_receipts: inputs::StreamReceipts,
@@ -597,9 +598,8 @@ impl Dispatcher {
                 );
             }
         }
-        let mut ids = BTreeSet::new();
+        let plan_ids = routing::PlanIds::new(&catalog.plans)?;
         for p in &catalog.plans {
-            ensure!(ids.insert(&p.id), "duplicate plan {}", p.id);
             ensure!(
                 catalog.plugins.contains_key(&p.plugin),
                 "missing plugin {}",
@@ -619,10 +619,8 @@ impl Dispatcher {
         }
         let mut pending_warm: VecDeque<prewarm::PendingStart> = VecDeque::new();
         for id in &catalog.prewarm {
-            let index = catalog
-                .plans
-                .iter()
-                .position(|p| &p.id == id)
+            let index = plan_ids
+                .find(&catalog.plans, id)
                 .ok_or_else(|| anyhow::anyhow!("unknown prewarm plan {id}"))?;
             if !pending_warm.iter().any(|p| p.plan == index) {
                 pending_warm.push_back(prewarm::PendingStart {
@@ -640,6 +638,7 @@ impl Dispatcher {
             availability: BTreeMap::new(),
             failures: BTreeMap::new(),
             catalog,
+            plan_ids,
             policy,
             entries: BTreeMap::new(),
             stream_receipts: Default::default(),

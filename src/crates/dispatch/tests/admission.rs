@@ -5301,3 +5301,21 @@ fn cancelling_a_running_turn_notifies_its_owner_once_without_releasing_the_sessi
     done(&mut d, &cleanup, true);
     assert!(d.idle());
 }
+
+#[test]
+fn a_pinned_request_still_checks_the_current_plan_and_its_task() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    d.catalog.plans.swap(0, 2);
+    let mut request = job("one", "large", 0);
+    request.plan = Some("large".into());
+    request.task = "unsupported".into();
+    assert!(d.add(request.clone()).is_err());
+    d.catalog.plans[2].id = "replacement".into();
+    request.task = "test".into();
+    assert!(d.add(request.clone()).is_err());
+    request.plan = Some("replacement".into());
+    assert_eq!(d.plan_position("replacement"), Some(2));
+    d.add(request).unwrap();
+    let action = d.next_action().unwrap();
+    assert_eq!(action.plan(), 2);
+}

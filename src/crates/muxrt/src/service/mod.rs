@@ -163,7 +163,14 @@ fn drive(
         for ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
             match &ev {
                 Event::Submit(job, ..) => {
-                    for &i in release_routes.candidates(job) {
+                    let pinned;
+                    let candidates = if let Some(id) = &job.plan {
+                        pinned = core.plan_position(id);
+                        pinned.as_slice()
+                    } else {
+                        release_routes.candidates(job)
+                    };
+                    for &i in candidates {
                         let plan = &cat.plans[i];
                         if plan.accepts(job) && plan.compatible(&cat) {
                             core.observe_release(i, probes[i].sample());

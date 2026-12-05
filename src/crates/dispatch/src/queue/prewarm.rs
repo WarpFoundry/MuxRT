@@ -17,10 +17,7 @@ impl Dispatcher {
     /// A user may start one plan after the scheduler is already serving other models.
     pub fn start_model(&mut self, id: &str) -> Result<Value> {
         let index = self
-            .catalog
-            .plans
-            .iter()
-            .position(|p| p.id == id)
+            .plan_position(id)
             .ok_or_else(|| anyhow::anyhow!("unknown plan {id}"))?;
         ensure!(
             self.catalog.plans[index].compatible(&self.catalog),
@@ -52,10 +49,7 @@ impl Dispatcher {
     /// An operator can retire idle fixed instances without terminating active sessions.
     pub fn stop_model(&mut self, id: &str) -> Result<Value> {
         let i = self
-            .catalog
-            .plans
-            .iter()
-            .position(|p| p.id == id)
+            .plan_position(id)
             .ok_or_else(|| anyhow::anyhow!("unknown plan {id}"))?;
         ensure!(
             !self.preparing.contains_key(&i) && !self.pending_warm.iter().any(|s| s.plan == i),

@@ -41,10 +41,7 @@ impl Dispatcher {
             .bound
             .ok_or_else(|| anyhow::anyhow!("session has not started"))?;
         let target = self
-            .catalog
-            .plans
-            .iter()
-            .position(|p| p.id == target_id)
+            .plan_position(target_id)
             .ok_or_else(|| anyhow::anyhow!("unknown destination {target_id}"))?;
         ensure!(source != target, "already on destination");
         ensure!(

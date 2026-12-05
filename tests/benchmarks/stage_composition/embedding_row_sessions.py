@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def check(package, body):
+def load_backend(package):
     meta = json.loads((package / "muxrt_model.json").read_text())
     target = meta["targets"]["cuda"]
     device = "cuda:" + os.environ.get("CUDA_VISIBLE_DEVICES", "0")
@@ -18,13 +18,18 @@ def check(package, body):
     plan = dict(tasks=meta["tasks"], compute=[device], resident_mib={device: target["resident_mib"]["$device"]},
                 max_sessions=target["max_sessions"], options=options)
     sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "src")]
-    from runtime import cooperation
     from embedding_stage_worker import load_staged
 
     bindings = {stage: {name: slot["provider"] for name, slot in slots.items()}
                 for stage, slots in target["stage_composition"]["stages"].items()}
     backend = load_staged(dict(plan, stage_bindings=bindings))
     assert backend.bind_stages(bindings) == bindings
+    return backend, bindings, options
+
+
+def check(package, body):
+    backend, bindings, options = load_backend(package)
+    from runtime import cooperation
     texts = body["texts"]
     with TemporaryDirectory() as tmp, backend.torch.inference_mode():
         path = Path(tmp) / "yield"

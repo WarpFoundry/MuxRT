@@ -46,6 +46,38 @@ class TaskRunner(unittest.TestCase):
                 self.assertIn("ok", replies[2 * i])
                 self.assertEqual(replies[2 * i + 1]["ok"]["output"], i)
 
+    def test_load_preserves_the_runner_that_owns_open_sessions(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / "model.py"
+            activations = root / "loads"
+            entry.write_text(
+                "def load_model(context):\n"
+                "    revision = context['revision']\n"
+                f"    with open({str(activations)!r}, 'a') as stream: stream.write(revision + '\\n')\n"
+                "    return lambda task, value: [revision, value]\n"
+            )
+
+            def load(revision):
+                return dict(op="load", plan=dict(compute=["cpu:0"], options=dict(
+                    entry=str(entry), revision=revision)))
+
+            def session(ident):
+                return dict(op="open", request=dict(task="score", id=ident, input=5))
+
+            commands = [load("first"), session("a"), session("b"), load("next"),
+                        dict(op="tick", id="a"), load("next"), dict(op="cancel", id="b"),
+                        load("next"), session("a"), dict(op="tick", id="a"), dict(op="unload")]
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(row) + "\n" for row in commands), text=True)
+            replies = list(map(json.loads, wire.splitlines()))
+            for index in (3, 5):
+                self.assertIn("open sessions", replies[index].get("error", ""))
+            self.assertEqual(replies[4]["ok"]["output"], ["first", 5])
+            self.assertEqual(replies[9]["ok"]["output"], ["next", 5])
+            self.assertEqual(activations.read_text().splitlines(), ["first", "next"])
+
     def test_package_configuration_cannot_redirect_an_adapter_or_drop_a_batch_requirement(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -192,6 +192,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 if not req["reset"] and read_pools:
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
+                if sessions:
+                    raise ValueError("cannot replace a runner with open sessions")
                 plan = req["plan"]
                 backend, checkpoint, result, device_receipt, plugin_warmups = activate(plan, load, prepare_runner, checkpoint_factory)
                 loaded_plan = plan

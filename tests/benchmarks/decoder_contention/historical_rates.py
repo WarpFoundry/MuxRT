@@ -31,11 +31,15 @@ def runs(value):
 
 def workload(run):
     fields = ("workload", "peer_arrivals", "response_target_ms", "slice_ms", "profile",
-              "worker_cpus", "stream_priority", "peer_priorities", "audio_sha256",
+              "stream_priority", "peer_priorities", "audio_sha256",
               "generated_tokens_per_request", "embedding_input_sha256", "reservations")
     models = [plan.partition("@")[0] for plan in run.get("plans", [])]
     arrivals = [(row["due_s"], row["audio_end_s"]) for row in run["audio_chunks"]]
-    return [models, arrivals, *(run.get(key) for key in fields)]
+    peers = sorted((row["role"], row["due_s"]) for row in run.get("peers", []))
+    placement = run.get("role_cpus", {})
+    affinity = [sorted(run.get("worker_cpus") or placement.get(role, []))
+                for role in ("generation", "asr", "embedding", "decision")]
+    return [models, arrivals, peers, affinity, *(run.get(key) for key in fields)]
 
 
 def metrics(run):

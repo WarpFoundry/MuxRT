@@ -17,6 +17,45 @@ For an opaque optimized package the plan may bind no stages. For an ASR or Omni 
 
 The two public plugin boundaries have different scopes. Stage slots select compatible implementations within a model release. Device discovery selects providers installed by the host administrator. Package revisions, host registrations and live worker PIDs serve different purposes and are recorded separately. The remaining acceptance gate includes peak throughput, urgent-request latency, isolation and teardown on the same release. [Deployment configuration](cloud-releases.md) · [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
 
+### From a deployment to a running request
+
+```mermaid
+flowchart TD
+    subgraph A["Access"]
+        API["HTTP adapters / CLI"] --> Service["Local service"]
+        SDK["Standalone SDK"]
+    end
+    subgraph C["Machine control"]
+        Resolve["Resolve release, device and stage bindings"]
+        Grant["Check headroom and acquire fixed grant"]
+        Schedule["Select ready instance and budget"]
+    end
+    subgraph E["Instance execution"]
+        Launch["Start isolated worker and verify load receipt"]
+        Run["Active runner"]
+    end
+    subgraph I["Model and device implementations"]
+        HostDevice["Registered device provider"]
+        Package["Release with model code, weights and operators"]
+        Task["Optional task and decoder adapters"]
+    end
+    HostDevice -->|queues and target binding| Resolve
+    Package -->|capabilities and compatible targets| Resolve
+    Service --> Resolve
+    SDK --> Resolve
+    Resolve --> Grant --> Launch
+    Package -->|local implementation| Launch
+    Task -->|compose at startup| Launch
+    Launch -->|ready with confirmed bindings| Run
+    Service --> Schedule
+    Schedule -->|one granted turn| Run
+    SDK -->|direct execution on admitted instance| Run
+    Run -->|service progress and resource feedback| Schedule
+    Run -->|direct progress or terminal result| SDK
+```
+
+The service schedules competing requests. The standalone SDK can drive its admitted instance directly. Both use the worker's load receipt. For a one-call package the first command can return the terminal result. A streaming or iterative package returns progress at the boundaries it implements. Stage selection and adapter construction run at load time. The worker calls its selected operators locally during each turn. [Instance commands](../src/crates/muxrt/src/worker/command.rs) · [Adapter composition](../src/runtime/activation.py) · [SDK and service regression](../tests/plugins/task_runner.py)
+
 ## Decisions from the experiments
 
 | Observation on this machine | Design consequence |

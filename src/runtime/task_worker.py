@@ -165,10 +165,15 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 ident = open_session(req["request"])
                 op = "tick"
                 req["id"] = ident
+            elif op == "input_tick":
+                # A rejected append keeps its boundary. Once accepted, a tick error is terminal.
+                op = "input"
+                sessions[req["id"]].append(req["chunk"])
+                op = "tick"
             started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
             if op == "hello":
-                result = {"abi": 1, "open_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+                result = {"abi": 1, "open_tick": True, "input_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "prepare_fixed_pool":
                 from plugins.devices.cuda.fixed_pool import FixedPool
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
@@ -318,10 +323,12 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
             wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)
         except Exception as exc:
-            if op == "tick" and req["op"] == "open_tick":
+            if op == "tick" and req["op"] in ("open_tick", "input_tick"):
                 release(req["id"])
             reply = {"error": str(exc)}
-            if isinstance(exc, ModelOutputError):
+            if op == "input" and req["op"] == "input_tick":
+                reply["error_kind"] = "input_rejected"
+            elif isinstance(exc, ModelOutputError):
                 reply["error_kind"] = "model_output_error"
             elif op == "open" and isinstance(exc, PlanInputMismatch):
                 reply["error_kind"] = "plan_input_mismatch"

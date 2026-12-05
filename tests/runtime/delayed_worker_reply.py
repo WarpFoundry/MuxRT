@@ -17,7 +17,7 @@ def wait_file(marker, timeout):
         time.sleep(0.005)
 
 
-def worker(combined):
+def worker(combined, stream):
     root = Path.cwd()
     marker = root / "crashed"
     for line in sys.stdin:
@@ -25,8 +25,10 @@ def worker(combined):
         op = cmd["op"]
         out = None
         if op == "hello":
-            out = {"abi": 1, "open_tick": combined}
-        elif op == ("open_tick" if combined else "tick"):
+            out = {"abi": 1, "open_tick": combined, "input_tick": stream}
+        elif stream and op == "open_tick":
+            out = {"phase": "listen", "input_boundary": {"update": "ready"}}
+        elif op == ("input_tick" if stream else "open_tick" if combined else "tick"):
             if not marker.exists():
                 marker.touch()
                 # Keep the old output pipe alive after the actual model worker exits.
@@ -49,7 +51,7 @@ def worker(combined):
             break
 
 
-def replay(binary, combined=False):
+def replay(binary, combined=False, stream=False):
     from tests.integration.service import call
     from tests.runtime.package_checkpoints import serve
 
@@ -61,7 +63,8 @@ def replay(binary, combined=False):
             plugins={
                 "model": dict(
                     program=sys.executable,
-                    args=[str(Path(__file__).resolve()), "--worker"] + (["--combined"] if combined else []),
+                    args=[str(Path(__file__).resolve()), "--worker"] + (["--combined"] if combined else [])
+                         + (["--stream"] if stream else []),
                 )
             },
             restart=dict(backoff_ms=[1], cooldown_ms=1),
@@ -81,23 +84,34 @@ def replay(binary, combined=False):
         )
         with serve(root, cfg, dict(os.environ), binary=binary.resolve()) as socket:
             job = dict(id="same-request", model="counter", task="count", input=[])
-            first = call(socket, job)
-            operation = "open_tick" if combined else "tick"
+            def run(request):
+                first = call(socket, request)
+                if stream:
+                    assert first.get("await_input") and first["next_sequence"] == 0, first
+                    return call(socket, dict(append_input=request["id"], chunk=dict(sequence=0, data=3, end=True)))
+                return first
+
+            first = run(job)
+            if stream:
+                assert first.get("unconfirmed_input_sequence") == 0 and "next_sequence" not in first, first
+            operation = "input_tick" if stream else "open_tick" if combined else "tick"
             assert f"timed out during {operation} " in first.get("error", ""), first
             time.sleep(0.02)
-            assert call(socket, job)["ok"] == "current"
+            assert run(job)["ok"] == "current"
             assert (root / "old-reply-sent").exists()
-            assert call(socket, dict(job, id="next"))["ok"] == "current"
+            assert run(dict(job, id="next"))["ok"] == "current"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", action="store_true")
     parser.add_argument("--combined", action="store_true")
+    parser.add_argument("--stream", action="store_true")
     parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
     if args.worker:
-        worker(args.combined)
+        worker(args.combined, args.stream)
     else:
         replay(args.binary, combined=False)
         replay(args.binary, combined=True)
+        replay(args.binary, combined=True, stream=True)

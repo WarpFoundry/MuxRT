@@ -60,15 +60,27 @@ impl Peer {
         self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
     }
 
-    fn append_input(&mut self, id: &str, chunk: &InputChunk) -> Result<Result<Value, String>> {
+    fn append_input(
+        &mut self,
+        op: &'static str,
+        id: &str,
+        chunk: &InputChunk,
+        budget: Option<StepBudget>,
+        metadata: &mut ReplyMetadata,
+    ) -> Result<Result<Value, String>> {
         #[derive(serde::Serialize)]
         struct Input<'a> {
             op: &'static str,
             id: &'a str,
             chunk: &'a InputChunk,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            budget_ms: Option<f64>,
         }
         let frame = Input {
-            op: "input",
+            op,
+            budget_ms: budget
+                .filter(|_| self.step_budget)
+                .map(|b| b.remaining_ms()),
             id,
             chunk,
         };
@@ -76,13 +88,28 @@ impl Peer {
             .log
             .journal
             .enabled()
-            .then(|| json!({"op":frame.op, "id":id}));
-        self.call_frame(
-            frame.op,
-            &frame,
-            fields.as_ref(),
-            &mut ReplyMetadata::default(),
-        )
+            .then(|| json!({"op":frame.op, "id":id, "budget_ms":frame.budget_ms}));
+        self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
+    }
+
+    fn finish_tick(
+        &mut self,
+        id: &str,
+        result: Result<Value, String>,
+        meta: ReplyMetadata,
+    ) -> Result<Outcome> {
+        match result {
+            Ok(value) => Ok(Outcome::Advanced(decode_progress(value)?)),
+            Err(reason) => {
+                self.call(json!({"op":"cancel","id":id}))?
+                    .map_err(|s| anyhow!(s))?;
+                Ok(Outcome::Rejected(if meta.model_output_error {
+                    RequestFailure::ModelOutput(reason)
+                } else {
+                    RequestFailure::InvalidRequest(reason)
+                }))
+            }
+        }
     }
 }
 
@@ -144,8 +171,17 @@ impl Instance {
                 id
             }
             InstanceCommand::Input { id, chunk, .. } => {
-                if let Err(e) = p.append_input(id, chunk)? {
-                    return Ok(Outcome::InputRejected(e));
+                let combined = p.input_tick && !budget.is_some_and(|b| b.has_competitor());
+                let mut meta = ReplyMetadata::default();
+                let op = if combined { "input_tick" } else { "input" };
+                let reply =
+                    p.append_input(op, id, chunk, budget.filter(|_| combined), &mut meta)?;
+                match reply {
+                    Err(error) if !combined || meta.input_rejected => {
+                        return Ok(Outcome::InputRejected(error));
+                    }
+                    result if combined => return p.finish_tick(id, result, meta),
+                    _ => {}
                 }
                 id
             }
@@ -201,18 +237,8 @@ impl Instance {
             }
         }
         let mut meta = ReplyMetadata::default();
-        match p.call_reported(command, &mut meta)? {
-            Ok(v) => Ok(Outcome::Advanced(decode_progress(v)?)),
-            Err(e) => {
-                p.call(json!({"op":"cancel","id":id}))?
-                    .map_err(|s| anyhow!(s))?;
-                Ok(Outcome::Rejected(if meta.model_output_error {
-                    RequestFailure::ModelOutput(e)
-                } else {
-                    RequestFailure::InvalidRequest(e)
-                }))
-            }
-        }
+        let reply = p.call_reported(command, &mut meta)?;
+        p.finish_tick(id, reply, meta)
     }
 
     pub(super) fn reclaim(

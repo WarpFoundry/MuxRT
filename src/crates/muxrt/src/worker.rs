@@ -51,6 +51,7 @@ struct ReplyMetadata {
     batch_report: Option<Value>,
     plan_input_mismatch: bool,
     model_output_error: bool,
+    input_rejected: bool,
     session_owner: Option<String>,
 }
 
@@ -68,6 +69,7 @@ pub(crate) struct Peer {
     timeout: Duration,
     start_mode: RequestStart,
     open_tick: bool,
+    input_tick: bool,
     bounded_staging: bool,
     step_budget: bool,
     warmup_report: Value,
@@ -109,6 +111,7 @@ impl Peer {
             timeout,
             start_mode: RequestStart::Open,
             open_tick: false,
+            input_tick: false,
             bounded_staging: false,
             step_budget: false,
             warmup_report: Value::Null,
@@ -125,6 +128,7 @@ impl Peer {
         if hello["stateless_infer"].as_bool() == Some(true) {
             peer.start_mode = RequestStart::StatelessWorker;
         }
+        peer.input_tick = hello["input_tick"].as_bool().unwrap_or(false);
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
@@ -261,6 +265,7 @@ impl Peer {
             anyhow::bail!("fixed memory exhausted during {op}: {}", v["error"]);
         }
         if let Some(error) = v["error"].as_str() {
+            report.input_rejected = v["error_kind"] == "input_rejected";
             report.model_output_error = v["error_kind"] == "model_output_error";
             report.plan_input_mismatch = v["error_kind"] == "plan_input_mismatch";
             if v["error_kind"] == "session_busy" {

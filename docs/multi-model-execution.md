@@ -1,6 +1,6 @@
 # Multi-model execution and scheduling plan
 
-Design revision, 2026-12-03. The product keeps its four layers and ten responsibility owners. This plan divides task execution into independently loadable parts and defines what the machine scheduler needs from each part. The measurements below describe existing runs. The profile selection contract and rollout gates are proposed changes.
+MuxRT has four execution layers and ten functional responsibilities. Deployment intent, the resolved plan and the live worker have separate lifetimes. Implemented ownership boundaries and their qualification entry points are described below.
 
 ## Ownership across the four layers
 
@@ -30,6 +30,17 @@ At a streaming input boundary the package owns the contents of the partial resul
 The two public plugin boundaries have different scopes. Stage slots select compatible implementations within a model release. Device discovery selects providers installed by the host administrator. Package revisions, host registrations and live worker PIDs serve different purposes and are recorded separately. The remaining acceptance gate includes peak throughput, urgent-request latency, isolation and teardown on the same release. [Deployment configuration](cloud-releases.md) · [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
 
 For a local release, the package plugin planner validates adapter exports, startup probes and stage requirements from the manifest. It can reject a device route before invoking its binder. During activation the worker imports the selected implementations and checks the model's binding receipt. During inference a bound prefill provider can keep its layer cursor, hidden tensors and cache on the request. An urgent peer can then run at a returned boundary while the verifier and its graphs stay resident in the original worker. [Manifest plugin planner](../src/runtime/planning/plugins.py) · [Release imports](../src/runtime/release_modules.py) · [Worker activation](../src/runtime/activation.py)
+
+### Adding a model or replacing one stage
+
+| Change | Where it belongs | How to exercise the boundary |
+| --- | --- | --- |
+| A new architecture, pruned topology or quantized layout | Ship a release with the architecture, matching weights and operators. It may expose a single forward or a runner with its own session state and safe yield points. | Resolve the deployment and submit the same input through the service and SDK. Compare with the release's own output. |
+| A different implementation inside a compatible model | Declare the slot, contract, provider and optional startup probe in the release. At load, bind the selected implementation to the stage. A provider used by two slots warms once per worker. | Select each implementation in turn. Check the worker's binding and readiness receipts. An incompatible selection must fail before inference. |
+| A different hardware backend | Register its compute queues, physical memory domains and device-specific binder. Ship a compatible release target with its measured resource requirements. | Start under the fixed grant, run the boundary input and unload. Check device activity, output and released resources. |
+| A new policy for competing models | Implement it in machine control using queue state, deadlines, available grants and progress at package-defined boundaries. | Replay identical arrival times across task families and check latency, throughput and isolation. |
+
+Paged attention, prefix caching and speculative verification can be selected for a compatible causal text stage, including a text decoder inside a speech pipeline. A denoiser may expose one completed diffusion step. An embedding encoder can expose a group of rows. An opaque release can finish its whole forward in one turn. The model package defines each of these boundaries. Only a worker turn crosses the scheduler interface. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Model package interface](model-packages.md#stage-bindings)
 
 ### From a deployment to a running request
 

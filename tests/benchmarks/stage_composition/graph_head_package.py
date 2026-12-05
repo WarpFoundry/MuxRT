@@ -7,6 +7,17 @@ from pathlib import Path
 import shutil
 
 
+def declare_prediction(target, module):
+    composition = target["stage_composition"]
+    verify = composition["stages"]["verify"]
+    contract = dict(name="verifier.greedy-token", version=1, attributes=dict(
+        head="dense-bf16-linear", batch="one", ties="first-index"))
+    key = "graph-tiled-argmax"
+    verify["prediction"] = dict(requires=contract, provider=key)
+    composition["providers"][key] = dict(offers=contract, devices=["cuda"])
+    target["stage_entrypoints"][key] = ".".join(module.with_suffix("").parts) + ":bind"
+
+
 def stage(source, destination, axonmill):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "target/config.json").read_bytes())
@@ -34,12 +45,7 @@ def stage(source, destination, axonmill):
     files = manifest["files"]
     if not replacements.keys() <= set(files) or additions.keys() & set(files) or "prediction" in verify:
         raise ValueError("the source must be a staged verifier without a prediction provider")
-    contract = dict(name="verifier.greedy-token", version=1, attributes=dict(
-        head="dense-bf16-linear", batch="one", ties="first-index"))
-    key = "graph-tiled-argmax"
-    verify["prediction"] = dict(requires=contract, provider=key)
-    composition["providers"][key] = dict(offers=contract, devices=["cuda"])
-    target["stage_entrypoints"][key] = ".".join(provider_module.with_suffix("").parts) + ":bind"
+    declare_prediction(target, provider_module)
     target["entrypoint"] = "prediction_target:load"
 
     destination.mkdir()

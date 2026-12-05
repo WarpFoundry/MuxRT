@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, runtime, layers_per_check=None):
+def stage(source, destination, runtime, layers_per_check=None, *, graph_prediction=False):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "checkpoint/config.json").read_bytes())
     text_config = config.get("text_config", config)
@@ -52,6 +52,17 @@ def stage(source, destination, runtime, layers_per_check=None):
         if "files" in target:
             target["files"].append("layer_prefill.py")
         replacements.add("layer_prefill.py")
+    if graph_prediction:
+        from tests.benchmarks.stage_composition.graph_head_package import declare_prediction
+
+        if not options.get("graph_capacity") or "speculative_graph.py" not in files:
+            raise ValueError("graph prediction needs a captured target verifier")
+        module = Path("greedy_graph_head.py")
+        declare_prediction(target, module)
+        manifest["files"].append(str(module))
+        if "files" in target:
+            target["files"].append(str(module))
+        replacements.update((str(module), "speculative_graph.py"))
     destination.mkdir()
     for name in manifest["files"]:
         out = destination / name
@@ -68,5 +79,6 @@ if __name__ == "__main__":
     for name in ("source", "destination", "runtime"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--layers-per-check", type=int, help="also bind a resumable prefill provider")
+    parser.add_argument("--graph-prediction", action="store_true", help="bind the dense BF16 greedy graph head")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.runtime, args.layers_per_check)
+    stage(args.source, args.destination, args.runtime, args.layers_per_check, graph_prediction=args.graph_prediction)

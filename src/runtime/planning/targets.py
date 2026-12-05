@@ -5,7 +5,7 @@ import re
 from urllib.parse import quote
 
 from runtime.extension import IncompatibleTarget
-from runtime.session_checkpoint import PackageCheckpoint
+from runtime.checkpoint_contract import checkpoint_codec
 
 from .plugins import check_stage_placement, configure_plugins, release_entrypoint
 from .release import artifacts, definition, package_file
@@ -207,7 +207,7 @@ def build_target(
             raise ValueError("input_snapshot_codec requires a snapshot_protocol and a snapshot_group")
         plan["options"]["input_snapshot_codec"] = codec
     elif "checkpoint_format" in target or "checkpoint_compatibility" in target:
-        plan["options"]["input_snapshot_codec"] = PackageCheckpoint.codec(
+        plan["options"]["input_snapshot_codec"] = checkpoint_codec(
             plan, target.get("checkpoint_format"), target.get("checkpoint_compatibility")
         )
     if input_equals:

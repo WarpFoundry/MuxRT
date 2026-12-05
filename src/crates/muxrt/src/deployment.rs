@@ -1,6 +1,7 @@
 //! Resolve user deployment policy once, before scheduling or loading any model.
 mod binding;
 mod bridge;
+mod checkpoint;
 mod devices;
 mod index;
 mod selection;
@@ -15,6 +16,22 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+fn abi_json(value: &impl Serialize) -> Result<String> {
+    // ABI 1 identity strings use compact ASCII JSON, including UTF-16 surrogate pairs.
+    let mut canonical = String::new();
+    for c in serde_json::to_string(value)?.chars() {
+        if (' '..='~').contains(&c) {
+            canonical.push(c)
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                use std::fmt::Write;
+                write!(&mut canonical, "\\u{unit:04x}")?
+            }
+        }
+    }
+    Ok(canonical)
+}
 
 #[derive(Serialize, Deserialize)]
 struct Manifest {

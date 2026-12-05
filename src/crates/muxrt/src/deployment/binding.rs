@@ -43,13 +43,12 @@ pub fn bind(
     config: &Value,
     extension: &Value,
     worker_python: Option<&std::path::Path>,
+    bindings: &contracts::StageBindings,
 ) -> Result<Option<(Value, Value)>> {
     let target = config.as_object().context("invalid target")?;
     let provider = devices::native_target(queue, config, extension);
     if (config.get("native_worker").is_none() && provider.is_none())
         || (config.get("provider_options").is_some() && provider.is_none())
-        || config.get("checkpoint_format").is_some()
-        || config.get("checkpoint_compatibility").is_some()
     {
         let args = json!({
             "spec": entry.spec, "revision": entry.revision, "release": entry.objects,
@@ -213,10 +212,15 @@ pub fn bind(
     } else {
         json!({})
     };
-    for key in ["input_snapshot_codec", "worker_timeout_ms"] {
-        if let Some(v) = target.get(key) {
-            options[key] = v.clone()
-        }
+    if let Some(codec) = super::checkpoint::codec(config, &plan, &entry.revision, bindings)? {
+        options["input_snapshot_codec"] = codec;
+    }
+    if let Some(timeout) = target.get("worker_timeout_ms") {
+        ensure!(
+            timeout.as_u64().is_some_and(|ms| ms > 0),
+            "worker_timeout_ms must be a positive uint64"
+        );
+        options["worker_timeout_ms"] = timeout.clone();
     }
     options["revision"] = json!(entry.revision);
     let program = if let Some(worker) = target.get("native_worker") {

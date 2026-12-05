@@ -118,18 +118,7 @@ fn decode(url: &str, row: &Record, cached_only: bool) -> Result<Entry> {
         item.source = object_url(url, &item.source)?;
         hashes.insert(role, &item.sha256);
     }
-    // ABI 1 publishers hash compact, ASCII-escaped JSON, including UTF-16 surrogate pairs.
-    let mut canonical = String::new();
-    for c in serde_json::to_string(&hashes)?.chars() {
-        if (' '..='~').contains(&c) {
-            canonical.push(c)
-        } else {
-            for unit in c.encode_utf16(&mut [0; 2]) {
-                use std::fmt::Write;
-                write!(&mut canonical, "\\u{unit:04x}")?
-            }
-        }
-    }
+    let canonical = super::abi_json(&hashes)?;
     ensure!(
         objects[DECLARATION].sha256 == digest(&row.manifest) && row.revision == digest(canonical),
         "release index digest mismatch"

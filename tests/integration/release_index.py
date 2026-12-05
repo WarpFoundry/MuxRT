@@ -72,7 +72,7 @@ def probe():
                         files=["model.py"], plugin_warmups={"speculative_decoding": {}},
                         speculative_decoding={"source": "installed", "entrypoint": "optional_decoder:bind"})
         del optional["native_worker"]
-        spec["targets"]["test"] = [dict(target, profile="plain", files=["run"]),
+        spec["targets"]["test"] = [dict(target, profile="plain", files=["run"], checkpoint_format="cache-\U0001f310"),
                                    dict(target, profile="experimental", step_ms=3, files=["run"]),
                                    optional]
         manifest.write_text(json.dumps(spec))
@@ -164,6 +164,12 @@ def probe():
             assert not attempted.exists(), "an incompatible stage invoked the optional Python adapter"
             native = json.loads(direct.stdout)["plans"][0]
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
+            # Compare with the independent catalog contract, including ASCII encoding of Unicode.
+            sys.path.insert(0, str(ROOT / "src"))
+            from runtime.checkpoint_contract import checkpoint_codec
+            assert native["options"]["input_snapshot_codec"] == checkpoint_codec(
+                native, "cache-\U0001f310"
+            )
             # Users can pin a profile even if another was ranked faster.
             row["profile"] = "learned"
             row["worker_python"] = "envs/optimized/bin/python"

@@ -46,13 +46,13 @@ fn policy(p: &Value, row: &Row) -> bool {
                 && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
         })
 }
-fn check_stages(target: &Value, devices: &[String]) -> Result<()> {
+fn resolve_stages(target: &Value, devices: &[String]) -> Result<contracts::StageBindings> {
     if let Some(spec) = target.get("stage_composition") {
         let composition: contracts::StageComposition =
             serde_json::from_value(spec.clone()).context("invalid stage composition")?;
-        composition.resolve(devices)?;
+        return composition.resolve(devices);
     }
-    Ok(())
+    Ok(Default::default())
 }
 
 // Every declared u64 latency ranks before the missing estimate.
@@ -150,10 +150,13 @@ pub fn choose(
                         continue;
                     }
                 }
-                if let Err(reason) = check_stages(target, std::slice::from_ref(id)) {
-                    incompatible.push(format!("{} on {id}: {reason}", entry.revision));
-                    continue;
-                }
+                let bindings = match resolve_stages(target, std::slice::from_ref(id)) {
+                    Ok(bindings) => bindings,
+                    Err(reason) => {
+                        incompatible.push(format!("{} on {id}: {reason}", entry.revision));
+                        continue;
+                    }
+                };
                 let (command, mut p) = match binding::bind(
                     entry,
                     id,
@@ -162,6 +165,7 @@ pub fn choose(
                     target,
                     extension,
                     row.worker_python.as_deref(),
+                    &bindings,
                 ) {
                     Ok(Some(bound)) => bound,
                     Ok(None) => continue,
@@ -249,8 +253,8 @@ pub fn choose(
             .filter(|p| policy(p, row))
         {
             let devices: Vec<String> = serde_json::from_value(candidate["compute"].clone())?;
-            match check_stages(candidate, &devices) {
-                Ok(()) => eligible.push(candidate),
+            match resolve_stages(candidate, &devices) {
+                Ok(_) => eligible.push(candidate),
                 Err(reason) => rejected.push(reason.to_string()),
             }
         }

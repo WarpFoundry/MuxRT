@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from runtime.checkpoint_contract import PROTOCOL, checkpoint_codec
+
 
 def check_size(size, allowance):
     if allowance is not None and size > allowance:
@@ -25,7 +27,7 @@ class PayloadWriter:
 
 class PackageCheckpoint:
     # Persisted ABI identifier also participates in the snapshot compatibility digest.
-    protocol = "edge-model-checkpoint-v1"
+    protocol = PROTOCOL
     verified_input_snapshot = True
 
     @staticmethod
@@ -50,30 +52,7 @@ class PackageCheckpoint:
 
     @classmethod
     def codec(cls, plan, schema, compatibility=None):
-        if not isinstance(schema, str) or not schema:
-            raise ValueError("checkpoint_format must be a nonempty format identifier")
-        identity = [cls.protocol, plan["model"], plan["options"]["revision"], schema]
-        if compatibility is not None:
-            if not isinstance(compatibility, str) or not compatibility.strip():
-                raise ValueError("checkpoint_compatibility must be a nonempty identifier")
-            identity.extend(["compatible", compatibility])
-        elif plan.get("profile"):
-            identity.extend(["profile", plan["id"]])
-        else:
-            # Catalogs carry the declaration. Workers receive only the resolved slots.
-            bindings = plan.get("stage_bindings")
-            if bindings is None:
-                bindings = {
-                    stage: {slot: spec["provider"] for slot, spec in slots.items() if spec.get("provider")}
-                    for stage, slots in (plan.get("stage_composition") or {}).get("stages", {}).items()
-                }
-                bindings = {stage: slots for stage, slots in bindings.items() if slots}
-            if bindings:
-                identity.extend(["stages", plan["compute"], bindings])
-        return {
-            "snapshot_protocol": cls.protocol,
-            "snapshot_group": json.dumps(identity, sort_keys=True, separators=(",", ":")),
-        }
+        return checkpoint_codec(plan, schema, compatibility, protocol=cls.protocol)
 
     @classmethod
     def for_model(cls, plan, model):

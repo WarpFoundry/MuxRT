@@ -3,7 +3,7 @@
 from pathlib import Path
 from time import perf_counter_ns
 
-from runtime.speculation import decode_slice, greedy_commit
+from plugins.decoding.verification import decode_slice, greedy_commit
 
 
 class DecodeSession:
@@ -43,7 +43,7 @@ class DSpark:
         self.selector = build_selector(draft) if build_selector else None
         self.tree_parents = ()
         if side_branches or branch_lengths:
-            from runtime.speculation import branch_layout
+            from plugins.decoding.verification import branch_layout
             can_rank = any(callable(getattr(self.selector, op, None)) for op in ("top_two", "project_top_two"))
             if threshold or extension_width or lookup_width or not can_rank:
                 raise ValueError("side branches require full learned proposals and a top-two selector")
@@ -312,7 +312,7 @@ class DSpark:
 
     def tree_rounds(self, verifier, result, current, masks, positions, cache, features, start, cap, stops):
         import torch
-        from runtime.speculation import greedy_tree_commit
+        from plugins.decoding.verification import greedy_tree_commit
 
         parents = self.tree_parents
         children = [[] for _ in parents]

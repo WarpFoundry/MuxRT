@@ -50,7 +50,7 @@ class DFlash:
                 raise ValueError("buffered DFlash drafts require full-attention layers")
         self.parents = ()
         if sibling_count or continuation_length:
-            from runtime.speculation import branch_layout
+            from plugins.decoding.verification import branch_layout
             nodes = sibling_count or continuation_length
             if (sibling_count and continuation_length) or not 0 < nodes < width or self.min_width != width:
                 raise ValueError("DFlash alternatives require a fixed draft width and valid fork count")
@@ -179,7 +179,7 @@ class DFlash:
 
     def verify_tree(self, s, anchor, best, alternate):
         import torch
-        from runtime.speculation import greedy_tree_commit
+        from plugins.decoding.verification import greedy_tree_commit
 
         nodes = torch.cat((anchor, best, alternate), dim=1)
         prediction, taps = s.target_cache.verify(nodes)
@@ -254,7 +254,7 @@ class DFlash:
             result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
                                  position_ids=s.position[:, start:start + width], output_hidden_states=True)
             prediction = result.logits.argmax(-1)
-        from runtime.speculation import greedy_commit
+        from plugins.decoding.verification import greedy_commit
         pair = torch.cat((ids[:, 1:], prediction), dim=1)[0].tolist()
         emitted, accepted = greedy_commit(pair[:width-1], pair[width-1:], s.cap-s.emitted, s.stop)
         produced = len(emitted)

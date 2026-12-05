@@ -75,6 +75,8 @@ def main():
     parser.add_argument("--receipt", type=Path, help="save the verified deployment and worker identity alongside the trace")
     parser.add_argument("--record-service-times", action="store_true",
                         help="save service admission and actor intervals already returned with each result")
+    parser.add_argument("--trace-worker-steps", action="store_true",
+                        help="trace each dispatch and its worker-side step interval for diagnosis")
     parser.add_argument("--record-slices", action="store_true",
                         help="keep the package-reported verification rounds and duration per dispatch")
     parser.add_argument("--stop-id", type=int, action="append", default=[])
@@ -88,10 +90,13 @@ def main():
     model = json.loads((package / "muxrt_model.json").read_text())["model"]
     with gzip.open(args.reference, "rt") as stream:
         reference = [json.loads(line) for line in stream]
+    env = dict(os.environ)
+    if args.trace_worker_steps:
+        env["MUXRT_MEASURE_WORKER_STEPS"] = "1"
     with (
         TemporaryDirectory() as directory,
         measured_service(
-            Path(directory), config, dict(os.environ), binary=args.binary.resolve()
+            Path(directory), config, env, binary=args.binary.resolve()
         ) as (sock, controller_digest),
     ):
         plans = call(sock, {"instances": True})["instances"]
@@ -109,9 +114,10 @@ def main():
             if "decode_elapsed_s" in row:
                 data["measure_decode"] = True
             begin = perf_counter_ns()
-            response = call(
-                sock, dict(id=f"panel-{i}", model=model, task=task, input=data)
-            )
+            job = dict(id=f"panel-{i}", model=model, task=task, input=data)
+            if args.trace_worker_steps:
+                job["trace"] = True
+            response = call(sock, job)
             end = perf_counter_ns()
             assert "ok" in response, response
             result = response["ok"]
@@ -125,6 +131,15 @@ def main():
                 elapsed_s=(end - begin) / 1e9,
                 decode_tokens=len(tokens) - 1,
             )
+            if args.trace_worker_steps:
+                steps = []
+                for row in response["trace"]:
+                    resources = row.get("resources") or {}
+                    steps.append(dict(phase=row["phase"], dispatch_ms=row["ms"],
+                                      worker_us=resources.get("worker_step_us")))
+                if not any(step["worker_us"] is not None for step in steps):
+                    raise ValueError("the selected worker did not report step timing")
+                measured["worker_steps"] = steps
             if args.record_service_times:
                 measured["service_ms"] = {key: response[key] for key in
                                           ("elapsed_ms", "first_dispatch_ms", "work_ms")}
@@ -177,6 +192,8 @@ def main():
                            request_policy=dict(task=task, max_output_tokens=args.tokens, explicit_stop_ids=args.stop_id),
                            trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
                            controller_sha256=controller_digest)
+            if args.trace_worker_steps:
+                receipt["request_policy"]["trace_worker_steps"] = True
 
         stop = call(sock, {"stop_model": plan})
         if "error" in stop:

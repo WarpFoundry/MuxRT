@@ -60,17 +60,19 @@ class GenerationPolicyTest(unittest.TestCase):
     def test_different_policies_on_identical_bytes_are_ineligible(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            def save(name, ids):
+            def save(name, ids, **options):
                 trace = root / (name + ".jsonl")
                 trace.write_bytes(b'{}\n')
                 receipt = dict(trace_sha256=hashlib.sha256(trace.read_bytes()).hexdigest(), request_policy=dict(
-                    task="rsi-generate", max_output_tokens=64, explicit_stop_ids=ids))
+                    task="rsi-generate", max_output_tokens=64, explicit_stop_ids=ids, **options))
                 (root / (name + "-receipt.json")).write_text(json.dumps(receipt))
                 return trace
             candidate = save("candidate", [3, 5])
             self.assertEqual(request_policy(candidate), request_policy(save("reordered", [5, 3])))
             with self.assertRaisesRegex(ValueError, "different generation request policy"):
                 historical_highs({}, {}, [save("other", [])], candidate, root)
+            with self.assertRaisesRegex(ValueError, "different generation request policy"):
+                historical_highs({}, {}, [save("timed", [3, 5], trace_worker_steps=True)], candidate, root)
             candidate.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, "different trace"):
                 request_policy(candidate)

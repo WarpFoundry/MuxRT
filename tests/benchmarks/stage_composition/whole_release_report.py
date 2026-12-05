@@ -36,7 +36,8 @@ def request_policy(trace):
         return None
     if metadata["trace_sha256"] != hashlib.sha256(trace.read_bytes()).hexdigest():
         raise ValueError(f"request policy receipt belongs to a different trace: {trace}")
-    return policy["task"], policy["max_output_tokens"], frozenset(policy["explicit_stop_ids"])
+    return (policy["task"], policy["max_output_tokens"], frozenset(policy["explicit_stop_ids"]),
+            policy.get("trace_worker_steps", False))
 
 
 def historical_highs(reference, prior_rates, traces, candidate, root):

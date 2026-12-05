@@ -28,11 +28,34 @@ def check_registration_update(root):
     assert revision(2) is after
 
 
+def check_selected_binding(root):
+    from runtime.device_plugins import package_binders
+
+    marker = root / "unexpected-import"
+    builtin = root / "src/plugins/devices/unrelated/device_plugin.py"
+    builtin.parent.mkdir(parents=True)
+    builtin.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nPLUGIN_ID='other'\nDEVICE_ABI=1\n")
+    site = root / "site.py"
+    site.write_text("PLUGIN_ID='site'\nDEVICE_ABI=1\ndef bind_package(): return 7\n")
+    overrides = {"provider_overrides": {"site": str(site), "other": str(builtin)}}
+    assert package_binders(root, overrides, {"site"})["site"]() == 7
+    assert not marker.exists()
+    site.write_text("PLUGIN_ID='wrong'\nDEVICE_ABI=1\n")
+    try:
+        package_binders(root, overrides, {"site"})
+    except ValueError as error:
+        assert "selected device provider site" in str(error) and "wrong" in str(error)
+    else:
+        raise AssertionError("changed provider identity was accepted")
+    assert not marker.exists()
+
+
 def trial():
     model=ROOT/"examples/recurrent_sensor"
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)
         check_registration_update(folder)
+        check_selected_binding(folder)
         plugin=folder/"device_plugin.py"
         (folder/"caps.py").write_text('QUEUE = "protocol-test:0"\n')
         plugin.write_text('''from .caps import QUEUE

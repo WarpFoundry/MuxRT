@@ -1,5 +1,14 @@
 """Load trusted device providers and assemble one machine inventory."""
+from pathlib import Path
+
 from runtime.extension import load_module
+
+
+def _load_provider(path, external):
+    module = load_module(path, source_identity=external)
+    if module.DEVICE_ABI != 1:
+        raise ValueError("unsupported device plugin ABI")
+    return module
 
 
 def registered(root, extensions):
@@ -9,10 +18,8 @@ def registered(root, extensions):
         seen = set()
         for path in group:
             try:
-                module = load_module(path, source_identity=external)
+                module = _load_provider(path, external)
                 name = module.PLUGIN_ID
-                if module.DEVICE_ABI != 1:
-                    raise ValueError("unsupported device plugin ABI")
             except Exception as error:
                 errors[str(path)] = str(error)
                 continue
@@ -22,6 +29,29 @@ def registered(root, extensions):
             providers[name] = (module, external)
 
     return providers, errors
+
+
+def package_binders(root, extension, providers):
+    """Bind known site providers by their selected entry; retain legacy inventory discovery."""
+    selected = {}
+    overrides = extension.get("provider_overrides")
+    if overrides is not None:
+        for name in sorted(providers.intersection(overrides)):
+            path = Path(overrides[name])
+            try:
+                module = _load_provider(path, external=True)
+                if module.PLUGIN_ID != name:
+                    raise ValueError(f"entry declares {module.PLUGIN_ID}")
+            except Exception as error:
+                raise ValueError(f"selected device provider {name} unavailable: {path}: {error}") from error
+            selected[name] = getattr(module, "bind_package", None)
+    unresolved = providers.difference(selected)
+    if unresolved:
+        legacy = extension.get("device_plugins", []) if overrides is None else []
+        modules, _ = registered(root, map(Path, legacy))
+        selected.update({name: getattr(module, "bind_package", None)
+                         for name, (module, _) in modules.items() if name in unresolved})
+    return selected
 
 
 def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None,

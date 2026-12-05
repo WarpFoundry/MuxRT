@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 
 
-def stage(source, destination, runtime):
+def stage(source, destination, runtime, layers_per_check=None):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "checkpoint/config.json").read_bytes())
     text_config = config.get("text_config", config)
@@ -36,6 +36,22 @@ def stage(source, destination, runtime):
     target["stage_entrypoints"] = {key: "speculative_gdn:prepare_decay"}
     decoder["entrypoint"] = "qwen35_mtp:bind_recurrent_stage"
     options.update(grouped_query_rows=True, norm="static_gain")
+    if layers_per_check is not None:
+        if type(layers_per_check) is not int or layers_per_check < 1:
+            raise ValueError("layers_per_check must be positive")
+        key = "qwen35.layer-turn"
+        contract = dict(name="qwen35.hybrid-text-prefill", version=1,
+                        attributes=dict(output="all-hidden-and-hybrid-cache"))
+        composition = target["stage_composition"]
+        composition["stages"]["prefill"] = {"forward": dict(requires=contract, provider=key)}
+        composition["providers"][key] = dict(offers=contract, devices=["cuda"])
+        target["stage_entrypoints"][key] = "layer_prefill:bind"
+        decoder["entrypoint"] = "qwen35_mtp:bind_staged"
+        options["layers_per_check"] = layers_per_check
+        manifest["files"].append("layer_prefill.py")
+        if "files" in target:
+            target["files"].append("layer_prefill.py")
+        replacements.add("layer_prefill.py")
     destination.mkdir()
     for name in manifest["files"]:
         out = destination / name
@@ -51,5 +67,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "destination", "runtime"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--layers-per-check", type=int, help="also bind a resumable prefill provider")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.runtime)
+    stage(args.source, args.destination, args.runtime, args.layers_per_check)

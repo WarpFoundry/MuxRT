@@ -147,6 +147,8 @@ def build_target(
             "profile_identity_args": [str(root / "src/runtime/python_identity.py")],
             "env": queue.get("worker_env", {}),
         }
+        if "stage_entrypoints" in target:
+            command["env"] = dict(command["env"], MUXRT_RELEASE_ROOT="@release/")
         options = target.get("worker_options", {})
         if not isinstance(options, dict):
             raise ValueError("worker_options must be a JSON object")

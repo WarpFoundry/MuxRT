@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from task_worker import serve
-from runtime.activation import LoadedPackage, PackageWarmups, compose_adapters
+from runtime.activation import LoadedPackage, PackageWarmups
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
@@ -34,8 +34,7 @@ def load(plan):
     factory, providers, adapters = package_entrypoints(entry, options, selected)
     if providers is not None:
         context["stage_providers"] = providers
-    model = compose_adapters(factory(context), adapters, context, selected)
-    return LoadedPackage(model, receipt, warmups)
+    return LoadedPackage(factory(context), receipt, warmups, adapters=adapters, context=context)
 
 
 def prepare_runner(plan, model):

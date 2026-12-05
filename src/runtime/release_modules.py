@@ -46,14 +46,32 @@ class ReleaseModules:
         return result
 
 
+def stage_loader(load, release_root=None):
+    """Adapt load(plan, stage_providers) to an ABI worker's load(plan) hook."""
+    def load_selected(plan):
+        entries = plan.get("options", {}).get("stage_entrypoints", {})
+        selected = plan.get("stage_bindings") or {}
+        providers = {}
+        if any(provider in entries for slots in selected.values() for provider in slots.values()):
+            # New catalogs pass the materialized directory. A worker may supply its
+            # own directory to run against a catalog generated before that convention.
+            root = os.environ.get("MUXRT_RELEASE_ROOT") or release_root
+            if root is None:
+                raise ValueError("stage_loader needs a materialized release root")
+            providers = ReleaseModules(root).stage_providers(selected, entries)
+        return load(plan, providers)
+
+    return load_selected
+
+
 def package_entrypoints(entry, options, selected):
     """Resolve the model and stage exports; import adapters in package attachment order."""
     module = options.get("package_module")
     entries = options.get("stage_entrypoints")
-    adapters = [options[role] for role in ("task_runner", "speculative_decoding") if role in options]
+    adapters = [(role, options[role]) for role in ("task_runner", "speculative_decoding") if role in options]
     release = None
     providers = None
-    if entries is not None or module or any(a.get("source", "package") == "package" for a in adapters):
+    if entries is not None or module or any(a.get("source", "package") == "package" for _, a in adapters):
         release = ReleaseModules(entry.parent)
         if entries is not None:
             providers = release.stage_providers(selected or {}, entries)
@@ -62,11 +80,17 @@ def package_entrypoints(entry, options, selected):
     else:
         factory = load_module(entry).load_model
 
-    def implementations():
-        for adapter in adapters:
-            name, symbol = adapter["entrypoint"].split(":")
-            implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
-                              else release.module(name))
-            yield getattr(implementation, symbol), adapter.get("options", {})
+    if not callable(factory):
+        raise TypeError(f"model factory in {entry} must be callable")
+    implementations = []
+    for role, adapter in adapters:
+        spec = adapter["entrypoint"]
+        name, symbol = spec.split(":")
+        module = (importlib.import_module(name) if adapter.get("source") == "installed"
+                  else release.module(name))
+        attach = getattr(module, symbol, None)
+        if not callable(attach):
+            raise TypeError(f"{role} requires callable {spec}")
+        implementations.append((attach, adapter.get("options", {})))
 
-    return factory, providers, implementations()
+    return factory, providers, implementations

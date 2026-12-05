@@ -76,6 +76,27 @@ class TaskRunner(unittest.TestCase):
             with self.subTest("activation"):
                 self.assertIn("does not implement step_batch", invalid.get("error", ""))
 
+    def test_invalid_outer_export_fails_before_model_allocation_or_adapter_attachment(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            model = root / "model.py"
+            marker = root / "constructed"
+            model.write_text(
+                "from pathlib import Path\n"
+                "def load_model(context):\n"
+                f"    Path({str(marker)!r}).touch()\n"
+                "    return 1\n"
+            )
+            (root / "ops.py").write_text("def attach(model, context, options): return model\nbad = 1\n")
+            options = dict(entry=str(model), revision="local", task_runner=dict(entrypoint="ops:attach"),
+                           speculative_decoding=dict(entrypoint="ops:bad"))
+            plan = dict(compute=["cpu:0"], options=options)
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input=json.dumps(dict(op="load", plan=plan)) + "\n", text=True)
+            self.assertIn("speculative_decoding requires callable ops:bad", json.loads(wire)["error"])
+            self.assertFalse(marker.exists())
+
     def test_provider_receipt_is_owned_by_its_activation(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

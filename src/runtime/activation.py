@@ -4,10 +4,12 @@ from copy import deepcopy
 
 
 class LoadedPackage:
-    def __init__(self, model, receipt, warmups=None):
+    def __init__(self, model, receipt, warmups=None, *, adapters=(), context=None):
         self.model = model
         self.receipt = receipt
         self.warmups = warmups
+        self.adapters = adapters
+        self.context = context
 
 
 # ABI 1 loaders may wrap their model and physical backing receipt directly.
@@ -40,29 +42,25 @@ class PackageWarmups:
         return probes
 
 
-class _BoundTargetAdapters:
-    """Attach the remaining release adapters after their target acknowledges binding."""
-
-    def __init__(self, target, adapters, context):
-        self.target = target
-        self.bind_stages = getattr(target, "bind_stages", None)
-        self.adapters = adapters
-        self.context = context
-
-    def build(self):
-        runner = self.target
-        for attach, options in self.adapters:
-            runner = attach(runner, self.context, options)
-        return runner
+def confirm_stages(target, selected, expected):
+    bind = getattr(target, "bind_stages", None)
+    if not callable(bind):
+        raise ValueError("package must implement bind_stages for the selected providers")
+    if bind(selected) != expected:
+        raise ValueError("worker did not bind the selected stage providers")
 
 
-def compose_adapters(model, adapters, context, selected):
-    remaining = iter(adapters)
-    for attach, options in remaining:
-        if selected and getattr(attach, "requires_bound_target", False):
-            return _BoundTargetAdapters(model, [(attach, options), *remaining], context)
-        model = attach(model, context, options)
-    return model
+def bind_runner(target, selected, expected, adapters, context):
+    """Bind once, before the first adapter that consumes an already-bound runner."""
+    pending = bool(expected)
+    for attach, options in adapters:
+        if pending and getattr(attach, "requires_bound_target", False):
+            confirm_stages(target, selected, expected)
+            pending = False
+        target = attach(target, context, options)
+    if pending:
+        confirm_stages(target, selected, expected)
+    return target
 
 
 def activate(plan, load, prepare_runner, checkpoint_factory):
@@ -73,17 +71,9 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     backend = load(package_plan)
     package = backend if isinstance(backend, LoadedPackage) else None
     if package is not None:
-        backend = package.model
-    if expected is not None:
-        bind = getattr(backend, "bind_stages", None)
-        if expected and not callable(bind):
-            raise ValueError("package must implement bind_stages for the selected providers")
-        confirmed = bind(selected) if expected else {}
-        if confirmed != expected:
-            raise ValueError("worker did not bind the selected stage providers")
-
-    if isinstance(backend, _BoundTargetAdapters):
-        backend = backend.build()
+        backend = bind_runner(package.model, selected, expected, package.adapters, package.context)
+    elif expected:
+        confirm_stages(backend, selected, expected)
     if prepare_runner is not None:
         backend = prepare_runner(plan, backend)
     report = getattr(backend, "load_report", None)

@@ -1,0 +1,36 @@
+{
+  "control": {
+    "requests": 96,
+    "starts": [
+      {
+        "decode_tok_s": 367.79857482832176,
+        "request_tok_s": 331.6101762130589
+      },
+      {
+        "decode_tok_s": 367.5581318199847,
+        "request_tok_s": 331.74663156281764
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 367.67831401476786,
+      "request_tok_s": 331.6783898532119
+    }
+  },
+  "current": {
+    "requests": 96,
+    "starts": [
+      {
+        "decode_tok_s": 367.717841673703,
+        "request_tok_s": 331.95847353761644
+      },
+      {
+        "decode_tok_s": 368.179042598957,
+        "request_tok_s": 333.0087490263426
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 367.948297614524,
+      "request_tok_s": 332.4827818586901
+    }
+  }
+}

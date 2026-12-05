@@ -1,0 +1,86 @@
+[
+  {
+    "queue": "npu:0000:00:0b.0",
+    "input": "catalog",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "a4c4f909a08fcd4dcde4f263edcf1336575b441ae0558670933bfbde1d264861",
+    "busy_us": 5647,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "83ade611622db6b655a2a9d8306906713190e66a2a2692ef0878ff10253f99c9"
+  },
+  {
+    "queue": "tile:0000:00:0b.0",
+    "input": "deployment",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "tile:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "a4c4f909a08fcd4dcde4f263edcf1336575b441ae0558670933bfbde1d264861",
+    "busy_us": 4176,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "tile:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "83ade611622db6b655a2a9d8306906713190e66a2a2692ef0878ff10253f99c9",
+    "sdk": {
+      "output": {
+        "device": "tile:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "busy_us": 4447,
+      "binary_sha256": "4433d14ab5c8451ca195d32307b074d178044e77656e646216cc6c4e8f878736"
+    }
+  }
+]

@@ -1,0 +1,43 @@
+{
+  "order": [
+    "current1",
+    "control1",
+    "control2",
+    "current2",
+    "current3",
+    "control3",
+    "control4",
+    "current4"
+  ],
+  "cpus": "12-19",
+  "groups": {
+    "control": {
+      "controller_sha256": "b0ae6687ce4ded31d410643bb868d58e3393998137eaa9c8c5f5e7f8d7f63ef6",
+      "service_starts": 4,
+      "first_tick_us": {
+        "samples": 1000,
+        "median": 33.103,
+        "p95": 39.764
+      },
+      "request_ms": {
+        "samples": 1000,
+        "median": 0.0837385,
+        "p95": 0.100908
+      }
+    },
+    "current": {
+      "controller_sha256": "83ade611622db6b655a2a9d8306906713190e66a2a2692ef0878ff10253f99c9",
+      "service_starts": 4,
+      "first_tick_us": {
+        "samples": 1000,
+        "median": 23.6055,
+        "p95": 26.344
+      },
+      "request_ms": {
+        "samples": 1000,
+        "median": 0.07506299999999999,
+        "p95": 0.087539
+      }
+    }
+  }
+}

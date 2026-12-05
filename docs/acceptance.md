@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## First cooperative turn
+
+The service and SDK can send the first granted step with the session input. A timed competitor kept the separate open and tick commands. Late replies from a crashed worker could not advance a replacement on either protocol. Four starts per arm on a lightweight three-step package reduced median submission-to-first-step time from 33.10 to 23.61 µs. All 388 frozen language requests matched, and five of twelve rates reached their preceding highs. The mixed replay retained output and fixed grants. Speech P95 fell from 55.40 to 54.50 ms while embedding and decision P95 rose to 15.06 and 13.43 ms. [Raw measurements, crossover and device qualification](../tests/evidence/stage-composition/worker-pipe/first-cooperative-turn/README.md)
+
 ## Package planning and interleaved prefill
 
 Two packages with opposite device placements invoked only their selected queue binders. A 0.8B package bound prefill and recurrent verification independently on one worker. Three interleaved requests reproduced 50 uninterrupted-prefill tensors each. In a four-model CUDA replay, speech P95 measured 75.37 ms with whole prefill and 50.81 ms with the bound provider at the same fixed grants. Each arm had twelve arrivals per role. Across six frozen language panels all 388 outputs matched and one of twelve rates reached its historical high. The qualification includes an opaque GPU diffusion forward, a stepped variant and an external Intel NPU provider through the service and offline SDK. [Qualification and raw results](../tests/evidence/stage-composition/plugin-boundaries/resumable-prefill/README.md)

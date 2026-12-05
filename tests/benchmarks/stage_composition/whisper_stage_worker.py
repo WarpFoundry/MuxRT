@@ -100,7 +100,11 @@ def load_staged(plan):
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
                 elif (stage, slot) == ("decode", "tokens"):
-                    backend.plugin_warmups = {provider: stages[stage][slot](backend)}
+                    if not hasattr(backend, "plugin_warmups"):
+                        backend.plugin_warmups = {}
+                    if provider in backend.plugin_warmups:
+                        raise ValueError(f"duplicate startup probe for {provider}")
+                    backend.plugin_warmups[provider] = stages[stage][slot](backend)
                 elif (stage, slot) == ("decode", "turn"):
                     backend.step_with_budget = stages[stage][slot](backend, plan["options"]["decoder_turn_steps"])
                 elif (stage, slot, provider) == (

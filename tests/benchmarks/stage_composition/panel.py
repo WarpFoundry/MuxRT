@@ -40,9 +40,23 @@ def validate_output_tokens(tokens, limit, stops):
 
 def worker_receipt(instance):
     report = instance["load_report"]
-    return dict(pid=instance["host_cpu"]["pid"], stage_bindings=report.get("stage_bindings", {}),
+    pid = instance["host_cpu"]["pid"]
+    return dict(pid=pid, cpu_affinity=sorted(os.sched_getaffinity(pid)), stage_bindings=report.get("stage_bindings", {}),
                 fixed_mib=report.get("fixed_memory", {}).get("reserved_mib"),
                 plugin_warmups=report.get("plugin_warmups", {}))
+
+
+def require_activation(expected, selected, worker):
+    """A rate record may belong to a different compatible release on the same device."""
+    for key in ("model", "revision", "profile", "compute"):
+        if expected[key] != selected[key]:
+            raise ValueError(f"historical {key} differs: {expected[key]} vs {selected[key]}")
+    previous = expected["worker"]
+    for key in ("fixed_mib", "stage_bindings", "cpu_affinity"):
+        if key == "cpu_affinity" and key not in previous:
+            continue  # Older receipts omit affinity. --worker-cpus still verifies this run.
+        if previous[key] != worker[key]:
+            raise ValueError(f"historical worker {key} differs: {previous[key]} vs {worker[key]}")
 
 
 def start_ready(sock, plan):
@@ -72,6 +86,7 @@ def main():
     parser.add_argument("--mtp", action="store_true")
     parser.add_argument("--record-token-differences", action="store_true",
                         help="Record differing sequences when comparing distinct proposal profiles")
+    parser.add_argument("--match-activation", type=Path, help="require the release, device and bindings of a prior receipt before warmup requests")
     parser.add_argument("--receipt", type=Path, help="save the verified deployment and worker identity alongside the trace")
     parser.add_argument("--record-service-times", action="store_true",
                         help="save service admission and actor intervals already returned with each result")
@@ -103,9 +118,12 @@ def main():
         (plan,) = plans
         start_requested = monotonic()
         instance = start_ready(sock, plan)
-        if args.receipt:
+        if args.receipt or args.match_activation:
             ready_ms = (monotonic() - start_requested) * 1000
             started = worker_receipt(instance)
+            if args.match_activation:
+                selected = call(sock, {"models": True})["plans"][plan]
+                require_activation(json.loads(args.match_activation.read_bytes()), selected, started)
 
         task = "rsi-generate" if args.mtp else "spec-generate"
         stops = set(args.stop_id)

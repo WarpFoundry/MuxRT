@@ -47,6 +47,20 @@ class GenerationPolicyTest(unittest.TestCase):
             self.assertEqual([item.args[1] for item in call.call_args_list],
                              [{"start_model": "model"}, {"instances": True}])
 
+    def test_historical_activation_pins_release_grant_and_selected_slots(self):
+        from tests.benchmarks.stage_composition.panel import require_activation
+        selected = dict(model="sensor", revision="v1", profile=None, compute=["gpu:1"])
+        worker = dict(stage_bindings={"prepare": {"input": "packed"}}, fixed_mib={"gpu:1": 144})
+        previous = dict(selected, worker=worker)
+        live = dict(worker, pid=234, cpu_affinity=[0, 1])
+        require_activation(previous, selected, live)
+        for key, value in (("revision", "v2"), ("profile", "compact"), ("compute", ["gpu:0"])):
+            with self.assertRaisesRegex(ValueError, key):
+                require_activation(previous, dict(selected, **{key: value}), live)
+        for key, value in (("stage_bindings", {}), ("fixed_mib", {}), ("cpu_affinity", [0])):
+            with self.assertRaisesRegex(ValueError, key):
+                require_activation(dict(previous, worker=live), selected, dict(live, **{key: value}))
+
     def test_frozen_output_must_still_respect_requested_stop_and_cap(self):
         validate_output_tokens([4, 9], 3, {9})
         validate_output_tokens([4, 9, 2], 3, set())

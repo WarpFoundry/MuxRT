@@ -1,0 +1,74 @@
+{
+  "short": {
+    "package": "Qwen3.5-0.8B-MTP-Layer-Recurrent-short",
+    "revision": "6f24866c10d2c092c79619a257d6e690ce8831dd8ec73fdc25aeab7c2922f85f",
+    "worker": {
+      "pid": 3659773,
+      "stage_bindings": {
+        "prefill": {
+          "forward": "qwen35.layer-turn"
+        },
+        "verify": {
+          "recurrent": "prepared-decay"
+        }
+      },
+      "fixed_mib": {
+        "cpu:0": 4096,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+      },
+      "plugin_warmups": {
+        "speculative_decoding": {
+          "ready": true,
+          "verification_steps": 1
+        }
+      }
+    },
+    "token_ids": [
+      1206,
+      7995,
+      1204,
+      1691,
+      51864,
+      3520,
+      1396,
+      1834
+    ],
+    "controller_sha256": "b0ae6687ce4ded31d410643bb868d58e3393998137eaa9c8c5f5e7f8d7f63ef6"
+  },
+  "long": {
+    "package": "Qwen3.5-0.8B-MTP-Layer-Recurrent-long",
+    "revision": "4b46ef030a5231224072e1c48cc072965434e8f032d606cdbbe45de943ffc0ce",
+    "worker": {
+      "pid": 3659962,
+      "stage_bindings": {
+        "prefill": {
+          "forward": "qwen35.layer-turn"
+        },
+        "verify": {
+          "recurrent": "prepared-decay"
+        }
+      },
+      "fixed_mib": {
+        "cpu:0": 4096,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+      },
+      "plugin_warmups": {
+        "speculative_decoding": {
+          "ready": true,
+          "verification_steps": 1
+        }
+      }
+    },
+    "token_ids": [
+      1206,
+      1423,
+      279,
+      1857,
+      314,
+      1985,
+      15722,
+      314
+    ],
+    "controller_sha256": "b0ae6687ce4ded31d410643bb868d58e3393998137eaa9c8c5f5e7f8d7f63ef6"
+  }
+}

@@ -1,0 +1,86 @@
+[
+  {
+    "queue": "npu:0000:00:0b.0",
+    "input": "catalog",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "a4c4f909a08fcd4dcde4f263edcf1336575b441ae0558670933bfbde1d264861",
+    "busy_us": 5282,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "b0ae6687ce4ded31d410643bb868d58e3393998137eaa9c8c5f5e7f8d7f63ef6"
+  },
+  {
+    "queue": "tile:0000:00:0b.0",
+    "input": "deployment",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "tile:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "a4c4f909a08fcd4dcde4f263edcf1336575b441ae0558670933bfbde1d264861",
+    "busy_us": 5309,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "tile:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "b0ae6687ce4ded31d410643bb868d58e3393998137eaa9c8c5f5e7f8d7f63ef6",
+    "sdk": {
+      "output": {
+        "device": "tile:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "busy_us": 5482,
+      "binary_sha256": "e3245a2438c7d04a14fda45ac78056e3646da69475c2f1294b40e0bac018da1f"
+    }
+  }
+]

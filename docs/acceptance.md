@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Package planning and interleaved prefill
+
+Two packages with opposite device placements invoked only their selected queue binders. A 0.8B package bound prefill and recurrent verification independently on one worker. Three interleaved requests reproduced 50 uninterrupted-prefill tensors each. In a four-model CUDA replay, speech P95 measured 75.37 ms with whole prefill and 50.81 ms with the bound provider at the same fixed grants. Each arm had twelve arrivals per role. Across six frozen language panels all 388 outputs matched and one of twelve rates reached its historical high. The qualification includes an opaque GPU diffusion forward, a stepped variant and an external Intel NPU provider through the service and offline SDK. [Qualification and raw results](../tests/evidence/stage-composition/plugin-boundaries/resumable-prefill/README.md)
+
 ## Release-local stages in language and speech packages
 
 The CUDA service loaded a DSpark package with independently selected verifier attention and request-local draft storage, and a package-owned Whisper worker with a separately imported decoder turn. All 388 language requests matched their frozen outputs. Four of twelve throughput metrics exceeded the preceding peaks, all on the 8B panels. Seven speech inputs and a paired four-model replay preserved output and fixed grants. Modifying an external device context triggered a fresh memory measurement on the next start. [Language and speech qualification](../tests/evidence/stage-composition/plugin-boundaries/staged-models/README.md) · [Device profiling receipts](../tests/evidence/stage-composition/plugin-boundaries/device-context-profile.json)

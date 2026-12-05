@@ -1,0 +1,85 @@
+{
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "revision": "3b017a429fca777d6fd218f76e7ecc2e3d8a1b6924d9fdcefa976dd8f35990d6",
+  "entrypoint": "network.api:build",
+  "package_root_init": false,
+  "model_name_declared": true,
+  "service": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "sdk": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "steps": 3,
+  "work_unit": "noise_steps",
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "max_abs_error": 9.133110545622714e-08,
+  "sdk_from_installed_release": true,
+  "missing_target_entry_rejected": true,
+  "opaque_forward": {
+    "compute": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "revision": "b533c4ca3120578141d1037d14ade10ccacf88e80aa513a252aa2640c3b36cf0",
+    "entrypoint": "network.api:build",
+    "package_root_init": true,
+    "model_name_declared": false,
+    "service": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ],
+    "sdk": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ],
+    "oversized_array_rejected_while_cold": true,
+    "same_revision": {
+      "revision": "4d7fe24448c3af27e356ddc9cec9729790138035c37ad7e86009ed70540e7fb2",
+      "profiles": {
+        "whole": {
+          "entry": "network.api",
+          "steps": 1,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ],
+          "sdk_matches_service": true
+        },
+        "steps": {
+          "entry": "network.sampler",
+          "steps": 3,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ],
+          "sdk_matches_service": true
+        }
+      },
+      "rejected_incomplete_profile": true
+    },
+    "steps": 1,
+    "work_unit": "calls",
+    "reference": [
+      0.865322681205373,
+      -0.2756261765166344
+    ],
+    "max_abs_error": 9.133110545622714e-08,
+    "sdk_from_installed_release": true,
+    "missing_target_entry_rejected": true
+  }
+}

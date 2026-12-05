@@ -152,3 +152,14 @@ A dense tree verifier may opt into `--compact-tree-columns` with
 sibling, the package moves its KV column across the compatible resident
 layers in one CUDA launch. It prepares the operator during graph setup.
 The original per-layer copies remain available for other cache layouts.
+
+## Stage-bound FP8 target
+
+For a qualified Qwen3 FP8 DSpark release with masked grouped queries, the following command builds a sibling benchmark release on the same filesystem. It hard-links the original weights and copies the changed Python modules. The model config must declare Qwen3 and FP8. The ordinary generation profile binds attention. The speculative profile can also bind a private draft cache and the existing projected tree if that release ships it.
+
+```sh
+python3 -m tests.benchmarks.dspark.stage_package "$QUALIFIED_PACKAGE" "$NEW_PACKAGE" \
+  --attention "$AXONMILL/axonmill/runtime/masked_query_groups.py" --buffer-draft
+```
+
+The optional shared attention entrypoint is available in AxonMill revision `bd1a6f1`. Omitting `--attention` binds the source release's original grouped-query implementation. Omitting `--buffer-draft` keeps its original draft cache. A named deployment chooses the resulting `ar` or `dspark` profile and uses the source release's worker and resource limits.

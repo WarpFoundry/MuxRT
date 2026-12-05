@@ -115,6 +115,8 @@ def load(context):
         output = generate("spec-generate", dict(input_ids=ids, max_new_tokens=2, stop_ids=[]))
         return dict(input_tokens=len(ids), output_tokens=len(output["token_ids"]))
 
+    project_tree = None
+
     def build_draft_selector(draft):
         bind_overlay(draft, root / "draft_operators")
         bind_graph(draft, "draft", 0)
@@ -123,7 +125,8 @@ def load(context):
             bind(draft, root, {"fuse_reduction": True})
         if (root / "markov_selector.py").is_file():
             from .markov_selector import build
-            return build(draft)
+            selector = build(draft)
+            return project_tree(draft, selector) if project_tree is not None else selector
         return None
 
     if graph_options is not None:
@@ -160,6 +163,25 @@ def load(context):
             generate.open_dspark_tree_verifier = lambda layers, parents, length: open_verifier(
                 layers, len(parents), length, parents)
 
+    if "stage_providers" in context:
+        def bind_stages(selected):
+            nonlocal project_tree
+            confirmed = {}
+            for stage, slots in selected.items():
+                for slot, provider in slots.items():
+                    build = context["stage_providers"][stage][slot]
+                    if (stage, slot) == ("verify", "attention"):
+                        build(model)
+                    elif (stage, slot) == ("propose", "kv_cache"):
+                        generate.new_dspark_draft_cache = build
+                    elif (stage, slot) == ("propose", "tree_projection"):
+                        project_tree = build
+                    else:
+                        raise ValueError(f"unsupported target slot {stage}.{slot}")
+                    confirmed.setdefault(stage, {})[slot] = provider
+            return confirmed
+
+        generate.bind_stages = bind_stages
     generate.prepare_speculative_request = prepare
     generate.build_draft_selector = build_draft_selector
     generate.fixed_warmup = warm_boundary

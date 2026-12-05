@@ -222,7 +222,12 @@ class Transfers:
     def _count(self, tensor, placed, role):
         if placed.device != tensor.device:
             size = tensor.numel() * tensor.element_size()
-            self.bytes_by_route[f"{tensor.device}->{placed.device}"] += size
+            self.record_transfer(tensor.device, placed.device, size, role)
+
+    def record_transfer(self, source, destination, size, role):
+        """Record bytes transferred by a package-owned operation after completion."""
+        if source != destination:
+            self.bytes_by_route[f"{source}->{destination}"] += size
             self.bytes_by_role[role] += size
 
     def place_group(self, tensors, targets, role, limits):

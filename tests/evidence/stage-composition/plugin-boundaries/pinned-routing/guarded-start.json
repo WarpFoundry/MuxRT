@@ -1,0 +1,22 @@
+{
+  "controller_sha256": "a2289db1f3dde5272b32b3347454bd96c3d37bd3cd16563ba7b6b57ae4028519",
+  "failed_plan": "AxonMill-Qwen3.5-0.8B-stock@c9dbbca7c9142f8a05e8dd8a22a16defb58e831d26a2382a468ee47b892fa7cc@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "error": "full linear prefill capture requires the native PyTorch allocator; active backend is cudaMallocAsync",
+  "peer_plan": "decision-probe@cbaf5488a7a43d1108fb3ce41b7f3493019067ad49fafd925513f2bc88b5088f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "peer_before": {
+    "output": 1,
+    "pid": 4157546,
+    "grant": {
+      "cpu:0": 512,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1624
+    }
+  },
+  "peer_after": {
+    "output": 1,
+    "pid": 4157546,
+    "grant": {
+      "cpu:0": 512,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1624
+    }
+  }
+}

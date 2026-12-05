@@ -1,0 +1,150 @@
+{
+  "screen": {
+    "route-1-control-a": {
+      "inter_tick_median_us": 15.809999999999999,
+      "first_tick_median_us": 23.0345,
+      "return_median_us": 21.2885,
+      "request_median_ms": 0.076012
+    },
+    "route-1-control-b": {
+      "inter_tick_median_us": 13.933,
+      "first_tick_median_us": 20.027,
+      "return_median_us": 18.8375,
+      "request_median_ms": 0.066826
+    },
+    "route-1-indexed-a": {
+      "inter_tick_median_us": 14.3015,
+      "first_tick_median_us": 21.0845,
+      "return_median_us": 19.2225,
+      "request_median_ms": 0.0693475
+    },
+    "route-1-indexed-b": {
+      "inter_tick_median_us": 14.005500000000001,
+      "first_tick_median_us": 20.417,
+      "return_median_us": 19.081,
+      "request_median_ms": 0.06776299999999999
+    },
+    "route-1024-control-a": {
+      "inter_tick_median_us": 15.7015,
+      "first_tick_median_us": 38.721999999999994,
+      "return_median_us": 21.244,
+      "request_median_ms": 0.091276
+    },
+    "route-1024-control-b": {
+      "inter_tick_median_us": 14.6915,
+      "first_tick_median_us": 36.620000000000005,
+      "return_median_us": 19.7145,
+      "request_median_ms": 0.0857495
+    },
+    "route-1024-indexed-a": {
+      "inter_tick_median_us": 14.573,
+      "first_tick_median_us": 20.055500000000002,
+      "return_median_us": 18.7145,
+      "request_median_ms": 0.068238
+    },
+    "route-1024-indexed-b": {
+      "inter_tick_median_us": 16.8005,
+      "first_tick_median_us": 24.9055,
+      "return_median_us": 23.0085,
+      "request_median_ms": 0.08219
+    },
+    "route-128-control-a": {
+      "inter_tick_median_us": 14.3605,
+      "first_tick_median_us": 22.4375,
+      "return_median_us": 18.786,
+      "request_median_ms": 0.07026550000000001
+    },
+    "route-128-control-b": {
+      "inter_tick_median_us": 14.966,
+      "first_tick_median_us": 22.1665,
+      "return_median_us": 18.966,
+      "request_median_ms": 0.07152
+    },
+    "route-128-indexed-a": {
+      "inter_tick_median_us": 13.9885,
+      "first_tick_median_us": 19.820500000000003,
+      "return_median_us": 18.343,
+      "request_median_ms": 0.06643199999999999
+    },
+    "route-128-indexed-b": {
+      "inter_tick_median_us": 15.278,
+      "first_tick_median_us": 21.8395,
+      "return_median_us": 20.234,
+      "request_median_ms": 0.0732085
+    }
+  },
+  "qualified": {
+    "route-1-control-a": {
+      "inter_tick_median_us": 13.596,
+      "first_tick_median_us": 19.7545,
+      "return_median_us": 18.6435,
+      "request_median_ms": 0.065561
+    },
+    "route-1-control-b": {
+      "inter_tick_median_us": 13.531500000000001,
+      "first_tick_median_us": 19.0235,
+      "return_median_us": 17.6175,
+      "request_median_ms": 0.0640695
+    },
+    "route-1-indexed-a": {
+      "inter_tick_median_us": 13.748,
+      "first_tick_median_us": 18.8445,
+      "return_median_us": 17.826,
+      "request_median_ms": 0.0646455
+    },
+    "route-1-indexed-b": {
+      "inter_tick_median_us": 13.0785,
+      "first_tick_median_us": 18.5885,
+      "return_median_us": 17.4985,
+      "request_median_ms": 0.06264800000000001
+    },
+    "route-1024-control-a": {
+      "inter_tick_median_us": 13.9515,
+      "first_tick_median_us": 32.918499999999995,
+      "return_median_us": 17.884,
+      "request_median_ms": 0.0790665
+    },
+    "route-1024-control-b": {
+      "inter_tick_median_us": 14.930499999999999,
+      "first_tick_median_us": 35.797,
+      "return_median_us": 20.296,
+      "request_median_ms": 0.0863935
+    },
+    "route-1024-indexed-a": {
+      "inter_tick_median_us": 14.0055,
+      "first_tick_median_us": 19.256500000000003,
+      "return_median_us": 17.9965,
+      "request_median_ms": 0.06555949999999999
+    },
+    "route-1024-indexed-b": {
+      "inter_tick_median_us": 14.6345,
+      "first_tick_median_us": 20.380000000000003,
+      "return_median_us": 18.874499999999998,
+      "request_median_ms": 0.0695115
+    },
+    "route-128-control-a": {
+      "inter_tick_median_us": 14.993500000000001,
+      "first_tick_median_us": 22.422,
+      "return_median_us": 20.069000000000003,
+      "request_median_ms": 0.072848
+    },
+    "route-128-control-b": {
+      "inter_tick_median_us": 13.348500000000001,
+      "first_tick_median_us": 20.4225,
+      "return_median_us": 17.662,
+      "request_median_ms": 0.0652735
+    },
+    "route-128-indexed-a": {
+      "inter_tick_median_us": 15.215,
+      "first_tick_median_us": 21.253,
+      "return_median_us": 20.1005,
+      "request_median_ms": 0.0720375
+    },
+    "route-128-indexed-b": {
+      "inter_tick_median_us": 13.737,
+      "first_tick_median_us": 19.128500000000003,
+      "return_median_us": 17.7075,
+      "request_median_ms": 0.0647385
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "length": 93,
+  "samples": 40,
+  "synchronize_after_each": true,
+  "median_us": {
+    "open": 49.010000000000005,
+    "cache": 17.854999999999997,
+    "embed": 22.425,
+    "positions": 12.8535,
+    "mask": 26.6425,
+    "rotary": 104.687,
+    "layer0": 855.175,
+    "layer1": 830.1385,
+    "layer2": 825.5415,
+    "layer3": 440.17949999999996
+  }
+}

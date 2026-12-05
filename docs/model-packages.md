@@ -616,3 +616,10 @@ worker-mode argument also fingerprints the engine loader. An old inline probe
 that cannot locate the module files falls back to measuring on startup.
 [GPU regression](../tests/runtime/installed_stage_profile.py) ·
 [Before and after receipts](../tests/evidence/stage-composition/plugin-boundaries/internal-stage-profile.json)
+
+A graph provider should check the active allocator when compatibility depends on
+it. One hybrid prefill provider reproduced the reference under PyTorch's native
+allocator and failed during Triton capture under the fixed CUDA worker's async
+allocator. A package-level binding check reported the mismatch before capture.
+A second model continued serving under its own grant. The same release could
+use a narrower capture that left recurrent attention eager. [CUDA qualification](../tests/evidence/stage-composition/plugin-boundaries/pinned-routing/README.md#cuda-graph-compatibility)

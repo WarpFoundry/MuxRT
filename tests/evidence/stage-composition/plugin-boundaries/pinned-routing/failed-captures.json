@@ -1,0 +1,14 @@
+{
+  "graph-grid1": [
+    "what():  CUDA error: invalid argument",
+    "AssertionError: ('generation', 'worker closed its reply channel during load')"
+  ],
+  "owned-test1": [
+    "what():  CUDA error: invalid argument",
+    "AssertionError: ('generation', 'worker closed its reply channel during load')"
+  ],
+  "async-states": [
+    "ValueError: Pointer argument (at 0) cannot be accessed from Triton (cpu tensor?)",
+    "what():  CUDA error: invalid argument"
+  ]
+}

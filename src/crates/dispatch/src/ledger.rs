@@ -56,6 +56,15 @@ impl<'a> Ledger<'a> {
             })
     }
     pub fn shortage(&self, additions: &[&Memory]) -> Vec<String> {
+        // One dispatch can add workspace, restore growth, residency, a session
+        // and cache growth. Aggregate larger public submissions in a single pass.
+        if additions.len() > 5 {
+            let mut combined = self.clone();
+            for amount in additions {
+                combined.charge(amount);
+            }
+            return combined.shortage(&[]);
+        }
         // Admission usually fits. Inspect only participating physical domains
         // and allocate names only when the caller needs a shortage report.
         let mut shortage = Vec::new();
@@ -92,6 +101,13 @@ mod tests {
         let demand = Memory::from([("unknown".into(), 0), ("host".into(), 1), ("gpu".into(), 1)]);
         assert_eq!(ledger.shortage(&[&demand, &demand]), ["host", "unknown"]);
         assert_eq!(ledger.shortage(&[]), ["host"]);
+        assert_eq!(ledger.shortage(&[&demand; 128]), ["host", "unknown"]);
+        let shared = Memory::from([("host".into(), 1)]);
+        assert_eq!(
+            Ledger::new(&capacity).shortage(&[&shared; 8]),
+            Vec::<String>::new()
+        );
+        assert_eq!(Ledger::new(&capacity).shortage(&[&shared; 9]), ["host"]);
     }
 
     #[test]

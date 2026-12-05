@@ -44,7 +44,8 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
         if not any(peer.get("provider") == old for slots in composition["stages"].values()
                    for peer in slots.values()):
             del composition["providers"][old], entries[old]
-        write_release(source, destination, runtime, manifest, target, {"speculative_gdn.py", "gdn_gates.py"})
+        write_release(source, destination, manifest, target,
+                      {name: runtime / name for name in ("speculative_gdn.py", "gdn_gates.py")})
         return
     if decoder["entrypoint"] != "qwen35_mtp:bind":
         raise ValueError("expected the source MTP decoder entrypoint")
@@ -82,7 +83,7 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
         module = Path("greedy_graph_head.py")
         declare_prediction(target, module)
         replacements.update((str(module), "speculative_graph.py"))
-    write_release(source, destination, runtime, manifest, target, replacements)
+    write_release(source, destination, manifest, target, {name: runtime / name for name in replacements})
 
 
 if __name__ == "__main__":

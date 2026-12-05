@@ -9,7 +9,7 @@ import shutil
 from tests.benchmarks.stage_composition.release_files import write_release
 
 
-def stage(source, destination, axonmill, *, capture_choices=False):
+def stage(source, destination, axonmill, *, capture_choices=False, capture_gate=False):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "target/config.json").read_bytes())
     spec = json.loads((source / "release.json").read_bytes())
@@ -20,12 +20,25 @@ def stage(source, destination, axonmill, *, capture_choices=False):
             or config.get("dtype", config.get("torch_dtype")) != "bfloat16"
             or not spec["fused_residual"] or not spec["graph_capacity"] or spec.get("sibling_count") or spec.get("continuation_length")):
         raise ValueError("this release fixture requires the qualified dense Qwen3 chain verifier")
-    if capture_choices:
+    if capture_choices or capture_gate:
         options = target["speculative_decoding"]["options"]
         if not options.get("capture_refiner") or "xpress_refiner.py" not in manifest["files"]:
             raise ValueError("expected a captured XPress proposal graph")
-        write_release(source, destination, axonmill / "axonmill/runtime", manifest, target,
-                      {"xpress_refiner.py", "xpress_choices.py"})
+        runtime = axonmill / "axonmill/runtime"
+        implementations = {name: runtime / name for name in ("xpress_refiner.py", "xpress_choices.py")}
+        if capture_gate:
+            if target.get("entrypoint") != "prediction_target:load" or not spec.get("group_projections"):
+                raise ValueError("the captured MLP gate needs the staged packed-projection verifier")
+            composition = target["stage_composition"]
+            provider = "captured-packed-gate"
+            contract = dict(name="mlp.capture-gate", version=1, attributes=dict(dtype="bf16", activation="rounded-silu"))
+            composition["stages"]["verify"]["mlp_gate"] = dict(requires=contract, provider=provider)
+            composition["providers"][provider] = dict(offers=contract, devices=["cuda"])
+            target["stage_entrypoints"][provider] = "packed_ops.captured_mlp_gate:bind"
+            implementations["prediction_target.py"] = axonmill / "evidence/dflash/target.py"
+            for name in ("projections", "grouped", "mlp_contract", "captured_mlp_gate"):
+                implementations[f"packed_ops/{name}.py"] = runtime / f"{name}.py"
+        write_release(source, destination, manifest, target, implementations)
         return
     contract = dict(name="dflash.target-verifier", version=1,
                     attributes=dict(layout="dense-kv", precision="bf16", commit="accepted-prefix"))
@@ -62,5 +75,6 @@ if __name__ == "__main__":
     for name in ("source", "destination", "axonmill"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--capture-choices", action="store_true", help="refresh only the captured XPress ranking code")
+    parser.add_argument("--capture-gate", action="store_true", help="also bind a verifier with rounded BF16 SiLU")
     args = parser.parse_args()
-    stage(args.source, args.destination, args.axonmill, capture_choices=args.capture_choices)
+    stage(args.source, args.destination, args.axonmill, capture_choices=args.capture_choices, capture_gate=args.capture_gate)

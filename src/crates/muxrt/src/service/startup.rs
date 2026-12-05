@@ -102,6 +102,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reject_incompatible_stages_before_probing_the_profile_launcher() -> Result<()> {
+        use dispatch::policy::Interactive;
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("probed");
+        let path = dir.path().join("catalog.json");
+        let queue = "cuda:GPU-test";
+        let contract = json!({"name":"forward","version":1});
+        let mut cfg = json!({"version":1,"devices":{queue:64},
+            "plugins":{"probe":{"program":"touch","profile_identity_args":[marker]}},
+            "plans":[{"id":"p","model":"example","plugin":"probe","tasks":["test"],"compute":[queue],
+                "resident_mib":{},"session_mib":{},"work_mib":{},"max_sessions":1,
+                "fixed_memory":{"outside_pool_mib":0},
+                "memory_profile":{"cases":[{"task":"test","inputs":[1]}],"runtime_revision":"test"},
+                "stage_composition":{"stages":{"encode":{"kernel":{"requires":contract,"provider":"op"}}},
+                    "providers":{"op":{"offers":contract,"devices":["cuda"],"memory_backings":["worker-fixed"]}}}}]});
+        for expected in ["encode.kernel", "missing plugin probe"] {
+            std::fs::write(&path, serde_json::to_vec(&cfg)?)?;
+            let err = prepare(&path, Box::new(Interactive))
+                .err()
+                .expect("accepted bad deployment");
+            assert!(format!("{err:#}").contains(expected), "{err:#}");
+            assert!(!marker.exists());
+            cfg["plans"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("stage_composition");
+            cfg["plugins"] = json!({});
+        }
+        Ok(())
+    }
+
+    #[test]
     fn release_lookup_retains_every_matching_plan_in_catalog_order() -> Result<()> {
         let plan = |id, model, tasks| {
             json!({"id":id,"model":model,"tasks":tasks,"compute":["cpu:0"],"plugin":"worker",

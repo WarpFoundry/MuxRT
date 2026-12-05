@@ -48,7 +48,10 @@ pub(super) fn cache_file(
     root: &Path,
     domain: &str,
 ) -> Result<(String, Option<PathBuf>)> {
-    let plugin = &cat.plugins[&plan.plugin];
+    let plugin = cat
+        .plugins
+        .get(&plan.plugin)
+        .with_context(|| format!("missing plugin {}", plan.plugin))?;
     let mut hash = Sha256::new();
     hash.update(serde_json::to_vec(&(
         5,

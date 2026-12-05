@@ -43,7 +43,7 @@ def worker():
             return
 
 
-def measure(binary):
+def measure(binary, checkpoint=False):
     from tests.integration.service import call
     from tests.runtime.package_checkpoints import measured_service
 
@@ -59,7 +59,10 @@ def measure(binary):
             for size in (16, 4096, 65536):
                 expected = list(range(size))
                 ident = str(size)
-                opened = call(socket, dict(id=ident, task="listen", input=size))
+                job = dict(id=ident, task="listen", input=size)
+                if checkpoint:
+                    job["stream_checkpoint_bytes"] = 1 << 20
+                opened = call(socket, job)
                 assert opened.get("next_sequence") == 0 and opened["partial"] == expected, opened
                 times = []
                 for seq in range(28):
@@ -68,6 +71,8 @@ def measure(binary):
                     response = call(socket, append)
                     elapsed = (perf_counter_ns() - start) / 1000
                     assert response["partial"] == expected and response["next_sequence"] == seq + 1
+                    if checkpoint:
+                        assert response["checkpoint"]["saved"], response["checkpoint"]
                     if seq >= 4:
                         times.append(elapsed)
                 assert call(socket, dict(append_input=ident, chunk=dict(sequence=28, data=None, end=True)))["ok"] is True
@@ -90,7 +95,8 @@ if __name__ == "__main__":
         parser = argparse.ArgumentParser(description=__doc__)
         for name in ("control", "candidate", "output"):
             parser.add_argument(name, type=Path)
+        parser.add_argument("--checkpoint", action="store_true", help="capture each timed boundary")
         args = parser.parse_args()
-        rows = [dict(arm=arm, **measure(getattr(args, arm))) for arm in
+        rows = [dict(arm=arm, **measure(getattr(args, arm), args.checkpoint)) for arm in
                 ("control", "candidate", "candidate", "control", "candidate", "control", "control", "candidate")]
         args.output.write_text(json.dumps(rows) + "\n")

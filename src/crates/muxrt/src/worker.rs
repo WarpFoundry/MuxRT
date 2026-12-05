@@ -40,6 +40,12 @@ fn decode_progress(mut frame: Value) -> serde_json::Result<Progress> {
     Ok(progress)
 }
 
+#[derive(serde::Serialize)]
+struct ExpectedBoundary<'a> {
+    next_sequence: u64,
+    partial: &'a Value,
+}
+
 #[derive(Default)]
 struct ReplyMetadata {
     batch_report: Option<Value>,
@@ -498,6 +504,7 @@ impl Instance {
             id,
             directory,
             staging_bytes,
+            None,
             &mut ReplyMetadata::default(),
         )
     }
@@ -515,12 +522,18 @@ impl Instance {
             self.peer.bounded_staging && self.load_report()["verified_input_snapshot"] == true,
             "worker does not support verified input checkpoints"
         );
-        self.peer
-            .call(
-                json!({"op":op, "id":id, "directory":directory, "staging_bytes":bytes,
-                              "expected_boundary":{"next_sequence":sequence, "partial":partial}}),
-            )?
-            .map_err(|e| anyhow!(e))
+        self.snapshot_reported(
+            op,
+            id,
+            directory,
+            Some(bytes),
+            Some(ExpectedBoundary {
+                next_sequence: sequence,
+                partial,
+            }),
+            &mut ReplyMetadata::default(),
+        )?
+        .map_err(|e| anyhow!(e))
     }
 
     /// The exporter's receipt and, for bounded moves, the verified serialized byte count.
@@ -535,6 +548,7 @@ impl Instance {
             id,
             directory,
             staging_bytes,
+            None,
             &mut ReplyMetadata::default(),
         )?;
         Ok(reply.and_then(|receipt| {
@@ -552,6 +566,7 @@ impl Instance {
         id: &str,
         directory: &Path,
         staging_bytes: Option<u64>,
+        expected_boundary: Option<ExpectedBoundary<'_>>,
         metadata: &mut ReplyMetadata,
     ) -> Result<Result<Value, String>> {
         if staging_bytes.is_some() && !self.peer.bounded_staging {
@@ -559,10 +574,29 @@ impl Instance {
                 "worker does not support bounded snapshot staging".into()
             ));
         }
-        self.peer.call_reported(
-            json!({"op":op,"id":id,"directory":directory,"staging_bytes":staging_bytes}),
-            metadata,
-        )
+        #[derive(serde::Serialize)]
+        struct Snapshot<'a> {
+            op: &'a str,
+            id: &'a str,
+            directory: &'a Path,
+            staging_bytes: Option<u64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            expected_boundary: Option<ExpectedBoundary<'a>>,
+        }
+        let frame = Snapshot {
+            op,
+            id,
+            directory,
+            staging_bytes,
+            expected_boundary,
+        };
+        let fields = self
+            .peer
+            .log
+            .journal
+            .enabled()
+            .then(|| json!({"op":op,"id":id}));
+        self.peer.call_frame(op, &frame, fields.as_ref(), metadata)
     }
     pub fn renew_resident(&mut self, domain: &str, object: &str, mib: u64) -> Result<bool> {
         let ack = self
@@ -588,12 +622,25 @@ mod progress_tests {
     #[test]
     fn move_partial_results_without_changing_boundary_validation() {
         let frame = json!({"phase":"listen","input_boundary":{"update":{"samples":[1,2,3]}}});
-        let original = frame["input_boundary"]["update"]["samples"].as_array().unwrap().as_ptr();
-        let update = decode_progress(frame).unwrap().input_boundary.unwrap().update;
+        let original = frame["input_boundary"]["update"]["samples"]
+            .as_array()
+            .unwrap()
+            .as_ptr();
+        let update = decode_progress(frame)
+            .unwrap()
+            .input_boundary
+            .unwrap()
+            .update;
         assert_eq!(update["samples"].as_array().unwrap().as_ptr(), original);
         for boundary in [json!({}), json!({"update":null})] {
-            assert!(decode_progress(json!({"phase":"listen","input_boundary":boundary}))
-                .unwrap().input_boundary.unwrap().update.is_null());
+            assert!(
+                decode_progress(json!({"phase":"listen","input_boundary":boundary}))
+                    .unwrap()
+                    .input_boundary
+                    .unwrap()
+                    .update
+                    .is_null()
+            );
         }
         assert!(decode_progress(json!({"phase":"listen","input_boundary":42})).is_err());
     }

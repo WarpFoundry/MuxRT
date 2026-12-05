@@ -44,10 +44,18 @@ impl Instance {
             Ok(dir) => dir,
             Err(e) => return Ok(Err(e.to_string())),
         };
-        let expected = json!({"next_sequence":task.sequence, "partial":task.partial.as_ref()});
-        let command = json!({"op":"export","id":task.id,"directory":dir.path(),"staging_bytes":task.bytes,
-                             "expected_boundary":expected});
-        if let Err(reason) = self.peer.call(command)? {
+        let expected = ExpectedBoundary {
+            next_sequence: task.sequence,
+            partial: &task.partial,
+        };
+        if let Err(reason) = self.snapshot_reported(
+            "export",
+            &task.id,
+            dir.path(),
+            Some(task.bytes),
+            Some(expected),
+            &mut ReplyMetadata::default(),
+        )? {
             return Ok(Err(reason));
         }
         let saved = (|| -> Result<_> {
@@ -83,6 +91,7 @@ impl Instance {
                         id,
                         dir.path(),
                         Some(limit),
+                        None,
                         &mut ReplyMetadata::default(),
                     )? {
                         return Ok(Outcome::ParkRejected(reason));
@@ -138,14 +147,13 @@ impl Instance {
                         ))))
                     }
                 };
-                let mut command = json!({"op":"restore","id":task.id,
-                    "directory":dir.path(),"staging_bytes":task.checkpoint.bytes()});
                 if !self.peer.bounded_staging {
                     return Ok(Outcome::Rejected(RequestFailure::InvalidRequest(
                         "worker does not support bounded snapshot staging".into(),
                     )));
                 }
-                if let Some(position) = &task.boundary {
+                let partial;
+                let expected = if let Some(position) = &task.boundary {
                     if self.load_report()["verified_input_snapshot"] != true
                         || contracts::snapshot_compatibility(&position.codec, self.load_report())
                             != Some(true)
@@ -154,12 +162,24 @@ impl Instance {
                             "destination has incompatible verified input checkpoint codec".into(),
                         )));
                     }
-                    let partial: Value = serde_json::from_slice(&position.partial)?;
-                    command["expected_boundary"] =
-                        json!({"next_sequence":position.sequence,"partial":partial});
-                }
+                    partial = serde_json::from_slice(&position.partial)?;
+                    Some(ExpectedBoundary {
+                        next_sequence: position.sequence,
+                        partial: &partial,
+                    })
+                } else {
+                    None
+                };
                 let mut metadata = ReplyMetadata::default();
-                return Ok(match self.peer.call_reported(command, &mut metadata)? {
+                let restored = self.snapshot_reported(
+                    "restore",
+                    &task.id,
+                    dir.path(),
+                    Some(task.checkpoint.bytes()),
+                    expected,
+                    &mut metadata,
+                )?;
+                return Ok(match restored {
                     Ok(report) => Outcome::Restored(report),
                     Err(reason) => match metadata.session_owner {
                         Some(owner) => Outcome::SessionBusy { owner, reason },

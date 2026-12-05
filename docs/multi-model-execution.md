@@ -42,6 +42,8 @@ For a local release, the package plugin planner validates adapter exports, start
 
 Paged attention, prefix caching and speculative verification can be selected for a compatible causal text stage, including a text decoder inside a speech pipeline. A denoiser may expose one completed diffusion step. An embedding encoder can expose a group of rows. An opaque release can finish its whole forward in one turn. The model package defines each of these boundaries. Only a worker turn crosses the scheduler interface. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Model package interface](model-packages.md#stage-bindings)
 
+For Python releases, the shared worker resolves model and adapter exports before construction. A package with its own worker can use `stage_loader` to resolve its selected stage exports in the installed release directory. The model owns the order of its audio, image, text or other operations. Activation confirms the bindings, then the worker executes those operations directly. [Python packaging contract](model-packages.md#release-local-python-stage-implementations) · [GPU, NPU, SDK and service qualification](../tests/evidence/stage-composition/plugin-boundaries/worker-activation/README.md)
+
 ### From a deployment to a running request
 
 ```mermaid

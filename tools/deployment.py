@@ -98,20 +98,24 @@ def accelerator_class(queue_id, queues):
     return queues.get(queue_id, {}).get("device_class")
 
 
+def placement_ids(target, ids, queues):
+    """Return the eligible single-device routes before a local package binds its targets."""
+    if target in ("gpu", "npu"):
+        return {name for name in ids if accelerator_class(name, queues) == target}
+    if isinstance(target, str) and accelerator_class(target, queues) in ("gpu", "npu"):
+        return {target} if target in ids else set()
+    raise ValueError(f"unsupported placement {target!r}; use gpu, npu or a registered accelerator queue ID")
+
+
 def select(candidates, row, queues=None):
     if "profile" in row:
         candidates = [p for p in candidates if p.get("profile") == row["profile"]]
     else:
         candidates = [p for p in candidates if not (p.get("profile") and
                       "speculative_decoding" in p.get("options", {}))]
-    target = row.get("device", "gpu")
-    queues = {} if queues is None else queues
-    if target in ("gpu", "npu"):
-        return [p for p in candidates if len(p["compute"]) == 1
-                and accelerator_class(p["compute"][0], queues) == target]
-    if isinstance(target, str) and accelerator_class(target, queues) in ("gpu", "npu"):
-        return [p for p in candidates if p["compute"] == [target]]
-    raise ValueError(f"unsupported placement {target!r}; use gpu, npu or a registered accelerator queue ID")
+    ids = {p["compute"][0] for p in candidates if len(p["compute"]) == 1}
+    eligible = placement_ids(row.get("device", "gpu"), ids, queues or {})
+    return [p for p in candidates if len(p["compute"]) == 1 and p["compute"][0] in eligible]
 
 
 def fix_capacity(plan, row):

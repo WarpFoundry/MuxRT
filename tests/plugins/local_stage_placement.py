@@ -101,6 +101,30 @@ def trial():
             fail = subprocess.run(cmd, text=True, capture_output=True)
             assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr
 
+        # Both packages support both queues. A fixed placement should invoke just its binder.
+        device.write_text(DEVICE + """
+from pathlib import Path
+
+def bind_package(queue, target, release):
+    name = queue["id"]
+    with Path(__file__).with_name("calls").open("a") as calls:
+        print(target["provider_options"]["name"], name, file=calls)
+    return name, {"program": "/bin/true"}, {}
+""")
+        models = []
+        for name, queue in (("first", "cuda:b"), ("second", "cuda:a")):
+            package = root / name
+            package.mkdir()
+            (package / "model.py").write_text("")
+            package_target = dict(target, provider_options={"name": name})
+            (package / "muxrt_model.json").write_text(json.dumps(dict(
+                manifest, model=name, targets={"dual-queue": package_target})))
+            models.append(dict(path=name, device=queue))
+        deployment.write_text(json.dumps(dict(models=models)))
+        catalog = json.loads(subprocess.check_output(cmd))
+        assert (root / "calls").read_text().splitlines() == ["first cuda:b", "second cuda:a"]
+        assert set(catalog["plugins"]) == {plan["plugin"] for plan in catalog["plans"]}
+
 
 if __name__ == "__main__":
     trial()

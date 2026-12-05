@@ -15,7 +15,7 @@ sys.path.append(str(ROOT / "src" / "compat/plugin-paths"))
 from runtime.extension import load_module
 from runtime.device_plugins import discover, host_hooks, host_inventory
 from runtime import model_package
-from deployment import accelerator_class, read_deployment, select, fix_capacity, python_plugin_name
+from deployment import accelerator_class, read_deployment, placement_ids, select, fix_capacity, python_plugin_name
 
 
 def devices():
@@ -80,8 +80,8 @@ def build(args):
         inventory = host_inventory(inventory_program)
         capacity, queues = inventory["devices"], inventory["compute_devices"]
         placements = {row.get("device", "gpu") for folder, row in models if folder is not None}
-        local_providers = {queue["provider"] for name, queue in queues.items()
-                           if queue["ready"] and (name in placements or accelerator_class(name, queues) in placements)}
+        local_providers = {queues[name]["provider"] for target in placements
+                           for name in placement_ids(target, queues, queues) if queues[name]["ready"]}
         backends, package_binders, plan_profilers = host_hooks(ROOT, inventory, local_providers)
         errors = inventory.get("device_probe_errors", {})
         features = inventory.get("features", {})
@@ -133,7 +133,11 @@ def build(args):
             if "worker_python" in row:
                 model_args = copy(args)
                 model_args.python = row["worker_python"]
-            choices, backend_errors = local_candidates(folder, model_args, capacity, features, queues,
+            model_queues = queues
+            if deployment:
+                eligible = placement_ids(row.get("device", "gpu"), queues, queues)
+                model_queues = {k: v for k, v in queues.items() if k in eligible}
+            choices, backend_errors = local_candidates(folder, model_args, capacity, features, model_queues,
                 backends, errors, package_binders, overrides, default_adapters, row.get("profile"))
         if not choices:
             if backend_errors:
@@ -166,7 +170,10 @@ def build(args):
                 workers = {names.get(name, name): command for name, command in workers.items()}
                 for plan in candidates:
                     plan["plugin"] = names.get(plan["plugin"], plan["plugin"])
+            selected_workers = {plan["plugin"] for plan in candidates}
             for name, worker in workers.items():
+                if deployment and name not in selected_workers:
+                    continue
                 if name in plugins and plugins[name] != worker:
                     raise ValueError(f"conflicting worker definition {name}")
                 plugins[name] = worker

@@ -38,6 +38,8 @@ target/release/muxrt run deployment.json < requests.jsonl
 target/release/muxrt serve deployment.json /tmp/muxrt.sock
 ```
 
+For a local package, each deployment row limits which device binders may construct a plan. An explicit queue invokes only that queue's binder. A device class allows the resolver to check compatible queues in the class before choosing a physical queue. Only workers used by the selected plans enter the deployment catalog.
+
 Resolution runs once when opening the deployment. On-demand model launches in that service use its resolved plan. The object's digest is checked on first installation. Stop and reopen the deployment to resolve a new index. The shared service's models response reports each cloud plan's route and reason. Run `muxrt resolve deployment.json` to inspect the selected worker, revision, physical queue and `plans[].options.muxrt_resolution`. Direct SDK callers can use `muxrt::load_catalog(path)` and pass the selected plan ID and deployment parent directory to `Executor::load`.
 
 ### Runtime dependencies

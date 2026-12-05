@@ -41,12 +41,17 @@ def load_staged(plan):
     width, length = plan["options"]["graph_shape"]
 
     def bind(selected):
+        from pathlib import Path
+        from runtime.release_modules import ReleaseModules
+
+        entries = plan["options"].get("stage_entrypoints", {})
+        exports = ReleaseModules(Path(__file__).resolve().parents[1]).stage_providers(selected, entries) if entries else {}
+        input_factory = exports.get("prepare", {}).get("tokenize")
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
         turn = selected.get("encode", {}).get("turn")
         tokenize = selected.get("prepare", {}).get("tokenize")
-        shared = tokenize == "embedding.tokenizer.all-inputs"
-        if shared or (tokenize == "embedding.tokenizer.ids-only" and turn):
+        if input_factory is not None or (tokenize == "embedding.tokenizer.ids-only" and turn):
             supported["prepare"] = {"tokenize": tokenize}
         if turn in ("embedding.cuda.row-turn", "embedding.cuda.prepared-row-turn"):
             supported["encode"]["turn"] = turn
@@ -76,13 +81,14 @@ def load_staged(plan):
 
         model.encode_inputs = forward
         prepare = None
-        if tokenize:
+        if input_factory is not None:
+            if not callable(getattr(model, "prepare_inputs", None)):
+                raise ValueError("model must expose prepare_inputs for the shared tokenizer")
+            prepare = input_factory(model.tokenizer, backend.torch)
+            model.prepare_inputs = prepare
+        elif tokenize:
             from embedding_row_inputs import bind as bind_inputs
             prepare = bind_inputs(model.tokenizer, backend.torch)
-            if shared:
-                if not callable(getattr(model, "prepare_inputs", None)):
-                    raise ValueError("model must expose prepare_inputs for the shared tokenizer")
-                model.prepare_inputs = prepare
         if turn:
             from embedding_row_turn import bind_rows
             if provider != "embedding.cuda.cls-graph":

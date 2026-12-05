@@ -14,6 +14,7 @@ def check(package, body):
     device = "cuda:" + os.environ.get("CUDA_VISIBLE_DEVICES", "0")
     options = {k: str(package / v.removeprefix("@release/")) if isinstance(v, str) and v.startswith("@release/") else v
                for k, v in target["worker_options"].items()}
+    options["stage_entrypoints"] = target.get("stage_entrypoints", {})
     plan = dict(tasks=meta["tasks"], compute=[device], resident_mib={device: target["resident_mib"]["$device"]},
                 max_sessions=target["max_sessions"], options=options)
     sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "src")]

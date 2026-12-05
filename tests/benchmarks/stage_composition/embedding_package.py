@@ -64,7 +64,9 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
                       attributes=dict(layout="bert-ids-types-mask", padding="longest", device="host"))
         stages["stages"]["prepare"] = {"tokenize": dict(requires=inputs, provider=name)}
         stages["providers"][name] = dict(offers=inputs, devices=["cuda"])
-        if not shared_tokenizer:
+        if shared_tokenizer:
+            target.setdefault("stage_entrypoints", {})[name] = "worker.embedding_row_inputs:bind"
+        else:
             stages["providers"][name]["requires_slots"] = {"encode": {"turn": turn}}
     manifest.unlink()
     manifest.write_text(json.dumps(package, indent=2) + "\n")

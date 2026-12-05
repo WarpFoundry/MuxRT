@@ -69,7 +69,8 @@ pub fn bind(
             "entrypoint",
             "worker_options",
             "task_runner",
-            "speculative_decoding"
+            "speculative_decoding",
+            "stage_entrypoints"
         ]
         .iter()
         .all(|k| !target.contains_key(*k)),

@@ -22,13 +22,21 @@ def package_file(folder):
     return None
 
 
-def manifest_entry(spec):
-    module, sep, factory = spec.get("entrypoint", "").partition(":")
+def parse_entrypoint(entry):
+    module, sep, factory = entry.partition(":") if isinstance(entry, str) else ("", "", "")
     if not sep or not factory.isidentifier() or not all(
         part.isidentifier() for part in module.split(".")
     ):
         raise ValueError("entrypoint must name a Python module and factory as module:function")
     return module, factory
+
+
+def release_entrypoint(value, release, role):
+    module, symbol = parse_entrypoint(value)
+    path = module.replace(".", "/")
+    if not any(name in release for name in (path + ".py", path + "/__init__.py")):
+        raise ValueError(f"{role} module {module} is missing from target files")
+    return module, symbol
 
 
 def definition(source):
@@ -197,10 +205,10 @@ def build_target(
         raise ValueError("python_worker requires its own process entrypoint")
     if "entrypoint" in target and (worker is not None or "native_worker" in target):
         raise ValueError("a Python entrypoint requires the Python package worker")
-    if any(role in target for role in ("task_runner", "speculative_decoding")) and (
+    if any(role in target for role in ("task_runner", "speculative_decoding", "stage_entrypoints")) and (
         worker is not None or "native_worker" in target or "python_worker" in target
     ):
-        raise ValueError("Python task runner and decoder entrypoints require the Python model package worker")
+        raise ValueError("Python adapter and stage entrypoints require the Python model package worker")
     if "native_worker" in target:
         program = target["native_worker"]
         if not isinstance(program, str) or program == declaration or program not in release:
@@ -238,10 +246,9 @@ def build_target(
         }
         options = dict(options, entry=f"@release/{declaration}")
         if "entrypoint" in target or declaration.endswith(".json"):
-            module, factory = manifest_entry(target if "entrypoint" in target else spec)
-            path = module.replace(".", "/")
-            if not any(name in release for name in (path + ".py", path + "/__init__.py")):
-                raise ValueError(f"entrypoint module {module} is missing from target files")
+            module, factory = release_entrypoint(
+                target.get("entrypoint", spec.get("entrypoint", "")), release, "entrypoint"
+            )
             options.update(package_module=module, package_factory=factory)
     plan = {
         "id": f"{model}@{revision}@{candidate}",
@@ -279,17 +286,23 @@ def build_target(
         plugin = target[role]
         if not isinstance(plugin, dict) or plugin.get("source", "package") not in ("package", "installed"):
             raise ValueError(f"{role} requires a package or installed entrypoint")
-        module, _ = manifest_entry(plugin)
-        path = module.replace(".", "/")
-        if plugin.get("source", "package") == "package" and not any(
-            name in release for name in (path + ".py", path + "/__init__.py")
-        ):
-            raise ValueError(f"{role} module {module} is missing from target files")
+        if plugin.get("source", "package") == "installed":
+            parse_entrypoint(plugin.get("entrypoint"))
+        else:
+            release_entrypoint(plugin.get("entrypoint", ""), release, role)
         if not isinstance(plugin.get("options", {}), dict):
             raise ValueError(f"{role} options must be an object")
         if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
             raise ValueError("speculative_decoding requires a registered startup probe")
         plan["options"][role] = plugin
+    if "stage_entrypoints" in target:
+        entries = target["stage_entrypoints"]
+        providers = target.get("stage_composition", {}).get("providers", {})
+        if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
+            raise ValueError("stage_entrypoints must map declared stage provider IDs to release entrypoints")
+        for provider, entrypoint in entries.items():
+            release_entrypoint(entrypoint, release, f"stage provider {provider}")
+        plan["options"]["stage_entrypoints"] = entries
     if "stage_composition" in target:
         plan["stage_composition"] = target["stage_composition"]
     if "execution_tiers" in target:

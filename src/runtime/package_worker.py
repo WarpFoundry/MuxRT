@@ -30,9 +30,15 @@ def load(plan):
     module = plan["options"].get("package_module")
     adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
                 if role in plan["options"]]
-    uses_release = module or any(adapter.get("source", "package") == "package" for adapter in adapters)
+    entries = plan["options"].get("stage_entrypoints")
+    selected = plan.get("stage_bindings")
+    uses_release = entries is not None or module or any(
+        adapter.get("source", "package") == "package" for adapter in adapters
+    )
     if uses_release:
         release = ReleaseModules(entry.parent)
+        if entries is not None:
+            context["stage_providers"] = release.stage_providers(selected or {}, entries)
         factory = getattr(release.module(module or entry.stem),
                           plan["options"]["package_factory"] if module else "load_model")
     else:
@@ -46,7 +52,7 @@ def load(plan):
                               else release.module(name))
             yield getattr(implementation, symbol), adapter.get("options", {})
 
-    model = compose_adapters(model, implementations(), context, plan.get("stage_bindings"))
+    model = compose_adapters(model, implementations(), context, selected)
     if receipt is not None:
         return DeviceBackedModel(model, receipt)
     return model

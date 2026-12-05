@@ -29,3 +29,18 @@ class ReleaseModules:
         if name == "__init__":
             return self.namespace
         return importlib.import_module(f"{self.namespace.__name__}.{name}")
+
+    def stage_providers(self, selected, entrypoints):
+        """Import selected release callables before the model constructs its stages."""
+        result = {}
+        for stage, slots in selected.items():
+            for slot, provider in slots.items():
+                if provider in entrypoints:
+                    module, symbol = entrypoints[provider].split(":")
+                    implementation = getattr(self.module(module), symbol, None)
+                    if not callable(implementation):
+                        raise TypeError(
+                            f"stage provider {provider} at {stage}.{slot} requires callable {module}:{symbol}"
+                        )
+                    result.setdefault(stage, {})[slot] = implementation
+        return result

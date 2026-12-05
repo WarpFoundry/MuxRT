@@ -29,7 +29,7 @@ pub fn discover(inventory: &mut Value) -> Result<()> {
         let free = free.parse::<u64>().context("GPU free memory")?;
         inventory["devices"][&id] = json!(used + free);
         inventory["features"][&id] = features.clone();
-        inventory["compute_devices"][&id] = json!({"provider":"cuda","ready":true,"worker_env":{"CUDA_VISIBLE_DEVICES":uuid},"memory_domains":[id,"cpu:0"],"features":features});
+        inventory["compute_devices"][&id] = json!({"provider":"cuda","device_class":"gpu","ready":true,"worker_env":{"CUDA_VISIBLE_DEVICES":uuid},"memory_domains":[id,"cpu:0"],"features":features});
         queues.push(id);
     }
     if !queues.is_empty() {

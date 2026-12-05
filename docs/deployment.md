@@ -147,6 +147,8 @@ each compute queue's inventory record. For example, a queue named `tile:42`
 with class `"npu"` and physical memory domain `cpu:0` is eligible for both
 `"device": "npu"` and `"device": "tile:42"`. The existing `cuda:` and `npu:`
 namespaces identify their class directly. Omitted placement still selects a GPU.
+The catalog option `--gpu-only` selects ready GPU queues from this same inventory,
+including GPUs backed by a shared host memory domain.
 
 The class selects candidate queues. Stage contracts use the actual queue ID or
 its family, and the provider supplies execution, physical memory domains and

@@ -32,7 +32,7 @@ def probe():
     for row in inventory():
         if row["driver"] != "intel_vpu":
             continue
-        queue = dict(ready=False, worker_env=command["env"], memory_domains=["cpu:0"], features=["npu", "intel_vpu"],
+        queue = dict(device_class="npu", ready=False, worker_env=command["env"], memory_domains=["cpu:0"], features=["npu", "intel_vpu"],
                      pci_id=row["vendor"] + ":" + row["device"])
         compute["npu:" + row["pci"]] = queue
         if row["open"] != "ok":

@@ -50,12 +50,59 @@ def check_selected_binding(root):
     assert not marker.exists()
 
 
+def check_gpu_placement(root):
+    registration = root / "gpu_plugin.py"
+    registration.write_text("""PLUGIN_ID = "site-accelerators"
+DEVICE_ABI = 1
+def probe():
+    return {"domains": {}, "compute": {
+        name: dict(device_class=kind, ready=ready, memory_domains=["cpu:0"])
+        for name, kind, ready in (("tile:0", "gpu", True), ("tile:1", "npu", True),
+                                  ("tile:2", "gpu", False))
+    }}
+def bind_package(queue, target, release):
+    assert queue["id"] == "tile:0", "non-GPU or offline queue bound"
+    return None, None, {}
+""")
+    package = root / "counter"
+    package.mkdir()
+    (package / "model.py").write_text("""def load(context):
+    backing = bytearray(8 << 20)
+    def predict(task, x):
+        return {"value": x + 1, "queue": context["device"]}
+    predict.fixed_memory_receipt = lambda: {"backed_bytes": len(backing)}
+    return predict
+""")
+    spec = dict(abi=1, model="counter", tasks=["count"], files=["model.py"], entrypoint="model:load",
+                targets={"site-accelerators": dict(provider_options={}, resident_mib={"cpu:0": 8},
+                                                    session_mib={}, work_mib={})})
+    (package / "muxrt_model.json").write_text(json.dumps(spec))
+    command = [sys.executable, ROOT / "tools/catalog.py", package, "--gpu-only", "--device-plugin",
+               registration, "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
+    catalog = json.loads(subprocess.check_output(command))
+    plan, = catalog["plans"]
+    assert plan["compute"] == ["tile:0"] and plan["resident_mib"] == {"cpu:0": 8}
+    assert plan["fixed_memory"] and catalog["devices"].keys() == {"cpu:0"}
+    catalog_file = root / "gpu-catalog.json"
+    catalog_file.write_text(json.dumps(catalog))
+    env = dict(os.environ, MUXRT_CACHE=str(root / "gpu-cache"))
+    job = json.dumps(dict(id="one", task="count", plan=plan["id"], input=2)) + "\n"
+    for entry in ([ROOT / "target/release/muxrt", "run", catalog_file],
+                  [ROOT / "target/release/examples/stream_input", catalog_file, plan["id"]]):
+        result = json.loads(subprocess.check_output(entry, input=job, text=True, env=env))
+        assert result.get("ok") == {"value": 3, "queue": "tile:0"}, result
+    failed = subprocess.run(command + ["--disable-device-plugin", "site-accelerators"],
+                            capture_output=True, text=True)
+    assert failed.returncode and "requires a ready GPU compute queue" in failed.stderr
+
+
 def trial():
     model=ROOT/"examples/recurrent_sensor"
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)
         check_registration_update(folder)
         check_selected_binding(folder)
+        check_gpu_placement(folder)
         plugin=folder/"device_plugin.py"
         (folder/"caps.py").write_text('QUEUE = "protocol-test:0"\n')
         plugin.write_text('''from .caps import QUEUE

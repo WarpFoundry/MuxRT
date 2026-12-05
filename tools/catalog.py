@@ -102,8 +102,10 @@ def build(args):
         if not queues[device]["ready"]:
             raise ValueError(f"{device} unavailable: {queues[device].get('reason','provider not ready')}")
     gpu_only = getattr(args, "gpu_only", False)
-    if gpu_only and not any(d.startswith("cuda:") for d in capacity):
-        raise ValueError("--gpu-only requires a detected CUDA GPU")
+    gpu_queues = {name for name, queue in queues.items()
+                  if queue["ready"] and accelerator_class(name, queues) == "gpu"}
+    if gpu_only and not gpu_queues:
+        raise ValueError("--gpu-only requires a ready GPU compute queue")
     overrides = getattr(args, "catalog_adapter", [])
     default_adapters = [Path(p) for p in os.environ.get("MUXRT_CATALOG_ADAPTERS", "").split(os.pathsep) if p]
     plans, plugins, prewarm = [], {}, []
@@ -134,7 +136,9 @@ def build(args):
                 model_args = copy(args)
                 model_args.python = row["worker_python"]
             model_queues = queues
-            if deployment:
+            if gpu_only:
+                model_queues = {name: queues[name] for name in queues if name in gpu_queues}
+            elif deployment:
                 eligible = placement_ids(row.get("device", "gpu"), queues, queues)
                 model_queues = {k: v for k, v in queues.items() if k in eligible}
             choices, backend_errors = local_candidates(folder, model_args, capacity, features, model_queues,
@@ -150,7 +154,8 @@ def build(args):
                 row = {**row, "device": selected[0]}
         start = len(plans)
         for workers, candidates in choices:
-            candidates = [p for p in candidates if not gpu_only or all(dev.startswith("cuda:") for dev in p["compute"])]
+            if gpu_only:
+                candidates = [p for p in candidates if p["compute"] and set(p["compute"]) <= gpu_queues]
             if allowed:
                 candidates = [p for p in candidates if set(p["compute"]) <= allowed]
             if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
@@ -259,7 +264,7 @@ if __name__ == "__main__":
     p.add_argument("--gpu-reserve-mib", type=int, default=128, help="physical GPU headroom to retain at launch")
     p.add_argument("--context", type=int, default=512)
     placement = p.add_mutually_exclusive_group()
-    placement.add_argument("--gpu-only", action="store_true", help="emit only CUDA compute plans; retain host memory accounting")
+    placement.add_argument("--gpu-only", action="store_true", help="emit plans using only ready GPU queues; retain physical memory accounting")
     placement.add_argument(
         "--gpu-layers", type=int, help="add a mixed plan with the final N layers on GPU"
     )

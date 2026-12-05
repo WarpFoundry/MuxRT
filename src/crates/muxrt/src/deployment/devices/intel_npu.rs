@@ -61,7 +61,7 @@ pub fn discover(inv: &mut Value) -> Result<()> {
             .args(["--probe", pci])
             .envs(&env)
             .output()?;
-        let mut queue = json!({"provider":"intel-npu","ready":false,"pci_id":pci_id,"worker_env":env,"memory_domains":["cpu:0"],"features":["npu","intel_vpu","native-graph-v1"]});
+        let mut queue = json!({"provider":"intel-npu","device_class":"npu","ready":false,"pci_id":pci_id,"worker_env":env,"memory_domains":["cpu:0"],"features":["npu","intel_vpu","native-graph-v1"]});
         if out.status.success() {
             let info: Value = serde_json::from_slice(&out.stdout)?;
             queue["graph_version"] = info

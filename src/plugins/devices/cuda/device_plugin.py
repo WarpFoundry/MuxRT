@@ -31,7 +31,7 @@ def probe():
             # Exclude driver-reserved memory while retaining capacity used by other clients.
             domains[key] = int(used) + int(free)
             compute[key] = dict(
-                ready=True,
+                ready=True, device_class="gpu",
                 worker_env={"CUDA_VISIBLE_DEVICES": uuid.strip()},
                 memory_domains=[key, "cpu:0"],
                 features=[

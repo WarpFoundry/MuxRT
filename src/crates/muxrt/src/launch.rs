@@ -49,36 +49,6 @@ pub(crate) fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memor
     domains
 }
 
-/// The CUDA allocator takes a physical domain; a provider-owned worker can confirm its own backing.
-pub(crate) fn fixed_cuda_domain<'a>(cat: &'a Catalog, queue: &'a str) -> Result<Option<&'a str>> {
-    if queue.starts_with("cuda:")
-        && cat.devices.contains_key(queue)
-        && cat.uses_domain(queue, queue)
-    {
-        // ABI 1 catalogs may have no separate compute inventory.
-        return Ok(Some(queue));
-    }
-    let Some(device) = cat
-        .compute_devices
-        .get(queue)
-        .filter(|d| d.provider == "cuda")
-    else {
-        return Ok(None);
-    };
-    let mut domains = device
-        .memory_domains
-        .iter()
-        .filter(|d| d.starts_with("cuda:"));
-    let domain = domains
-        .next()
-        .context("CUDA queue has no physical CUDA pool domain")?;
-    ensure!(
-        domains.next().is_none(),
-        "CUDA queue has ambiguous fixed pool domains"
-    );
-    Ok(Some(domain))
-}
-
 pub(super) fn domain_path(d: &str) -> Result<PathBuf> {
     // Older SDKs coordinate through this same directory. A second lock namespace
     // would let independent processes reserve the same device memory twice.

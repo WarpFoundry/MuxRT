@@ -75,15 +75,38 @@ impl Report {
     }
 }
 
+fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
+    let [queue] = plan.compute.as_slice() else {
+        anyhow::bail!("memory profile requires a single CUDA GPU");
+    };
+    crate::deployment::fixed_cuda_domain(cat, queue)?
+        .filter(|domain| domain.starts_with("cuda:GPU-"))
+        .context("memory profile requires a single CUDA GPU")
+}
+
+/// Compatibility entry for callers that only have a plan with a physical CUDA queue ID.
 pub fn bootstrap(plan: &Plan) -> Result<Plan> {
+    if plan.memory_profile.is_some() {
+        ensure!(
+            matches!(plan.compute.as_slice(), [device] if device.starts_with("cuda:GPU-")),
+            "memory profile requires a single CUDA GPU"
+        );
+    }
+    bootstrap_budgets(plan)
+}
+
+pub fn bootstrap_for_catalog(cat: &Catalog, plan: &Plan) -> Result<Plan> {
+    if plan.memory_profile.is_some() {
+        profile_domain(cat, plan)?;
+    }
+    bootstrap_budgets(plan)
+}
+
+fn bootstrap_budgets(plan: &Plan) -> Result<Plan> {
     let mut p = plan.clone();
     let Some(cfg) = &plan.memory_profile else {
         return Ok(p);
     };
-    ensure!(
-        plan.compute.len() == 1 && plan.compute[0].starts_with("cuda:GPU-"),
-        "memory profile requires a single CUDA GPU"
-    );
     ensure!(
         !cfg.cases.is_empty()
             && cfg.margin_percent <= 100
@@ -148,11 +171,12 @@ pub fn cached(cat: &Catalog, plan: &Plan, root: &Path) -> Result<Option<Report>>
     if plan.memory_profile.is_none() {
         return Ok(None);
     }
-    let (key, file) = cache_file(cat, plan, root)?;
-    read_cached(plan, &key, file.as_deref())
+    let d = profile_domain(cat, plan)?;
+    let (key, file) = cache_file(cat, plan, root, d)?;
+    read_cached(d, &key, file.as_deref())
 }
 
-fn read_cached(plan: &Plan, key: &str, file: Option<&Path>) -> Result<Option<Report>> {
+fn read_cached(domain: &str, key: &str, file: Option<&Path>) -> Result<Option<Report>> {
     let Some(file) = file else {
         return Ok(None);
     };
@@ -161,7 +185,7 @@ fn read_cached(plan: &Plan, key: &str, file: Option<&Path>) -> Result<Option<Rep
             let Ok(mut r) = serde_json::from_slice::<Report>(&bytes) else {
                 return Ok(None);
             };
-            if r.key != key || plan.compute.first() != Some(&r.device) {
+            if r.key != key || domain != r.device {
                 return Ok(None);
             }
             r.reused = true;
@@ -287,13 +311,14 @@ pub fn calibrate(
     journal: Journal,
     managed_need: Option<&Memory>,
 ) -> Result<Report> {
-    let initial = bootstrap(plan)?;
+    let d = profile_domain(cat, plan)?;
+    let initial = bootstrap_budgets(plan)?;
     let bootstrap_need = startup_need(&initial);
     let domains = launch_domains(cat, plan, managed_need.unwrap_or(&bootstrap_need));
     let _locks = launch_locks(&domains)?;
     // A concurrent launcher may have published the same profile while this one waited.
-    let (key, file) = cache_file(cat, plan, root)?;
-    if let Some(r) = read_cached(plan, &key, file.as_deref())? {
+    let (key, file) = cache_file(cat, plan, root, d)?;
+    if let Some(r) = read_cached(d, &key, file.as_deref())? {
         return Ok(r);
     }
     check_free(cat, plan, root, &domains)?;
@@ -301,15 +326,15 @@ pub fn calibrate(
         .memory_profile
         .as_ref()
         .context("missing profile cases")?;
-    let (program, installed) = install::materialize(&cat.plugins[&plan.plugin], plan, root)?;
+    let (program, installed) =
+        install::materialize(&cat.plugins[&plan.plugin], plan, root, Some(d))?;
     let mut peer = Peer::start(&program, &installed, root, WorkerLog::new(journal, plan))?;
-    let d = &plan.compute[0];
     let initial = sample(&mut peer, d, true)?;
     peer.load_model(&installed)?;
     let load = sample(&mut peer, d, false)?;
     let mut report = Report {
         key,
-        device: d.clone(),
+        device: d.to_owned(),
         resident_mib: load.driver_mib,
         resident_with_pool_mib: load.driver_mib.saturating_add(load.pending_pool_mib()?),
         load_peak_mib: load.peak_since(&initial),

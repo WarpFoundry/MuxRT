@@ -262,23 +262,20 @@ pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
 /// Install a release and resolve the command and options used by a package profiler.
 pub fn prepare_worker(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
     prepare_release(plan, root)?;
-    materialize(plugin, plan, root)
+    let domain = plan.compute.first().filter(|id| id.starts_with("cuda:"));
+    materialize(plugin, plan, root, domain.map(String::as_str))
 }
 
-pub(super) fn materialize(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
+pub(super) fn materialize(
+    plugin: &Plugin,
+    plan: &Plan,
+    root: &Path,
+    cuda_pool: Option<&str>,
+) -> Result<(Plugin, Plan)> {
     let mut plugin = plugin.clone();
     // Identity probes, calibration and inference must see the same fixed CUDA placement.
-    if let Some(uuid) = plan.compute.first().and_then(|id| id.strip_prefix("cuda:")) {
-        if plan.fixed_memory.is_some() {
-            for key in ["PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF"] {
-                plugin
-                    .env
-                    .insert(key.into(), "backend:cudaMallocAsync".into());
-            }
-            plugin
-                .env
-                .insert("CUDA_VISIBLE_DEVICES".into(), uuid.into());
-        }
+    if let Some(domain) = cuda_pool.filter(|_| plan.fixed_memory.is_some()) {
+        crate::deployment::configure_cuda_pool(&mut plugin, domain)?;
     }
     let mut plan = plan.clone();
     if plan.release.is_empty() {

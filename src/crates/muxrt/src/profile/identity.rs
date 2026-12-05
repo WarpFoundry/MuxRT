@@ -46,6 +46,7 @@ pub(super) fn cache_file(
     cat: &Catalog,
     plan: &Plan,
     root: &Path,
+    domain: &str,
 ) -> Result<(String, Option<PathBuf>)> {
     let plugin = &cat.plugins[&plan.plugin];
     let mut hash = Sha256::new();
@@ -56,7 +57,11 @@ pub(super) fn cache_file(
         &cat.features,
         root.canonicalize()?,
     ))?);
-    let command = install::materialize(plugin, plan, root).map(|(command, _)| command);
+    if plan.compute[0] != domain {
+        hash.update(serde_json::to_vec(&("physical_domain", domain))?);
+    }
+    let command =
+        install::materialize(plugin, plan, root, Some(domain)).map(|(command, _)| command);
     if plan.fixed_memory.is_some() {
         // Older receipts could identify a different allocator than the measured worker.
         let effective_env = command.as_ref().ok().map(|worker| &worker.env);

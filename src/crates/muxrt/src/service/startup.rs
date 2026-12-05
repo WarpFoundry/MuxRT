@@ -63,13 +63,13 @@ pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<Pr
                     receipts.push((i, report.receipt()));
                     muxrt::profile::apply(raw, &report)
                 }
-                Ok(None) => muxrt::profile::bootstrap(raw)?,
+                Ok(None) => muxrt::profile::bootstrap_for_catalog(&cat, raw)?,
                 Err(error) => {
                     receipts.push((
                         i,
                         json!({"source":"unavailable","error":format!("{error:#}")}),
                     ));
-                    muxrt::profile::bootstrap(raw)?
+                    muxrt::profile::bootstrap_for_catalog(&cat, raw)?
                 }
             };
         }

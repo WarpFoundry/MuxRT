@@ -12,7 +12,7 @@ from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call
 
 
-def trial(folder, python):
+def trial(folder, python, queue_alias=None):
     package = folder / "affine"
     package.mkdir()
     declaration = {
@@ -74,6 +74,14 @@ else:
         )
     )
     (plan,) = cfg["plans"]
+    physical = plan["compute"][0]
+    if queue_alias:
+        plan["compute"] = [queue_alias]
+        for mapping in (plan.get("requires", {}), cfg["features"], cfg["compute_devices"]):
+            if physical in mapping:
+                mapping[queue_alias] = mapping.pop(physical)
+        # This fixture changes the queue name, while the driver still reports the physical UUID.
+        cfg.pop("compute_probes", None)
     worker = cfg["plugins"][plan["plugin"]]
     assert worker["profile_identity_args"]
     worker["profile_identity_args"] = ["--dependency-id"]
@@ -95,6 +103,7 @@ else:
                 "lifecycle"
             ]
             reports.append(life["memory_profile"])
+    assert all(r["device"] == physical for r in reports)
     assert [r["source"] for r in reports] == [
         "measured",
         "cache",
@@ -121,6 +130,7 @@ else:
     assert json.loads(sdk.stdout)["ok"] == expected
     return {
         "device": plan["compute"][0],
+        "physical_domain": physical,
         "task": job["task"],
         "service_and_sdk_output": expected,
         "revisions": [1, 1, 2, None, 2],
@@ -136,7 +146,8 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("python", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--queue-alias")
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        result = trial(Path(tmp), args.python.resolve())
+        result = trial(Path(tmp), args.python.resolve(), args.queue_alias)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

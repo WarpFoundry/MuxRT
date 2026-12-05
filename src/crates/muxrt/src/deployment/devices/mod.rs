@@ -1,5 +1,6 @@
 //! Device providers own inventory, health commands and native target formats.
 mod cuda;
+pub(crate) use cuda::{configure_cuda_pool, fixed_cuda_domain};
 mod intel_npu;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};

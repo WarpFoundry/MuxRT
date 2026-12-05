@@ -112,10 +112,13 @@ fn fixed_backing_follows_the_physical_pool_of_the_provider() -> anyhow::Result<(
     let dir = tempfile::tempdir()?;
     std::fs::write(
         dir.path().join("worker.py"),
-        r#"import json, sys
+        r#"import json, os, sys
 for line in sys.stdin:
     frame = json.loads(line)
     op = frame["op"]
+    if op == "hello":
+        with open("placement", "w") as f:
+            json.dump([os.environ["CUDA_VISIBLE_DEVICES"], os.environ["PYTORCH_ALLOC_CONF"]], f)
     if op == "prepare_fixed_pool":
         with open("pool", "w") as f:
             json.dump([frame["domain"], frame["peak_mib"]], f)
@@ -130,7 +133,7 @@ for line in sys.stdin:
     ] {
         let manifest = json!({"version":1,"devices":{domain:64},
             "compute_devices":{queue:{"ready":true,"provider":provider,"memory_domains":[domain]}},
-            "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+            "plugins":{"p":{"program":"python3","args":["worker.py"],"env":{"CUDA_VISIBLE_DEVICES":"site","PYTORCH_ALLOC_CONF":"site"}}},
             "plans":[{"id":"p","model":"example","tasks":["test"],"plugin":"p","compute":[queue],
                 "max_sessions":1,"fixed_memory":{"outside_pool_mib":0},
                 "resident_mib":{domain:1},"work_mib":{},"session_mib":{}}]});
@@ -139,6 +142,16 @@ for line in sys.stdin:
         assert_eq!(
             worker.load_report()["fixed_memory"]["reserved_mib"],
             json!({domain:1})
+        );
+        let placement: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join("placement"))?)?;
+        assert_eq!(
+            placement,
+            if expect_pool {
+                json!(["test-domain", "backend:cudaMallocAsync"])
+            } else {
+                json!(["site", "site"])
+            }
         );
         let pool = dir.path().join("pool");
         assert_eq!(pool.exists(), expect_pool);

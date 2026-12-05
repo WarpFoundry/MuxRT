@@ -390,7 +390,7 @@ impl Instance {
     ) -> Result<Self> {
         let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
         let pool = if plan.fixed_memory.is_some() {
-            crate::launch::fixed_cuda_domain(
+            crate::deployment::fixed_cuda_domain(
                 catalog,
                 plan.compute
                     .first()
@@ -419,7 +419,7 @@ impl Instance {
             if install {
                 crate::prepare_release(plan, root)?;
             }
-            let (program, installed) = crate::install::materialize(plugin, plan, root)?;
+            let (program, installed) = crate::install::materialize(plugin, plan, root, cuda_pool_domain)?;
             let mut peer = Peer::start(&program, &installed, root, log)?;
             if let Some(fixed) = &installed.fixed_memory {
                 let mut prepared = installed.clone();

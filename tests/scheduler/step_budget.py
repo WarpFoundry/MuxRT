@@ -1,6 +1,7 @@
 """Check that an external model controls its work units through the SDK and service."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import socket
 import time
@@ -62,7 +63,7 @@ def trial(root):
     for args, expected in [([], [7]), (["--step-slice-ms", "2"], [2, 2, 2, 1])]:
         cat = json.loads(
             subprocess.check_output(
-                [sys.executable, ROOT / "tools/catalog.py", package, *args]
+                [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0", "--legacy-elastic", *args]
             )
         )
         (plan,) = cat["plans"]
@@ -91,12 +92,15 @@ def trial(root):
                     for r in records
                     if r["event"] == "worker_command"
                     and r["fields"].get("request_id") == "sum"
-                    and r["fields"]["op"] == "tick"
+                    and r["fields"]["op"] in ("open_tick", "tick")
                 ]
                 if len(grants) == len(expected):
                     break
                 assert time.monotonic() < until
                 time.sleep(0.01)
+            commands = [r["fields"]["op"] for r in records if r["event"] == "worker_command"
+                        and r["fields"].get("request_id") == "sum"]
+            assert commands == ["open_tick"] + ["tick"] * (len(expected) - 1), commands
             assert grants == [2 if args else None] * len(expected)
         direct = json.loads(
             subprocess.check_output(
@@ -116,14 +120,14 @@ def trial(root):
         ]
 
     # The peer cannot obtain a resident grant until this model yields all of
-    # its memory. Its deadline alone should constrain the current model.
+    # its memory. Queued deadlines should constrain the current model.
     gate = root / "release"
     case = root / "competing"
     case.mkdir()
     cat.pop("step_slice_ms")
     cat.update(live_probe=False, devices={"cpu:0": 1})
     (a,) = cat["plans"]
-    b = dict(a, id="peer", model="peer", step_ms=120)
+    b = dict(a, id="peer", model="peer", step_ms=120, max_sessions=2)
     cat["plans"].append(b)
     background = dict(
         job, id="holder", plan=a["id"], input=dict(gate=str(gate), values=[4, 5, 6])
@@ -132,21 +136,28 @@ def trial(root):
     with (
         serve(case, cat, env) as sock,
         ThreadPoolExecutor(1) as pool,
-        socket.socket(socket.AF_UNIX) as client,
+        ExitStack() as connections,
     ):
         future = pool.submit(call, sock, background)
         try:
             until = time.monotonic() + 5
             while not gate.with_suffix(".entered").exists():
-                assert not future.done() and time.monotonic() < until
+                if future.done():
+                    raise AssertionError(future.result())
+                assert time.monotonic() < until, "holder did not enter its first step"
                 time.sleep(0.005)
-            client.settimeout(5)
-            client.connect(str(sock))
-            client.sendall((json.dumps({"submit": peer}) + "\n").encode())
-            with client.makefile() as replies:
+            streams = []
+            for waiting in (peer, dict(peer, id="later", deadline_ms=2000)):
+                client = connections.enter_context(socket.socket(socket.AF_UNIX))
+                client.settimeout(5)
+                client.connect(str(sock))
+                client.sendall((json.dumps({"submit": waiting}) + "\n").encode())
+                replies = connections.enter_context(client.makefile())
                 assert json.loads(replies.readline())["accepted"]
-                gate.touch()
-                result = future.result()
+                streams.append(replies)
+            gate.touch()
+            result = future.result()
+            for replies in streams:
                 assert json.loads(replies.readline())["ok"]["total"] == 28
         finally:
             gate.touch()
@@ -154,6 +165,17 @@ def trial(root):
         first, second = result["trace"]
         assert "grant_ms" not in (first["resources"] or {})
         assert 0 < second["resources"]["grant_ms"] <= 880
+
+    # The first peer started with a second deadline already waiting. Its budget
+    # must be sampled after open. The last peer can start with one command.
+    records = [json.loads(line) for line in (logdir / "muxrt.jsonl").read_text().splitlines()]
+
+    def commands_for(request):
+        return [r["fields"]["op"] for r in records if r["event"] == "worker_command"
+                and r["fields"].get("request_id") == request]
+
+    assert commands_for("urgent") == ["open", "tick"], commands_for("urgent")
+    assert commands_for("later") == ["open_tick"], commands_for("later")
 
 
 if __name__ == "__main__":

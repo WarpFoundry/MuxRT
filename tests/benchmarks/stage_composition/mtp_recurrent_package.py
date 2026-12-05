@@ -1,0 +1,55 @@
+"""Build a stage-bound variant of a grouped-query, static-gain MTP release."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+
+
+def stage(source, destination, runtime):
+    manifest = json.loads((source / "muxrt_model.json").read_bytes())
+    config = json.loads((source / "checkpoint/config.json").read_bytes())
+    text_config = config.get("text_config", config)
+    target = manifest["targets"]["cuda"]
+    decoder = target["speculative_decoding"]
+    options = decoder["options"]
+    if (text_config.get("model_type") != "qwen3_5_text"
+            or text_config.get("dtype", text_config.get("torch_dtype")) != "bfloat16"
+            or config.get("quantization_config") or text_config.get("quantization_config")
+            or decoder["entrypoint"] != "qwen35_mtp:bind"
+            or options.get("gdn_strategy") not in ("snapshots", "snapshots_direct_history")
+            or options.get("norm") not in (None, "static_gain")
+            or "stage_composition" in target):
+        raise ValueError("expected a Qwen3.5 MTP snapshot verifier with a static-gain source profile")
+    files = set(manifest["files"])
+    replacements = {"qwen35_mtp.py", "speculative_gdn.py"}
+    if not replacements.union({"static_gain.py", "masked_query_groups.py"}) <= files:
+        raise ValueError("the source is missing the qualified MTP modules")
+    contract = dict(name="mtp.recurrent-decay", version=1,
+                    attributes=dict(parameter="fp32-negative-exp", layout="gdn-snapshots"))
+    key = "prepared-decay"
+    target["stage_composition"] = dict(
+        stages={"verify": {"recurrent": dict(requires=contract, provider=key)}},
+        providers={key: dict(offers=contract, devices=["cuda"])},
+    )
+    target["stage_entrypoints"] = {key: "speculative_gdn:prepare_decay"}
+    decoder["entrypoint"] = "qwen35_mtp:bind_recurrent_stage"
+    options.update(grouped_query_rows=True, norm="static_gain")
+    destination.mkdir()
+    for name in manifest["files"]:
+        out = destination / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if name in replacements:
+            shutil.copyfile(runtime / name, out)
+        else:
+            os.link(source / name, out)
+    (destination / "muxrt_model.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("source", "destination", "runtime"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    stage(args.source, args.destination, args.runtime)

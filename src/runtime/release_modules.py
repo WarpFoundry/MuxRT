@@ -44,3 +44,29 @@ class ReleaseModules:
                         )
                     result.setdefault(stage, {})[slot] = implementation
         return result
+
+
+def package_entrypoints(entry, options, selected):
+    """Resolve the model and stage exports; import adapters in package attachment order."""
+    module = options.get("package_module")
+    entries = options.get("stage_entrypoints")
+    adapters = [options[role] for role in ("task_runner", "speculative_decoding") if role in options]
+    release = None
+    providers = None
+    if entries is not None or module or any(a.get("source", "package") == "package" for a in adapters):
+        release = ReleaseModules(entry.parent)
+        if entries is not None:
+            providers = release.stage_providers(selected or {}, entries)
+        factory = getattr(release.module(module or entry.stem),
+                          options["package_factory"] if module else "load_model")
+    else:
+        factory = load_module(entry).load_model
+
+    def implementations():
+        for adapter in adapters:
+            name, symbol = adapter["entrypoint"].split(":")
+            implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
+                              else release.module(name))
+            yield getattr(implementation, symbol), adapter.get("options", {})
+
+    return factory, providers, implementations()

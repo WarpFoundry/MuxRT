@@ -1,7 +1,6 @@
 """Bridge an installed model package to the existing cooperative worker protocol."""
 
 from copy import deepcopy
-import importlib
 import os
 import sys
 from pathlib import Path
@@ -11,7 +10,7 @@ from runtime.activation import DeviceBackedModel, compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
-from runtime.release_modules import ReleaseModules
+from runtime.release_modules import package_entrypoints
 from runtime.session_checkpoint import PackageCheckpoint
 
 
@@ -30,30 +29,10 @@ def load(plan):
     if provider := options.get("package_context"):
         context["provider"] = load_module(provider, source_identity=True).load_context(plan)
         receipt = deepcopy(context["provider"].get("fixed_memory"))
-    module = options.get("package_module")
-    adapters = [options[role] for role in ("task_runner", "speculative_decoding") if role in options]
-    entries = options.get("stage_entrypoints")
-    uses_release = entries is not None or module or any(
-        adapter.get("source", "package") == "package" for adapter in adapters
-    )
-    if uses_release:
-        release = ReleaseModules(entry.parent)
-        if entries is not None:
-            context["stage_providers"] = release.stage_providers(selected or {}, entries)
-        factory = getattr(release.module(module or entry.stem),
-                          options["package_factory"] if module else "load_model")
-    else:
-        factory = load_module(entry).load_model
-    model = factory(context)
-
-    def implementations():
-        for adapter in adapters:
-            name, symbol = adapter["entrypoint"].split(":")
-            implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
-                              else release.module(name))
-            yield getattr(implementation, symbol), adapter.get("options", {})
-
-    model = compose_adapters(model, implementations(), context, selected)
+    factory, providers, adapters = package_entrypoints(entry, options, selected)
+    if providers is not None:
+        context["stage_providers"] = providers
+    model = compose_adapters(factory(context), adapters, context, selected)
     if receipt is not None:
         return DeviceBackedModel(model, receipt)
     return model

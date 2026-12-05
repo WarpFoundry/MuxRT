@@ -135,17 +135,20 @@ impl Peer {
     }
     pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
         let mut command = json!({"op":"load","plan":plan});
-        let bindings = if let Some(composition) = &plan.stage_composition {
-            let selected = serde_json::to_value(composition.resolve(&plan.compute)?)?;
+        let (bindings, warmups) = if let Some(composition) = &plan.stage_composition {
+            let (selected, warmups) =
+                composition.activation(&plan.compute, &plan.plugin_warmups)?;
+            let selected = serde_json::to_value(selected)?;
             let wire_plan = &mut command["plan"];
             wire_plan
                 .as_object_mut()
                 .unwrap()
                 .remove("stage_composition");
             wire_plan["stage_bindings"] = selected.clone();
-            Some(selected)
+            wire_plan["plugin_warmups"] = json!(warmups);
+            (Some(selected), std::borrow::Cow::Owned(warmups))
         } else {
-            None
+            (None, std::borrow::Cow::Borrowed(&plan.plugin_warmups))
         };
         self.load_report = self.call(command)?.map_err(|s| anyhow!(s))?;
         if let Some(selected) = bindings {
@@ -167,9 +170,9 @@ impl Peer {
                 .call(json!({"op":"warmup","config":config}))?
                 .map_err(|error| anyhow!("warmup failed: {error}"))?;
         }
-        if !plan.plugin_warmups.is_empty() {
+        if !warmups.is_empty() {
             let mut receipts = serde_json::Map::new();
-            for (plugin, config) in &plan.plugin_warmups {
+            for (plugin, config) in warmups.iter() {
                 let receipt = self
                     .checked(json!({"op":"warmup_plugin","plugin":plugin,"config":config}))
                     .with_context(|| {

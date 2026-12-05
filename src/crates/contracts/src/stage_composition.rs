@@ -1,6 +1,7 @@
 //! Resolve package-defined stage slots before a worker accepts inference.
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -26,6 +27,8 @@ struct Slot {
 struct Provider {
     offers: StageContract,
     devices: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    warmup: Option<Value>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     requires_slots: BTreeMap<String, BTreeMap<String, StageContract>>,
 }
@@ -40,6 +43,25 @@ pub struct StageComposition {
 pub type StageBindings = BTreeMap<String, BTreeMap<String, String>>;
 
 impl StageComposition {
+    /// Reused providers are prepared once per worker, even if several slots bind them.
+    pub fn activation(
+        &self,
+        compute: &[String],
+        unconditional: &BTreeMap<String, Value>,
+    ) -> Result<(StageBindings, BTreeMap<String, Value>)> {
+        let bindings = self.resolve(compute)?;
+        let mut warmups = unconditional.clone();
+        for id in bindings.values().flat_map(|slots| slots.values()) {
+            if let Some(config) = &self.providers[id].warmup {
+                ensure!(
+                    warmups.entry(id.clone()).or_insert_with(|| config.clone()) == config,
+                    "conflicting startup probe configuration for provider {id}"
+                );
+            }
+        }
+        Ok((bindings, warmups))
+    }
+
     /// Provider IDs select implementations in this immutable model release.
     pub fn resolve(&self, compute: &[String]) -> Result<StageBindings> {
         let mut result = StageBindings::new();
@@ -113,6 +135,25 @@ mod tests {
         spec["providers"]["packed"]["devices"] = json!(["npu:1"]);
         assert!(resolve(spec.clone(), "npu:0").is_err());
         assert_eq!(json!(resolve(spec, "npu:1").unwrap()), expected);
+    }
+
+    #[test]
+    fn readiness_follows_provider_replacement_and_rejects_ambiguous_configs() {
+        let mut spec = fixture();
+        spec["providers"]["packed"]["warmup"] = json!({"width": 4});
+        spec["providers"]["small"] = spec["providers"]["packed"].clone();
+        spec["providers"]["small"]["warmup"] = json!({"width": 2});
+        let queue = ["cuda:0".to_owned()];
+        for (id, width) in [("packed", 4), ("small", 2)] {
+            spec["stages"]["decode"]["verify"]["provider"] = json!(id);
+            let composition: StageComposition = serde_json::from_value(spec.clone()).unwrap();
+            let unconditional = BTreeMap::from([("device".into(), json!({}))]);
+            let (_, probes) = composition.activation(&queue, &unconditional).unwrap();
+            assert_eq!(json!(probes), json!({"device": {}, id: {"width": width}}));
+            assert!(composition.activation(&queue, &probes).is_ok());
+            let conflicting = BTreeMap::from([(id.into(), json!({"width": 9}))]);
+            assert!(composition.activation(&queue, &conflicting).is_err());
+        }
     }
 
     #[test]

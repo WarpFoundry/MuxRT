@@ -99,11 +99,11 @@ class StageEntrypoints(unittest.TestCase):
             spec = dict(
                 stages=dict(observe=dict(adjust=adjust, internal=dict(requires=contract, provider="built-in")),
                             decide=dict(adjust=adjust, optional=dict(requires=contract, optional=True))),
-                providers={"offset": offer, "built-in": offer, "unused": offer},
+                providers={"offset": dict(offer, warmup={"offset": 3}), "built-in": offer,
+                           "unused": dict(offer, warmup={"offset": 999})},
             )
             target = dict(stage_composition=spec, stage_entrypoints={"offset": "ops:adjust", "unused": "unused:load"},
                           resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
-            target["plugin_warmups"] = {"offset": {"offset": 3}}
             target["task_runner"] = {"entrypoint": "model:wrap"}
             manifest = dict(abi=1, model="sensor", tasks=["measure"], files=["model.py", "ops.py", "unused.py"],
                             entrypoint="model:load", targets={"linux-host": target})
@@ -118,7 +118,7 @@ class StageEntrypoints(unittest.TestCase):
             with serve(work, catalog, env) as sock:
                 self.assertEqual(call(sock, request).get("ok"), 10)
                 receipt = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
-                self.assertEqual(receipt["plugin_warmups"]["offset"], {"ready": True, "offset": 3})
+                self.assertEqual(receipt["plugin_warmups"], {"offset": {"ready": True, "offset": 3}})
                 self.assertEqual(receipt["stage_bindings"], {
                     "observe": {"adjust": "offset", "internal": "built-in"}, "decide": {"adjust": "offset"}})
             sdk = ROOT / "target/release/examples/stream_input"

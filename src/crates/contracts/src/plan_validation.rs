@@ -8,7 +8,7 @@ impl Plan {
     pub fn validate_resources(&self, catalog: &Catalog) -> Result<()> {
         let id = &self.id;
         if let Some(composition) = &self.stage_composition {
-            composition.resolve(&self.compute)?;
+            composition.activation(&self.compute, &self.plugin_warmups)?;
         }
         ensure!(
             !self.compute.is_empty(),

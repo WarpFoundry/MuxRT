@@ -24,9 +24,8 @@ def stage(source, destination, runtime):
     contract = dict(name="prefill.operator-readiness", version=1,
                     attributes=dict(format="block-scaled-fp8", phase="before-ready"))
     slots["prepare"] = dict(requires=contract, provider=key)
-    comp["providers"][key] = dict(offers=contract, devices=["cuda"])
+    comp["providers"][key] = dict(offers=contract, devices=["cuda"], warmup={})
     target["stage_entrypoints"][key] = "fp8_prefill_readiness:install"
-    target["plugin_warmups"][key] = {}
     destination.mkdir()
     for f in manifest["files"]:
         out = destination / f

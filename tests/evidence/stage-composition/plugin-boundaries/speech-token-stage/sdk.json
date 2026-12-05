@@ -1,0 +1,14 @@
+{
+  "whisper-staged-decoder": {
+    "plan": "whisper-tiny@c7b0b112640be9e41e64fe230118237221f557a8695a2716ae001a0b29dd51e2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "service_output_matches_sdk": true,
+    "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a",
+    "deployment": "whisper-staged-decoder.json"
+  },
+  "bge-release-tokenizer-row4": {
+    "plan": "bge-small-zh-v1.5@5c9f52be00bca5a951a6359199532a643977ff25e47203f659b875d949880183@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "service_output_matches_sdk": true,
+    "output_sha256": "7653e5c2152bc9ced9832db813302226bda09a38ab6b0e50c2fcdc841a5b450a",
+    "deployment": "bge-release-tokenizer-row4.json"
+  }
+}

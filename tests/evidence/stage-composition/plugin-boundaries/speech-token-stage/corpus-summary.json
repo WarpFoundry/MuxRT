@@ -1,0 +1,21 @@
+{
+  "utterances": 73,
+  "excluded": [],
+  "matched_historical_starts": 22,
+  "historical_best": {
+    "median_ms": 34.926478,
+    "source": "stage-composition/mixed/decoder-service/eight-steps-corpus.json.gz",
+    "plan": "whisper-tiny@87702ca92594dcdc617f41f4bd9fa0a79953bf4c9216793d1853a70b8865e4a7@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "median_ms": {
+    "control": [
+      35.300768,
+      35.692835
+    ],
+    "graph": [
+      22.200788,
+      23.349171
+    ]
+  },
+  "meets_record": true
+}

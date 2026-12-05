@@ -1,0 +1,46 @@
+diff --git a/src/crates/muxrt/src/service/transport.rs b/src/crates/muxrt/src/service/transport.rs
+index 928de24..e318e1d 100644
+--- a/src/crates/muxrt/src/service/transport.rs
++++ b/src/crates/muxrt/src/service/transport.rs
+@@ -92,16 +92,25 @@ fn serve_connections(connections: impl Iterator<Item = UnixStream>, events: Send
+-    // Reuse a waiting handler on sequential calls. A client awaiting completion
+-    // must leave the listener free to accept concurrent work and cancellation.
+-    let (handoff, waiting) = mpsc::sync_channel(0);
+-    let handler_events = events.clone();
+-    thread::spawn(move || {
+-        for conn in waiting {
+-            let _ = connection(conn, &handler_events);
+-        }
+-    });
+-    for conn in connections {
+-        if let Err(mpsc::TrySendError::Full(conn) | mpsc::TrySendError::Disconnected(conn)) =
+-            handoff.try_send(conn)
+-        {
+-            let events = events.clone();
+-            thread::spawn(move || connection(conn, &events));
+-        }
++    // Only idle handlers enter this channel. An occupied handler cannot queue
++    // another client behind an outstanding inference or cancellation.
++    let (returned, available) = mpsc::sync_channel::<Sender<UnixStream>>(4);
++    for connection_start in connections {
++        let first = match available.try_recv() {
++            Ok(handler) => match handler.send(connection_start) {
++                Ok(()) => continue,
++                Err(disconnected) => disconnected.0,
++            },
++            Err(_) => connection_start,
++        };
++        let events = events.clone();
++        let returned = returned.clone();
++        thread::spawn(move || {
++            let mut conn = first;
++            loop {
++                let _ = connection(conn, &events);
++                let (offer, work) = mpsc::channel();
++                if returned.try_send(offer).is_err() {
++                    break;
++                }
++                let Ok(next) = work.recv() else { break };
++                conn = next;
++            }
++        });

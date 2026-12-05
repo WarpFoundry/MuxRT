@@ -1,0 +1,25 @@
+{
+  "bindings": {
+    "encode": {
+      "forward": "embedding.cuda.graph"
+    },
+    "prepare": {
+      "tokenize": "embedding.tokenizer.all-inputs"
+    }
+  },
+  "input_groups": [
+    [
+      "",
+      "\u67e5\u8be2\u8fdb\u5ea6\u3002"
+    ],
+    [
+      "Hello!"
+    ],
+    [
+      "",
+      "\u67e5\u8be2\u8fdb\u5ea6\u3002",
+      "Hello!"
+    ]
+  ],
+  "compared_vectors": 3
+}

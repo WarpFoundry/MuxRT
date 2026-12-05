@@ -1,0 +1,44 @@
+{
+  "matched_starts": 28,
+  "current": {
+    "asr_p95_ms": 32.77119400445372,
+    "generation_p95_ms": 369.09612896852195,
+    "embedding_p95_ms": 11.755921004805714,
+    "decision_p95_ms": 12.087289011105895,
+    "generation_tok_s": 363.273636458401
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 48.292184015735984,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mix-responsive2.json.gz",
+      "run": 0
+    },
+    "generation_p95_ms": {
+      "value": 383.61088099190965,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mix-responsive2.json.gz",
+      "run": 0
+    },
+    "embedding_p95_ms": {
+      "value": 7.291249989066273,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mix-responsive2.json.gz",
+      "run": 0
+    },
+    "decision_p95_ms": {
+      "value": 6.596374965738505,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mixed.json.gz",
+      "run": 0
+    },
+    "generation_tok_s": {
+      "value": 358.942386353863,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mix-responsive2.json.gz",
+      "run": 0
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": true,
+    "generation_p95_ms": true,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": false,
+    "generation_tok_s": true
+  }
+}

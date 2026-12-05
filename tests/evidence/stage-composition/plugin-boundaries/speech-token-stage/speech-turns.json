@@ -1,0 +1,497 @@
+{
+  "control": {
+    "plugin_warmups": {},
+    "outputs": {
+      "full": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      },
+      "silence": {
+        "finish_reason": "eos",
+        "text": "you",
+        "token_ids": [
+          291
+        ]
+      },
+      "first-second": {
+        "finish_reason": "eos",
+        "text": "And so",
+        "token_ids": [
+          400,
+          370
+        ]
+      },
+      "different-prefix": {
+        "finish_reason": "length",
+        "text": "Et moi, je suis malin de l'am\u00e9ric",
+        "token_ids": [
+          3790,
+          7748,
+          11,
+          1506,
+          7624,
+          2806,
+          259,
+          368,
+          287,
+          6,
+          335,
+          27578
+        ]
+      },
+      "one-token": {
+        "finish_reason": "length",
+        "text": "And",
+        "token_ids": [
+          400
+        ]
+      },
+      "30s": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country and so my fellow Americans ask not what your country can do for you ask what you can do for your country and so my fellow Americans ask not what your country can do for you",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          293,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          293,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291
+        ]
+      },
+      "full-repeat": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    },
+    "widths": {
+      "full": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        3
+      ],
+      "silence": [
+        1
+      ],
+      "first-second": [
+        2
+      ],
+      "different-prefix": [
+        4,
+        4,
+        4
+      ],
+      "one-token": [
+        1
+      ],
+      "30s": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        2
+      ],
+      "full-repeat": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        3
+      ]
+    },
+    "stages": {
+      "decode": {
+        "selection": "whisper.greedy.cuda",
+        "turn": "whisper.decoder.turn-report"
+      },
+      "encode": {
+        "forward": "whisper.waveform.split-graph"
+      }
+    },
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 436207616,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "audio_samples": 480000,
+          "decoder_positions": 448
+        },
+        "driver_mib": 758,
+        "peak_mib": 936,
+        "pool_limit_bytes": 436207616,
+        "used_bytes": 170068580
+      },
+      "reserved_mib": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      }
+    }
+  },
+  "bounded": {
+    "plugin_warmups": {
+      "whisper.decoder.session-graph": {
+        "cross_positions": 1500,
+        "decoder_positions": 448,
+        "ready": true
+      }
+    },
+    "outputs": {
+      "full": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      },
+      "silence": {
+        "finish_reason": "eos",
+        "text": "you",
+        "token_ids": [
+          291
+        ]
+      },
+      "first-second": {
+        "finish_reason": "eos",
+        "text": "And so",
+        "token_ids": [
+          400,
+          370
+        ]
+      },
+      "different-prefix": {
+        "finish_reason": "length",
+        "text": "Et moi, je suis malin de l'am\u00e9ric",
+        "token_ids": [
+          3790,
+          7748,
+          11,
+          1506,
+          7624,
+          2806,
+          259,
+          368,
+          287,
+          6,
+          335,
+          27578
+        ]
+      },
+      "one-token": {
+        "finish_reason": "length",
+        "text": "And",
+        "token_ids": [
+          400
+        ]
+      },
+      "30s": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country and so my fellow Americans ask not what your country can do for you ask what you can do for your country and so my fellow Americans ask not what your country can do for you",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          293,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          293,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291
+        ]
+      },
+      "full-repeat": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    },
+    "widths": {
+      "full": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        3
+      ],
+      "silence": [
+        1
+      ],
+      "first-second": [
+        2
+      ],
+      "different-prefix": [
+        4,
+        4,
+        4
+      ],
+      "one-token": [
+        1
+      ],
+      "30s": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4,
+        2
+      ],
+      "full-repeat": [
+        4,
+        4,
+        4,
+        4,
+        4,
+        3
+      ]
+    },
+    "stages": {
+      "decode": {
+        "selection": "whisper.greedy.cuda",
+        "tokens": "whisper.decoder.session-graph",
+        "turn": "whisper.decoder.turn-report"
+      },
+      "encode": {
+        "forward": "whisper.waveform.split-graph"
+      }
+    },
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 436207616,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "audio_samples": 480000,
+          "decoder_positions": 448
+        },
+        "driver_mib": 758,
+        "peak_mib": 936,
+        "pool_limit_bytes": 436207616,
+        "used_bytes": 202628068
+      },
+      "reserved_mib": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      }
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Speech decoder and shared embedding input providers
+
+Whisper now qualifies an independently selected token-sequence provider, including startup under a fixed grant, reentry after cancellation and an overlapping utterance. BGE can bind the same release tokenizer for ordinary inference and batches without a row-turn plugin. The installed four-task replay clears three of five historical records. Embedding and decision P95 remain open. [Hardware results and remaining gaps](../tests/evidence/stage-composition/plugin-boundaries/speech-token-stage/README.md)
+
 ## Stage provider readiness and mixed-device qualification
 
 The final GPU controller reproduced all 388 frozen generation requests. All twelve matched throughput records cleared their previous highs. With four tasks sharing a GPU, the interactive prefill provider met two of five historical records on a fresh start. The same qualification covers worker replacement, NPU diffusion, multimodal inference and isolated session state. [Measurements and remaining gaps](../tests/evidence/stage-composition/plugin-boundaries/provider-readiness/README.md)

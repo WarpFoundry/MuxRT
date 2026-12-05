@@ -59,9 +59,20 @@ class PackageCheckpoint:
             identity.extend(["compatible", compatibility])
         elif plan.get("profile"):
             identity.extend(["profile", plan["id"]])
+        else:
+            # Catalogs carry the declaration. Workers receive only the resolved slots.
+            bindings = plan.get("stage_bindings")
+            if bindings is None:
+                bindings = {
+                    stage: {slot: spec["provider"] for slot, spec in slots.items() if spec.get("provider")}
+                    for stage, slots in (plan.get("stage_composition") or {}).get("stages", {}).items()
+                }
+                bindings = {stage: slots for stage, slots in bindings.items() if slots}
+            if bindings:
+                identity.extend(["stages", plan["compute"], bindings])
         return {
             "snapshot_protocol": cls.protocol,
-            "snapshot_group": json.dumps(identity, separators=(",", ":")),
+            "snapshot_group": json.dumps(identity, sort_keys=True, separators=(",", ":")),
         }
 
     @classmethod

@@ -333,6 +333,8 @@ Qwen 分页插件在接纳第二个及以后的会话时，用各分页层的实
 
 通用工作进程中，具名计划的可迁移会话状态默认限于原计划。模型实现了快照编解码后，可在模型对象上设置非空字符串 `checkpoint_compatibility`。仅当模型名、内容版本、快照协议、`checkpoint_format` 和兼容标识全部匹配时，两个显式声明的计划才可交换快照。标识表示续算语义兼容，包括中间张量布局、单位和步进位置；由模型作者定义。自有设备工作进程通过装载报告中的快照协议和分组表达同一约束。[CUDA 去噪会话迁移回放](../tests/runtime/profile_checkpoints.py)
 
+An unnamed Python target with selected stage providers includes its compute queues and stage-to-provider bindings in its default checkpoint group. Equivalent replicas on the same queue can resume each other's sessions. A change of queue or provider requires an explicit shared `checkpoint_compatibility` value for cross-plan resume. Declare the same value in the target manifest and on the live model to allow cold recovery. [Snapshot compatibility tests](../tests/runtime/package_checkpoint_codec.py)
+
 会话私有状态会随输入或步数增长时，在目标的 `lazy_session_domains` 列出相应的 `session_mib` 内存域，例如 `["$device","cpu:0"]`。从开始到释放，每个会话都保有该域的完整逻辑额度。模型可在每次安全点用 `telemetry.session_allocated_bytes` 返回这个会话已实际持有的私有存储字节数，键为解析后的物理域 ID。只报告可以确认的下界，重复的张量视图只计一次。共享页、前缀快照和权重分别由它们的持有者记账。批量执行按行报告，恢复完成时设备工作进程也可以在恢复报告中填同一字段。报告缺失或超过声明额度时，该域按零已确认字节计算。
 
 共享服务在新的物理余量样本覆盖该会话的稳定分配后，才抵扣这部分已经被样本反映的存储。剩余额度从可用量中扣除，按物理域向上取整到 MiB；逻辑账本另外约束总额。查询 `resources` 时，会话行的 `reserved_mib` 是额度，`session_allocated_bytes` 是最近报告，`sampled_session_bytes` 是目前可以抵扣的部分。原先在打开时一次分配的域可保留原声明。[流式 ASR 与 embedding 的准入对照](../tests/evidence/small-gpu/private-session-pressure.json)

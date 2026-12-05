@@ -103,6 +103,37 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checkpoint_compatibility"):
             codec("a", "  ")
 
+    def test_cold_and_active_staged_targets_agree_on_checkpoint_ownership(self):
+        base = dict(model="example", options={"revision": "r1"}, compute=["lab:0"], tasks=["run"])
+        target = dict(base, id="tile", stage_composition={"stages": {"score": {
+            "forward": {"provider": "tiled"}, "optional": {"optional": True},
+        }}})
+        live = dict(base, id="tile", stage_bindings={"score": {"forward": "tiled"}})
+        other = dict(base, id="dense", stage_bindings={"score": {"forward": "dense"}})
+        for compatibility in (None, "portable"):
+            model = Codec()
+            model.checkpoint_compatibility = compatibility
+            source = PackageCheckpoint.for_model(live, model)
+            cold = PackageCheckpoint.codec(target, model.checkpoint_format, compatibility)
+            self.assertEqual(cold["snapshot_group"], source.group)
+            source.export("request", self.session, self.directory, 1024)
+            replica = PackageCheckpoint.for_model(dict(live, id="replica"), model)
+            self.assertEqual(replica.group, source.group)
+            moved = PackageCheckpoint.for_model(dict(live, compute=["other:0"]), model)
+            self.assertEqual(moved.group == source.group, compatibility is not None)
+            second = PackageCheckpoint.for_model(other, model)
+            if compatibility is None:
+                with self.assertRaisesRegex(ValueError, "incompatible"):
+                    second.restore("request", self.directory, 1024)
+                self.assertEqual(model.reads, 0)
+            else:
+                self.assertEqual(second.restore("request", self.directory, 1024)[1], b"abc")
+
+        opaque = PackageCheckpoint.codec(base, "raw-v1")
+        for plan in (dict(base, stage_bindings={}), dict(base, stage_composition={
+            "stages": {"score": {"optional": {"optional": True}}}})):
+            self.assertEqual(PackageCheckpoint.codec(plan, "raw-v1"), opaque)
+
     def test_model_must_write_declared_size(self):
         for data in (b"ab", b"abcd"):
             with (

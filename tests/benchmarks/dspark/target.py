@@ -33,7 +33,11 @@ def load(context):
     import torch
     from transformers import AutoModelForCausalLM
 
-    prepare_runtime(context["root"])
+    prefill = context.get("stage_providers", {}).get("prefill", {}).get("prepare")
+    if prefill is None:
+        prepare_runtime(context["root"])
+    else:
+        prefill = prefill(context["root"], prepare_runtime)
     device = "cuda" if context["device"].startswith("cuda:") else "cpu"
     model = AutoModelForCausalLM.from_pretrained(
         Path(context["root"]) / "target", dtype=torch.bfloat16, attn_implementation="sdpa",
@@ -176,6 +180,8 @@ def load(context):
                     build = context["stage_providers"][stage][slot]
                     if (stage, slot) == ("verify", "attention"):
                         build(model)
+                    elif (stage, slot) == ("prefill", "prepare"):
+                        context["register_plugin_warmup"](provider, prefill(model, capacity))
                     elif (stage, slot) == ("verify", "prediction"):
                         prediction_factory = build(model.get_output_embeddings())
                     elif (stage, slot) == ("propose", "kv_cache"):

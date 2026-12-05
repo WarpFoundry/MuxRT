@@ -2,8 +2,9 @@
 
 import hashlib
 from importlib import metadata
-from importlib.machinery import PathFinder
+from importlib.machinery import PathFinder, SourceFileLoader
 import json
+import marshal
 import os
 from pathlib import Path
 import sys
@@ -24,8 +25,14 @@ def adapter_sources(module):
                     digest = hashlib.sha256()
                     for chunk in iter(lambda: source.read(1 << 20), b""):
                         digest.update(chunk)
-                    files.append((spec.origin, digest.hexdigest()))
-            except OSError:
+                    entry = [spec.origin, digest.hexdigest()]
+                if type(spec.loader) is SourceFileLoader:
+                    # Python may execute timestamp-valid bytecode even after a same-size
+                    # source replacement. Identify the code actually selected at launch.
+                    code = spec.loader.get_code(spec.name)
+                    entry.append(hashlib.sha256(marshal.dumps(code)).hexdigest())
+                files.append(entry)
+            except (OSError, ImportError, EOFError, ValueError, SyntaxError):
                 return None
         search = spec.submodule_search_locations
         if length < len(parts) and search is None:
@@ -58,4 +65,5 @@ def identity():
 
 
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True
     print(json.dumps(identity()))

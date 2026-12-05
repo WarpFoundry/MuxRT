@@ -13,7 +13,23 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False, change_context=False, prime_with=None):
+def cached_helper(path, iteration, python):
+    """Keep source bytes and timestamps fixed while changing what the interpreter loads."""
+    if iteration == 0:
+        stamp = (1_000_000_000, 1_000_000_000)
+        path.write_text('SIZE = int("00000001")\n')
+        os.utime(path, ns=stamp)
+        subprocess.run([python, "-c", "import py_compile,sys; py_compile.compile(sys.argv[1], doraise=True, "
+                        "invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)", path], check=True)
+        path.write_text('SIZE = int("67108864")\n')
+        os.utime(path, ns=stamp)
+    elif iteration == 2:
+        cached, = (path.parent / "__pycache__").glob("storage.*.pyc")
+        cached.unlink()
+
+
+def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
+          change_launcher=False, change_script=False, change_context=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -70,7 +86,9 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
     if prime_with:
         sizes.insert(0, 1)
     for i, size in enumerate(sizes):
-        if helper:
+        if cached_bytecode:
+            cached_helper(module / "storage.py", i, python)
+        elif helper:
             (module / "storage.py").write_text(f"SIZE = {size}\n")
         allocation = "from .storage import SIZE" if helper else f"SIZE = {size}"
         if change_launcher:
@@ -137,6 +155,7 @@ if __name__ == "__main__":
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
+    mode.add_argument("--cached-bytecode", action="store_true", help="remove timestamp-valid old helper bytecode with the source unchanged")
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
@@ -144,7 +163,8 @@ if __name__ == "__main__":
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
-        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper,
+        rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(),
+                     helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")

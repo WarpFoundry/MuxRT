@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Execution layers and physical memory domains
+
+The CUDA device provider selects the physical allocation domain for profiling and instance startup. A real GPU queue alias was exercised through both public entry points. Worker-local verification helpers are shared by the optional decoding plugins. The qualification includes frozen language requests, a four-task scheduling replay, NPU diffusion and multimodal Thinker outputs. [Results and performance gaps](../tests/evidence/stage-composition/plugin-boundaries/physical-pools/README.md) · [Layer ownership](repository-layout.md#execution-layers)
+
 ## First cooperative turn
 
 The service and SDK can send the first granted step with the session input. A timed competitor kept the separate open and tick commands. Late replies from a crashed worker could not advance a replacement on either protocol. Four starts per arm on a lightweight three-step package reduced median submission-to-first-step time from 33.10 to 23.61 µs. All 388 frozen language requests matched, and five of twelve rates reached their preceding highs. The mixed replay retained output and fixed grants. Speech P95 fell from 55.40 to 54.50 ms while embedding and decision P95 rose to 15.06 and 13.43 ms. [Raw measurements, crossover and device qualification](../tests/evidence/stage-composition/worker-pipe/first-cooperative-turn/README.md)

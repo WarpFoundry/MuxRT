@@ -1,0 +1,36 @@
+{
+  "base": {
+    "requests": 84,
+    "pooled": {
+      "decode_tok_s": 216.3131632235467,
+      "request_tok_s": 187.2984822757893
+    },
+    "starts": [
+      {
+        "decode_tok_s": 216.4458365653502,
+        "request_tok_s": 187.44389218283303
+      },
+      {
+        "decode_tok_s": 216.18065242987075,
+        "request_tok_s": 187.15329779781678
+      }
+    ]
+  },
+  "rows": {
+    "requests": 84,
+    "pooled": {
+      "decode_tok_s": 216.26907361310035,
+      "request_tok_s": 187.29322526792805
+    },
+    "starts": [
+      {
+        "decode_tok_s": 216.43989539404885,
+        "request_tok_s": 187.49787284866505
+      },
+      {
+        "decode_tok_s": 216.09852125631727,
+        "request_tok_s": 187.08902393194268
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "device": "graphics-slot",
+  "physical_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "task": "transform",
+  "service_and_sdk_output": -2,
+  "revisions": [
+    1,
+    1,
+    2,
+    null,
+    2
+  ],
+  "measurements": [
+    {
+      "source": "measured",
+      "key": "e0047d8cb6f81000a02966cdc0ef92327b9ee93187d22dd210c5e8185fb63f8a",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "cache",
+      "key": "e0047d8cb6f81000a02966cdc0ef92327b9ee93187d22dd210c5e8185fb63f8a",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "measured",
+      "key": "c24e1519f80853a5c65dcd2a03fed508ed07bd8b62074ab000eb4bedaae9b4be",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "measured",
+      "key": "6fcf7aefb0b28a0376c94110c13c50639ee869764c463dc9e666ebd6af09f81f",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "cache",
+      "key": "c24e1519f80853a5c65dcd2a03fed508ed07bd8b62074ab000eb4bedaae9b4be",
+      "resident_with_pool_mib": 252
+    }
+  ],
+  "cached_profiles": 2
+}

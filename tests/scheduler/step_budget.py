@@ -125,8 +125,12 @@ def trial(root):
     case = root / "competing"
     case.mkdir()
     cat.pop("step_slice_ms")
-    cat.update(live_probe=False, devices={"cpu:0": 1})
+    # This synthetic one-MiB domain has its own ledger, independent of live model grants.
+    domain = f"budget-{root.name}"
+    cat.update(live_probe=False, devices={domain: 1}, compute_devices={}, features={},
+               compute_probes={}, memory_probes={})
     (a,) = cat["plans"]
+    a.update(compute=[domain], requires={}, resident_mib={domain: 1})
     b = dict(a, id="peer", model="peer", step_ms=120, max_sessions=2)
     cat["plans"].append(b)
     background = dict(

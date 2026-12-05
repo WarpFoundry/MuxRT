@@ -34,14 +34,13 @@ def build(context):
 """
 
 
-def profile_entries(root, manifest, spec, command, job, env, expected):
+def profile_entries(root, manifest, spec, sampler_target, command, job, env, expected):
     # Keep the same weights and algorithm. The two factories expose different safe points.
     manifest_dir = root / "profiles"
     manifest_dir.mkdir()
     base = spec["targets"]["cuda"]
-    common = {k: v for k, v in base.items() if k != "input_max_items"}
     stepped = dict(
-        common,
+        sampler_target,
         profile="steps",
         tasks=["sample-latent"],
         entrypoint="network.sampler:load_model",
@@ -120,6 +119,7 @@ def trial(python, whole_call=False):
             if isinstance(node, ast.Assign) and node.targets[0].id == "MUXRT_MODEL"
         )
         spec = ast.literal_eval(declaration.value)
+        sampler_target = spec["targets"]["cuda"].copy()
         lines = original.splitlines(keepends=True)
         del lines[declaration.lineno - 1 : declaration.end_lineno]
         (source / "sampler.py").write_text("".join(lines))
@@ -135,8 +135,9 @@ def trial(python, whole_call=False):
             files.append("__init__.py")
             del spec["model"]
             spec["tasks"] = ["apply"]
+            spec["targets"]["cuda"]["memory_profile"] = {"cases": [{"task": "apply", "inputs": [[0.0, 0.0]]}]}
             spec["targets"]["cuda"]["input_max_items"] = {"apply": {"": 2}}
-            for key in ("phase_work_mib", "step_batch", "batch_work_mib"):
+            for key in ("phase_work_mib", "step_batch", "batch_work_mib", "stage_composition"):
                 del spec["targets"]["cuda"][key]
         spec.update(entrypoint="network.api:build", files=files)
         # Keep the legacy declaration unselected when both are present.
@@ -156,6 +157,7 @@ def trial(python, whole_call=False):
         catalog = json.loads(subprocess.check_output(command))
         (plan,) = catalog["plans"]
         assert set(plan["release"]) == {"muxrt_model.json", *files}
+        assert ("stage_composition" in plan) == (not whole_call)
 
         entry.write_text(entry.read_text() + "# another revision\n")
         changed = json.loads(subprocess.check_output(command))["plans"][0]
@@ -186,7 +188,7 @@ def trial(python, whole_call=False):
             assert "ok" in result, result
         profiles = None
         if whole_call:
-            profiles = profile_entries(root, manifest, spec, command, job, env, result["ok"])
+            profiles = profile_entries(root, manifest, spec, sampler_target, command, job, env, result["ok"])
         shutil.rmtree(model)
         sdk = json.loads(
             subprocess.check_output(

@@ -14,10 +14,13 @@ impl Plan {
             !self.compute.is_empty(),
             "missing compute queue in plan {id}"
         );
-        ensure!(
-            self.valid_execution_tiers(),
-            "invalid execution tiers in plan {id}"
-        );
+        if !self.execution_tiers.is_empty() {
+            let domain = catalog.cuda_pool_domain(&self.compute[0])?;
+            ensure!(
+                domain.is_some_and(|d| self.valid_tiers_on_domain(d)),
+                "invalid execution tiers in plan {id}"
+            );
+        }
         ensure!(
             self.valid_batch_workspace(),
             "invalid batch workspace in plan {id}"

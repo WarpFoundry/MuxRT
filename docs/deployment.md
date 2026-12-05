@@ -156,3 +156,9 @@ The class selects candidate queues. Stage contracts use the actual queue ID or
 its family, and the provider supplies execution, physical memory domains and
 fixed allocation receipts. Local manifests and indexed releases apply the same
 session ceiling and memory reservation to the resulting plan.
+
+CUDA execution tiers measure terminal forward workspace on the physical GPU
+memory domain advertised by the queue. Use that domain for the workspace budget
+even when the queue has a custom name. The first measurement and its warm
+recheck charge the same domain. The queue name continues to select where to
+dispatch work.

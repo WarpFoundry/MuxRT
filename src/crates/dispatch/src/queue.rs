@@ -797,9 +797,11 @@ impl Dispatcher {
             return None;
         }
         if let Some(measured) = &tier.observed {
-            let domain = &plan.compute[0];
-            let oversized =
-                measured.workspace.get(domain) > plan.batch_workspace(tier.width).get(domain);
+            let declared = plan.batch_workspace(tier.width);
+            let oversized = measured
+                .workspace
+                .iter()
+                .any(|(domain, mib)| *mib > declared.get(domain).copied().unwrap_or(0));
             // The first forward may materialize retained tensors. Recheck once on ordinary
             // traffic, still reserving the complete prior peak for the measurement itself.
             let untimed = match a {
@@ -826,13 +828,7 @@ impl Dispatcher {
         id: &str,
         sample: Result<contracts::TierObservation, String>,
     ) {
-        let domain = self.catalog.plans[i].compute[0].clone();
-        let resident_mib = self
-            .residents
-            .get(&i)
-            .and_then(|r| r.charged.get(&domain))
-            .copied()
-            .unwrap_or(0);
+        let resident = self.residents.get(&i);
         if let Some(t) = self.catalog.plans[i]
             .execution_tiers
             .iter_mut()
@@ -847,9 +843,18 @@ impl Dispatcher {
             };
             if let Some(prior) = &t.observed {
                 t.warm_rechecked = true;
-                if observation.workspace.get(&domain) < prior.workspace.get(&domain)
-                    && observation.before_mib.max(observation.after_mib) > resident_mib
-                {
+                let retained = observation.before_mib.max(observation.after_mib);
+                if prior.workspace.iter().any(|(domain, old)| {
+                    observation
+                        .workspace
+                        .get(domain)
+                        .is_some_and(|mib| mib < old)
+                        && retained
+                            > resident
+                                .and_then(|r| r.charged.get(domain))
+                                .copied()
+                                .unwrap_or(0)
+                }) {
                     // A smaller transient peak cannot replace storage outside the resident grant.
                     return;
                 }

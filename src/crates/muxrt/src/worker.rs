@@ -327,6 +327,7 @@ pub enum Outcome {
 }
 pub struct Instance {
     pub(crate) peer: Peer,
+    pub(crate) tier_domain: Option<String>,
     grants: Vec<tempfile::NamedTempFile>,
 }
 impl Instance {
@@ -389,12 +390,11 @@ impl Instance {
         journal: Journal,
     ) -> Result<Self> {
         let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
-        let pool = if plan.fixed_memory.is_some() {
-            crate::deployment::fixed_cuda_domain(
-                catalog,
+        let pool = if plan.fixed_memory.is_some() || !plan.execution_tiers.is_empty() {
+            catalog.cuda_pool_domain(
                 plan.compute
                     .first()
-                    .context("fixed plan needs a compute queue")?,
+                    .context("memory measurement or fixed backing needs a compute queue")?,
             )?
         } else {
             None
@@ -419,7 +419,8 @@ impl Instance {
             if install {
                 crate::prepare_release(plan, root)?;
             }
-            let (program, installed) = crate::install::materialize(plugin, plan, root, cuda_pool_domain)?;
+            let (program, installed) =
+                crate::install::materialize(plugin, plan, root, cuda_pool_domain)?;
             let mut peer = Peer::start(&program, &installed, root, log)?;
             if let Some(fixed) = &installed.fixed_memory {
                 let mut prepared = installed.clone();
@@ -474,6 +475,9 @@ impl Instance {
                     .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
                 Ok(Self {
                     peer,
+                    tier_domain: cuda_pool_domain
+                        .filter(|_| !plan.execution_tiers.is_empty())
+                        .map(str::to_owned),
                     grants: Vec::new(),
                 })
             }

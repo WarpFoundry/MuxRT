@@ -3,7 +3,7 @@ mod binding;
 mod bridge;
 mod checkpoint;
 mod devices;
-pub(crate) use devices::{configure_cuda_pool, fixed_cuda_domain};
+pub(crate) use devices::configure_cuda_pool;
 mod index;
 mod selection;
 

@@ -4488,6 +4488,34 @@ fn terminal_tiers_require_disjoint_exact_dimensions_and_bounded_bootstrap() {
 }
 
 #[test]
+fn terminal_tier_floor_uses_physical_gpu_workspace_for_an_aliased_queue() {
+    let domain = "cuda:GPU-test";
+    let queue = "graphics-slot";
+    let mut cat = catalog();
+    cat.devices.insert(domain.into(), 100);
+    cat.compute_devices.insert(
+        queue.into(),
+        serde_json::from_value(json!({
+            "provider": "cuda", "ready": true, "memory_domains": [domain, "cpu:0"]
+        }))
+        .unwrap(),
+    );
+    let mut raw = plan("model", domain, 10);
+    raw["compute"] = json!([queue]);
+    raw["work_mib"] = json!({domain: 5, "cpu:0": 80});
+    raw["execution_tiers"] =
+        json!([{"task":"test","id":"shape","width":1,"floor_mib":5,"lengths":{}}]);
+    let validate = |raw: &Value| {
+        serde_json::from_value::<contracts::Plan>(raw.clone())
+            .unwrap()
+            .validate_resources(&cat)
+    };
+    validate(&raw).unwrap();
+    raw["execution_tiers"][0]["floor_mib"] = json!(6);
+    assert!(validate(&raw).is_err());
+}
+
+#[test]
 fn a_failed_tier_probe_keeps_the_declared_workspace_until_reload() {
     let device = "cuda:GPU-test";
     let mut raw = plan("model", device, 10);

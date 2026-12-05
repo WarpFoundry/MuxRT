@@ -1,5 +1,6 @@
 //! Per-instance memory envelope, expressed in physical domains rather than processor names.
-use crate::{Memory, Plan};
+use crate::{Catalog, Memory, Plan};
+use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -66,5 +67,37 @@ impl Plan {
 
     pub fn for_worker(&self) -> &Plan {
         self.worker_plan.as_deref().unwrap_or(self)
+    }
+}
+
+impl Catalog {
+    /// The CUDA allocator takes a physical domain; a provider-owned worker can confirm its own backing.
+    pub fn cuda_pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
+        if queue.starts_with("cuda:")
+            && self.devices.contains_key(queue)
+            && self.uses_domain(queue, queue)
+        {
+            // ABI 1 catalogs may have no separate compute inventory.
+            return Ok(Some(queue));
+        }
+        let Some(device) = self
+            .compute_devices
+            .get(queue)
+            .filter(|d| d.provider == "cuda")
+        else {
+            return Ok(None);
+        };
+        let mut domains = device
+            .memory_domains
+            .iter()
+            .filter(|d| d.starts_with("cuda:"));
+        let domain = domains
+            .next()
+            .context("CUDA queue has no physical CUDA pool domain")?;
+        ensure!(
+            domains.next().is_none(),
+            "CUDA queue has ambiguous fixed pool domains"
+        );
+        Ok(Some(domain))
     }
 }

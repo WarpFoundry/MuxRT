@@ -54,14 +54,16 @@ impl Plan {
     }
 
     pub fn valid_execution_tiers(&self) -> bool {
+        self.execution_tiers.is_empty()
+            || self
+                .compute
+                .first()
+                .is_some_and(|d| self.valid_tiers_on_domain(d))
+    }
+
+    pub(crate) fn valid_tiers_on_domain(&self, domain: &str) -> bool {
         let mut ids = BTreeSet::new();
-        if self.execution_tiers.is_empty() {
-            return true;
-        }
-        let [device] = self.compute.as_slice() else {
-            return false;
-        };
-        if !device.starts_with("cuda:GPU-") {
+        if self.compute.len() != 1 || !domain.starts_with("cuda:GPU-") {
             return false;
         }
         self.execution_tiers.iter().enumerate().all(|(i, tier)| {
@@ -75,7 +77,7 @@ impl Plan {
             }
             let declared = self
                 .batch_workspace(tier.width)
-                .get(device)
+                .get(domain)
                 .copied()
                 .unwrap_or(0);
             let previous = self.execution_tiers[..i]

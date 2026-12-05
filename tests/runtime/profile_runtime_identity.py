@@ -128,7 +128,22 @@ else:
         env=env,
     )
     assert json.loads(sdk.stdout)["ok"] == expected
+    tier_report = {}
+    if queue_alias:
+        # Elastic tiers measure terminal work on demand after startup.
+        plan.pop("fixed_memory", None)
+        plan.pop("memory_profile")
+        plan["execution_tiers"] = [dict(id="pair", task=job["task"], width=1, floor_mib=2,
+                                        lengths={})]
+        with serve(folder, cfg, env) as socket:
+            reply = call(socket, job)
+            assert reply.get("ok") == expected, reply
+            report = call(socket, {"instances": True})["instances"][plan["id"]]["execution_tiers"]["pair"]
+            assert report["workspace"][physical] >= 2 and queue_alias not in report["workspace"], report
+            tier_report["terminal_tier"] = report
+
     return {
+        **tier_report,
         "device": plan["compute"][0],
         "physical_domain": physical,
         "task": job["task"],

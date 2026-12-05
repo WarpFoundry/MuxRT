@@ -79,7 +79,7 @@ fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
     let [queue] = plan.compute.as_slice() else {
         anyhow::bail!("memory profile requires a single CUDA GPU");
     };
-    crate::deployment::fixed_cuda_domain(cat, queue)?
+    cat.cuda_pool_domain(queue)?
         .filter(|domain| domain.starts_with("cuda:GPU-"))
         .context("memory profile requires a single CUDA GPU")
 }
@@ -389,8 +389,12 @@ pub fn measure_dispatch(
     Option<Result<contracts::TierObservation, String>>,
 )> {
     use crate::worker::Outcome;
-    let domain = &plan.compute[0];
-    let before = match sample(&mut instance.peer, domain, true) {
+    let domain = instance
+        .tier_domain
+        .as_ref()
+        .unwrap_or(&plan.compute[0])
+        .clone();
+    let before = match sample(&mut instance.peer, &domain, true) {
         Ok(v) => v,
         Err(e) => {
             return Ok((
@@ -412,7 +416,7 @@ pub fn measure_dispatch(
     if !terminal {
         return Ok((result, None));
     }
-    let after = match sample(&mut instance.peer, domain, false) {
+    let after = match sample(&mut instance.peer, &domain, false) {
         Ok(v) => v,
         Err(e) => return Ok((result, Some(Err(format!("{e:#}"))))),
     };
@@ -432,7 +436,7 @@ pub fn measure_dispatch(
         .div_ceil(100)
         .max(tier.floor_mib);
     let mut workspace = plan.batch_workspace(tier.width).clone();
-    workspace.insert(domain.clone(), work);
+    workspace.insert(domain, work);
     Ok((
         result,
         Some(Ok(contracts::TierObservation {

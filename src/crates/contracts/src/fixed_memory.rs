@@ -1,5 +1,5 @@
 //! Per-instance memory envelope, expressed in physical domains rather than processor names.
-use crate::{Catalog, Memory, Plan};
+use crate::{Catalog, ComputeDevice, Memory, Plan};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -70,24 +70,33 @@ impl Plan {
     }
 }
 
-impl Catalog {
-    /// The CUDA allocator takes a physical domain; a provider-owned worker can confirm its own backing.
+/// Host protocol for backing this instance's memory grant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MemoryBacking {
+    Unmanaged,
+    CudaAsyncPool,
+    WorkerFixed,
+}
+
+impl MemoryBacking {
+    pub fn fixed(pool: Option<&str>) -> Self {
+        match pool {
+            Some(_) => Self::CudaAsyncPool,
+            None => Self::WorkerFixed,
+        }
+    }
+}
+
+impl ComputeDevice {
     pub fn cuda_pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
-        if queue.starts_with("cuda:")
-            && self.devices.contains_key(queue)
-            && self.uses_domain(queue, queue)
-        {
-            // ABI 1 catalogs may have no separate compute inventory.
+        if queue.starts_with("cuda:") && self.memory_domains.iter().any(|d| d == queue) {
             return Ok(Some(queue));
         }
-        let Some(device) = self
-            .compute_devices
-            .get(queue)
-            .filter(|d| d.provider == "cuda")
-        else {
+        if self.provider != "cuda" {
             return Ok(None);
-        };
-        let mut domains = device
+        }
+        let mut domains = self
             .memory_domains
             .iter()
             .filter(|d| d.starts_with("cuda:"));
@@ -99,5 +108,15 @@ impl Catalog {
             "CUDA queue has ambiguous fixed pool domains"
         );
         Ok(Some(domain))
+    }
+}
+
+impl Catalog {
+    pub fn cuda_pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
+        if let Some(device) = self.compute_devices.get(queue) {
+            return device.cuda_pool_domain(queue);
+        }
+        // ABI 1 catalogs may have no separate compute inventory.
+        Ok((queue.starts_with("cuda:") && self.devices.contains_key(queue)).then_some(queue))
     }
 }

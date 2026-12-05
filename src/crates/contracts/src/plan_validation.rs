@@ -1,19 +1,33 @@
 //! Structural deployment checks shared by the direct SDK and service admission.
 //! Device availability and the free memory at dispatch time are checked by their owners.
-use crate::{Catalog, Plan};
-use anyhow::{ensure, Result};
+use crate::{Catalog, MemoryBacking, Plan};
+use anyhow::{ensure, Context, Result};
 use std::collections::BTreeSet;
 
 impl Plan {
+    /// Resolve package constraints before invoking device or profiler code.
+    pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        if let Some(composition) = &self.stage_composition {
+            let backing = if self.fixed_memory.is_some() {
+                MemoryBacking::fixed(
+                    catalog
+                        .cuda_pool_domain(self.compute.first().context("missing compute queue")?)?,
+                )
+            } else {
+                MemoryBacking::Unmanaged
+            };
+            composition.placement(&self.compute, &self.plugin_warmups, backing)?;
+        }
+        Ok(())
+    }
+
     pub fn validate_resources(&self, catalog: &Catalog) -> Result<()> {
         let id = &self.id;
-        if let Some(composition) = &self.stage_composition {
-            composition.activation(&self.compute, &self.plugin_warmups)?;
-        }
         ensure!(
             !self.compute.is_empty(),
             "missing compute queue in plan {id}"
         );
+        self.validate_stage_placement(catalog)?;
         if !self.execution_tiers.is_empty() {
             let domain = catalog.cuda_pool_domain(&self.compute[0])?;
             ensure!(

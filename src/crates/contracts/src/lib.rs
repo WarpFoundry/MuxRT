@@ -4,7 +4,7 @@ pub use stage_composition::{StageBindings, StageComposition};
 mod execution;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
-pub use fixed_memory::FixedMemory;
+pub use fixed_memory::{FixedMemory, MemoryBacking};
 mod execution_tier;
 mod plan_validation;
 pub use execution_tier::{ExecutionTier, TierObservation};

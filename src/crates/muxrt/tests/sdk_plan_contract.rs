@@ -28,6 +28,48 @@ fn both_entry_points_reject_a_phase_above_its_plan_workspace() -> anyhow::Result
 }
 
 #[test]
+fn pinned_plans_check_the_selected_stage_against_the_launch_protocol() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let contract = json!({"name":"project","version":1});
+    for (queue, provider, domain, expected) in [
+        ("custom:0", "cuda", "cuda:physical", "cuda-async-pool"),
+        ("cuda:virtual", "site", "host", "worker-fixed"),
+        ("tile:0", "site", "host", "worker-fixed"),
+    ] {
+        let mut manifest = json!({"version":1,"devices":{domain:64},
+            "compute_devices":{queue:{"ready":true,"provider":provider,"memory_domains":[domain]}},
+            "plugins":{"p":{"program":"sh","args":["-c","touch invoked"]}},
+            "plans":[{"id":"p","model":"any","plugin":"p","tasks":["test"],"compute":[queue],
+                "max_sessions":1,"fixed_memory":{"outside_pool_mib":0},
+                "resident_mib":{domain:1},"session_mib":{},"work_mib":{},
+                "stage_composition":{"stages":{"encode":{"kernel":{"requires":contract,"provider":"selected"}}},
+                    "providers":{"selected":{"offers":contract,"devices":[queue],"memory_backings":["unmanaged"]},
+                                 "unused":{"offers":contract,"devices":[queue],"memory_backings":[]}}}}]});
+        let cat: Catalog = serde_json::from_value(manifest.clone())?;
+        let direct = Executor::load(&cat, "p", dir.path())
+            .err()
+            .expect("incompatible SDK plan");
+        let shared = Dispatcher::new(cat, Box::new(Interactive))
+            .err()
+            .expect("incompatible service plan");
+        assert_eq!(direct.to_string(), shared.to_string());
+        let reason = direct.to_string();
+        assert!(
+            reason.contains("encode.kernel") && reason.contains(expected),
+            "{reason}"
+        );
+        assert!(!dir.path().join("invoked").exists());
+        manifest["plans"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("fixed_memory");
+        let elastic: Catalog = serde_json::from_value(manifest)?;
+        elastic.plans[0].validate_resources(&elastic)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn legacy_plan_can_only_charge_domains_present_in_the_catalog() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let base = json!({"version":1,"devices":{"queue":64,"shared":32},

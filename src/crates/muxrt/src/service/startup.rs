@@ -58,6 +58,7 @@ pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<Pr
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
         if raw.memory_profile.is_some() {
+            raw.validate_stage_placement(&cat)?;
             *p = match muxrt::profile::cached(&cat, raw, &root) {
                 Ok(Some(report)) => {
                     receipts.push((i, report.receipt()));

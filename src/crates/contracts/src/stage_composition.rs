@@ -1,4 +1,5 @@
 //! Resolve package-defined stage slots before a worker accepts inference.
+use crate::MemoryBacking;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +29,8 @@ struct Provider {
     offers: StageContract,
     devices: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_backings: Option<Vec<MemoryBacking>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     warmup: Option<Value>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     requires_slots: BTreeMap<String, BTreeMap<String, StageContract>>,
@@ -43,6 +46,29 @@ pub struct StageComposition {
 pub type StageBindings = BTreeMap<String, BTreeMap<String, String>>;
 
 impl StageComposition {
+    /// Only bound slots constrain the host protocol used for this instance.
+    pub fn placement(
+        &self,
+        compute: &[String],
+        unconditional: &BTreeMap<String, Value>,
+        backing: MemoryBacking,
+    ) -> Result<StageBindings> {
+        let (bindings, _) = self.activation(compute, unconditional)?;
+        for (stage, slots) in &bindings {
+            for (slot, id) in slots {
+                let provider = &self.providers[id];
+                if let Some(allowed) = &provider.memory_backings {
+                    ensure!(
+                        allowed.contains(&backing),
+                        "provider {id} at {stage}.{slot} does not support memory backing {}",
+                        serde_json::to_value(backing)?
+                    );
+                }
+            }
+        }
+        Ok(bindings)
+    }
+
     /// Reused providers are prepared once per worker, even if several slots bind them.
     pub fn activation(
         &self,

@@ -1,0 +1,141 @@
+{
+  "controller_sha256": "bbc7c69d2a8afcffd14bc87153943cd4aac37c559262aded41e078fe4ae6fc97",
+  "language": {
+    "08b-long": {
+      "requests": 128,
+      "rates": {
+        "decode_tok_s": 359.690903451087,
+        "request_tok_s": 344.61874102715285
+      },
+      "previous_highs": {
+        "decode_tok_s": 360.0624260166926,
+        "request_tok_s": 345.3398841270489
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.1031828201891738,
+        "request_tok_s": -0.20882126074691643
+      }
+    },
+    "08b-short": {
+      "requests": 48,
+      "rates": {
+        "decode_tok_s": 365.2866878654724,
+        "request_tok_s": 329.6233432748514
+      },
+      "previous_highs": {
+        "decode_tok_s": 366.2889660470189,
+        "request_tok_s": 331.42313895945364
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.2736304596786088,
+        "request_tok_s": -0.5430507025710241
+      }
+    },
+    "4b-long": {
+      "requests": 64,
+      "rates": {
+        "decode_tok_s": 123.9114550437146,
+        "request_tok_s": 118.84350376081157
+      },
+      "previous_highs": {
+        "decode_tok_s": 124.08150979515459,
+        "request_tok_s": 118.97636013840989
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.13705083998473144,
+        "request_tok_s": -0.11166619775874187
+      }
+    },
+    "4b-short": {
+      "requests": 42,
+      "rates": {
+        "decode_tok_s": 248.50610893067812,
+        "request_tok_s": 217.8690118285084
+      },
+      "previous_highs": {
+        "decode_tok_s": 248.77030511249768,
+        "request_tok_s": 217.9941190169412
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.10620085130340629,
+        "request_tok_s": -0.05739016676090669
+      }
+    },
+    "8b-long": {
+      "requests": 64,
+      "rates": {
+        "decode_tok_s": 111.47756743688224,
+        "request_tok_s": 98.58316651073488
+      },
+      "previous_highs": {
+        "decode_tok_s": 111.61906882545826,
+        "request_tok_s": 98.68201414446078
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.1267716977618627,
+        "request_tok_s": -0.10016783157789089
+      }
+    },
+    "8b-short": {
+      "requests": 42,
+      "rates": {
+        "decode_tok_s": 215.6264943212482,
+        "request_tok_s": 186.63860801454442
+      },
+      "previous_highs": {
+        "decode_tok_s": 216.04074692501615,
+        "request_tok_s": 187.08300443270002
+      },
+      "delta_percent": {
+        "decode_tok_s": -0.1917474410101594,
+        "request_tok_s": -0.2375397057061246
+      }
+    }
+  },
+  "mixed": {
+    "previous": {
+      "generation": {
+        "n": 6,
+        "median_ms": 369.9472265143413,
+        "p95_ms": 404.0630829986185
+      },
+      "embedding": {
+        "n": 6,
+        "median_ms": 21.991009532939643,
+        "p95_ms": 26.419349014759064
+      },
+      "decision": {
+        "n": 6,
+        "median_ms": 6.541447510244325,
+        "p95_ms": 11.457640037406236
+      },
+      "audio": {
+        "n": 6,
+        "median_ms": 30.646676023025066,
+        "p95_ms": 61.84236699482426
+      }
+    },
+    "release": {
+      "generation": {
+        "n": 6,
+        "median_ms": 368.58937749639153,
+        "p95_ms": 401.6580890165642
+      },
+      "embedding": {
+        "n": 6,
+        "median_ms": 20.340070012025535,
+        "p95_ms": 23.840069014113396
+      },
+      "decision": {
+        "n": 6,
+        "median_ms": 4.9690330051817,
+        "p95_ms": 9.28369298344478
+      },
+      "audio": {
+        "n": 6,
+        "median_ms": 28.143773990450427,
+        "p95_ms": 60.092723986599594
+      }
+    }
+  }
+}

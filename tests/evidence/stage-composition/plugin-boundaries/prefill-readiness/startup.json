@@ -1,0 +1,257 @@
+{
+  "disk-empty": {
+    "exact_requests": 12,
+    "start_to_ready_ms": 26601.23195097549,
+    "request_seconds": 16.101199768,
+    "rates": {
+      "decode_tok_s": 198.6521065294114,
+      "request_tok_s": 123.71748867801513
+    },
+    "warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 5374.300195,
+    "persisted_tuning_records": 12
+  },
+  "disk-restart": {
+    "exact_requests": 12,
+    "start_to_ready_ms": 14617.115008004475,
+    "request_seconds": 10.774147723,
+    "rates": {
+      "decode_tok_s": 198.60644047609463,
+      "request_tok_s": 184.88701391643244
+    },
+    "warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 44.79881399999999,
+    "persisted_tuning_records": 12
+  },
+  "prepared-restart": {
+    "exact_requests": 12,
+    "start_to_ready_ms": 21166.476550046355,
+    "request_seconds": 10.773784856999999,
+    "rates": {
+      "decode_tok_s": 198.48547831095473,
+      "request_tok_s": 184.89324099559568
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 712.1697129914537,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 7983.010680996813,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 460.4471800266765,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 58.435342041775584,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 37.446769999999965,
+    "persisted_tuning_records": 16
+  },
+  "qualified-8b-long": {
+    "exact_requests": 64,
+    "start_to_ready_ms": 51435.136588988826,
+    "request_seconds": 85.377415595,
+    "rates": {
+      "decode_tok_s": 111.90879998686736,
+      "request_tok_s": 105.08633855304272
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 7742.613919952419,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 7962.613260024227,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 9110.532002989203,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 14588.224762002937,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 41.55791600000003
+  },
+  "qualified-8b-long-restart": {
+    "exact_requests": 64,
+    "start_to_ready_ms": 7160.741452942602,
+    "request_seconds": 85.356109077,
+    "rates": {
+      "decode_tok_s": 111.93377472426849,
+      "request_tok_s": 105.11257011383137
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 583.035642048344,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 36.7382499971427,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 37.618164031300694,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 61.106009990908206,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 40.08644199999997
+  },
+  "qualified-8b-short": {
+    "exact_requests": 42,
+    "start_to_ready_ms": 12286.700216995087,
+    "request_seconds": 14.341471554,
+    "rates": {
+      "decode_tok_s": 216.41143245860692,
+      "request_tok_s": 187.42846505526737
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 706.417590030469,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 37.33717399882153,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 37.34217199962586,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 64.55680000362918,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "release-8b-long": {
+    "exact_requests": 64,
+    "start_to_ready_ms": 14332.065344031435,
+    "request_seconds": 85.519688536,
+    "rates": {
+      "decode_tok_s": 111.86308549185864,
+      "request_tok_s": 104.91151398690121
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 860.4465089738369,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 51.21942202094942,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 49.78700401261449,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 84.72250401973724,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "mbpp_192_first_token_ms": 156.49476100000004
+  },
+  "release-8b-short": {
+    "exact_requests": 42,
+    "start_to_ready_ms": 12596.195297024678,
+    "request_seconds": 14.449280876,
+    "rates": {
+      "decode_tok_s": 214.6597855946682,
+      "request_tok_s": 186.03001928384688
+    },
+    "warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 854.5153840095736,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 37.45217795949429,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 43.89075702056289,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 71.97996700415388,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  }
+}

@@ -36,6 +36,8 @@ before serving requests. The instance owns these callbacks, so an outer task
 runner can wrap a prepared target without forwarding its startup hooks.
 Existing runners may expose their own `plugin_warmups` mapping. Each declared
 ID has exactly one owner across both registration mechanisms.
+[SDK and service example](../tests/plugins/stage_entrypoints.py) ·
+[Measured FP8 prefill preparation](../tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/README.md)
 
 
 An iteration can propose a sequence or tree, call the package's matching target verification kernel, and commit the verified path before yielding at a scheduler safe point. Keep transient state in that session. For a hybrid target, restoring KV length can also require restoring recurrent state and convolution tails at the accepted position. A correction or bonus token pending its next target forward must be consumed exactly once. Learned heads, target activation taps, topology, fused kernels and graph capture belong in the compatible target/decoder pair. `step_with_budget(state, budget_ms)` can bound the next round using the model's own measured costs and acceptance. Benchmark plain and accelerated profiles under their actual declared grants.

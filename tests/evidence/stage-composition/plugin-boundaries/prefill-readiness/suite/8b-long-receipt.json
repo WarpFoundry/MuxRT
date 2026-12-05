@@ -1,0 +1,67 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@888471f50ee4985a1bb6c4f518e9ee51dcc50461f66a0ff3eb051bb944ad922e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "888471f50ee4985a1bb6c4f518e9ee51dcc50461f66a0ff3eb051bb944ad922e",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 3859842,
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 860.4465089738369,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 51.21942202094942,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 49.78700401261449,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 84.72250401973724,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 14332.065344031435,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "79108700850ca39bbbb676437aec92a67b56fec92a90fbc0f00410f3bea0e4d4",
+  "controller_sha256": "49cbf8b6aec1759984044a86b06153d4caf830c629aa4624e9ffccf787baddc3"
+}

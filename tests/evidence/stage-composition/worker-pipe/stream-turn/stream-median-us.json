@@ -1,0 +1,38 @@
+{
+  "python": {
+    "pcm_64k": {
+      "control": 352.47125,
+      "candidate": 528.6980000000001
+    },
+    "array_16": {
+      "control": 40.519749999999995,
+      "candidate": 33.98975
+    },
+    "array_8192": {
+      "control": 1254.4547499999999,
+      "candidate": 1057.76
+    },
+    "array_65536": {
+      "control": 7867.68875,
+      "candidate": 7382.1945
+    }
+  },
+  "rust": {
+    "pcm_64k": {
+      "control": 331.39875,
+      "candidate": 410.36400000000003
+    },
+    "array_16": {
+      "control": 39.2065,
+      "candidate": 30.81275
+    },
+    "array_8192": {
+      "control": 874.1622500000001,
+      "candidate": 847.6904999999999
+    },
+    "array_65536": {
+      "control": 6270.778499999999,
+      "candidate": 6411.9087500000005
+    }
+  }
+}

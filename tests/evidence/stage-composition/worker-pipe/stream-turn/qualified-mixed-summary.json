@@ -1,0 +1,323 @@
+{
+  "retained": [
+    {
+      "metrics": {
+        "asr_p95_ms": 36.59248701296747,
+        "generation_p95_ms": 373.34365397691727,
+        "embedding_p95_ms": 11.445741984061897,
+        "decision_p95_ms": 11.703862983267754,
+        "generation_tok_s": 362.5976533847929
+      },
+      "meets_archive": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "meets_all_previous": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 36.59248701296747,
+          "submitted_late_ms": 0.24774798657745123,
+          "first_wait_ms": 7.388,
+          "after_first_dispatch_ms": 27.642000000000003,
+          "dispatch_ms": 27.447,
+          "between_turns_ms": 0.195
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 373.34365397691727,
+          "submitted_late_ms": 0.22144400281831622,
+          "first_wait_ms": 35.093142,
+          "after_first_dispatch_ms": 336.808467,
+          "queue_overlap_ms": {
+            "embedding/embedding": 5.796,
+            "decision/forward": 1.442142000000924,
+            "asr/asr_encode": 8.807,
+            "asr/asr_decode": 15.549000000000001,
+            "asr/asr_final": 3.091
+          },
+          "dispatch_ms": 336.56
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 11.703862983267754,
+          "submitted_late_ms": 0.2979760174639523,
+          "first_wait_ms": 7.684080000000001,
+          "after_first_dispatch_ms": 0.7220329999999988,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.721,
+            "asr/asr_encoder_layers": 4.762079999998212
+          },
+          "dispatch_ms": 0.715
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 11.445741984061897,
+          "submitted_late_ms": 0.20607898477464914,
+          "first_wait_ms": 5.3786190000000005,
+          "after_first_dispatch_ms": 2.729253999999999,
+          "queue_overlap_ms": {
+            "asr/asr_encoder_layers": 5.303618999999016
+          },
+          "dispatch_ms": 2.721
+        }
+      }
+    },
+    {
+      "metrics": {
+        "asr_p95_ms": 32.63309894828126,
+        "generation_p95_ms": 371.72372196801007,
+        "embedding_p95_ms": 9.924332960508764,
+        "decision_p95_ms": 9.979262948036194,
+        "generation_tok_s": 362.49376013365645
+      },
+      "meets_archive": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "meets_all_previous": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 32.63309894828126,
+          "submitted_late_ms": 0.4912449512630701,
+          "first_wait_ms": 2.981,
+          "after_first_dispatch_ms": 27.774,
+          "dispatch_ms": 27.55,
+          "between_turns_ms": 0.224
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 371.72372196801007,
+          "submitted_late_ms": 0.8664049673825502,
+          "first_wait_ms": 30.418916,
+          "after_first_dispatch_ms": 339.15966599999996,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.506,
+            "asr/asr_encode": 8.602,
+            "asr/asr_decode": 15.787,
+            "asr/asr_final": 3.161
+          },
+          "dispatch_ms": 338.659
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 9.979262948036194,
+          "submitted_late_ms": 0.6853039958514273,
+          "first_wait_ms": 7.646707,
+          "after_first_dispatch_ms": 0.7490219999999992,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.377,
+            "asr/asr_encoder_layers": 5.20970699999854
+          },
+          "dispatch_ms": 0.747
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 9.924332960508764,
+          "submitted_late_ms": 0.07183494744822383,
+          "first_wait_ms": 5.442755,
+          "after_first_dispatch_ms": 2.379415,
+          "queue_overlap_ms": {
+            "asr/asr_encoder_layers": 5.412754999998957
+          },
+          "dispatch_ms": 2.377
+        }
+      }
+    }
+  ],
+  "opt": [
+    {
+      "metrics": {
+        "asr_p95_ms": 30.184977978933603,
+        "generation_p95_ms": 365.8022580202669,
+        "embedding_p95_ms": 10.768146021291614,
+        "decision_p95_ms": 10.563715011812747,
+        "generation_tok_s": 364.9905816936834
+      },
+      "meets_archive": {
+        "asr_p95_ms": true,
+        "generation_p95_ms": true,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": true
+      },
+      "meets_all_previous": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 30.184977978933603,
+          "submitted_late_ms": 0.46649802243337035,
+          "first_wait_ms": 3.408,
+          "after_first_dispatch_ms": 24.357,
+          "dispatch_ms": 24.227,
+          "between_turns_ms": 0.13
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 365.8022580202669,
+          "submitted_late_ms": 0.19747402984648943,
+          "first_wait_ms": 27.817338,
+          "after_first_dispatch_ms": 336.381269,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.3863379999995233,
+            "decision/forward": 0.773,
+            "asr/asr_encode": 7.94,
+            "asr/asr_decode": 13.652,
+            "asr/asr_final": 2.635
+          },
+          "dispatch_ms": 336.15
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 10.563715011812747,
+          "submitted_late_ms": 0.6315510254353285,
+          "first_wait_ms": 7.556341000000001,
+          "after_first_dispatch_ms": 0.7275529999999995,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.573,
+            "asr/asr_encoder_layers": 4.912340999998152
+          },
+          "dispatch_ms": 0.726
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 10.768146021291614,
+          "submitted_late_ms": 0.45645597856491804,
+          "first_wait_ms": 5.208313,
+          "after_first_dispatch_ms": 2.5756629999999996,
+          "queue_overlap_ms": {
+            "asr/asr_encoder_layers": 5.168313000001013
+          },
+          "dispatch_ms": 2.573
+        }
+      }
+    },
+    {
+      "metrics": {
+        "asr_p95_ms": 35.34870594739914,
+        "generation_p95_ms": 372.4176159594208,
+        "embedding_p95_ms": 8.942211978137493,
+        "decision_p95_ms": 9.192919998895377,
+        "generation_tok_s": 361.83532539172603
+      },
+      "meets_archive": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "meets_all_previous": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 35.34870594739914,
+          "submitted_late_ms": 0.22902199998497963,
+          "first_wait_ms": 6.759,
+          "after_first_dispatch_ms": 26.732999999999997,
+          "dispatch_ms": 26.493,
+          "between_turns_ms": 0.24
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 372.4176159594208,
+          "submitted_late_ms": 0.14921196270734072,
+          "first_wait_ms": 0.060299,
+          "after_first_dispatch_ms": 370.78796000000006,
+          "queue_overlap_ms": {},
+          "dispatch_ms": 339.079
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 9.192919998895377,
+          "submitted_late_ms": 0.09262596722692251,
+          "first_wait_ms": 5.268332,
+          "after_first_dispatch_ms": 0.9910839999999999,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 1.997332000002265,
+            "embedding/embedding": 3.09
+          },
+          "dispatch_ms": 0.984
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 8.942211978137493,
+          "submitted_late_ms": 0.1972249592654407,
+          "first_wait_ms": 2.9217549999999997,
+          "after_first_dispatch_ms": 3.0987950000000004,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 2.859755000002682
+          },
+          "dispatch_ms": 3.09
+        }
+      }
+    }
+  ],
+  "max_embedding_abs_error": 0,
+  "prior_including_screens": {
+    "asr_p95_ms": 29.22626497456804,
+    "generation_p95_ms": 364.82161399908364,
+    "embedding_p95_ms": 7.291249989066273,
+    "decision_p95_ms": 5.6096650077961385,
+    "generation_tok_s": 365.50540859793233
+  },
+  "wire_counts": {
+    "retained": {
+      "open_tick": 1,
+      "input": 6,
+      "tick": 20
+    },
+    "opt": {
+      "open_tick": 1,
+      "input_tick": 6,
+      "tick": 13
+    }
+  }
+}

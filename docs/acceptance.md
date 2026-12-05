@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Package-selected streaming input turns
+
+Each runner can opt into one worker command for an input and its next granted step. Service and offline SDK verification covers retries, terminal failures, late replies, recovery across opposite input protocols and a timed peer. On one GPU, unchanged and opted-in speech packages ran alongside generation, embedding and decisions under the same four grants. All 388 frozen language requests matched, with 0 of twelve rates reaching the preceding archive highs. [Costs by input size, queue attribution and package experiments](../tests/evidence/stage-composition/worker-pipe/stream-turn/README.md)
+
 ## Matched plugin activations and fixed-grant scheduling
 
 An active Python model retains its live sessions until completion or cancellation. The 16-model CPU dispatch benchmark reduced median warm request cost from 1.906 to 1.712 µs. With pinned deployment identities, six GPU panels reproduced all 388 frozen language requests and reached 5 of twelve prior throughput highs. Two four-model starts preserved the expected outputs and grants, with all five historical performance targets still open. The same qualification covers an opaque pruned model, speech, Omni, diffusion, worker replacement and physical NPU inference through the SDK and service. [Measurements and replay instructions](../tests/evidence/stage-composition/plugin-boundaries/fixed-domain-admission/README.md)

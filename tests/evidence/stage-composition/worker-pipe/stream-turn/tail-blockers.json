@@ -1,0 +1,30 @@
+{
+  "decision": {
+    "largest_overlap_starts": {
+      "generation/prefill_layers": 4,
+      "embedding/embedding": 6,
+      "asr/asr_encoder_layers": 2
+    },
+    "cumulative_overlap_ms": {
+      "generation/prefill_layers": 28.462640999998897,
+      "embedding/embedding": 36.84589999999851,
+      "asr/asr_encoder_layers": 11.033078000001609,
+      "asr/asr_listen": 3.685502999994904
+    }
+  },
+  "embedding": {
+    "largest_overlap_starts": {
+      "generation/prefill_layers": 6,
+      "asr/asr_encoder_layers": 3,
+      "asr/asr_listen": 2,
+      "decision/forward": 1
+    },
+    "cumulative_overlap_ms": {
+      "generation/prefill_layers": 40.560897000001745,
+      "decision/forward": 8.791999999999998,
+      "asr/asr_encoder_layers": 18.712442999996245,
+      "asr/asr_listen": 4.095147999998182,
+      "generation/prefill_entry": 0.5097399999983608
+    }
+  }
+}

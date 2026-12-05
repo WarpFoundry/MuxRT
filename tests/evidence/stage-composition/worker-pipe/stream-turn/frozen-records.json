@@ -1,0 +1,44 @@
+{
+  "matched_starts": 62,
+  "current": {
+    "asr_p95_ms": 32.03701600432396,
+    "generation_p95_ms": 367.45057097868994,
+    "embedding_p95_ms": 15.580047969706357,
+    "decision_p95_ms": 15.838027989957482,
+    "generation_tok_s": 361.5237149050195
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 31.00739000365138,
+      "source": "stage-composition/plugin-boundaries/worker-activation/mixed.json.gz",
+      "run": 3
+    },
+    "generation_p95_ms": {
+      "value": 367.22849402576685,
+      "source": "stage-composition/plugin-boundaries/worker-activation/mixed.json.gz",
+      "run": 0
+    },
+    "embedding_p95_ms": {
+      "value": 7.291249989066273,
+      "source": "stage-composition/plugin-boundaries/provider-readiness/mix-responsive2.json.gz",
+      "run": 0
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 364.80080781490875,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 11
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": false,
+    "generation_p95_ms": false,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": false,
+    "generation_tok_s": false
+  }
+}

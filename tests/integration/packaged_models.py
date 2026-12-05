@@ -152,6 +152,8 @@ def load_model(context):
             "task_worker.py",
         ]:
             shutil.copy2(ROOT / "src/runtime" / name, runtime)
+        shutil.copytree(ROOT / "src/runtime/planning", runtime / "planning",
+                        ignore=shutil.ignore_patterns("__pycache__"))
         for provider in ["cuda", "host"]:
             shutil.copytree(
                 ROOT / "src/plugins/devices" / provider,

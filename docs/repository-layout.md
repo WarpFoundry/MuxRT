@@ -4,6 +4,7 @@
 | --- | --- |
 | [src/crates](../src/crates) | Rust workspace members. The scheduler is in [dispatch](../src/crates/dispatch), the CLI and SDK in [muxrt](../src/crates/muxrt), the shared protocol in [contracts](../src/crates/contracts), and host checkpoint storage in [host-state](../src/crates/host-state). |
 | [src/runtime](../src/runtime) | Shared Python worker protocol, model package loading, session state, and cache management. |
+| [src/runtime/planning](../src/runtime/planning) | The local catalog reads the release, checks plugin declarations and constructs device plans here. The worker imports the selected code and owns the live runner in [activation.py](../src/runtime/activation.py). |
 | [src/plugins](../src/plugins) | Implementations for [devices](../src/plugins/devices), [speculative decoding](../src/plugins/decoding), [operators](../src/plugins/operators), [memory extensions](../src/plugins/memory), and [HTTP protocols](../src/plugins/http). |
 | [src/native](../src/native) | The Intel NPU graph interface, and public headers. |
 | [tools](../tools) | Build utilities, catalog generation, artifact publication, and the HTTP gateway. |

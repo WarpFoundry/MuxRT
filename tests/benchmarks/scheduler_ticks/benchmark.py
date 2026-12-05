@@ -53,7 +53,7 @@ def worker_job(folder, env):
 
 
 @contextmanager
-def service_job(folder, binary, env, plans=1, *, expected_sha256=None):
+def service_job(folder, binary, env, plans=1, *, expected_sha256=None, pin_plan=False):
     target = {"resident_mib": {"cpu:0": 32}, "session_mib": {}, "work_mib": {}}
     manifest = {"abi": 1, "model": "tick-cost", "tasks": ["rsi-generate"], "files": ["fixture.py"],
                 "entrypoint": "fixture:load", "targets": {"linux-host": target}}
@@ -66,9 +66,14 @@ def service_job(folder, binary, env, plans=1, *, expected_sha256=None):
     plan, = catalog["plans"]
     for i in range(1, plans):
         catalog["plans"].append(dict(plan, id=f"peer-{i}", model=f"peer-{i}"))
+    if pin_plan:
+        # Put the live plan last to exercise lookups across the full catalog.
+        catalog["plans"].append(catalog["plans"].pop(0))
     path.write_text(json.dumps(catalog))
 
     def run(job):
+        if pin_plan:
+            job = dict(job, plan=plan["id"])
         with socket.socket(socket.AF_UNIX) as connection:
             connection.settimeout(10)
             connection.connect(str(ipc))
@@ -121,6 +126,7 @@ def main():
     parser.add_argument("--requests", type=int, default=29)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--plans", type=int, default=1, help="total catalog plans, including unrequested peers")
+    parser.add_argument("--pin-plan", action="store_true", help="select the last catalog plan by ID on service requests")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.steps < 2 or args.requests < 2:
@@ -133,12 +139,14 @@ def main():
     report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests, "plans": args.plans, "warmups": args.warmups,
               "python": platform.python_version(), "kernel": platform.release(),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "roles": {}}
+    if args.pin_plan:
+        report["pinned_plan"] = True
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         shutil.copyfile(Path(__file__).with_name("fixture.py"), folder / "fixture.py")
         env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), CUDA_VISIBLE_DEVICES="")
         methods = {"local": nullcontext(local_job), "isolated_worker": worker_job(folder, env),
-                   "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"])}
+                   "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"], pin_plan=args.pin_plan)}
         for name, manager in methods.items():
             with manager as run:
                 report["roles"][name] = sample(run, args.steps, args.requests, args.warmups)

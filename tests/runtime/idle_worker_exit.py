@@ -26,6 +26,8 @@ def trial(root, python, binary, old):
                 ROOT / "tools/catalog.py",
                 ROOT / "examples/latent_denoiser",
                 "--gpu-only",
+                # This queue-wakeup scenario requires elastic admission. Fixed grants fail fast.
+                "--legacy-elastic",
                 "--python",
                 python,
             ]
@@ -110,7 +112,8 @@ def trial(root, python, binary, old):
         waiting.sendall((json.dumps({"submit": request}) + "\n").encode())
         stream = stack.enter_context(waiting.makefile())
         assert json.loads(stream.readline())["accepted"]
-        assert not select.select([waiting], [], [], 0.2)[0]
+        if select.select([waiting], [], [], 0.2)[0]:
+            raise AssertionError(f"expected a queued request, received {stream.readline()}")
         assert (
             call(sock, {"instances": True})["instances"]["queued"]["state"]
             == "unloaded"
@@ -156,7 +159,18 @@ def trial(root, python, binary, old):
         kill_worker(restarted)
         assert wait_reap(restarted)
         assert open_job("final", "healthy", "sample-latent")["ok"] == expected
+        until = time.monotonic() + 2
+        while True:
+            retired = {row["fields"]["worker_pid"]: row["fields"] for row in events()
+                       if row["event"] == "worker_reaped"}
+            if victim in retired and restarted in retired:
+                break
+            assert time.monotonic() < until, retired
+            time.sleep(0.01)
+        for receipt in (retired[victim], retired[restarted]):
+            assert receipt["exit_code"] is None and receipt["signal"] == signal.SIGKILL, receipt
         return dict(
+            retired_workers=[retired[victim], retired[restarted]],
             reaped_without_new_commands=True,
             charged=sorted(owners),
             first_failure=lost,

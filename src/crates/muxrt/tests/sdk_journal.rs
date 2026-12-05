@@ -38,7 +38,9 @@ fn embedded_host_receives_metadata_through_its_own_sink() -> anyhow::Result<()> 
     journal.flush();
     let rows = records.lock().unwrap();
     assert_eq!(journal.status()["written"], rows.len());
-    assert!(rows.iter().any(|r| r["event"] == "worker_reaped"));
+    let retired = rows.iter().find(|r| r["event"] == "worker_reaped").unwrap();
+    assert_eq!(retired["fields"]["exit_code"], 0);
+    assert!(retired["fields"]["signal"].is_null());
     let open = rows.iter().find(|r| r["fields"]["op"] == "open").unwrap();
     assert_eq!(open["fields"]["request_id"], "example");
     let complete = rows

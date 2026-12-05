@@ -255,9 +255,8 @@ impl Peer {
         }
     }
     fn reap(&mut self, since: Instant) {
-        if self.child.wait().is_ok() {
-            self.log
-                .lifecycle("worker_reaped", Some(self.child.id()), Level::Info, since);
+        if let Ok(status) = self.child.wait() {
+            self.log.reaped(self.child.id(), status, since);
         }
     }
 }

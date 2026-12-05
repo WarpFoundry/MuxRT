@@ -3,7 +3,7 @@ use crate::journal::{Journal, Level};
 use contracts::Plan;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::time::Instant;
+use std::{os::unix::process::ExitStatusExt, process::ExitStatus, time::Instant};
 
 pub(super) struct WorkerLog {
     pub journal: Journal,
@@ -24,6 +24,13 @@ impl WorkerLog {
         self.journal.record(level, event, || {
             json!({"instance":self.identity,"worker_pid":pid,
             "duration_us":since.elapsed().as_micros()})
+        });
+    }
+    pub fn reaped(&self, pid: u32, status: ExitStatus, since: Instant) {
+        self.journal.record(Level::Info, "worker_reaped", || {
+            json!({"instance":self.identity, "worker_pid":pid,
+                "duration_us":since.elapsed().as_micros(),
+                "exit_code":status.code(), "signal":status.signal()})
         });
     }
     pub fn command(

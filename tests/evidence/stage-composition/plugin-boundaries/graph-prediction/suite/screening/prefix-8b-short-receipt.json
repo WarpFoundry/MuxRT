@@ -1,0 +1,42 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@394a53bd124358c021d6311fa29761c4a773bd90c5c1f167f31d54d1b1ba8224@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23",
+  "revision": "394a53bd124358c021d6311fa29761c4a773bd90c5c1f167f31d54d1b1ba8224",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 42,
+  "worker": {
+    "pid": 3597166,
+    "stage_bindings": {
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "tree_projection": "projected-tree"
+      },
+      "verify": {
+        "attention": "grouped-query"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 64,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "bf0e4738c92f3eb6128f54b5644f54c1bebf7f1202b3b937bbbea40f4edb10d8",
+  "controller_sha256": "1832de614b20d10138f0857a394d964f671ca8fa1342d1e4c31250facb1e83c0"
+}

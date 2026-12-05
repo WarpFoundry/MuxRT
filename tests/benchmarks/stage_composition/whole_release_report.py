@@ -25,9 +25,13 @@ def service_trials(path):
     return load(path, raw="\n".join(map(json.dumps, rows)).encode())
 
 
-def request_policy(trace):
+def receipt_path(trace):
     stem = trace.name.removesuffix(".gz").removesuffix(".jsonl")
-    receipt = trace.with_name(stem + "-receipt.json")
+    return trace.with_name(stem + "-receipt.json")
+
+
+def request_policy(trace):
+    receipt = receipt_path(trace)
     if not receipt.is_file():
         return None
     metadata = json.loads(receipt.read_text())
@@ -38,6 +42,40 @@ def request_policy(trace):
         raise ValueError(f"request policy receipt belongs to a different trace: {trace}")
     return (policy["task"], policy["max_output_tokens"], frozenset(policy["explicit_stop_ids"]),
             policy.get("trace_worker_steps", False))
+
+
+def same_sequences(reference, saved):
+    return saved.keys() == reference.keys() and all(
+        saved[key][field] == row[field] for key, row in reference.items()
+        for field in ("input_ids", "token_ids")
+    )
+
+
+def archive_traces(archive, reference, candidate):
+    """Find previously receipted runs of this model and workload, including renamed traces."""
+    candidate = candidate.resolve()
+    policy = request_policy(candidate)
+    if policy is None:
+        raise ValueError("archive comparison requires a candidate request policy receipt")
+    current = json.loads(receipt_path(candidate).read_bytes())
+    seen = {current["trace_sha256"]}
+    for receipt in sorted(archive.resolve().rglob("*-receipt.json")):
+        if receipt.is_relative_to(candidate.parent):
+            continue
+        meta = json.loads(receipt.read_bytes())
+        if (not isinstance(meta, dict) or not meta.get("request_policy")
+                or meta.get("requests") != len(reference)
+                or any(meta.get(k) != current[k] for k in ("compute", "model"))):
+            continue
+        name = receipt.name.removesuffix("-receipt.json")
+        trace = receipt.with_name(name + ".jsonl.gz")
+        if not trace.exists():
+            trace = receipt.with_name(name + ".jsonl")
+        if request_policy(trace) != policy or meta["trace_sha256"] in seen:
+            continue
+        seen.add(meta["trace_sha256"])
+        if same_sequences(reference, service_trials(trace)):
+            yield trace
 
 
 def historical_highs(reference, prior_rates, traces, candidate, root):
@@ -51,11 +89,7 @@ def historical_highs(reference, prior_rates, traces, candidate, root):
         if current_policy is not None and prior_policy is not None and current_policy != prior_policy:
             raise ValueError(f"historical trace used a different generation request policy: {path}")
         saved = service_trials(path)
-        if saved.keys() != reference.keys() or any(
-            saved[key][field] != row[field]
-            for key, row in reference.items()
-            for field in ("input_ids", "token_ids")
-        ):
+        if not same_sequences(reference, saved):
             raise ValueError(f"historical trace differs from the frozen inputs or outputs: {path}")
         for metric, value in rates(saved).items():
             if value > best[metric]["value"]:
@@ -73,11 +107,13 @@ def main():
                         help="compare each metric with its highest matched historical observation")
     parser.add_argument("--prior-panel", nargs=2, action="append", default=[], metavar=("PANEL", "TRACE"),
                         help="include a matched single-panel service replay in the historical highs")
+    parser.add_argument("--prior-archive", type=Path,
+                        help="discover receipted historical traces by model, device, policy and exact sequences")
     parser.add_argument("--require-highs", action="store_true",
                         help="exit unsuccessfully if either rate falls below a historical high")
     args = parser.parse_args()
-    if args.require_highs and not args.prior_runs:
-        parser.error("--require-highs needs at least one --prior-runs directory")
+    if args.require_highs and not (args.prior_runs or args.prior_archive or args.prior_panel):
+        parser.error("--require-highs needs a historical directory or panel")
     if any(p.resolve() == args.runs.resolve() for p in args.prior_runs):
         parser.error("the candidate cannot serve as its own history")
     history = json.loads((directory.parent / "summary.json").read_text())["panels"]
@@ -103,7 +139,11 @@ def main():
             current=rates(current),
             **comparison,
         )
-        if args.prior_runs or extra[name]:
+        if args.prior_archive:
+            discovered = list(archive_traces(args.prior_archive, old, path))
+            extra[name].extend(discovered)
+            summary[name]["matched_archive_traces"] = len(discovered)
+        if args.prior_archive or args.prior_runs or extra[name]:
             traces = [archive / path.name for archive in args.prior_runs] + extra[name]
             best = historical_highs(old, summary[name]["prior"], traces, path, root)
             for metric, record in best.items():

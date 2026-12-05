@@ -71,6 +71,11 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         composition["stages"]["decode"]["turn"] = dict(requires=contract, provider=provider)
         composition["providers"][provider] = dict(offers=contract, devices=["cuda"])
         target["worker_options"]["decoder_turn_steps"] = decoder_turn_steps
+        turns = "worker/whisper_decoder_turns.py"
+        shutil.copyfile(Path(__file__).with_name("whisper_decoder_turns.py"), destination / turns)
+        manifest["files"].append(turns)
+        symbol = "report_turn" if report_once else "decoder_turns"
+        target["stage_entrypoints"] = {provider: f"worker.whisper_decoder_turns:{symbol}"}
     # Replace the hard link before writing the package-specific manifest.
     declaration.unlink()
     declaration.write_text(json.dumps(manifest, indent=2) + "\n")

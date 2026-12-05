@@ -13,6 +13,50 @@ from tests.runtime.package_checkpoints import serve
 
 
 class StageEntrypoints(unittest.TestCase):
+    def test_package_owned_worker_binds_its_release_through_the_sdk(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            package = work / "package"
+            scripts = package / "engine"
+            scripts.mkdir(parents=True)
+            (scripts / "ops.py").write_text("def transform(value): return value + 7\n")
+            (scripts / "worker.py").write_text(
+                "from pathlib import Path\n"
+                "from runtime.release_modules import ReleaseModules\n"
+                "from runtime.task_worker import serve\n"
+                "from runtime.forward import SingleForward\n"
+                "def load(plan):\n"
+                "    release = ReleaseModules(Path(__file__).resolve().parents[1])\n"
+                "    def bind(selected):\n"
+                "        slots = release.stage_providers(selected, plan['options']['stage_entrypoints'])\n"
+                "        runner.predict = lambda task, value: slots['apply']['op'](value)\n"
+                "        return selected\n"
+                "    runner = SingleForward(None)\n"
+                "    runner.bind_stages = bind\n"
+                "    return runner\n"
+                "serve(load)\n"
+            )
+            contract = dict(name="transform", version=1)
+            target = dict(python_worker="engine/worker.py", stage_entrypoints={"custom": "engine.ops:transform"},
+                          stage_composition=dict(stages={"apply": {"op": dict(provider="custom", requires=contract)}},
+                                                 providers={"custom": dict(offers=contract, devices=["cpu"])}),
+                          resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
+            spec = dict(abi=1, model="external", tasks=["apply"], files=["engine/worker.py", "engine/ops.py"],
+                        targets={"linux-host": target})
+            (package / "muxrt_model.json").write_text(json.dumps(spec))
+            env = dict(os.environ, MUXRT_CACHE=str(work / "cache"))
+            catalog = subprocess.check_output(
+                [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+                 "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"], env=env,
+            )
+            path = work / "catalog.json"
+            path.write_bytes(catalog)
+            (plan,) = json.loads(catalog)["plans"]
+            request = dict(id="custom", task="apply", plan=plan["id"], input=5)
+            raw = subprocess.check_output([ROOT / "target/release/examples/stream_input", path, plan["id"]],
+                                          input=json.dumps(request) + "\n", text=True, env=env)
+            self.assertEqual(json.loads(raw)["ok"], 12)
+
     def test_only_selected_release_code_is_loaded_and_shared_with_the_model(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)

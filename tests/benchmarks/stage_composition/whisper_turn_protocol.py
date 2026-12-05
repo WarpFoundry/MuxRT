@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tests.benchmarks.stage_composition.whisper_stage_worker import decoder_turns
+from tests.benchmarks.stage_composition.whisper_decoder_turns import decoder_turns
 
 
 def check(steps, expected, *, hint=False, budget=42, clocks=(0,)):

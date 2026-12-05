@@ -205,10 +205,12 @@ def build_target(
         raise ValueError("python_worker requires its own process entrypoint")
     if "entrypoint" in target and (worker is not None or "native_worker" in target):
         raise ValueError("a Python entrypoint requires the Python package worker")
-    if any(role in target for role in ("task_runner", "speculative_decoding", "stage_entrypoints")) and (
+    if any(role in target for role in ("task_runner", "speculative_decoding")) and (
         worker is not None or "native_worker" in target or "python_worker" in target
     ):
-        raise ValueError("Python adapter and stage entrypoints require the Python model package worker")
+        raise ValueError("Python adapter entrypoints require the Python model package worker")
+    if "stage_entrypoints" in target and (worker is not None or "native_worker" in target):
+        raise ValueError("Python stage entrypoints require a Python worker")
     if "native_worker" in target:
         program = target["native_worker"]
         if not isinstance(program, str) or program == declaration or program not in release:

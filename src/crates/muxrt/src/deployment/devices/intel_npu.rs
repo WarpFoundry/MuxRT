@@ -5,7 +5,9 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-pub fn worker() -> PathBuf {
+pub(super) const ID: &str = "intel-npu";
+
+fn worker() -> PathBuf {
     crate::settings::text("INTEL_NPU_WORKER")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -99,14 +101,18 @@ printf '}'"#;
 }
 
 /// Single compiled graphs use the native binder. Other provider formats use their installed adapter.
-pub fn single_graph(queue: &Value, target: &Value) -> bool {
-    queue["provider"] == "intel-npu"
-        && target["provider_options"]["blob"].is_string()
+pub(super) fn native_target(target: &Value) -> Option<super::NativeTarget> {
+    (target["provider_options"]["blob"].is_string()
         && target["provider_options"].get("batch_graphs").is_none()
-        && target.get("batch_resident_mib").is_none()
+        && target.get("batch_resident_mib").is_none())
+    .then_some(super::NativeTarget {
+        plugin: ID,
+        worker,
+        bind: graph,
+    })
 }
 
-pub fn graph(
+fn graph(
     target: &Value,
     queue: &Value,
     release: &Value,

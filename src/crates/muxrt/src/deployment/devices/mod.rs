@@ -1,8 +1,39 @@
-//! Native device adapters own discovery and periodic health commands.
+//! Device providers own inventory, health commands and native target formats.
 mod cuda;
-pub(super) mod intel_npu;
+mod intel_npu;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
+
+/// The deployment planner consumes a provider's worker contract for a supported target.
+pub(super) struct NativeTarget {
+    pub plugin: &'static str,
+    pub worker: fn() -> std::path::PathBuf,
+    pub bind: fn(&Value, &Value, &Value, &mut Value) -> Result<Option<Value>>,
+}
+
+struct Provider {
+    id: &'static str,
+    discover: fn(&mut Value) -> Result<()>,
+    native_target: Option<fn(&Value) -> Option<NativeTarget>>,
+}
+
+const PROVIDERS: &[Provider] = &[
+    Provider {
+        id: "cuda",
+        discover: cuda::discover,
+        native_target: None,
+    },
+    Provider {
+        id: intel_npu::ID,
+        discover: intel_npu::discover,
+        native_target: Some(intel_npu::native_target),
+    },
+];
+
+pub(super) fn native_target(queue: &Value, target: &Value) -> Option<NativeTarget> {
+    let provider = PROVIDERS.iter().find(|p| queue["provider"] == p.id)?;
+    (provider.native_target?)(target)
+}
 
 pub fn discover() -> Result<Value> {
     let host_mib = crate::probe::host_memory_mib("MemTotal:").context("host memory unavailable")?;
@@ -40,13 +71,28 @@ pub fn discover() -> Result<Value> {
         }
         return Ok(inventory);
     }
-    for (provider, probe) in [
-        ("cuda", cuda::discover as fn(&mut Value) -> Result<()>),
-        ("intel-npu", intel_npu::discover),
-    ] {
-        if let Err(err) = probe(&mut inventory) {
-            inventory["device_probe_errors"][provider] = json!(err.to_string())
+    for provider in PROVIDERS {
+        if let Err(err) = (provider.discover)(&mut inventory) {
+            inventory["device_probe_errors"][provider.id] = json!(err.to_string())
         }
     }
     Ok(inventory)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_bindings_require_both_the_provider_and_its_target_format() {
+        let queue = json!({"provider": "intel-npu"});
+        let graph = json!({"provider_options": {"blob": "compiled"}});
+        assert_eq!(native_target(&queue, &graph).unwrap().plugin, "intel-npu");
+        for other in ["cuda", "external"] {
+            assert!(native_target(&json!({"provider": other}), &graph).is_none());
+        }
+        let batched = json!({"provider_options": {"blob":"compiled", "batch_graphs":{}}});
+        assert!(native_target(&queue, &batched).is_none());
+        assert!(native_target(&queue, &json!({"native_worker":"program"})).is_none());
+    }
 }

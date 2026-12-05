@@ -1,7 +1,6 @@
 //! Turn a selected package target into an ABI 1 worker and scheduler plan.
 use super::{
-    bridge,
-    devices::intel_npu,
+    bridge, devices,
     index::{Entry, DECLARATION},
 };
 use anyhow::{ensure, Context, Result};
@@ -46,9 +45,9 @@ pub fn bind(
     worker_python: Option<&std::path::Path>,
 ) -> Result<Option<(Value, Value)>> {
     let target = config.as_object().context("invalid target")?;
-    let npu = intel_npu::single_graph(queue, config);
-    if (config.get("native_worker").is_none() && !npu)
-        || (config.get("provider_options").is_some() && !npu)
+    let provider = devices::native_target(queue, config);
+    if (config.get("native_worker").is_none() && provider.is_none())
+        || (config.get("provider_options").is_some() && provider.is_none())
         || config.get("checkpoint_format").is_some()
         || config.get("checkpoint_compatibility").is_some()
     {
@@ -205,8 +204,8 @@ pub fn bind(
             }
         }
     }
-    let mut options = if npu {
-        let Some(options) = intel_npu::graph(config, queue, &release, &mut plan)? else {
+    let mut options = if let Some(provider) = &provider {
+        let Some(options) = (provider.bind)(config, queue, &release, &mut plan)? else {
             return Ok(None);
         };
         options
@@ -227,15 +226,16 @@ pub fn bind(
         );
         release[worker]["executable"] = json!(true);
         options["entry"] = json!(format!("@release/{DECLARATION}"));
-        plan["plugin"] = if npu {
+        plan["plugin"] = if provider.is_some() {
             json!(format!("muxrt-native-v1@{}@{candidate}", entry.revision))
         } else {
             json!(format!("muxrt-native-v1@{id}@{}", escape(worker)))
         };
         json!(format!("@release/{worker}"))
     } else {
-        plan["plugin"] = json!("intel-npu");
-        json!(intel_npu::worker())
+        let provider = provider.context("missing native worker provider")?;
+        plan["plugin"] = json!(provider.plugin);
+        json!((provider.worker)())
     };
     plan["options"] = options;
     plan["release"] = release;

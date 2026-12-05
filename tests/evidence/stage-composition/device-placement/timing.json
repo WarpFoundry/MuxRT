@@ -1,0 +1,8 @@
+{
+  "requests": 48,
+  "client_median_ms": 186.7084865,
+  "worker_steps_median_ms": 184.609236,
+  "first_dispatch_median_ms": 0.0148705,
+  "client_minus_worker_median_ms": 2.1253209999999996,
+  "worker_fraction_of_total": 0.9887240360057606
+}

@@ -90,6 +90,7 @@ fn drive(
         root,
         dispatcher: mut core,
         probes,
+        release_routes,
     } = prepared;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut pending = BTreeMap::new();
@@ -162,13 +163,11 @@ fn drive(
         for ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
             match &ev {
                 Event::Submit(job, ..) => {
-                    for (i, _) in cat
-                        .plans
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, p)| p.accepts(job) && p.compatible(&cat))
-                    {
-                        core.observe_release(i, probes[i].sample());
+                    for &i in release_routes.candidates(job) {
+                        let plan = &cat.plans[i];
+                        if plan.accepts(job) && plan.compatible(&cat) {
+                            core.observe_release(i, probes[i].sample());
+                        }
                     }
                 }
                 Event::Instances(_) | Event::Prepared(..) => {

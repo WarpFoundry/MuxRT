@@ -1,0 +1,89 @@
+"""Compile package plugin declarations into plan data before any model code is imported."""
+
+from runtime.extension import IncompatibleTarget
+
+
+def parse_entrypoint(entry):
+    module, sep, factory = entry.partition(":") if isinstance(entry, str) else ("", "", "")
+    if not sep or not factory.isidentifier() or not all(
+        part.isidentifier() for part in module.split(".")
+    ):
+        raise ValueError("entrypoint must name a Python module and factory as module:function")
+    return module, factory
+
+
+def release_entrypoint(value, release, role):
+    module, symbol = parse_entrypoint(value)
+    path = module.replace(".", "/")
+    if not any(name in release for name in (path + ".py", path + "/__init__.py")):
+        raise ValueError(f"{role} module {module} is missing from target files")
+    return module, symbol
+
+
+def same_stage_contract(required, offered):
+    return (required["name"] == offered["name"] and required["version"] == offered["version"]
+            and required.get("attributes", {}) == offered.get("attributes", {}))
+
+
+def check_stage_placement(composition, device):
+    # An unselected provider does not constrain placement. Native validation
+    # still checks the complete ABI declaration before any worker starts.
+    for stage, slots in composition["stages"].items():
+        for slot, requirement in slots.items():
+            location = f"{stage}.{slot}"
+            provider = requirement.get("provider")
+            if provider is None:
+                if requirement.get("optional", False):
+                    continue
+                raise IncompatibleTarget(f"{location}: missing required provider")
+            selected = composition["providers"].get(provider)
+            if selected is None:
+                raise IncompatibleTarget(f"{location}: unknown provider {provider}")
+            needed, offered = requirement["requires"], selected["offers"]
+            if not same_stage_contract(needed, offered):
+                raise IncompatibleTarget(f"{location}: incompatible contract for {provider}")
+            supported = selected["devices"]
+            if device not in supported and device.partition(":")[0] not in supported:
+                raise IncompatibleTarget(
+                    f"{location}: provider {provider} cannot execute on {device}"
+                )
+            for peer_stage, slots_needed in selected.get("requires_slots", {}).items():
+                for peer_slot, contract in slots_needed.items():
+                    peer = composition["stages"].get(peer_stage, {}).get(peer_slot)
+                    if not peer or peer.get("provider") is None or not same_stage_contract(contract, peer["requires"]):
+                        raise IncompatibleTarget(
+                            f"{location}: provider {provider} requires bound slot {peer_stage}.{peer_slot} with contract {contract}"
+                        )
+
+
+def configure_plugins(plan, target, release):
+    if "plugin_warmups" in target:
+        probes = target["plugin_warmups"]
+        if not isinstance(probes, dict) or any(not name.strip() for name in probes):
+            raise ValueError("plugin_warmups requires an object keyed by plugin ID")
+        plan["plugin_warmups"] = probes
+    for role in ("task_runner", "speculative_decoding"):
+        if role not in target:
+            continue
+        plugin = target[role]
+        if not isinstance(plugin, dict) or plugin.get("source", "package") not in ("package", "installed"):
+            raise ValueError(f"{role} requires a package or installed entrypoint")
+        if plugin.get("source", "package") == "installed":
+            parse_entrypoint(plugin.get("entrypoint"))
+        else:
+            release_entrypoint(plugin.get("entrypoint", ""), release, role)
+        if not isinstance(plugin.get("options", {}), dict):
+            raise ValueError(f"{role} options must be an object")
+        if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
+            raise ValueError("speculative_decoding requires a registered startup probe")
+        plan["options"][role] = plugin
+    if "stage_entrypoints" in target:
+        entries = target["stage_entrypoints"]
+        providers = target.get("stage_composition", {}).get("providers", {})
+        if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
+            raise ValueError("stage_entrypoints must map declared stage provider IDs to release entrypoints")
+        for provider, entrypoint in entries.items():
+            release_entrypoint(entrypoint, release, f"stage provider {provider}")
+        plan["options"]["stage_entrypoints"] = entries
+    if "stage_composition" in target:
+        plan["stage_composition"] = target["stage_composition"]

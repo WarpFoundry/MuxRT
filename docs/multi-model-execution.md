@@ -27,6 +27,8 @@ For an opaque optimized package the plan may bind no stages. For an ASR or Omni 
 
 The two public plugin boundaries have different scopes. Stage slots select compatible implementations within a model release. Device discovery selects providers installed by the host administrator. Package revisions, host registrations and live worker PIDs serve different purposes and are recorded separately. The remaining acceptance gate includes peak throughput, urgent-request latency, isolation and teardown on the same release. [Deployment configuration](cloud-releases.md) · [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
 
+For a local release, the package plugin planner validates adapter exports, startup probes and stage requirements from the manifest. It can reject a device route before invoking its binder. During activation the worker imports the selected implementations and checks the model's binding receipt. During inference a bound prefill provider can keep its layer cursor, hidden tensors and cache on the request. An urgent peer can then run at a returned boundary while the verifier and its graphs stay resident in the original worker. [Manifest plugin planner](../src/runtime/package_plugins.py) · [Release imports](../src/runtime/release_modules.py) · [Worker activation](../src/runtime/activation.py)
+
 ### From a deployment to a running request
 
 ```mermaid

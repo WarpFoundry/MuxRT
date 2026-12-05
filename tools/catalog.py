@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 # ABI 1 extensions may import a bundled plugin by its original Python name.
 sys.path.append(str(ROOT / "src" / "compat/plugin-paths"))
 from runtime.extension import load_module
-from runtime.device_plugins import discover
+from runtime.device_plugins import discover, host_hooks, host_inventory
 from runtime import model_package
 from deployment import accelerator_class, read_deployment, select, fix_capacity, python_plugin_name
 
@@ -71,12 +71,30 @@ def local_candidates(folder, args, capacity, features, queues, backends, errors,
 def build(args):
     if getattr(args, "gpu_reserve_mib", 128) < 0:
         raise ValueError("gpu-reserve-mib must be nonnegative")
-    package_binders, memory_probes, compute_probes, plan_profilers = {}, {}, {}, {}
-    provider_overrides = {}
-    capacity, queues, backends, errors = discover(ROOT, getattr(args,"device_plugin",[]),
-                                                 getattr(args,"disable_device_plugin",[]),
-                                                 package_binders=package_binders, memory_probes=memory_probes, compute_probes=compute_probes, plan_profilers=plan_profilers, provider_overrides=provider_overrides)
-    features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
+    deployment = getattr(args, "deployment", None)
+    models, configured_offline = read_deployment(deployment, args.models)
+    device_entries = getattr(args, "device_plugin", [])
+    disabled = getattr(args, "disable_device_plugin", [])
+    inventory_program = os.environ.get("MUXRT_DEVICE_INVENTORY", os.environ.get("EDGE_DEVICE_INVENTORY"))
+    if inventory_program is not None and deployment and not (device_entries or disabled):
+        inventory = host_inventory(inventory_program)
+        capacity, queues = inventory["devices"], inventory["compute_devices"]
+        placements = {row.get("device", "gpu") for folder, row in models if folder is not None}
+        local_providers = {queue["provider"] for name, queue in queues.items()
+                           if queue["ready"] and (name in placements or accelerator_class(name, queues) in placements)}
+        backends, package_binders, plan_profilers = host_hooks(ROOT, inventory, local_providers)
+        errors = inventory.get("device_probe_errors", {})
+        features = inventory.get("features", {})
+        compute_probes = inventory.get("compute_probes", {})
+        memory_probes = inventory.get("memory_probes")
+        provider_overrides = inventory.get("provider_overrides", {})
+    else:
+        package_binders, memory_probes, compute_probes, plan_profilers = {}, {}, {}, {}
+        provider_overrides = {}
+        capacity, queues, backends, errors = discover(
+            ROOT, device_entries, disabled, package_binders=package_binders, memory_probes=memory_probes,
+            compute_probes=compute_probes, plan_profilers=plan_profilers, provider_overrides=provider_overrides)
+        features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))
     for device in allowed:
         if device not in queues:
@@ -89,8 +107,6 @@ def build(args):
     overrides = getattr(args, "catalog_adapter", [])
     default_adapters = [Path(p) for p in os.environ.get("MUXRT_CATALOG_ADAPTERS", "").split(os.pathsep) if p]
     plans, plugins, prewarm = [], {}, []
-    deployment = getattr(args, "deployment", None)
-    models, configured_offline = read_deployment(deployment, args.models)
     resolutions = {}
     offline = configured_offline or getattr(args, "offline", False)
     if getattr(args, "variant", None) and len(models) != 1:
@@ -200,7 +216,7 @@ def build(args):
         **({"prewarm": prewarm} if prewarm else {}),
         **({"step_slice_ms": args.step_slice_ms} if getattr(args, "step_slice_ms", None) else {}),
         live_probe=True,
-        memory_probes=memory_probes,
+        **({"memory_probes": memory_probes} if memory_probes is not None else {}),
         compute_probes=compute_probes,
         devices=capacity,
         compute_devices=queues,

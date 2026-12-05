@@ -1,5 +1,6 @@
 """Run a three-stage Intel NPU release on a queue named by an external provider."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,7 @@ def load_context(plan):
 """
 
 
-def trial(package, binary):
+def trial(package, binary, sdk=None):
     with TemporaryDirectory() as directory:
         root = Path(directory)
         release = root / "release"
@@ -72,7 +73,18 @@ def trial(package, binary):
             prefix, bdf = queue.split(":", 1)
             assert prefix == ("npu" if mode == "builtin" else "tile")
             busy = Path("/sys/bus/pci/devices") / bdf / "npu_busy_time_us"
-            with measured_service(root, catalog, env, binary=binary) as (sock, digest):
+            service_input, service_env = catalog, env
+            if mode == "external":
+                # Start from user intent. The host report already contains the live probe result.
+                inventory = {key: catalog[key] for key in
+                             ("devices", "compute_devices", "features", "memory_probes", "compute_probes")}
+                inventory["provider_overrides"] = {"intel-npu": str(registration)}
+                program = root / "inventory"
+                program.write_text(f"#!{sys.executable}\nprint({json.dumps(inventory)!r})\n")
+                program.chmod(0o755)
+                service_input = json.loads(dep.read_text())
+                service_env = dict(env, MUXRT_DEVICE_INVENTORY=str(program))
+            with measured_service(root, service_input, service_env, binary=binary) as (sock, digest):
                 start = int(busy.read_text())
                 reply = call(sock, dict(id="image", model=plan["model"], task="sample-latent",
                                         input=data, trace=True))
@@ -82,10 +94,20 @@ def trial(package, binary):
                 report = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
                 fixed = report["fixed_memory"]
                 assert fixed["receipt"]["backed_bytes"] > 0 and fixed["reserved_mib"]["cpu:0"] > 0
-                records.append(dict(queue=queue, graph=report["stage_bindings"], fixed=fixed,
+                records.append(dict(queue=queue, input="deployment" if mode == "external" else "catalog",
+                                    graph=report["stage_bindings"], fixed=fixed,
                                     revision=plan["options"]["revision"], busy_us=delta,
                                     phases=[t["phase"] for t in reply["trace"]],
                                     output=reply["ok"], controller_sha256=digest))
+            if sdk and mode == "external":
+                initial = int(busy.read_text())
+                request = dict(id="offline", plan=plan["id"], task="sample-latent", input=data)
+                offline = json.loads(subprocess.check_output(
+                    [sdk, dep, plan["id"]], env=service_env, input=json.dumps(request) + "\n", text=True))
+                elapsed = int(busy.read_text()) - initial
+                assert offline.get("ok") == reply["ok"] and elapsed > 0, offline
+                records[-1]["sdk"] = dict(output=offline["ok"], busy_us=elapsed,
+                                          binary_sha256=sha256(sdk.read_bytes()).hexdigest())
         base, external = records
         for key in ("revision", "graph", "phases", "controller_sha256"):
             assert base[key] == external[key]
@@ -98,5 +120,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "binary", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--sdk", type=Path, help="also run the external deployment through the offline SDK example")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(trial(args.package, args.binary.resolve()), indent=2) + "\n")
+    args.output.write_text(json.dumps(trial(args.package, args.binary.resolve(), args.sdk), indent=2) + "\n")

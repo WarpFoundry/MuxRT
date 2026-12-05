@@ -289,6 +289,28 @@ def bind_package(queue, target, release):
             (direct_plan,) = json.loads(resolved)["plans"]
             assert (direct_plan["plugin"], direct_plan["options"]) == (bound["plugin"], bound["options"])
 
+            # Adding a local package must preserve the indexed target's site inventory.
+            local = root / "local-only"
+            local.mkdir()
+            (local / "run").write_bytes((preferred / "run").read_bytes())
+            (local / "muxrt_model.json").write_text(json.dumps(dict(spec, model="local-only")))
+            mixed = root / "mixed.json"
+            mixed.write_text(json.dumps(dict(models=[row, dict(path="local-only", device="npu:test")])))
+            unrelated = dict(ready=True, provider="other", device_class="gpu", memory_domains=["cpu:0"])
+            reported["compute_devices"]["gpu:other"] = unrelated
+            reported["provider_overrides"]["other"] = str(root / "unused-entry.py")
+            provider.write_text(f"#!{sys.executable}\nprint({json.dumps(reported)!r})\n")
+            host_env = dict(os.environ, MUXRT_DEVICE_INVENTORY=str(provider), MUXRT_CACHE=str(root / "cache"),
+                            MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), MUXRT_BIN=str(binary))
+            result = json.loads(subprocess.check_output([binary, "resolve", mixed], env=host_env))
+            assert result["compute_devices"] == reported["compute_devices"]
+            plans = {p["model"]: p for p in result["plans"]}
+            assert set(plans) == {"replacement-test", "local-only"}
+            for plan in plans.values():
+                assert plan["compute"] == ["npu:test"] and plan["plugin"] == "external-graph", plan
+                assert plan["options"]["bound_blob"] == "run"
+            assert plans["replacement-test"]["id"] == direct_plan["id"]
+
             # The provider owns its physical queue names. Class and exact placement
             # must preserve the same fixed envelope on local and indexed releases.
             original = device.read_text()

@@ -1,5 +1,7 @@
 """Load trusted device providers and assemble one machine inventory."""
+import json
 from pathlib import Path
+import subprocess
 
 from runtime.extension import load_module
 
@@ -31,8 +33,7 @@ def registered(root, extensions):
     return providers, errors
 
 
-def package_binders(root, extension, providers):
-    """Bind known site providers by their selected entry; retain legacy inventory discovery."""
+def _selected_modules(root, extension, providers):
     selected = {}
     overrides = extension.get("provider_overrides")
     if overrides is not None:
@@ -44,14 +45,44 @@ def package_binders(root, extension, providers):
                     raise ValueError(f"entry declares {module.PLUGIN_ID}")
             except Exception as error:
                 raise ValueError(f"selected device provider {name} unavailable: {path}: {error}") from error
-            selected[name] = getattr(module, "bind_package", None)
+            selected[name] = module
     unresolved = providers.difference(selected)
     if unresolved:
         legacy = extension.get("device_plugins", []) if overrides is None else []
         modules, _ = registered(root, map(Path, legacy))
-        selected.update({name: getattr(module, "bind_package", None)
+        selected.update({name: module
                          for name, (module, _) in modules.items() if name in unresolved})
     return selected
+
+
+def package_binders(root, extension, providers):
+    """Bind known site providers by their selected entry; retain legacy inventory discovery."""
+    return {name: getattr(module, "bind_package", None)
+            for name, module in _selected_modules(root, extension, providers).items()}
+
+
+def host_inventory(program):
+    """Read the same trusted executable inventory used by the native deployment loader."""
+    report = json.loads(subprocess.check_output([program], timeout=10))
+    for key in ("devices", "compute_devices"):
+        if not isinstance(report.get(key), dict):
+            raise ValueError(f"inventory requires {key}")
+    overrides = report.get("provider_overrides", {})
+    if not isinstance(overrides, dict) or any(
+        not name or not isinstance(path, str) or not Path(path).is_absolute()
+        for name, path in overrides.items()
+    ):
+        raise ValueError("provider_overrides must map provider IDs to absolute entry files")
+    return report
+
+
+def host_hooks(root, report, providers):
+    """Attach implementations to reported queues without probing the devices a second time."""
+    modules = _selected_modules(root, {"provider_overrides": report.get("provider_overrides", {})}, providers)
+    plans = [(name, module.plans) for name, module in modules.items() if hasattr(module, "plans")]
+    binders = {name: module.bind_package for name, module in modules.items() if hasattr(module, "bind_package")}
+    profilers = {name: module.profile_plan for name, module in modules.items() if hasattr(module, "profile_plan")}
+    return plans, binders, profilers
 
 
 def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None,

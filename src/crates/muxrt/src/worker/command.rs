@@ -30,26 +30,36 @@ pub(crate) enum InstanceCommand<'a> {
 }
 
 impl Peer {
-    fn open(
+    fn start_request(
         &mut self,
         job: &Request,
+        budget: Option<StepBudget>,
         metadata: &mut ReplyMetadata,
     ) -> Result<Result<Value, String>> {
         // Audio samples and token arrays can be serialized straight from the caller.
         #[derive(serde::Serialize)]
-        struct Open<'a> {
+        struct Start<'a> {
             op: &'static str,
             request: &'a Request,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            budget_ms: Option<f64>,
         }
-        let frame = Open {
-            op: "open",
+        let frame = Start {
+            op: if self.start_mode == RequestStart::TerminalRunner {
+                "infer"
+            } else {
+                "open"
+            },
+            budget_ms: budget
+                .filter(|_| self.start_mode == RequestStart::TerminalRunner && self.step_budget)
+                .map(|b| b.remaining_ms()),
             request: job,
         };
         let fields = self
             .log
             .journal
             .enabled()
-            .then(|| json!({"op":"open", "id":job.id}));
+            .then(|| json!({"op":frame.op, "id":job.id}));
         self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
     }
 
@@ -90,17 +100,17 @@ impl Instance {
             InstanceCommand::Step { id, start, .. } => {
                 if let Some(job) = start {
                     let mut metadata = ReplyMetadata::default();
-                    let reply = if p.stateless_infer {
+                    let reply = if p.start_mode == RequestStart::StatelessWorker {
                         let mut command = json!({"op":"infer","request":job});
                         if let Some(limit) = budget.filter(|_| p.step_budget) {
                             command["budget_ms"] = json!(limit.remaining_ms());
                         }
                         p.call_reported(command, &mut metadata)?
                     } else {
-                        p.open(job, &mut metadata)?
+                        p.start_request(job, budget, &mut metadata)?
                     };
                     match reply {
-                        Ok(value) if p.stateless_infer => {
+                        Ok(value) if p.start_mode != RequestStart::Open => {
                             let progress = decode_progress(value)?;
                             ensure!(
                                 progress.output.is_some(),
@@ -114,7 +124,9 @@ impl Instance {
                                 Outcome::OpenDeclined(reason)
                             } else if let Some(owner) = metadata.session_owner {
                                 Outcome::SessionBusy { owner, reason }
-                            } else if p.stateless_infer && metadata.model_output_error {
+                            } else if p.start_mode != RequestStart::Open
+                                && metadata.model_output_error
+                            {
                                 Outcome::Rejected(RequestFailure::ModelOutput(reason))
                             } else {
                                 Outcome::Rejected(RequestFailure::InvalidRequest(reason))

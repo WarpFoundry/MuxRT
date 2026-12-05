@@ -13,7 +13,7 @@ from runtime.activation import activate
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
-from runtime.forward import ModelOutputError, forward_result
+from runtime.forward import ModelOutputError, SingleForward, forward_result
 
 
 def batch_row(row, *, step=False):
@@ -150,7 +150,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         try:
             req = json.loads(line)
             op = req["op"]
-            started = perf_counter_ns() if measure_steps and op in ("tick", "batch", "tick_batch") else None
+            started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
             if op == "hello":
                 result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
@@ -198,6 +198,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 result = backend.plugin_warmups[req["plugin"]](req["config"])
             elif op == "warmup":
                 result = backend.warmup(req["config"])
+            elif op == "infer":
+                if type(backend) is not SingleForward:
+                    raise ValueError("activated runner requires open and tick")
+                job = req["request"]
+                if job["id"] in sessions:
+                    raise ValueError("duplicate session")
+                result = forward_result(backend.predict(job["task"], job["input"]))
             elif op == "open":
                 job = req["request"]
                 if job["id"] in sessions:
@@ -274,8 +281,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             if started is not None:
                 elapsed_us = (perf_counter_ns() - started) / 1000
                 # A batch has one elapsed interval, shared by all successful rows.
-                rows = [result] if op == "tick" else [row["ok"] for row in result if "ok" in row]
-                field = "worker_step_us" if op == "tick" else "worker_batch_us"
+                rows = [result] if op in ("infer", "tick") else [row["ok"] for row in result if "ok" in row]
+                field = "worker_step_us" if op in ("infer", "tick") else "worker_batch_us"
                 for row in rows:
                     if row.get("telemetry") is None:
                         row["telemetry"] = {}
@@ -284,14 +291,16 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache",
                       "trim_memory", "renew_resident") and read_pools is not None:
                 result = dict(result or {}, resident_pool_bytes=read_pools())
-            elif op in ("tick", "batch", "tick_batch") and (read_pools or resident_demand):
+            elif op in ("tick", "infer", "batch", "tick_batch") and (read_pools or resident_demand):
                 feedback = dict(resident_demand() or {}) if resident_demand else {}
                 if read_pools:
                     feedback["resident_pool_bytes"] = read_pools()
-                rows = [result] if op == "tick" else [row["ok"] for row in result if "ok" in row]
+                rows = [result] if op in ("infer", "tick") else [row["ok"] for row in result if "ok" in row]
                 for row in rows:
                     row.setdefault("telemetry", {}).update(feedback)
             reply = {"ok": result}
+            if op == "load" and type(backend) is SingleForward:
+                reply["stateless_infer"] = True
             if op in ("batch", "tick_batch") and read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
             wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)

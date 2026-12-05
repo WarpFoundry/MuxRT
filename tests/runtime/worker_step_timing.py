@@ -29,6 +29,48 @@ class BatchBackend:
 
 
 class WorkerTiming(unittest.TestCase):
+    def test_terminal_forward_preserves_errors_telemetry_and_open_sessions(self):
+        def predict(task, value):
+            return float("nan") if value == "invalid" else value
+
+        predict.resident_pool_bytes = lambda: {"cpu:0": 16}
+        predict.resident_demand = lambda: {"live": 1}
+
+        def frame(op, value):
+            return dict(op=op, request=dict(id="r", task="echo", input=value))
+
+        commands = [dict(op="load", plan={}), frame("open", 7), frame("infer", 8),
+                    dict(op="tick", id="r"), frame("infer", "invalid"), frame("infer", None),
+                    frame("infer", 12), dict(op="unload")]
+        out = io.StringIO()
+        with patch("sys.stdin", io.StringIO("".join(json.dumps(x) + "\n" for x in commands))), \
+             patch.dict(os.environ, {"MUXRT_MEASURE_WORKER_STEPS": "1"}):
+            task_worker.serve(lambda plan: task_worker.SingleForward(predict), output=out)
+        loaded, _, duplicate, held, invalid, empty, retry, _ = map(json.loads, out.getvalue().splitlines())
+        self.assertTrue(loaded["stateless_infer"])
+        self.assertIn("duplicate session", duplicate["error"])
+        self.assertEqual(held["ok"]["output"], 7)
+        for error in (invalid, empty):
+            self.assertEqual(error["error_kind"], "model_output_error")
+        self.assertEqual(retry["ok"]["output"], 12)
+        stats = retry["ok"]["telemetry"]
+        self.assertGreaterEqual(stats.pop("worker_step_us"), 0)
+        self.assertEqual(stats, {"live": 1, "resident_pool_bytes": {"cpu:0": 16}})
+
+    def test_load_report_cannot_override_the_bound_runner(self):
+        backend = BatchBackend()
+        backend.load_report = {"stateless_infer": True}
+        job = dict(id="r", task="echo", input=9)
+        commands = [dict(op="load", plan={}), dict(op="infer", request=job),
+                    dict(op="open", request=job), dict(op="tick", id="r")]
+        out = io.StringIO()
+        with patch("sys.stdin", io.StringIO("\n".join(map(json.dumps, commands)))):
+            task_worker.serve(lambda plan: backend, output=out)
+        loaded, rejected, _, completed = map(json.loads, out.getvalue().splitlines())
+        self.assertEqual(loaded, {"ok": {"stateless_infer": True}})
+        self.assertIn("requires open and tick", rejected["error"])
+        self.assertEqual(completed["ok"]["output"], 9)
+
     def test_optional_host_intervals_preserve_rows(self):
         jobs = [
             dict(id=str(i), task="test", input=value)

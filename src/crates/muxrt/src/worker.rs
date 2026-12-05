@@ -41,12 +41,19 @@ struct ReplyMetadata {
     session_owner: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RequestStart {
+    Open,
+    StatelessWorker,
+    TerminalRunner,
+}
+
 pub(crate) struct Peer {
     child: Child,
     log: WorkerLog,
     stdout: BufReader<ChildStdout>,
     timeout: Duration,
-    stateless_infer: bool,
+    start_mode: RequestStart,
     bounded_staging: bool,
     step_budget: bool,
     warmup_report: Value,
@@ -86,7 +93,7 @@ impl Peer {
             log,
             stdout,
             timeout,
-            stateless_infer: false,
+            start_mode: RequestStart::Open,
             bounded_staging: false,
             step_budget: false,
             warmup_report: Value::Null,
@@ -100,7 +107,9 @@ impl Peer {
         rustix::fs::fcntl_setfl(pipe, flags | rustix::fs::OFlags::NONBLOCK)?;
         let hello = peer.call(json!({"op":"hello"}))?.map_err(|s| anyhow!(s))?;
         ensure!(hello["abi"] == ABI, "worker ABI mismatch");
-        peer.stateless_infer = hello["stateless_infer"].as_bool().unwrap_or(false);
+        if hello["stateless_infer"].as_bool() == Some(true) {
+            peer.start_mode = RequestStart::StatelessWorker;
+        }
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)
@@ -241,6 +250,14 @@ impl Peer {
             return Ok(Err(error.into()));
         }
         ensure!(v.get("ok").is_some(), "malformed worker reply");
+        // A generic worker can identify a terminal forward only after binding its runner.
+        if op == "load" && self.start_mode != RequestStart::StatelessWorker {
+            self.start_mode = if v["stateless_infer"].as_bool() == Some(true) {
+                RequestStart::TerminalRunner
+            } else {
+                RequestStart::Open
+            };
+        }
         report.batch_report = v
             .get_mut("batch_report")
             .filter(|r| r.is_object())

@@ -55,7 +55,9 @@ for line in sys.stdin:
     req = json.loads(line)
     op = req["op"]
     if op == "hello":
-        reply = {"ok": {"abi": 1, "stateless_infer": True}}
+        reply = {"ok": {"abi": 1, "stateless_infer": sys.argv[1] == "hello"}}
+    elif op == "load" and sys.argv[1] == "load":
+        reply = {"ok": {}, "stateless_infer": True}
     elif op in ("load", "unload"):
         reply = {"ok": {}}
     elif op == "infer":
@@ -69,16 +71,22 @@ for line in sys.stdin:
         break
 "#,
     )?;
-    let catalog: Catalog = serde_json::from_value(json!({
-        "version":1, "devices":{"cpu":64},
-        "plugins":{"probe":{"program":"python3","args":[entry]}},
-        "plans":[{"id":"probe","model":"probe","tasks":["apply"],"compute":["cpu"],"plugin":"probe",
-            "resident_mib":{"cpu":16},"session_mib":{},"work_mib":{}}]
-    }))?;
-    let mut executor = Executor::load(&catalog, "probe", directory.path())?;
-    let request = |value| serde_json::from_value(json!({"task":"apply","id":"reuse","input":value}));
-    let error = executor.start(request(0)?).unwrap_err().downcast::<RequestFailure>()?;
-    assert!(matches!(error, RequestFailure::ModelOutput(_)));
-    assert_eq!(executor.start(request(9)?)?.output, Some(json!(9)));
+    for phase in ["hello", "load"] {
+        let catalog: Catalog = serde_json::from_value(json!({
+            "version":1, "devices":{"cpu":64},
+            "plugins":{"probe":{"program":"python3","args":[entry, phase]}},
+            "plans":[{"id":"probe","model":"probe","tasks":["apply"],"compute":["cpu"],"plugin":"probe",
+                "resident_mib":{"cpu":16},"session_mib":{},"work_mib":{}}]
+        }))?;
+        let mut executor = Executor::load(&catalog, "probe", directory.path())?;
+        let request =
+            |value| serde_json::from_value(json!({"task":"apply","id":"reuse","input":value}));
+        let error = executor
+            .start(request(0)?)
+            .unwrap_err()
+            .downcast::<RequestFailure>()?;
+        assert!(matches!(error, RequestFailure::ModelOutput(_)));
+        assert_eq!(executor.start(request(9)?)?.output, Some(json!(9)));
+    }
     Ok(())
 }

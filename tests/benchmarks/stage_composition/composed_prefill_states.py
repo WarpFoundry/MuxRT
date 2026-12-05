@@ -27,7 +27,7 @@ def snapshot(state):
     return {key: tensor.detach().cpu().clone() for key, tensor in tensors.items()}
 
 
-def replay(package, reference, *, urgent=False):
+def replay(package, reference, *, urgent=False, entry_handoff=False):
     release = ReleaseModules(package)
     plan = json.loads((package / "muxrt_model.json").read_bytes())["targets"]["cuda"]
     selection = {stage: {slot: spec["provider"] for slot, spec in slots.items()}
@@ -64,6 +64,12 @@ def replay(package, reference, *, urgent=False):
     decoder.prefill_forward = provider
     states = {k: decoder.open("rsi-generate", dict(v, measure_decode=True)) for k, v in cases.items()}
     released = decoder.open("rsi-generate", cases["normal"])
+    if entry_handoff:
+        for state in [released, *states.values()]:
+            reply = decoder.step_with_budget(state, 60000)
+            assert reply["phase"] == "prefill_entry" and reply["next_phase"] == "prefill_layers"
+            assert reply["work"] == dict(unit="layers", count=0)
+            assert not state.generated and not hasattr(state, "prefill_cursor")
     assert decoder.step_with_budget(released, 0)["phase"] == "prefill_layers"
     hidden = weakref.ref(released.prefill_cursor.hidden)
     del released
@@ -100,14 +106,18 @@ if __name__ == "__main__":
         parser.add_argument(key, type=Path)
     parser.add_argument("--urgent-layer-handoff", action="store_true",
                         help="require handoff at every layer with a live worker yield hint")
+    parser.add_argument("--entry-handoff", action="store_true",
+                        help="require a single yield before setup when an urgent peer is waiting")
     args = parser.parse_args()
-    if args.urgent_layer_handoff:
+    if args.urgent_layer_handoff or args.entry_handoff:
         with NamedTemporaryFile() as page:
             page.write(bytes([1]))
             page.flush()
             os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
             cooperation.attach()
-            result = replay(args.package.resolve(), args.reference, urgent=True)
+            result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff)
+            if args.entry_handoff:
+                result["entry_handoff"] = True
             result["urgent_layer_handoff"] = True
     else:
         result = replay(args.package.resolve(), args.reference)

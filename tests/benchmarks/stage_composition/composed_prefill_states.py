@@ -27,7 +27,7 @@ def snapshot(state):
     return {key: tensor.detach().cpu().clone() for key, tensor in tensors.items()}
 
 
-def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False):
+def load_decoder(package):
     release = ReleaseModules(package)
     plan = json.loads((package / "muxrt_model.json").read_bytes())["targets"]["cuda"]
     selection = {stage: {slot: spec["provider"] for slot, spec in slots.items()}
@@ -39,6 +39,11 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
     module, name = spec["entrypoint"].split(":")
     decoder = getattr(release.module(module), name)(target, context, spec["options"])
     assert decoder.bind_stages(selection) == selection
+    return decoder, selection, spec
+
+
+def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False):
+    decoder, selection, spec = load_decoder(package)
     with gzip.open(reference, "rt") as stream:
         first = json.loads(next(stream))
     ids, first_token = first["input_ids"][0], first["token_ids"][0][0]

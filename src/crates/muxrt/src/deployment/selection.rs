@@ -61,6 +61,16 @@ fn latency(plan: &Value) -> u128 {
     plan["step_ms"].as_u64().map_or(u128::MAX, u128::from)
 }
 
+fn accelerator_class<'a>(id: &str, queue: &'a Value) -> Option<&'a str> {
+    if id.starts_with("cuda:") {
+        Some("gpu")
+    } else if id.starts_with("npu:") {
+        Some("npu")
+    } else {
+        queue["device_class"].as_str()
+    }
+}
+
 pub fn choose(
     entries: &[Entry],
     row: &Row,
@@ -71,8 +81,10 @@ pub fn choose(
     let device = row.device.as_deref().unwrap_or("gpu");
     ensure!(
         matches!(device, "gpu" | "npu")
-            || device.starts_with("cuda:")
-            || device.starts_with("npu:"),
+            || matches!(
+                accelerator_class(device, &queues[device]),
+                Some("gpu" | "npu")
+            ),
         "unsupported placement {device}"
     );
     let devices: Vec<_> = queues
@@ -82,8 +94,7 @@ pub fn choose(
         .filter(|(id, q)| {
             q["ready"] == true
                 && match device {
-                    "gpu" => id.starts_with("cuda:"),
-                    "npu" => id.starts_with("npu:"),
+                    "gpu" | "npu" => accelerator_class(id, q) == Some(device),
                     _ => id.as_str() == device,
                 }
         })

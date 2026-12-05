@@ -266,7 +266,7 @@ def bind_package(queue, target, release):
     return 'external-graph', {'program':'/bin/false'}, {'bound_blob':target['provider_options']['blob']}
 """)
             spec = dict(abi=1, model="replacement-test", tasks=["probe"], files=["run"],
-                        targets={"intel-npu": dict(provider_options={"blob": "run"},
+                        targets={"intel-npu": dict(provider_options={"blob": "run"}, max_sessions=2,
                                                    resident_mib={"cpu:0": 8}, work_mib={}, session_mib={})})
             (preferred / "muxrt_model.json").write_text(json.dumps(spec))
             subprocess.run(cmd[:3] + [preferred], check=True)
@@ -288,6 +288,23 @@ def bind_package(queue, target, release):
             )
             (direct_plan,) = json.loads(resolved)["plans"]
             assert (direct_plan["plugin"], direct_plan["options"]) == (bound["plugin"], bound["options"])
+
+            # The provider owns its physical queue names. Class and exact placement
+            # must preserve the same fixed envelope on local and indexed releases.
+            original = device.read_text()
+            for kind, selectors in (("npu", ("npu", "tile:42")), ("gpu", (None,))):
+                device.write_text(original.replace("'npu:test':dict(", f"'tile:42':dict(device_class='{kind}', "))
+                for selector in selectors:
+                    for source in (dict(model="replacement-test", release_index=url), dict(path=str(preferred))):
+                        row.clear()
+                        row.update(source, max_sessions=2, outside_pool_mib=77)
+                        if selector is not None:
+                            row["device"] = selector
+                        (plan,) = build()["plans"]
+                        assert plan["compute"] == ["tile:42"] and plan["plugin"] == "external-graph", plan
+                        assert plan["max_sessions"] == 2 and plan["fixed_memory"] == {"outside_pool_mib": 77}
+                row["device"] = "gpu" if kind == "npu" else "npu"
+                assert "no eligible" in build(success=False)
 
         finally:
             server.shutdown()

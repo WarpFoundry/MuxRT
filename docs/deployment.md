@@ -139,3 +139,16 @@ model workers keep their own placement. An omitted or empty list inherits the
 launcher's affinity. Select IDs from the CPUs available to the deployment host.
 Inspect the resolved list in the models response and the worker PID in the
 instances response to verify placement using `taskset -pc PID`.
+
+## Placement for external accelerator plugins
+
+A device provider may advertise `device_class` as `"gpu"` or `"npu"` in
+each compute queue's inventory record. For example, a queue named `tile:42`
+with class `"npu"` and physical memory domain `cpu:0` is eligible for both
+`"device": "npu"` and `"device": "tile:42"`. The existing `cuda:` and `npu:`
+namespaces identify their class directly. Omitted placement still selects a GPU.
+
+The class selects candidate queues. Stage contracts use the actual queue ID or
+its family, and the provider supplies execution, physical memory domains and
+fixed allocation receipts. Local manifests and indexed releases apply the same
+session ceiling and memory reservation to the resulting plan.

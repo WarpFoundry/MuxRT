@@ -89,25 +89,29 @@ def read_deployment(path, roots):
     return models, data.get("offline", False)
 
 
-def select(candidates, row):
+def accelerator_class(queue_id, queues):
+    # The original queue namespaces already identify the accelerator.
+    if queue_id.startswith("cuda:"):
+        return "gpu"
+    if queue_id.startswith("npu:"):
+        return "npu"
+    return queues.get(queue_id, {}).get("device_class")
+
+
+def select(candidates, row, queues=None):
     if "profile" in row:
         candidates = [p for p in candidates if p.get("profile") == row["profile"]]
     else:
         candidates = [p for p in candidates if not (p.get("profile") and
                       "speculative_decoding" in p.get("options", {}))]
     target = row.get("device", "gpu")
+    queues = {} if queues is None else queues
     if target in ("gpu", "npu"):
-        prefix = "cuda:" if target == "gpu" else "npu:"
-        return [
-            p
-            for p in candidates
-            if len(p["compute"]) == 1 and p["compute"][0].startswith(prefix)
-        ]
-    if isinstance(target, str) and target.startswith(("cuda:", "npu:")):
+        return [p for p in candidates if len(p["compute"]) == 1
+                and accelerator_class(p["compute"][0], queues) == target]
+    if isinstance(target, str) and accelerator_class(target, queues) in ("gpu", "npu"):
         return [p for p in candidates if p["compute"] == [target]]
-    raise ValueError(
-        f"unsupported placement {target!r}; use gpu, npu or a physical queue ID"
-    )
+    raise ValueError(f"unsupported placement {target!r}; use gpu, npu or a registered accelerator queue ID")
 
 
 def fix_capacity(plan, row):

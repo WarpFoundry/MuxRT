@@ -15,7 +15,7 @@ sys.path.append(str(ROOT / "src" / "compat/plugin-paths"))
 from runtime.extension import load_module
 from runtime.device_plugins import discover
 from runtime import model_package
-from deployment import read_deployment, select, fix_capacity, python_plugin_name
+from deployment import accelerator_class, read_deployment, select, fix_capacity, python_plugin_name
 
 
 def devices():
@@ -125,7 +125,7 @@ def build(args):
             raise ValueError(f"no catalog adapter recognized {folder}")
         if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
             # A model assigned to a device class starts on one physical queue.
-            selected = sorted({p["compute"][0] for _, candidates in choices for p in select(candidates, row)})
+            selected = sorted({p["compute"][0] for _, candidates in choices for p in select(candidates, row, queues)})
             if selected:
                 row = {**row, "device": selected[0]}
         start = len(plans)
@@ -134,11 +134,11 @@ def build(args):
             if allowed:
                 candidates = [p for p in candidates if set(p["compute"]) <= allowed]
             if not legacy and not allowed and getattr(args, "gpu_layers", None) is None:
-                candidates = select(candidates, row)
+                candidates = select(candidates, row, queues)
             for candidate in candidates:
                 if "worker_cpus" in row:
                     candidate["worker_cpus"] = row["worker_cpus"]
-                if not legacy and len(candidate["compute"]) == 1 and candidate["compute"][0].startswith(("cuda:", "npu:")):
+                if not legacy and len(candidate["compute"]) == 1 and accelerator_class(candidate["compute"][0], queues) in ("gpu", "npu"):
                     fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")

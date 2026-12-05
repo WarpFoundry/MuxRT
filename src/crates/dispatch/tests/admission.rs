@@ -4923,12 +4923,27 @@ fn partial_donors_displace_a_full_donor_only_when_their_cost_and_capacity_justif
 #[test]
 fn oversized_first_forward_rechecks_once_with_ordinary_reserved_capacity() {
     let device = "cuda:GPU-test";
-    for (after_warm, expected_work) in [(20, 3), (35, 12)] {
+    for (queue, after_warm, expected_work) in [
+        (device, 20, 3),
+        (device, 35, 12),
+        ("graphics-slot", 20, 3),
+        ("graphics-slot", 35, 12),
+    ] {
         let mut raw = plan("external", device, 30);
         raw["execution_tiers"] =
             json!([{"task":"test","id":"shape","width":1,"lengths":{},"floor_mib":2}]);
         let mut cat = catalog();
         cat.devices.insert(device.into(), 100);
+        if queue != device {
+            raw["compute"] = json!([queue]);
+            cat.compute_devices.insert(
+                queue.into(),
+                serde_json::from_value(json!({
+                    "provider": "cuda", "ready": true, "memory_domains": [device]
+                }))
+                .unwrap(),
+            );
+        }
         cat.plans = vec![serde_json::from_value(raw).unwrap()];
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
         let sample = |size, before, after| contracts::TierObservation {

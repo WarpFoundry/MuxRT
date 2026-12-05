@@ -48,6 +48,8 @@ def trial():
             root,
             "--device-plugin",
             provider,
+            "--device", "cpu:0",
+            "--device", "test:1",
         ]
         result = json.loads(subprocess.check_output(command))
         plans = {p["compute"][0]: p for p in result["plans"]}

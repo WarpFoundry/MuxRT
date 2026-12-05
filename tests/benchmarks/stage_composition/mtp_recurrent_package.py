@@ -6,6 +6,26 @@ from pathlib import Path
 from tests.benchmarks.stage_composition.release_files import write_release
 
 
+def stage_interactive_prefill(source, destination, runtime):
+    """Replace the qualified prefill provider in an existing mixed-workload release."""
+    manifest = json.loads((source / "muxrt_model.json").read_bytes())
+    target = manifest["targets"]["cuda"]
+    composition = target["stage_composition"]
+    slot = composition["stages"]["prefill"]["forward"]
+    old = slot["provider"]
+    new = "qwen35.urgent-layer-turn"
+    entries = target["stage_entrypoints"]
+    users = [s for slots in composition["stages"].values() for s in slots.values() if s.get("provider") == old]
+    if (entries.get(old) != "layer_prefill:bind" or len(users) != 1
+            or new in composition["providers"] or old in target.get("plugin_warmups", {})):
+        raise ValueError("expected an independent layer-prefill provider")
+    composition["providers"][new] = composition["providers"].pop(old)
+    del entries[old]
+    entries[new] = "layer_prefill:bind_responsive"
+    slot["provider"] = new
+    write_release(source, destination, manifest, target, {"layer_prefill.py": runtime / "layer_prefill.py"})
+
+
 def stage(source, destination, runtime, layers_per_check=None, *, graph_prediction=False, paired_gates=False):
     manifest = json.loads((source / "muxrt_model.json").read_bytes())
     config = json.loads((source / "checkpoint/config.json").read_bytes())
@@ -93,6 +113,12 @@ if __name__ == "__main__":
     parser.add_argument("--layers-per-check", type=int, help="also bind a resumable prefill provider")
     parser.add_argument("--graph-prediction", action="store_true", help="bind the dense BF16 greedy graph head")
     parser.add_argument("--paired-gates", action="store_true", help="bind paired recurrent gates for snapshot verification")
+    parser.add_argument("--interactive-prefill", action="store_true", help="replace only the existing prefill provider")
     args = parser.parse_args()
+    if args.interactive_prefill:
+        if args.layers_per_check is not None or args.graph_prediction or args.paired_gates:
+            parser.error("--interactive-prefill operates on a previously staged release")
+        stage_interactive_prefill(args.source, args.destination, args.runtime)
+        raise SystemExit(0)
     stage(args.source, args.destination, args.runtime, args.layers_per_check,
           graph_prediction=args.graph_prediction, paired_gates=args.paired_gates)

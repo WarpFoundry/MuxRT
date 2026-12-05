@@ -178,9 +178,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
                 plan = req["plan"]
-                backend, checkpoint, result = activate(plan, load, prepare_runner, checkpoint_factory)
+                backend, checkpoint, result, device_receipt = activate(plan, load, prepare_runner, checkpoint_factory)
                 loaded_plan = plan
-                device_receipt = plan.get("_fixed_device_receipt")
                 next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)
                 resident_demand = getattr(backend, "resident_demand", None)

@@ -1,5 +1,6 @@
 """Bridge an installed model package to the existing cooperative worker protocol."""
 
+from copy import deepcopy
 import importlib
 import os
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 from types import ModuleType
 
 from task_worker import serve
-from runtime.activation import compose_adapters
+from runtime.activation import DeviceBackedModel, compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
@@ -22,8 +23,10 @@ def load(plan):
         "revision": plan["options"]["revision"],
         "plan": plan,
     }
+    receipt = None
     if provider := plan["options"].get("package_context"):
         context["provider"] = load_module(provider).load_context(plan)
+        receipt = deepcopy(context["provider"].get("fixed_memory"))
     module = plan["options"].get("package_module")
     adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
                 if role in plan["options"]]
@@ -56,10 +59,8 @@ def load(plan):
             yield getattr(implementation, symbol), adapter.get("options", {})
 
     model = compose_adapters(model, implementations(), context, plan.get("stage_bindings"))
-    receipt = context.get("provider", {}).get("fixed_memory")
     if receipt is not None:
-        # A factory may return a slotted model; keep the device receipt on the plan.
-        plan["_fixed_device_receipt"] = receipt
+        return DeviceBackedModel(model, receipt)
     return model
 
 

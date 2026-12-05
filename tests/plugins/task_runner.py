@@ -13,6 +13,34 @@ from tests.runtime.package_checkpoints import serve
 
 
 class TaskRunner(unittest.TestCase):
+    def test_provider_receipt_is_owned_by_its_activation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            context = root / "device.py"
+            context.write_text("def load_context(plan): return {'fixed_memory': {'backed_bytes': 64}}\n")
+            entry = root / "model.py"
+            entry.write_text("""
+def load_model(ctx):
+    ctx["plan"]["_fixed_device_receipt"] = {"backed_bytes": 800}
+    if "provider" in ctx:
+        ctx["provider"]["fixed_memory"]["backed_bytes"] = 1200
+    return lambda task, value: value
+""")
+            options = dict(entry=str(entry), revision="test")
+            with_provider = dict(compute=["test:0"], options=dict(options, package_context=str(context)))
+            plain = dict(compute=["test:0"], options=options)
+            frames = [dict(op="load", plan=with_provider), dict(op="fixed_ready"),
+                      dict(op="load", plan=plain), dict(op="fixed_ready"), dict(op="unload")]
+            output = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(r) + "\n" for r in frames), text=True,
+            )
+            first, ready, next_load, missing, _ = map(json.loads, output.splitlines())
+            self.assertIn("ok", first)
+            self.assertEqual(ready["ok"], {"backed_bytes": 64})
+            self.assertIn("ok", next_load)
+            self.assertIn("does not confirm a fixed device allocation", missing["error"])
+
     def test_package_cannot_change_the_selected_provider_during_activation(self):
         with TemporaryDirectory() as directory:
             entry = Path(directory) / "model.py"

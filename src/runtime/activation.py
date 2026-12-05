@@ -1,6 +1,14 @@
 """Activate a resolved plan in the Python worker before it serves a session."""
 
 
+class DeviceBackedModel:
+    """Carry the provider's fixed allocation receipt independently of the mutable plan."""
+
+    def __init__(self, model, receipt):
+        self.model = model
+        self.receipt = receipt
+
+
 class _BoundTargetAdapters:
     """Attach the remaining release adapters after their target acknowledges binding."""
 
@@ -27,11 +35,13 @@ def compose_adapters(model, adapters, context, selected):
 
 
 def activate(plan, load, prepare_runner, checkpoint_factory):
-    plan.pop("_fixed_device_receipt", None)
     selected = plan.get("stage_bindings")
     # The factory and binder receive mutable package inputs. Retain the host's selection.
     expected = None if selected is None else {stage: slots.copy() for stage, slots in selected.items()}
     backend = load(plan)
+    device_receipt = None
+    if isinstance(backend, DeviceBackedModel):
+        backend, device_receipt = backend.model, backend.receipt
     if expected is not None:
         bind = getattr(backend, "bind_stages", None)
         if expected and not callable(bind):
@@ -62,4 +72,4 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
             if getattr(checkpoint, "verified_input_snapshot", False):
                 report["verified_input_snapshot"] = True
 
-    return backend, checkpoint, report
+    return backend, checkpoint, report, device_receipt

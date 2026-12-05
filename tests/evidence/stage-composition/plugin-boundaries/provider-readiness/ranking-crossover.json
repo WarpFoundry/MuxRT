@@ -1,0 +1,50 @@
+{
+  "tile128-8b-short": {
+    "requests": 42,
+    "manual_start_to_ready_ms": 9477.355518029071,
+    "decode_tok_s": 217.29378050832392,
+    "request_tok_s": 188.0926826276597
+  },
+  "tile32-8b-short": {
+    "requests": 42,
+    "manual_start_to_ready_ms": 25812.475611979607,
+    "decode_tok_s": 214.6309970526886,
+    "request_tok_s": 186.10524097009207
+  },
+  "tile128-8b-short-recheck": {
+    "requests": 42,
+    "manual_start_to_ready_ms": 7868.881567032076,
+    "decode_tok_s": 217.3373585213121,
+    "request_tok_s": 188.1101210983909
+  },
+  "tile32-8b-short-recheck": {
+    "requests": 42,
+    "manual_start_to_ready_ms": 8677.066011005081,
+    "decode_tok_s": 215.99531537017435,
+    "request_tok_s": 186.91438543095273
+  },
+  "tile128-8b-long": {
+    "requests": 64,
+    "manual_start_to_ready_ms": 8368.778535048477,
+    "decode_tok_s": 112.19568647988778,
+    "request_tok_s": 105.33715897046442
+  },
+  "tile32-8b-long": {
+    "requests": 64,
+    "manual_start_to_ready_ms": 6857.662333000917,
+    "decode_tok_s": 111.9075529696913,
+    "request_tok_s": 105.09307457064844
+  },
+  "tile32-8b-long-recheck": {
+    "requests": 64,
+    "manual_start_to_ready_ms": 7468.9781600027345,
+    "decode_tok_s": 111.91220837552724,
+    "request_tok_s": 105.09675372149036
+  },
+  "tile128-8b-long-recheck": {
+    "requests": 64,
+    "manual_start_to_ready_ms": 12305.241394031327,
+    "decode_tok_s": 112.13475206489018,
+    "request_tok_s": 105.2793269164429
+  }
+}

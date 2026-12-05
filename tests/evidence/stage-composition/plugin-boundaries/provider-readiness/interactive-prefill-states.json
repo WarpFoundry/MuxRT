@@ -1,0 +1,176 @@
+{
+  "bindings": {
+    "verify": {
+      "recurrent": "paired-snapshot-gates"
+    },
+    "prefill": {
+      "forward": "qwen35.urgent-layer-turn"
+    }
+  },
+  "released_partial_state": true,
+  "cases": {
+    "normal": {
+      "layers": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          93
+        ],
+        "output_tokens": [
+          16
+        ],
+        "token_ids": [
+          [
+            1206,
+            7995,
+            1204,
+            1691,
+            51864,
+            3520,
+            1396,
+            1834,
+            506,
+            279,
+            19719,
+            6,
+            2981,
+            11,
+            567,
+            1144
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 15,
+        "accepted_tokens": 9,
+        "verification_steps": 6,
+        "verification_tokens": 15
+      }
+    },
+    "explicit-first-stop": {
+      "layers": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          93
+        ],
+        "output_tokens": [
+          1
+        ],
+        "token_ids": [
+          [
+            1206
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 0,
+        "accepted_tokens": 0,
+        "verification_steps": 0,
+        "verification_tokens": 0
+      }
+    },
+    "one-token": {
+      "layers": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "identical_tensors": 50,
+      "output": {
+        "input_tokens": [
+          1
+        ],
+        "output_tokens": [
+          1
+        ],
+        "token_ids": [
+          [
+            846
+          ]
+        ],
+        "cached_input_tokens": [
+          0
+        ],
+        "vocab_sha256": "442aafd2f064bd7ea7e8bb5d2a3bdf2e51d10ee083f6fca771bdc8778cc456f7",
+        "proposed_tokens": 0,
+        "accepted_tokens": 0,
+        "verification_steps": 0,
+        "verification_tokens": 0
+      }
+    }
+  },
+  "urgent_layer_handoff": true
+}

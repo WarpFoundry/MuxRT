@@ -1,0 +1,200 @@
+{
+  "08b-long": {
+    "reference": "tests/evidence/stage-composition/whole-release/reference-08b-long.jsonl.gz",
+    "replay": "08b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 336.40338376603967,
+      "request_tok_s": 322.4615080818578
+    },
+    "current": {
+      "decode_tok_s": 367.0654215268811,
+      "request_tok_s": 351.7258875023893
+    },
+    "ratio": 1.0911466389475029,
+    "paired_prompt_bootstrap_95": [
+      1.0906752898413674,
+      1.0915963914525517
+    ],
+    "exact_requests": 128,
+    "requests": 128,
+    "distinct_prompts": 64,
+    "matched_archive_traces": 66,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 365.3640956682234,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/snapshot-gates/suite/crossover/long-candidate-1.jsonl.gz",
+        "delta_tok_s": 1.7013258586576967
+      },
+      "request_tok_s": {
+        "value": 350.1187129989984,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/08b-long.jsonl.gz",
+        "delta_tok_s": 1.6071745033909224
+      }
+    }
+  },
+  "08b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz",
+    "replay": "08b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 345.9796141706392,
+      "request_tok_s": 312.6965538190602
+    },
+    "current": {
+      "decode_tok_s": 372.7317551863177,
+      "request_tok_s": 336.5845080970932
+    },
+    "ratio": 1.077322882389493,
+    "paired_prompt_bootstrap_95": [
+      1.0765160909665528,
+      1.0780344278285825
+    ],
+    "exact_requests": 48,
+    "requests": 48,
+    "distinct_prompts": 16,
+    "matched_archive_traces": 67,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 371.71049802677095,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/snapshot-gates/suite/crossover/short-candidate-1.jsonl.gz",
+        "delta_tok_s": 1.0212571595467352
+      },
+      "request_tok_s": {
+        "value": 335.9413133306632,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/snapshot-gates/suite/crossover/short-candidate-2.jsonl.gz",
+        "delta_tok_s": 0.6431947664299855
+      }
+    }
+  },
+  "4b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz",
+    "replay": "4b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 116.91673765016512,
+      "request_tok_s": 112.39589641322677
+    },
+    "current": {
+      "decode_tok_s": 124.63647738701734,
+      "request_tok_s": 119.51549472318459
+    },
+    "ratio": 1.0660276697075743,
+    "paired_prompt_bootstrap_95": [
+      1.06550177667911,
+      1.0665506660458344
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "matched_archive_traces": 42,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 124.28490960601793,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/proposal-screen/gather-4b-long.jsonl.gz",
+        "delta_tok_s": 0.3515677809994031
+      },
+      "request_tok_s": {
+        "value": 119.20694668394381,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/proposal-screen/gather-4b-long.jsonl.gz",
+        "delta_tok_s": 0.308548039240776
+      }
+    }
+  },
+  "4b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "replay": "4b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 240.8268510440388,
+      "request_tok_s": 211.8809643387422
+    },
+    "current": {
+      "decode_tok_s": 249.9287982748826,
+      "request_tok_s": 219.1369241891493
+    },
+    "ratio": 1.037794569797283,
+    "paired_prompt_bootstrap_95": [
+      1.0369313555106596,
+      1.0387423520928596
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "matched_archive_traces": 55,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 249.24181868011374,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/proposal-screen/gather-4b-short.jsonl.gz",
+        "delta_tok_s": 0.6869795947688715
+      },
+      "request_tok_s": {
+        "value": 218.62212182201537,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/proposal-screen/gather-4b-short.jsonl.gz",
+        "delta_tok_s": 0.5148023671339388
+      }
+    }
+  },
+  "8b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz",
+    "replay": "8b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 106.30216418619,
+      "request_tok_s": 94.50780288361759
+    },
+    "current": {
+      "decode_tok_s": 112.2336218480297,
+      "request_tok_s": 105.3810226839246
+    },
+    "ratio": 1.055798089410961,
+    "paired_prompt_bootstrap_95": [
+      1.0550577771312866,
+      1.0564326732644331
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "matched_archive_traces": 45,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 111.99057946228385,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/layout-screen/layout-8b-long.jsonl.gz",
+        "delta_tok_s": 0.24304238574585213
+      },
+      "request_tok_s": {
+        "value": 105.11257011383137,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite/diagnostics/qualified-8b-long-restart.jsonl.gz",
+        "delta_tok_s": 0.2684525700932312
+      }
+    }
+  },
+  "8b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz",
+    "replay": "8b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 209.8525570770937,
+      "request_tok_s": 182.20958492853472
+    },
+    "current": {
+      "decode_tok_s": 217.14971813228803,
+      "request_tok_s": 187.9528048426134
+    },
+    "ratio": 1.0347728002785954,
+    "paired_prompt_bootstrap_95": [
+      1.0335006427511928,
+      1.0363183891638563
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "matched_archive_traces": 59,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 216.4458365653502,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/physical-pools/suite/crossover/base-8b-short-a.jsonl.gz",
+        "delta_tok_s": 0.703881566937838
+      },
+      "request_tok_s": {
+        "value": 187.49787284866505,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/physical-pools/suite/crossover/rows-8b-short-b.jsonl.gz",
+        "delta_tok_s": 0.4549319939483496
+      }
+    }
+  }
+}

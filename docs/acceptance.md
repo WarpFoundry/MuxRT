@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Stage provider readiness and mixed-device qualification
+
+The final GPU controller reproduced all 388 frozen generation requests. All twelve matched throughput records cleared their previous highs. With four tasks sharing a GPU, the interactive prefill provider met two of five historical records on a fresh start. The same qualification covers worker replacement, NPU diffusion, multimodal inference and isolated session state. [Measurements and remaining gaps](../tests/evidence/stage-composition/plugin-boundaries/provider-readiness/README.md)
+
 ## Execution layers and physical memory domains
 
 The CUDA device provider selects the physical allocation domain for profiling and instance startup. A real GPU queue alias was exercised through both public entry points. Worker-local verification helpers are shared by the optional decoding plugins. The qualification includes frozen language requests, a four-task scheduling replay, NPU diffusion and multimodal Thinker outputs. [Results and performance gaps](../tests/evidence/stage-composition/plugin-boundaries/physical-pools/README.md) · [Layer ownership](repository-layout.md#execution-layers)

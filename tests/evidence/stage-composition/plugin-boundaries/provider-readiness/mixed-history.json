@@ -1,0 +1,44 @@
+{
+  "matched_starts": 23,
+  "current": {
+    "asr_p95_ms": 52.691185963340104,
+    "generation_p95_ms": 388.6271279770881,
+    "embedding_p95_ms": 9.961265954189003,
+    "decision_p95_ms": 6.596374965738505,
+    "generation_tok_s": 358.2453710997818
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 50.561777024995536,
+      "source": "stage-composition/plugin-boundaries/resumable-prefill/mixed.json.gz",
+      "run": 2
+    },
+    "generation_p95_ms": {
+      "value": 386.9982019532472,
+      "source": "stage-composition/plugin-boundaries/snapshot-gates/mixed.json.gz",
+      "run": 0
+    },
+    "embedding_p95_ms": {
+      "value": 9.018875018227845,
+      "source": "stage-composition/plugin-boundaries/resumable-prefill/mixed.json.gz",
+      "run": 3
+    },
+    "decision_p95_ms": {
+      "value": 8.292532991617918,
+      "source": "stage-composition/plugin-boundaries/prefill-readiness/mixed.json.gz",
+      "run": 0
+    },
+    "generation_tok_s": {
+      "value": 356.01901633113044,
+      "source": "stage-composition/plugin-boundaries/snapshot-gates/mixed.json.gz",
+      "run": 0
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": false,
+    "generation_p95_ms": false,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": true,
+    "generation_tok_s": true
+  }
+}

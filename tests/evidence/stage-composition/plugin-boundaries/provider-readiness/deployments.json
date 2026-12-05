@@ -1,0 +1,30 @@
+{
+  "qwen35-08b-mtp-packed-snapshot-short": {
+    "revision": "03b9a2f1bf225678dd92fa20d2c2da900b695562a9cadd2ffed0fd99162d3b50",
+    "plan": "AxonMill-Qwen3.5-0.8B-stock@03b9a2f1bf225678dd92fa20d2c2da900b695562a9cadd2ffed0fd99162d3b50@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "qwen35-08b-mtp-packed-snapshot-long": {
+    "revision": "01f3bb4053fa4489e5458e60d7e57ae7328f663f1b14d0a52dff6ee31c875a42",
+    "plan": "AxonMill-Qwen3.5-0.8B-stock@01f3bb4053fa4489e5458e60d7e57ae7328f663f1b14d0a52dff6ee31c875a42@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "qwen3-8b-dspark-wide-rank-short": {
+    "revision": "b6634e1e2d6059ccd94822a83836b819345a0909e182e4e33e826adf5c041e07",
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@b6634e1e2d6059ccd94822a83836b819345a0909e182e4e33e826adf5c041e07@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark"
+  },
+  "qwen3-8b-dspark-wide-rank-long": {
+    "revision": "58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f",
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark"
+  },
+  "qwen3-4b-xpress-packed-gate-short": {
+    "plan": "dflash-comparison@92e08a35f176bb84d288f0bb21f4ff951082ea802fea2385256e69e2743e41ff@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+    "revision": "92e08a35f176bb84d288f0bb21f4ff951082ea802fea2385256e69e2743e41ff"
+  },
+  "qwen3-4b-xpress-packed-gate-long": {
+    "plan": "dflash-comparison@269a459a0bfc16630a9615fd0d9dbbc40485ad122738e57d74282698d2e41ece@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+    "revision": "269a459a0bfc16630a9615fd0d9dbbc40485ad122738e57d74282698d2e41ece"
+  },
+  "qwen35-08b-mtp-interactive-prefill-short": {
+    "plan": "AxonMill-Qwen3.5-0.8B-stock@a2d575b4732673294666453716e491361e81403cc5cda38d5424ebb7b8bdfff4@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "revision": "a2d575b4732673294666453716e491361e81403cc5cda38d5424ebb7b8bdfff4"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "short": {
+    "control": {
+      "exact_requests": 96,
+      "starts": [
+        {
+          "decode_tok_s": 367.5170165610681,
+          "request_tok_s": 331.80629555921655
+        },
+        {
+          "decode_tok_s": 367.6951475989495,
+          "request_tok_s": 332.5501648132094
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 367.60606050075035,
+        "request_tok_s": 332.1778137369873
+      }
+    },
+    "candidate": {
+      "exact_requests": 96,
+      "starts": [
+        {
+          "decode_tok_s": 367.8878588364747,
+          "request_tok_s": 332.1413340190621
+        },
+        {
+          "decode_tok_s": 367.6642120883496,
+          "request_tok_s": 331.95822416099105
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 367.77600146218987,
+        "request_tok_s": 332.04975384590495
+      }
+    }
+  },
+  "long": {
+    "control": {
+      "exact_requests": 256,
+      "starts": [
+        {
+          "decode_tok_s": 361.8606135864927,
+          "request_tok_s": 346.8930523585335
+        },
+        {
+          "decode_tok_s": 361.6450509429182,
+          "request_tok_s": 346.10918276810037
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 361.75280015213497,
+        "request_tok_s": 346.5006742375211
+      }
+    },
+    "candidate": {
+      "exact_requests": 256,
+      "starts": [
+        {
+          "decode_tok_s": 362.06132441961637,
+          "request_tok_s": 346.93168411589426
+        },
+        {
+          "decode_tok_s": 362.02737575903103,
+          "request_tok_s": 347.18729329167576
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 362.0443492934878,
+        "request_tok_s": 347.05944163977085
+      }
+    }
+  }
+}

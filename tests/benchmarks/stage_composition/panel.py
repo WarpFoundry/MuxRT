@@ -133,9 +133,9 @@ def main():
             )
             if args.trace_worker_steps:
                 steps = []
-                for row in response["trace"]:
-                    resources = row.get("resources") or {}
-                    steps.append(dict(phase=row["phase"], dispatch_ms=row["ms"],
+                for event in response["trace"]:
+                    resources = event.get("resources") or {}
+                    steps.append(dict(phase=event["phase"], dispatch_ms=event["ms"],
                                       worker_us=resources.get("worker_step_us")))
                 if not any(step["worker_us"] is not None for step in steps):
                     raise ValueError("the selected worker did not report step timing")

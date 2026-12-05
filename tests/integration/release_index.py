@@ -97,6 +97,13 @@ def probe():
         )
         del python_target["native_worker"]
         python_target["entrypoint"] = "model:load"
+        conflicting = json.loads(json.dumps(python_target))
+        provider = conflicting["stage_composition"]["providers"]["native"]
+        del provider["requires_slots"]
+        provider["warmup"] = {"width": 4}
+        conflicting["plugin_warmups"] = {"native": {"width": 8}}
+        python_spec["targets"]["test"] = [dict(python_target, profile="missing-input"),
+                                          dict(conflicting, profile="conflicting-probe")]
         python_spec["files"] = ["model.py"]
         (python_only / "model.py").write_text("def load(context): raise AssertionError('incompatible target')")
         (python_only / "muxrt_model.json").write_text(json.dumps(python_spec))

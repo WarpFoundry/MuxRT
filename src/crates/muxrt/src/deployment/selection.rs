@@ -50,7 +50,14 @@ fn resolve_stages(target: &Value, devices: &[String]) -> Result<contracts::Stage
     if let Some(spec) = target.get("stage_composition") {
         let composition: contracts::StageComposition =
             serde_json::from_value(spec.clone()).context("invalid stage composition")?;
-        return composition.resolve(devices);
+        let unconditional = target
+            .get("plugin_warmups")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()?
+            .unwrap_or_default();
+        let (bindings, _) = composition.activation(devices, &unconditional)?;
+        return Ok(bindings);
     }
     Ok(Default::default())
 }

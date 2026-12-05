@@ -1,5 +1,7 @@
 """Compile package plugin declarations into plan data before any model code is imported."""
 
+import json
+
 from runtime.extension import IncompatibleTarget
 
 
@@ -25,9 +27,11 @@ def same_stage_contract(required, offered):
             and required.get("attributes", {}) == offered.get("attributes", {}))
 
 
-def check_stage_placement(composition, device):
+def check_stage_placement(composition, device, warmups):
     # An unselected provider does not constrain placement. Native validation
     # still checks the complete ABI declaration before any worker starts.
+    if not isinstance(warmups, dict):
+        raise ValueError("plugin_warmups requires an object keyed by plugin ID")
     for stage, slots in composition["stages"].items():
         for slot, requirement in slots.items():
             location = f"{stage}.{slot}"
@@ -39,6 +43,10 @@ def check_stage_placement(composition, device):
             selected = composition["providers"].get(provider)
             if selected is None:
                 raise IncompatibleTarget(f"{location}: unknown provider {provider}")
+            probe = selected.get("warmup")
+            if (probe is not None and provider in warmups
+                    and json.dumps(probe, sort_keys=True) != json.dumps(warmups[provider], sort_keys=True)):
+                raise IncompatibleTarget(f"{location}: conflicting startup probe configuration for provider {provider}")
             needed, offered = requirement["requires"], selected["offers"]
             if not same_stage_contract(needed, offered):
                 raise IncompatibleTarget(f"{location}: incompatible contract for {provider}")

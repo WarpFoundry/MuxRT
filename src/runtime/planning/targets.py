@@ -359,7 +359,7 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
                 continue
             try:
                 if "stage_composition" in config:
-                    check_stage_placement(config["stage_composition"], device)
+                    check_stage_placement(config["stage_composition"], device, config.get("plugin_warmups", {}))
                 worker, command, plan = build_target(
                     args,
                     root,

@@ -87,7 +87,11 @@ def trial():
         del missing["stage_composition"]["stages"]["encode"]["compute"]["provider"]
         dependency = json.loads(json.dumps(target))
         dependency["stage_composition"]["providers"]["local"]["requires_slots"] = {"encode": {"optional": contract}}
+        clash = json.loads(json.dumps(target))
+        clash["stage_composition"]["providers"]["local"]["warmup"] = {"offset": 1}
+        clash["plugin_warmups"] = {"local": {"offset": True}}
         manifest["targets"]["dual-queue"] = [
+            dict(clash, profile="conflicting-probe"),
             dict(dependency, profile="unbound-dependency"),
             dict(wrong, profile="wrong-version"),
             dict(missing, profile="missing-provider"),
@@ -96,7 +100,7 @@ def trial():
         spec.write_text(json.dumps(manifest))
         catalog = json.loads(subprocess.check_output(cmd))
         assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
-        for profile in ("wrong-version", "missing-provider", "unbound-dependency"):
+        for profile in ("wrong-version", "missing-provider", "unbound-dependency", "conflicting-probe"):
             deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
             fail = subprocess.run(cmd, text=True, capture_output=True)
             assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr

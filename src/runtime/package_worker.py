@@ -3,23 +3,15 @@
 import importlib
 import os
 import sys
-from functools import partial
 from pathlib import Path
 from types import ModuleType
 
 from task_worker import serve
+from runtime.activation import compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
 from runtime.session_checkpoint import PackageCheckpoint
-
-
-class _PendingDecoder:
-    """Keep the target as binding owner until its verifier is ready."""
-
-    def __init__(self, target, attach, context, options):
-        self.bind_stages = getattr(target, "bind_stages", None)
-        self.build = partial(attach, target, context, options)
 
 
 def load(plan):
@@ -33,9 +25,9 @@ def load(plan):
     if provider := plan["options"].get("package_context"):
         context["provider"] = load_module(provider).load_context(plan)
     module = plan["options"].get("package_module")
-    adapters = [(role, plan["options"][role]) for role in ("task_runner", "speculative_decoding")
+    adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")
                 if role in plan["options"]]
-    if module or any(adapter.get("source", "package") == "package" for _, adapter in adapters):
+    if module or any(adapter.get("source", "package") == "package" for adapter in adapters):
         # Package code and adapters share relative imports inside the verified release.
         initializer = entry.parent / "__init__.py"
         if initializer.is_file():
@@ -55,17 +47,15 @@ def load(plan):
     else:
         factory = load_module(entry).load_model
     model = factory(context)
-    for role, adapter in adapters:
-        name, symbol = adapter["entrypoint"].split(":")
-        implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
-                          else release_module(name))
-        attach = getattr(implementation, symbol)
-        options = adapter.get("options", {})
-        if (role == "speculative_decoding" and plan.get("stage_bindings")
-                and getattr(attach, "requires_bound_target", False)):
-            model = _PendingDecoder(model, attach, context, options)
-        else:
-            model = attach(model, context, options)
+
+    def implementations():
+        for adapter in adapters:
+            name, symbol = adapter["entrypoint"].split(":")
+            implementation = (importlib.import_module(name) if adapter.get("source") == "installed"
+                              else release_module(name))
+            yield getattr(implementation, symbol), adapter.get("options", {})
+
+    model = compose_adapters(model, implementations(), context, plan.get("stage_bindings"))
     receipt = context.get("provider", {}).get("fixed_memory")
     if receipt is not None:
         # A factory may return a slotted model; keep the device receipt on the plan.
@@ -75,8 +65,6 @@ def load(plan):
 
 def prepare_runner(plan, model):
     """Adapt and check the hooks supplied by the bound runner."""
-    if isinstance(model, _PendingDecoder):
-        model = model.build()
     cooperative = callable(getattr(model, "open", None)) and callable(
         getattr(model, "step", None)
     )

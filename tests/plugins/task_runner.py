@@ -120,14 +120,25 @@ def load_model(context):
             work = Path(directory)
             package = work / "package"
             package.mkdir()
-            (package / "model.py").write_text("def load(context): return (2, 3)\n")
+            (package / "model.py").write_text(
+                "class Model:\n"
+                "    weights = (2, 3)\n"
+                "    def bind_stages(self, selection):\n"
+                "        assert selection == {'encode': {'projection': 'alternate'}}\n"
+                "        assert self.weights == (2, 3), 'target bound twice'\n"
+                "        self.weights = (4, 3)\n"
+                "        return selection\n"
+                "def load(context): return Model()\n"
+            )
             (package / "math_ops.py").write_text(
                 "def dot(x, y): return sum(a*b for a,b in zip(x,y))\n"
             )
             (package / "project.py").write_text(
                 "from .math_ops import dot\n"
-                "def bind(weights, context, options):\n"
-                "    return lambda task, values: dot(weights, values) + options['bias']\n"
+                "def bind(model, ctx, opts):\n"
+                "    weights, bias = model.weights, opts['bias']\n"
+                "    return lambda task, values: dot(weights, values) + bias\n"
+                "bind.requires_bound_target = True\n"
             )
             (package / "outer.py").write_text(
                 "def bind(runner, context, options):\n"
@@ -162,7 +173,16 @@ def load_model(context):
                 "intel-npu",
             ]
             env = dict(os.environ, MUXRT_CACHE=str(work / "cache"))
-            for wrapped in (False, True):
+            contract = dict(name="projection", version=1)
+            for staged, wrapped in ((False, False), (False, True), (True, False), (True, True)):
+                if staged:
+                    target["stage_composition"] = dict(
+                        stages={"encode": {"projection": dict(provider="alternate", requires=contract)}},
+                        providers={"alternate": dict(offers=contract, devices=["cpu"])},
+                    )
+                target.pop("speculative_decoding", None)
+                target.pop("plugin_warmups", None)
+                expected = (28 if staged else 22) * (2 if wrapped else 1)
                 if wrapped:
                     target.update(
                         speculative_decoding=dict(entrypoint="outer:bind"),
@@ -178,7 +198,7 @@ def load_model(context):
                         ),
                     )
                     self.assertEqual(
-                        response.get("ok"), 44 if wrapped else 22, response
+                        response.get("ok"), expected, response
                     )
                 # Exercise the same loaded package through the standalone Rust executor.
                 sdk = ROOT / "target/release/examples/stream_input"
@@ -196,7 +216,7 @@ def load_model(context):
                     env=dict(env, MUXRT_MEASURE_WORKER_STEPS="1"),
                 )
                 receipt = json.loads(raw)
-                self.assertEqual(receipt["ok"], 44 if wrapped else 22)
+                self.assertEqual(receipt["ok"], expected)
                 self.assertGreater(
                     receipt["trace"][-1]["resources"]["worker_step_us"], 0
                 )

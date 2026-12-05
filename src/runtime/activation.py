@@ -1,6 +1,31 @@
 """Activate a resolved plan in the Python worker before it serves a session."""
 
 
+class _BoundTargetAdapters:
+    """Attach the remaining release adapters after their target acknowledges binding."""
+
+    def __init__(self, target, adapters, context):
+        self.target = target
+        self.bind_stages = getattr(target, "bind_stages", None)
+        self.adapters = adapters
+        self.context = context
+
+    def build(self):
+        runner = self.target
+        for attach, options in self.adapters:
+            runner = attach(runner, self.context, options)
+        return runner
+
+
+def compose_adapters(model, adapters, context, selected):
+    remaining = iter(adapters)
+    for attach, options in remaining:
+        if selected and getattr(attach, "requires_bound_target", False):
+            return _BoundTargetAdapters(model, [(attach, options), *remaining], context)
+        model = attach(model, context, options)
+    return model
+
+
 def activate(plan, load, prepare_runner, checkpoint_factory):
     plan.pop("_fixed_device_receipt", None)
     selected = plan.get("stage_bindings")
@@ -15,6 +40,8 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
         if confirmed != expected:
             raise ValueError("worker did not bind the selected stage providers")
 
+    if isinstance(backend, _BoundTargetAdapters):
+        backend = backend.build()
     if prepare_runner is not None:
         backend = prepare_runner(plan, backend)
     report = getattr(backend, "load_report", None)

@@ -1,0 +1,80 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "gpu_budget_mib": 425,
+  "consolidation": {
+    "gpu_budget_mib": 850,
+    "reservation": {
+      "cpu:0": 1,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 65
+    },
+    "move_ms": 2.166979,
+    "fixed_and_moved_equal_reference": true,
+    "distinct_worker_registrations": true
+  },
+  "source_revision": "129d94597ea23f4eb5e696162a706667577695c7ea8ab048205909abb5fff3ae",
+  "other_revision": "1ad3c193617c963b3d9a2f1a24bbccdc4f52bf126bae68a8618c266e846d93b5",
+  "reference": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      1.0691144466400146,
+      0.6552677154541016
+    ]
+  },
+  "sdk": {
+    "equal": true,
+    "output": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "staging_refusal": "checkpoint needs 10 bytes in cpu, allowance 0",
+    "transfer": {
+      "destination": {
+        "bytes": 359,
+        "checkpoint_staging_bytes": 359,
+        "payload_bytes": 10
+      },
+      "serialized_bytes": 359,
+      "snapshot": {
+        "bytes": 359,
+        "payload_bytes": 10
+      },
+      "source_release": null
+    }
+  },
+  "sdk_refused_input_preserved_source": {
+    "equal": true,
+    "input_refusal": "destination input constraint at /noise/0 was not matched at admission"
+  },
+  "host_images": [
+    {
+      "kind": "host_checkpoint",
+      "plan": "latent-denoiser@129d94597ea23f4eb5e696162a706667577695c7ea8ab048205909abb5fff3ae@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request": "drop",
+      "reserved_mib": {
+        "cpu:0": 1
+      }
+    },
+    {
+      "kind": "host_checkpoint",
+      "plan": "latent-denoiser@129d94597ea23f4eb5e696162a706667577695c7ea8ab048205909abb5fff3ae@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "request": "keep",
+      "reserved_mib": {
+        "cpu:0": 1
+      }
+    }
+  ],
+  "serialized_bytes": 387,
+  "park_finished_us": 1220175,
+  "foreground_started_us": 1220242,
+  "restore_started_us": 2393831,
+  "cancelled_image_released": true,
+  "retried_sequence": 1,
+  "restored_equals_reference": true,
+  "revision_refusal": "incompatible snapshot protocol or group",
+  "original_survived_refusal": true
+}

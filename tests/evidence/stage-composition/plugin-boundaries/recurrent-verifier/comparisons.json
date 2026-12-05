@@ -1,0 +1,214 @@
+{
+  "controller_sha256": "1832de614b20d10138f0857a394d964f671ca8fa1342d1e4c31250facb1e83c0",
+  "mtp_extra_rates": {
+    "mtp-short-control1": {
+      "decode_tok_s": 365.4864822276778,
+      "request_tok_s": 329.9963846124612
+    },
+    "mtp-short-staged1": {
+      "decode_tok_s": 368.52588922248873,
+      "request_tok_s": 332.8102591036572
+    },
+    "mtp-short-final1": {
+      "decode_tok_s": 367.6344596484787,
+      "request_tok_s": 331.405785622548
+    },
+    "mtp-long-control1": {
+      "decode_tok_s": 359.5196609349718,
+      "request_tok_s": 344.75367022707064
+    },
+    "mtp-long-staged1": {
+      "decode_tok_s": 362.152472659363,
+      "request_tok_s": 347.0808235239064
+    },
+    "mtp-long-final1": {
+      "decode_tok_s": 361.8605920364193,
+      "request_tok_s": 346.72849324624553
+    }
+  },
+  "four_model": {
+    "audio_target_ms": 120,
+    "max_embedding_abs_error": 0,
+    "groups": {
+      "control": {
+        "pooled": {
+          "requests": {
+            "asr": 12,
+            "generation": 12,
+            "embedding": 12,
+            "decision": 12
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 63.91119700856507,
+            "generation": 396.041736996267,
+            "embedding": 31.59245295682922,
+            "decision": 31.610903970431536
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 63.91119700856507,
+            "generation": 396.041736996267,
+            "embedding": 31.59245295682922,
+            "decision": 31.610903970431536
+          },
+          "max_submission_lateness_ms": 1.2240019859746099,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 349.1393605089144
+        },
+        "starts": [
+          {
+            "requests": {
+              "asr": 6,
+              "generation": 6,
+              "embedding": 6,
+              "decision": 6
+            },
+            "scheduled_to_completion_p95_ms": {
+              "asr": 53.177063004113734,
+              "generation": 395.7332129939459,
+              "embedding": 15.83459199173376,
+              "decision": 11.316583957523108
+            },
+            "scheduled_to_completion_max_ms": {
+              "asr": 53.177063004113734,
+              "generation": 395.7332129939459,
+              "embedding": 15.83459199173376,
+              "decision": 11.316583957523108
+            },
+            "max_submission_lateness_ms": 1.2240019859746099,
+            "audio_deadline_misses": 0,
+            "generation_tokens_per_active_s": 349.74718966133315
+          },
+          {
+            "requests": {
+              "asr": 6,
+              "generation": 6,
+              "embedding": 6,
+              "decision": 6
+            },
+            "scheduled_to_completion_p95_ms": {
+              "asr": 63.91119700856507,
+              "generation": 396.041736996267,
+              "embedding": 31.59245295682922,
+              "decision": 31.610903970431536
+            },
+            "scheduled_to_completion_max_ms": {
+              "asr": 63.91119700856507,
+              "generation": 396.041736996267,
+              "embedding": 31.59245295682922,
+              "decision": 31.610903970431536
+            },
+            "max_submission_lateness_ms": 1.1467859731055796,
+            "audio_deadline_misses": 0,
+            "generation_tokens_per_active_s": 348.53364039594817
+          }
+        ]
+      },
+      "bound": {
+        "pooled": {
+          "requests": {
+            "asr": 12,
+            "generation": 12,
+            "embedding": 12,
+            "decision": 12
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 75.38980804383755,
+            "generation": 394.37570702284575,
+            "embedding": 32.01220399932936,
+            "decision": 32.25979901617393
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 75.38980804383755,
+            "generation": 394.37570702284575,
+            "embedding": 32.01220399932936,
+            "decision": 32.25979901617393
+          },
+          "max_submission_lateness_ms": 1.7980250413529575,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 350.53212167015664
+        },
+        "starts": [
+          {
+            "requests": {
+              "asr": 6,
+              "generation": 6,
+              "embedding": 6,
+              "decision": 6
+            },
+            "scheduled_to_completion_p95_ms": {
+              "asr": 75.38980804383755,
+              "generation": 394.37570702284575,
+              "embedding": 32.01220399932936,
+              "decision": 32.25979901617393
+            },
+            "scheduled_to_completion_max_ms": {
+              "asr": 75.38980804383755,
+              "generation": 394.37570702284575,
+              "embedding": 32.01220399932936,
+              "decision": 32.25979901617393
+            },
+            "max_submission_lateness_ms": 1.7980250413529575,
+            "audio_deadline_misses": 0,
+            "generation_tokens_per_active_s": 350.7926703475676
+          },
+          {
+            "requests": {
+              "asr": 6,
+              "generation": 6,
+              "embedding": 6,
+              "decision": 6
+            },
+            "scheduled_to_completion_p95_ms": {
+              "asr": 53.89647401170805,
+              "generation": 393.3431699988432,
+              "embedding": 14.980698004364967,
+              "decision": 14.432223979383707
+            },
+            "scheduled_to_completion_max_ms": {
+              "asr": 53.89647401170805,
+              "generation": 393.3431699988432,
+              "embedding": 14.980698004364967,
+              "decision": 14.432223979383707
+            },
+            "max_submission_lateness_ms": 1.4903789851814508,
+            "audio_deadline_misses": 0,
+            "generation_tokens_per_active_s": 350.2719597467172
+          }
+        ]
+      }
+    }
+  },
+  "catalog_startup_medians": {
+    "1": {
+      "control": {
+        "connected_ms": 2.1224055,
+        "queried_ms": 2.225802
+      },
+      "candidate": {
+        "connected_ms": 2.0501195,
+        "queried_ms": 2.130788
+      }
+    },
+    "16": {
+      "control": {
+        "connected_ms": 19.617251500000002,
+        "queried_ms": 19.8167125
+      },
+      "candidate": {
+        "connected_ms": 19.2726295,
+        "queried_ms": 19.4625485
+      }
+    },
+    "64": {
+      "control": {
+        "connected_ms": 76.9385615,
+        "queried_ms": 77.4980285
+      },
+      "candidate": {
+        "connected_ms": 75.0922615,
+        "queried_ms": 75.729127
+      }
+    }
+  },
+  "matching_cuda_images": 160
+}

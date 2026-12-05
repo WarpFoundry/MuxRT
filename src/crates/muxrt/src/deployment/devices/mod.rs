@@ -48,7 +48,7 @@ pub(super) fn native_target(
     (provider.native_target?)(target)
 }
 
-pub fn discover() -> Result<Value> {
+pub(super) fn discover() -> Result<(Value, Value)> {
     let host_mib = crate::probe::host_memory_mib("MemTotal:").context("host memory unavailable")?;
     let mut inventory = json!({
         "version":1, "live_probe":true, "gpu_reserve_mib":128, "devices":{"cpu:0":host_mib}, "features":{},
@@ -82,14 +82,30 @@ pub fn discover() -> Result<Value> {
                 inventory[key] = value.clone()
             }
         }
-        return Ok(inventory);
+        let mut extension = Value::Null;
+        if let Some(overrides) = report.get("provider_overrides") {
+            let entries = overrides
+                .as_object()
+                .context("provider_overrides must map provider IDs to entry files")?;
+            for (id, file) in entries {
+                ensure!(
+                    !id.is_empty()
+                        && file
+                            .as_str()
+                            .is_some_and(|p| std::path::Path::new(p).is_absolute()),
+                    "device provider {id} needs an absolute entry file"
+                );
+            }
+            extension = json!({"provider_overrides": overrides});
+        }
+        return Ok((inventory, extension));
     }
     for provider in PROVIDERS {
         if let Err(err) = (provider.discover)(&mut inventory) {
             inventory["device_probe_errors"][provider.id] = json!(err.to_string())
         }
     }
-    Ok(inventory)
+    Ok((inventory, Value::Null))
 }
 
 #[cfg(test)]

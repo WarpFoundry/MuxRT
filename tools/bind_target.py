@@ -14,13 +14,15 @@ from runtime.extension import IncompatibleTarget
 
 def package_binders(extension, providers):
     paths = extension.get("provider_overrides")
-    overrides = (paths.values() if paths is not None else extension.get("device_plugins", []))
+    overrides = ([path for name, path in paths.items() if name in providers]
+                 if paths is not None else extension.get("device_plugins", []))
     modules, errors = registered(ROOT, map(Path, overrides))
     if paths is not None:
         for name in providers.intersection(paths):
             item = modules.get(name)
-            if item is None or not item[1] or item[0].__file__ != paths[name]:
-                raise ValueError(f"selected device provider {name} unavailable: {errors.get(paths[name], paths[name])}")
+            path = Path(paths[name])
+            if item is None or not item[1] or Path(item[0].__file__) != path.resolve():
+                raise ValueError(f"selected device provider {name} unavailable: {errors.get(str(path), path)}")
     return {name: getattr(module, "bind_package", None)
             for name, (module, _) in modules.items() if name in providers}
 

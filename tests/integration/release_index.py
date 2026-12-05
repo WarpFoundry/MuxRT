@@ -267,8 +267,22 @@ def bind_package(queue, target, release):
             subprocess.run(cmd[:3] + [preferred], check=True)
             row.clear()
             row.update(model="replacement-test", release_index=url, device="npu:test")
-            (bound,) = build()["plans"]
+            replaced = build()
+            (bound,) = replaced["plans"]
             assert bound["plugin"] == "external-graph" and bound["options"]["bound_blob"] == "run"
+
+            # The installed SDK and service share this direct deployment loader.
+            reported = {key: replaced[key] for key in ("compute_devices", "devices", "features")}
+            alias = root / "current-provider.py"
+            alias.symlink_to(device)
+            reported["provider_overrides"] = {"intel-npu": str(alias)}
+            provider.write_text(f"#!{sys.executable}\nprint({json.dumps(reported)!r})\n")
+            resolved = subprocess.check_output(
+                [binary, "resolve", dep], text=True,
+                env=dict(os.environ, MUXRT_DEVICE_INVENTORY=str(provider), MUXRT_CACHE=str(root / "cache")),
+            )
+            (direct_plan,) = json.loads(resolved)["plans"]
+            assert (direct_plan["plugin"], direct_plan["options"]) == (bound["plugin"], bound["options"])
 
         finally:
             server.shutdown()

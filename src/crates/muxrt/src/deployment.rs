@@ -159,11 +159,9 @@ pub fn load_catalog(path: &Path) -> Result<Catalog> {
             .parent()
             .context("deployment parent")?
             .to_owned();
+        let (inventory, extension) = devices::discover()?;
         return Ok(serde_json::from_value(resolve_cloud(
-            input,
-            devices::discover()?,
-            &root,
-            &Value::Null,
+            input, inventory, &root, &extension,
         )?)?);
     }
     let tool = bridge::tool("catalog.py")?;

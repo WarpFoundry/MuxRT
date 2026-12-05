@@ -26,8 +26,8 @@ impl Dispatcher {
     }
 
     pub(super) fn fits_alone(&self, index: usize, plan: &Plan, job: &Request) -> bool {
-        plan.compatible(&self.catalog)
-            && plan.accepts(job)
+        plan.accepts(job)
+            && plan.compatible(&self.catalog)
             && self.single_session_fits(plan, !self.residents.contains_key(&index), job)
     }
 
@@ -149,14 +149,14 @@ impl Dispatcher {
     }
 
     pub(super) fn eligible_route(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
-        !self.awaiting_queue_probe(p)
+        entry.bound.is_none_or(|owner| owner == i)
+            && entry.parked.as_ref().is_none_or(|h| h.plan == i)
+            && p.accepts(&entry.job)
+            && !self.awaiting_queue_probe(p)
             && !self.invalidated.contains_key(&i)
             && (p.compatible(&self.catalog) || (entry.cancelled && entry.bound == Some(i)))
-            && p.accepts(&entry.job)
             && !entry.excluded_plans.contains_key(&i)
             && self.retry_ms(i) == 0
-            && entry.parked.as_ref().is_none_or(|h| h.plan == i)
-            && entry.bound.is_none_or(|owner| owner == i)
             // A fresh cold start needs the model, session and startup workspace together.
             // Warm sessions and checkpoint restores follow their own reservation paths.
             && (entry.parked.is_some() || self.residents.contains_key(&i)

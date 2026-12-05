@@ -1,4 +1,4 @@
-"""Exercise opt-in package snapshots through the GPU service and the direct Rust SDK."""
+"""Exercise legacy elastic checkpoint parking and relocation through the GPU service and SDK."""
 
 import argparse
 import json
@@ -104,6 +104,7 @@ def replay(python):
                     source,
                     variant,
                     "--gpu-only",
+                    "--legacy-elastic",
                     "--python",
                     python,
                 ]
@@ -140,7 +141,7 @@ def replay(python):
                     request,
                     "--check-staging",
                 ],
-                env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
+                env=env,
                 text=True,
                 timeout=120,
             )
@@ -157,7 +158,7 @@ def replay(python):
                     request,
                     "--check-input-refusal",
                 ],
-                env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
+                env=env,
                 text=True,
                 timeout=120,
             )
@@ -172,7 +173,7 @@ def replay(python):
                 request,
                 "--check-input-refusal",
             ],
-            env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
+            env=env,
             text=True,
             timeout=120,
         )

@@ -121,6 +121,7 @@ def load(context):
 
     prediction_factory = None
     project_tree = None
+    rank_candidates = None
 
     def build_draft_selector(draft):
         bind_overlay(draft, root / "draft_operators")
@@ -128,11 +129,13 @@ def load(context):
         if (root / "draft_norm.py").is_file():
             from .draft_norm import bind
             bind(draft, root, {"fuse_reduction": True})
-        if (root / "markov_selector.py").is_file():
+        build = rank_candidates
+        if build is None:
+            if not (root / "markov_selector.py").is_file():
+                return None
             from .markov_selector import build
-            selector = build(draft)
-            return project_tree(draft, selector) if project_tree is not None else selector
-        return None
+        selector = build(draft)
+        return project_tree(draft, selector) if project_tree is not None else selector
 
     if graph_options is not None:
         if (root / "dense_verifier.py").is_file():
@@ -173,7 +176,7 @@ def load(context):
 
     if "stage_providers" in context:
         def bind_stages(selected):
-            nonlocal project_tree, prediction_factory
+            nonlocal project_tree, prediction_factory, rank_candidates
             confirmed = {}
             for stage, slots in selected.items():
                 for slot, provider in slots.items():
@@ -187,6 +190,8 @@ def load(context):
                         prediction_factory = build(model.get_output_embeddings())
                     elif (stage, slot) == ("propose", "kv_cache"):
                         generate.new_dspark_draft_cache = build
+                    elif (stage, slot) == ("propose", "rank"):
+                        rank_candidates = build
                     elif (stage, slot) == ("propose", "tree_projection"):
                         project_tree = build
                     else:

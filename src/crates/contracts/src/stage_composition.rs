@@ -26,6 +26,8 @@ struct Slot {
 struct Provider {
     offers: StageContract,
     devices: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    requires_slots: BTreeMap<String, BTreeMap<String, StageContract>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -67,6 +69,15 @@ impl StageComposition {
                         }),
                     "provider {id} does not support {compute:?} at {stage}.{slot}"
                 );
+                for (peer_stage, slots) in &provider.requires_slots {
+                    for (peer_slot, required) in slots {
+                        let peer = self.stages.get(peer_stage).and_then(|s| s.get(peer_slot));
+                        ensure!(
+                            peer.is_some_and(|s| s.provider.is_some() && &s.requires == required),
+                            "provider {id} at {stage}.{slot} requires bound slot {peer_stage}.{peer_slot} with contract {required:?}"
+                        );
+                    }
+                }
                 result
                     .entry(stage.clone())
                     .or_default()
@@ -112,6 +123,33 @@ mod tests {
             assert!(resolve(spec, "cuda:0").is_err(), "{key}");
         }
         assert!(resolve(fixture(), "npu:1").is_err());
+    }
+
+    #[test]
+    fn selected_provider_can_require_another_bound_slot_by_contract() {
+        let mut spec = fixture();
+        let required = json!({"name":"token-rows","version":1,"attributes":{"layout":"padded"}});
+        spec["providers"]["packed"]["requires_slots"] = json!({"prepare":{"rows":required}});
+        let missing = resolve(spec.clone(), "cuda:0").unwrap_err().to_string();
+        assert!(missing.contains("prepare.rows"));
+        spec["stages"]["prepare"] = json!({"rows":{"requires":required,"optional":true}});
+        assert!(resolve(spec.clone(), "cuda:0").is_err());
+        for id in ["first", "replacement"] {
+            spec["providers"][id] = json!({"offers":required,"devices":["cuda"]});
+            spec["stages"]["prepare"]["rows"]["provider"] = json!(id);
+            assert_eq!(
+                resolve(spec.clone(), "cuda:0").unwrap()["prepare"]["rows"],
+                id
+            );
+        }
+        spec["providers"]["packed"]["requires_slots"]["prepare"]["rows"]["attributes"]["layout"] =
+            json!("packed");
+        assert!(resolve(spec.clone(), "cuda:0").is_err());
+        spec["stages"]["decode"]
+            .as_object_mut()
+            .unwrap()
+            .remove("verify");
+        assert!(resolve(spec, "cuda:0").is_ok());
     }
 
     #[test]

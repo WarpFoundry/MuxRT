@@ -488,6 +488,22 @@ An ABI 1 target may declare `stage_composition` when its model runner exposes re
 }
 ```
 
+A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder:
+
+```json
+{
+  "offers": {"name": "embedding.row-inputs", "version": 1},
+  "devices": ["cuda"],
+  "requires_slots": {
+    "encode": {
+      "turn": {"name": "embedding.turn", "version": 1, "attributes": {"unit": "texts"}}
+    }
+  }
+}
+```
+
+The deployment resolver checks that each referenced slot has a selected provider with the specified contract. An optional slot left unbound cannot satisfy the requirement. An unused provider imposes no constraints. The package can replace the implementation of a referenced slot with any compatible provider. These checks express which selections can coexist. The package still owns stage order and startup binding. Only the resolved provider IDs cross the worker load boundary.
+
 Contract name, version and all attributes must match. A provider must support each selected compute queue by family or exact ID. An optional slot may omit its provider. The release owns the implementation identified by each provider ID. Include implementation files in the release so a changed implementation gets a new revision and memory profile identity. For Python adapters selected with `source: installed`, the built-in profiling probe fingerprints the resolved entry module and its parent package initializers in the worker interpreter. A source change invalidates the cached measurement even when the model release and distribution versions stay fixed. An unresolved adapter disables persistent reuse for that launch. A package using separately installed Python implementation modules can also list their dotted import names in `memory_profile.python_modules`, for example `["installed_projection.storage"]`. The built-in worker probe fingerprints these modules without importing them. Changing a declared module invalidates the measurement even when its adapter entrypoint is unchanged. A missing fingerprint makes the profile private to the current launch. A custom identity probe receives installed adapter names in `MUXRT_PROFILE_ADAPTERS` and declared helper names in `MUXRT_PROFILE_MODULES`. Return each requested name and its source fingerprints under `python_modules` to enable persistent reuse. A version-only probe can still run the model and measure each launch. The cache key includes the location and SHA-256 of an external worker executable, resolved using the worker's PATH. Regular files passed as separate worker arguments are also identified by path and content. Large immutable arguments such as weight files can use `@release/...` paths to reuse the verified package identity. A regular file that cannot be fingerprinted requires a new measurement. Providers with independently updated native libraries can also report their revisions through their launcher's `profile_identity_args`. [Same-release CUDA recalibration](../tests/evidence/stage-composition/installed-provider-profile.json)
 
 For a fixed CUDA deployment, the launcher's identity probe, memory calibration worker and inference worker receive the plan's GPU UUID and the same asynchronous allocator configuration. A custom launcher can use those settings to identify its selected implementation. The persistent fixed-GPU profile key includes the effective launch environment. On upgrade, the first fixed launch recalibrates profiles recorded before that identity was included. [Measured launcher environments](../tests/evidence/stage-composition/fixed-worker-environment.json)

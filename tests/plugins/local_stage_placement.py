@@ -85,7 +85,10 @@ def trial():
         wrong["stage_composition"]["providers"]["local"]["offers"]["version"] = 2
         missing = json.loads(json.dumps(target))
         del missing["stage_composition"]["stages"]["encode"]["compute"]["provider"]
+        dependency = json.loads(json.dumps(target))
+        dependency["stage_composition"]["providers"]["local"]["requires_slots"] = {"encode": {"optional": contract}}
         manifest["targets"]["dual-queue"] = [
+            dict(dependency, profile="unbound-dependency"),
             dict(wrong, profile="wrong-version"),
             dict(missing, profile="missing-provider"),
             dict(target, profile="healthy"),
@@ -93,7 +96,7 @@ def trial():
         spec.write_text(json.dumps(manifest))
         catalog = json.loads(subprocess.check_output(cmd))
         assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
-        for profile in ("wrong-version", "missing-provider"):
+        for profile in ("wrong-version", "missing-provider", "unbound-dependency"):
             deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
             fail = subprocess.run(cmd, text=True, capture_output=True)
             assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr

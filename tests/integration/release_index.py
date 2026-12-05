@@ -90,6 +90,11 @@ def probe():
         python_only = package("incompatible-python", "test-arch", 1)
         python_spec = json.loads(staged_manifest.read_text())
         python_target = python_spec["targets"]["test"]
+        # This candidate matches the queue, but its kernel needs a missing input
+        # stage. Both resolvers must skip it before consulting its interpreter.
+        python_target["stage_composition"]["providers"]["native"].update(
+            devices=["cuda"], requires_slots={"prepare": {"rows": dict(name="token-rows", version=1)}}
+        )
         del python_target["native_worker"]
         python_target["entrypoint"] = "model:load"
         python_spec["files"] = ["model.py"]

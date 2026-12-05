@@ -443,6 +443,11 @@ def describe_targets(folder, args, queues, root, binders, *, selected_profile=No
                             selected_profile=selected_profile)
 
 
+def same_stage_contract(required, offered):
+    return (required["name"] == offered["name"] and required["version"] == offered["version"]
+            and required.get("attributes", {}) == offered.get("attributes", {}))
+
+
 def check_stage_placement(composition, device):
     # An unselected provider does not constrain placement. Native validation
     # still checks the complete ABI declaration before any worker starts.
@@ -458,14 +463,20 @@ def check_stage_placement(composition, device):
             if selected is None:
                 raise IncompatibleTarget(f"{location}: unknown provider {provider}")
             needed, offered = requirement["requires"], selected["offers"]
-            if (needed["name"] != offered["name"] or needed["version"] != offered["version"]
-                    or needed.get("attributes", {}) != offered.get("attributes", {})):
+            if not same_stage_contract(needed, offered):
                 raise IncompatibleTarget(f"{location}: incompatible contract for {provider}")
             supported = selected["devices"]
             if device not in supported and device.partition(":")[0] not in supported:
                 raise IncompatibleTarget(
                     f"{location}: provider {provider} cannot execute on {device}"
                 )
+            for peer_stage, slots_needed in selected.get("requires_slots", {}).items():
+                for peer_slot, contract in slots_needed.items():
+                    peer = composition["stages"].get(peer_stage, {}).get(peer_slot)
+                    if not peer or peer.get("provider") is None or not same_stage_contract(contract, peer["requires"]):
+                        raise IncompatibleTarget(
+                            f"{location}: provider {provider} requires bound slot {peer_stage}.{peer_slot} with contract {contract}"
+                        )
 
 
 def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False, selected_profile=None):

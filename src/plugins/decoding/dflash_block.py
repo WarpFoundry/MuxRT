@@ -57,10 +57,10 @@ class DFlash:
             if continuation_length and not callable(getattr(draft, "propose_from_hidden", None)):
                 raise ValueError("a draft continuation needs a path-conditioned proposer")
             lengths = (continuation_length,) if continuation_length else (1,) * sibling_count
+            from plugins.decoding.tree_rows import TreeRows
             self.parents = branch_layout(width - 1, lengths)
-        self.children = [[] for _ in self.parents]
-        for node, parent in enumerate(self.parents[1:], 1):
-            self.children[parent].append(node)
+            self.tree_rows = TreeRows(self.parents, self.target.device)
+        self.children = self.tree_rows.children if self.parents else []
         self.plugin_warmups = {**getattr(base, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
 
     def __getattr__(self, name):
@@ -192,12 +192,11 @@ class DFlash:
         s.proposed += count - 1
         s.rounds += 1
         s.ended = emitted[-1] in s.stop
-        indices = nodes.new_tensor(path)
-        s.out[:, s.emitted:s.emitted + len(path)] = prediction.index_select(1, indices)
+        s.out[:, s.emitted:s.emitted + len(path)] = self.tree_rows.select(prediction, path[-1])
         s.emitted += len(path)
         if s.emitted < s.cap and not s.ended:
             s.target_cache.commit_tree(path)
-            s.features = torch.cat(taps, dim=-1).index_select(1, indices)
+            s.features = self.tree_rows.features(taps, path[-1])
 
     def proposals(self, hidden, anchor, previous, forks):
         proposer = getattr(self.draft, "propose_from_hidden", None)

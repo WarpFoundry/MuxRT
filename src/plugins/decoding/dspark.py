@@ -48,7 +48,9 @@ class DSpark:
             if threshold or extension_width or lookup_width or not can_rank:
                 raise ValueError("side branches require full learned proposals and a top-two selector")
             self.branch_lengths = tuple(branch_lengths) if branch_lengths else (1,) * self.proposal_width
+            from plugins.decoding.tree_rows import TreeRows
             self.tree_parents = branch_layout(self.proposal_width, self.branch_lengths)
+            self.tree_rows = TreeRows(self.tree_parents, self.decoder.device)
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
 
     def open(self, task, payload):
@@ -315,9 +317,7 @@ class DSpark:
         from plugins.decoding.verification import greedy_tree_commit
 
         parents = self.tree_parents
-        children = [[] for _ in parents]
-        for node, parent in enumerate(parents[1:], 1):
-            children[parent].append(node)
+        children = self.tree_rows.children
         width = self.proposal_width
         result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
         uniform_siblings = self.branch_lengths == (1,) * width
@@ -369,12 +369,7 @@ class DSpark:
             verifier.commit_tree(path)
             start += len(emitted)
             current = predictions[:, last:last + 1].clone()
-            # Nodes on a committed path have strictly increasing indices starting at zero.
-            if last == len(path) - 1:
-                features = torch.cat([tap[:, :len(path)] for tap in taps], dim=-1)
-            else:
-                indices = current.new_tensor(path)
-                features = torch.cat(taps, dim=-1).index_select(1, indices)
+            features = self.tree_rows.features(taps, last)
             yield step
 
 

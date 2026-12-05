@@ -33,6 +33,28 @@ class SpeculativeTree(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.traverse(choices, limit=-1)
 
+    def test_device_rows_follow_each_committed_path_and_own_next_round_features(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("device row selection needs the optional torch worker")
+        from plugins.decoding.tree_rows import TreeRows
+
+        tree = TreeRows(self.parents, "cpu")
+        self.assertEqual(tree.children, self.children)
+        data = torch.arange(2 * len(self.parents) * 3).reshape(2, len(self.parents), 3)
+        for node in range(len(self.parents)):
+            path = [node]
+            while path[-1]:
+                path.append(self.parents[path[-1]])
+            path.reverse()
+            tap = data.clone()
+            expected = torch.cat((tap[:, path], tap[:, path]), dim=-1)
+            self.assertTrue(torch.equal(tree.select(tap, node), tap[:, path]))
+            features = tree.features([tap, tap], node)
+            tap.zero_()  # Another graph replay reuses its borrowed outputs.
+            self.assertTrue(torch.equal(features, expected))
+
     def test_depth_budget(self):
         self.assertEqual(branch_layout(3, (0, 2)), (-1, 0, 1, 2, 1, 4))
         for lengths in ((), (0, 0), (1, -1), (1, 1, 2), (0, 0, 0, 1)):

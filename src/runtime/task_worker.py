@@ -13,7 +13,7 @@ from runtime.activation import activate
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
-from plugins.tasks.one_shot import ModelOutputError, forward_result
+from runtime.forward import ModelOutputError, forward_result
 
 
 def batch_row(row, *, step=False):

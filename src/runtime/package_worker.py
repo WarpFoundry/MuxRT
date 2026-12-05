@@ -8,7 +8,7 @@ from pathlib import Path
 from types import ModuleType
 
 from task_worker import serve
-from plugins.tasks.one_shot import SingleForward
+from runtime.forward import SingleForward
 
 from runtime.extension import load_module
 from runtime.session_checkpoint import PackageCheckpoint

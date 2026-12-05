@@ -1,0 +1,23 @@
+{
+  "package": "BGE-small-zh-v1.5-Prepared-Row4",
+  "files": {
+    "assets/weights/1_Pooling/config.json": "aaa8861589f80c961a03cc86c7eeaef7605c1676b9ab55329d33a304738769c6",
+    "assets/weights/README.md": "c48a4eeea77f6b1d38b48ec1c5b8d4f86d5550cc43fa345a0db1b2ca1d082369",
+    "assets/weights/config.json": "3853a7979202c348751b753e36f579c41d8da7d36af617d3d907e1fc9b441f2a",
+    "assets/weights/config_sentence_transformers.json": "940d5f50db195fa6e5e6a4f122c095f77880de259d74b14a65779ed48bdd7c56",
+    "assets/weights/model.safetensors": "354763b9b1357bc9c44f62c6be2276321081ed2567773608c0d0785b61d5a026",
+    "assets/weights/modules.json": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+    "assets/weights/sentence_bert_config.json": "84e39fda68ccbff05bfa723ae9c0e70e23e2ec373b76e0f8c6e71af72a693cbf",
+    "assets/weights/special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+    "assets/weights/tokenizer.json": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+    "assets/weights/tokenizer_config.json": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+    "assets/weights/vocab.txt": "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c",
+    "muxrt_model.json": "b5f3e455d616d5c3b2ba277bef36b69b6e909a8e2c1558391bd36ef1e0e1f665",
+    "worker/bge.py": "7307d3c489f17d2aeb9975d1dbba4135af5d6113f78e4a4d34d0b354fcd21c56",
+    "worker/embedding_row_inputs.py": "d848c6bb532928b927d5f6336de60f4cd1130ae9f541dcec8cea3ffc1492ae2a",
+    "worker/embedding_row_turn.py": "cee02038b2cb41af78ce2d0ae1575cc4a0c8753291b3af932cf48ad0a7fc2523",
+    "worker/embedding_stage_worker.py": "9257bc5a6c8cea7589ea5cf4a9d66d43640cb8a234eaf6f3361fab7d25fe1710",
+    "worker/whisper.py": "6fc6ff34de3c63901db3a6c82915d4113059afff2dd1fac48a7a379292158f13",
+    "worker/worker.py": "7dbc7c08bde0d94ae0a495f719140dee5496306252a3de54fd82ead6643b46e4"
+  }
+}

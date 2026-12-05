@@ -1,0 +1,26 @@
+{
+  "controller": "13d4b365bc50e4ab195b4aa5dd137f0a00736dfd94bb28c0e98253b84517e10c",
+  "sdk_sha256": "4b5e87813bd3483c180a9f9b9c45a42a303232170d6f544bdf183e240594bc68",
+  "plan": "bge-small-zh-v1.5@b019533e8628a35c969790c9b74e8972114bc0065d75a4b47235c6eaee78bff5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "stage_bindings": {
+    "encode": {
+      "forward": "embedding.cuda.cls-graph",
+      "turn": "embedding.cuda.prepared-row-turn"
+    },
+    "prepare": {
+      "tokenize": "embedding.tokenizer.ids-only"
+    }
+  },
+  "fixed_mib": {
+    "cpu:0": 1088,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+  },
+  "output_sha256": [
+    "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1",
+    "01771e9244cb0ef7982095c2271a61e14c787a78fe9b99210611e58b32243879",
+    "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+  ],
+  "tokens": 2666,
+  "over_limit": "text exceeds model context",
+  "same_id_retry": true
+}

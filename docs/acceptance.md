@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Cross-stage compatibility and mixed-model scheduling
+
+A release can require another stage to provide a compatible input or execution contract. A cold HTTP deployment exercised both a compatible package and an update missing a required slot. The local SDK and service returned identical embedding results. In the staggered replay, median decision latency decreased from 4.09 to 3.64 ms. In the simultaneous four-model replay, decision P95 decreased from 14.43 to 12.03 ms while its median increased from 3.02 to 6.76 ms. All 388 frozen language requests reproduced their tokens. The twelve pooled rates were below their historical peaks on this start. [Full replay and archived receipts](../tests/evidence/stage-composition/mixed/embedding-row-turns/prepared-inputs/README.md)
+
 ## Plugin composition and fixed device receipts
 
 The same external projection package ran through the SDK and service with default weights, with a stage-selected operator, and with an additional outer adapter in both cases. A model modifying its input configuration and device context could not replace the worker's fixed allocation receipt. A physical Intel NPU denoiser returned the same result through both entry points. The CUDA single-call crossover, concurrent ASR/embedding/generation/decision replay, Omni text responses, DDIM image checksums and per-panel language throughput are recorded separately. [Release qualification](../tests/evidence/stage-composition/worker-pipe/terminal-forward/README.md) · [Layer and ownership diagram](multi-model-execution.md#from-a-deployment-to-a-running-request)

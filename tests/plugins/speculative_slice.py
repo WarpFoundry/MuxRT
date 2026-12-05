@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
+from runtime.cooperation import run_slice
 from runtime.speculation import decode_slice
 
 
@@ -20,6 +21,21 @@ class DecodeSlice(unittest.TestCase):
         events = iter([report(count=3), report(count=2), report(output=[2, 3])])
         self.assertEqual(decode_slice(lambda _: next(events), None, max_rounds=5),
                          report(count=6, output=[2, 3]))
+
+    def test_legacy_next_phase_is_an_immediate_boundary(self):
+        first = report(next_phase="verify")
+        self.assertIs(decode_slice(next, iter([first]), max_rounds=2), first)
+
+    def test_package_can_group_a_custom_phase_and_preserve_its_handoff(self):
+        for boundary in (dict(next_phase="emit"), dict(input_boundary={"sequence": 2}),
+                         dict(telemetry={"remaining": 3}), dict(output=[42])):
+            first = report("encode_tiles", count=3, next_phase="encode_tiles")
+            final = report("encode_tiles", count=2, **boundary)
+            steps = iter([first, final, "unconsumed"])
+            actual = run_slice(next, steps, phases=("encode_tiles",), max_steps=8,
+                               follow_next_phase=True)
+            self.assertEqual(actual, report("encode_tiles", count=5, **boundary))
+            self.assertEqual(next(steps), "unconsumed")
 
     def test_budget_or_round_limit_can_yield(self):
         for limit, budget, expected in [(4, 0, 1), (2, None, 2), (1, None, 1)]:

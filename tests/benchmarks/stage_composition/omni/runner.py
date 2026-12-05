@@ -54,21 +54,13 @@ class Thinker:
         return confirmed
 
     def enable_text_turns(self):
-        from runtime.speculation import decode_slice
+        from runtime.cooperation import run_slice
 
         single = self.step
 
-        def advance(state):
-            result = single(state)
-            if result["phase"] == "decode" and result.get("next_phase") == "decode":
-                del result["next_phase"]
-            return result
-
         def step(state, budget_ms=None):
-            result = decode_slice(advance, state, max_rounds=4, budget_ms=budget_ms)
-            if result["phase"] == "decode" and "output" not in result:
-                result["next_phase"] = "decode"
-            return result
+            return run_slice(single, state, phases=("decode",), max_steps=4,
+                             budget_ms=budget_ms, follow_next_phase=True)
 
         self.step = self.step_with_budget = step
 

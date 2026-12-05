@@ -58,6 +58,15 @@ flowchart TD
 
 The service schedules competing requests. The standalone SDK can drive its admitted instance directly. Both use the worker's load receipt. For a one-call package the first command can return the terminal result. A streaming or iterative package returns progress at the boundaries it implements. Stage selection and adapter construction run at load time. The worker calls its selected operators locally during each turn. [Instance commands](../src/crates/muxrt/src/worker/command.rs) · [Adapter composition](../src/runtime/activation.py) · [SDK and service regression](../tests/plugins/task_runner.py)
 
+A Python runner can combine completed steps of a package-selected phase with
+`runtime.cooperation.run_slice`. The package supplies the eligible phase names,
+work units and maximum step count. The instance checks its yield hint and time
+budget between steps. An input boundary, terminal output, telemetry or announced
+phase change returns control to the host. The Omni package enables this for its
+text stage while retaining separate audio, vision and prefill turns. ABI 1
+speculative decoders retain their existing two-phase policy. [Shared turn primitive](../src/runtime/cooperation.py) · [Omni binding](../tests/benchmarks/stage_composition/omni/runner.py) · [Same-device scheduling regression](../tests/scheduler/arrival_yield.py)
+
+
 A capability provider can require another slot in the same release. The local catalog and native deployment resolver check the selected contracts and placement before worker startup. For example, an embedding package can declare a host input preparation provider that requires an encoder able to consume independent row groups. The instance binds its provider and retains prepared inputs across a scheduler handoff. The global scheduler receives the committed phase and work count. [Contract and compatibility rules](model-packages.md#stage-bindings) · [End-to-end qualification](../tests/evidence/stage-composition/mixed/embedding-row-turns/prepared-inputs/README.md)
 
 When the service loads a deployment, it indexes the release probes by logical model and task. A named request checks the releases for that model. A task-only request checks the releases that advertise the task. This index belongs to the service's immutable deployment catalog. Request input, device readiness, current grants and worker recovery remain live routing checks. The standalone dispatcher can still operate on its own catalog.

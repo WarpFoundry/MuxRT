@@ -14,7 +14,7 @@ from tests.runtime.package_checkpoints import serve
 WORKER = """
 from pathlib import Path
 import time
-from runtime.speculation import decode_slice
+from runtime.cooperation import run_slice
 from runtime.task_worker import serve
 
 class Stream:
@@ -34,7 +34,7 @@ class Worker:
             if state.value is None:
                 return dict(phase="listen", input_boundary={})
             return dict(phase="finish", output=state.value)
-        return decode_slice(self.advance, state, max_rounds=8)
+        return run_slice(self.advance, state, phases=("denoise",), max_steps=8, follow_next_phase=True)
 
     def advance(self, state):
         state["count"] += 1
@@ -43,7 +43,7 @@ class Worker:
             gate.with_suffix(".entered").touch()
             while not gate.exists():
                 time.sleep(.001)
-        report = dict(phase="verify", work=dict(unit="rounds",count=1))
+        report = dict(phase="denoise", next_phase="denoise", work=dict(unit="noise_steps", count=1))
         if state["count"] == state["limit"]:
             report["output"] = state["count"]
         return report

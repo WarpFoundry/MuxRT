@@ -1,7 +1,7 @@
 """Greedy proposal verification for decoders with host-visible token IDs."""
 
 
-from runtime.cooperation import yield_requested
+from runtime.cooperation import run_slice
 
 
 def greedy_commit(proposed, target_tokens, remaining, stop_ids=()):
@@ -27,43 +27,9 @@ def greedy_commit(proposed, target_tokens, remaining, stop_ids=()):
 
 
 def decode_slice(advance, state, *, max_rounds, budget_ms=None):
-    """Run consecutive homogeneous verifier rounds within one cooperative step.
-
-    The caller guarantees that a running decode/verify phase has a stable work
-    unit until completion. Prefill and any other phase return immediately.
-    The scheduler sees one progress report and checks cancellation at the
-    next step boundary. One round always runs, even for a zero budget.
-    """
-    if max_rounds < 1:
-        raise ValueError('a decoding slice needs at least one round')
-    if max_rounds == 1:
-        return advance(state)
-
-    from time import perf_counter
-
-    started = perf_counter()
-    deadline = None if budget_ms is None else started + budget_ms * 0.001
-    result = advance(state)
-    phase = result.get('phase')
-    if phase not in ('decode', 'verify') or result.keys() != {'phase', 'work'}:
-        return result
-    unit = result['work']['unit']
-    count = result['work']['count']
-    for _ in range(1, max_rounds):
-        if yield_requested():
-            break
-        if deadline is not None:
-            now = perf_counter()
-            if now + (now - started) >= deadline:
-                break
-            started = now
-        result = advance(state)
-        if result.get('phase') != phase or result['work']['unit'] != unit:
-            raise ValueError('decoder changed phase or work unit within a granted slice')
-        count += result['work']['count']
-        if result.keys() != {'phase', 'work'}:
-            break
-    return dict(result, work=dict(result['work'], count=count))
+    """Combine plain decode or verification reports using the ABI 1 turn policy."""
+    return run_slice(advance, state, phases=("decode", "verify"), max_steps=max_rounds,
+                     budget_ms=budget_ms)
 
 
 def greedy_tree_commit(node_tokens, predictions, children, remaining, stops):

@@ -13,6 +13,28 @@ from tests.runtime.package_checkpoints import serve
 
 
 class TaskRunner(unittest.TestCase):
+    def test_package_cannot_change_the_selected_provider_during_activation(self):
+        with TemporaryDirectory() as directory:
+            entry = Path(directory) / "model.py"
+            entry.write_text("""
+def load_model(context):
+    def predict(task, value):
+        return value
+    def bind(selected):
+        selected["score"]["projection"] = "different"
+        return selected
+    predict.bind_stages = bind
+    return predict
+""")
+            plan = dict(compute=["cpu:0"], options=dict(entry=str(entry), revision="local"),
+                        stage_bindings={"score": {"projection": "dense"}})
+            commands = [dict(op="load", plan=plan), dict(op="unload")]
+            wire = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(row) + "\n" for row in commands), text=True,
+            )
+            self.assertIn("did not bind the selected stage providers", json.loads(wire.splitlines()[0]).get("error", ""))
+
     def test_selected_stage_installs_hooks_on_the_final_runner_before_validation(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

@@ -139,6 +139,7 @@ def load_model(context):
         runtime.mkdir(parents=True)
         for name in [
             "__init__.py",
+            "activation.py",
             "device_plugins.py",
             "model_package.py",
             "extension.py",

@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # ABI 1 extensions may import a bundled plugin by its original Python name.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "compat/plugin-paths"))
+from runtime.activation import activate
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
@@ -176,36 +177,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 if not req["reset"] and read_pools:
                     result["resident_pool"] = read_pools().get(req["domain"])
             elif op == "load":
-                req["plan"].pop("_fixed_device_receipt", None)
-                loaded_plan = req["plan"]
-                backend = load(loaded_plan)
-                selected = loaded_plan.get("stage_bindings")
-                if selected is not None:
-                    bind = getattr(backend, "bind_stages", None)
-                    if selected and not callable(bind):
-                        raise ValueError("package must implement bind_stages for the selected providers")
-                    confirmed = bind(selected) if selected else {}
-                    if confirmed != selected:
-                        raise ValueError("worker did not bind the selected stage providers")
-                if prepare_runner is not None:
-                    backend = prepare_runner(loaded_plan, backend)
-                device_receipt = req["plan"].get("_fixed_device_receipt")
+                plan = req["plan"]
+                backend, checkpoint, result = activate(plan, load, prepare_runner, checkpoint_factory)
+                loaded_plan = plan
+                device_receipt = plan.get("_fixed_device_receipt")
                 next_work = getattr(backend, "next_work_mib", None)
                 read_pools = getattr(backend, "resident_pool_bytes", None)
                 resident_demand = getattr(backend, "resident_demand", None)
-                result = getattr(backend, "load_report", None)
-                if selected is not None:
-                    if result is not None and not isinstance(result, dict):
-                        result = {"model_report": result}
-                    result = dict(result or {}, stage_bindings=confirmed)
-                if checkpoint_factory is not None:
-                    checkpoint = checkpoint_factory(req["plan"], backend)
-                    if isinstance(result, dict):
-                        result = {k:v for k,v in result.items() if k not in ("snapshot_protocol","snapshot_group","host_checkpoint","verified_input_snapshot")}
-                    if checkpoint is not None:
-                        result = dict(result or {}, snapshot_group=checkpoint.group, snapshot_protocol=checkpoint.protocol, host_checkpoint="directory-v1")
-                        if getattr(checkpoint, "verified_input_snapshot", False):
-                            result["verified_input_snapshot"] = True
             elif op == "trim_memory":
                 result = backend.trim_memory(req["domain"], req["mib"], keep_page_quota=req.get("keep_page_quota", False))
             elif op == "renew_resident":

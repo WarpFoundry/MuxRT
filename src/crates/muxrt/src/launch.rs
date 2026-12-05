@@ -41,10 +41,42 @@ pub(crate) fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memor
         .filter(|(d, n)| **n > 0 && cat.devices.contains_key(*d))
         .map(|(d, n)| (d.clone(), *n))
         .collect();
-    for d in plan.compute.iter().filter(|d| d.starts_with("cuda:GPU-")) {
+    for d in plan.compute.iter().filter(|d| {
+        d.starts_with("cuda:GPU-") && cat.devices.contains_key(*d) && cat.uses_domain(d, d)
+    }) {
         domains.entry(d.clone()).or_default();
     }
     domains
+}
+
+/// The CUDA allocator takes a physical domain; a provider-owned worker can confirm its own backing.
+pub(crate) fn fixed_cuda_domain<'a>(cat: &'a Catalog, queue: &'a str) -> Result<Option<&'a str>> {
+    if queue.starts_with("cuda:")
+        && cat.devices.contains_key(queue)
+        && cat.uses_domain(queue, queue)
+    {
+        // ABI 1 catalogs may have no separate compute inventory.
+        return Ok(Some(queue));
+    }
+    let Some(device) = cat
+        .compute_devices
+        .get(queue)
+        .filter(|d| d.provider == "cuda")
+    else {
+        return Ok(None);
+    };
+    let mut domains = device
+        .memory_domains
+        .iter()
+        .filter(|d| d.starts_with("cuda:"));
+    let domain = domains
+        .next()
+        .context("CUDA queue has no physical CUDA pool domain")?;
+    ensure!(
+        domains.next().is_none(),
+        "CUDA queue has ambiguous fixed pool domains"
+    );
+    Ok(Some(domain))
 }
 
 pub(super) fn domain_path(d: &str) -> Result<PathBuf> {

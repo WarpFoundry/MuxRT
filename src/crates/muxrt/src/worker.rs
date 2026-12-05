@@ -363,7 +363,7 @@ impl Instance {
             plan.fixed_memory.is_none(),
             "fixed instance requires catalog admission"
         );
-        Self::launch(plugin, plan, root, journal, true)
+        Self::launch(plugin, plan, root, journal, true, None)
     }
 
     /// Launch after the host received the install receipt. This path uses local files only.
@@ -377,7 +377,7 @@ impl Instance {
             plan.fixed_memory.is_none(),
             "fixed instance requires catalog admission"
         );
-        Self::launch(plugin, plan, root, journal, false)
+        Self::launch(plugin, plan, root, journal, false, None)
     }
 
     pub fn load_admitted(
@@ -389,7 +389,17 @@ impl Instance {
         journal: Journal,
     ) -> Result<Self> {
         let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
-        let mut worker = Self::launch(plugin, plan, root, journal, false)?;
+        let pool = if plan.fixed_memory.is_some() {
+            crate::launch::fixed_cuda_domain(
+                catalog,
+                plan.compute
+                    .first()
+                    .context("fixed plan needs a compute queue")?,
+            )?
+        } else {
+            None
+        };
+        let mut worker = Self::launch(plugin, plan, root, journal, false, pool)?;
         if plan.fixed_memory.is_some() {
             worker.grants = crate::launch_leases::publish(&plan.fixed_peak(), worker.worker_pid())?;
         }
@@ -401,6 +411,7 @@ impl Instance {
         root: &Path,
         journal: Journal,
         install: bool,
+        cuda_pool_domain: Option<&str>,
     ) -> Result<Self> {
         let since = Instant::now();
         let log = WorkerLog::new(journal.clone(), plan);
@@ -425,9 +436,12 @@ impl Instance {
                     *prepared.resident_mib.entry(domain).or_default() += amount;
                 }
                 let domain = &prepared.compute[0];
-                if domain.starts_with("cuda:") {
+                if let Some(pool) = cuda_pool_domain {
+                    let mib = peak
+                        .get(pool)
+                        .context("fixed CUDA plan requires a peak budget for its physical pool")?;
                     peer.checked(
-                        json!({"op":"prepare_fixed_pool", "domain":domain, "peak_mib":peak[domain],
+                        json!({"op":"prepare_fixed_pool", "domain":pool, "peak_mib":mib,
                         "outside_pool_mib":fixed.outside_pool_mib}),
                     )?;
                 }

@@ -106,3 +106,48 @@ for line in sys.stdin:
     }
     Ok(())
 }
+
+#[test]
+fn fixed_backing_follows_the_physical_pool_of_the_provider() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(
+        dir.path().join("worker.py"),
+        r#"import json, sys
+for line in sys.stdin:
+    frame = json.loads(line)
+    op = frame["op"]
+    if op == "prepare_fixed_pool":
+        with open("pool", "w") as f:
+            json.dump([frame["domain"], frame["peak_mib"]], f)
+    result = {"hello": {"abi": 1}, "fixed_ready": {"backed_bytes": 1048576}}.get(op)
+    print(json.dumps({"ok": result}), flush=True)
+    if op == "unload": break
+"#,
+    )?;
+    for (queue, provider, domain, expect_pool) in [
+        ("cuda:GPU-test-shared", "site", "site-memory", false),
+        ("gpu-queue", "cuda", "cuda:test-domain", true),
+    ] {
+        let manifest = json!({"version":1,"devices":{domain:64},
+            "compute_devices":{queue:{"ready":true,"provider":provider,"memory_domains":[domain]}},
+            "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+            "plans":[{"id":"p","model":"example","tasks":["test"],"plugin":"p","compute":[queue],
+                "max_sessions":1,"fixed_memory":{"outside_pool_mib":0},
+                "resident_mib":{domain:1},"work_mib":{},"session_mib":{}}]});
+        let catalog: Catalog = serde_json::from_value(manifest)?;
+        let worker = Executor::load(&catalog, "p", dir.path())?;
+        assert_eq!(
+            worker.load_report()["fixed_memory"]["reserved_mib"],
+            json!({domain:1})
+        );
+        let pool = dir.path().join("pool");
+        assert_eq!(pool.exists(), expect_pool);
+        if expect_pool {
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&std::fs::read(pool)?)?,
+                json!([domain, 1])
+            );
+        }
+    }
+    Ok(())
+}

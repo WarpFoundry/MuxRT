@@ -12,6 +12,17 @@
 | [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures) and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
 | [docs](.) | Deployment guides, architecture, and verification records. |
 
+## Execution layers
+
+| Layer | Owns | Boundary |
+| --- | --- | --- |
+| Access and deployment | The SDK, service entry points and deployment resolver select a compatible release, queue, stage bindings and shape limits. | Both entry points use the same [plan contract](../src/crates/contracts/src/plan_validation.rs). A model package can keep a fused pipeline opaque or declare individual [stage slots](../src/crates/contracts/src/stage_composition.rs). |
+| Machine control | The [dispatcher](../src/crates/dispatch/src/queue.rs) owns the request queue, deadline policy, session routing and grant accounting across instances. | Commands and progress name work and resource domains. The dispatcher can schedule the next turn at an execution boundary without importing model code. |
+| Instance execution | The [executor](../src/crates/muxrt/src/worker.rs) owns the worker connection. The [Python activator](../src/runtime/activation.py) checks the resolved bindings before the runner serves its first request. Native model packages can implement the same worker protocol directly. | The worker owns live sessions and device allocations. It confirms backing and completed work to the host. A replacement has its own connection and grant lifetime. |
+| Model and device implementations | The model package defines its task stages, weights, operators and safe yield points. Device providers identify compute queues and physical memory domains. | A decoding implementation can bind to a compatible text stage in a speech or multimodal package. Its verifier, draft state and row selections stay in the worker. A denoising stage can advance a whole device step under the same scheduler. |
+
+A new model family supplies its stage sequence through the model package. An existing family with a different kernel or decoder can select a new stage provider under the same contract. A new device implements discovery and execution in the device layer. An independently loaded SDK instance uses the execution and implementation layers directly, while the shared service adds machine-wide scheduling.
+
 Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.
 
 The root `plugins` symlink supports legacy paths for shared runtime and device plugins. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`.

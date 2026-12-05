@@ -79,6 +79,16 @@ pub(super) fn cache_file(
     } else {
         false
     };
+    // An external device context may allocate persistent buffers during package startup.
+    // Release-local contexts are already identified by the plan's artifact digests.
+    if let Some(context) = plan.options["package_context"].as_str() {
+        if !context.starts_with("@release/") || plan.release.is_empty() {
+            match file_identity(&root.join(context)) {
+                Some(identity) => hash.update(serde_json::to_vec(&("package_context", identity))?),
+                None => command_known = false,
+            }
+        }
+    }
     for name in &plugin.args {
         if name.starts_with("@release/") && !plan.release.is_empty() {
             continue;

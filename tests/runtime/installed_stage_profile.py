@@ -13,7 +13,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
 
-def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False, prime_with=None):
+def trial(root, python, binary, *, helper=False, opaque_probe=False, change_launcher=False, change_script=False, change_context=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -52,13 +52,17 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
         env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
                    PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
-    if change_script:
+    if change_script or change_context:
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
+    if change_context:
+        context_file = root / "allocation_context.py"
+        plan["options"]["package_context"] = str(context_file)
+    if change_script:
         script = root / "worker-entry.py"
         deployment["plugins"][plan["plugin"]]["args"].insert(0, script.name)
     rows = []
@@ -87,6 +91,17 @@ def trial(root, python, binary, *, helper=False, opaque_probe=False, change_laun
                 'os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
             )
             os.utime(script, ns=(1_000_000_000, 1_000_000_000))
+        extent = "SIZE"
+        if change_context:
+            allocation = ""
+            extent = 'context["provider"]["extent"]'
+            context_file.write_text(f'def load_context(plan): return {{"extent": int("{size:08d}")}}\n')
+            os.utime(context_file, ns=(1_000_000_000, 1_000_000_000))
+            if i == 0:
+                # A timestamp-valid cache for the old, same-size file survives replacement.
+                import py_compile
+                py_compile.compile(str(context_file), doraise=True,
+                                   invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
         (module / "runner.py").write_text(f"""import torch
 {allocation}
 
@@ -94,7 +109,7 @@ def attach(weight, context, options):
     table = None
     def bind(selected):
         nonlocal table
-        table = torch.full((SIZE,), weight, device="cuda", dtype=torch.int8)
+        table = torch.full(({extent},), weight, device="cuda", dtype=torch.int8)
         return selected
     def predict(task, values):
         return [int(table[0].item()) * x for x in values]
@@ -125,12 +140,13 @@ if __name__ == "__main__":
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
+    mode.add_argument("--change-context", action="store_true", help="replace a device context at the same size and mtime")
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(), helper=args.helper,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
-                     change_script=args.change_script, prime_with=args.prime_cache_with)
+                     change_script=args.change_script, change_context=args.change_context, prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     if args.prime_cache_with:

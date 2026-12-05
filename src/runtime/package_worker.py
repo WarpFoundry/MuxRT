@@ -25,7 +25,7 @@ def load(plan):
     }
     receipt = None
     if provider := plan["options"].get("package_context"):
-        context["provider"] = load_module(provider).load_context(plan)
+        context["provider"] = load_module(provider, source_identity=True).load_context(plan)
         receipt = deepcopy(context["provider"].get("fixed_memory"))
     module = plan["options"].get("package_module")
     adapters = [plan["options"][role] for role in ("task_runner", "speculative_decoding")

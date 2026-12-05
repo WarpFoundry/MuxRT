@@ -1,0 +1,314 @@
+{
+  "counted-sessions": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn",
+        "capture": "embedding.cuda.pinned-result"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "cancelled": 1,
+    "checked": [
+      {
+        "session": 3,
+        "rows": 8,
+        "turn_rows": [
+          8
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 2,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 0,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      }
+    ]
+  },
+  "full-sessions": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn",
+        "capture": "embedding.cuda.pinned-io"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "cancelled": 1,
+    "checked": [
+      {
+        "session": 3,
+        "rows": 8,
+        "turn_rows": [
+          8
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 2,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 0,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      }
+    ]
+  },
+  "output-sessions": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn",
+        "capture": "embedding.cuda.pinned-result"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "cancelled": 1,
+    "checked": [
+      {
+        "session": 3,
+        "rows": 8,
+        "turn_rows": [
+          8
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 2,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 0,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      }
+    ]
+  },
+  "qualified-sessions": {
+    "bindings": {
+      "encode": {
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn",
+        "capture": "embedding.cuda.pinned-io"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "cancelled": 1,
+    "checked": [
+      {
+        "session": 3,
+        "rows": 8,
+        "turn_rows": [
+          8
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 2,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      },
+      {
+        "session": 0,
+        "rows": 8,
+        "turn_rows": [
+          0,
+          4,
+          4
+        ],
+        "tokens": 2666
+      }
+    ]
+  },
+  "counted-retirement": {
+    "plan": "bge-small-zh-v1.5@3d2ba9d29d5bac7a9238f9461038bbc16124dab5a9862da6d5ad7422b1aede5f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "bindings": {
+      "encode": {
+        "capture": "embedding.cuda.pinned-result",
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "exits": [
+      {
+        "shutdown": "eof",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      },
+      {
+        "shutdown": "unload",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      }
+    ]
+  },
+  "full-retirement": {
+    "plan": "bge-small-zh-v1.5@4688e64a6b7e2b849c554ccae00b673566f6fb0e4ba5ad5615432cc14575a1fc@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "bindings": {
+      "encode": {
+        "capture": "embedding.cuda.pinned-io",
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "exits": [
+      {
+        "shutdown": "eof",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      },
+      {
+        "shutdown": "unload",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      }
+    ]
+  },
+  "output-retirement": {
+    "plan": "bge-small-zh-v1.5@d4c4aaa750e96fe21bb34767f5ed088388de0636c18b40e59c38684844f573e7@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "bindings": {
+      "encode": {
+        "capture": "embedding.cuda.pinned-result",
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "exits": [
+      {
+        "shutdown": "eof",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      },
+      {
+        "shutdown": "unload",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      }
+    ]
+  },
+  "qualified-retirement": {
+    "plan": "bge-small-zh-v1.5@74d6710b7c4e45625e25df4de1496962c473ce8a4ade607debce1d443aade077@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "bindings": {
+      "encode": {
+        "capture": "embedding.cuda.pinned-io",
+        "forward": "embedding.cuda.cls-graph",
+        "turn": "embedding.cuda.prepared-row-turn"
+      },
+      "prepare": {
+        "tokenize": "embedding.tokenizer.all-inputs"
+      }
+    },
+    "exits": [
+      {
+        "shutdown": "eof",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      },
+      {
+        "shutdown": "unload",
+        "status": 0,
+        "allocator_warning": false,
+        "accelerator_error": false,
+        "usage": {
+          "input_tokens": 2666
+        },
+        "output_sha256": "47367c3054e8071b88a8654c02ec4ca1317ace80bc23fa81f0a4c484efd86ea1"
+      }
+    ]
+  }
+}

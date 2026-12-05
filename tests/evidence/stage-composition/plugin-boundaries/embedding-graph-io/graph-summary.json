@@ -1,0 +1,102 @@
+{
+  "resident-a-stage": {
+    "destination": "cuda",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      777.2785,
+      772.137,
+      775.0085
+    ]
+  },
+  "output-a-stage": {
+    "destination": "cpu",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328,
+      "encoded_output": 2654208
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      775.2605,
+      770.5595000000001,
+      772.8555
+    ]
+  },
+  "qualified-a-stage": {
+    "destination": "cpu",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328,
+      "encoded_output": 2654208
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      769.7145,
+      764.777,
+      767.015
+    ]
+  },
+  "qualified-b-stage": {
+    "destination": "cpu",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328,
+      "encoded_output": 2654208
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      770.107,
+      764.9635000000001,
+      767.787
+    ]
+  },
+  "output-b-stage": {
+    "destination": "cpu",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328,
+      "encoded_output": 2654208
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      774.775,
+      769.7825,
+      772.6189999999999
+    ]
+  },
+  "resident-b-stage": {
+    "destination": "cuda",
+    "max_abs_error": 9.313225746154785e-08,
+    "replays": 324,
+    "completed_transfer_bytes": {
+      "encoded_input": 995328
+    },
+    "fallback_bytes": {
+      "encoded_input": 816
+    },
+    "median_host_ready_us": [
+      776.5855,
+      771.5055,
+      774.307
+    ]
+  }
+}

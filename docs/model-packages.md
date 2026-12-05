@@ -579,3 +579,24 @@ A proposal head can occupy a separate decode slot. A qualified Qwen release offe
 Local discovery checks the selected provider's contract and device before choosing a queue. If one profile requests an unavailable mandatory slot or an incompatible contract, another eligible profile in the same package can still run. Pinning the incompatible profile reports the affected stage and slot. The local and cloud paths were exercised with a real Whisper encoder and decoder. The remote index offered an incompatible encoder version, and both requests resolved to the same local package revision and returned the archived transcription. Only the index was requested from the registry. [Placement and inference receipts](../tests/evidence/stage-composition/placement/whisper.json)
 
 A CUDA target or named target profile can declare `"outside_pool_mib": 224` alongside its resident and workspace estimates. This value partitions the fixed device grant between the private pool and memory used outside it. Local packages, release-index candidates and fallbacks use the selected target's declaration. The deployment can override it. [Deployment and precedence](deployment.md)
+
+### Device graphs and result ownership
+
+A release may expose graph capture as a stage slot. The embedding example binds
+`encode.capture` at load time, independently of its tokenizer, encoder and
+row-turn provider. A release without this slot keeps its own forward path. The
+dispatcher sees the same scheduled unit in either case.
+
+The capture provider owns the graph, stream and buffers for one worker. Its
+contract specifies when the consumer may read the result and how long the
+returned view remains valid. The pinned-result example waits for the replay
+before returning a host view. The runner consumes that view before the next
+replay can overwrite it. Oversized inputs use the package's ordinary forward.
+
+A provider that copies between devices inside a graph can call
+`Transfers.record_transfer(source, destination, size, role)` after completion.
+Use the number of bytes actually copied, including padded positions. The worker
+can report those bytes without a separate control-plane command per copy.
+[Package builder](../tests/benchmarks/stage_composition/embedding_package.py) ·
+[Graph implementations](../tests/benchmarks/stage_composition/embedding_graph.py) ·
+[CUDA measurements](../tests/evidence/stage-composition/plugin-boundaries/embedding-graph-io/README.md)

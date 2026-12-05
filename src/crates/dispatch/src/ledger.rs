@@ -28,8 +28,11 @@ impl<'a> Ledger<'a> {
 
     pub fn charge(&mut self, amount: &Memory) {
         for (id, mib) in amount {
-            let total = self.used.entry(id.clone()).or_default();
-            *total = total.saturating_add(*mib);
+            if let Some(total) = self.used.get_mut(id) {
+                *total = total.saturating_add(*mib);
+            } else {
+                self.used.insert(id.clone(), *mib);
+            }
         }
     }
     /// Remove an existing owner's charge in a projected schedule.
@@ -42,32 +45,55 @@ impl<'a> Ledger<'a> {
         }
     }
     pub fn deficit(&self, domain: &str, additions: &[&Memory]) -> u64 {
-        let used = self.reserved(domain);
-        let projected = additions.iter().fold(used, |total, amount| {
-            total.saturating_add(amount.get(domain).copied().unwrap_or(0))
-        });
-        projected.saturating_sub(self.capacity.get(domain).copied().unwrap_or(0))
+        self.projected(domain, additions)
+            .saturating_sub(self.capacity.get(domain).copied().unwrap_or(0))
+    }
+    fn projected(&self, domain: &str, additions: &[&Memory]) -> u64 {
+        additions
+            .iter()
+            .fold(self.reserved(domain), |total, amount| {
+                total.saturating_add(amount.get(domain).copied().unwrap_or(0))
+            })
     }
     pub fn shortage(&self, additions: &[&Memory]) -> Vec<String> {
-        let mut projected = self.used.clone();
-        for amount in additions {
-            for (id, mib) in *amount {
-                let total = projected.entry(id.clone()).or_default();
-                *total = total.saturating_add(*mib);
+        // Admission usually fits. Inspect only participating physical domains
+        // and allocate names only when the caller needs a shortage report.
+        let mut shortage = Vec::new();
+        for domain in self
+            .used
+            .keys()
+            .chain(additions.iter().flat_map(|m| m.keys()))
+        {
+            if self
+                .capacity
+                .get(domain)
+                .is_none_or(|limit| self.projected(domain, additions) > *limit)
+            {
+                shortage.push(domain);
             }
         }
-        projected
-            .into_iter()
-            .filter_map(|(id, used)| {
-                (self.capacity.get(&id).is_none_or(|limit| used > *limit)).then_some(id)
-            })
-            .collect()
+        shortage.sort_unstable();
+        shortage.dedup();
+        shortage.into_iter().cloned().collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shortages_include_unknown_and_already_overdrawn_domains_once_in_order() {
+        let capacity = Memory::from([("host".into(), 8), ("gpu".into(), u64::MAX)]);
+        let mut ledger = Ledger::new(&capacity);
+        ledger.charge(&Memory::from([
+            ("host".into(), 9),
+            ("gpu".into(), u64::MAX),
+        ]));
+        let demand = Memory::from([("unknown".into(), 0), ("host".into(), 1), ("gpu".into(), 1)]);
+        assert_eq!(ledger.shortage(&[&demand, &demand]), ["host", "unknown"]);
+        assert_eq!(ledger.shortage(&[]), ["host"]);
+    }
+
     #[test]
     fn co_resident_gpu_instances_share_one_budget() {
         let mem = |n| Memory::from([("gpu0".into(), n)]);

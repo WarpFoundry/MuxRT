@@ -49,11 +49,17 @@ fn main() {
     let active = core.next_action().unwrap();
     let bound_denials = measure(|| assert!(black_box(core.fixed_capacity_denials()).is_empty()));
     let bound_poll = measure(|| assert!(black_box(core.next_action()).is_none()));
-    core.complete(&active, done, 1.);
+    core.complete(&active, done.clone(), 1.);
     let idle_poll = measure(|| assert!(black_box(core.next_action()).is_none()));
+    let warm = request("next", &models[15]);
+    let warm_request = measure(|| {
+        core.add(warm.clone()).unwrap();
+        let action = core.next_action().unwrap();
+        assert!(black_box(core.complete(&action, done.clone(), 1.)).is_some());
+    });
     println!(
         "{}",
         json!({"ready_denials_ns":ready_denials, "idle_hint_ns":idle_hints,
-                           "bound_denials_ns":bound_denials, "bound_poll_ns":bound_poll, "idle_poll_ns":idle_poll})
+                           "bound_denials_ns":bound_denials, "bound_poll_ns":bound_poll, "idle_poll_ns":idle_poll, "warm_request_ns":warm_request})
     );
 }

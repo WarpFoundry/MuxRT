@@ -15,7 +15,8 @@ MAX_OUTPUT_TOKENS = 32
 
 
 class Thinker:
-    def __init__(self, checkpoint):
+    def __init__(self, checkpoint, stages):
+        self.stages = stages
         self.processor = Qwen2_5OmniProcessor.from_pretrained(
             checkpoint, local_files_only=True
         )
@@ -41,28 +42,20 @@ class Thinker:
         confirmed = {}
         for stage, slots in selected.items():
             name, fn = providers[stage]
-            if stage == "text" and slots.get("decode") == "thinker.text-axis":
-                from .text_attention import bind_text_attention
-                self.decode = bind_text_attention(fn)
-                slots = {key: value for key, value in slots.items() if key != "decode"}
-            if stage == "text" and slots == {"forward": name, "turn": "thinker.greedy-four"}:
-                self.enable_text_turns()
-            elif slots != {"forward": name}:
-                raise ValueError(f"unsupported {stage} implementation")
+            if slots.get("forward") != name:
+                raise ValueError(f"unsupported {stage} forward")
+            for slot in slots:
+                if slot == "forward":
+                    continue
+                if stage == "text" and slot == "decode":
+                    self.decode = self.stages[stage][slot](fn)
+                elif stage == "text" and slot == "turn":
+                    self.step = self.step_with_budget = self.stages[stage][slot](self.step)
+                else:
+                    raise ValueError(f"unsupported {stage}.{slot}")
             self.forward[stage] = fn
             confirmed[stage] = dict(selected[stage])
         return confirmed
-
-    def enable_text_turns(self):
-        from runtime.cooperation import run_slice
-
-        single = self.step
-
-        def step(state, budget_ms=None):
-            return run_slice(single, state, phases=("decode",), max_steps=4,
-                             budget_ms=budget_ms, follow_next_phase=True)
-
-        self.step = self.step_with_budget = step
 
     def open(self, task, data):
         content = []
@@ -219,4 +212,4 @@ class Thinker:
 
 
 def load(context):
-    return Thinker(context["root"] / "checkpoint")
+    return Thinker(context["root"] / "checkpoint", context.get("stage_providers", {}))

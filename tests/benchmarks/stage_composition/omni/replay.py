@@ -33,7 +33,7 @@ def stage(package, checkpoint, group_text=False, text_attention=False):
             continue
         os.link(source, dest / source.name)
         files.append("checkpoint/" + source.name)
-    slots, providers = {}, {}
+    slots, providers, entrypoints = {}, {}, {}
     for stage, id in (
         ("audio", "thinker.audio"),
         ("vision", "thinker.vision"),
@@ -46,13 +46,17 @@ def stage(package, checkpoint, group_text=False, text_attention=False):
         contract = dict(name="thinker.text-turn", version=1, attributes=dict(decoding="greedy"))
         slots["text"]["turn"] = dict(requires=contract, provider="thinker.greedy-four")
         providers["thinker.greedy-four"] = dict(offers=contract, devices=["cuda"])
+        entrypoints["thinker.greedy-four"] = "text_turn:bind"
     if text_attention:
         name = "thinker.text-axis"
         contract = dict(name="thinker.text-decode", version=1, attributes=dict(dtype="bf16", input="single-token"))
         slots["text"]["decode"] = dict(requires=contract, provider=name)
         providers[name] = dict(offers=contract, devices=["cuda"])
-        shutil.copyfile(Path(__file__).with_name("text_attention.py"), package / "text_attention.py")
-        files.append("text_attention.py")
+        entrypoints[name] = "text_attention:bind_text_attention"
+    for entrypoint in entrypoints.values():
+        filename = entrypoint.split(":")[0] + ".py"
+        shutil.copyfile(Path(__file__).with_name(filename), package / filename)
+        files.append(filename)
     target = dict(
         resident_mib={"$device": 10880, "cpu:0": 10000},
         work_mib={"$device": 768},
@@ -60,6 +64,8 @@ def stage(package, checkpoint, group_text=False, text_attention=False):
         stage_composition=dict(stages=slots, providers=providers),
         max_sessions=2,
     )
+    if entrypoints:
+        target["stage_entrypoints"] = entrypoints
     spec = dict(
         abi=1,
         model="omni-thinker",

@@ -181,7 +181,8 @@ def load(context):
                     if (stage, slot) == ("verify", "attention"):
                         build(model)
                     elif (stage, slot) == ("prefill", "prepare"):
-                        context["register_plugin_warmup"](provider, prefill(model, capacity))
+                        limit = context["plan"].get("context", model.config.max_position_embeddings)
+                        context["register_plugin_warmup"](provider, prefill(model, limit))
                     elif (stage, slot) == ("verify", "prediction"):
                         prediction_factory = build(model.get_output_embeddings())
                     elif (stage, slot) == ("propose", "kv_cache"):

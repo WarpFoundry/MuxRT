@@ -54,6 +54,7 @@ pub(crate) struct Peer {
     stdout: BufReader<ChildStdout>,
     timeout: Duration,
     start_mode: RequestStart,
+    open_tick: bool,
     bounded_staging: bool,
     step_budget: bool,
     warmup_report: Value,
@@ -94,6 +95,7 @@ impl Peer {
             stdout,
             timeout,
             start_mode: RequestStart::Open,
+            open_tick: false,
             bounded_staging: false,
             step_budget: false,
             warmup_report: Value::Null,
@@ -110,6 +112,7 @@ impl Peer {
         if hello["stateless_infer"].as_bool() == Some(true) {
             peer.start_mode = RequestStart::StatelessWorker;
         }
+        peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)

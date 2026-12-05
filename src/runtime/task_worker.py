@@ -108,6 +108,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         if session is not None:
             session.release()
 
+    def open_session(job):
+        ident = job["id"]
+        if ident in sessions:
+            raise ValueError("duplicate session")
+        sessions[ident] = ActiveSession(job["task"], backend.open(job["task"], job["input"]))
+        return ident
+
     def report_session(ident, result, *, restored=False):
         bound = getattr(checkpoint, "staging_bound", None)
         if bound is None and next_work is None:
@@ -151,10 +158,16 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         try:
             req = json.loads(line)
             op = req["op"]
+            if op == "open_tick":
+                # The host already granted the first turn. Only open may decline the route.
+                op = "open"
+                ident = open_session(req["request"])
+                op = "tick"
+                req["id"] = ident
             started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
             if op == "hello":
-                result = {"abi": 1, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+                result = {"abi": 1, "open_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
             elif op == "prepare_fixed_pool":
                 from plugins.devices.cuda.fixed_pool import FixedPool
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
@@ -206,10 +219,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     raise ValueError("duplicate session")
                 result = forward_result(backend.predict(job["task"], job["input"]))
             elif op == "open":
-                job = req["request"]
-                if job["id"] in sessions:
-                    raise ValueError("duplicate session")
-                sessions[job["id"]] = ActiveSession(job["task"], backend.open(job["task"], job["input"]))
+                open_session(req["request"])
             elif op == "input":
                 sessions[req["id"]].append(req["chunk"])
             elif op == "tick":
@@ -305,6 +315,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
             wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)
         except Exception as exc:
+            if op == "tick" and req["op"] == "open_tick":
+                release(req["id"])
             reply = {"error": str(exc)}
             if isinstance(exc, ModelOutputError):
                 reply["error_kind"] = "model_output_error"

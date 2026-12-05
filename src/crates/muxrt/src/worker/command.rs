@@ -33,6 +33,7 @@ impl Peer {
     fn start_request(
         &mut self,
         job: &Request,
+        op: &'static str,
         budget: Option<StepBudget>,
         metadata: &mut ReplyMetadata,
     ) -> Result<Result<Value, String>> {
@@ -45,13 +46,9 @@ impl Peer {
             budget_ms: Option<f64>,
         }
         let frame = Start {
-            op: if self.start_mode == RequestStart::TerminalRunner {
-                "infer"
-            } else {
-                "open"
-            },
+            op,
             budget_ms: budget
-                .filter(|_| self.start_mode == RequestStart::TerminalRunner && self.step_budget)
+                .filter(|_| op != "open" && self.step_budget)
                 .map(|b| b.remaining_ms()),
             request: job,
         };
@@ -59,7 +56,7 @@ impl Peer {
             .log
             .journal
             .enabled()
-            .then(|| json!({"op":frame.op, "id":job.id}));
+            .then(|| json!({"op":frame.op, "id":job.id, "budget_ms":frame.budget_ms}));
         self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
     }
 
@@ -100,6 +97,16 @@ impl Instance {
             InstanceCommand::Step { id, start, .. } => {
                 if let Some(job) = start {
                     let mut metadata = ReplyMetadata::default();
+                    // A competing deadline must be sampled again after opening the model session.
+                    let start_op = match p.start_mode {
+                        RequestStart::Open
+                            if p.open_tick && !budget.is_some_and(|b| b.has_competitor()) =>
+                        {
+                            "open_tick"
+                        }
+                        RequestStart::Open => "open",
+                        _ => "infer",
+                    };
                     let reply = if p.start_mode == RequestStart::StatelessWorker {
                         let mut command = json!({"op":"infer","request":job});
                         if let Some(limit) = budget.filter(|_| p.step_budget) {
@@ -107,15 +114,17 @@ impl Instance {
                         }
                         p.call_reported(command, &mut metadata)?
                     } else {
-                        p.start_request(job, budget, &mut metadata)?
+                        p.start_request(job, start_op, budget, &mut metadata)?
                     };
                     match reply {
-                        Ok(value) if p.start_mode != RequestStart::Open => {
+                        Ok(value) if start_op != "open" => {
                             let progress = decode_progress(value)?;
-                            ensure!(
-                                progress.output.is_some(),
-                                "stateless inference returned no output"
-                            );
+                            if start_op == "infer" {
+                                ensure!(
+                                    progress.output.is_some(),
+                                    "stateless inference returned no output"
+                                );
+                            }
                             return Ok(Outcome::Advanced(progress));
                         }
                         Ok(_) => {}
@@ -124,9 +133,7 @@ impl Instance {
                                 Outcome::OpenDeclined(reason)
                             } else if let Some(owner) = metadata.session_owner {
                                 Outcome::SessionBusy { owner, reason }
-                            } else if p.start_mode != RequestStart::Open
-                                && metadata.model_output_error
-                            {
+                            } else if start_op != "open" && metadata.model_output_error {
                                 Outcome::Rejected(RequestFailure::ModelOutput(reason))
                             } else {
                                 Outcome::Rejected(RequestFailure::InvalidRequest(reason))

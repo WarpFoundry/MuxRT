@@ -57,6 +57,49 @@ class WorkerTiming(unittest.TestCase):
         self.assertGreaterEqual(stats.pop("worker_step_us"), 0)
         self.assertEqual(stats, {"live": 1, "resident_pool_bytes": {"cpu:0": 16}})
 
+    def test_first_turn_distinguishes_open_from_step_failure_and_releases_only_its_state(self):
+        closed = []
+        class State:
+            def __init__(self, value):
+                self.value = value
+            def close(self):
+                closed.append(self.value)
+        class Backend:
+            def open(self, task, value):
+                if value == "decline":
+                    raise task_worker.PlanInputMismatch("route declined")
+                if value == "busy":
+                    raise task_worker.SessionBusy("slot in use", owner="held")
+                return State(value)
+            def step(self, state):
+                if state.value == "tick-fail":
+                    raise task_worker.PlanInputMismatch("after open")
+                if state.value == "bad-wire":
+                    return {"phase": "ready", "telemetry": {"invalid": float("nan")}}
+                return {"output": state.value}
+
+        def start(ident, value):
+            return dict(op="open_tick", request=dict(id=ident, task="echo", input=value))
+
+        frames = [dict(op="hello"), dict(op="load", plan={}),
+                  dict(op="open", request=dict(id="held", task="echo", input="peer")),
+                  start("held", "duplicate"), start("r", "decline"), start("r", "busy"),
+                  start("r", "tick-fail"), start("r", "bad-wire"), start("r", "healthy"),
+                  dict(op="tick", id="held")]
+        out = io.StringIO()
+        with patch("sys.stdin", io.StringIO("\n".join(map(json.dumps, frames)))):
+            task_worker.serve(lambda plan: Backend(), output=out)
+        hello, _, _, duplicate, declined, busy, tick_error, wire_error, healthy, peer = map(
+            json.loads, out.getvalue().splitlines())
+        self.assertTrue(hello["ok"]["open_tick"])
+        self.assertIn("duplicate session", duplicate["error"])
+        self.assertEqual(declined["error_kind"], "plan_input_mismatch")
+        self.assertEqual((busy["error_kind"], busy["owner"]), ("session_busy", "held"))
+        self.assertEqual(tick_error, {"error": "after open"})
+        self.assertEqual(wire_error["error_kind"], "model_output_error")
+        self.assertEqual([healthy["ok"]["output"], peer["ok"]["output"]], ["healthy", "peer"])
+        self.assertEqual(closed, ["tick-fail", "bad-wire", "healthy", "peer"])
+
     def test_load_report_cannot_override_the_bound_runner(self):
         backend = BatchBackend()
         backend.load_report = {"stateless_infer": True}

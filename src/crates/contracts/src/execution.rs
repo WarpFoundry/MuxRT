@@ -24,6 +24,11 @@ impl StepBudget {
         }
     }
 
+    /// A plain slice can be sent before open because its clock starts with the tick.
+    pub fn has_competitor(&self) -> bool {
+        self.competitor.is_some()
+    }
+
     pub fn remaining_ms(&self) -> f64 {
         match self.competitor {
             Some((at, left)) => self

@@ -1,0 +1,51 @@
+{
+  "retired_workers": [
+    {
+      "duration_us": 38,
+      "exit_code": null,
+      "instance": {
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "model": "victim",
+        "plan": "victim",
+        "plan_sha256": "1f8618680510ebdcbb25a38bc527323b9539acfec8ad93dce0b7046aafffd7dd",
+        "plugin": "muxrt-model-v1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      },
+      "signal": 9,
+      "worker_pid": 3286414
+    },
+    {
+      "duration_us": 23,
+      "exit_code": null,
+      "instance": {
+        "compute": [
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+        ],
+        "model": "victim",
+        "plan": "victim",
+        "plan_sha256": "1f8618680510ebdcbb25a38bc527323b9539acfec8ad93dce0b7046aafffd7dd",
+        "plugin": "muxrt-model-v1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+      },
+      "signal": 9,
+      "worker_pid": 3286480
+    }
+  ],
+  "reaped_without_new_commands": true,
+  "charged": [
+    "healthy",
+    "queued"
+  ],
+  "first_failure": {
+    "error": "stream lost its worker on victim: worker exited between commands (signal: 9 (SIGKILL))",
+    "error_kind": "worker_failure",
+    "id": "interrupted",
+    "last_boundary_next_sequence": 0,
+    "plan": "victim"
+  },
+  "healthy_stream_matches_control": true,
+  "healthy_process_unchanged": true,
+  "id_reuse_matches_control": true,
+  "idle_without_sessions_reaped": true,
+  "queued_completed_without_resubmit": true
+}

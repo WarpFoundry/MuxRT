@@ -2,6 +2,21 @@
 
 Design revision, 2026-12-03. The product keeps its four layers and ten responsibility owners. This plan divides task execution into independently loadable parts and defines what the machine scheduler needs from each part. The measurements below describe existing runs. The profile selection contract and rollout gates are proposed changes.
 
+## Ownership across the four layers
+
+Maka separates composition input, resolved bindings and live activations in its plugin core. MuxRT applies that distinction across its existing four layers. A user's deployment selects a model and placement. Resolution pins a release, capabilities and device. Activation belongs to one worker process with its own channel and resource grant. A deployment can outlive several releases, and one plan can outlive several workers.
+
+| Product layer | State and authority | Boundary used by the next component |
+| --- | --- | --- |
+| Access | CLI, SDK and service accept the deployment and request. HTTP adapters translate their protocols. The SDK can drive an instance directly. | Model ID, task, input and placement constraints. The service and SDK share the [deployment loader](../src/crates/muxrt/src/deployment.rs). |
+| Machine control | The resolver selects the package revision, device, profile and stage providers. Admission owns the resource ledger. Instance management acquires the grant, starts the worker and observes its retirement. | A checked plan and fixed per-domain grant at launch. A dispatch names an eligible instance and its work budget. [Selection](../src/crates/muxrt/src/deployment/selection.rs) · [Admission](../src/crates/dispatch/src/queue/admission.rs) · [Launch leases](../src/crates/muxrt/src/launch_leases.rs) |
+| Instance execution | The executor owns one live worker channel. Activation confirms its bindings and startup probes. The runner owns session state and returns progress at a committed boundary. Cache and placement components account for logical state and physical copies. | The host verifies the load receipt against its selection. Session steps use the activated runner and the same worker channel. An OS exit record belongs to the child that was reaped. [Host check](../src/crates/muxrt/src/worker.rs) · [Python activation](../src/runtime/activation.py) · [Session driver](../src/runtime/task_worker.py) |
+| Model and device implementations | Packages supply architecture, weights, operators and available slots. Device providers interpret their target formats. Task and speculative decoding plugins implement the operations the package exposes. | Model-owned code chooses when a forward, accepted token block, encoder group or denoising step is complete. Internal kernels and graphs stay local to the instance. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Device providers](../src/crates/muxrt/src/deployment/devices/mod.rs) · [Package examples](../examples) |
+
+For an opaque optimized package the plan may bind no stages. For an ASR or Omni package the plan can bind different providers at different stages within the same worker. The scheduler can grant a turn to another model only at a boundary the active package actually returns. A cloud graph with a site-supplied device provider must use that provider's binder both when generating a catalog and when resolving a deployment directly. A subsequent resolution and activation can pick up an updated provider. A live inference session continues with its activated implementation.
+
+The two public plugin boundaries have different scopes. Stage slots select compatible implementations within a model release. Device discovery selects providers installed by the host administrator. Package revisions, host registrations and live worker PIDs serve different purposes and are recorded separately. The remaining acceptance gate includes peak throughput, urgent-request latency, isolation and teardown on the same release. [Deployment configuration](cloud-releases.md) · [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
+
 ## Decisions from the experiments
 
 | Observation on this machine | Design consequence |
@@ -23,21 +38,41 @@ The service and the standalone SDK share the executor and package contracts. The
 
 ```mermaid
 flowchart TD
-    API["HTTP / local clients"] --> Service["Shared service"]
-    Service --> Scheduler["Global queues, policy and resource ledger"]
-    Scheduler --> Lifecycle["Package resolution, profiling and worker lifecycle"]
-    Lifecycle --> Worker["Isolated model worker"]
-    Scheduler -->|dispatch a bounded step| Worker
-    SDK["Standalone SDK"] --> Worker
-    Worker --> Runner["Package-selected task runner"]
-    Runner --> Model["Model code, weights and operators"]
-    Runner -->|optional| Strategy["Speculative decoding plugin"]
-    Strategy -->|verify and commit through model capabilities| Model
-    Runner --> State["Session state and logical cache"]
-    State --> Placement["Physical allocation and transfer"]
-    Model --> Device["Device backend and per-instance graphs"]
-    Placement --> Device
-    Worker -->|progress, next yield and release receipts| Scheduler
+    subgraph Access["Access"]
+        Service["HTTP / local service"]
+        SDK["Offline SDK"]
+    end
+    subgraph Control["Machine control"]
+        Resolve["Resolve deployment, package revision, device and stage bindings"]
+        Scheduler["Queues, deadlines and resource ledger"]
+        Launch["Launch admission, fixed grant and worker ownership"]
+    end
+    subgraph Execution["Instance execution"]
+        Activate["Load, confirm bindings and verify readiness"]
+        Run["Execute a bounded step"]
+        State["Session, logical cache and physical placement"]
+    end
+    subgraph Providers["Model and device implementations"]
+        Model["Package runner, model code, weights and operators"]
+        Draft["Optional speculative decoder"]
+        Device["Device provider, buffers and graphs"]
+    end
+    Service --> Resolve
+    SDK --> Resolve
+    Device -. inventory and target binder .-> Resolve
+    Resolve -->|selected plan| Launch
+    Service --> Scheduler
+    Scheduler -->|request instance| Launch
+    Launch --> Activate
+    Activate -->|ready instance| Run
+    Scheduler -->|step budget| Run
+    SDK -->|drive admitted instance| Run
+    Run --> Model
+    Run --> State
+    Model -->|optional verification path| Draft
+    Model --> Device
+    State --> Device
+    Run -->|committed progress and safe point| Scheduler
 ```
 
 | Product module | Owns | Code boundary and planned subdivision |

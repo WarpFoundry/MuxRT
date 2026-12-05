@@ -1,0 +1,14 @@
+{
+  "controller_sha256": "694ecead1219bc4a0377ef08de097684ff5e9040f74704d63048c2c709afd67a",
+  "sdk_sha256": "39e339e117844789f9552cb4dcac3ee0ae6a6b47596acfccb20024e75fa3520e",
+  "audio_chunks": 6,
+  "audio_max_ms": 66.90038699889556,
+  "audio_target_ms": 120,
+  "audio_deadline_misses": 0,
+  "peer_requests": 18,
+  "fixed_grants_unchanged": true,
+  "npu_requests": 301,
+  "npu_median_us": 1811.291,
+  "exact_language_requests": 388,
+  "rates_at_or_above_previous_peak": 0
+}

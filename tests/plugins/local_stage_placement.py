@@ -90,7 +90,12 @@ def trial():
         clash = json.loads(json.dumps(target))
         clash["stage_composition"]["providers"]["local"]["warmup"] = {"offset": 1}
         clash["plugin_warmups"] = {"local": {"offset": True}}
+        wrong_pool = json.loads(json.dumps(target))
+        wrong_pool["stage_composition"]["providers"]["local"]["memory_backings"] = ["cuda-async-pool"]
+        provider["memory_backings"] = ["worker-fixed"]
+        composition["providers"]["unused"] = dict(provider, memory_backings=["unmanaged"])
         manifest["targets"]["dual-queue"] = [
+            dict(wrong_pool, profile="wrong-pool"),
             dict(clash, profile="conflicting-probe"),
             dict(dependency, profile="unbound-dependency"),
             dict(wrong, profile="wrong-version"),
@@ -100,7 +105,7 @@ def trial():
         spec.write_text(json.dumps(manifest))
         catalog = json.loads(subprocess.check_output(cmd))
         assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
-        for profile in ("wrong-version", "missing-provider", "unbound-dependency", "conflicting-probe"):
+        for profile in ("wrong-pool", "wrong-version", "missing-provider", "unbound-dependency", "conflicting-probe"):
             deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
             fail = subprocess.run(cmd, text=True, capture_output=True)
             assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr

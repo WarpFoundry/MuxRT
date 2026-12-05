@@ -23,7 +23,7 @@ def devices():
     return discover(ROOT)[0]
 
 
-def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None):
+def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None, fixed_queues=()):
     choices = []
     backend_errors = []
     package_targets = ()
@@ -43,7 +43,7 @@ def local_candidates(folder, args, capacity, features, queues, backends, errors,
             break
     if packaged and not choices:
         workers, candidates, rejected, package_targets = model_package.describe_targets(
-            folder.resolve(), args, queues, ROOT, binders, selected_profile=selected_profile
+            folder.resolve(), args, queues, ROOT, binders, selected_profile=selected_profile, fixed_queues=fixed_queues
         )
         choices.append((workers, candidates))
         for device, reason in rejected.items():
@@ -118,6 +118,7 @@ def build(args):
     legacy = getattr(args, "legacy_elastic", False)
     if deployment and (legacy or allowed or gpu_only or getattr(args, "gpu_layers", None) is not None):
         raise ValueError("per-model deployment cannot be combined with global placement flags")
+    fixed_queues = {name for name in queues if not legacy and accelerator_class(name, queues) in ("gpu", "npu")}
     cloud_rows = [row for folder, row in models if folder is None]
     if cloud_rows:
         from release_index import resolve_cloud
@@ -142,7 +143,7 @@ def build(args):
                 eligible = placement_ids(row.get("device", "gpu"), queues, queues)
                 model_queues = {k: v for k, v in queues.items() if k in eligible}
             choices, backend_errors = local_candidates(folder, model_args, capacity, features, model_queues,
-                backends, errors, package_binders, overrides, default_adapters, row.get("profile"))
+                backends, errors, package_binders, overrides, default_adapters, row.get("profile"), fixed_queues)
         if not choices:
             if backend_errors:
                 raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))
@@ -163,7 +164,7 @@ def build(args):
             for candidate in candidates:
                 if "worker_cpus" in row:
                     candidate["worker_cpus"] = row["worker_cpus"]
-                if not legacy and len(candidate["compute"]) == 1 and accelerator_class(candidate["compute"][0], queues) in ("gpu", "npu"):
+                if len(candidate["compute"]) == 1 and candidate["compute"][0] in fixed_queues:
                     fix_capacity(candidate, row)
             if getattr(args,"variant",None) and not all(p["options"].get("variant") for p in candidates):
                 raise ValueError(f"adapter did not resolve the selected variant for {folder}")

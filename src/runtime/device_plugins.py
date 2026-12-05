@@ -3,7 +3,20 @@ import json
 from pathlib import Path
 import subprocess
 
-from runtime.extension import load_module
+from runtime.extension import IncompatibleTarget, load_module
+
+
+def memory_backing(device, queue, fixed):
+    if not fixed:
+        return "unmanaged"
+    domains = queue["memory_domains"]
+    if device.startswith("cuda:") and device in domains:
+        return "cuda-async-pool"
+    if queue["provider"] == "cuda":
+        if sum(domain.startswith("cuda:") for domain in domains) != 1:
+            raise IncompatibleTarget(f"{device} requires one physical CUDA pool domain")
+        return "cuda-async-pool"
+    return "worker-fixed"
 
 
 def _load_provider(path, external):

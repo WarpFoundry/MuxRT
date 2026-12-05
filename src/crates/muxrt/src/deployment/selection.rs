@@ -46,7 +46,7 @@ fn policy(p: &Value, row: &Row) -> bool {
                 && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
         })
 }
-fn resolve_stages(target: &Value, devices: &[String]) -> Result<contracts::StageBindings> {
+fn resolve_stages(target: &Value, id: &str, queue: &Value) -> Result<contracts::StageBindings> {
     if let Some(spec) = target.get("stage_composition") {
         let composition: contracts::StageComposition =
             serde_json::from_value(spec.clone()).context("invalid stage composition")?;
@@ -56,8 +56,12 @@ fn resolve_stages(target: &Value, devices: &[String]) -> Result<contracts::Stage
             .map(serde_json::from_value)
             .transpose()?
             .unwrap_or_default();
-        let (bindings, _) = composition.activation(devices, &unconditional)?;
-        return Ok(bindings);
+        let device: contracts::ComputeDevice = serde_json::from_value(queue.clone())?;
+        return composition.placement(
+            &[id.to_owned()],
+            &unconditional,
+            contracts::MemoryBacking::fixed(device.cuda_pool_domain(id)?),
+        );
     }
     Ok(Default::default())
 }
@@ -157,7 +161,7 @@ pub fn choose(
                         continue;
                     }
                 }
-                let bindings = match resolve_stages(target, std::slice::from_ref(id)) {
+                let bindings = match resolve_stages(target, id, q) {
                     Ok(bindings) => bindings,
                     Err(reason) => {
                         incompatible.push(format!("{} on {id}: {reason}", entry.revision));
@@ -259,8 +263,10 @@ pub fn choose(
             .iter()
             .filter(|p| policy(p, row))
         {
-            let devices: Vec<String> = serde_json::from_value(candidate["compute"].clone())?;
-            match resolve_stages(candidate, &devices) {
+            let id = candidate["compute"][0]
+                .as_str()
+                .context("missing fallback queue")?;
+            match resolve_stages(candidate, id, &queues[id]) {
                 Ok(_) => eligible.push(candidate),
                 Err(reason) => rejected.push(reason.to_string()),
             }

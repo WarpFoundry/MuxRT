@@ -514,6 +514,16 @@ An ABI 1 target may declare `stage_composition` when its model runner exposes re
 }
 ```
 
+A stage provider can declare the instance memory protocols it supports, for example `"memory_backings": ["cuda-async-pool"]`. The field is optional. An omitted list accepts all protocols, and an empty list makes the provider ineligible wherever it is selected.
+
+| Protocol | What the worker can rely on |
+| --- | --- |
+| `cuda-async-pool` | The host configures the fixed CUDA allocator and sends `prepare_fixed_pool` for the instance's physical CUDA domain. |
+| `worker-fixed` | The instance has a fixed grant and its worker confirms physical backing through `fixed_ready`. The NPU worker uses this protocol. |
+| `unmanaged` | The host does not impose a fixed memory pool. The package checks any allocator-specific preconditions at activation. |
+
+The release selects the stage implementations. The resolver checks their declarations against the effective deployment, including a fixed grant supplied by deployment defaults. It can choose another compatible release or profile before starting a worker. Pinning an incompatible combination returns the affected stage, provider and backing. Physical domains and their device provider determine the protocol, including for custom queue names.
+
 A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder.
 
 ```json

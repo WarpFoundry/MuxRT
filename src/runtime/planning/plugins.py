@@ -27,11 +27,17 @@ def same_stage_contract(required, offered):
             and required.get("attributes", {}) == offered.get("attributes", {}))
 
 
-def check_stage_placement(composition, device, warmups):
+def check_stage_placement(composition, device, warmups, *, backing=None):
     # An unselected provider does not constrain placement. Native validation
     # still checks the complete ABI declaration before any worker starts.
     if not isinstance(warmups, dict):
         raise ValueError("plugin_warmups requires an object keyed by plugin ID")
+    for name, declaration in composition["providers"].items():
+        modes = declaration.get("memory_backings")
+        if modes is not None and (not isinstance(modes, list) or any(
+            mode not in ("unmanaged", "cuda-async-pool", "worker-fixed") for mode in modes
+        )):
+            raise IncompatibleTarget(f"invalid memory_backings for provider {name}")
     for stage, slots in composition["stages"].items():
         for slot, requirement in slots.items():
             location = f"{stage}.{slot}"
@@ -43,6 +49,9 @@ def check_stage_placement(composition, device, warmups):
             selected = composition["providers"].get(provider)
             if selected is None:
                 raise IncompatibleTarget(f"{location}: unknown provider {provider}")
+            allowed = selected.get("memory_backings")
+            if backing is not None and allowed is not None and backing not in allowed:
+                raise IncompatibleTarget(f"{location}: provider {provider} does not support memory backing {backing}")
             probe = selected.get("warmup")
             if (probe is not None and provider in warmups
                     and json.dumps(probe, sort_keys=True) != json.dumps(warmups[provider], sort_keys=True)):

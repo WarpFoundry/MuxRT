@@ -102,7 +102,11 @@ def probe():
         del provider["requires_slots"]
         provider["warmup"] = {"width": 4}
         conflicting["plugin_warmups"] = {"native": {"width": 8}}
-        python_spec["targets"]["test"] = [dict(python_target, profile="missing-input"),
+        wrong_pool = json.loads(json.dumps(conflicting))
+        del wrong_pool["plugin_warmups"]
+        wrong_pool["stage_composition"]["providers"]["native"]["memory_backings"] = ["worker-fixed"]
+        python_spec["targets"]["test"] = [dict(wrong_pool, profile="wrong-pool"),
+                                          dict(python_target, profile="missing-input"),
                                           dict(conflicting, profile="conflicting-probe")]
         python_spec["files"] = ["model.py"]
         (python_only / "model.py").write_text("def load(context): raise AssertionError('incompatible target')")
@@ -177,6 +181,11 @@ def probe():
             assert native["options"]["input_snapshot_codec"] == checkpoint_codec(
                 native, "cache-\U0001f310"
             )
+            row["profile"] = "wrong-pool"
+            row.pop("fallback_package")
+            rejection = build(success=False)
+            assert all(part in rejection for part in ("forward.kernel", "native", "cuda-async-pool")), rejection
+            row["fallback_package"] = str(slow)
             # Users can pin a profile even if another was ranked faster.
             row["profile"] = "learned"
             row["worker_python"] = "envs/optimized/bin/python"

@@ -4,6 +4,7 @@ import json
 import re
 from urllib.parse import quote
 
+from runtime.device_plugins import memory_backing
 from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
@@ -324,7 +325,7 @@ def build_target(
     return worker, command, plan
 
 
-def describe_targets(folder, args, queues, root, binders, *, selected_profile=None):
+def describe_targets(folder, args, queues, root, binders, *, selected_profile=None, fixed_queues=()):
     declaration = package_file(folder)
     if declaration is None:
         raise ValueError(f"missing model package declaration in {folder}")
@@ -340,10 +341,10 @@ def describe_targets(folder, args, queues, root, binders, *, selected_profile=No
     release, revision = artifacts(folder, declaration, spec["files"], source)
     model = spec.get("model", folder.name)
     return describe_release(args, queues, root, binders, spec, model, release, revision, declaration,
-                            selected_profile=selected_profile)
+                            selected_profile=selected_profile, fixed_queues=fixed_queues)
 
 
-def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False, selected_profile=None):
+def describe_release(args, queues, root, binders, spec, model, release, revision, declaration, *, skip_mismatches=False, selected_profile=None, fixed_queues=()):
     workers, plans, rejected = {}, [], {}
     for device, queue in queues.items():
         target = spec["targets"].get(queue["provider"])
@@ -361,7 +362,9 @@ def describe_release(args, queues, root, binders, spec, model, release, revision
                 continue
             try:
                 if "stage_composition" in config:
-                    check_stage_placement(config["stage_composition"], device, config.get("plugin_warmups", {}))
+                    backing = memory_backing(device, queue, device in fixed_queues or "outside_pool_mib" in config)
+                    check_stage_placement(config["stage_composition"], device, config.get("plugin_warmups", {}),
+                                          backing=backing)
                 worker, command, plan = build_target(
                     args,
                     root,

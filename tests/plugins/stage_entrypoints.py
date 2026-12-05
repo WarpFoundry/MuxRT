@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -126,17 +127,25 @@ class StageEntrypoints(unittest.TestCase):
             self.assertEqual(json.loads(result)["ok"], 10)
 
             # The outer adapter cannot claim a readiness callback already owned by a stage.
-            entry = package / "model.py"
+            peer = work / "conflicting"
+            shutil.copytree(package, peer)
+            entry = peer / "model.py"
             original = entry.read_text()
             entry.write_text(original.replace(
                 "def predict(task, value): return target(task, value)",
                 "context['register_plugin_warmup']('offset', lambda cfg: {'ready': True})\n"
                 "    def predict(task, value): return target(task, value)"))
-            conflicting = json.loads(subprocess.check_output(command, env=env))
+            conflicting = json.loads(subprocess.check_output([*command[:3], peer, *command[3:]], env=env))
+            bad, = (p["id"] for p in conflicting["plans"] if p["id"] != plan["id"])
             with serve(work, conflicting, env) as sock:
-                failed = call(sock, dict(request, plan=conflicting["plans"][0]["id"]))
+                self.assertEqual(call(sock, request).get("ok"), 10)
+                def instance():
+                    return call(sock, {"instances": True})["instances"][plan["id"]]
+                pid = instance()["host_cpu"]["pid"]
+                failed = call(sock, dict(request, plan=bad))
                 self.assertIn("plugin warmup already registered: offset", failed["error"])
-            entry.write_text(original)
+                self.assertEqual(call(sock, request).get("ok"), 10)
+                self.assertEqual(instance()["host_cpu"]["pid"], pid)
 
             # Reject a bad selected export before calling the model factory.
             target["stage_entrypoints"]["offset"] = "ops:missing"

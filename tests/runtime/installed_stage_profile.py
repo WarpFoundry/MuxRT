@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -29,7 +30,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -68,13 +69,23 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
                    PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
-    if change_script or change_context:
+    if change_script or change_context or change_loader:
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
+    if change_loader:
+        runtime = root / "src/runtime"
+        shutil.copytree(ROOT / "src/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
+        for directory in ("plugins", "compat"):
+            (runtime.parent / directory).symlink_to(ROOT / "src" / directory, target_is_directory=True)
+        worker = deployment["plugins"][plan["plugin"]]
+        worker["args"][0] = str(runtime / "package_worker.py")
+        worker["profile_identity_args"] = [str(runtime / "python_identity.py")]
+        loader = runtime / "release_modules.py"
+        original = loader.read_text()
     if change_context:
         context_file = root / "allocation_context.py"
         plan["options"]["package_context"] = str(context_file)
@@ -109,6 +120,10 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
                 'os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n'
             )
             os.utime(script, ns=(1_000_000_000, 1_000_000_000))
+        if change_loader:
+            allocation = "from runtime.release_modules import SIZE"
+            loader.write_text(original + f'\nSIZE = int("{size:08d}")\n')
+            os.utime(loader, ns=(1_000_000_000, 1_000_000_000))
         extent = "SIZE"
         if change_context:
             allocation = ""
@@ -137,7 +152,7 @@ def attach(weight, context, options):
         with serve(root, deployment, env, binary=prime_with if prime_with and i == 0 else binary) as sock:
             (plan,) = call(sock, {"models": True})["plans"]
             reply = call(sock, dict(id="one", plan=plan, task="project", input=[3]))
-            assert reply.get("ok") == [6], reply
+            assert reply.get("ok") == [6], (reply, call(sock, {"instances": True})["instances"][plan]["lifecycle"])
             state = call(sock, {"instances": True})["instances"][plan]
             record = state["lifecycle"]["memory_profile"]
             rows.append(dict(plan=plan, bytes=size, source=record["source"], key=record["key"],
@@ -159,6 +174,7 @@ if __name__ == "__main__":
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
+    mode.add_argument("--change-loader", action="store_true", help="replace only the engine plugin loader")
     mode.add_argument("--change-context", action="store_true", help="replace a device context at the same size and mtime")
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
     args = cli.parse_args()
@@ -166,7 +182,8 @@ if __name__ == "__main__":
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(),
                      helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
-                     change_script=args.change_script, change_context=args.change_context, prime_with=args.prime_cache_with)
+                     change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader,
+                     prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     if args.prime_cache_with:

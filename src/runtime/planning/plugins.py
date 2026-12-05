@@ -2,7 +2,7 @@
 
 import json
 
-from runtime.extension import IncompatibleTarget
+from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
 
 
 def parse_entrypoint(entry):
@@ -70,7 +70,7 @@ def configure_plugins(plan, target, release):
         if not isinstance(probes, dict) or any(not name.strip() for name in probes):
             raise ValueError("plugin_warmups requires an object keyed by plugin ID")
         plan["plugin_warmups"] = probes
-    for role in ("task_runner", "speculative_decoding"):
+    for role in RUNNER_ADAPTER_ROLES:
         if role not in target:
             continue
         plugin = target[role]
@@ -95,3 +95,13 @@ def configure_plugins(plan, target, release):
         plan["options"]["stage_entrypoints"] = entries
     if "stage_composition" in target:
         plan["stage_composition"] = target["stage_composition"]
+    if "memory_profile" in plan and any(key in target for key in (*RUNNER_ADAPTER_ROLES, "stage_entrypoints")):
+        # The worker SDK also participates in constructing the resident model. Its
+        # imports are outside the hashed model release and the launcher script.
+        profile = plan["memory_profile"]
+        modules = profile.get("python_modules", [])
+        if not isinstance(modules, list) or not all(isinstance(name, str) for name in modules):
+            raise ValueError("memory_profile.python_modules must be a list of module names")
+        plan["memory_profile"] = dict(profile, python_modules=list(dict.fromkeys([
+            *modules, "runtime.activation", "runtime.release_modules", "runtime.extension",
+        ])))

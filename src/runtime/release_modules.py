@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 from types import ModuleType
 
-from runtime.extension import load_module
+from runtime.extension import RUNNER_ADAPTER_ROLES, load_module
 
 
 class ReleaseModules:
@@ -68,7 +68,7 @@ def package_entrypoints(entry, options, selected):
     """Resolve the model and stage exports; import adapters in package attachment order."""
     module = options.get("package_module")
     entries = options.get("stage_entrypoints")
-    adapters = [(role, options[role]) for role in ("task_runner", "speculative_decoding") if role in options]
+    adapters = [(role, options[role]) for role in RUNNER_ADAPTER_ROLES if role in options]
     release = None
     providers = None
     if entries is not None or module or any(a.get("source", "package") == "package" for _, a in adapters):

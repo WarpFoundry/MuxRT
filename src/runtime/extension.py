@@ -5,6 +5,10 @@ from pathlib import Path
 import sys
 
 
+# ABI 1 whole-runner adapters attach from the model outward.
+RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
+
+
 class IncompatibleTarget(ValueError):
     """A well-formed package target does not support the probed device."""
 

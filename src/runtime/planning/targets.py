@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import quote
 
-from runtime.extension import IncompatibleTarget
+from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
 from .plugins import check_stage_placement, configure_plugins, release_entrypoint
@@ -117,7 +117,7 @@ def build_target(
         raise ValueError("python_worker requires its own process entrypoint")
     if "entrypoint" in target and (worker is not None or "native_worker" in target):
         raise ValueError("a Python entrypoint requires the Python package worker")
-    if any(role in target for role in ("task_runner", "speculative_decoding")) and (
+    if any(role in target for role in RUNNER_ADAPTER_ROLES) and (
         worker is not None or "native_worker" in target or "python_worker" in target
     ):
         raise ValueError("Python adapter entrypoints require the Python model package worker")
@@ -191,11 +191,11 @@ def build_target(
                 raise ValueError(f"{field} must be a positive integer")
             plan[field] = limit
 
-    configure_plugins(plan, target, release)
     if "execution_tiers" in target:
         plan["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:
         plan["memory_profile"] = target["memory_profile"]
+    configure_plugins(plan, target, release)
     if target.get("warmup") is not None:
         plan["warmup"] = target["warmup"]
     if profile is not None:

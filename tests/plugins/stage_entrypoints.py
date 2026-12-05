@@ -14,6 +14,26 @@ from tests.runtime.package_checkpoints import serve
 
 
 class StageEntrypoints(unittest.TestCase):
+    def test_stage_loader_accepts_an_older_catalog_and_skips_unused_exports(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "ops.py").write_text("def transform(x): return x * 2\n")
+            (root / "unused.py").write_text("raise AssertionError('unselected export imported')\n")
+            program = """
+import sys
+from runtime.release_modules import stage_loader
+
+entries = {"active": "ops:transform", "unused": "unused:fail"}
+plan = {"options": {"stage_entrypoints": entries}, "stage_bindings": {"score": {"op": "active"}}}
+loader = stage_loader(lambda plan, slots: slots["score"]["op"](3), sys.argv[1])
+assert loader(plan) == 6
+plan["stage_bindings"] = {"score": {"op": "internal"}}
+assert stage_loader(lambda plan, slots: slots)(plan) == {}
+"""
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+            env.pop("MUXRT_RELEASE_ROOT", None)
+            subprocess.run([sys.executable, "-c", program, directory], env=env, check=True)
+
     def test_nested_worker_binds_release_exports_before_construction_in_both_entrypoints(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)
@@ -168,6 +188,16 @@ class StageEntrypoints(unittest.TestCase):
                 failure = call(sock, dict(request, plan=invalid["plans"][0]["id"]))
                 self.assertIn("stage provider offset", failure["error"])
                 self.assertIn("ops:missing", failure["error"])
+
+            # The catalog identifies the engine code that activates external plugins
+            # alongside the package's own installed memory-profile dependencies.
+            target["stage_entrypoints"]["offset"] = "ops:adjust"
+            target["memory_profile"] = dict(cases=[dict(task="measure", inputs=[4])],
+                                            python_modules=["model_support.storage", "runtime.activation"])
+            path.write_text(json.dumps(manifest))
+            profiled = json.loads(subprocess.check_output(command, env=env))["plans"][0]
+            self.assertEqual(profiled["memory_profile"]["python_modules"],
+                             ["model_support.storage", "runtime.activation", "runtime.release_modules", "runtime.extension"])
 
             for name, entry, reason in (("offset", "absent:load", "missing from target files"),
                                         ("unknown", "ops:adjust", "declared stage provider IDs")):

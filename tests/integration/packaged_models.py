@@ -140,6 +140,7 @@ def load_model(context):
         for name in [
             "__init__.py",
             "activation.py",
+            "checkpoint_contract.py",
             "cooperation.py",
             "device_plugins.py",
             "forward.py",

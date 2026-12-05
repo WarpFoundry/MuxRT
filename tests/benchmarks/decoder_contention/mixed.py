@@ -324,6 +324,7 @@ def main():
                     pid = instances[plan_id]["host_cpu"]["pid"]
                     assert os.sched_getaffinity(pid) == set(cpus)
             result = dict(
+                journal_enabled=call(sock, {"observability": True})["enabled"],
                 **({"worker_cpus": args.worker_cpus} if args.worker_cpus else {}),
                 **({"role_cpus": placement} if placement else {}),
                 controller_sha256=controller_digest,

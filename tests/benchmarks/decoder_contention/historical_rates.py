@@ -39,7 +39,7 @@ def workload(run):
     placement = run.get("role_cpus", {})
     affinity = [sorted(run.get("worker_cpus") or placement.get(role, []))
                 for role in ("generation", "asr", "embedding", "decision")]
-    return [models, arrivals, peers, affinity, *(run.get(key) for key in fields)]
+    return [models, arrivals, peers, affinity, run.get("journal_enabled", False), *(run.get(key) for key in fields)]
 
 
 def metrics(run):

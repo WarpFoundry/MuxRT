@@ -10,6 +10,8 @@ class WorkloadMatching(unittest.TestCase):
         roles = {k: [1, 0] for k in ("asr", "decision", "embedding", "generation")}
         alternative = dict(run, worker_cpus=None, role_cpus=roles)
         self.assertEqual(workload(run), workload(alternative))
+        self.assertEqual(workload(run), workload(dict(run, journal_enabled=False)))
+        self.assertNotEqual(workload(run), workload(dict(run, journal_enabled=True)))
         self.assertNotEqual(workload(run), workload(dict(alternative, role_cpus=dict(roles, decision=[0]))))
         self.assertNotEqual(workload(run), workload(dict(run, peers=[dict(peer, due_s=2.001)])))
         self.assertNotEqual(workload(run), workload(dict(run, peers=[peer, peer])))

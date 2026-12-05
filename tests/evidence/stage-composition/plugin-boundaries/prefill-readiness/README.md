@@ -57,3 +57,9 @@ python3 -m tests.benchmarks.stage_composition.whole_release_report \
   --runs tests/evidence/stage-composition/plugin-boundaries/prefill-readiness/suite \
   --prior-archive tests/evidence --require-highs
 ```
+
+## Captured 4B candidate selection
+
+A separate XPress package kept all six refinement passes and their BF16 matrix projections. During CUDA Graph capture it allocated reusable candidate buffers and combined score addition, tie-breaking and token ID selection in a Triton kernel. On 42 short requests, decode and whole-request throughput reached 249.24 and 218.62 tok/s, compared with 249.11 and 218.51 for the release above. On 64 long requests the rates reached 124.28 and 119.21, compared with 124.23 and 119.13. All input and output sequences matched. Each variant ran once per panel, so these small gains still need repeated paired runs. The release comparison above uses the existing published XPress package. [Screening traces](suite/proposal-screen)
+
+To reproduce the screened package, copy the matching GraphHead package into a new package directory, apply the [operator patch](proposal-choice.patch) with `patch -p1`, and add `gathered_choice.py` to the manifest's file list and the selected target's file list when present. The short and long packages use the same implementation.

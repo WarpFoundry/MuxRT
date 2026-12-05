@@ -21,6 +21,12 @@
 | Instance execution | The [executor](../src/crates/muxrt/src/worker.rs) owns the worker connection. The [Python activator](../src/runtime/activation.py) checks the resolved bindings before the runner serves its first request. Native model packages can implement the same worker protocol directly. | The worker owns live sessions and device allocations. It confirms backing and completed work to the host. A replacement has its own connection and grant lifetime. |
 | Model and device implementations | The model package defines its task stages, weights, operators and safe yield points. Device providers identify compute queues and physical memory domains. | A decoding implementation can bind to a compatible text stage in a speech or multimodal package. Its verifier, draft state and row selections stay in the worker. A denoising stage can advance a whole device step under the same scheduler. |
 
+The dispatcher indexes explicit plan IDs when it validates the catalog. A pinned
+request uses that index during admission and routing, then checks the selected
+plan's task, input constraints, device health and memory budget. The shared
+service uses the same lookup to sample release availability. Workers receive the
+resolved plan after admission. [Plan lookup](../src/crates/dispatch/src/queue/routing.rs)
+
 A new model family supplies its stage sequence through the model package. An existing family with a different kernel or decoder can select a new stage provider under the same contract. A new device implements discovery and execution in the device layer. An independently loaded SDK instance uses the execution and implementation layers directly, while the shared service adds machine-wide scheduling.
 
 Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.

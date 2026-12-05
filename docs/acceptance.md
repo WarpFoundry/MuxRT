@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Plugin composition and fixed device receipts
+
+The same external projection package ran through the SDK and service with default weights, with a stage-selected operator, and with an additional outer adapter in both cases. A model modifying its input configuration and device context could not replace the worker's fixed allocation receipt. A physical Intel NPU denoiser returned the same result through both entry points. The CUDA single-call crossover, concurrent ASR/embedding/generation/decision replay, Omni text responses, DDIM image checksums and per-panel language throughput are recorded separately. [Release qualification](../tests/evidence/stage-composition/worker-pipe/terminal-forward/README.md) · [Layer and ownership diagram](multi-model-execution.md#from-a-deployment-to-a-running-request)
+
 ## Native cloud deployment on CUDA and Intel NPU
 
 The Rust release selector and the fixed native worker path passed a cold HTTP install, concurrent GPU and NPU residency, refusal of a competing GPU grant, explicit unload and disconnected SDK restarts. The optional Transformers worker also reproduced the previous 12-token output on a separate host run. See the [runtime dependencies and replay](cloud-releases.md) and [measured results](../tests/evidence/native-cloud-deployment.json).

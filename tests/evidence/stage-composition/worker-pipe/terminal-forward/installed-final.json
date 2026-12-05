@@ -1,0 +1,114 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "noise": [
+    0.5,
+    -0.25
+  ],
+  "runs": {
+    "dense": {
+      "revision": "7e4c359f7cdedb9f1eb52120f0ee495a98383b4df34c0e80e932445a83ade572",
+      "expected": [
+        0.9026611236227492,
+        -0.7361659320245667
+      ],
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 4,
+        "latent": [
+          0.9026612043380737,
+          -0.7361658811569214
+        ]
+      },
+      "max_abs": 8.0715324535241e-08,
+      "denoise_steps": 3,
+      "sdk_equals_service": true
+    },
+    "packed": {
+      "revision": "129d94597ea23f4eb5e696162a706667577695c7ea8ab048205909abb5fff3ae",
+      "expected": [
+        0.865322681205373,
+        -0.2756261765166344
+      ],
+      "output": {
+        "device": "cuda:0",
+        "hidden_channels": 2,
+        "latent": [
+          0.8653225898742676,
+          -0.2756262421607971
+        ]
+      },
+      "max_abs": 9.133110545622714e-08,
+      "denoise_steps": 3,
+      "sdk_equals_service": true
+    }
+  },
+  "standalone_install_without_builtin_models": true,
+  "standalone_entrypoints_verified": [
+    "cli",
+    "sdk",
+    "service"
+  ],
+  "single_forward_score": 42,
+  "denoise_batches": [
+    {
+      "domain_budget_mib": 396,
+      "dispatch_widths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "single_workspace_mib": [
+        4,
+        8
+      ],
+      "max_abs": 9.133110545622714e-08
+    },
+    {
+      "domain_budget_mib": 404,
+      "dispatch_widths": [
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "single_workspace_mib": [
+        8
+      ],
+      "max_abs": 9.133110545622714e-08
+    },
+    {
+      "domain_budget_mib": 420,
+      "dispatch_widths": [
+        1,
+        1,
+        1,
+        1,
+        4,
+        4
+      ],
+      "single_workspace_mib": [
+        8
+      ],
+      "max_abs": 9.133110545622714e-08
+    }
+  ],
+  "terminal_max_width": 4,
+  "terminal_valid_peers": 11,
+  "same_content_same_id": true,
+  "code_only_change_new_id": true,
+  "stale_weight_rejected": true,
+  "installed_package_works_without_source": true
+}

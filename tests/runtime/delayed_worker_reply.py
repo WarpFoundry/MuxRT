@@ -17,7 +17,7 @@ def wait_file(marker, timeout):
         time.sleep(0.005)
 
 
-def worker():
+def worker(combined):
     root = Path.cwd()
     marker = root / "crashed"
     for line in sys.stdin:
@@ -25,8 +25,8 @@ def worker():
         op = cmd["op"]
         out = None
         if op == "hello":
-            out = {"abi": 1}
-        elif op == "tick":
+            out = {"abi": 1, "open_tick": combined}
+        elif op == ("open_tick" if combined else "tick"):
             if not marker.exists():
                 marker.touch()
                 # Keep the old output pipe alive after the actual model worker exits.
@@ -49,7 +49,7 @@ def worker():
             break
 
 
-def replay(binary):
+def replay(binary, combined=False):
     from tests.integration.service import call
     from tests.runtime.package_checkpoints import serve
 
@@ -61,7 +61,7 @@ def replay(binary):
             plugins={
                 "model": dict(
                     program=sys.executable,
-                    args=[str(Path(__file__).resolve()), "--worker"],
+                    args=[str(Path(__file__).resolve()), "--worker"] + (["--combined"] if combined else []),
                 )
             },
             restart=dict(backoff_ms=[1], cooldown_ms=1),
@@ -82,7 +82,8 @@ def replay(binary):
         with serve(root, cfg, dict(os.environ), binary=binary.resolve()) as socket:
             job = dict(id="same-request", model="counter", task="count", input=[])
             first = call(socket, job)
-            assert "error" in first and "timed out" in first["error"], first
+            operation = "open_tick" if combined else "tick"
+            assert f"timed out during {operation} " in first.get("error", ""), first
             time.sleep(0.02)
             assert call(socket, job)["ok"] == "current"
             assert (root / "old-reply-sent").exists()
@@ -92,9 +93,11 @@ def replay(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--combined", action="store_true")
     parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
     if args.worker:
-        worker()
+        worker(args.combined)
     else:
-        replay(args.binary)
+        replay(args.binary, combined=False)
+        replay(args.binary, combined=True)

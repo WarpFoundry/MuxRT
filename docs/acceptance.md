@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Release-local stages in language and speech packages
+
+The CUDA service loaded a DSpark package with independently selected verifier attention and request-local draft storage, and a package-owned Whisper worker with a separately imported decoder turn. All 388 language requests matched their frozen outputs. Four of twelve throughput metrics exceeded the preceding peaks, all on the 8B panels. Seven speech inputs and a paired four-model replay preserved output and fixed grants. Modifying an external device context triggered a fresh memory measurement on the next start. [Language and speech qualification](../tests/evidence/stage-composition/plugin-boundaries/staged-models/README.md) · [Device profiling receipts](../tests/evidence/stage-composition/plugin-boundaries/device-context-profile.json)
+
 ## Deployment catalog lookup and live routing
 
 A serial crossover compared three-step requests with one, 128 and 512 catalog entries and one warm worker. With 512 plans the median time to the first model step fell from 67.71 to 38.48 µs. With one plan it measured 32.67 and 33.58 µs. Four concurrent CUDA models reproduced their reference outputs and retained their fixed grants. All 388 frozen language requests matched, with all twelve final throughput rates below their matched historical peaks. The qualification also covers native NPU execution, an incompatible registry update, worker replacement, pruned INT8, Omni and image diffusion. [Results and receipts](../tests/evidence/stage-composition/owner-routing/catalog-selectors/README.md)

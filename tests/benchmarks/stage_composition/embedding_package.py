@@ -8,7 +8,7 @@ import shutil
 
 
 def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None,
-          ids_only=False, yield_after_prepare=False, shared_tokenizer=False):
+          ids_only=False, yield_after_prepare=False, shared_tokenizer=False, graph_io=None):
     if cls_min_positions is not None and cls_min_positions < 1:
         raise ValueError("CLS projection threshold must be positive")
     if row_shape is not None and cls_min_positions is None:
@@ -27,12 +27,11 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
     model = destination / "worker/bge.py"
     model.unlink()
     shutil.copyfile(architecture, model)
-    entry = "worker/embedding_stage_worker.py"
-    shutil.copyfile(
-        Path(__file__).with_name("embedding_stage_worker.py"), destination / entry
-    )
-    package["files"].append(entry)
-    target["python_worker"] = entry
+    for name in ("embedding_stage_worker.py", "embedding_graph.py"):
+        entry = "worker/" + name
+        shutil.copyfile(Path(__file__).with_name(name), destination / entry)
+        package["files"].append(entry)
+    target["python_worker"] = "worker/embedding_stage_worker.py"
     contract = dict(
         name="embedding.forward", version=1, attributes={"output": "normalized-cls"}
     )
@@ -68,6 +67,17 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
             target.setdefault("stage_entrypoints", {})[name] = "worker.embedding_row_inputs:bind"
         else:
             stages["providers"][name]["requires_slots"] = {"encode": {"turn": turn}}
+    if graph_io:
+        stages = target["stage_composition"]
+        capture = dict(name="embedding.graph-capture", version=1,
+                       attributes=dict(result="normalized-cls", consumption="synchronous-host"))
+        name, symbol = {
+            "host-result": ("embedding.cuda.pinned-result", "capture_host_result"),
+            "round-trip": ("embedding.cuda.pinned-io", "capture_round_trip"),
+        }[graph_io]
+        stages["stages"]["encode"]["capture"] = dict(requires=capture, provider=name)
+        stages["providers"][name] = dict(offers=capture, devices=["cuda"])
+        target.setdefault("stage_entrypoints", {})[name] = f"worker.embedding_graph:{symbol}"
     manifest.unlink()
     manifest.write_text(json.dumps(package, indent=2) + "\n")
 
@@ -85,6 +95,9 @@ if __name__ == "__main__":
     selection.add_argument("--shared-tokenizer", action="store_true", help="bind one tokenizer for steps, row turns and batches")
     selection.add_argument("--ids-only", action="store_true", help="bind the host tokenizer for row inputs")
     parser.add_argument("--yield-after-prepare", action="store_true", help="offer a handoff before the row graph")
+    parser.add_argument("--graph-io", choices=("host-result", "round-trip"),
+                        help="select CUDA graph transfers with runner-owned pinned buffers")
     args = parser.parse_args()
     stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape,
-          ids_only=args.ids_only, yield_after_prepare=args.yield_after_prepare, shared_tokenizer=args.shared_tokenizer)
+          ids_only=args.ids_only, yield_after_prepare=args.yield_after_prepare, shared_tokenizer=args.shared_tokenizer,
+          graph_io=args.graph_io)

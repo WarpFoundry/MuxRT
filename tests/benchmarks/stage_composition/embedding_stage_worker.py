@@ -2,39 +2,8 @@
 
 from pathlib import Path
 
-from runtime.release_modules import stage_loader
+from runtime.release_modules import ReleaseModules, stage_loader
 from worker import load, serve
-
-
-def capture(backend, width, length, encode):
-    """Capture one resident shape. The caller consumes the result before replay."""
-    torch = backend.torch
-    with torch.inference_mode():
-        host = torch.zeros((3, width, length), dtype=torch.long, pin_memory=True)
-        packed = torch.zeros_like(host, device="cuda")
-        ids, types, mask = packed.unbind()
-        mask.fill_(1)
-        stream = torch.cuda.Stream()
-        stream.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(stream):
-            output = torch.empty_like(encode(ids, types, mask))
-        torch.cuda.current_stream().wait_stream(stream)
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph):
-            # The instance owns the result across replays and graph destruction.
-            output.copy_(encode(ids, types, mask))
-
-    def forward(input_ids, token_types, attention_mask):
-        rows, tokens = input_ids.shape
-        # Mask the unused suffix. The package consumes the output synchronously.
-        for index, source in enumerate((input_ids, token_types, attention_mask)):
-            host[index, :rows, :tokens].copy_(source)
-        host[2, :rows, tokens:].zero_()
-        backend.model.transfers.copy_into(packed, host, "encoded_input")
-        graph.replay()
-        return output[:rows]
-
-    return forward
 
 
 def _load_staged(plan, exports):
@@ -47,6 +16,11 @@ def _load_staged(plan, exports):
         input_factory = exports.get("prepare", {}).get("tokenize")
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
+        graph_factory = exports.get("encode", {}).get("capture")
+        if graph_factory is not None:
+            supported["encode"]["capture"] = selected["encode"]["capture"]
+        else:
+            graph_factory = ReleaseModules(Path(__file__).resolve().parents[1]).module("worker.embedding_graph").capture
         turn = selected.get("encode", {}).get("turn")
         tokenize = selected.get("prepare", {}).get("tokenize")
         if input_factory is not None or (tokenize == "embedding.tokenizer.ids-only" and turn):
@@ -69,7 +43,7 @@ def _load_staged(plan, exports):
             model.encode_tensors = encode_pooled
         if not 1 <= width <= 8 * plan["max_sessions"] or not 1 <= length <= model.limit:
             raise ValueError("capture shape exceeds the embedding input envelope")
-        short = capture(backend, width, length, model.encode_tensors)
+        short = graph_factory(backend, width, length, model.encode_tensors)
 
         def forward(ids, types, mask):
             rows, tokens = ids.shape
@@ -91,7 +65,7 @@ def _load_staged(plan, exports):
             from embedding_row_turn import bind_rows
             if provider != "embedding.cuda.cls-graph":
                 raise ValueError("row turns require the normalized CLS provider")
-            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, capture,
+            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, graph_factory,
                       prepare=prepare, yield_after_prepare=turn == "embedding.cuda.prepared-row-turn")
         return supported
 

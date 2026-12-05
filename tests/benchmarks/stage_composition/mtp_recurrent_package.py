@@ -17,10 +17,8 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
     if (text_config.get("model_type") != "qwen3_5_text"
             or text_config.get("dtype", text_config.get("torch_dtype")) != "bfloat16"
             or config.get("quantization_config") or text_config.get("quantization_config")
-            or decoder["entrypoint"] != "qwen35_mtp:bind"
             or options.get("gdn_strategy") not in ("snapshots", "snapshots_direct_history")
-            or options.get("norm") not in (None, "static_gain")
-            or "stage_composition" in target):
+            or options.get("norm") not in (None, "static_gain")):
         raise ValueError("expected a Qwen3.5 MTP snapshot verifier with a static-gain source profile")
     files = set(manifest["files"])
     replacements = {"qwen35_mtp.py", "speculative_gdn.py"}
@@ -28,13 +26,33 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
         raise ValueError("the source is missing the qualified MTP modules")
     contract = dict(name="mtp.recurrent-decay", version=1,
                     attributes=dict(parameter="fp32-negative-exp", layout="gdn-snapshots"))
+    if "stage_composition" in target:
+        if not paired_gates or graph_prediction or layers_per_check is not None:
+            raise ValueError("an existing recurrent release can replace just its snapshot gate provider")
+        composition = target["stage_composition"]
+        slot = composition["stages"].get("verify", {}).get("recurrent", {})
+        old = slot.get("provider")
+        entries = target["stage_entrypoints"]
+        if (slot.get("requires") != contract or entries.get(old) != "speculative_gdn:prepare_decay"
+                or not options.get("graph_capacity")):
+            raise ValueError("expected a captured verifier bound to prepared snapshot decay")
+        key = "paired-snapshot-gates"
+        if key in composition["providers"]:
+            raise ValueError("the paired gate provider is already declared")
+        slot["provider"] = key
+        composition["providers"][key] = composition["providers"][old]
+        entries[key] = "speculative_gdn:prepare_snapshot_gates"
+        if not any(peer.get("provider") == old for slots in composition["stages"].values()
+                   for peer in slots.values()):
+            del composition["providers"][old], entries[old]
+        write_release(source, destination, runtime, manifest, target, {"speculative_gdn.py", "gdn_gates.py"})
+        return
+    if decoder["entrypoint"] != "qwen35_mtp:bind":
+        raise ValueError("expected the source MTP decoder entrypoint")
     key = "paired-snapshot-gates" if paired_gates else "prepared-decay"
     if paired_gates:
         if not options.get("graph_capacity"):
             raise ValueError("paired snapshot gates require a captured verifier")
-        manifest["files"].append("gdn_gates.py")
-        if "files" in target:
-            target["files"].append("gdn_gates.py")
         replacements.add("gdn_gates.py")
     target["stage_composition"] = dict(
         stages={"verify": {"recurrent": dict(requires=contract, provider=key)}},
@@ -56,9 +74,6 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
         target["stage_entrypoints"][key] = "layer_prefill:bind"
         decoder["entrypoint"] = "qwen35_mtp:bind_staged"
         options["layers_per_check"] = layers_per_check
-        manifest["files"].append("layer_prefill.py")
-        if "files" in target:
-            target["files"].append("layer_prefill.py")
         replacements.add("layer_prefill.py")
     if graph_prediction:
         from tests.benchmarks.stage_composition.graph_head_package import declare_prediction
@@ -67,10 +82,14 @@ def stage(source, destination, runtime, layers_per_check=None, *, graph_predicti
             raise ValueError("graph prediction needs a captured target verifier")
         module = Path("greedy_graph_head.py")
         declare_prediction(target, module)
-        manifest["files"].append(str(module))
-        if "files" in target:
-            target["files"].append(str(module))
         replacements.update((str(module), "speculative_graph.py"))
+    write_release(source, destination, runtime, manifest, target, replacements)
+
+
+def write_release(source, destination, runtime, manifest, target, replacements):
+    for declaration in (manifest, target):
+        if "files" in declaration:
+            declaration["files"].extend(sorted(replacements.difference(declaration["files"])))
     destination.mkdir()
     for name in manifest["files"]:
         out = destination / name

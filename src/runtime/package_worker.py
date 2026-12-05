@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from task_worker import serve
-from runtime.activation import PackageActivation, compose_adapters
+from runtime.activation import LoadedPackage, PackageWarmups, compose_adapters
 from runtime.forward import SingleForward
 
 from runtime.extension import load_module
@@ -19,9 +19,10 @@ def load(plan):
     options = deepcopy(plan["options"])
     selected = deepcopy(plan.get("stage_bindings"))
     entry = Path(options["entry"])
-    activation = PackageActivation()
+    warmups = PackageWarmups()
+    receipt = None
     context = {
-        "register_plugin_warmup": activation.register_warmup,
+        "register_plugin_warmup": warmups.register_warmup,
         "root": entry.parent,
         "device": plan["compute"][0],
         "revision": options["revision"],
@@ -29,12 +30,12 @@ def load(plan):
     }
     if provider := options.get("package_context"):
         context["provider"] = load_module(provider, source_identity=True).load_context(plan)
-        activation.receipt = deepcopy(context["provider"].get("fixed_memory"))
+        receipt = deepcopy(context["provider"].get("fixed_memory"))
     factory, providers, adapters = package_entrypoints(entry, options, selected)
     if providers is not None:
         context["stage_providers"] = providers
-    activation.model = compose_adapters(factory(context), adapters, context, selected)
-    return activation
+    model = compose_adapters(factory(context), adapters, context, selected)
+    return LoadedPackage(model, receipt, warmups)
 
 
 def prepare_runner(plan, model):

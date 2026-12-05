@@ -3,12 +3,21 @@
 from copy import deepcopy
 
 
-class PackageActivation:
-    """Startup callbacks and physical backing belong to this load of the release."""
-
-    def __init__(self, model=None, receipt=None):
+class LoadedPackage:
+    def __init__(self, model, receipt, warmups=None):
         self.model = model
         self.receipt = receipt
+        self.warmups = warmups
+
+
+# ABI 1 loaders may wrap their model and physical backing receipt directly.
+DeviceBackedModel = LoadedPackage
+
+
+class PackageWarmups:
+    """Startup callbacks owned by one activation, independent of runner adapters."""
+
+    def __init__(self):
         self.probes = {}
 
     def register_warmup(self, name, probe):
@@ -29,10 +38,6 @@ class PackageActivation:
             raise ValueError(f"plugin warmup registrations must match the plan: declared={list(declared)}, registered={list(self.probes)}")
         probes, self.probes = self.probes, None
         return probes
-
-
-# ABI 1 loaders may wrap their model and physical backing receipt directly.
-DeviceBackedModel = PackageActivation
 
 
 class _BoundTargetAdapters:
@@ -66,9 +71,9 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     package_plan = deepcopy(plan)
     selected = package_plan.get("stage_bindings")
     backend = load(package_plan)
-    package = backend if isinstance(backend, PackageActivation) else None
+    package = backend if isinstance(backend, LoadedPackage) else None
     if package is not None:
-        backend, package.model = package.model, None
+        backend = package.model
     if expected is not None:
         bind = getattr(backend, "bind_stages", None)
         if expected and not callable(bind):
@@ -99,6 +104,7 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
             if getattr(checkpoint, "verified_input_snapshot", False):
                 report["verified_input_snapshot"] = True
 
-    if package is not None:
-        return backend, checkpoint, report, package.receipt, package.resolve_warmups(plan, backend)
-    return backend, checkpoint, report, None, getattr(backend, "plugin_warmups", {})
+    probes = (package.warmups.resolve_warmups(plan, backend) if package is not None and package.warmups is not None
+              else getattr(backend, "plugin_warmups", {}))
+    receipt = package.receipt if package is not None else None
+    return backend, checkpoint, report, receipt, probes

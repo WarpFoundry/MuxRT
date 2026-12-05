@@ -1,0 +1,40 @@
+{
+  "plan": "AxonMill-Qwen3.5-0.8B-stock@51f6974d3f8fd55b6f3604c6612fc792cedb28e8619fedfb4051cce8fb978b2a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "model": "AxonMill-Qwen3.5-0.8B-stock",
+  "revision": "51f6974d3f8fd55b6f3604c6612fc792cedb28e8619fedfb4051cce8fb978b2a",
+  "profile": null,
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 128,
+  "worker": {
+    "pid": 3806204,
+    "stage_bindings": {
+      "prefill": {
+        "forward": "qwen35.layer-turn"
+      },
+      "verify": {
+        "recurrent": "paired-snapshot-gates"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 4096,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 1
+      }
+    }
+  },
+  "request_policy": {
+    "task": "rsi-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      248046
+    ]
+  },
+  "trace_sha256": "32f0f38b1639162bb0c5033b1d4e8f06aa3e28128df4c0df62bbe28f67295b2d",
+  "controller_sha256": "2b6164e149c22421e193e7fb8e0232f62ae4fb89923d4811bcd13f66681ef969"
+}

@@ -1,0 +1,52 @@
+{
+  "terminal_tier": {
+    "after_mib": 154,
+    "before_mib": 130,
+    "elapsed_ms": 14.553429,
+    "peak_mib": 154,
+    "tensor_growth_mib": 1,
+    "warm_ms": null,
+    "workspace": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 28
+    }
+  },
+  "device": "graphics-slot",
+  "physical_domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "task": "transform",
+  "service_and_sdk_output": -2,
+  "revisions": [
+    1,
+    1,
+    2,
+    null,
+    2
+  ],
+  "measurements": [
+    {
+      "source": "measured",
+      "key": "184911018ae2021b5a918a007a170e10e26a64af257a938fab911d455f818b1b",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "cache",
+      "key": "184911018ae2021b5a918a007a170e10e26a64af257a938fab911d455f818b1b",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "measured",
+      "key": "ace47ba86d0ebdc6faff2becbf42f311539f62253671c253ba9f713977c0ff24",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "measured",
+      "key": "63969c710bc13f935a0f5db400a6c9d2b5d50e5c8ff6c06ff8ff83a8918a36af",
+      "resident_with_pool_mib": 252
+    },
+    {
+      "source": "cache",
+      "key": "ace47ba86d0ebdc6faff2becbf42f311539f62253671c253ba9f713977c0ff24",
+      "resident_with_pool_mib": 252
+    }
+  ],
+  "cached_profiles": 2
+}

@@ -1,0 +1,13 @@
+{
+  "controllers": {
+    "before": "4832efefd83d8cb9942fa1eeff0246f8069edcbcd1ba4ce7340c943136d1c870",
+    "after": "f8592263ee9b65fafa94b520a7fffb418392ce080ed8dc3c7d850a1c2954de25"
+  },
+  "previous_source": "3d74dc2",
+  "controller_source": "fc5373c",
+  "worker_source": "5bab287",
+  "rust_tests": 194,
+  "activation_tests": 26,
+  "offline_sdk_library_tests": 11,
+  "independent_release_replay": "passed in isolation"
+}

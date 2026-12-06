@@ -160,6 +160,8 @@ def main():
                     resources = event.get("resources") or {}
                     step = dict(phase=event["phase"], dispatch_ms=event["ms"],
                                 worker_us=resources.get("worker_step_us"))
+                    if "dispatch_us" in event and "finish_us" in event:
+                        step.update(dispatch_us=event["dispatch_us"], finish_us=event["finish_us"])
                     for key in ("worker_open_us", "worker_append_us"):
                         if key in resources:
                             step[key] = resources[key]

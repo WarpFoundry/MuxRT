@@ -62,6 +62,40 @@ class BlockDecoding(unittest.TestCase):
         for eos in (expected[0], expected[5]):
             self.assertEqual(self.decode(ids, 12, [eos])['token_ids'], expected[:expected.index(eos)+1])
 
+    def test_no_draft_features_for_target_only_requests(self):
+        from unittest.mock import patch
+
+        prompt = [4, 12, 6]
+        first, second = self.decode(prompt, 2)["token_ids"]
+        for cap, stops, expected in ((1, [], [first]), (2, [], [first, second]), (8, [first], [first])):
+            with self.subTest(cap=cap), patch.object(self.plugin, "features", side_effect=AssertionError):
+                state = self.plugin.open("spec-generate", dict(input_ids=prompt, max_new_tokens=cap, stop_ids=stops))
+                if cap <= 2:
+                    self.assertIsNone(state.draft_cache)
+                while "output" not in (reply := self.plugin.step(state)):
+                    pass
+                self.assertEqual(reply["output"]["token_ids"], expected)
+                self.assertEqual(reply["output"]["proposed_tokens"], 0)
+                self.assertIsNone(state.features)
+
+    def test_final_target_turn_keeps_committed_kv_without_retaining_draft_features(self):
+        prompt = [4, 12, 6]
+        engine = self.plugin
+        request = dict(input_ids=prompt, max_new_tokens=16)
+        first = engine.open("spec-generate", request)
+        engine.step(first)
+        # Preserve the first proposal width. Stop just after a later ordinary
+        # round, so its target cache must remain usable for one last prediction.
+        engine.step(first)
+        cap = first.emitted + 1
+        expected = self.decode(prompt, 16)["token_ids"][:cap]
+        state = engine.open("spec-generate", dict(request, max_new_tokens=cap))
+        while state.emitted < cap - 1:
+            engine.step(state)
+        self.assertEqual(state.emitted, cap - 1)
+        self.assertIsNone(state.features)
+        self.assertEqual(engine.step(state)["output"]["token_ids"], expected)
+
     def test_finite_budget_yields_before_another_indivisible_round(self):
         from unittest.mock import patch
         from plugins.decoding.dflash_block import Session
@@ -108,6 +142,11 @@ class BlockDecoding(unittest.TestCase):
                 out = model(ids, output_hidden_states=True)
                 return out.logits[:, -1].argmax(-1, keepdim=True), tuple(out.hidden_states[i + 1] for i in self.layers)
 
+            def prefill_token(self, ids):
+                self.prefix = ids
+                self.token_only = True
+                return model(ids).logits[:, -1].argmax(-1, keepdim=True)
+
             def verify(self, nodes):
                 self.nodes = nodes
                 outputs, taps = [], [[] for _ in self.layers]
@@ -135,6 +174,7 @@ class BlockDecoding(unittest.TestCase):
                 pass
             self.assertEqual(reply["output"]["token_ids"], self.decode(prompt, cap)["token_ids"])
             self.assertEqual("sibling_hits" in reply["output"], fits)
+            self.assertEqual(getattr(session.target_cache, "token_only", False), cap <= 2 and fits)
 
         from copy import copy
         draft = copy(self.plugin.draft)

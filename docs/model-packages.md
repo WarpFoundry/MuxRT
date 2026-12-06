@@ -297,6 +297,11 @@ echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]
 
 本机 4B 的 DFlash 适配器将原实现与权重绑定到一个插件对象，启动探针和业务请求调用同一个生成方法。测试输入和预期 token 来自已归档的独立预热用例。GPU 私有池与原分配器使用各自的部署计划。[真机回执](../tests/evidence/4b/dflash-readiness.json)
 
+### Target-only DFlash prefill
+
+The optional Python DFlash adapter uses the target for both the first token and a final single prediction. A package's per-session verifier may implement `prefill_token(prompt_ids)` for output caps of one or two. It must return the same greedy token tensor (shape `[1, 1]`, on the target device) and establish the same prompt KV state as `prefill(prompt_ids)`. The two-token path continues from that state. Packages can keep their existing `prefill` implementation. A target-only request needs no draft KV cache. On a longer request that stops at prefill, the adapter discards the returned target features. This contract is local to the decoding plugin and its model worker.
+
+
 ### 交付 Python 模型与权重
 
 例如，下列独立清单把三步去噪模型部署到 CUDA。目录生成器静态读取清单，实例启动时才从已安装的包中导入 `network.api` 并调用 `build(context)`。该函数可以返回一次前向，也可以返回支持逐步调度的模型对象。

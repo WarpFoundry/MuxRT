@@ -82,7 +82,6 @@ class DFlash:
                 return Session(call=(task, data))
             data, format_output = prepared
         import torch
-        from transformers import DynamicCache
         ids, cap = data['input_ids'], data['max_new_tokens']
         if (not isinstance(ids, list) or not ids or not all(type(i) is int for i in ids)
                 or type(cap) is not int or cap < 1 or data.get('temperature', 0) != 0):
@@ -105,9 +104,13 @@ class DFlash:
             if close is not None:
                 close()
             raise ValueError("adaptive DFlash requires a verifier accepting variable proposal lengths")
-        if self.buffered_draft_context is not None:
+        if cap <= 2:
+            # Prefill and the final anchor prediction both belong to the target.
+            draft_cache = None
+        elif self.buffered_draft_context is not None:
             draft_cache = DenseDraftCache(len(ids) + cap + self.width)
         else:
+            from transformers import DynamicCache
             draft_cache = DynamicCache(config=self.draft.config)
             draft_cache.activate_past_recording()
         stops = set(data.get('stop_ids', []))
@@ -121,20 +124,26 @@ class DFlash:
 
     def start(self, s):
         prefill = getattr(s.target_cache, 'prefill', None)
-        if prefill is None:
+        token_prefill = getattr(s.target_cache, "prefill_token", None) if s.cap <= 2 else None
+        if token_prefill is not None:
+            s.out[:, :1] = token_prefill(s.prompt)
+        elif prefill is None:
             result = self.target(s.prompt, past_key_values=s.target_cache.cache, use_cache=True,
                                  position_ids=s.position[:, :s.length], logits_to_keep=1,
-                                 output_hidden_states=True)
+                                 output_hidden_states=s.cap > 2)
             s.out[:, :1] = result.logits[:, -1].argmax(-1)
-            s.features = self.features(result, s.length)
         else:
-            import torch
             token, taps = prefill(s.prompt)
             s.out[:, :1] = token
-            s.features = torch.cat(taps, dim=-1)
         s.emitted = 1
         if s.stop:
             s.ended = int(s.out[0, 0]) in s.stop
+        if s.cap > 2 and not s.ended:
+            if prefill is None:
+                s.features = self.features(result, s.length)
+            else:
+                import torch
+                s.features = torch.cat(taps, dim=-1)
 
     def last_token(self, s):
         # The final prediction depends only on the pending anchor. Keep the
@@ -154,7 +163,7 @@ class DFlash:
             s.target_cache.begin()
             result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
                                  position_ids=s.position[:, start:start + width])
-            token = result.logits.argmax(-1)[:, :1]
+            token = result.logits[:, :1].argmax(-1)
         s.out[:, s.emitted:s.emitted + 1] = token
         s.emitted += 1
         s.rounds += 1
@@ -196,7 +205,7 @@ class DFlash:
         s.emitted += len(path)
         if s.emitted < s.cap and not s.ended:
             s.target_cache.commit_tree(path)
-            s.features = self.tree_rows.features(taps, path[-1])
+            s.features = self.tree_rows.features(taps, path[-1]) if s.cap - s.emitted > 1 else None
 
     def proposals(self, hidden, anchor, previous, forks):
         proposer = getattr(self.draft, "propose_from_hidden", None)
@@ -265,6 +274,9 @@ class DFlash:
         s.proposed += width - 1
         if s.emitted < s.cap and not s.ended:
             s.target_cache.commit(produced, width)
+            if s.cap - s.emitted == 1:
+                s.features = None
+                return
             self.adjust_width(s, width - 1, accepted)
             # Concatenation copies borrowed graph taps before the next scheduler yield.
             s.features = (torch.cat([tap[:, :produced] for tap in taps], dim=-1) if verify
@@ -323,7 +335,7 @@ class DFlash:
 
     def probe(self, config):
         s = self.open('spec-generate', config)
-        if self.buffered_draft_context is not None:
+        if self.buffered_draft_context is not None and s.draft_cache is not None:
             # Exercise the maximum storage allocation in the declared startup probe.
             s.draft_cache.capacity = self.buffered_draft_context + self.width
         try:

@@ -22,6 +22,7 @@ _ABI_DEPENDENCIES = {
     "runtime.task_worker": ("runtime.activation", "runtime.worker_memory", "runtime.extension",
                             "runtime.forward", "runtime.worker_frames", "runtime.worker_sessions",
                             "runtime.cooperation"),
+    "runtime.kv_pages": ("plugins.devices.cuda.kv_pages",),
     "runtime.speculation": ("plugins.decoding.verification",),
     "runtime.linear_speculation": ("plugins.decoding.linear", "plugins.decoding.verification"),
     "plugins.decoding.linear": ("plugins.decoding.verification",),

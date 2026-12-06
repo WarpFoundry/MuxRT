@@ -9,7 +9,8 @@ from torch.nn.functional import scaled_dot_product_attention
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from plugins.devices.paged_attention import attend
-from runtime.kv_pages import KVPagePool, PageTable
+from plugins.devices.cuda.kv_pages import KVPagePool, PageTable
+from runtime import kv_pages as abi_pages
 
 
 def run(kv_format):
@@ -156,6 +157,7 @@ def private_partial_tail(layout):
 
 
 if __name__ == "__main__":
+    assert abi_pages.KVPagePool is KVPagePool and abi_pages.PageTable is PageTable
     for layout in ["native","int8-token-head"]:
         private_partial_tail(layout)
         run(layout)

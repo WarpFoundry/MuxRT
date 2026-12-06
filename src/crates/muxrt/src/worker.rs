@@ -6,6 +6,7 @@ use crate::{
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
 mod activation;
+mod clock;
 mod command;
 #[cfg(feature = "scheduler")]
 mod scheduled;
@@ -70,6 +71,7 @@ pub(crate) struct Peer {
     timeout: Duration,
     start_mode: RequestStart,
     open_tick: bool,
+    timed_turns: bool,
     input_tick: bool,
     bounded_staging: bool,
     step_budget: bool,
@@ -112,6 +114,7 @@ impl Peer {
             timeout,
             start_mode: RequestStart::Open,
             open_tick: false,
+            timed_turns: false,
             input_tick: false,
             bounded_staging: false,
             step_budget: false,
@@ -131,6 +134,8 @@ impl Peer {
         }
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
+        peer.timed_turns = peer.step_budget
+            && hello["monotonic_clock"].as_str().is_some_and(clock::shared_domain);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)
     }

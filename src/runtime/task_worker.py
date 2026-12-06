@@ -1,6 +1,7 @@
 """Cooperative ABI 1 session driver. The plan's adapter owns its execution graph."""
 import json
 import os
+import time
 from time import perf_counter_ns
 from pathlib import Path
 import sys
@@ -15,6 +16,14 @@ from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 from runtime.forward import ModelOutputError, SingleForward, forward_result
 from runtime.worker_frames import encode_frame, encode_reply
+
+
+def monotonic_domain():
+    try:
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        return f"{boot}/{os.readlink('/proc/self/ns/time')}"
+    except OSError:
+        return None
 
 
 def batch_row(row, *, step=False):
@@ -133,6 +142,9 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             result = None
             if op == "hello":
                 result = {"abi": 1, "open_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+                clock = monotonic_domain()
+                if clock is not None:
+                    result["monotonic_clock"] = clock
             elif op == "prepare_fixed_pool":
                 from plugins.devices.cuda.fixed_pool import FixedPool
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
@@ -180,7 +192,11 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             elif op == "tick":
                 ident = req["id"]
                 try:
-                    result = sessions[ident].step(active.runner, req.get("budget_ms"))
+                    budget = req.get("budget_ms")
+                    cutoff = req.get("deadline_monotonic_ns")
+                    if cutoff is not None:
+                        budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
+                    result = sessions[ident].step(active.runner, budget)
                     if result.get("output") is not None:
                         release(ident)
                     else:

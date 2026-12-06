@@ -20,7 +20,9 @@ import time
 class Sum:
     def open(self, task, data):
         gate = data.get("gate") if isinstance(data, dict) else None
-        values = data["values"] if gate else data
+        if isinstance(data, dict) and data.get("slow_open"):
+            time.sleep(.12)
+        values = data["values"] if isinstance(data, dict) else data
         return dict(data=values, gate=gate, total=0, widths=[])
     def step(self, state):
         if state["gate"] and not state["widths"]:
@@ -151,7 +153,7 @@ def trial(root):
                 assert time.monotonic() < until, "holder did not enter its first step"
                 time.sleep(0.005)
             streams = []
-            for waiting in (peer, dict(peer, id="later", deadline_ms=2000)):
+            for waiting in (dict(peer, input=dict(values=job["input"], slow_open=True)), dict(peer, id="later", deadline_ms=2000)):
                 client = connections.enter_context(socket.socket(socket.AF_UNIX))
                 client.settimeout(5)
                 client.connect(str(sock))
@@ -162,7 +164,10 @@ def trial(root):
             gate.touch()
             result = future.result()
             for replies in streams:
-                assert json.loads(replies.readline())["ok"]["total"] == 28
+                answer = json.loads(replies.readline())
+                assert answer["ok"]["total"] == 28
+                if answer["id"] == "urgent":
+                    assert 0 < answer["trace"][0]["resources"]["grant_ms"] <= 1880, answer
         finally:
             gate.touch()
         assert result["ok"]["total"] == 15
@@ -178,7 +183,7 @@ def trial(root):
         return [r["fields"]["op"] for r in records if r["event"] == "worker_command"
                 and r["fields"].get("request_id") == request]
 
-    assert commands_for("urgent") == ["open", "tick"], commands_for("urgent")
+    assert commands_for("urgent") == ["open_tick"], commands_for("urgent")
     assert commands_for("later") == ["open_tick"], commands_for("later")
 
 

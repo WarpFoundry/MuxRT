@@ -30,6 +30,10 @@ pub(crate) enum InstanceCommand<'a> {
 }
 
 impl Peer {
+    fn can_combine(&self, budget: Option<StepBudget>) -> bool {
+        self.timed_turns || !budget.is_some_and(|b| b.has_competitor())
+    }
+
     fn start_request(
         &mut self,
         job: &Request,
@@ -44,12 +48,17 @@ impl Peer {
             request: &'a Request,
             #[serde(skip_serializing_if = "Option::is_none")]
             budget_ms: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deadline_monotonic_ns: Option<u64>,
         }
         let frame = Start {
             op,
             budget_ms: budget
                 .filter(|_| op != "open" && self.step_budget)
                 .map(|b| b.remaining_ms()),
+            deadline_monotonic_ns: budget
+                .filter(|b| op == "open_tick" && b.has_competitor())
+                .map(clock::cutoff_ns),
             request: job,
         };
         let fields = self
@@ -75,6 +84,8 @@ impl Peer {
             chunk: &'a InputChunk,
             #[serde(skip_serializing_if = "Option::is_none")]
             budget_ms: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deadline_monotonic_ns: Option<u64>,
         }
         let frame = Input {
             op,
@@ -83,6 +94,7 @@ impl Peer {
                 .map(|b| b.remaining_ms()),
             id,
             chunk,
+            deadline_monotonic_ns: budget.filter(|b| b.has_competitor()).map(clock::cutoff_ns),
         };
         let fields = self
             .log
@@ -124,13 +136,9 @@ impl Instance {
             InstanceCommand::Step { id, start, .. } => {
                 if let Some(job) = start {
                     let mut metadata = ReplyMetadata::default();
-                    // A competing deadline must be sampled again after opening the model session.
+                    // Both combined operations must preserve the competitor clock across setup.
                     let start_op = match p.start_mode {
-                        RequestStart::Open
-                            if p.open_tick && !budget.is_some_and(|b| b.has_competitor()) =>
-                        {
-                            "open_tick"
-                        }
+                        RequestStart::Open if p.open_tick && p.can_combine(budget) => "open_tick",
                         RequestStart::Open => "open",
                         _ => "infer",
                     };
@@ -171,7 +179,7 @@ impl Instance {
                 id
             }
             InstanceCommand::Input { id, chunk, .. } => {
-                let combined = p.input_tick && !budget.is_some_and(|b| b.has_competitor());
+                let combined = p.input_tick && p.can_combine(budget);
                 let mut meta = ReplyMetadata::default();
                 let op = if combined { "input_tick" } else { "input" };
                 let reply =

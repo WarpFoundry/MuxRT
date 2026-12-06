@@ -29,13 +29,15 @@ impl StepBudget {
         self.competitor.is_some()
     }
 
+    /// Remaining competitor allowance independent of this tick's slice.
+    pub fn competitor_ms(&self) -> Option<f64> {
+        self.competitor
+            .map(|(at, left)| (left - at.elapsed().as_secs_f64() * 1000.).max(0.))
+    }
+
     pub fn remaining_ms(&self) -> f64 {
-        match self.competitor {
-            Some((at, left)) => self
-                .maximum_ms
-                .min((left - at.elapsed().as_secs_f64() * 1000.).max(0.)),
-            None => self.maximum_ms,
-        }
+        self.competitor_ms()
+            .map_or(self.maximum_ms, |left| self.maximum_ms.min(left))
     }
 }
 

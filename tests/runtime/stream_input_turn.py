@@ -31,6 +31,11 @@ class Receiver:
     def open(self, task, data):
         return State()
 
+    def step_with_budget(self, state, budget_ms):
+        if state.value == "slow-append":
+            return dict(phase="sum", output={"grant_ms": budget_ms})
+        return self.step(state)
+
     def step(self, state):
         if state.value == "fail":
             raise ValueError("step failed after acceptance")
@@ -113,27 +118,44 @@ def trial():
         config.update(devices={dom: 1}, plans=[owner, peer], live_probe=False)
         del config["step_slice_ms"]
         env.update(MUXRT_LOG_DIR=str(contested / "logs"), MUXRT_POLICY="interactive")
-        with serve(contested, config, env) as sock:
-            assert call(sock, job)["await_input"]
-            with socket.socket(socket.AF_UNIX) as pending:
-                pending.settimeout(5)
-                pending.connect(str(sock))
-                waiting = dict(job, model="other", id="waiting", deadline_ms=2000, priority=5)
-                pending.sendall((json.dumps(dict(submit=waiting)) + "\n").encode())
-                with pending.makefile() as replies:
-                    assert json.loads(replies.readline())["accepted"]
-                    assert append("slow-append")["ok"] == "slow-append"
-                    assert json.loads(replies.readline())["await_input"]
-            assert append(10, ident="waiting")["ok"] == 10
-            commands = command_rows(contested, job["id"], "tick")
-        assert [row["op"] for row in commands] == ["open_tick", "input", "tick"], commands
-        assert 0 < commands[-1]["budget_ms"] <= 1880, commands
+        for clock, cost, cap in [("local", 30, None), ("other", 30, None), ("missing", 30, None),
+                                 ("local", 1960, None), ("local", 30, 17)]:
+            case = contested / f"{clock}-{cost}-{cap}"
+            case.mkdir()
+            opts = dict(env, MUXRT_LOG_DIR=str(case / "logs"), TEST_WORKER_CLOCK=clock)
+            peer["step_ms"] = cost
+            cfg = dict(config, step_slice_ms=cap)
+            with serve(case, cfg, opts) as sock:
+                assert call(sock, job)["await_input"]
+                with socket.socket(socket.AF_UNIX) as pending:
+                    pending.settimeout(5)
+                    pending.connect(str(sock))
+                    waiting = dict(job, model="other", id="waiting", deadline_ms=2000, priority=5)
+                    pending.sendall((json.dumps(dict(submit=waiting)) + "\n").encode())
+                    with pending.makefile() as replies:
+                        assert json.loads(replies.readline())["accepted"]
+                        grant = append("slow-append")["ok"]["grant_ms"]
+                        assert json.loads(replies.readline())["await_input"]
+                assert append(10, ident="waiting")["ok"] == 10
+                last = "input_tick" if clock == "local" else "tick"
+                commands = command_rows(case, job["id"], last)
+            expected = ["open_tick", "input_tick"] if clock == "local" else ["open_tick", "input", "tick"]
+            assert [row["op"] for row in commands] == expected, commands
+            if cap is not None:
+                assert grant == cap, grant
+            elif cost == 1960:
+                assert grant == 0, grant
+            else:
+                assert 0 < grant <= 1880, grant
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
         sys.path.insert(0, str(ROOT / "src"))
-        from runtime.task_worker import serve
-        serve(Receiver)
+        from runtime import task_worker
+        mode = os.environ.get("TEST_WORKER_CLOCK")
+        if mode in ("missing", "other"):
+            task_worker.monotonic_domain = lambda: None if mode == "missing" else "different-clock"
+        task_worker.serve(Receiver)
     else:
         trial()

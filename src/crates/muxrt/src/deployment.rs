@@ -105,7 +105,8 @@ pub fn resolve_cloud(
         ensure!(
             placements.insert((
                 row.model.clone(),
-                row.device.clone().unwrap_or_else(|| "gpu".into())
+                row.device.clone().unwrap_or_else(|| "gpu".into()),
+                row.profile.clone()
             )),
             "duplicate model deployment"
         );

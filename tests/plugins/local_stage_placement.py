@@ -80,6 +80,24 @@ def trial():
         (plan,) = json.loads(subprocess.check_output(cmd))["plans"]
         assert plan["compute"] == ["cuda:a"]
 
+        # Two rows can own independent limits for one release. Distinct
+        # selectors that resolve to the same concrete plan still conflict.
+        profiles = [dict(target, profile=name) for name in ("small", "large")]
+        spec.write_text(json.dumps(dict(manifest, targets={"dual-queue": profiles})))
+        rows = [dict(path=".", device="cuda:a", profile="small", max_sessions=1),
+                dict(path=".", device="cuda:a", profile="large", max_sessions=2),
+                dict(path=".", device="cuda:b", profile="small", max_sessions=3)]
+        deployment.write_text(json.dumps(dict(models=rows)))
+        plans = json.loads(subprocess.check_output(cmd))["plans"]
+        assert {(p["profile"], p["compute"][0], p["max_sessions"]) for p in plans} == {
+            ("small", "cuda:a", 1), ("large", "cuda:a", 2), ("small", "cuda:b", 3)}
+        for extra, error in ((rows[0], "duplicate model deployment"),
+                             (dict(rows[0], device="gpu"), "duplicate plan ID")):
+            deployment.write_text(json.dumps(dict(models=[rows[0], extra])))
+            fail = subprocess.run(cmd, capture_output=True, text=True)
+            assert fail.returncode and error in fail.stderr, fail.stderr
+        deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a")])))
+
         # All local profiles are emitted together. One unusable profile would
         # otherwise make native catalog validation reject its healthy sibling.
         provider["offers"] = dict(contract, attributes={})

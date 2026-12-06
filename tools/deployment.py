@@ -42,7 +42,7 @@ def read_deployment(path, roots):
             }:
                 raise ValueError("invalid cloud deployment fields")
             folder = None
-            identity = (row["model"], row.get("device", "gpu"))
+            identity = row["model"]
             if "fallback_package" in row:
                 row["fallback_package"] = (
                     path.parent / row["fallback_package"]
@@ -68,11 +68,15 @@ def read_deployment(path, roots):
                 raise ValueError("worker_python must be a nonempty interpreter path")
             # Keep a venv interpreter's symlink. Resolving it can select the base environment.
             row["worker_python"] = str((path.parent / executable).absolute())
-        if identity in seen:
-            raise ValueError(f"duplicate model deployment {identity}")
-        seen.add(identity)
         if "profile" in row and (not isinstance(row["profile"], str) or not row["profile"].strip()):
             raise ValueError(f"invalid profile for {identity}")
+        device = row.get("device", "gpu")
+        if not isinstance(device, str):
+            raise ValueError(f"invalid device for {identity}")
+        placement = (identity, device, row.get("profile"))
+        if placement in seen:
+            raise ValueError(f"duplicate model deployment {placement}")
+        seen.add(placement)
         if "prewarm" in row and type(row["prewarm"]) is not bool:
             raise ValueError(f"invalid prewarm for {identity}")
         if "worker_cpus" in row and (

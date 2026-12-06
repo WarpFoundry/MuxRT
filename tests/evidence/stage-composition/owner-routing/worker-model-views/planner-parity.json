@@ -1,0 +1,66 @@
+{
+  "previous": "5e216a2",
+  "candidate": "2092063",
+  "targets": [
+    {
+      "workload": "qwen35-08b-mtp-packed-snapshot-short",
+      "profile": null,
+      "plugin_plan_sha256": "001128489cf3fbd99513ab09e3db88212007222250b3a4f41b61ac03f0871aa9"
+    },
+    {
+      "workload": "qwen35-08b-mtp-packed-snapshot-long",
+      "profile": null,
+      "plugin_plan_sha256": "acdb6cbacfadd870ea4c472c72c33be43a0f9e9897fff69b486c8c0a2b8926b5"
+    },
+    {
+      "workload": "qwen3-4b-xpress-packed-gate-short",
+      "profile": "dflash",
+      "plugin_plan_sha256": "d4529c2f9058e00e46aeda214f8bb0bcff9f8e681855b8b4261fbc28ec038ecb"
+    },
+    {
+      "workload": "qwen3-4b-xpress-packed-gate-long",
+      "profile": "dflash",
+      "plugin_plan_sha256": "f2fc7ad4fc4822f39b27327535457df24305e895ae622867aac7fe262825bc81"
+    },
+    {
+      "workload": "qwen3-8b-dspark-associative-rank-short",
+      "profile": "dspark",
+      "plugin_plan_sha256": "ac8df1b3b0c2692cd8510c49e64550c6099d13d3fe9ce82d64373e6b4e7272bf"
+    },
+    {
+      "workload": "qwen3-8b-dspark-associative-rank-long",
+      "profile": "dspark",
+      "plugin_plan_sha256": "5c23c8205ea9ace41fbbbcd5a0b22faeb9b201ead8d825ec9d81a5517a65917e"
+    },
+    {
+      "workload": "Whisper-Interactive-Encoder-0-2",
+      "profile": null,
+      "plugin_plan_sha256": "4b33ba63a52bb834c792bab039d09a8bf0bebc8859a0d2b1e04f1ff10049eb6c"
+    },
+    {
+      "workload": "BGE-Numeric-JSON",
+      "profile": null,
+      "plugin_plan_sha256": "64c5667566b6c7137a706e3a5070bce85ca67ba904edbf7772ac98dbb51bcc14"
+    },
+    {
+      "workload": "qwen35-4b-w8",
+      "profile": null,
+      "plugin_plan_sha256": "f73cf4aa4994fd3d6477cd84091817614664bd56f707a41fefc26e87219aba40"
+    },
+    {
+      "workload": "Qwen3.5-0.8B-MTP-Interactive-Position-Table",
+      "profile": null,
+      "plugin_plan_sha256": "b417f5338b0848c08cb918fba758ccdfd32ab0a030078bd9326179e2e8fb2d69"
+    },
+    {
+      "workload": "denoiser",
+      "profile": null,
+      "plugin_plan_sha256": "b44bea87892267d0f77934261382bc063d359422ae1b9fa1673fb80d047bdf21"
+    },
+    {
+      "workload": "omni",
+      "profile": null,
+      "plugin_plan_sha256": "effc3ea0ec3d304d2bf327d3d882b117abb32ddb9bb7be022504952058000404"
+    }
+  ]
+}

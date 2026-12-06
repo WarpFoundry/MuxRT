@@ -1,0 +1,101 @@
+{
+  "controller_sha256": "3d4fdf0e09bac211ab7f81dbe4b0c0dd40064e60df580a679f14ddd07752ee2f",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "scale": {
+      "forward": "torch"
+    }
+  },
+  "starts": [
+    {
+      "source": "measured",
+      "before": {
+        "array": "/rows",
+        "tiers": [
+          {
+            "max_items": 4,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 4
+            }
+          },
+          {
+            "max_items": 8,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 8
+            }
+          }
+        ]
+      },
+      "after": {
+        "array": "/rows",
+        "tiers": [
+          {
+            "max_items": 4,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          },
+          {
+            "max_items": 8,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          }
+        ]
+      },
+      "measured_forward_mib": 96,
+      "fixed_grant": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+      },
+      "output": [
+        9,
+        21
+      ]
+    },
+    {
+      "source": "cache",
+      "before": {
+        "array": "/rows",
+        "tiers": [
+          {
+            "max_items": 4,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          },
+          {
+            "max_items": 8,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          }
+        ]
+      },
+      "after": {
+        "array": "/rows",
+        "tiers": [
+          {
+            "max_items": 4,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          },
+          {
+            "max_items": 8,
+            "work_mib": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 96
+            }
+          }
+        ]
+      },
+      "measured_forward_mib": 96,
+      "fixed_grant": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+      },
+      "output": [
+        9,
+        21
+      ]
+    }
+  ]
+}

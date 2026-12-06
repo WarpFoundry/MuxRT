@@ -1,0 +1,39 @@
+{
+  "before": {
+    "revision": "5f59353",
+    "sha256": "355c58577ebfb990fdf4d057c352b83fce1cf0414157f7e270e65b204d609728"
+  },
+  "after": {
+    "revision": "54624b3",
+    "sha256": "2aefadf0c56aa67aad2d080144ef4149da8c0dee86efe6ff6b453e68f56a970c"
+  },
+  "final": {
+    "revision": "71274ac",
+    "sha256": "87f80c77e41222b63ae347bbd03f7b23e8a216884ad6c09b3247946a5d7f6822"
+  },
+  "shipping": {
+    "revision": "45b97cc",
+    "sha256": "3d4fdf0e09bac211ab7f81dbe4b0c0dd40064e60df580a679f14ddd07752ee2f"
+  },
+  "rust_tests": {
+    "workspace": 194,
+    "minimal": 22
+  },
+  "runtime_workspace_dependencies_including_self": {
+    "sdk": [
+      "contracts",
+      "host-state",
+      "muxrt"
+    ],
+    "dispatch": [
+      "contracts",
+      "dispatch",
+      "host-state"
+    ]
+  },
+  "target_file_selection": "2092063",
+  "plugin_tests": {
+    "target_and_encoder_suite": 7,
+    "plugin_and_generation_policy_suite": 24
+  }
+}

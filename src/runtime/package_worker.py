@@ -29,7 +29,7 @@ def load(plan):
         "plan": plan,
     }
     if provider := options.get("package_context"):
-        context["provider"] = load_module(provider, source_identity=True).load_context(plan)
+        context["provider"] = load_module(provider, source_identity=True).load_context(deepcopy(plan))
         receipt = deepcopy(context["provider"].get("fixed_memory"))
     factory, providers, adapters = package_entrypoints(entry, options, selected)
     if providers is not None:

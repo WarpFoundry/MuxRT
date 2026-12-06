@@ -14,6 +14,18 @@ from src.runtime.python_identity import adapter_sources
 
 
 class ProfileNamespace(unittest.TestCase):
+    def test_old_worker_catalog_identifies_current_binding_contract(self):
+        import json
+        import os
+        import subprocess
+
+        script = Path(__file__).resolve().parents[2] / "src/runtime/python_identity.py"
+        env = dict(os.environ, MUXRT_PROFILE_MODULES='["runtime.release_modules"]', MUXRT_PROFILE_ADAPTERS="[]")
+        result = json.loads(subprocess.check_output([sys.executable, str(script), "--abi-worker"], env=env))
+        contract = script.with_name("plugin_contract.py")
+        self.assertEqual(result["python_modules"]["runtime.plugin_contract"][-1][:2],
+                         [str(contract), sha256(contract.read_bytes()).hexdigest()])
+
     def test_search_only_the_namespace_selected_by_the_parent(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

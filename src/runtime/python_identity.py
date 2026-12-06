@@ -66,6 +66,10 @@ def identity():
         if os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER", "plugins.devices.cuda.device_plugin") == "plugins.devices.cuda.device_plugin":
             dependencies.extend(("plugins.devices.cuda.device_plugin", "plugins.devices.cuda.profile_memory",
                                  "plugins.devices.cuda.fixed_pool"))
+    # Older ABI-worker catalogs list the binding SDK from before its declaration
+    # parser became a separate module. Identify the code they execute today.
+    if "runtime.extension" in dependencies or "runtime.release_modules" in dependencies:
+        dependencies.append("runtime.plugin_contract")
     if modules or dependencies:
         if "__file__" not in globals():
             return None

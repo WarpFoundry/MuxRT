@@ -8,7 +8,8 @@ from pathlib import Path
 import sys
 from types import ModuleType
 
-from runtime.extension import RUNNER_ADAPTER_ROLES, load_module, stage_export
+from runtime.extension import load_module
+from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, parse_entrypoint, runner_adapter, stage_export
 
 
 def exported_callable(module, symbol, entrypoint, role):
@@ -19,7 +20,7 @@ def exported_callable(module, symbol, entrypoint, role):
 
 
 def installed_callable(entrypoint, role, release_root=None):
-    name, symbol = entrypoint.split(":")
+    name, symbol = parse_entrypoint(entrypoint)
     if release_root is not None:
         directory = Path(release_root).resolve()
         # Check each parent before resolving a child can execute its initializer.
@@ -60,7 +61,7 @@ class ReleaseModules:
     def resolve_callable(self, source, entrypoint, role):
         if source == "installed":
             return installed_callable(entrypoint, role, self.directory)
-        name, symbol = entrypoint.split(":")
+        name, symbol = parse_entrypoint(entrypoint)
         return exported_callable(self.module(name), symbol, entrypoint, role)
 
     def stage_providers(self, selected, entrypoints):
@@ -102,10 +103,10 @@ def package_entrypoints(entry, options, selected):
     """Resolve the model and stage exports; import adapters in package attachment order."""
     module = options.get("package_module")
     entries = options.get("stage_entrypoints")
-    adapters = [(role, options[role]) for role in RUNNER_ADAPTER_ROLES if role in options]
+    adapters = [(role, *runner_adapter(role, options[role])) for role in RUNNER_ADAPTER_ROLES if role in options]
     release = ReleaseModules(entry.parent)
     providers = None
-    if entries is not None or module or any(a.get("source", "package") == "package" for _, a in adapters):
+    if entries is not None or module or any(source == "package" for _, source, _, _ in adapters):
         if entries is not None:
             providers = release.stage_providers(selected or {}, entries)
         factory = getattr(release.module(module or entry.stem),
@@ -116,8 +117,8 @@ def package_entrypoints(entry, options, selected):
     if not callable(factory):
         raise TypeError(f"model factory in {entry} must be callable")
     implementations = []
-    for role, adapter in adapters:
-        attach = release.resolve_callable(adapter.get("source", "package"), adapter["entrypoint"], role)
-        implementations.append((attach, adapter.get("options", {})))
+    for role, source, entrypoint, config in adapters:
+        attach = release.resolve_callable(source, entrypoint, role)
+        implementations.append((attach, config))
 
     return factory, providers, implementations

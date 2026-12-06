@@ -286,7 +286,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
             path.write_text(json.dumps(manifest))
             profiled = json.loads(subprocess.check_output(command, env=env))["plans"][0]
             self.assertEqual(profiled["memory_profile"]["python_modules"],
-                             ["model_support.storage", "runtime.activation", "runtime.release_modules", "runtime.extension"])
+                             ["model_support.storage", "runtime.activation", "runtime.release_modules", "runtime.extension", "runtime.plugin_contract"])
 
             for name, entry, reason in (("offset", "absent:load", "missing from target files"),
                                         ("offset", "unused:load", "missing from target files"),

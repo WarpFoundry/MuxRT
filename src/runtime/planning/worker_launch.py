@@ -2,9 +2,9 @@
 
 from urllib.parse import quote
 
-from runtime.extension import RUNNER_ADAPTER_ROLES
+from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, parse_entrypoint
 
-from .plugins import parse_entrypoint, release_entrypoint
+from .plugins import release_entrypoint
 
 
 def resolve_worker(target, binding, *, args, root, default_entrypoint, release,

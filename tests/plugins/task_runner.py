@@ -13,6 +13,30 @@ from tests.runtime.package_checkpoints import serve
 
 
 class TaskRunner(unittest.TestCase):
+    def test_raw_worker_and_catalog_reject_the_same_adapter_before_import(self):
+        from runtime.planning.plugins import configure_plugins
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            entry = root / "model.py"
+            marker = root / "imported"
+            entry.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\n")
+            for declaration in (
+                dict(source="unknown", entrypoint="adapter:attach"),
+                dict(entrypoint="adapter:not-a-symbol"),
+                dict(entrypoint="adapter:attach", options=[]),
+            ):
+                with self.subTest(declaration=declaration):
+                    with self.assertRaises(ValueError) as rejected:
+                        configure_plugins({"options": {}}, {"task_runner": declaration}, {"adapter.py": {}})
+                    options = dict(entry=str(entry), revision="test", task_runner=declaration)
+                    load = dict(op="load", plan=dict(compute=["cpu:0"], options=options))
+                    wire = subprocess.check_output(
+                        [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                        input=json.dumps(load) + "\n", text=True)
+                    self.assertIn(str(rejected.exception), json.loads(wire)["error"])
+                    self.assertFalse(marker.exists())
+
     def test_release_plugins_share_types_with_the_factory_across_loads(self):
         with TemporaryDirectory() as directory:
             commands = []

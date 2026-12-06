@@ -2,16 +2,9 @@
 
 import json
 
-from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget, stage_export
-
-
-def parse_entrypoint(entry):
-    module, sep, factory = entry.partition(":") if isinstance(entry, str) else ("", "", "")
-    if not sep or not factory.isidentifier() or not all(
-        part.isidentifier() for part in module.split(".")
-    ):
-        raise ValueError("entrypoint must name a Python module and factory as module:function")
-    return module, factory
+from runtime.plugin_contract import (
+    RUNNER_ADAPTER_ROLES, IncompatibleTarget, parse_entrypoint, runner_adapter, stage_export,
+)
 
 
 def release_entrypoint(value, release, role):
@@ -93,14 +86,9 @@ def configure_plugins(plan, target, release):
         if role not in target:
             continue
         plugin = target[role]
-        if not isinstance(plugin, dict) or plugin.get("source", "package") not in ("package", "installed"):
-            raise ValueError(f"{role} requires a package or installed entrypoint")
-        if plugin.get("source", "package") == "installed":
-            parse_entrypoint(plugin.get("entrypoint"))
-        else:
-            release_entrypoint(plugin.get("entrypoint", ""), release, role)
-        if not isinstance(plugin.get("options", {}), dict):
-            raise ValueError(f"{role} options must be an object")
+        source, entrypoint, _ = runner_adapter(role, plugin)
+        if source == "package":
+            release_entrypoint(entrypoint, release, role)
         if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
             raise ValueError("speculative_decoding requires a registered startup probe")
         plan["options"][role] = plugin
@@ -134,5 +122,5 @@ def configure_plugins(plan, target, release):
             module, _ = parse_entrypoint(target["result_encoder"])
             modules = [*modules, module, "runtime.worker_frames", "runtime.task_worker", "runtime.worker_memory"]
         plan["memory_profile"] = dict(profile, python_modules=list(dict.fromkeys([
-            *modules, "runtime.activation", "runtime.release_modules", "runtime.extension",
+            *modules, "runtime.activation", "runtime.release_modules", "runtime.extension", "runtime.plugin_contract",
         ])))

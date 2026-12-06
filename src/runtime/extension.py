@@ -5,22 +5,8 @@ from pathlib import Path
 import sys
 
 
-# ABI 1 whole-runner adapters attach from the model outward.
-RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
-
-
-def stage_export(entry):
-    """Return the source and module:function for one stage export."""
-    if isinstance(entry, str):
-        return "package", entry
-    if (isinstance(entry, dict) and entry.keys() == {"source", "entrypoint"}
-            and entry["source"] == "installed" and isinstance(entry["entrypoint"], str)):
-        return "installed", entry["entrypoint"]
-    raise ValueError("stage export requires a release module:function or an installed entrypoint")
-
-
-class IncompatibleTarget(ValueError):
-    """A well-formed package target does not support the probed device."""
+# Public ABI 1 imports used by existing device and model packages.
+from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, IncompatibleTarget, stage_export
 
 
 class PlanInputMismatch(ValueError):

@@ -5,7 +5,7 @@ import re
 from urllib.parse import quote
 
 from runtime.device_plugins import memory_backing
-from runtime.extension import IncompatibleTarget
+from runtime.plugin_contract import IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
 from .device_binding import bind_device

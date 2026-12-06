@@ -509,11 +509,11 @@ impl Dispatcher {
 
     // An append may take many steps to reach the next input boundary. A
     // single-step sample alone gives no end-to-end estimate for that response.
-    fn response_cost(&self, e: &Entry, forecast: Option<f64>) -> Option<f64> {
+    fn response_cost(&self, e: &Entry) -> Option<f64> {
         if e.input_target_ms.is_some() && e.remaining_steps.is_none() {
             None
         } else {
-            forecast
+            self.cost_range(e).0
         }
     }
 
@@ -662,48 +662,52 @@ impl Dispatcher {
             .collect()
     }
 
-    /// Deadlines of other ready requests that can run on this compute queue.
+    fn competing_turns<'a>(
+        &'a self,
+        first: &'a Entry,
+        plan: &'a Plan,
+        now: Instant,
+    ) -> impl Iterator<Item = (f64, f64, &'a Entry)> {
+        let rank = self.policy.rank(&first.job, self.tick - first.since);
+        self.entries.values().filter_map(move |e| {
+            let left = e.competing_ms(first, now)?;
+            // Aging earns the ordinary peer a turn. Its optional work must
+            // still fit around a bound stream waiting for this response.
+            let waiting_chunk = e.input_target_ms.is_some()
+                && e.bound.is_some()
+                && !e.in_step
+                && first.scheduling_ms(now).is_none()
+                && e.job.priority >= first.job.priority;
+            if e.job.id == first.job.id
+                || e.input_wait
+                || e.cancelled
+                || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
+                || !self.candidate_routes(e).any(|(i, p)| {
+                    self.has_session_slot(e, i)
+                        && p.compute.iter().any(|d| plan.compute.contains(d))
+                })
+            {
+                return None;
+            }
+            Some((
+                (left - self.response_cost(e).unwrap_or(left)).max(0.),
+                left,
+                e,
+            ))
+        })
+    }
+
+    /// A batch may absorb individual peers, so retain the owner of every margin.
     pub(super) fn competing_margins<'a>(
         &'a self,
-        first: &Entry,
-        plan: &Plan,
+        first: &'a Entry,
+        plan: &'a Plan,
         now: Instant,
     ) -> Vec<(f64, &'a str)> {
         if !self.policy.schedules_deadlines() {
             return Vec::new();
         }
-        let rank = self.policy.rank(&first.job, self.tick - first.since);
-        let timed: Vec<_> = self
-            .entries
-            .values()
-            .filter_map(|e| {
-                let left = e.competing_ms(first, now)?;
-                // Aging earns the ordinary peer a turn. Its optional work must
-                // still fit around a bound stream waiting for this response.
-                let waiting_chunk = e.input_target_ms.is_some()
-                    && e.bound.is_some()
-                    && !e.in_step
-                    && first.scheduling_ms(now).is_none()
-                    && e.job.priority >= first.job.priority;
-                if e.job.id == first.job.id
-                    || e.input_wait
-                    || e.cancelled
-                    || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
-                    || !self.candidate_routes(e).any(|(i, p)| {
-                        self.has_session_slot(e, i)
-                            && p.compute.iter().any(|d| plan.compute.contains(d))
-                    })
-                {
-                    return None;
-                }
-                let (finish, _) = self.cost_range(e);
-                Some((
-                    (left - self.response_cost(e, finish).unwrap_or(left)).max(0.),
-                    left,
-                    e,
-                ))
-            })
-            .collect();
+        let timed: Vec<_> = self.competing_turns(first, plan, now).collect();
         let mut margins: Vec<_> = timed
             .iter()
             .map(|&(slack, _, e)| (slack, e.job.id.as_str()))
@@ -715,6 +719,34 @@ impl Dispatcher {
         );
         margins.sort_by(|a, b| a.0.total_cmp(&b.0));
         margins
+    }
+
+    /// A single turn or rebuild only needs the smallest allowance. Once a ready
+    /// peer has no slack, subsequent peers and serial queue costs cannot lower it.
+    fn competing_allowance(&self, first: &Entry, plan: &Plan, now: Instant) -> Option<f64> {
+        if !self.policy.schedules_deadlines() {
+            return None;
+        }
+        let mut turns = self.competing_turns(first, plan, now);
+        let (mut minimum, deadline, owner) = turns.next()?;
+        if minimum == 0. {
+            return Some(0.);
+        }
+        let Some(second) = turns.next() else {
+            return Some(minimum);
+        };
+        let mut serial = vec![(deadline, owner)];
+        for (margin, deadline, owner) in std::iter::once(second).chain(turns) {
+            if margin == 0. {
+                return Some(0.);
+            }
+            minimum = minimum.min(margin);
+            serial.push((deadline, owner));
+        }
+        for group in self.serial_margins(serial.into_iter()) {
+            minimum = minimum.min(group.slack_ms.max(0.));
+        }
+        Some(minimum)
     }
 
     /// Batched commands have their own width controller. This hint concerns a
@@ -730,10 +762,8 @@ impl Dispatcher {
         let now = Instant::now();
         let slice_ms = self.catalog.step_slice_ms.map(|s| s.get() as f64);
         let first = self.entries.get(id)?;
-        let competitor_ms = self
-            .competing_margins(first, &self.catalog.plans[action.plan()], now)
-            .first()
-            .map(|(ms, _)| *ms);
+        let competitor_ms =
+            self.competing_allowance(first, &self.catalog.plans[action.plan()], now);
         Some(StepBudget::with_competitor(
             slice_ms.or(competitor_ms)?,
             competitor_ms.map(|left| (now, left)),
@@ -825,8 +855,8 @@ impl Dispatcher {
         now: Instant,
     ) -> bool {
         let own = e.remaining_ms(now);
-        let competitors = self.competing_margins(e, &self.catalog.plans[i], now);
-        if own.is_none() && competitors.is_empty() {
+        let competitor = self.competing_allowance(e, &self.catalog.plans[i], now);
+        if own.is_none() && competitor.is_none() {
             return true;
         }
         let Some((turn, horizon)) = self.costs(e, i, &e.next_stage()) else {
@@ -834,9 +864,7 @@ impl Dispatcher {
         };
         setup.is_some_and(|ms| {
             own.is_none_or(|left| horizon + ms <= left)
-                && competitors
-                    .first()
-                    .is_none_or(|(margin, _)| turn + ms <= *margin)
+                && competitor.is_none_or(|margin| turn + ms <= margin)
         })
     }
 
@@ -851,20 +879,15 @@ impl Dispatcher {
         let mut ordinary = VecDeque::new();
         let mut timed = Vec::new();
         for &(_, e) in group.iter() {
-            let (finish, turn) = self.cost_range(e);
             let left = if hard {
                 e.remaining_ms(now)
             } else {
                 e.scheduling_ms(now)
             };
             if let Some(left) = left {
-                timed.push((
-                    left - self.response_cost(e, finish).unwrap_or(left),
-                    left,
-                    e,
-                ));
+                timed.push((left - self.response_cost(e).unwrap_or(left), left, e));
             } else {
-                ordinary.push_back((turn, e));
+                ordinary.push_back((self.cost_range(e).1, e));
             }
         }
         let shared = self.serial_margins(timed.iter().map(|&(_, left, e)| (left, e)));

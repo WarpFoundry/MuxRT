@@ -5226,11 +5226,13 @@ fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
 }
 
 #[test]
-fn an_independent_replica_needs_a_free_session_to_suppress_a_yield_hint() {
+fn an_independent_replica_needs_a_free_session_to_keep_the_running_turn() {
     for cpu_slots in [1, 2] {
         let mut cat = catalog();
+        cat.step_slice_ms = std::num::NonZeroU64::new(80);
         cat.plans[2].model = "large".into();
         cat.plans[2].max_sessions = std::num::NonZeroUsize::new(cpu_slots);
+        cat.plans[2].step_ms = 4;
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
         let mut stream = job("held-stream", "large", 0);
         stream.devices = vec!["cpu".into()];
@@ -5244,7 +5246,19 @@ fn an_independent_replica_needs_a_free_session_to_suppress_a_yield_hint() {
         background.devices = vec!["gpu".into()];
         d.add(background).unwrap();
         let active = step(&mut d, "background");
-        d.add(job("interactive", "large", 4)).unwrap();
+        let mut interactive = job("interactive", "large", 4);
+        interactive.deadline_ms = Some(60);
+        d.add(interactive).unwrap();
+        let budget = |d: &Dispatcher| d.step_budget(&active).unwrap().remaining_ms();
+        assert_eq!(budget(&d) == 80., cpu_slots == 2);
+        if cpu_slots == 2 {
+            let mut peer = job("another", "large", 4);
+            peer.devices = vec!["cpu".into()];
+            d.add(peer).unwrap();
+            assert!(budget(&d) <= 60., "two requests cannot both count the free seat");
+            assert!(d.cancel("another").unwrap());
+            assert_eq!(budget(&d), 80.);
+        }
         assert_eq!(
             d.should_yield_to(active.plan(), "interactive"),
             cpu_slots == 1

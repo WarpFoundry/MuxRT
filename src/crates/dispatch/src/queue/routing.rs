@@ -42,6 +42,12 @@ impl PlanIds {
     }
 }
 
+impl Entry {
+    pub(super) fn ready_for_dispatch(&self) -> bool {
+        !self.in_step && (self.cancelled || (!self.input_wait && !self.awaiting_capture()))
+    }
+}
+
 impl Dispatcher {
     /// Locate an explicit deployment plan without making an eligibility decision.
     pub fn plan_position(&self, id: &str) -> Option<usize> {
@@ -214,7 +220,7 @@ impl Dispatcher {
             .values()
             // A dispatched turn belongs to its worker until the completion receipt.
             // Its deadline remains live, but cannot rank work on another queue.
-            .filter(|e| !e.in_step && (e.cancelled || (!e.input_wait && !e.awaiting_capture())))
+            .filter(|e| e.ready_for_dispatch())
             .collect();
         let mut runnable = BTreeMap::new();
         for entry in &order {

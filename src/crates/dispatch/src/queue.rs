@@ -4,6 +4,7 @@ pub use observation::AdmissionObservation;
 mod artifacts;
 mod batching;
 mod deadlines;
+mod turn_routes;
 mod reclaim;
 mod reservation;
 mod routing;

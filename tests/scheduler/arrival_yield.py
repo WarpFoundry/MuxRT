@@ -43,6 +43,8 @@ class Worker:
             gate.with_suffix(".entered").touch()
             while not gate.exists():
                 time.sleep(.001)
+        if state.get("unit_ms"):
+            time.sleep(state["unit_ms"] / 1000)
         report = dict(phase="denoise", next_phase="denoise", work=dict(unit="noise_steps", count=1))
         if state["count"] == state["limit"]:
             report["output"] = state["count"]

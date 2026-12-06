@@ -37,6 +37,7 @@ const EVENTS_PER_TURN: usize = 64;
 
 type Reply = Sender<Value>;
 struct Startup {
+    terminal_opens: bool,
     elapsed_ms: f64,
     load: Value,
     demand_warmup: Option<Value>,
@@ -283,7 +284,7 @@ fn drive(
                 )
             });
             if let Some(hint) = &mut actor.yield_hint {
-                hint.set(false);
+                hint.begin(&a);
             }
             actor
                 .commands

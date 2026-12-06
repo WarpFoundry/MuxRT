@@ -142,6 +142,13 @@ impl Dispatcher {
         active.peek().is_some() && active.all(outranks)
     }
 
+    /// Re-evaluate live waiters after a worker confirms that its opening turn is indivisible.
+    pub fn waiting_for_handoff(&self) -> impl Iterator<Item = &str> {
+        self.entries.values()
+            .filter(|entry| !entry.cancelled && entry.ready_for_dispatch())
+            .map(|entry| entry.job.id.as_str())
+    }
+
     /// A new physical sample can make a previously blocked cold launch feasible.
     pub fn waiting_for_fixed_handoff(&self) -> impl Iterator<Item = &str> {
         self.entries.values().filter_map(|e| {

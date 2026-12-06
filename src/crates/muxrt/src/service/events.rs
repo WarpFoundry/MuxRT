@@ -22,7 +22,7 @@ fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, i
         return;
     }
     let targets = core.yield_targets(id, |i| {
-        actors.get(&i).is_some_and(|a| a.yield_hint.is_some())
+        actors.get(&i).and_then(|a| a.yield_hint.as_ref()).is_some_and(|hint| hint.can_handoff())
     });
     for index in targets {
         request_yield(actors, index);
@@ -329,6 +329,13 @@ pub(super) fn event(
         }
         Event::Loaded(index, startup) => {
             core.loaded(index, startup.elapsed_ms, startup.load);
+            if actors.get_mut(&index).and_then(|a| a.yield_hint.as_mut())
+                .is_some_and(|hint| hint.loaded(startup.terminal_opens))
+            {
+                for id in core.waiting_for_handoff() {
+                    notify_busy_workers(core, actors, id);
+                }
+            }
             if let Some(receipt) = startup.demand_warmup {
                 core.record_warmup(index, receipt);
             }

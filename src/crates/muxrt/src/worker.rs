@@ -315,6 +315,10 @@ impl Instance {
     pub fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
         self.peer.child.try_wait()
     }
+    /// New sessions on this activation complete in one terminal infer command.
+    pub fn uses_terminal_forward(&self) -> bool {
+        self.peer.uses_stateless_infer()
+    }
     pub fn load_report(&self) -> &Value {
         &self.peer.load_report
     }

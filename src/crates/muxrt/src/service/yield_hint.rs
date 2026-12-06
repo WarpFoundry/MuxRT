@@ -1,11 +1,20 @@
 //! One local hint shared by the dispatcher and a single worker lifetime.
 use contracts::Plugin;
+use dispatch::queue::Action;
 use std::{io, os::unix::fs::FileExt};
 use tempfile::NamedTempFile;
+
+enum Turn {
+    Open,
+    Resumable,
+    Terminal,
+}
 
 pub(super) struct YieldHint {
     file: NamedTempFile,
     requested: bool,
+    terminal_opens: bool,
+    turn: Turn,
 }
 
 impl YieldHint {
@@ -22,7 +31,38 @@ impl YieldHint {
         Ok(Some(Self {
             file,
             requested: false,
+            terminal_opens: false,
+            turn: Turn::Terminal,
         }))
+    }
+
+    pub(super) fn begin(&mut self, action: &Action) {
+        self.set(false);
+        self.turn = match action {
+            Action::Step { start: Some(_), .. } | Action::RenewAndStep { start: Some(_), .. } => {
+                Turn::Open
+            }
+            Action::Step { .. }
+            | Action::RenewAndStep { .. }
+            | Action::GrowAndStep { .. }
+            | Action::Input { .. }
+            | Action::Batch { resume: true, .. } => Turn::Resumable,
+            _ => Turn::Terminal,
+        };
+    }
+
+    pub(super) fn can_handoff(&self) -> bool {
+        match self.turn {
+            Turn::Open => !self.terminal_opens,
+            Turn::Resumable => true,
+            Turn::Terminal => false,
+        }
+    }
+
+    /// A competing request may have signalled the first open while LOAD was still in flight.
+    pub(super) fn loaded(&mut self, terminal_opens: bool) -> bool {
+        self.terminal_opens = terminal_opens;
+        terminal_opens && self.requested && matches!(self.turn, Turn::Open)
     }
 
     pub(super) fn set(&mut self, requested: bool) {

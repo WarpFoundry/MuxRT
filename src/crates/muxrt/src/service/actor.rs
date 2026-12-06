@@ -138,6 +138,7 @@ impl Actor {
                             journal.clone(),
                         )?;
                         let startup = Startup {
+                            terminal_opens: worker.uses_terminal_forward(),
                             elapsed_ms: start.elapsed().as_secs_f64() * 1000.,
                             load: worker.load_report().clone(),
                             // A scheduled prewarm delivers its own receipt via Outcome::Ready.

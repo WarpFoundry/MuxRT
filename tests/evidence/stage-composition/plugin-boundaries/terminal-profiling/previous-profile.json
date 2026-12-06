@@ -1,0 +1,35 @@
+{
+  "commands": [
+    [
+      800929,
+      "hello",
+      null
+    ],
+    [
+      800929,
+      "profile_memory",
+      null
+    ],
+    [
+      800929,
+      "load",
+      null
+    ],
+    [
+      800929,
+      "profile_memory",
+      null
+    ],
+    [
+      800929,
+      "profile_memory",
+      null
+    ],
+    [
+      800929,
+      "open",
+      "profile-0-0"
+    ]
+  ],
+  "request_error": "{'error': 'instance terminal@25cdee0b8c5673dea0f68751441b886ada62827c2fef397afefba560cfa49844@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b in restart backoff; retry after 250 ms', 'id': 'actual'}"
+}

@@ -1,0 +1,11 @@
+--- a/first_linear_graph.py
++++ b/first_linear_graph.py
+@@ -18,7 +18,7 @@
+         torch.cuda.current_stream(device).wait_stream(stream)
+         graph = torch.cuda.CUDAGraph()
+         with torch.cuda.graph(graph, stream=stream):
+-            result.copy_(suffix())
++            torch.add(static, layer.mlp(layer.post_attention_layernorm(static)), out=result)
+     def replay(cursor):
+         mixed = layer.linear_attn(hidden_states=layer.input_layernorm(cursor.hidden),
+                                   cache_params=cursor.cache, attention_mask=None)

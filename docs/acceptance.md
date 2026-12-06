@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Startup of opaque model packages
+
+A CUDA package offering only a single forward completed profiling, fixed admission and inference with the same negotiated protocol. Both the service and the standalone SDK use host-verified startup receipts. Six language panels matched 388 frozen outputs and reached two of twelve historical throughput highs. Four models sharing a GPU met all six audio deadlines and reached none of the five mixed-workload records. [Startup checks, hardware measurements and performance comparisons](../tests/evidence/stage-composition/plugin-boundaries/terminal-profiling/README.md)
+
 ## Independently installed stage providers
 
 The service and offline SDK bound a shared installed callable to two slots. A CUDA worker remeasured an updated provider at 64 MiB for an unchanged model release. BGE used the installed tokenizer stage alongside generation, ASR and decision workloads. The Intel NPU denoiser reproduced its prior outputs. On six frozen language panels the final controller matched all 388 sequences and reached 0 of 12 prior throughput highs. The optional Qwen prefill graph improved generation throughput in the mixed replay while decision and speech P95 increased. It remains experimental. [Architecture, receipts and timing comparisons](../tests/evidence/stage-composition/plugin-boundaries/installed-stage-exports/README.md)

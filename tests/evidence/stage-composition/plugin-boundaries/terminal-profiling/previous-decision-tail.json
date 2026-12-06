@@ -1,0 +1,70 @@
+{
+  "control": {
+    "start": 2,
+    "due_s": 2.0,
+    "client_ms": 9.243188018444926,
+    "submitted_late_ms": 0.8835499756969512,
+    "first_wait_ms": 5.438252,
+    "after_first_dispatch_ms": 0.9448679999999996,
+    "recorded_blocking_turns": [
+      {
+        "role": "generation",
+        "due_s": 2.0,
+        "phase": "prefill_layers",
+        "dispatch_us": 15142686,
+        "turn_us": 6768,
+        "overlap_us": 5412.252000000328,
+        "work": {
+          "count": 1,
+          "unit": "layers"
+        },
+        "worker_step_us": 5338.574
+      }
+    ],
+    "queue_overlap_ms": {
+      "generation/prefill_layers": 5.412252000000328
+    },
+    "dispatch_ms": 0.94
+  },
+  "proposal": {
+    "start": 2,
+    "due_s": 6.0,
+    "client_ms": 11.05823100078851,
+    "submitted_late_ms": 0.2734920126385987,
+    "first_wait_ms": 8.299216,
+    "after_first_dispatch_ms": 0.8232720000000011,
+    "recorded_blocking_turns": [
+      {
+        "role": "generation",
+        "due_s": 6.0,
+        "phase": "prefill_layers",
+        "dispatch_us": 19074996,
+        "turn_us": 6251,
+        "overlap_us": 5927.215999998152,
+        "work": {
+          "count": 1,
+          "unit": "layers"
+        },
+        "worker_step_us": 4826.096
+      },
+      {
+        "role": "embedding",
+        "due_s": 6.0,
+        "phase": "embedding",
+        "dispatch_us": 19081273,
+        "turn_us": 2291,
+        "overlap_us": 2291,
+        "work": {
+          "count": 3,
+          "unit": "texts"
+        },
+        "worker_step_us": 1563.702
+      }
+    ],
+    "queue_overlap_ms": {
+      "generation/prefill_layers": 5.927215999998152,
+      "embedding/embedding": 2.291
+    },
+    "dispatch_ms": 0.821
+  }
+}

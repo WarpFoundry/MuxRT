@@ -1,0 +1,44 @@
+{
+  "matched_starts": 258,
+  "current": {
+    "asr_p95_ms": 35.38700100034475,
+    "generation_p95_ms": 369.618211989291,
+    "embedding_p95_ms": 12.259813025593758,
+    "decision_p95_ms": 11.797465034760535,
+    "generation_tok_s": 360.8382639912689
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 28.765714960172772,
+      "source": "stage-composition/owner-routing/foreground-handoff/mixed.json.gz",
+      "run": 1
+    },
+    "generation_p95_ms": {
+      "value": 363.6303330422379,
+      "source": "stage-composition/owner-routing/deployment-slices/mixed.json.gz",
+      "run": 1
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 3.482211963273585,
+      "source": "stage-composition/owner-routing/foreground-handoff/mixed.json.gz",
+      "run": 2
+    },
+    "generation_tok_s": {
+      "value": 366.7055363553136,
+      "source": "stage-composition/owner-routing/fixed-handoff/mixed.json.gz",
+      "run": 2
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": false,
+    "generation_p95_ms": false,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": false,
+    "generation_tok_s": false
+  }
+}

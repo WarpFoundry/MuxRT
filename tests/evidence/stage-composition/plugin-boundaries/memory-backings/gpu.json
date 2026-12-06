@@ -1,0 +1,75 @@
+{
+  "controller_sha256": "3884eb41af565a572fe4c829f1a81bc20e80d3bc05319d94c9a2f2945bc93b6b",
+  "candidates": {
+    "guarded": {
+      "slot": "qwen35.first-linear-graph",
+      "backing": "unmanaged",
+      "estimated_step_ms": 1,
+      "revision": "10801975283fbe1dc12f62956fc3e7e4afbf33931034fa2749bed8c52dcfd3b6"
+    },
+    "suffix": {
+      "slot": "qwen35.first-mlp-graph",
+      "backing": "cuda-async-pool",
+      "estimated_step_ms": 5,
+      "revision": "7ef54ea4d00ce6d6d8e66b5b18cfba4c31d74686efaaaf007743f14130736970"
+    }
+  },
+  "pinned_error": "Error: no compatible optimized release for AxonMill-Qwen3.5-0.8B-stock: 10801975283fbe1dc12f62956fc3e7e4afbf33931034fa2749bed8c52dcfd3b6 on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: provider qwen35.first-linear-graph at prefill.forward does not support memory backing \"cuda-async-pool\"",
+  "selected_plan": "AxonMill-Qwen3.5-0.8B-stock@7ef54ea4d00ce6d6d8e66b5b18cfba4c31d74686efaaaf007743f14130736970@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "prefill": {
+      "forward": "qwen35.first-mlp-graph"
+    },
+    "verify": {
+      "recurrent": "paired-snapshot-gates"
+    }
+  },
+  "fixed": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "receipt": {
+      "backed_bytes": 4026531840,
+      "backend": "cuda-private-async",
+      "boundary": {
+        "tokens": 2
+      },
+      "driver_mib": 4106,
+      "peak_mib": 5258,
+      "pool_limit_bytes": 4026531840,
+      "used_bytes": 1970872808
+    },
+    "reserved_mib": {
+      "cpu:0": 4096,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+    }
+  },
+  "frozen_id": "gsm8k/0",
+  "input_tokens": 93,
+  "sdk": [
+    1206,
+    7995,
+    1204,
+    1691,
+    51864,
+    3520,
+    1396,
+    1834,
+    506,
+    279,
+    19719,
+    6
+  ],
+  "service": [
+    1206,
+    7995,
+    1204,
+    1691,
+    51864,
+    3520,
+    1396,
+    1834,
+    506,
+    279,
+    19719,
+    6
+  ]
+}

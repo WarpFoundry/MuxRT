@@ -1788,3 +1788,14 @@ counter kept its three steps in one turn at a controlled 1 MiB shortfall. With
 headroom restored, the queued foreground request ran between background turns.
 The scheduling hint and final process-wide launch admission have separate
 owners. [Controlled replay, multi-model measurements and historical comparison](../tests/evidence/stage-composition/owner-routing/fixed-handoff/README.md)
+
+### Installed stage code and shared releases
+
+A ZIP-installed Whisper decoder stage reproduced 73 complete ASR outputs.
+Whisper, BGE, decision and generation workers shared a GPU with identical
+outputs and fixed grants across both stage delivery formats. Updating a
+ZIP-installed CUDA calibration stage triggered a new measurement, and a second
+launch reused it. On a 64-plan catalog sharing one release, the median status
+query fell from 1,362 to 174 µs. The six language panels matched all 388
+reference outputs and reached two of twelve historical throughput highs.
+[Run conditions, speech latency and historical comparisons](../tests/evidence/stage-composition/plugin-boundaries/archive-release-observation/README.md)

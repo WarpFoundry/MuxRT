@@ -1,0 +1,22 @@
+--- a/muxrt_model.json
++++ b/muxrt_model.json
+@@ -23,7 +23,6 @@
+     "assets/weights/vocab.json",
+     "worker/whisper_stage_worker.py",
+     "worker/whisper_encoder_turns.py",
+-    "worker/whisper_decoder_turns.py",
+     "worker/whisper_decode_graph.py",
+     "worker/whisper_single_query.py"
+   ],
+@@ -166,7 +165,10 @@
+         }
+       },
+       "stage_entrypoints": {
+-        "whisper.decoder.turn-report": "worker.whisper_decoder_turns:report_turn",
++        "whisper.decoder.turn-report": {
++          "source": "installed",
++          "entrypoint": "speech_turns:report_turn"
++        },
+         "whisper.waveform.split-graph": "worker.whisper_encoder_turns:bind",
+         "whisper.decoder.session-graph": "worker.whisper_decode_graph:bind"
+       }

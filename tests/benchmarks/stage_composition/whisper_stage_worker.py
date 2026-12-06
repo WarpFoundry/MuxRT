@@ -15,12 +15,17 @@ def waveform_frontend(extractor, torch):
     )
     window = torch.hann_window(extractor.n_fft, device="cuda")
 
-    def prepare(samples, sampling_rate, return_tensors):
+    def prepare(samples, sampling_rate, return_tensors, *, padded=True):
         if sampling_rate != extractor.sampling_rate or return_tensors != "pt":
             raise ValueError("unexpected audio format")
-        padded = np.zeros(extractor.n_samples, dtype=np.float32)
-        padded[: len(samples)] = samples
-        return SimpleNamespace(input_features=torch.from_numpy(padded))
+        if len(samples) > extractor.n_samples:
+            raise ValueError("waveform exceeds the encoder window")
+        if padded:
+            windowed = np.zeros(extractor.n_samples, dtype=np.float32)
+            windowed[: len(samples)] = samples
+        else:
+            windowed = np.ascontiguousarray(samples, dtype=np.float32)
+        return SimpleNamespace(input_features=torch.from_numpy(windowed))
 
     def log_mel(waveform):
         fft = torch.stft(

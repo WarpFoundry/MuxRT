@@ -12,7 +12,7 @@ def layer_boundaries(selection, depth):
     return tuple(cuts)
 
 
-def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
+def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compact_waveform=False):
     model = backend.model
     torch = backend.torch
     if backend.managed is not None:
@@ -21,10 +21,27 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
     cuts = layer_boundaries(split, depth)
     # Older hosts expose only the current bit, so retain their completion fence.
     check_live_hint = getattr(cooperation, "yield_channel_attached", lambda: True)()
-    model.features = prepare
+    if compact_waveform:
+        from functools import partial
+        capacity = model.features.n_samples
+        model.features = partial(prepare, padded=False)
+    else:
+        model.features = prepare
     graphs = []
     outputs = []
     samples = None
+    previous_length = 0
+
+    def write_waveform(waveform):
+        nonlocal previous_length
+        if compact_waveform:
+            length = waveform.numel()
+            samples[:length].copy_(waveform)
+            if length < previous_length:
+                samples[length:previous_length].zero_()
+            previous_length = length
+        else:
+            samples.copy_(waveform)
 
     def segment(value, index, start, end):
         if index == 0:
@@ -34,7 +51,11 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
 
     def capture(waveform):
         nonlocal samples
-        samples = waveform.clone()
+        if compact_waveform:
+            samples = waveform.new_zeros(capacity)
+            write_waveform(waveform)
+        else:
+            samples = waveform.clone()
         ranges = list(zip((0, *cuts), (*cuts, depth)))
         stream = torch.cuda.Stream()
         stream.wait_stream(torch.cuda.current_stream())
@@ -58,7 +79,7 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
     def warmup(waveform):
         if samples is None:
             capture(waveform)
-        samples.copy_(waveform)
+        write_waveform(waveform)
         for graph, hidden in zip(graphs[:-1], outputs[:-1]):
             graph.replay()
             saved = hidden.clone()
@@ -72,7 +93,7 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
                        work=dict(unit="audio_samples", count=0),
                        telemetry=dict(session_allocated_bytes={
                            model.cuda_domain: waveform.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
-        samples.copy_(waveform)
+        write_waveform(waveform)
         del waveform
         reported = 0
         for index, cut in enumerate(cuts):
@@ -98,3 +119,8 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
 
 def bind_waveform_handoff(backend, split, prepare, log_mel):
     bind(backend, split, prepare, log_mel, yield_before_encoding=True)
+
+
+def bind_compact_waveform(backend, split, prepare, log_mel):
+    """Copy only valid samples to the resident graph's zero-padded input window."""
+    bind(backend, split, prepare, log_mel, compact_waveform=True)

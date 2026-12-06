@@ -11,6 +11,24 @@ import sys
 from zipimport import zipimporter
 
 
+# Earlier catalogs can declare an ABI entry module whose implementation is now
+# split across installed files. Follow these SDK dependencies without importing
+# model or device code. Package-specific helpers belong in the release profile.
+_ABI_DEPENDENCIES = {
+    "runtime.extension": ("runtime.plugin_contract",),
+    "runtime.release_modules": ("runtime.extension", "runtime.plugin_contract"),
+    "runtime.activation": ("runtime.forward", "runtime.worker_frames"),
+    "runtime.worker_frames": ("runtime.forward", "runtime.worker_memory"),
+    "runtime.task_worker": ("runtime.activation", "runtime.worker_memory", "runtime.extension",
+                            "runtime.forward", "runtime.worker_frames", "runtime.worker_sessions",
+                            "runtime.cooperation"),
+    "runtime.speculation": ("plugins.decoding.verification",),
+    "runtime.linear_speculation": ("plugins.decoding.linear", "plugins.decoding.verification"),
+    "plugins.decoding.linear": ("plugins.decoding.verification",),
+    "plugins.decoding.verification": ("runtime.cooperation",),
+}
+
+
 def adapter_sources(module):
     # Walk the import path without executing parent package initializers.
     search = sys.path
@@ -66,14 +84,14 @@ def identity():
         if os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER", "plugins.devices.cuda.device_plugin") == "plugins.devices.cuda.device_plugin":
             dependencies.extend(("plugins.devices.cuda.device_plugin", "plugins.devices.cuda.profile_memory",
                                  "plugins.devices.cuda.fixed_pool"))
-    # Older ABI-worker catalogs list the binding SDK from before its declaration
-    # parser became a separate module. Identify the code they execute today.
-    if "runtime.extension" in dependencies or "runtime.release_modules" in dependencies:
-        dependencies.append("runtime.plugin_contract")
-    # Session ownership and the callable adapter participate in measured worker turns.
-    # Static catalogs from before the split may identify only the session driver.
-    if "runtime.task_worker" in dependencies or "runtime.task_worker" in modules:
-        dependencies.extend(("runtime.worker_sessions", "runtime.forward"))
+    pending = [*modules, *dependencies]
+    known = set(pending)
+    while pending:
+        for helper in _ABI_DEPENDENCIES.get(pending.pop(), ()):
+            if helper not in known:
+                known.add(helper)
+                dependencies.append(helper)
+                pending.append(helper)
     if modules or dependencies:
         if "__file__" not in globals():
             return None

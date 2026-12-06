@@ -26,6 +26,20 @@ class ProfileNamespace(unittest.TestCase):
         self.assertEqual(result["python_modules"]["runtime.plugin_contract"][-1][:2],
                          [str(contract), sha256(contract.read_bytes()).hexdigest()])
 
+    def test_decoder_facades_identify_their_resident_implementations(self):
+        import json
+        import os
+        import subprocess
+
+        script = Path(__file__).resolve().parents[2] / "src/runtime/python_identity.py"
+        for facade in ("runtime.speculation", "runtime.linear_speculation"):
+            env = dict(os.environ, MUXRT_PROFILE_MODULES=json.dumps([facade]), MUXRT_PROFILE_ADAPTERS="[]")
+            result = json.loads(subprocess.check_output([sys.executable, script, "--abi-worker"], env=env))
+            names = {facade, "plugins.decoding.verification", "runtime.cooperation"}
+            if facade == "runtime.linear_speculation":
+                names.add("plugins.decoding.linear")
+            self.assertEqual(set(result["python_modules"]), names)
+
     def test_session_driver_identifies_the_execution_modules_in_older_catalogs(self):
         import json
         import os
@@ -34,7 +48,7 @@ class ProfileNamespace(unittest.TestCase):
         script = Path(__file__).resolve().parents[2] / "src/runtime/python_identity.py"
         env = dict(os.environ, MUXRT_PROFILE_MODULES='["runtime.task_worker"]', MUXRT_PROFILE_ADAPTERS="[]")
         result = json.loads(subprocess.check_output([sys.executable, str(script), "--abi-worker"], env=env))
-        for name in ("worker_sessions", "forward"):
+        for name in ("worker_sessions", "forward", "cooperation", "activation", "worker_memory", "worker_frames", "plugin_contract"):
             source = script.with_name(name + ".py")
             self.assertEqual(result["python_modules"]["runtime." + name][-1][:2],
                              [str(source), sha256(source.read_bytes()).hexdigest()])

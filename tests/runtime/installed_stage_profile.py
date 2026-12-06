@@ -32,7 +32,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, site_memory=False, stage_export=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, change_verifier=False, builtin_stage=False, change_sampler=False, site_memory=False, stage_export=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -65,6 +65,8 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         )
     if helper:
         target["memory_profile"]["python_modules"] = ["installed_projection.storage"]
+    if change_verifier:
+        target["memory_profile"]["python_modules"] = ["runtime.speculation"]
     if builtin_stage:
         del target["task_runner"]
         (package / "model.py").write_text(
@@ -105,18 +107,18 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
                    PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
-    if change_script or change_context or change_loader or change_sampler or site_memory:
+    if change_script or change_context or change_loader or change_verifier or change_sampler or site_memory:
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
-    if change_loader or change_sampler:
+    if change_loader or change_verifier or change_sampler:
         runtime = root / "src/runtime"
         shutil.copytree(ROOT / "src/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
         for directory in ("plugins", "compat"):
-            if directory == "plugins" and change_sampler:
+            if directory == "plugins" and (change_sampler or change_verifier):
                 shutil.copytree(ROOT / "src/plugins", runtime.parent / directory, ignore=shutil.ignore_patterns("__pycache__"))
             else:
                 (runtime.parent / directory).symlink_to(ROOT / "src" / directory, target_is_directory=True)
@@ -124,6 +126,8 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         worker["args"][0] = str(runtime / "package_worker.py")
         worker["profile_identity_args"] = [str(runtime / "python_identity.py")]
         loader = runtime / "release_modules.py"
+        if change_verifier:
+            loader = runtime.parent / "plugins/decoding/verification.py"
         original = loader.read_text()
         if change_sampler:
             sampler = runtime.parent / "plugins/devices/cuda/profile_memory.py"
@@ -172,6 +176,9 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
             allocation = "from runtime.release_modules import SIZE"
             loader.write_text(original + f'\nSIZE = int("{size:08d}")\n')
             os.utime(loader, ns=(1_000_000_000, 1_000_000_000))
+        if change_verifier:
+            allocation = "from runtime.speculation import greedy_commit\nSIZE = greedy_commit.workspace_bytes"
+            loader.write_text(original + f'\ngreedy_commit.workspace_bytes = int("{size:08d}")\n')
         if change_sampler or site_memory:
             allocation = "SIZE = 1"
             sampler.write_text(sample_source + f'''
@@ -254,6 +261,7 @@ if __name__ == "__main__":
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
     mode.add_argument("--change-loader", action="store_true", help="replace only the engine plugin loader")
+    mode.add_argument("--change-verifier", action="store_true", help="change the implementation behind an ABI 1 verifier import")
     mode.add_argument("--change-sampler", action="store_true", help="change only the installed CUDA memory sampler")
     mode.add_argument("--site-memory", action="store_true", help="change an independently installed worker memory provider")
     mode.add_argument("--builtin-stage", action="store_true", help="change only the engine loader for a release with an internal stage")
@@ -265,7 +273,7 @@ if __name__ == "__main__":
                      helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
-                     builtin_stage=args.builtin_stage, change_sampler=args.change_sampler, site_memory=args.site_memory,
+                     change_verifier=args.change_verifier, builtin_stage=args.builtin_stage, change_sampler=args.change_sampler, site_memory=args.site_memory,
                      stage_export=args.stage_export, prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1

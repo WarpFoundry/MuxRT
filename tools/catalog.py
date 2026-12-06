@@ -108,6 +108,8 @@ def build(args):
                   if queue["ready"] and accelerator_class(name, queues) == "gpu"}
     if gpu_only and not gpu_queues:
         raise ValueError("--gpu-only requires a ready GPU compute queue")
+    local_queues = {name: queue for name, queue in queues.items()
+                    if (not allowed or name in allowed) and (not gpu_only or name in gpu_queues)}
     overrides = getattr(args, "catalog_adapter", [])
     default_adapters = [Path(p) for p in os.environ.get("MUXRT_CATALOG_ADAPTERS", "").split(os.pathsep) if p]
     plans, plugins, prewarm = [], {}, []
@@ -138,10 +140,8 @@ def build(args):
             if "worker_python" in row:
                 model_args = copy(args)
                 model_args.python = row["worker_python"]
-            model_queues = queues
-            if gpu_only:
-                model_queues = {name: queues[name] for name in queues if name in gpu_queues}
-            elif deployment:
+            model_queues = local_queues
+            if deployment:
                 eligible = placement_ids(row.get("device", "gpu"), queues, queues)
                 model_queues = {k: v for k, v in queues.items() if k in eligible}
             choices, backend_errors = local_candidates(folder, model_args, capacity, features, model_queues,

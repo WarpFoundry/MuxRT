@@ -52,7 +52,8 @@ def check_selected_binding(root):
 
 def check_gpu_placement(root):
     registration = root / "gpu_plugin.py"
-    registration.write_text("""PLUGIN_ID = "site-accelerators"
+    bound = root / "bound-queues"
+    registration.write_text(f"from pathlib import Path\nBOUND = Path({str(bound)!r})\n" + """PLUGIN_ID = "site-accelerators"
 DEVICE_ABI = 1
 def probe():
     return {"domains": {}, "compute": {
@@ -61,6 +62,8 @@ def probe():
                                   ("tile:2", "gpu", False))
     }}
 def bind_package(queue, target, release):
+    with BOUND.open("a") as log:
+        print(queue["id"], file=log)
     assert queue["id"] == "tile:0", "non-GPU or offline queue bound"
     return None, None, {}
 """)
@@ -80,6 +83,13 @@ def bind_package(queue, target, release):
     command = [sys.executable, ROOT / "tools/catalog.py", package, "--gpu-only", "--device-plugin",
                registration, "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
     catalog = json.loads(subprocess.check_output(command))
+    assert bound.read_text().splitlines() == ["tile:0"]
+    bound.unlink()
+    explicit = [item for item in command if item != "--gpu-only"] + ["--device", "tile:0"]
+    selected = json.loads(subprocess.check_output(explicit))
+    assert bound.read_text().splitlines() == ["tile:0"], "an excluded queue ran its package hook"
+    assert set(selected["compute_devices"]) == set(catalog["compute_devices"])
+    assert selected["plans"] == catalog["plans"]
     plan, = catalog["plans"]
     assert plan["compute"] == ["tile:0"] and plan["resident_mib"] == {"cpu:0": 8}
     assert plan["fixed_memory"] and catalog["devices"].keys() == {"cpu:0"}

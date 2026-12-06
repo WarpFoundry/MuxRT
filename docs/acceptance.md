@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## One installed turn provider across model stages and devices
+
+An optional worker-local provider grouped committed CUDA steps and preserved individual resource receipts on Intel NPU. On one GPU, 48 image requests completed alongside streaming ASR in 2.26 s versus 2.45 s, using 152 versus 576 denoising dispatches. The Omni text stage matched its reference tokens with the same provider. Six independent language panels matched all 388 sequences and reached one of twelve historical throughput records. The last four-role GPU run reached zero of five historical records. [Bindings, timings, controls and reproduction](../tests/evidence/stage-composition/plugin-boundaries/committed-turns/README.md)
+
 ## Stage placement and request-owned prefill handoff
 
 Stage placement now rejects ill-typed contracts within the affected profile. Across 158 local target profiles, valid plugin launch options matched the preceding planner. Four CUDA models shared the same GPU while an optional 0.8B prefill provider retained request-local normalization state. Decision P95 went from 10.49 to 8.28 ms and generation P95 from 369.22 to 370.83 ms. All 388 standard language outputs matched, with 0/12 historical throughput records reached. [Layer boundaries, hardware measurements and reproduction](../tests/evidence/stage-composition/plugin-boundaries/prefill-signal/README.md)

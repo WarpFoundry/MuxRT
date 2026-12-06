@@ -125,6 +125,7 @@ impl Peer {
                 report.remove("snapshot_group");
                 report.remove("snapshot_protocol");
                 report.remove("host_checkpoint");
+                report.remove("verified_input_snapshot");
             }
         }
         if let Some(config) = &plan.warmup {

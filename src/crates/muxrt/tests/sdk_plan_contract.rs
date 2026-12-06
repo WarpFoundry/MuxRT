@@ -119,6 +119,8 @@ for line in sys.stdin:
         assert "stage_composition" not in plan
         assert plan["stage_bindings"] == {"project": {"forward": "kernel"}}
         result = {"stage_bindings": plan["stage_bindings"]} if plan["options"]["confirm"] else {}
+        result.update(snapshot_protocol="test", snapshot_group="one", host_checkpoint="directory-v1",
+                      verified_input_snapshot=True, model_detail="loaded")
     print(json.dumps({"ok": result}), flush=True)
     if op == "unload":
         break
@@ -136,7 +138,12 @@ for line in sys.stdin:
         let catalog: Catalog = serde_json::from_value(cfg.clone())?;
         let loaded = Executor::load(&catalog, "p", dir.path());
         if confirm {
-            drop(loaded?);
+            let executor = loaded?;
+            let report = executor.load_report();
+            assert_eq!(report["model_detail"], "loaded");
+            for key in ["snapshot_protocol", "snapshot_group", "host_checkpoint", "verified_input_snapshot"] {
+                assert!(report.get(key).is_none(), "unnegotiated receipt field {key}");
+            }
         } else {
             let err = loaded.err().expect("missing binding receipt was accepted");
             assert!(format!("{err:#}").contains("did not confirm"), "{err:#}");

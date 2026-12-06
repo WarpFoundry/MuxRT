@@ -47,6 +47,16 @@ impl Dispatcher {
             candidates.clear();
             candidates.extend(self.candidate_routes(e));
             if candidates.len() > 1 {
+                // A busy queue still permits release preparation, and traced deadlines
+                // report each blocked route in policy order. Otherwise no ranking
+                // can produce an action until at least one queue is available.
+                if !traced
+                    && candidates.iter().all(|(i, plan)| {
+                        !self.needs_release(*i) && plan.compute.iter().any(|q| busy.contains(q))
+                    })
+                {
+                    continue;
+                }
                 let stage = e.next_stage();
                 self.rank_plans(e, &stage, now, &mut candidates);
                 if has_deadlines {

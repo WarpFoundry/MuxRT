@@ -3775,6 +3775,12 @@ fn remote_plan(id: &str) -> Value {
 fn installation_overlaps_an_occupied_queue_and_dispatch_rechecks_capacity() {
     let mut cat = catalog();
     cat.plans[1] = serde_json::from_value(remote_plan("cold")).unwrap();
+    // Both profiles wait for the active GPU. Local readiness on one profile
+    // must not suppress preparing the other profile while the queue is busy.
+    let mut local = cat.plans[1].clone();
+    local.id = "local-cold".into();
+    local.release.clear();
+    cat.plans.push(local);
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
     d.add(job("active", "large", 0)).unwrap();
     let active = step(&mut d, "active");

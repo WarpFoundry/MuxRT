@@ -1305,7 +1305,9 @@ impl Dispatcher {
             e.input_slice_start_ms = e.working_ms;
         }
         if e.job.trace {
-            let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"resources":progress.telemetry,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            // The scheduler has consumed its resource fields. The trace now owns the report.
+            row["resources"] = progress.telemetry;
             if let Action::Input { chunk, .. } = a {
                 row["input_sequence"] = json!(chunk.sequence);
                 if let Some(target) = e.input_target_ms {
@@ -1367,12 +1369,12 @@ impl Dispatcher {
             }
             let mut result = result;
             if e.job.trace {
-                let history = self
+                result["instance_lifecycle"] = self
                     .lifecycle
                     .iter()
                     .map(|(i, v)| (self.catalog.plans[*i].id.clone(), v.clone()))
-                    .collect::<BTreeMap<_, _>>();
-                result["instance_lifecycle"] = json!(history);
+                    .collect::<serde_json::Map<_, _>>()
+                    .into();
             }
             return Some((id, result));
         }

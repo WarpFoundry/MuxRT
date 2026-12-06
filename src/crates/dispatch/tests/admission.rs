@@ -5356,6 +5356,30 @@ fn a_deadline_does_not_shorten_a_turn_on_a_replica_without_a_session_slot() {
 }
 
 #[test]
+fn tentative_routes_signal_shared_owners_until_one_route_finishes_loading() {
+    let mut plans: Vec<_> = ["a", "b", "c"].iter().map(|id| plan(id, id, 8)).collect();
+    for (id, queues) in [("left", ["a", "b"]), ("right", ["b", "c"])] {
+        let mut replica = plan(id, queues[0], 8);
+        replica["model"] = json!("urgent");
+        replica["compute"] = json!(queues);
+        plans.push(replica);
+    }
+    let catalog = serde_json::from_value(json!({"version":1, "devices":{"a":128,"b":128,"c":128},
+        "plugins":{"p":{"program":"unused"}}, "plans":plans})).unwrap();
+    let mut d = Dispatcher::new(catalog, Box::new(Interactive)).unwrap();
+    for id in ["a", "b", "c"] {
+        d.add(job(id, id, 0)).unwrap();
+        step(&mut d, id);
+    }
+    d.add(job("next", "urgent", 4)).unwrap();
+    assert_eq!(d.yield_targets_with_load_receipts("next", |_| true), [1]);
+    d.loaded(2, 1., Value::Null);
+    assert_eq!(d.yield_targets_with_load_receipts("next", |_| true), [1]);
+    d.loaded(1, 1., Value::Null);
+    assert_eq!(d.yield_targets_with_load_receipts("next", |_| true), [1, 2]);
+}
+
+#[test]
 fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
     for (gpu_priority, cpu_priority, expected) in [
         (0, 0, Some(2)),

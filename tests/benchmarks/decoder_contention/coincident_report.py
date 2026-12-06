@@ -45,6 +45,26 @@ def summarize(runs):
     )
 
 
+def blocking_turns(run, waiting, begin_us, end_us):
+    """Intersect recorded worker turns with one host queue interval on the dispatcher clock."""
+    hits = []
+    for row in (*run["audio_chunks"], *run["peers"]):
+        if row is waiting:
+            continue
+        role = row.get("role", "asr")
+        turns = row.get("turns", ()) if role == "asr" else row.get(role + "_turns", ())
+        for turn in turns:
+            if "dispatch_us" not in turn or "finish_us" not in turn:
+                continue
+            start, finish = turn["dispatch_us"], turn["finish_us"]
+            overlap = min(end_us, finish) - max(begin_us, start)
+            if overlap > 0:
+                hits.append(dict(role=role, due_s=row["due_s"], phase=turn["phase"],
+                                 dispatch_us=start, turn_us=finish - start, overlap_us=overlap,
+                                 work=turn.get("work"), worker_step_us=turn.get("worker_us")))
+    return sorted(hits, key=lambda turn: turn["dispatch_us"])
+
+
 def tail_arrival(runs, role):
     """Attribute the actual nearest-rank P95 request on the same client clock."""
     arrivals = []
@@ -61,6 +81,10 @@ def tail_arrival(runs, role):
     result = dict(start=start, due_s=row["due_s"], client_ms=elapsed,
                   submitted_late_ms=1000 * (row["submitted_s"] - row["due_s"]),
                   first_wait_ms=queue, after_first_dispatch_ms=service - queue)
+    if "first_dispatch_us" in row:
+        end = row["first_dispatch_us"]
+        result["recorded_blocking_turns"] = blocking_turns(
+            runs[start - 1], row, end - 1000 * queue, end)
     if speech:
         result.update(dispatch_ms=row["asr_dispatch_ms"], between_turns_ms=row["between_turns_ms"])
     else:

@@ -283,6 +283,15 @@ pub(crate) fn run_case(
         );
     } else {
         let job = &jobs[0];
+        if peer.uses_stateless_infer() {
+            let frame = peer.checked(json!({"op":"infer", "request":job}))?;
+            let progress = crate::worker::terminal_progress(frame)?;
+            ensure!(
+                progress.telemetry["cache_wait_domain"].is_null(),
+                "dummy forward blocked on cache growth"
+            );
+            return Ok(1);
+        }
         peer.checked(json!({"op":"open","request":job}))?;
         let mut done = false;
         for _ in 0..case.steps {

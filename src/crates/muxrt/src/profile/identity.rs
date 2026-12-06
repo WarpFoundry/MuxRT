@@ -54,7 +54,7 @@ pub(super) fn cache_file(
         .with_context(|| format!("missing plugin {}", plan.plugin))?;
     let mut hash = Sha256::new();
     hash.update(serde_json::to_vec(&(
-        5,
+        6, // Single-row calibration follows the activated worker protocol.
         plan,
         plugin,
         &cat.features,

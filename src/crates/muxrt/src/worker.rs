@@ -42,6 +42,15 @@ fn decode_progress(mut frame: Value) -> serde_json::Result<Progress> {
     Ok(progress)
 }
 
+pub(crate) fn terminal_progress(frame: Value) -> Result<Progress> {
+    let progress = decode_progress(frame)?;
+    ensure!(
+        progress.output.is_some(),
+        "stateless inference returned no output"
+    );
+    Ok(progress)
+}
+
 #[derive(serde::Serialize)]
 struct ExpectedBoundary<'a> {
     next_sequence: u64,
@@ -139,6 +148,10 @@ impl Peer {
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)
     }
+    pub(crate) fn uses_stateless_infer(&self) -> bool {
+        self.start_mode != RequestStart::Open
+    }
+
     pub(crate) fn checked(&mut self, command: Value) -> Result<Value> {
         self.call(command)?.map_err(|reason| anyhow!(reason))
     }

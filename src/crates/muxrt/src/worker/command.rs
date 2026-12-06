@@ -153,13 +153,11 @@ impl Instance {
                     };
                     match reply {
                         Ok(value) if start_op != "open" => {
-                            let progress = decode_progress(value)?;
-                            if start_op == "infer" {
-                                ensure!(
-                                    progress.output.is_some(),
-                                    "stateless inference returned no output"
-                                );
-                            }
+                            let progress = if start_op == "infer" {
+                                terminal_progress(value)?
+                            } else {
+                                decode_progress(value)?
+                            };
                             return Ok(Outcome::Advanced(progress));
                         }
                         Ok(_) => {}

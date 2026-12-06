@@ -49,6 +49,7 @@ def audit(package, wav, waveform_handoff=False, detached=False):
         prepare, mel = waveform_frontend(model.features, torch)
         with wave.open(str(wav)) as src:
             pcm = np.frombuffer(src.readframes(src.getnframes()), dtype="<i2").astype("float32") / 32768
+        capacity = model.features.n_samples
         signals = [pcm, pcm[::-1], pcm[:16000], np.zeros(32000, dtype=np.float32)]
         waves = [prepare(s, 16000, "pt").input_features.cuda() for s in signals]
         expected = [eager(mel(s)) for s in waves]
@@ -61,7 +62,24 @@ def audit(package, wav, waveform_handoff=False, detached=False):
         else:
             from whisper_encoder_turns import bind
         bind(backend, options["encoder_layer_boundary"], prepare, mel)
-        model.encode(waves[0])  # Exercise every capture and saved-state shape.
+        def transfer(signal):
+            value = model.features(signal, 16000, "pt").input_features
+            return model.transfers.move(value, "cuda", "audio_features")
+
+        compact = provider == "whisper.waveform.compact-window"
+        before = model.transfers.bytes_by_role["audio_features"]
+        waves = [transfer(signal) for signal in signals]
+        sizes = [w.numel() * w.element_size() for w in waves]
+        assert sizes == [4 * (len(signal) if compact else capacity) for signal in signals]
+        assert model.transfers.bytes_by_role["audio_features"] - before == sum(sizes)
+        model.encode(waves[0])
+        # Reuse a window containing nonzero samples at its final position, then
+        # shrink to one sample. A stale tail changes the entire mel spectrogram.
+        edge_cases = []
+        for signal in (np.resize(pcm, capacity), pcm[:1]):
+            reference = eager(mel(prepare(signal, 16000, "pt").input_features.cuda()))
+            count = exact_elements(model.encode(transfer(signal)), reference)
+            edge_cases.append(dict(samples=len(signal), elements=count))
         states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
         if detached:
             from unittest.mock import patch
@@ -76,7 +94,7 @@ def audit(package, wav, waveform_handoff=False, detached=False):
                     else:
                         raise AssertionError("unattached encoder yielded")
                 checked.append(dict(elements=exact_elements(actual, reference), host_fences=fence.call_count))
-            return dict(detached=True, checked=checked)
+            return dict(detached=True, checked=checked, input_bytes=sizes, window_edges=edge_cases)
         hint.write_bytes(b"\1")
         boundaries = [next(state) for state in states[:3]]
         if waveform_handoff:
@@ -100,7 +118,7 @@ def audit(package, wav, waveform_handoff=False, detached=False):
                 layers = [next(states[i]) for i in (2, 0)]
             phase = "asr_encoder_layers" if cut else "asr_encoder_input"
             work = (dict(unit="layers", count=cut - (cuts[index - 1] if index else 0))
-                    if cut else dict(unit="audio_samples", count=waves[0].numel()))
+                    if cut else dict(unit="audio_samples", count=capacity))
             assert all(row["phase"] == phase and row["work"] == work for row in layers), layers
             observed.append(dict(phase=phase, work=work))
 
@@ -114,7 +132,7 @@ def audit(package, wav, waveform_handoff=False, detached=False):
             else:
                 raise AssertionError("unexpected additional yield")
             checked.append(dict(session=i, exact_elements=exact_elements(result, expected[i])))
-        return dict(checked=checked, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
+        return dict(checked=checked, input_bytes=sizes, window_edges=edge_cases, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
                     cancelled_at_layer=[3] if waveform_handoff else [1])
 
 

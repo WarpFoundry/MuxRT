@@ -1,0 +1,36 @@
+{
+  "plan": "latent-denoiser@5ef250566c5d78beb06c92c6cf22286f9c2bf1a16c0094111fe780bcb5861768@npu:0000:00:0b.0",
+  "plain": {
+    "device": "npu:0000:00:0b.0",
+    "hidden_channels": 2,
+    "latent": [
+      0.86590576171875,
+      -0.27581787109375
+    ]
+  },
+  "guided": {
+    "device": "npu:0000:00:0b.0",
+    "hidden_channels": 2,
+    "latent": [
+      1.20611572265625,
+      0.40325927734375
+    ]
+  },
+  "sdk_equals_service": true,
+  "stages": {
+    "denoise": {
+      "step": "compiled-ddim"
+    }
+  },
+  "backing": {
+    "device": "npu:0000:00:0b.0",
+    "receipt": {
+      "backed_bytes": 367476,
+      "backend": "intel-package-graphs",
+      "resident_graphs": 3
+    },
+    "reserved_mib": {
+      "cpu:0": 145
+    }
+  }
+}

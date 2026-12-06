@@ -1,0 +1,310 @@
+{
+  "matched_starts": 146,
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "runs": {
+    "a": {
+      "values": {
+        "asr_p95_ms": 34.14806502405554,
+        "generation_p95_ms": 368.2580409804359,
+        "embedding_p95_ms": 10.222742974292487,
+        "decision_p95_ms": 8.977364981546998,
+        "generation_tok_s": 366.53829347015414
+      },
+      "meets_records": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": true
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 34.14806502405554,
+          "submitted_late_ms": 0.11961499694734812,
+          "first_wait_ms": 0.042,
+          "after_first_dispatch_ms": 32.162,
+          "dispatch_ms": 28.193,
+          "between_turns_ms": 3.969
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 368.2580409804359,
+          "submitted_late_ms": 0.20779401529580355,
+          "first_wait_ms": 31.648305,
+          "after_first_dispatch_ms": 334.769629,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.628,
+            "decision/forward": 1.023,
+            "asr/asr_encoder_input": 3.088304999999702,
+            "asr/asr_encode": 6.342,
+            "asr/asr_decode": 15.258,
+            "asr/asr_final": 2.934
+          },
+          "dispatch_ms": 334.559
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 10.222742974292487,
+          "submitted_late_ms": 1.3833239790983498,
+          "first_wait_ms": 3.893013,
+          "after_first_dispatch_ms": 2.631297,
+          "queue_overlap_ms": {
+            "decision/forward": 1.023,
+            "asr/asr_encoder_input": 2.7740130000002683
+          },
+          "dispatch_ms": 2.628
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 4.0,
+          "client_ms": 8.977364981546998,
+          "submitted_late_ms": 0.9246650151908398,
+          "first_wait_ms": 4.020506,
+          "after_first_dispatch_ms": 0.7141359999999999,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.234,
+            "asr/asr_encoder_input": 1.6775060000009834
+          },
+          "dispatch_ms": 0.711
+        }
+      }
+    },
+    "b": {
+      "values": {
+        "asr_p95_ms": 34.028851019684225,
+        "generation_p95_ms": 369.0494549809955,
+        "embedding_p95_ms": 13.000543985981494,
+        "decision_p95_ms": 9.505313006229699,
+        "generation_tok_s": 361.81935940742676
+      },
+      "meets_records": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 34.028851019684225,
+          "submitted_late_ms": 0.1428289688192308,
+          "first_wait_ms": 5.368,
+          "after_first_dispatch_ms": 26.479999999999997,
+          "dispatch_ms": 26.391,
+          "between_turns_ms": 0.089
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 369.0494549809955,
+          "submitted_late_ms": 0.8225539932027459,
+          "first_wait_ms": 31.841597,
+          "after_first_dispatch_ms": 335.586085,
+          "queue_overlap_ms": {
+            "embedding/embedding": 4.080596999999136,
+            "decision/forward": 1.131,
+            "asr/asr_encode": 8.271,
+            "asr/asr_decode": 15.11,
+            "asr/asr_final": 3.01
+          },
+          "dispatch_ms": 335.34
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 4.0,
+          "client_ms": 13.000543985981494,
+          "submitted_late_ms": 0.5637599970214069,
+          "first_wait_ms": 6.918392,
+          "after_first_dispatch_ms": 2.694294,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 6.020392000000924,
+            "decision/forward": 0.81
+          },
+          "dispatch_ms": 2.692
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 2.0,
+          "client_ms": 9.505313006229699,
+          "submitted_late_ms": 0.4156020004302263,
+          "first_wait_ms": 5.614847,
+          "after_first_dispatch_ms": 1.1455149999999996,
+          "queue_overlap_ms": {
+            "embedding/embedding": 5.508846999999136
+          },
+          "dispatch_ms": 1.142
+        }
+      }
+    },
+    "final1": {
+      "values": {
+        "asr_p95_ms": 34.6237929770723,
+        "generation_p95_ms": 370.6559659913182,
+        "embedding_p95_ms": 14.41468601115048,
+        "decision_p95_ms": 14.08114901278168,
+        "generation_tok_s": 362.0586317767157
+      },
+      "meets_records": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 34.6237929770723,
+          "submitted_late_ms": 0.07781799649819732,
+          "first_wait_ms": 0.057,
+          "after_first_dispatch_ms": 33.315,
+          "dispatch_ms": 28.985,
+          "between_turns_ms": 4.33
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 370.6559659913182,
+          "submitted_late_ms": 0.5147629999555647,
+          "first_wait_ms": 33.346638999999996,
+          "after_first_dispatch_ms": 335.65141,
+          "queue_overlap_ms": {
+            "embedding/embedding": 3.064,
+            "decision/forward": 0.744,
+            "asr/asr_encoder_input": 4.89763899999857,
+            "asr/asr_encode": 6.231,
+            "asr/asr_decode": 15.062,
+            "asr/asr_final": 2.731
+          },
+          "dispatch_ms": 335.348
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 6.0,
+          "client_ms": 14.41468601115048,
+          "submitted_late_ms": 0.7593529880978167,
+          "first_wait_ms": 7.985842999999999,
+          "after_first_dispatch_ms": 2.7195760000000018,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 7.00884299999848,
+            "decision/forward": 0.881
+          },
+          "dispatch_ms": 2.716
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 14.08114901278168,
+          "submitted_late_ms": 0.19275298109278083,
+          "first_wait_ms": 8.848342,
+          "after_first_dispatch_ms": 0.8633289999999985,
+          "queue_overlap_ms": {
+            "embedding/embedding": 2.647,
+            "asr/asr_encoder_input": 5.982342000000179
+          },
+          "dispatch_ms": 0.855
+        }
+      }
+    },
+    "final2": {
+      "values": {
+        "asr_p95_ms": 36.14482801640406,
+        "generation_p95_ms": 368.85780800366774,
+        "embedding_p95_ms": 11.916910007130355,
+        "decision_p95_ms": 4.5806909911334515,
+        "generation_tok_s": 360.34436399231015
+      },
+      "meets_records": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": true,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 36.14482801640406,
+          "submitted_late_ms": 0.5186380003578961,
+          "first_wait_ms": 6.819,
+          "after_first_dispatch_ms": 27.044,
+          "dispatch_ms": 26.942,
+          "between_turns_ms": 0.102
+        },
+        "generation": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 368.85780800366774,
+          "submitted_late_ms": 0.19312603399157524,
+          "first_wait_ms": 30.726627,
+          "after_first_dispatch_ms": 335.772595,
+          "queue_overlap_ms": {
+            "embedding/embedding": 5.589,
+            "decision/forward": 2.087,
+            "asr/asr_encode": 9.562,
+            "asr/asr_decode": 9.853,
+            "asr/asr_listen": 2.985
+          },
+          "dispatch_ms": 335.416
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 10.0,
+          "client_ms": 11.916910007130355,
+          "submitted_late_ms": 0.15435804380103946,
+          "first_wait_ms": 1.127391,
+          "after_first_dispatch_ms": 7.802059000000001,
+          "queue_overlap_ms": {
+            "decision/forward": 0.9783909999988973
+          },
+          "dispatch_ms": 7.797
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 4.5806909911334515,
+          "submitted_late_ms": 0.21510699298232794,
+          "first_wait_ms": 0.057988,
+          "after_first_dispatch_ms": 2.0970560000000003,
+          "queue_overlap_ms": {},
+          "dispatch_ms": 2.087
+        }
+      }
+    }
+  },
+  "maximum_embedding_error": 0
+}

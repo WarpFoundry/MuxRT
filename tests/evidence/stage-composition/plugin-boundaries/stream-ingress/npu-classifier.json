@@ -1,0 +1,54 @@
+{
+  "controller_sha256": "3fb840405fc91ba1a9494ea794d2f5a6bcac2c3700bedfab72b1db375625a1e6",
+  "revision": "d6abc55646ae282f559f6df2e607d47bbf5d3b6d87adc006b56f18eb2e61231c",
+  "device": "npu:0000:00:0b.0",
+  "warmup_busy_delta_us": 1531,
+  "warmup": {
+    "completed_submissions": 1,
+    "npu_context_ddr_bytes": 107018,
+    "queue_ordinal": 0,
+    "submit_and_wait_us": 2187,
+    "worker_peak_rss_kib": 27132,
+    "worker_pid": 52
+  },
+  "first_request_submissions": 2,
+  "label": 3,
+  "max_abs_error": 0.05233001708984375,
+  "invalid_warmup": "warmup failed: input shape mismatch: Input3",
+  "sdk_matches_service": true,
+  "sdk_sha256": "4ec5c794c7467a37f9c51c6e3176f13505e86fb16b60561b9ea57eb35bef243f",
+  "memory_profile": {
+    "queue": "npu:0000:00:0b.0",
+    "margin_percent": 15,
+    "base_graph_bytes": 216962,
+    "graphs": {
+      "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2": {
+        "context_ddr_bytes": {
+          "after_forward": 107018,
+          "context_created": 0,
+          "graph_created": 0,
+          "ports_bound": 3176,
+          "queue_created": 0,
+          "ready": 107018
+        },
+        "device": "Intel(R) AI Boost",
+        "driver_version": 1764065408,
+        "graph_version": "1.14",
+        "npu_graph_storage": {
+          "blob_bytes": 109944,
+          "port_bytes": 3176
+        },
+        "queue": "npu:0000:00:0b.0",
+        "queue_ordinal": 0,
+        "sha256": "3b03f08390c6cbe08a194546fd1ae3a66bb26fdb7bd9071ad5f43dbb084fb4e2"
+      }
+    },
+    "worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+  },
+  "fixed_grant": {
+    "cpu:0": 113
+  },
+  "mismatched_queue_error": "NPU profile queue npu:0000:ff:00.0 differs from plan queue npu:0000:00:0b.0",
+  "package_profile_refusal_propagated": true,
+  "installed_worker_sha256": "a0e21d75888f0a59bd89a28f535f5688beafa6b32b3438c9f4093d098be03f05"
+}

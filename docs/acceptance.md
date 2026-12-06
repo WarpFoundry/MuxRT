@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Machine-wide hard-deadline wakeups
+
+With 512 queued requests and one hard deadline, the scheduler's wake and expiry poll fell from 2.26 µs to 0.096 µs. A 256-request CPU service drain with one hard deadline took 21.55 and 21.59 ms. On the four-model GPU crossover, pooled decision P95 went from 14.00 to 12.18 ms and active generation throughput went from 361.89 to 361.20 tok/s. All 388 frozen generation sequences matched. The candidate reached zero of twelve language records and its final mixed run reached zero of five records. [Measurements, timer ownership and hardware receipts](../tests/evidence/stage-composition/owner-routing/deadline-wake/README.md)
+
 ## One installed turn provider across model stages and devices
 
 An optional worker-local provider grouped committed CUDA steps and preserved individual resource receipts on Intel NPU. On one GPU, 48 image requests completed alongside streaming ASR in 2.26 s versus 2.45 s, using 152 versus 576 denoising dispatches. The Omni text stage matched its reference tokens with the same provider. Six independent language panels matched all 388 sequences and reached one of twelve historical throughput records. The last four-role GPU run reached zero of five historical records. [Bindings, timings, controls and reproduction](../tests/evidence/stage-composition/plugin-boundaries/committed-turns/README.md)

@@ -1,0 +1,87 @@
+{
+  "controller_sha256": {
+    "control": "707bf0fea850051912a624fea2135b6fd4997fea775a97918cc2c6abdae4ef69",
+    "candidate": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa"
+  },
+  "poll_ns": {
+    "control": {
+      "1": {
+        "False": 35.75945,
+        "True": 46.80355
+      },
+      "64": {
+        "False": 195.36445,
+        "True": 205.6496
+      },
+      "512": {
+        "False": 2322.9642,
+        "True": 2259.1556499999997
+      }
+    },
+    "candidate": {
+      "1": {
+        "False": 3.0834,
+        "True": 47.8273
+      },
+      "64": {
+        "False": 3.0708,
+        "True": 72.94125
+      },
+      "512": {
+        "False": 3.07,
+        "True": 95.96655
+      }
+    }
+  },
+  "drain_ms": {
+    "control": {
+      "False": 19.349777,
+      "True": 21.554287000000002
+    },
+    "candidate": {
+      "False": 19.2163035,
+      "True": 21.586636
+    }
+  },
+  "orders": {
+    "control": {
+      "controller_sha256": "707bf0fea850051912a624fea2135b6fd4997fea775a97918cc2c6abdae4ef69",
+      "order": {
+        "equal": [
+          "slow",
+          "fast"
+        ],
+        "slow-higher": [
+          "slow",
+          "fast"
+        ],
+        "slow-deadline": [
+          "slow",
+          "fast"
+        ]
+      }
+    },
+    "candidate": {
+      "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+      "order": {
+        "equal": [
+          "slow",
+          "fast"
+        ],
+        "slow-higher": [
+          "slow",
+          "fast"
+        ],
+        "slow-deadline": [
+          "slow",
+          "fast"
+        ]
+      }
+    }
+  },
+  "rust_tests": {
+    "workspace.log": 210,
+    "sdk.log": 22
+  },
+  "language_records": 0
+}

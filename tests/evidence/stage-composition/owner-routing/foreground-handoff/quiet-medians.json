@@ -1,0 +1,50 @@
+{
+  "0-1": {
+    "after_gap": {
+      "open_us": 45.174,
+      "turn_us": 998.1705,
+      "total_us": 1042.6615
+    },
+    "immediate": {
+      "open_us": 43.8125,
+      "turn_us": 974.2855,
+      "total_us": 1017.5285
+    }
+  },
+  "0-2": {
+    "after_gap": {
+      "open_us": 45.019000000000005,
+      "turn_us": 986.165,
+      "total_us": 1031.466
+    },
+    "immediate": {
+      "open_us": 43.7455,
+      "turn_us": 980.1115,
+      "total_us": 1023.5709999999999
+    }
+  },
+  "1600-1": {
+    "after_gap": {
+      "open_us": 597.28,
+      "turn_us": 4949.0785,
+      "total_us": 5568.5175
+    },
+    "immediate": {
+      "open_us": 111.6455,
+      "turn_us": 1615.635,
+      "total_us": 1752.042
+    }
+  },
+  "1600-2": {
+    "after_gap": {
+      "open_us": 658.085,
+      "turn_us": 5264.13,
+      "total_us": 5921.654
+    },
+    "immediate": {
+      "open_us": 109.2175,
+      "turn_us": 1687.1779999999999,
+      "total_us": 1821.364
+    }
+  }
+}

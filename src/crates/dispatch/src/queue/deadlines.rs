@@ -156,7 +156,10 @@ impl Dispatcher {
     /// A free independent route takes precedence even if it ranks below the busy one.
     pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
         if !self.policy.schedules_deadlines()
-            || !self.residents.values().any(|resident| resident.busy.is_some())
+            || !self
+                .residents
+                .values()
+                .any(|resident| resident.busy.is_some())
         {
             return Vec::new();
         }

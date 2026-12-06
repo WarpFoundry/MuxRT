@@ -665,17 +665,24 @@ impl Dispatcher {
         let Some(limit) = self.catalog.plans[plan].max_sessions else {
             return usize::MAX;
         };
-        let active = self
-            .entries
-            .values()
-            .filter(|entry| entry.bound == Some(plan))
-            .count();
         let incoming = self
             .relocations
             .values()
             .filter(|grant| grant.target == plan)
             .count();
-        limit.get().saturating_sub(active + incoming)
+        let available = limit.get().saturating_sub(incoming);
+        // An OPEN reserves its resident before binding the session. Unstarted
+        // plans have no bound rows, irrespective of the global waiting backlog.
+        if !self.residents.contains_key(&plan) {
+            return available;
+        }
+        let active = self
+            .entries
+            .values()
+            .filter(|entry| entry.bound == Some(plan))
+            .take(available)
+            .count();
+        available - active
     }
 
     fn last_load_ms(&self, plan: usize) -> Option<f64> {

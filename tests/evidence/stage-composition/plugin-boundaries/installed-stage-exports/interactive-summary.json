@@ -1,0 +1,24 @@
+{
+  "base": {
+    "requests": 48,
+    "rates": {
+      "decode_tok_s": 372.11018139501243,
+      "request_tok_s": 335.71139479409044
+    },
+    "grant": {
+      "cpu:0": 4096,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+    }
+  },
+  "capture": {
+    "requests": 48,
+    "rates": {
+      "decode_tok_s": 372.7651428429278,
+      "request_tok_s": 336.7053195024184
+    },
+    "grant": {
+      "cpu:0": 4096,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+    }
+  }
+}

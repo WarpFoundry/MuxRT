@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Independently installed stage providers
+
+The service and offline SDK bound a shared installed callable to two slots. A CUDA worker remeasured an updated provider at 64 MiB for an unchanged model release. BGE used the installed tokenizer stage alongside generation, ASR and decision workloads. The Intel NPU denoiser reproduced its prior outputs. On six frozen language panels the final controller matched all 388 sequences and reached 0 of 12 prior throughput highs. The optional Qwen prefill graph improved generation throughput in the mixed replay while decision and speech P95 increased. It remains experimental. [Architecture, receipts and timing comparisons](../tests/evidence/stage-composition/plugin-boundaries/installed-stage-exports/README.md)
+
 ## Stage handles, device memory providers and cooperative turns
 
 A release can bind one lazy callable to several stages within an activation. The offline SDK and service both verified handle reuse. The host selected an external CUDA memory provider, remeasured a 64 MiB change and preserved the model output. An Intel NPU diffusion package returned identical service and SDK results. The final GPU controller reproduced all 388 frozen language responses and reached 0 of 12 historical rate records. The four-role workload also preserved outputs, fixed grants and cancellation behavior. [Layer boundaries, qualification and timings](../tests/evidence/stage-composition/plugin-boundaries/worker-devices/README.md)

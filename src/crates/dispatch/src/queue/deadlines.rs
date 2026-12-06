@@ -216,7 +216,7 @@ impl Dispatcher {
                 for (&owner, resident) in owners {
                     if resident.maintenance
                         || !can_signal(owner)
-                        || !self.can_yield_to(owner, waiting, now)
+                        || !self.can_yield_to(owner, resident, waiting, now)
                     {
                         blockers.clear();
                         break;
@@ -229,22 +229,37 @@ impl Dispatcher {
         targets
     }
 
-    fn can_yield_to(&self, owner: usize, waiting: &Entry, now: Instant) -> bool {
-        let mut busy = self
+    fn can_yield_to(
+        &self,
+        owner: usize,
+        resident: &Resident,
+        waiting: &Entry,
+        now: Instant,
+    ) -> bool {
+        let outranks = |active: &Entry| {
+            waiting.job.id != active.job.id
+                && (waiting.job.priority > active.job.priority
+                    || waiting.competing_ms(active, now).is_some_and(|left| {
+                        waiting.job.priority >= active.job.priority
+                            && active
+                                .competing_ms(waiting, now)
+                                .is_none_or(|other| left < other)
+                    }))
+        };
+        if resident.dispatch_width == 1 {
+            return resident
+                .busy
+                .as_ref()
+                .and_then(|id| self.entries.get(id))
+                .is_some_and(|e| e.in_step && e.bound == Some(owner) && outranks(e));
+        }
+        // Every row of a batch retains its own deadline.
+        let mut active = self
             .entries
             .values()
             .filter(|e| e.bound == Some(owner) && e.in_step)
             .peekable();
-        busy.peek().is_some()
-            && busy.all(|e| {
-                e.job.id != waiting.job.id
-                    && (waiting.job.priority > e.job.priority
-                        || waiting.competing_ms(e, now).is_some_and(|left| {
-                            waiting.job.priority >= e.job.priority
-                                && e.competing_ms(waiting, now)
-                                    .is_none_or(|other| left < other)
-                        }))
-            })
+        active.peek().is_some() && active.all(outranks)
     }
 
     pub fn should_yield_to(&self, index: usize, id: &str) -> bool {

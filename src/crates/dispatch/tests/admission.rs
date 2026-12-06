@@ -5269,6 +5269,29 @@ fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
 }
 
 #[test]
+fn a_handoff_must_outrank_each_row_of_the_running_batch() {
+    let mut cat = catalog();
+    cat.plans[0].step_ms = 1;
+    cat.plans[0].batch.insert("test".into(), 2);
+    cat.plans[1].resident_mib.insert("gpu".into(), 1);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("first", "large", 0)).unwrap();
+    let first = step(&mut d, "first");
+    let owner = first.plan();
+    let mut foreground = job("foreground", "other", 0);
+    foreground.deadline_ms = Some(120_000);
+
+    let mut second = job("second", "large", 0);
+    second.deadline_ms = Some(60_000);
+    d.add(second).unwrap();
+    assert!(matches!(d.coalesce(first), Action::Batch { .. }));
+    d.add(foreground).unwrap();
+    assert!(!d.should_yield_to(owner, "foreground"));
+    d.add(job("interactive", "other", 1)).unwrap();
+    assert!(d.should_yield_to(owner, "interactive"));
+}
+
+#[test]
 fn an_unprepared_independent_release_cannot_suppress_a_ready_route_yield() {
     let mut cat = catalog();
     cat.plans[2].model = "large".into();

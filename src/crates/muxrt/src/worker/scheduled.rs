@@ -201,17 +201,10 @@ impl Instance {
                 ..
             } => {
                 let grant = (!resident_grant.is_empty()).then_some(resident_grant);
-                let ids = jobs.iter().map(|job| job.id.as_str());
                 let (mut raw, batch_report) = if *resume {
-                    let mut command = json!({"op":"tick_batch","ids":ids.collect::<Vec<_>>()});
-                    if let Some(amount) = grant {
-                        command["resident_grant_mib"] = json!(amount);
-                    }
-                    let mut metadata = ReplyMetadata::default();
-                    let rows = p.call_reported(command, &mut metadata)?.map_err(|e| anyhow!(e))?;
-                    (rows, metadata.batch_report)
+                    p.resume_batch(jobs, grant)?
                 } else {
-                    p.start_batch(jobs, ids, grant)?
+                    p.start_batch(jobs, jobs.iter().map(|job| job.id.as_str()), grant)?
                 };
                 if grant.is_some() {
                     ensure!(

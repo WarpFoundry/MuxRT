@@ -1,5 +1,7 @@
 //! Operations on one already selected instance. Session and memory commands have no scheduler plan index.
 use super::*;
+#[cfg(feature = "scheduler")]
+use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 pub(crate) enum InstanceCommand<'a> {
@@ -87,8 +89,46 @@ impl Peer {
         let frame = Batch { op: "batch", requests, resident_grant_mib: grant };
         let fields = self.log.journal.enabled()
             .then(|| json!({"op":frame.op, "ids":ids.collect::<Vec<_>>()}));
+        self.batch_frame(frame.op, &frame, fields.as_ref())
+    }
+
+    #[cfg(feature = "scheduler")]
+    pub(super) fn resume_batch(
+        &mut self,
+        jobs: &[Arc<Request>],
+        grant: Option<&contracts::Memory>,
+    ) -> Result<(Value, Option<Value>)> {
+        #[derive(serde::Serialize)]
+        struct Resume<'a> {
+            op: &'static str,
+            #[serde(serialize_with = "session_ids")]
+            ids: &'a [Arc<Request>],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            resident_grant_mib: Option<&'a contracts::Memory>,
+        }
+        fn session_ids<S: serde::Serializer>(
+            jobs: &[Arc<Request>],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            serializer.collect_seq(jobs.iter().map(|job| &job.id))
+        }
+        let frame = Resume {
+            op: "tick_batch",
+            ids: jobs,
+            resident_grant_mib: grant,
+        };
+        let fields = self.log.journal.enabled().then(|| json!(&frame));
+        self.batch_frame(frame.op, &frame, fields.as_ref())
+    }
+
+    fn batch_frame(
+        &mut self,
+        op: &str,
+        frame: &impl serde::Serialize,
+        fields: Option<&Value>,
+    ) -> Result<(Value, Option<Value>)> {
         let mut metadata = ReplyMetadata::default();
-        let rows = self.call_frame(frame.op, &frame, fields.as_ref(), &mut metadata)?
+        let rows = self.call_frame(op, frame, fields, &mut metadata)?
             .map_err(|reason| anyhow!(reason))?;
         Ok((rows, metadata.batch_report))
     }

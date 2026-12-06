@@ -45,9 +45,51 @@ def report(runs, role):
     ])
 
 
+def paired_arrivals(runs, roles):
+    """Compare acceptance and first dispatch for two peers released at each audio boundary."""
+    left, right = roles
+    if left == right:
+        raise ValueError("choose two different peer roles")
+    rows = []
+
+    def first(pair):
+        if pair[left] == pair[right]:
+            return "same_microsecond"
+        return min(pair, key=pair.get)
+
+    for start, run in enumerate(runs, 1):
+        if run["peer_arrivals"] != "coincident":
+            raise ValueError("paired arrivals require the coincident workload")
+        by_due = {}
+        for peer in run["peers"]:
+            if peer["role"] in roles:
+                pair = by_due.setdefault(peer["due_s"], {})
+                if peer["role"] in pair:
+                    raise ValueError("duplicate peer at one boundary")
+                pair[peer["role"]] = peer
+        if set(by_due) != {chunk["due_s"] for chunk in run["audio_chunks"]}:
+            raise ValueError("missing peer arrivals at an audio boundary")
+        for due, pair in sorted(by_due.items()):
+            if set(pair) != set(roles):
+                raise ValueError("incomplete peer pair")
+            accepted = {role: pair[role]["accepted_us"] for role in roles}
+            dispatched = {role: pair[role]["first_dispatch_us"] for role in roles}
+            if any(dispatched[r] < accepted[r] for r in roles):
+                raise ValueError("dispatch precedes acceptance")
+            # Positive only when both acceptances precede either dispatch.
+            gap = min(dispatched.values()) - max(accepted.values())
+            rows.append(dict(start=start, due_s=due, both_waiting_us=gap,
+                             accepted_first=first(accepted), dispatched_first=first(dispatched)))
+    return rows
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path, help="uncompressed four-task mixed replay JSON files")
     parser.add_argument("--role", choices=("decision", "generation", "embedding", "asr"), default="decision")
+    parser.add_argument("--pair", nargs=2, choices=("decision", "generation", "embedding"),
+                        help="compare the two peers at each coincident arrival")
     args = parser.parse_args()
-    print(json.dumps(report([json.loads(p.read_bytes()) for p in args.runs], args.role), indent=2))
+    runs = [json.loads(p.read_bytes()) for p in args.runs]
+    result = paired_arrivals(runs, args.pair) if args.pair else report(runs, args.role)
+    print(json.dumps(result, indent=2))

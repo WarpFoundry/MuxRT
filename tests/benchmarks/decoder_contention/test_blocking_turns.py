@@ -63,3 +63,22 @@ class BlockingTurns(unittest.TestCase):
         del waiting["accepted_us"]
         with self.assertRaisesRegex(ValueError, "observed acceptance"):
             report([run], "decision")
+
+
+class PairedArrivals(unittest.TestCase):
+    def test_acceptance_and_dispatch_order_use_the_service_clock(self):
+        from tests.benchmarks.decoder_contention.queue_order import paired_arrivals
+        roles = ("embedding", "decision")
+        peers = [dict(role=role, due_s=1, accepted_us=accepted, first_dispatch_us=dispatched)
+                 for role, accepted, dispatched in zip(roles, (4, 6), (12, 8))]
+        run = dict(peer_arrivals="coincident", peers=peers, audio_chunks=[dict(due_s=1)])
+        row, = paired_arrivals([run], roles)
+        self.assertEqual((row["both_waiting_us"], row["accepted_first"], row["dispatched_first"]),
+                         (2, "embedding", "decision"))
+        peers[0]["first_dispatch_us"] = 5
+        self.assertEqual(paired_arrivals([run], roles)[0]["both_waiting_us"], -1)
+        peers[0]["first_dispatch_us"] = 6
+        self.assertEqual(paired_arrivals([run], roles)[0]["both_waiting_us"], 0)
+        peers.pop()
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired_arrivals([run], roles)

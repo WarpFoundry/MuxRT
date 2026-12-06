@@ -27,6 +27,7 @@ fn main() {
             json!({
                 "id":m, "model":m, "tasks":["compute"], "compute":["gpu"], "plugin":"test",
                 "fixed_memory":{"outside_pool_mib":0}, "max_sessions":2,
+                "batch":{"compute":2}, "batch_work_mib":[{},{}],
                 "resident_mib":{"gpu":8}, "session_mib":{}, "work_mib":{}
             })
         })
@@ -59,9 +60,25 @@ fn main() {
         let action = core.next_action().unwrap();
         assert!(black_box(core.complete(&action, done.clone(), 1.)).is_some());
     });
+    let peer = request("peer", &models[15]);
+    let batch_single = measure(|| {
+        core.add(warm.clone()).unwrap();
+        let first = core.next_action().unwrap();
+        let action = core.coalesce(first);
+        assert!(black_box(core.complete(&action, done.clone(), 1.)).is_some());
+    });
+    let batch_pair = measure(|| {
+        core.add(warm.clone()).unwrap();
+        core.add(peer.clone()).unwrap();
+        let first = core.next_action().unwrap();
+        let action = core.coalesce(first);
+        let results = core.finish_batch(&action, vec![Ok(done.clone()), Ok(done.clone())], 1.);
+        assert_eq!(black_box(results).len(), 2);
+    });
     println!(
         "{}",
         json!({"ready_denials_ns":ready_denials, "idle_hint_ns":idle_hints,
-                           "bound_denials_ns":bound_denials, "bound_poll_ns":bound_poll, "idle_poll_ns":idle_poll, "warm_request_ns":warm_request})
+                           "bound_denials_ns":bound_denials, "bound_poll_ns":bound_poll, "idle_poll_ns":idle_poll, "warm_request_ns":warm_request,
+                           "batch_single_ns":batch_single,"batch_pair_ns":batch_pair})
     );
 }

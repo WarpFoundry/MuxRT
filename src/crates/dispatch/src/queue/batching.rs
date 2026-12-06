@@ -1,8 +1,8 @@
 //! Builds compatible batches within the current scheduling budget and settles per-row results.
-use super::{Action, Dispatcher, RequestFailure, RowResult};
+use super::{grant_samples::GrantSamples, Action, Dispatcher, RequestFailure, RowResult};
 use contracts::{Memory, Progress};
 use serde_json::{json, Value};
-use std::{collections::BTreeSet, time::Instant};
+use std::{cell::LazyCell, collections::BTreeSet, time::Instant};
 
 impl Dispatcher {
     pub fn coalesce(&mut self, action: Action) -> Action {
@@ -66,8 +66,8 @@ impl Dispatcher {
             !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
         let mut accepted_grant = Memory::new();
         let mut accepted_work = self.residents[plan].workspace.clone();
-        let ledger = self.ledger();
-        let free = self.available_for_grants();
+        let ledger = LazyCell::new(|| self.ledger());
+        let samples = GrantSamples::new(self);
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[plan].workspace;
         let now = Instant::now();
@@ -161,9 +161,14 @@ impl Dispatcher {
                 *amount = amount.saturating_sub(initial.get(domain).copied().unwrap_or(0));
             }
             let shortage = extra.iter().find_map(|(domain, &needed)| {
+                // The first row already passed admission. A wider execution inside
+                // that grant adds no claim on other instances' headroom.
+                if needed == 0 {
+                    return None;
+                }
                 let available = ledger
                     .unreserved(domain)
-                    .min(free.get(domain).copied().unwrap_or(u64::MAX));
+                    .min(samples.available().get(domain).copied().unwrap_or(u64::MAX));
                 (needed > available).then_some((domain, needed, available))
             });
             if let Some((domain, needed, available)) = shortage {

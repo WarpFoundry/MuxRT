@@ -3170,6 +3170,32 @@ fn deadline_waits_only_for_an_available_warm_slot_within_its_budget() {
 }
 
 #[test]
+fn a_batchable_singleton_still_yields_to_an_unbatchable_deadline() {
+    let mut cat = catalog();
+    let plan = &mut cat.plans[0];
+    plan.tasks.push("urgent".into());
+    plan.batch.insert("test".into(), 4);
+    plan.step_ms = 5;
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("encoding", "large", 0)).unwrap();
+    let first = step(&mut d, "encoding");
+
+    // The other task has a deadline on the same device but cannot join this batch.
+    let mut timed = job("decision", "large", 8);
+    timed.task = "urgent".into();
+    timed.deadline_ms = Some(5_000);
+    d.add(timed).unwrap();
+    let single = d.coalesce(first);
+    assert!(matches!(&single, Action::Step { .. }));
+    assert!(d.step_budget(&single).unwrap().has_competitor());
+    done(&mut d, &single, false);
+    let next = step(&mut d, "decision");
+    done(&mut d, &next, true);
+    let resumed = step(&mut d, "encoding");
+    done(&mut d, &resumed, true);
+}
+
+#[test]
 fn deadline_orders_by_latest_start_and_limits_a_loan_to_one_short_batch() {
     let mut cat = catalog();
     let p = &mut cat.plans[0];

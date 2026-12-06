@@ -4,7 +4,7 @@ use dispatch::{policy::Interactive, queue::Dispatcher};
 use serde_json::json;
 use std::{hint::black_box, num::NonZeroU64, time::Instant};
 
-fn measure(count: usize, mode: &str) -> f64 {
+fn measure(count: usize, mode: &str, backlog: usize) -> f64 {
     let plans: Vec<_> = (0..count)
         .map(|i| {
             let name = format!("alternative-{i}");
@@ -50,6 +50,13 @@ fn measure(count: usize, mode: &str) -> f64 {
         }
         request.deadline_ms = Some(300_000);
         core.add(request).unwrap();
+    }
+    for n in 0..backlog {
+        let job = serde_json::from_value(json!({
+            "id":format!("waiting-{n}"), "model":"alternative-0", "task":"run"
+        }))
+        .unwrap();
+        core.add(job).unwrap();
     }
     let expected = if mode == "bound" { 0. } else { 42. };
     let budget = || {
@@ -107,11 +114,17 @@ fn main() {
             json!({"backlog":backlog,"arrival_ns":arrival_cost(backlog)})
         );
     }
+    for backlog in [0, 64, 512] {
+        println!(
+            "{}",
+            json!({"stream_backlog":backlog, "budget_ns":measure(4,"bound",backlog)})
+        );
+    }
     for n in [4, 128, 512] {
         for mode in ["pinned", "bound", "unconstrained"] {
             println!(
                 "{}",
-                json!({"plans":n, "peer":mode, "budget_ns":measure(n,mode)})
+                json!({"plans":n, "peer":mode, "budget_ns":measure(n,mode,0)})
             );
         }
     }

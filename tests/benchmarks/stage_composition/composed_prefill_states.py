@@ -42,7 +42,8 @@ def load_decoder(package):
     return decoder, selection, spec
 
 
-def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False, attention_handoff=False):
+def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False,
+           attention_handoff=False, neighbor_lengths=False):
     decoder, selection, spec = load_decoder(package)
     with gzip.open(reference, "rt") as stream:
         first = json.loads(next(stream))
@@ -53,6 +54,10 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
     reversed_ids = list(reversed(ids))
     if reversed_ids != ids:
         cases["same-shape-peer"] = dict(input_ids=[reversed_ids], output_tokens=4)
+    if neighbor_lengths:
+        if len(ids) > 1:
+            cases["shorter"] = dict(input_ids=[ids[:-1]], output_tokens=4)
+        cases["longer"] = dict(input_ids=[ids + ids[-1:]], output_tokens=4)
     provider = decoder.prefill_forward
     def finish(state, reply):
         while "output" not in reply:
@@ -137,6 +142,8 @@ if __name__ == "__main__":
                         help="require one yield after setup and before the first layer")
     parser.add_argument("--attention-handoff", action="store_true",
                         help="pause matched graphs between the first attention and feed-forward operations")
+    parser.add_argument("--neighbor-lengths", action="store_true",
+                        help="also interleave requests one token below and above the reference shape")
     args = parser.parse_args()
     if args.urgent_layer_handoff or args.entry_handoff or args.setup_handoff or args.attention_handoff:
         with NamedTemporaryFile() as page:
@@ -145,7 +152,8 @@ if __name__ == "__main__":
             os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
             cooperation.attach()
             result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff,
-                            setup_handoff=args.setup_handoff, attention_handoff=args.attention_handoff)
+                            setup_handoff=args.setup_handoff, attention_handoff=args.attention_handoff,
+                            neighbor_lengths=args.neighbor_lengths)
             if args.attention_handoff:
                 result["attention_handoff"] = True
             if args.setup_handoff:
@@ -154,5 +162,5 @@ if __name__ == "__main__":
                 result["entry_handoff"] = True
             result["urgent_layer_handoff"] = True
     else:
-        result = replay(args.package.resolve(), args.reference)
+        result = replay(args.package.resolve(), args.reference, neighbor_lengths=args.neighbor_lengths)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

@@ -111,8 +111,10 @@ impl Peer {
             );
         }
         if let Some(report) = self.load_report.as_object_mut() {
-            // Only the host knows which probe frames it sent for this activation.
+            // Publish host-owned evidence only after this activation completes its checks.
+            report.remove("plugin_warmups");
             report.remove("plugin_warmup_cases");
+            report.remove("fixed_memory");
             if !self.bounded_staging {
                 report.remove("snapshot_group");
                 report.remove("snapshot_protocol");

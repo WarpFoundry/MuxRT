@@ -29,8 +29,10 @@ def load_model(context):
         result = {"ready":mode == "ok", "model_warmup_calls":len(calls)}
         if "rows" in config: result["rows"] = config["rows"]
         return result
-    run.load_report = {"plugin_warmup_cases":{"unverified":[]}, "package_version":7}
-    run.plugin_warmups = {"demo":probe}
+    run.load_report = {"plugin_warmup_cases":{"unverified":[]}, "plugin_warmups":{"unverified":{"ready":True}},
+                       "fixed_memory":{"reserved_mib":{"cpu:0":123}}, "package_version":7}
+    if context["plan"]["options"].get("register_probe",True):
+        run.plugin_warmups = {"demo":probe}
     return run
 "#,
     )?;
@@ -114,5 +116,8 @@ def load_model(context):
         .err()
         .expect("undeclared active plugin");
     assert!(format!("{error:#}").contains("plugin warmup registrations"));
+    catalog.plans[0].options["register_probe"] = json!(false);
+    let unprobed = Executor::load(&catalog, &id, root)?;
+    assert_eq!(unprobed.load_report(), &json!({"package_version": 7}));
     Ok(())
 }

@@ -72,6 +72,14 @@ For a local release, the package plugin planner validates adapter exports, start
 3. Instance execution delivers a yield hint to the worker that owns the active turn. The worker retains its grant and session until it acknowledges completed work. The scheduler can then dispatch the waiting instance.
 4. Each model package chooses where it can preserve state and return progress. For example, a release can keep a recurrent prefill residual on the GPU and finish its feed-forward graph when it resumes. The dispatcher handles the same progress protocol for an encoder or a denoiser.
 
+A dispatched turn stays with its worker until a completion receipt returns.
+Machine control continues tracking its deadline, grant and occupied queues.
+Only requests waiting to run participate in dispatch ordering. This lets a
+timed audio append use a free GPU while a hard deadline is already executing
+on a different device. A queued hard deadline on the same GPU still competes
+according to the scheduling policy. [Queue ranking](../src/crates/dispatch/src/queue/routing.rs) ·
+[Dispatch regressions](../src/crates/dispatch/tests/admission.rs)
+
 During deployment resolution the device binder receives private copies of the candidate queue, target and release metadata. It contributes the worker command, options and supported input constraints through its return value. The resolver retains the measured budgets and verified file digests across candidates. [Binder boundary](../src/runtime/planning/targets.py) · [Two-device regression](../tests/plugins/local_stage_placement.py) · [Timing and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)
 
 A package can also yield after a device forward has completed and its output is safe to keep in a session. The encoder reports completed work at the compute boundary. A later output-delivery turn returns the private result with zero additional encoded rows. The machine controller can schedule a different ready model in between. [BGE implementation and four-model replay](../tests/evidence/stage-composition/plugin-boundaries/embedding-turn-delivery/README.md)

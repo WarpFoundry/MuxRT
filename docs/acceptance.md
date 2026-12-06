@@ -1799,3 +1799,12 @@ launch reused it. On a 64-plan catalog sharing one release, the median status
 query fell from 1,362 to 174 µs. The six language panels matched all 388
 reference outputs and reached two of twelve historical throughput highs.
 [Run conditions, speech latency and historical comparisons](../tests/evidence/stage-composition/plugin-boundaries/archive-release-observation/README.md)
+
+### Independent queues and in-flight deadlines
+
+Two Whisper streams shared a GPU while a hard-deadline request ran on CPU.
+In both crossover pairs the timed stream took the first available GPU turn.
+Its delay after release of the GPU fell from 8.56–9.03 ms to 0.053–0.054 ms.
+Both workers retained their 936 MiB GPU grants and reproduced the transcript.
+Six language panels reproduced 388 sequences and reached three of twelve
+historical rate records. [Controlled ordering, mixed-load latency and host timing](../tests/evidence/stage-composition/owner-routing/in-flight-deadlines/README.md)

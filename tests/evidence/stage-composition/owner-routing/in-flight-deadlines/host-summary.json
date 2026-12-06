@@ -1,0 +1,112 @@
+{
+  "controllers": {
+    "control": "85064aa4885ee21d0ee96b1d673f27d063ed6c317918285d5773d6780bd489e4",
+    "proposal": "b764984f16cdb585e84841be83fad0d690100822eecb54e3fac9128289de7089"
+  },
+  "polls_ns": [
+    {
+      "replicas": 1,
+      "residents": 4,
+      "timed": false,
+      "control": 501.56705,
+      "proposal": 281.89775
+    },
+    {
+      "replicas": 1,
+      "residents": 4,
+      "timed": true,
+      "control": 792.23015,
+      "proposal": 499.5568
+    },
+    {
+      "replicas": 3,
+      "residents": 4,
+      "timed": false,
+      "control": 644.1840500000001,
+      "proposal": 427.46385
+    },
+    {
+      "replicas": 3,
+      "residents": 4,
+      "timed": true,
+      "control": 1072.68485,
+      "proposal": 773.2647
+    },
+    {
+      "replicas": 1,
+      "residents": 64,
+      "timed": false,
+      "control": 1482.963,
+      "proposal": 1068.9548
+    },
+    {
+      "replicas": 1,
+      "residents": 64,
+      "timed": true,
+      "control": 2320.4839,
+      "proposal": 1822.40795
+    },
+    {
+      "replicas": 3,
+      "residents": 64,
+      "timed": false,
+      "control": 1625.4029500000001,
+      "proposal": 1262.609
+    },
+    {
+      "replicas": 3,
+      "residents": 64,
+      "timed": true,
+      "control": 2652.7474,
+      "proposal": 2187.85465
+    },
+    {
+      "replicas": 1,
+      "residents": 256,
+      "timed": false,
+      "control": 4090.56945,
+      "proposal": 3204.91245
+    },
+    {
+      "replicas": 1,
+      "residents": 256,
+      "timed": true,
+      "control": 6120.412399999999,
+      "proposal": 5181.3535
+    },
+    {
+      "replicas": 3,
+      "residents": 256,
+      "timed": false,
+      "control": 4286.1075,
+      "proposal": 3371.4288500000002
+    },
+    {
+      "replicas": 3,
+      "residents": 256,
+      "timed": true,
+      "control": 6639.432199999999,
+      "proposal": 5346.508900000001
+    }
+  ],
+  "service": {
+    "control": {
+      "request_ms": 0.4056195,
+      "inter_tick_us_by_start": [
+        13.189,
+        12.975,
+        12.943,
+        12.992
+      ]
+    },
+    "proposal": {
+      "request_ms": 0.445647,
+      "inter_tick_us_by_start": [
+        13.924,
+        14.576,
+        14.613,
+        12.894
+      ]
+    }
+  }
+}

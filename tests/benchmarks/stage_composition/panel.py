@@ -41,9 +41,12 @@ def validate_output_tokens(tokens, limit, stops):
 def worker_receipt(instance):
     report = instance["load_report"]
     pid = instance["host_cpu"]["pid"]
-    return dict(pid=pid, cpu_affinity=sorted(os.sched_getaffinity(pid)), stage_bindings=report.get("stage_bindings", {}),
-                fixed_mib=report.get("fixed_memory", {}).get("reserved_mib"),
-                plugin_warmups=report.get("plugin_warmups", {}))
+    receipt = dict(pid=pid, cpu_affinity=sorted(os.sched_getaffinity(pid)), stage_bindings=report.get("stage_bindings", {}),
+                   fixed_mib=report.get("fixed_memory", {}).get("reserved_mib"),
+                   plugin_warmups=report.get("plugin_warmups", {}))
+    if "plugin_warmup_cases" in report:
+        receipt["plugin_warmup_cases"] = report["plugin_warmup_cases"]
+    return receipt
 
 
 def require_activation(expected, selected, worker):

@@ -9,6 +9,10 @@ from plugins.decoding.prompt_lookup import Continuations, LookupDecoder
 
 
 class Lookup(unittest.TestCase):
+    def test_abi_import_uses_the_same_index_type(self):
+        from runtime.continuations import Continuations as ABIIndex
+        self.assertIs(ABIIndex, Continuations)
+
     def test_index_matches_first_valid_occurrence_after_each_append(self):
         rng = random.Random(321)
         history = []

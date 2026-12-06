@@ -216,7 +216,7 @@ class DSpark:
             result["decode_started_ns"] = decode_start
         history = None
         if self.lookup_width or self.extension_width:
-            from runtime.continuations import Continuations
+            from plugins.decoding.continuations import Continuations
             history = Continuations(self.lookup_ngram, min_ngram=self.lookup_ngram)
             history.extend(ids)
             history.extend(tokens)

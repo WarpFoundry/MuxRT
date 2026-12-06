@@ -40,6 +40,18 @@ class ProfileNamespace(unittest.TestCase):
                 names.add("plugins.decoding.linear")
             self.assertEqual(set(result["python_modules"]), names)
 
+    def test_cache_and_lookup_facades_keep_the_implementation_in_the_profile(self):
+        import json
+        import os
+        import subprocess
+
+        script = Path(__file__).resolve().parents[2] / "src/runtime/python_identity.py"
+        modules = ["runtime.kv_pages", "runtime.continuations", "plugins.decoding.prompt_lookup"]
+        env = dict(os.environ, MUXRT_PROFILE_MODULES=json.dumps(modules), MUXRT_PROFILE_ADAPTERS="[]")
+        result = json.loads(subprocess.check_output([sys.executable, script, "--abi-worker"], env=env))
+        self.assertTrue(set(modules + ["plugins.devices.cuda.kv_pages", "plugins.decoding.continuations",
+                                       "plugins.decoding.linear"]).issubset(result["python_modules"]))
+
     def test_session_driver_identifies_the_execution_modules_in_older_catalogs(self):
         import json
         import os

@@ -1,6 +1,6 @@
 """Optional greedy prompt lookup with per-request, incremental n-gram indexing."""
 
-from runtime.continuations import Continuations
+from plugins.decoding.continuations import Continuations
 from plugins.decoding.linear import LinearDecoder
 
 

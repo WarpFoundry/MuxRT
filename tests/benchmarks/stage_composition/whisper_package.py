@@ -8,7 +8,9 @@ import shutil
 
 
 def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
-          encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False):
+          encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False, outside_pool_mib=None):
+    if outside_pool_mib is not None and outside_pool_mib < 0:
+        raise ValueError("outside_pool_mib must be nonnegative")
     if waveform_handoff and encoder_boundary is None:
         raise ValueError("a waveform handoff needs a split waveform encoder")
     if decoder_turn_steps < 1:
@@ -49,7 +51,10 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         shutil.copyfile(Path(__file__).with_name("whisper_encoder_turns.py"), destination / extension)
         manifest["files"].append(extension)
         target["worker_options"]["encoder_layer_boundary"] = encoder_boundary
-        target["outside_pool_mib"] = 224
+        # Additional captures have a larger non-pool footprint on the qualified GPU.
+        target["outside_pool_mib"] = 384 if isinstance(encoder_boundary, list) or encoder_boundary == 0 else 224
+    if outside_pool_mib is not None:
+        target["outside_pool_mib"] = outside_pool_mib
     if encoder == "waveform-graph":
         audio["attributes"]["input"] = "waveform"
     encoder = {
@@ -119,9 +124,10 @@ if __name__ == "__main__":
     parser.add_argument("--report-once", action="store_true")
     parser.add_argument("--encoder-boundary", type=int, action="append",
                         help="capture a handoff after this many encoder layers; repeat in order for additional cuts")
+    parser.add_argument("--outside-pool-mib", type=int, help="measured space outside the private CUDA pool within the fixed grant")
     parser.add_argument("--architecture", type=Path)
     parser.add_argument("--decoder-graph", type=Path, help="bind an external resident token-sequence provider")
     parser.add_argument("--waveform-handoff", action="store_true", help="yield prepared waveform storage before encoder dispatch on demand")
     args = parser.parse_args()
     stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
-          args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff)
+          args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff, args.outside_pool_mib)

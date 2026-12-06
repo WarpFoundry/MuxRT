@@ -90,7 +90,8 @@ def main():
     parser.add_argument("--decision-priority", type=int, default=8,
                         help="request priority for the CUDA decision peer (historical replay: 8)")
     parser.add_argument("--embedding-input", type=Path, help="use a frozen JSON embedding request body")
-    parser.add_argument("--asr-outside-pool-mib", type=int, default=192)
+    parser.add_argument("--asr-outside-pool-mib", type=int, nargs="?", default=192, const=None,
+                        help="override the ASR partition in MiB; pass without a value to use the release declaration")
     args = parser.parse_args()
     ref = json.loads((EVIDENCE / "reference.json").read_text())
     _, speech, embed, _ = requests(args.wav, ref)
@@ -129,6 +130,8 @@ def main():
             dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib)
             for p, mib in zip(packages, [1280, args.asr_outside_pool_mib, 192, 768])
         ]
+        if args.asr_outside_pool_mib is None:
+            del rows[1]["outside_pool_mib"]
         roles = ("generation", "asr", "embedding", "decision")
         placement = args.role_cpus or {}
         if placement.keys() - set(roles):

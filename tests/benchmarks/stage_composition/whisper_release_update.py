@@ -38,7 +38,9 @@ def replay(args):
                            MUXRT_MODEL_PYTHON=str(args.worker.absolute()), MUXRT_BIN=str(args.binary.resolve()),
                            HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4")
                 rows = []
-                for package, expected in [(args.whole, 192), (args.split, 224)]:
+                for package in (args.whole, args.split):
+                    declaration = json.loads((package / "muxrt_model.json").read_text())
+                    expected = declaration["targets"]["cuda"].get("outside_pool_mib", 192)
                     subprocess.run([sys.executable, ROOT / "tools/publish_index.py", index, package.resolve()], check=True)
                     retained = None
                     if rows:

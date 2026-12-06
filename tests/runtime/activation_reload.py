@@ -119,6 +119,31 @@ class Reload(unittest.TestCase):
         self.assertEqual(reply["ok"]["stage_bindings"], {"audio": {"forward": "site"}})
         self.assertEqual(active.fixed_ready(None)["boundary"], {"limit": 16})
 
+    def test_checkpoint_estimator_is_bound_once_per_activation(self):
+        from runtime.activation import activate
+
+        bound = []
+
+        class Codec:
+            group = "checkpoint-test"
+            protocol = 1
+
+            def __init__(self, size):
+                self.size = size
+
+            @property
+            def staging_bound(self):
+                bound.append(self.size)
+                return lambda ident, session: self.size
+
+        for size in (4, 8):
+            runner, _ = activate({}, lambda plan: object(), None, lambda plan, model: Codec(size))
+            for ident in ("first", "second"):
+                result = {"phase": "ready"}
+                runner.report_session(ident, None, result)
+                self.assertEqual(result["telemetry"]["checkpoint_staging_bytes"], size)
+        self.assertEqual(bound, [4, 8])
+
     def test_startup_cases_keep_the_probe_bound_at_load(self):
         from runtime.activation import DeviceBackedModel
 

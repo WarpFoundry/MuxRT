@@ -124,4 +124,4 @@ The host selects the operation supported by its backing and profiling protocols.
 
 ### Scheduling timestamps
 
-For a traced request, the dispatcher's completion reply includes `request_accepted_us`, measured from the same monotonic origin as `trace[].dispatch_us` and `finish_us`. An appended stream chunk has its own `input_accepted_us` on the input turn. Compare a competing turn's dispatch with the relevant acceptance to distinguish work already in flight from work selected while the request was waiting. Timestamps with the same microsecond value do not establish order. These timestamps are local to one service lifetime.
+A successful traced inference reply includes `request_accepted_us`, measured from the same monotonic origin as `trace[].dispatch_us` and `finish_us`. An appended stream chunk has its own `input_accepted_us` on the input turn. Compare a competing turn's dispatch with the relevant acceptance to distinguish work already in flight from work selected while the request was waiting. Timestamps with the same microsecond value do not establish order. These timestamps are local to one service lifetime.

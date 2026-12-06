@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Foreground handoff as replicas activate
+
+With two launches outstanding, the first confirmed cooperative owner gave up its turn after one of eight controlled units. The later owner completed all eight of its units without an obsolete interruption. The standalone arrival-only API retained its original selection semantics. A real Intel NPU and CPU replica, CUDA diffusion, an opaque pruned INT8 model, a replacement CUDA worker, and Omni stage execution passed their reference checks. On the four-model CUDA replay, pooled decision P95 changed from 12.66 to 12.01 ms. All 388 language requests matched, with 0/12 rates meeting earlier highs. [Evidence, queue timelines and reproduction](../tests/evidence/stage-composition/owner-routing/activation-handoff/README.md)
+
 ## Device placement and foreground handoff across replicas
 
 The catalog binds only eligible queues and applies CUDA profiling overrides by physical pool. The instance reports its negotiated execution mode to machine control. With two busy replicas, an urgent request reached a safe point after one of eight background units on both the controlled service and an Intel NPU plus CPU setup. The controlled median fell from 33.27 to 4.54 ms with both replicas loaded. The four-model GPU replay met its speech deadline, while decision P95 increased from 10.35 to 11.27 ms. Six frozen generation panels matched all 388 sequences. The twelve historical language rate records and five mixed-service records remain open. [Measurements and reproduction](../tests/evidence/stage-composition/owner-routing/terminal-handoff/README.md)

@@ -1,0 +1,41 @@
+[
+  {
+    "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+    "urgent_during_load": false,
+    "still_loading_at_reply": false,
+    "cooperative_loading_at_arrival": false,
+    "cooperative_turns": [
+      1,
+      7
+    ],
+    "terminal_completed": true,
+    "foreground_plan": "alternative",
+    "foreground_after_release_ms": 5.11408201418817
+  },
+  {
+    "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+    "urgent_during_load": true,
+    "still_loading_at_reply": false,
+    "cooperative_loading_at_arrival": false,
+    "cooperative_turns": [
+      1,
+      7
+    ],
+    "terminal_completed": true,
+    "foreground_plan": "alternative",
+    "foreground_after_release_ms": 4.581363988108933
+  },
+  {
+    "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+    "urgent_during_load": true,
+    "still_loading_at_reply": true,
+    "cooperative_loading_at_arrival": false,
+    "cooperative_turns": [
+      1,
+      7
+    ],
+    "terminal_completed": true,
+    "foreground_plan": "alternative",
+    "foreground_after_release_ms": 5.061673000454903
+  }
+]

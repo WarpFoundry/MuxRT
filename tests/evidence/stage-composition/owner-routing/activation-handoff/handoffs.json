@@ -1,0 +1,234 @@
+{
+  "both-cooperative": {
+    "before": [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "late_cooperative_turns": [
+          1,
+          7
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.76649599522352
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "late_cooperative_turns": [
+          1,
+          7
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.74601301038638
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "late_cooperative_turns": [
+          1,
+          7
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.24183099903166
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "late_cooperative_turns": [
+          1,
+          7
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.31040503690019
+      }
+    ],
+    "current": [
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "late_cooperative_turns": [
+          8
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.360743041615933
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "late_cooperative_turns": [
+          8
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.647525027394295
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "late_cooperative_turns": [
+          8
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.169347976334393
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "late_cooperative_turns": [
+          8
+        ],
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.221567000262439
+      }
+    ]
+  },
+  "concurrent-load": {
+    "before": [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.4312180057168
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.68575999047607
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.60005596186966
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 32.9108769656159
+      }
+    ],
+    "current": [
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.21796802058816
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.233219999354333
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.8937060055322945
+      },
+      {
+        "controller_sha256": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_loading_at_arrival": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.5503569999709725
+      }
+    ]
+  }
+}

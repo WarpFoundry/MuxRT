@@ -6,6 +6,15 @@ from time import perf_counter_ns
 from plugins.decoding.verification import decode_slice, greedy_commit
 
 
+def finish_at_anchor(verify_prefix, current, graph_width, result):
+    """The target owns the last prediction. No draft state survives this turn."""
+    predictions, _ = verify_prefix(current, graph_width)
+    result["token_ids"].append(predictions[0, 0].item())
+    result["verification_steps"] += 1
+    result["verification_tokens"] += 1
+    return dict(phase="verify", work=dict(unit="output_tokens", count=1), output=result)
+
+
 class DecodeSession:
     def __init__(self, steps, format_output=None):
         self.steps = steps
@@ -196,20 +205,13 @@ class DSpark:
         device = self.decoder.device
         prompt = torch.tensor([ids], device=device)
         width = self.proposal_width
-        positions = torch.arange(len(ids) + cap + width + 1, device=device)[None, :]
         target_cache = verifier.cache if verifier is not None else DynamicCache()
-        if self.new_draft_cache is None:
-            draft_cache = DynamicCache()
-        else:
-            draft_cache = self.new_draft_cache(len(ids) + cap + width)
         layers = self.draft.target_layer_ids
         prefill = self.decoder(input_ids=prompt, past_key_values=target_cache,
-                               use_cache=True, output_hidden_states=True, logits_to_keep=1)
+                               use_cache=True, output_hidden_states=cap > 1, logits_to_keep=1)
         current = prefill.logits[:, -1].argmax(-1, keepdim=True)
         tokens = [current.item()]
         decode_start = perf_counter_ns() if payload.get("measure_decode") else None
-        features = extract_context_feature(prefill.hidden_states, layers)
-        del prefill
         result = dict(token_ids=tokens, proposed_tokens=0, accepted_tokens=0,
                       verification_steps=0, verification_tokens=0)
         if decode_start is not None:
@@ -225,18 +227,30 @@ class DSpark:
                 result.update(extension_rounds=0, extension_proposed=0, extension_accepted=0)
         step = dict(phase="prefill", work=dict(unit="input_tokens", count=len(ids)))
         if len(tokens) == cap or tokens[-1] in stops:
+            del prefill
             yield dict(step, output=result)
             return
+        features = extract_context_feature(prefill.hidden_states, layers)
+        del prefill
         yield step
+        positions = torch.arange(len(ids) + cap + width + 1, device=device)[None, :]
+        if self.new_draft_cache is None:
+            draft_cache = DynamicCache()
+        else:
+            draft_cache = self.new_draft_cache(len(ids) + cap + width)
         start = len(ids)
         masks = torch.full((1, width), self.draft.mask_token_id, device=device, dtype=torch.long)
         if verifier is not None and self.tree_parents:
             yield from self.tree_rounds(verifier, result, current, masks, positions, draft_cache,
                                         features, start, cap, stops)
             return
+        verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
-            masks[:, :1] = current
             remaining = cap - len(tokens)
+            if remaining == 1 and verify_prefix is not None:
+                yield finish_at_anchor(verify_prefix, current, self.verify_width + 1, result)
+                return
+            masks[:, :1] = current
             copied = []
             extra = 0
             if self.lookup_width:
@@ -323,7 +337,11 @@ class DSpark:
         uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
         project = getattr(self.selector, "project_top_two", None)
+        verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
+            if len(tokens) + 1 == cap and verify_prefix is not None:
+                yield finish_at_anchor(verify_prefix, current, len(parents), result)
+                return
             masks[:, :1] = current
             if project is None:
                 _, logits = self.draft_scores(masks, positions, cache, features, start)

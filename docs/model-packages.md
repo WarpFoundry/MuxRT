@@ -736,3 +736,5 @@ environment and suits dense arrays. Targets that omit the setting use the
 standard library. For reusable memory measurements, list any separately installed
 native implementation modules in `memory_profile.python_modules`, such as
 `pydantic_core._pydantic_core`. The planner adds the encoder module itself.
+
+For a DSpark stage, a verifier that implements `verify_prefix(ids, graph_width)` can complete the last output token from the pending anchor. The verifier owns any padding, causal masking and fixed graph shape. The decoder records one target verification and zero proposals for that turn. A verifier exposing only `verify` keeps its existing proposal path. The terminal output follows the normal worker step and the session releases its verifier through the usual close hook.

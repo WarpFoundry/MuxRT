@@ -89,6 +89,27 @@ class DSparkVerification(unittest.TestCase):
         self.assertEqual(actual["verification_tokens"], len(actual["token_ids"]) - 1)
         return actual
 
+    def test_last_linear_position_uses_the_target_prefix_without_proposals(self):
+        from unittest.mock import Mock
+        from transformers import DynamicCache
+
+        verifier = SimpleNamespace(cache=DynamicCache(config=self.target.config), close=Mock())
+        verifier.verify_prefix = Mock(return_value=(torch.tensor([[19]]), ()))
+        target = SimpleNamespace(speculative_target=self.target, open_dspark_verifier=lambda *args: verifier)
+        plugin = DSpark(target, self.draft, 0)
+        plugin.propose = Mock(side_effect=AssertionError("unexpected draft"))
+        session = plugin.open("spec-generate", dict(input_ids=[1, 17, 6], max_new_tokens=2))
+        self.assertNotIn("output", plugin.step(session))
+        result = plugin.step(session)["output"]
+        session.close()
+        current, width = verifier.verify_prefix.call_args.args
+        self.assertEqual(current.tolist(), [[result["token_ids"][0]]])
+        self.assertEqual(width, self.draft.block_size + 1)
+        self.assertEqual(result["token_ids"][1:], [19])
+        self.assertEqual((result["proposed_tokens"], result["accepted_tokens"]), (0, 0))
+        self.assertEqual((result["verification_steps"], result["verification_tokens"]), (1, 1))
+        verifier.close.assert_called_once()
+
     def test_tree_features_survive_graph_reuse_on_main_and_sibling_paths(self):
         for projected in (False, True):
             with self.subTest(projected=projected):
@@ -119,7 +140,7 @@ class DSparkVerification(unittest.TestCase):
             engine.draft_scores = scores
         predictions = [torch.tensor([p]) for p in (
             [2, 3, 9, 0, 0, 0, 0, 0, 0], [2, 13, 0, 0, 0, 0, 17, 0, 0], [31] * 9)]
-        verifier = Mock()
+        verifier = Mock(spec=["verify", "commit_tree"])
         verifier.verify.side_effect = [(p, taps) for p in predictions]
         result = dict(token_ids=[1], verification_steps=0, verification_tokens=0, proposed_tokens=0, accepted_tokens=0)
         rounds = engine.tree_rounds(verifier, result, torch.tensor([[1]]), torch.zeros(1, 4, dtype=torch.long),

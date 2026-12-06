@@ -82,3 +82,21 @@ fn measured_turns_preserve_deadlines_and_higher_priorities() {
     d.add(job("urgent", "slow", 1)).unwrap();
     step(&mut d, "urgent");
 }
+
+#[test]
+fn independent_queue_keeps_its_ticket_while_two_gpu_opens_exchange_order() {
+    let mut d = ready(Box::new(MeasuredInteractive), true);
+    // The CPU plan is cold, so it has no usable measured opening cost.
+    d.catalog
+        .plans
+        .push(serde_json::from_value(plan("new-cpu", "cpu", 1)).unwrap());
+    d.add(job("first", "slow", 0)).unwrap();
+    d.add(job("cpu", "new-cpu", 0)).unwrap();
+    d.add(job("second", "fast", 0)).unwrap();
+    let quick = step(&mut d, "second");
+    let independent = step(&mut d, "cpu");
+    assert!(d.next_action().is_none());
+    done(&mut d, &quick, true);
+    step(&mut d, "first");
+    done(&mut d, &independent, true);
+}

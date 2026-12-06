@@ -16,7 +16,7 @@ python3 -m tests.plugins.registry
 
 ### Measured ordering for concurrent interactive requests
 
-Set `MUXRT_POLICY=interactive-measured` on the shared service to prefer the shorter observed opening turn when several requests compete for one queue. This policy uses the same priorities, aging and deadline handling as `interactive`. Within an equal-rank group it compares new requests that arrived in the same scheduler turn interval. Each request must have one eligible plan, an idle resident instance on the shared queue and an observed opening time. Equal or unavailable measurements preserve arrival order. Later arrivals retain their own place behind the earlier group. Final dispatch still checks session and memory capacity.
+Set `MUXRT_POLICY=interactive-measured` on the shared service to prefer the shorter observed opening turn when several requests compete for one queue. This policy uses the same priorities, aging and deadline handling as `interactive`. Within an equal-rank group it compares new requests that arrived in the same scheduler turn interval. Each request must resolve to one eligible single-queue plan. Each queue keeps its original ticket positions. Within those positions the scheduler compares measured, idle instances. A cold or unmeasured plan on one device preserves arrival order on that queue while other devices can use their own samples. Equal estimates preserve ticket order. Later arrivals retain their own place behind the earlier group. Final dispatch still checks session and memory capacity.
 
 ```sh
 MUXRT_POLICY=interactive-measured target/release/muxrt serve deployment.json /tmp/muxrt.sock

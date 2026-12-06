@@ -284,16 +284,15 @@ impl Dispatcher {
         (ranked, has_deadlines)
     }
 
-    // Compare only fresh opens that would run on the same warm queue. Without an
-    // unambiguous measurement for every member, keep this cohort in ticket order.
+    // Only compare tickets for the same queue. An unresolved placement leaves the
+    // cohort in arrival order. Missing timing on a known queue affects that queue alone.
     // Session slots and headroom are checked by admission when it tries each entry.
     fn order_measured_opens<'a>(&self, cohort: &mut [(QueueRank, &'a Entry)]) {
         if cohort.len() < 2 {
             return;
         }
-        let mut costs = Vec::with_capacity(cohort.len());
-        let mut queue = None;
-        for &(_, entry) in cohort.iter() {
+        let mut queues = BTreeMap::new();
+        for (ticket, &(_, entry)) in cohort.iter().enumerate() {
             if entry.cancelled || entry.bound.is_some() || entry.parked.is_some() {
                 return;
             }
@@ -304,24 +303,28 @@ impl Dispatcher {
             let [device] = plan.compute.as_slice() else {
                 return;
             };
-            if routes.next().is_some()
-                || !self
-                    .residents
-                    .get(&i)
-                    .is_some_and(|r| !r.starting() && !r.maintenance && r.busy.is_none())
-                || queue.is_some_and(|q| q != device)
-            {
+            if routes.next().is_some() {
                 return;
             }
-            let Some(ms) = self.observed_turn(entry, i, &entry.next_stage()) else {
-                return;
-            };
-            queue = Some(device);
-            costs.push((ms, entry));
+            let tickets = queues.entry(device).or_insert_with(Vec::new);
+            let cost = self
+                .residents
+                .get(&i)
+                .filter(|r| !r.starting() && !r.maintenance && r.busy.is_none())
+                .and_then(|_| self.observed_turn(entry, i, &entry.next_stage()));
+            tickets.push((ticket, cost));
         }
-        costs.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for ((_, slot), (_, entry)) in cohort.iter_mut().zip(costs) {
-            *slot = entry;
+        for tickets in queues.into_values().filter(|group| group.len() > 1) {
+            let timings: Option<Vec<_>> = tickets
+                .iter()
+                .map(|&(ticket, cost)| Some((cost?, cohort[ticket].1)))
+                .collect();
+            if let Some(mut timings) = timings {
+                timings.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for ((ticket, _), (_, entry)) in tickets.into_iter().zip(timings) {
+                    cohort[ticket].1 = entry;
+                }
+            }
         }
     }
 

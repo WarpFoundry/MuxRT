@@ -5,11 +5,12 @@ import re
 from urllib.parse import quote
 
 from runtime.device_plugins import memory_backing
-from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
+from runtime.extension import IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
 from .device_binding import bind_device
-from .plugins import check_stage_placement, configure_plugins, parse_entrypoint, release_entrypoint
+from .plugins import check_stage_placement, configure_plugins
+from .worker_launch import resolve_worker
 from .release import artifacts, definition, package_file
 
 
@@ -80,66 +81,12 @@ def build_target(
             raise ValueError("target files must be a subset of the package release")
         release = {name: release[name] for name in [declaration, *needed]}
     binding = bind_device(binders, device, queue, target, release)
-    worker, command, options = binding.worker, binding.command, binding.options
-    if "result_encoder" in target:
-        if "native_worker" in target or (worker is not None and "python_worker" not in target):
-            raise ValueError("result_encoder requires a Python worker")
-        parse_entrypoint(target["result_encoder"])
-    if "python_worker" in target and (
-        "entrypoint" in target or "native_worker" in target or "provider_options" in target
-    ):
-        raise ValueError("python_worker requires its own process entrypoint")
-    if "entrypoint" in target and (worker is not None or "native_worker" in target):
-        raise ValueError("a Python entrypoint requires the Python package worker")
-    if any(role in target for role in RUNNER_ADAPTER_ROLES) and (
-        worker is not None or "native_worker" in target or "python_worker" in target
-    ):
-        raise ValueError("Python adapter entrypoints require the Python model package worker")
-    if "stage_entrypoints" in target and (worker is not None or "native_worker" in target):
-        raise ValueError("Python stage entrypoints require a Python worker")
-    if "native_worker" in target:
-        program = target["native_worker"]
-        if not isinstance(program, str) or program == declaration or program not in release:
-            raise ValueError("native_worker must name an executable in the target files")
-        release = dict(release)
-        release[program] = dict(release[program], executable=True)
-        # Device-specific bindings may also supply graph ports, loader arguments and libraries.
-        launch = command if worker is not None else {}
-        env = {**queue.get("worker_env", {}), **launch.get("env", {})}
-        command = dict(launch, program=f"@release/{program}", env=env)
-        worker = (f"muxrt-native-v1@{revision}@{candidate}" if "provider_options" in target
-                  else f"muxrt-native-v1@{device}@{quote(program, safe='')}")
-        options = dict(options, entry=f"@release/{declaration}")
-    elif "python_worker" in target:
-        entry = target["python_worker"]
-        if not isinstance(entry, str) or entry == declaration or entry not in release:
-            raise ValueError("python_worker must name a script in the target release")
-        worker = f"muxrt-python-abi-v1@{revision}@{candidate}"
-        command = {
-            "program": args.python,
-            "args": [str(root / "src/runtime/abi_worker.py"), f"@release/{entry}"],
-            "profile_identity_args": [str(root / "src/runtime/python_identity.py"), "--abi-worker"],
-            "env": queue.get("worker_env", {}),
-        }
-        if "stage_entrypoints" in target:
-            command["env"] = dict(command["env"], MUXRT_RELEASE_ROOT="@release/")
-        options = target.get("worker_options", {})
-        if not isinstance(options, dict):
-            raise ValueError("worker_options must be a JSON object")
-    elif worker is None:
-        worker = f"muxrt-model-v1@{device}"
-        command = {
-            "program": args.python,
-            "args": [str(root / "src/runtime/package_worker.py")],
-            "profile_identity_args": [str(root / "src/runtime/python_identity.py")],
-            "env": queue.get("worker_env", {}),
-        }
-        options = dict(options, entry=f"@release/{declaration}")
-        if "entrypoint" in target or declaration.endswith(".json"):
-            module, factory = release_entrypoint(
-                target.get("entrypoint", spec.get("entrypoint", "")), release, "entrypoint"
-            )
-            options.update(package_module=module, package_factory=factory)
+    worker, command, options, release = resolve_worker(
+        target, binding, args=args, root=root,
+        default_entrypoint=spec.get("entrypoint", ""), release=release,
+        declaration=declaration, revision=revision, device=device, candidate=candidate,
+        environment=queue.get("worker_env", {}),
+    )
     plan = {
         "id": f"{model}@{revision}@{candidate}",
         "model": model,
@@ -151,8 +98,6 @@ def build_target(
         "options": dict(options, revision=revision),
     }
 
-    if "worker_options" in target and "python_worker" not in target:
-        raise ValueError("worker_options requires python_worker")
     if "outside_pool_mib" in target:
         headroom = target["outside_pool_mib"]
         if type(headroom) is not int or not 0 <= headroom < 1 << 64:

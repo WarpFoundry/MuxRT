@@ -2,6 +2,7 @@
 
 import mmap
 import os
+from time import perf_counter
 
 _page = None
 
@@ -43,8 +44,6 @@ def run_slice(advance, state, *, phases, max_steps, budget_ms=None, follow_next_
     if max_steps == 1:
         return advance(state)
 
-    from time import perf_counter
-
     started = perf_counter() if budget_ms is not None else None
     deadline = None if budget_ms is None else started + budget_ms * 0.001
     result = advance(state)
@@ -74,3 +73,18 @@ def run_slice(advance, state, *, phases, max_steps, budget_ms=None, follow_next_
         work = result["work"]
         return dict(result, work=dict(work, count=prior_work + work["count"]))
     return result
+
+
+def bind_turn(advance, *, phase, max_steps):
+    """Bind a model's committed step to a bounded, interruptible worker turn."""
+    if not callable(advance) or not isinstance(phase, str) or not phase:
+        raise ValueError("a turn requires a committed step and a phase name")
+    if type(max_steps) is not int or max_steps < 1:
+        raise ValueError("max_steps must be a positive integer")
+    phases = (phase,)
+
+    def turn(state, budget_ms=None):
+        return run_slice(advance, state, phases=phases, max_steps=max_steps,
+                         budget_ms=budget_ms, follow_next_phase=True)
+
+    return turn

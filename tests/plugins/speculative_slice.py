@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'src'))
-from runtime.cooperation import run_slice
+from runtime.cooperation import bind_turn, run_slice
 from runtime.speculation import decode_slice
 
 
@@ -36,6 +36,20 @@ class DecodeSlice(unittest.TestCase):
                                follow_next_phase=True)
             self.assertEqual(actual, report("encode_tiles", count=5, **boundary))
             self.assertEqual(next(steps), "unconsumed")
+
+    def test_bound_turn_respects_each_packages_phase_and_host_signal(self):
+        from unittest.mock import patch
+
+        for phase, cap in (("denoise", 4), ("decode", 2)):
+            reports = [report(phase, next_phase=phase) for _ in range(6)]
+            turn = bind_turn(next, phase=phase, max_steps=cap)
+            rows = iter(reports)
+            with patch("runtime.cooperation.yield_requested", return_value=True):
+                self.assertIs(turn(rows), reports[0])
+            self.assertEqual(turn(rows)["work"]["count"], cap)
+            self.assertIs(turn(rows, 0), reports[1 + cap])
+            boundary = report(phase, next_phase=phase, remaining_steps=3)
+            self.assertIs(turn(iter([boundary])), boundary)
 
     def test_budget_or_round_limit_can_yield(self):
         for limit, budget, expected in [(4, 0, 1), (2, None, 2), (1, None, 1)]:

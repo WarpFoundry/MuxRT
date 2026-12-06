@@ -612,6 +612,18 @@ A DSpark release can expose a request-local draft cache in its proposal stage. T
 
 A dense tree verifier can keep a device pointer table for its resident KV columns. The configured graph owns the table and the tensors it addresses. On an accepted sibling path, the model package copies the selected columns before publishing the committed prefix. The dispatcher sees the same verified progress and fixed grant. The DSpark release prepares the position-independent CUDA operator during startup. [Short and long timing](../tests/evidence/stage-composition/whole-release/tree-column-storage/long/README.md) · [Session ownership and admission](../tests/evidence/stage-composition/whole-release/tree-column-storage/sessions.md)
 
+#### Repeating work inside one dispatch
+
+A Python package can bind `runtime.cooperation:bind_turn` as an installed stage provider. Its version 1 contract is `muxrt.committed-turn`. During activation the package passes the provider its own single-step callable, phase name and maximum steps per dispatch.
+
+```python
+bind = context["stage_providers"]["denoise"]["turn"]
+turn = bind(model.committed_step, phase="denoise", max_steps=4)
+model.step = model.step_with_budget = turn
+```
+
+The model must commit each step before returning progress. A plain same-phase work report allows another iteration. The worker checks the elapsed budget and the instance's yield signal between iterations. An output, new phase announcement, input boundary, resource report or other additional fields return control to the host. The final report includes all work completed in that turn. Model tensors and caches stay with the session. The time allowance is soft because one device step must finish before the model can yield. A single-step or opaque package can use its existing worker entrypoint.
+
 #### Configuration and live handles during activation
 
 | Python hook | What it receives | What it returns or owns |

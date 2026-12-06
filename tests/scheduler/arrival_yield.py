@@ -14,7 +14,7 @@ from tests.runtime.package_checkpoints import serve
 WORKER = """
 from pathlib import Path
 import time
-from runtime.cooperation import run_slice
+from runtime.cooperation import bind_turn
 from runtime.task_worker import serve
 
 class Stream:
@@ -24,6 +24,9 @@ class Stream:
         self.value = chunk["data"]
 
 class Worker:
+    def __init__(self):
+        self.denoise = bind_turn(self.advance, phase="denoise", max_steps=8)
+
     def open(self, task, data):
         if data.get("stream"):
             return Stream()
@@ -34,7 +37,7 @@ class Worker:
             if state.value is None:
                 return dict(phase="listen", input_boundary={})
             return dict(phase="finish", output=state.value)
-        return run_slice(self.advance, state, phases=("denoise",), max_steps=8, follow_next_phase=True)
+        return self.denoise(state)
 
     def advance(self, state):
         state["count"] += 1

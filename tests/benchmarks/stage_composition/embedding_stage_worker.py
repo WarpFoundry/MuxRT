@@ -16,6 +16,9 @@ def _load_staged(plan, exports):
         input_factory = exports.get("prepare", {}).get("tokenize")
         provider = selected.get("encode", {}).get("forward")
         supported = {"encode": {"forward": provider}}
+        shape_factory = exports.get("encode", {}).get("shapes")
+        if shape_factory is not None:
+            supported["encode"]["shapes"] = selected["encode"]["shapes"]
         graph_factory = exports.get("encode", {}).get("capture")
         if graph_factory is not None:
             supported["encode"]["capture"] = selected["encode"]["capture"]
@@ -41,9 +44,10 @@ def _load_staged(plan, exports):
                 return encode_tensors(ids, types, mask, cls_only=ids.numel() >= minimum)
 
             model.encode_tensors = encode_pooled
-        from embedding_shape_graphs import bind as bind_graphs
+        if shape_factory is None:
+            from embedding_shape_graphs import bind as shape_factory
         shapes = [(width, length), *plan["options"].get("extra_graph_shapes", [])]
-        model.encode_inputs = bind_graphs(backend, shapes, graph_factory, model.encode_tensors, eager,
+        model.encode_inputs = shape_factory(backend, shapes, graph_factory, model.encode_tensors, eager,
                                           8 * plan["max_sessions"], model.limit)
         prepare = None
         if input_factory is not None:

@@ -10,7 +10,7 @@ from .embedding_row_sessions import load_backend
 from tests.integration.four_gpu_tasks import EVIDENCE
 
 
-def run(package, repeats):
+def run(package, repeats, *, exact_shapes=False):
     backend, slots, options = load_backend(package)
     model = backend.model
     torch = backend.torch
@@ -24,6 +24,13 @@ def run(package, repeats):
     # Derive the expected transfer size from each input independently of the release.
     captures = [min((s for s in shapes if s[0] >= ids.shape[0] and s[1] >= ids.shape[1]),
                     key=lambda s: (s[0] * s[1], *s)) for ids, _, _ in inputs]
+    if exact_shapes:
+        for i, (ids, _, _) in enumerate(inputs):
+            if ids.shape[0] <= width and ids.shape[1] <= length:
+                captures[i] = [width, length]
+            else:
+                assert list(ids.shape) in shapes
+                captures[i] = list(ids.shape)
     records = [[] for _ in cases]
     destination = None
     max_error = 0
@@ -60,7 +67,13 @@ def run(package, repeats):
                           else ["中" * (model.limit - 2)] * 8)
         fallback = model.prepare_inputs(fallback_texts)
         fallback_delta = None
-        if not any(fallback[0].shape[0] <= r and fallback[0].shape[1] <= n for r, n in shapes):
+        if exact_shapes and longest > length + 1:
+            # This fits a larger capture but must still use eager under the exact policy.
+            fallback = model.prepare_inputs(["中" * (length - 1)])
+        dims = list(fallback[0].shape)
+        covered = (dims[0] <= width and dims[1] <= length or dims in shapes) if exact_shapes else any(
+            dims[0] <= r and dims[1] <= n for r, n in shapes)
+        if not covered:
             before = Counter(model.transfers.report()["bytes_by_role"])
             result = model.encode_inputs(*fallback)
             torch.cuda.synchronize()
@@ -78,5 +91,6 @@ if __name__ == "__main__":
     parser.add_argument("package", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--repeats", type=int, default=100)
+    parser.add_argument("--exact-shapes", action="store_true", help="expect the base envelope and exact additional shapes")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.package.resolve(), args.repeats)) + "\n")
+    args.output.write_text(json.dumps(run(args.package.resolve(), args.repeats, exact_shapes=args.exact_shapes)) + "\n")

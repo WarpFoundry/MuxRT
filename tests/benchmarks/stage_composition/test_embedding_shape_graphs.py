@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 import unittest
 
-from .embedding_shape_graphs import bind
+from .embedding_shape_graphs import bind, bind_exact
 
 
 class EncoderShapes(unittest.TestCase):
@@ -26,6 +26,18 @@ class EncoderShapes(unittest.TestCase):
         self.assertEqual(first(3, 5), "eager")
         self.assertEqual(first(1, 8), "eager")
         self.assertEqual(len(captures), 3)
+
+    def test_exact_provider_keeps_base_padding_and_skips_shadowed_captures(self):
+        calls = []
+        def capture(_backend, rows, tokens, _encode):
+            calls.append((rows, tokens))
+            return lambda *_: (rows, tokens)
+        forward = bind_exact(None, [(4, 32), (1, 32), (1, 64), (1, 64)], capture, None,
+                             lambda *_: "eager", 8, 128)
+        self.assertEqual(calls, [(4, 32), (1, 64)])
+        self.assertEqual(forward(SimpleNamespace(shape=(1, 8)), None, None), (4, 32))
+        self.assertEqual(forward(SimpleNamespace(shape=(1, 64)), None, None), (1, 64))
+        self.assertEqual(forward(SimpleNamespace(shape=(1, 63)), None, None), "eager")
 
     def test_reject_invalid_later_shape_before_the_first_allocation(self):
         def capture(*_):

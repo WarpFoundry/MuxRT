@@ -8,7 +8,7 @@ import shutil
 
 
 def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None,
-          ids_only=False, yield_after_prepare=False, shared_tokenizer=False, graph_io=None, extra_shapes=()):
+          ids_only=False, yield_after_prepare=False, shared_tokenizer=False, graph_io=None, extra_shapes=(), shape_policy="smallest"):
     if cls_min_positions is not None and cls_min_positions < 1:
         raise ValueError("CLS projection threshold must be positive")
     if row_shape is not None and cls_min_positions is None:
@@ -45,6 +45,17 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
         stages={"encode": {"forward": dict(requires=contract, provider=provider)}},
         providers={provider: dict(offers=contract, devices=["cuda"])},
     )
+    if extra_shapes:
+        stages = target["stage_composition"]
+        contract = dict(name="embedding.graph-dispatch", version=1,
+                        attributes=dict(input="bert-ids-types-mask", output="normalized-cls"))
+        symbol = {"smallest": "bind", "exact": "bind_exact"}[shape_policy]
+        name = "embedding.cuda.shapes-" + shape_policy
+        stages["stages"]["encode"]["shapes"] = dict(requires=contract, provider=name)
+        forward = stages["stages"]["encode"]["forward"]["requires"]
+        stages["providers"][name] = dict(offers=contract, devices=["cuda"],
+                                        requires_slots={"encode": {"forward": forward}})
+        target.setdefault("stage_entrypoints", {})[name] = "worker.embedding_shape_graphs:" + symbol
     if row_shape is not None:
         entry = "worker/embedding_row_turn.py"
         shutil.copyfile(Path(__file__).with_name("embedding_row_turn.py"), destination / entry)
@@ -93,6 +104,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--extra-shape", nargs=2, type=int, action="append", default=[], metavar=("ROWS", "TOKENS"),
                         help="capture another input envelope at worker activation")
+    parser.add_argument("--shape-policy", choices=("smallest", "exact"), default="smallest",
+                        help="select a release provider for the extra capture shapes")
     parser.add_argument("--cls-min-positions", type=int, help="minimum padded batch positions for the CLS-only final layer")
     parser.add_argument("--row-shape", nargs=2, type=int, metavar=("ROWS", "TOKENS"))
     selection = parser.add_mutually_exclusive_group()
@@ -104,4 +117,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape,
           ids_only=args.ids_only, yield_after_prepare=args.yield_after_prepare, shared_tokenizer=args.shared_tokenizer,
-          graph_io=args.graph_io, extra_shapes=args.extra_shape)
+          graph_io=args.graph_io, extra_shapes=args.extra_shape, shape_policy=args.shape_policy)

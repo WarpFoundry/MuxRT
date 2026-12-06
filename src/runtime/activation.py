@@ -44,24 +44,24 @@ class PackageWarmups:
         return probes
 
 
-def confirm_stages(target, selected, expected):
+def confirm_stages(target, expected):
     bind = getattr(target, "bind_stages", None)
     if not callable(bind):
         raise ValueError("package must implement bind_stages for the selected providers")
-    if bind(selected) != expected:
+    if bind(deepcopy(expected)) != expected:
         raise ValueError("worker did not bind the selected stage providers")
 
 
-def bind_runner(target, selected, expected, adapters, context):
+def bind_runner(target, expected, adapters, context):
     """Bind once, before the first adapter that consumes an already-bound runner."""
     pending = bool(expected)
     for attach, options in adapters:
         if pending and getattr(attach, "requires_bound_target", False):
-            confirm_stages(target, selected, expected)
+            confirm_stages(target, expected)
             pending = False
         target = attach(target, context, options)
     if pending:
-        confirm_stages(target, selected, expected)
+        confirm_stages(target, expected)
     return target
 
 
@@ -107,14 +107,12 @@ class WorkerActivation:
 def activate(plan, load, prepare_runner, checkpoint_factory):
     expected = plan.get("stage_bindings")
     # Release code can consume or normalize its own configuration during LOAD.
-    package_plan = deepcopy(plan)
-    selected = package_plan.get("stage_bindings")
-    backend = load(package_plan)
+    backend = load(deepcopy(plan))
     package = backend if isinstance(backend, LoadedPackage) else None
     if package is not None:
-        backend = bind_runner(package.model, selected, expected, package.adapters, package.context)
+        backend = bind_runner(package.model, expected, package.adapters, package.context)
     elif expected:
-        confirm_stages(backend, selected, expected)
+        confirm_stages(backend, expected)
     if prepare_runner is not None:
         backend = prepare_runner(plan, backend)
     report = getattr(backend, "load_report", None)

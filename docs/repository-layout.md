@@ -27,6 +27,8 @@ When an optimized release is unavailable, fallback resolution filters candidate 
 
 During startup, the host sends the resolved bindings, checks the selected plugins with package-supplied inputs, and obtains the fixed backing receipt from the device provider. The service and offline SDK use the same [instance activation path](../src/crates/muxrt/src/worker/activation.rs). The worker owns the loaded implementations and their device state. A provider can reuse its backing receipt across checks without carrying an earlier runner’s boundary into a new activation. [Worker activation](../src/runtime/activation.py) · [Reload regression](../tests/runtime/activation_reload.py)
 
+The resolved plan belongs to the host. A model factory receives a private configuration that it may consume while constructing the runner. The worker gives the binding hook a fresh copy of the selected stage IDs and compares its acknowledgement with the resolved plan. Factories, adapters and stage hooks run during activation. On each inference turn, the package calls its bound implementations in process and reports progress at its own safe points. [Activation and binding](../src/runtime/activation.py) · [Configuration ownership tests](../tests/plugins/task_runner.py)
+
 The dispatcher indexes explicit plan IDs when it validates the catalog. A pinned
 request uses that index during admission and routing, then checks the selected
 plan's task, input constraints, device health and memory budget. The shared

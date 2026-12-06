@@ -157,6 +157,32 @@ def load_model(ctx):
             self.assertIn("ok", next_load)
             self.assertIn("does not confirm a fixed device allocation", missing["error"])
 
+    def test_factory_and_binder_have_independent_stage_configuration(self):
+        with TemporaryDirectory() as directory:
+            entry = Path(directory) / "model.py"
+            entry.write_text("""
+def load_model(context):
+    # Consume our private configuration while preparing the model.
+    local = context["plan"]["stage_bindings"]["score"].pop("projection")
+    def predict(task, value):
+        return [local, value]
+    def bind(selected):
+        assert selected["score"]["projection"] == local
+        return selected
+    predict.bind_stages = bind
+    return predict
+""")
+            bindings = {"score": {"projection": "dense"}}
+            plan = dict(compute=["cpu:0"], options=dict(entry=str(entry), revision="local"),
+                        stage_bindings=bindings)
+            frames = [dict(op="load", plan=plan), dict(op="infer", request=dict(id="r", task="score", input=7))]
+            output = subprocess.check_output(
+                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                input="".join(json.dumps(frame) + "\n" for frame in frames), text=True)
+            ready, result = map(json.loads, output.splitlines())
+            self.assertEqual(ready.get("ok"), {"stage_bindings": bindings}, ready)
+            self.assertEqual(result["ok"]["output"], ["dense", 7])
+
     def test_package_cannot_change_the_selected_provider_during_activation(self):
         with TemporaryDirectory() as directory:
             entry = Path(directory) / "model.py"

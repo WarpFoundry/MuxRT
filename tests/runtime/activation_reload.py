@@ -9,6 +9,28 @@ from src.runtime import task_worker
 
 
 class Reload(unittest.TestCase):
+    def test_binding_receipt_belongs_to_the_activation(self):
+        from runtime.activation import activate
+
+        diagnostics = {"weights": "loaded", "stage_bindings": {"unused": {}},
+                       "result_encoder": "unused:encode"}
+
+        class Runner:
+            load_report = diagnostics
+
+            def bind_stages(self, selected):
+                return selected
+
+        encoder = "runtime.worker_frames:encode_frame"
+        bindings = {"audio": {"encode": "local"}}
+        for plan in ({}, {"stage_bindings": bindings}, {"result_encoder": encoder},
+                     {"stage_bindings": {}, "result_encoder": encoder}):
+            with self.subTest(plan=plan):
+                _, reply = activate(plan, lambda _: Runner(), None, None)
+                self.assertEqual(reply["ok"], {"weights": "loaded", **plan})
+        self.assertEqual(diagnostics, {"weights": "loaded", "stage_bindings": {"unused": {}},
+                                       "result_encoder": "unused:encode"})
+
     def test_rejected_replacement_preserves_previous_activation(self):
         class Runner:
             def __init__(self, name):

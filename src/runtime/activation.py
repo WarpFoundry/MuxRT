@@ -165,10 +165,13 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     if prepare_runner is not None:
         backend = prepare_runner(deepcopy(plan), backend)
     report = getattr(backend, "load_report", None)
+    if isinstance(report, dict):
+        report = {k: v for k, v in report.items() if k not in ("stage_bindings", "result_encoder")}
     if expected is not None or encoder_name is not None:
         if report is not None and not isinstance(report, dict):
             report = {"model_report": report}
-        report = dict(report or {})
+        if report is None:
+            report = {}
         if expected is not None:
             report["stage_bindings"] = expected
         if encoder_name is not None:

@@ -34,6 +34,7 @@ serde.workspace = true
 serde_json.workspace = true
 contracts = { path = "../contracts" }
 dispatch = { path = "../dispatch", optional = true }
+memchr = "2"
 sha2 = "0.10"
 tempfile = "3"
 rustix = { version = "1", features = ["fs", "event", "time"] }

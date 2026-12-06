@@ -49,7 +49,7 @@ impl CommandBudget {
                 Ok([]) if line.is_empty() => return Ok(None),
                 Ok([]) => return Ok(Some(serde_json::from_slice(&line)?)),
                 Ok(bytes) => {
-                    let end = bytes.iter().position(|&b| b == b'\n');
+                    let end = memchr::memchr(b'\n', bytes);
                     if let Some(end) = end {
                         let value = if line.is_empty() {
                             serde_json::from_slice(&bytes[..end])?

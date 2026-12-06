@@ -1,0 +1,162 @@
+{
+  "control": {
+    "decision": 1,
+    "speech": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "turns": [
+      [
+        3074743,
+        3081659,
+        "asr_encoder_input"
+      ],
+      [
+        3081674,
+        3082313,
+        "forward"
+      ],
+      [
+        3082335,
+        3088528,
+        "asr_encode"
+      ],
+      [
+        3088536,
+        3092153,
+        "asr_decode"
+      ],
+      [
+        3092155,
+        3094737,
+        "asr_decode"
+      ],
+      [
+        3094740,
+        3097168,
+        "asr_decode"
+      ],
+      [
+        3097170,
+        3099794,
+        "asr_decode"
+      ],
+      [
+        3099798,
+        3102319,
+        "asr_decode"
+      ],
+      [
+        3102324,
+        3105128,
+        "asr_decode"
+      ]
+    ],
+    "decision_wait_ms": 2.091228
+  },
+  "split": {
+    "decision": 1,
+    "speech": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "turns": [
+      [
+        3157397,
+        3163640,
+        "asr_features"
+      ],
+      [
+        3163650,
+        3164260,
+        "forward"
+      ],
+      [
+        3164276,
+        3170568,
+        "asr_encode"
+      ],
+      [
+        3170580,
+        3174395,
+        "asr_decode"
+      ],
+      [
+        3174403,
+        3177205,
+        "asr_decode"
+      ],
+      [
+        3177209,
+        3179769,
+        "asr_decode"
+      ],
+      [
+        3179771,
+        3182434,
+        "asr_decode"
+      ],
+      [
+        3182436,
+        3185015,
+        "asr_decode"
+      ],
+      [
+        3185016,
+        3188037,
+        "asr_decode"
+      ]
+    ],
+    "decision_wait_ms": 1.387662
+  }
+}

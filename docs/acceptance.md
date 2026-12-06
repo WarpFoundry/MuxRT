@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Optional ASR feature handoff
+
+A package-selected encoder yielded to an admitted CUDA peer after extracting log-mel features. The control yielded after input convolution. Both matched 73 frozen speech outputs. Across four starts per arm with four models sharing a GPU, audio P95 changed from 35.95 to 35.11 ms and decision P95 from 10.76 to 11.97 ms. The candidate remains an optional benchmark profile. [Session fidelity, device handoff and service comparisons](../tests/evidence/stage-composition/plugin-boundaries/asr-feature-handoff/README.md)
+
 ## Measured scheduling across device queues
 
 With BGE queued ahead of a two-class CUDA decision probe, optional measured ordering dispatched the shorter decision first in 64/64 trials on one GPU and 64/64 with an independent CPU peer. Default interactive ordering kept submission order in both cases. With four workloads sharing the GPU, decision P95 rose from 8.93 to 10.84 ms and embedding P95 rose from 11.71 to 13.55 ms. The default remains interactive. All 388 frozen language outputs matched. The measured policy reached 0/12 historical language rates and its last mixed run reached 0/5 historical records. [Queue timings, model outputs and device receipts](../tests/evidence/stage-composition/owner-routing/measured-opens/README.md)

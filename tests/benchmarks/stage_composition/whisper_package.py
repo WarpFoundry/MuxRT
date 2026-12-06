@@ -8,7 +8,12 @@ import shutil
 
 
 def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
-          encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False, outside_pool_mib=None):
+          encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False, outside_pool_mib=None,
+          decoder_prefix_width=None):
+    if decoder_prefix_width is not None and (
+        decoder_graph is None or type(decoder_prefix_width) is not int or decoder_prefix_width < 1
+    ):
+        raise ValueError("decoder_prefix_width requires a decoder graph and a positive token count")
     if outside_pool_mib is not None and outside_pool_mib < 0:
         raise ValueError("outside_pool_mib must be nonnegative")
     if waveform_handoff and encoder_boundary is None:
@@ -101,12 +106,13 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         attention = decoder_graph.with_name("whisper_single_query.py")
         shutil.copyfile(attention, destination / "worker" / attention.name)
         manifest["files"].extend([module, "worker/" + attention.name])
-        provider = "whisper.decoder.session-graph"
+        provider = "whisper.decoder.session-graph" if decoder_prefix_width is None else "whisper.decoder.prefix-session-graph"
+        warmup = {} if decoder_prefix_width is None else {"prefix_width": decoder_prefix_width}
         contract = dict(name="whisper.greedy-sequence", version=1,
                         attributes=dict(state="exclusive-or-private", selection="suppressed-argmax"))
         composition = target["stage_composition"]
         composition["stages"]["decode"]["tokens"] = dict(requires=contract, provider=provider)
-        composition["providers"][provider] = dict(offers=contract, devices=["cuda"], warmup={})
+        composition["providers"][provider] = dict(offers=contract, devices=["cuda"], warmup=warmup)
         target.setdefault("stage_entrypoints", {})[provider] = "worker.whisper_decode_graph:bind"
     # Replace the hard link before writing the package-specific manifest.
     declaration.unlink()
@@ -127,7 +133,9 @@ if __name__ == "__main__":
     parser.add_argument("--outside-pool-mib", type=int, help="measured space outside the private CUDA pool within the fixed grant")
     parser.add_argument("--architecture", type=Path)
     parser.add_argument("--decoder-graph", type=Path, help="bind an external resident token-sequence provider")
+    parser.add_argument("--decoder-prefix-width", type=int, help="capture initialization for this number of prompt tokens")
     parser.add_argument("--waveform-handoff", action="store_true", help="yield prepared waveform storage before encoder dispatch on demand")
     args = parser.parse_args()
     stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
-          args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff, args.outside_pool_mib)
+          args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff, args.outside_pool_mib,
+          args.decoder_prefix_width)

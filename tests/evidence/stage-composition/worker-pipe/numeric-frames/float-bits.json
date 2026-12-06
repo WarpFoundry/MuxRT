@@ -1,0 +1,12 @@
+{
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "finite_binary64_values": 1024,
+  "http": {
+    "input_bit_mismatches": 0,
+    "output_bit_mismatches": 0
+  },
+  "sdk": {
+    "input_bit_mismatches": 0,
+    "output_bit_mismatches": 0
+  }
+}

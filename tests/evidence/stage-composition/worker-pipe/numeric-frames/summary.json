@@ -1,0 +1,12 @@
+{
+  "before": "567f9b1ce0e5871b2321e27fcfa6085e9039e97181a5076228d508fd921485c1",
+  "after": "e2782d591e7f77cdc5d1719f2be3c71a3a85f0fb5a0c5af43234460d08fb44e4",
+  "sdk_sha256": "61c38b3105a0ca3e3ee3ad538d2514bcbc9b9e8b4bcdb5cfc9f4d2def8eaf378",
+  "tests": {
+    "workspace": 185,
+    "sdk": 20
+  },
+  "exact_language_requests": 388,
+  "language_highs": 0,
+  "mixed_highs": 0
+}

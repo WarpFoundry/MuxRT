@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Turn budgets across fixed-capacity replicas
+
+On CUDA a worker completed nine units in two turns under a 1,024 MiB grant while a CPU replica handled the urgent request. The previous controller required nine turns. With 512 plans the mean time to calculate a budget for a model-named peer fell from 8.96 to 4.08 µs. The Intel NPU and Omni tests reproduced their reference outputs. All 388 language responses matched, with the twelve language and five mixed-workload records still open. [Grants, digital outputs and latency comparisons](../tests/evidence/stage-composition/owner-routing/fixed-turn-capacity/README.md)
+
 ## Startup of opaque model packages
 
 A CUDA package offering only a single forward completed profiling, fixed admission and inference with the same negotiated protocol. Both the service and the standalone SDK use host-verified startup receipts. Six language panels matched 388 frozen outputs and reached two of twelve historical throughput highs. Four models sharing a GPU met all six audio deadlines and reached none of the five mixed-workload records. [Startup checks, hardware measurements and performance comparisons](../tests/evidence/stage-composition/plugin-boundaries/terminal-profiling/README.md)

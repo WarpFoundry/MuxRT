@@ -1,0 +1,13 @@
+test_abi_worker_site_stage_avoids_release_initializers_and_rejects_shadowing (tests.plugins.stage_entrypoints.StageEntrypoints.test_abi_worker_site_stage_avoids_release_initializers_and_rejects_shadowing) ... ok
+test_installed_stage_can_be_shared_without_packaging_a_runner_adapter (tests.plugins.stage_entrypoints.StageEntrypoints.test_installed_stage_can_be_shared_without_packaging_a_runner_adapter) ... ok
+test_nested_worker_binds_release_exports_before_construction_in_both_entrypoints (tests.plugins.stage_entrypoints.StageEntrypoints.test_nested_worker_binds_release_exports_before_construction_in_both_entrypoints) ... ok
+test_only_selected_release_code_is_loaded_and_shared_with_the_model (tests.plugins.stage_entrypoints.StageEntrypoints.test_only_selected_release_code_is_loaded_and_shared_with_the_model) ... ok
+test_stage_loader_accepts_an_older_catalog_and_skips_unused_exports (tests.plugins.stage_entrypoints.StageEntrypoints.test_stage_loader_accepts_an_older_catalog_and_skips_unused_exports) ... ok
+test_boundary_receipt_belongs_to_one_readiness_check (tests.runtime.activation_reload.Reload.test_boundary_receipt_belongs_to_one_readiness_check) ... ok
+test_rejected_replacement_preserves_previous_activation (tests.runtime.activation_reload.Reload.test_rejected_replacement_preserves_previous_activation) ... ok
+test_startup_cases_keep_the_probe_bound_at_load (tests.runtime.activation_reload.Reload.test_startup_cases_keep_the_probe_bound_at_load) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 1.344s
+
+OK

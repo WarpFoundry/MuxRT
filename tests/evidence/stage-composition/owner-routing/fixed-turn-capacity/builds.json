@@ -1,0 +1,11 @@
+{
+  "controllers": {
+    "control": "1429145d953bd1baf3535dade3bd825afa99426fdd22f49435cb3b4ff1265a1f",
+    "budget": "e2d571ba1675e278c39fc59b4dadd01b0b4c74c7426428d79d48100ee64255b4",
+    "release": "e82da7f4ca7be3c1fc3b73c2624227a89738a0fb3bdbc18712cdded51bc3d1e4"
+  },
+  "tests": {
+    "workspace": 191,
+    "minimal": 21
+  }
+}

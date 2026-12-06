@@ -1,0 +1,51 @@
+{
+  "control": {
+    "controller_sha256": "1429145d953bd1baf3535dade3bd825afa99426fdd22f49435cb3b4ff1265a1f",
+    "background": {
+      "value": 9,
+      "widths": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "foreground_plan": "alternate",
+    "grant_mib": 1024,
+    "capacity_mib": 2047,
+    "backed_bytes": 805306368
+  },
+  "candidate": {
+    "controller_sha256": "e2d571ba1675e278c39fc59b4dadd01b0b4c74c7426428d79d48100ee64255b4",
+    "background": {
+      "value": 9,
+      "widths": [
+        1,
+        8
+      ]
+    },
+    "foreground_plan": "alternate",
+    "grant_mib": 1024,
+    "capacity_mib": 2047,
+    "backed_bytes": 805306368
+  },
+  "release": {
+    "controller_sha256": "e82da7f4ca7be3c1fc3b73c2624227a89738a0fb3bdbc18712cdded51bc3d1e4",
+    "background": {
+      "value": 9,
+      "widths": [
+        1,
+        8
+      ]
+    },
+    "foreground_plan": "alternate",
+    "grant_mib": 1024,
+    "capacity_mib": 2047,
+    "backed_bytes": 805306368
+  }
+}

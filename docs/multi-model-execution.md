@@ -72,6 +72,8 @@ For a local release, the package plugin planner validates adapter exports, start
 3. Instance execution delivers a yield hint to the worker that owns the active turn. The worker retains its grant and session until it acknowledges completed work. The scheduler can then dispatch the waiting instance.
 4. Each model package chooses where it can preserve state and return progress. For example, a release can keep a recurrent prefill residual on the GPU and finish its feed-forward graph when it resumes. The dispatcher handles the same progress protocol for an encoder or a denoiser.
 
+The same fixed reservation also constrains the time budget sent to a running worker. If even one required physical domain lacks capacity after fixed reservations, the scheduler excludes that cold replica when estimating deadlines and sizing turns. An eligible replica on another queue can still serve the foreground request. [GPU and CPU handoff at the capacity boundary](../tests/evidence/stage-composition/owner-routing/fixed-turn-capacity/README.md)
+
 A dispatched turn stays with its worker until a completion receipt returns.
 Machine control continues tracking its deadline, grant and occupied queues.
 Only requests waiting to run participate in dispatch ordering. This lets a

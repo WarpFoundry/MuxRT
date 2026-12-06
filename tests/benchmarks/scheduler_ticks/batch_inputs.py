@@ -7,7 +7,7 @@ from pathlib import Path
 import socket
 import sys
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns, sleep
+from time import perf_counter_ns
 
 
 def worker(folder):
@@ -19,8 +19,8 @@ def worker(folder):
         elif op == "infer":
             gate = folder / frame["request"]["id"]
             gate.touch()
-            while gate.exists():
-                sleep(0.0005)
+            with (folder / "release").open("rb", buffering=0) as release:
+                assert release.read(1) == b"1"
             result = {"phase": "gated", "output": True}
         elif op == "batch":
             result = []
@@ -56,6 +56,7 @@ def trial(binary, length, repetitions):
     elapsed = []
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        os.mkfifo(folder / "release")
         device = "batch-fixture"
         cfg = dict(version=1, devices={device: 128},
                    plugins={"sum": dict(program=sys.executable, args=[str(Path(__file__).resolve()), "--worker", tmp])},
@@ -68,8 +69,9 @@ def trial(binary, length, repetitions):
                     held = submit(stack, sock, gate, [])
                     wait_file(folder / gate, 15)
                     streams = [submit(stack, sock, f"{n}-{i}", values) for i, values in enumerate(rows)]
-                    begin = perf_counter_ns()
-                    (folder / gate).unlink()
+                    with (folder / "release").open("wb", buffering=0) as release:
+                        begin = perf_counter_ns()
+                        release.write(b"1")
                     assert json.loads(held.readline())["ok"] is True
                     outputs = [json.loads(s.readline())["ok"] for s in streams]
                     duration = (perf_counter_ns() - begin) / 1000

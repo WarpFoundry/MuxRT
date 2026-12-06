@@ -1,0 +1,29 @@
+# Qualification-only instrumentation, active for explicitly measured prompts.
+_original_start = DFlash.start
+
+def _sample_start(self, session):
+    if not session.measure_decode:
+        return _original_start(self, session)
+    import os
+    import torch
+    device = self.target.device
+    torch.cuda.synchronize(device)
+    from cuda.bindings import driver, runtime as rt
+    from plugins.devices.cuda.fixed_pool import checked
+    pool = checked(rt.cudaDeviceGetMemPool(0))
+    current = rt.cudaMemPoolAttr.cudaMemPoolAttrUsedMemCurrent
+    high = rt.cudaMemPoolAttr.cudaMemPoolAttrUsedMemHigh
+    before = int(checked(rt.cudaMemPoolGetAttribute(pool, current)))
+    checked(rt.cudaMemPoolSetAttribute(pool, high, driver.cuuint64_t(0)))
+    _original_start(self, session)
+    torch.cuda.synchronize(device)
+    features = session.features
+    sample = dict(cap=session.cap, prompt=session.length, eos=session.ended,
+                  feature_bytes=0 if features is None else features.untyped_storage().nbytes(),
+                  draft_cache=session.draft_cache is not None,
+                  peak_above_entry=int(checked(rt.cudaMemPoolGetAttribute(pool, high))) - before,
+                  retained_above_entry=int(checked(rt.cudaMemPoolGetAttribute(pool, current))) - before)
+    with open(os.environ["PREFILL_SAMPLE_PATH"], "a") as stream:
+        print(json.dumps(sample), file=stream)
+
+DFlash.start = _sample_start

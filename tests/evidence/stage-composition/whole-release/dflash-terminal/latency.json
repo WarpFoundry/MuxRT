@@ -1,0 +1,36 @@
+{
+  "previous": {
+    "one": {
+      "requests": 84,
+      "median_ms": 40.028047,
+      "mean_ms": 40.80779888095238
+    },
+    "two": {
+      "requests": 84,
+      "median_ms": 63.1811365,
+      "mean_ms": 63.66876252380953
+    },
+    "first_stop": {
+      "requests": 84,
+      "median_ms": 40.124314,
+      "mean_ms": 40.78712023809524
+    }
+  },
+  "candidate": {
+    "one": {
+      "requests": 84,
+      "median_ms": 40.0419785,
+      "mean_ms": 40.780375166666666
+    },
+    "two": {
+      "requests": 84,
+      "median_ms": 63.192054,
+      "mean_ms": 63.693198238095235
+    },
+    "first_stop": {
+      "requests": 84,
+      "median_ms": 40.059220499999995,
+      "mean_ms": 40.815324369047616
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "previous.1": {
+    "requests": 42,
+    "decode_tok_s": 250.08660713754153,
+    "request_tok_s": 219.4180301565225
+  },
+  "candidate.1": {
+    "requests": 42,
+    "decode_tok_s": 250.04845411727726,
+    "request_tok_s": 219.22564543357547
+  },
+  "candidate.2": {
+    "requests": 42,
+    "decode_tok_s": 249.81211839224542,
+    "request_tok_s": 219.06387803322335
+  },
+  "previous.2": {
+    "requests": 42,
+    "decode_tok_s": 249.94315498240758,
+    "request_tok_s": 219.08922045073942
+  },
+  "final-short": {
+    "requests": 42,
+    "decode_tok_s": 250.11077511151444,
+    "request_tok_s": 219.2962425262935
+  },
+  "final-long": {
+    "requests": 64,
+    "decode_tok_s": 124.71706424003612,
+    "request_tok_s": 119.61948846145273
+  }
+}

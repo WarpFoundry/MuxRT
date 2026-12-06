@@ -1,0 +1,91 @@
+{
+  "plan": "dflash-comparison@67434d6a054f0c210f101909773cfc92b17653492e5f548b35aa45ac52d45910@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+  "context": 320,
+  "fixed_mib": {
+    "cpu:0": 2048,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 13184
+  },
+  "probe": {
+    "draft_cache_bytes": 6881280,
+    "draft_cache_positions": 336,
+    "proposed_tokens": 150,
+    "ready": true,
+    "verification_steps": 10
+  },
+  "requests": [
+    "gsm8k/0",
+    "gsm8k/1"
+  ],
+  "matched_tokens": [
+    64,
+    64
+  ],
+  "dispatch_intervals_us": [
+    [
+      [
+        5836485,
+        5875549
+      ],
+      [
+        5932827,
+        5962233
+      ],
+      [
+        5991634,
+        6020946
+      ],
+      [
+        6050326,
+        6083253
+      ],
+      [
+        6112378,
+        6141867
+      ],
+      [
+        6171235,
+        6200588
+      ]
+    ],
+    [
+      [
+        5875576,
+        5932800
+      ],
+      [
+        5962255,
+        5991615
+      ],
+      [
+        6020955,
+        6050306
+      ],
+      [
+        6083275,
+        6112364
+      ],
+      [
+        6141890,
+        6171215
+      ],
+      [
+        6200642,
+        6229892
+      ],
+      [
+        6229916,
+        6259039
+      ],
+      [
+        6259060,
+        6288114
+      ],
+      [
+        6288137,
+        6317620
+      ]
+    ]
+  ],
+  "released": true,
+  "oversize": "request exceeds the buffered DFlash context"
+}

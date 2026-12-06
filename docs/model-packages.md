@@ -590,6 +590,16 @@ A DSpark release can expose a request-local draft cache in its proposal stage. T
 
 A dense tree verifier can keep a device pointer table for its resident KV columns. The configured graph owns the table and the tensors it addresses. On an accepted sibling path, the model package copies the selected columns before publishing the committed prefix. The dispatcher sees the same verified progress and fixed grant. The DSpark release prepares the position-independent CUDA operator during startup. [Short and long timing](../tests/evidence/stage-composition/whole-release/tree-column-storage/long/README.md) · [Session ownership and admission](../tests/evidence/stage-composition/whole-release/tree-column-storage/sessions.md)
 
+#### Configuration and live handles during activation
+
+| Python hook | What it receives | What it returns or owns |
+| --- | --- | --- |
+| Device provider `load_context(plan)` | A private copy of the resolved configuration. The provider may consume fields as it creates device resources. | Live handles for this worker, available to the factory under `context["provider"]`. The worker snapshots the device's fixed-memory receipt. |
+| Model factory `load_model(context)` | The package's configuration, the live device handles and any resolved stage callables. | The resident model and its task state. |
+| Runner `bind_stages(selected)` | A fresh copy of the selected stage and provider IDs. | The IDs actually installed. Activation checks this acknowledgement before the host can dispatch a request. |
+
+Pass device objects through the provider context. Return binding IDs from the runner. An update to the device's private configuration reaches neither the factory nor the host's selection. Graphs, tensors and other live handles stay inside their worker. [Package worker](../src/runtime/package_worker.py) · [Activation](../src/runtime/activation.py) · [Binding regression](../tests/plugins/task_runner.py)
+
 #### Choosing a stage boundary
 
 Keep a fused AxonMill release intact when its weight layout, kernels and execution graph are qualified together. Expose a stage when the package has interchangeable implementations with the same observable contract. Describe state that crosses that boundary, including its layout, precision and ownership. This lets the same logical model select a different stage boundary on another device. For example, the DDIM sample binds a CUDA noise predictor on one target and an entire compiled step on Intel NPU. A portable checkpoint after the completed step allows a session to move between these two plans. [Device-specific package and transfer receipts](../tests/evidence/stage-composition/npu/ddim-transfer.json)

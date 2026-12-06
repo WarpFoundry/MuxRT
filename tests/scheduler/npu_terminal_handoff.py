@@ -108,7 +108,7 @@ def trial(root, binary, fixture, pair, previous):
         os.kill(pid, signal.SIGSTOP)
         try:
             blocked = pool.submit(
-                call, sock, dict(job, id="npu-forward", plan=npu["id"])
+                call, sock, dict(job, id="npu-forward", trace=True, plan=npu["id"])
             )
             until = monotonic() + 5
             while not any(
@@ -137,7 +137,20 @@ def trial(root, binary, fixture, pair, previous):
         finally:
             os.kill(pid, signal.SIGCONT)
             gate.touch()
-        npu_error = check(blocked.result(timeout=10))
+        npu_result = blocked.result(timeout=10)
+        npu_error = check(npu_result)
+
+        def intervals(reply):
+            return [{key: row[key] for key in ("dispatch_us", "yield_requested_us", "finish_us") if key in row}
+                    for row in reply["trace"]]
+
+        background_intervals = intervals(result)
+        npu_intervals = intervals(npu_result)
+        if any("yield_requested_us" in turn for turn in background_intervals):
+            first, resumed = background_intervals
+            assert first["dispatch_us"] <= first["yield_requested_us"] <= first["finish_us"]
+            assert "yield_requested_us" not in resumed
+        assert all("yield_requested_us" not in turn for turn in npu_intervals)
         return dict(
             controller_sha256=digest,
             scheduler_policy=env["MUXRT_POLICY"],
@@ -146,6 +159,8 @@ def trial(root, binary, fixture, pair, previous):
             cpu_max_abs_error=error,
             npu_max_abs_error=npu_error,
             background_turns=counts,
+            background_intervals=background_intervals,
+            npu_intervals=npu_intervals,
         )
 
 
@@ -159,4 +174,6 @@ if __name__ == "__main__":
             pair.resolve(),
             "--previous" in sys.argv[5:],
         )
+    if "--require-yield-trace" in sys.argv[5:]:
+        assert "yield_requested_us" in result["background_intervals"][0]
     output.write_text(json.dumps(result, indent=2) + "\n")

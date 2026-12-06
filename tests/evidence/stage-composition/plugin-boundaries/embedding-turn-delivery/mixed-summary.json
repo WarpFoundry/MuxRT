@@ -1,0 +1,282 @@
+{
+  "screen": {
+    "control": {
+      "p95_ms": {
+        "asr": 35.7207499910146,
+        "generation": 370.03369099693373,
+        "embedding": 13.992819003760815,
+        "decision": 11.263997002970427
+      },
+      "active_tok_s": 362.0669714055976,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 35.7207499910146,
+      "individual": [
+        {
+          "asr_p95_ms": 35.7207499910146,
+          "generation_p95_ms": 370.03369099693373,
+          "embedding_p95_ms": 13.883270032238215,
+          "decision_p95_ms": 11.182476999238133,
+          "generation_tok_s": 361.44760397927007
+        },
+        {
+          "asr_p95_ms": 33.74399698805064,
+          "generation_p95_ms": 368.12470701988786,
+          "embedding_p95_ms": 13.992819003760815,
+          "decision_p95_ms": 11.263997002970427,
+          "generation_tok_s": 362.68846514006805
+        }
+      ]
+    },
+    "candidate": {
+      "p95_ms": {
+        "asr": 40.42382200714201,
+        "generation": 376.5096659772098,
+        "embedding": 13.875304022803903,
+        "decision": 14.4912030082196
+      },
+      "active_tok_s": 360.36829008602285,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 40.42382200714201,
+      "individual": [
+        {
+          "asr_p95_ms": 39.58426305325702,
+          "generation_p95_ms": 375.45220501488075,
+          "embedding_p95_ms": 13.875304022803903,
+          "decision_p95_ms": 14.4912030082196,
+          "generation_tok_s": 359.6936870479933
+        },
+        {
+          "asr_p95_ms": 40.42382200714201,
+          "generation_p95_ms": 376.5096659772098,
+          "embedding_p95_ms": 12.603476003278047,
+          "decision_p95_ms": 11.734153958968818,
+          "generation_tok_s": 361.0454283054908
+        }
+      ]
+    }
+  },
+  "prepared": {
+    "control": {
+      "p95_ms": {
+        "asr": 35.25481099495664,
+        "generation": 371.81740801315755,
+        "embedding": 12.25918298587203,
+        "decision": 12.588217970915139
+      },
+      "active_tok_s": 361.5632395407822,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 35.25481099495664,
+      "individual": [
+        {
+          "asr_p95_ms": 35.25481099495664,
+          "generation_p95_ms": 371.81740801315755,
+          "embedding_p95_ms": 10.159772005863488,
+          "decision_p95_ms": 10.458311007823795,
+          "generation_tok_s": 361.0186169610318
+        },
+        {
+          "asr_p95_ms": 31.347673968411982,
+          "generation_p95_ms": 365.26442802278325,
+          "embedding_p95_ms": 12.25918298587203,
+          "decision_p95_ms": 12.588217970915139,
+          "generation_tok_s": 362.10950780792757
+        }
+      ]
+    },
+    "candidate": {
+      "p95_ms": {
+        "asr": 36.127572995610535,
+        "generation": 370.78481999924406,
+        "embedding": 12.239862000569701,
+        "decision": 12.557904003188014
+      },
+      "active_tok_s": 363.248508910809,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 36.127572995610535,
+      "individual": [
+        {
+          "asr_p95_ms": 32.03364304499701,
+          "generation_p95_ms": 366.4933090331033,
+          "embedding_p95_ms": 10.264358017593622,
+          "decision_p95_ms": 10.643536050338298,
+          "generation_tok_s": 363.3782124935262
+        },
+        {
+          "asr_p95_ms": 36.127572995610535,
+          "generation_p95_ms": 370.78481999924406,
+          "embedding_p95_ms": 12.239862000569701,
+          "decision_p95_ms": 12.557904003188014,
+          "generation_tok_s": 363.11889788739336
+        }
+      ]
+    }
+  },
+  "delivery-screen": {
+    "control": {
+      "p95_ms": {
+        "asr": 36.82187700178474,
+        "generation": 371.9422420253977,
+        "embedding": 13.075104041490704,
+        "decision": 13.41923204017803
+      },
+      "active_tok_s": 363.4045369216226,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 36.82187700178474,
+      "individual": [
+        {
+          "asr_p95_ms": 36.82187700178474,
+          "generation_p95_ms": 371.9422420253977,
+          "embedding_p95_ms": 9.272112976759672,
+          "decision_p95_ms": 8.810295024886727,
+          "generation_tok_s": 364.466946186555
+        },
+        {
+          "asr_p95_ms": 33.24000700376928,
+          "generation_p95_ms": 368.4805270167999,
+          "embedding_p95_ms": 13.075104041490704,
+          "decision_p95_ms": 13.41923204017803,
+          "generation_tok_s": 362.348303431245
+        }
+      ]
+    },
+    "candidate": {
+      "p95_ms": {
+        "asr": 35.57957097655162,
+        "generation": 370.90623599942774,
+        "embedding": 14.729254005942494,
+        "decision": 10.373436962254345
+      },
+      "active_tok_s": 363.5020078210893,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 35.57957097655162,
+      "individual": [
+        {
+          "asr_p95_ms": 35.57957097655162,
+          "generation_p95_ms": 370.90623599942774,
+          "embedding_p95_ms": 11.329776025377214,
+          "decision_p95_ms": 7.874843024183065,
+          "generation_tok_s": 364.4385531138577
+        },
+        {
+          "asr_p95_ms": 35.18488595727831,
+          "generation_p95_ms": 370.1797669637017,
+          "embedding_p95_ms": 14.729254005942494,
+          "decision_p95_ms": 10.373436962254345,
+          "generation_tok_s": 362.5702637153161
+        }
+      ]
+    }
+  },
+  "delivery-order-screen": {
+    "control": {
+      "p95_ms": {
+        "asr": 35.597332986071706,
+        "generation": 372.4585899617523,
+        "embedding": 12.123224965762347,
+        "decision": 10.590704972855747
+      },
+      "active_tok_s": 361.9171965475489,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 35.597332986071706,
+      "individual": [
+        {
+          "asr_p95_ms": 35.597332986071706,
+          "generation_p95_ms": 371.6443849843927,
+          "embedding_p95_ms": 12.123224965762347,
+          "decision_p95_ms": 10.590704972855747,
+          "generation_tok_s": 360.840097201865
+        },
+        {
+          "asr_p95_ms": 34.67749198898673,
+          "generation_p95_ms": 372.4585899617523,
+          "embedding_p95_ms": 11.057971976697445,
+          "decision_p95_ms": 9.052170964423567,
+          "generation_tok_s": 363.0007453780735
+        }
+      ]
+    },
+    "candidate": {
+      "p95_ms": {
+        "asr": 39.59646500879899,
+        "generation": 375.3787860041484,
+        "embedding": 14.264299999922514,
+        "decision": 15.036174969282001
+      },
+      "active_tok_s": 362.5406343497158,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 39.59646500879899,
+      "individual": [
+        {
+          "asr_p95_ms": 39.59646500879899,
+          "generation_p95_ms": 375.3787860041484,
+          "embedding_p95_ms": 14.264299999922514,
+          "decision_p95_ms": 15.036174969282001,
+          "generation_tok_s": 361.72516083187304
+        },
+        {
+          "asr_p95_ms": 35.43217299738899,
+          "generation_p95_ms": 370.28506997739896,
+          "embedding_p95_ms": 12.321486952714622,
+          "decision_p95_ms": 11.38232898665592,
+          "generation_tok_s": 363.3597929837065
+        }
+      ]
+    }
+  },
+  "host-output": {
+    "control": {
+      "p95_ms": {
+        "asr": 37.02403494389728,
+        "generation": 371.47047696635127,
+        "embedding": 13.084969017654657,
+        "decision": 10.285323020070791
+      },
+      "active_tok_s": 361.87605491994236,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 37.02403494389728,
+      "individual": [
+        {
+          "asr_p95_ms": 33.749434049241245,
+          "generation_p95_ms": 367.7093730075285,
+          "embedding_p95_ms": 13.084969017654657,
+          "decision_p95_ms": 10.285323020070791,
+          "generation_tok_s": 362.02250314249795
+        },
+        {
+          "asr_p95_ms": 37.02403494389728,
+          "generation_p95_ms": 371.47047696635127,
+          "embedding_p95_ms": 9.472388948779553,
+          "decision_p95_ms": 10.16801898367703,
+          "generation_tok_s": 361.7297251342754
+        }
+      ]
+    },
+    "candidate": {
+      "p95_ms": {
+        "asr": 38.38176600402221,
+        "generation": 371.92604900337756,
+        "embedding": 15.198459033854306,
+        "decision": 11.790757009293884
+      },
+      "active_tok_s": 362.29630294589055,
+      "audio_deadlines_met": 12,
+      "worst_audio_ms": 38.38176600402221,
+      "individual": [
+        {
+          "asr_p95_ms": 38.38176600402221,
+          "generation_p95_ms": 371.92604900337756,
+          "embedding_p95_ms": 15.198459033854306,
+          "decision_p95_ms": 11.790757009293884,
+          "generation_tok_s": 361.8043958578326
+        },
+        {
+          "asr_p95_ms": 34.06486799940467,
+          "generation_p95_ms": 371.1614619824104,
+          "embedding_p95_ms": 9.395364031661302,
+          "decision_p95_ms": 8.004973991774023,
+          "generation_tok_s": 362.7895494428581
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "provider": "embedding.cuda.prepared-input-turn",
+  "required_version": 2,
+  "resolved": false,
+  "reason": "requires bound slot encode.forward with contract {'name': 'embedding.forward', 'version': 2, 'attributes': {'output': 'normalized-cls'}}"
+}

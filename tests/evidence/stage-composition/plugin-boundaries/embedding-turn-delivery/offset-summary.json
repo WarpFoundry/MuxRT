@@ -1,0 +1,200 @@
+{
+  "screen": {
+    "control": {
+      "n": 96,
+      "phases": {},
+      "decisions_between_turns": {},
+      "median": {
+        "decision_ms": 1.8809534958563745,
+        "decision_queue_ms": 1.0437144999999999,
+        "embedding_ms": 2.1857765000000002
+      },
+      "p95": {
+        "decision_ms": 2.9653989477083087,
+        "decision_queue_ms": 2.031644,
+        "embedding_ms": 2.323098
+      }
+    },
+    "candidate": {
+      "n": 96,
+      "phases": {
+        "prepare": 13
+      },
+      "decisions_between_turns": {
+        "prepare": 13
+      },
+      "median": {
+        "decision_ms": 1.4962315035518259,
+        "decision_queue_ms": 0.470924,
+        "embedding_ms": 2.12407
+      },
+      "p95": {
+        "decision_ms": 2.855019993148744,
+        "decision_queue_ms": 1.618242,
+        "embedding_ms": 3.38515
+      }
+    }
+  },
+  "prepared": {
+    "control": {
+      "n": 96,
+      "phases": {},
+      "decisions_between_turns": {},
+      "median": {
+        "decision_ms": 1.9133765017613769,
+        "decision_queue_ms": 0.8972404999999999,
+        "embedding_ms": 2.1058715
+      },
+      "p95": {
+        "decision_ms": 3.071160987019539,
+        "decision_queue_ms": 1.854885,
+        "embedding_ms": 2.344173
+      }
+    },
+    "candidate": {
+      "n": 96,
+      "phases": {
+        "prepare": 11
+      },
+      "decisions_between_turns": {
+        "prepare": 11
+      },
+      "median": {
+        "decision_ms": 1.4802950026933104,
+        "decision_queue_ms": 0.5632235,
+        "embedding_ms": 2.156963
+      },
+      "p95": {
+        "decision_ms": 2.817637985572219,
+        "decision_queue_ms": 1.690786,
+        "embedding_ms": 3.309392
+      }
+    }
+  },
+  "delivery-screen": {
+    "control": {
+      "n": 96,
+      "phases": {
+        "prepare": 15
+      },
+      "decisions_between_turns": {
+        "prepare": 15
+      },
+      "median": {
+        "decision_ms": 1.4767964603379369,
+        "decision_queue_ms": 0.5620499999999999,
+        "embedding_ms": 2.1682695
+      },
+      "p95": {
+        "decision_ms": 2.9759079916402698,
+        "decision_queue_ms": 1.73831,
+        "embedding_ms": 3.4439319999999998
+      }
+    },
+    "candidate": {
+      "n": 96,
+      "phases": {
+        "delivery": 42,
+        "prepare": 10
+      },
+      "decisions_between_turns": {
+        "delivery": 42,
+        "prepare": 10
+      },
+      "median": {
+        "decision_ms": 1.5346669824793935,
+        "decision_queue_ms": 0.4685185,
+        "embedding_ms": 2.8289575
+      },
+      "p95": {
+        "decision_ms": 2.3697089636698365,
+        "decision_queue_ms": 1.206358,
+        "embedding_ms": 3.611791
+      }
+    }
+  },
+  "delivery-order-screen": {
+    "control": {
+      "n": 96,
+      "phases": {
+        "prepare": 28
+      },
+      "decisions_between_turns": {
+        "prepare": 28
+      },
+      "median": {
+        "decision_ms": 0.9864964813459665,
+        "decision_queue_ms": 0.46020099999999997,
+        "embedding_ms": 2.1544505
+      },
+      "p95": {
+        "decision_ms": 2.403498045168817,
+        "decision_queue_ms": 1.636573,
+        "embedding_ms": 3.195184
+      }
+    },
+    "candidate": {
+      "n": 96,
+      "phases": {
+        "delivery": 40,
+        "prepare": 7
+      },
+      "decisions_between_turns": {
+        "delivery": 40,
+        "prepare": 7
+      },
+      "median": {
+        "decision_ms": 1.503851031884551,
+        "decision_queue_ms": 0.4701345,
+        "embedding_ms": 2.3540455
+      },
+      "p95": {
+        "decision_ms": 2.2666160366497934,
+        "decision_queue_ms": 1.16326,
+        "embedding_ms": 3.4885319999999997
+      }
+    }
+  },
+  "host-output": {
+    "control": {
+      "n": 96,
+      "phases": {
+        "prepare": 7
+      },
+      "decisions_between_turns": {
+        "prepare": 7
+      },
+      "median": {
+        "decision_ms": 1.585044985404238,
+        "decision_queue_ms": 0.7092465000000001,
+        "embedding_ms": 2.1552395
+      },
+      "p95": {
+        "decision_ms": 2.6862609665840864,
+        "decision_queue_ms": 1.682084,
+        "embedding_ms": 3.034289
+      }
+    },
+    "candidate": {
+      "n": 96,
+      "phases": {
+        "prepare": 25,
+        "delivery": 32
+      },
+      "decisions_between_turns": {
+        "prepare": 25,
+        "delivery": 32
+      },
+      "median": {
+        "decision_ms": 1.2138219899497926,
+        "decision_queue_ms": 0.39938850000000004,
+        "embedding_ms": 2.745203
+      },
+      "p95": {
+        "decision_ms": 2.228474011644721,
+        "decision_queue_ms": 1.213434,
+        "embedding_ms": 3.806485
+      }
+    }
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "prepared": {
+    "short": {
+      "bindings": {
+        "encode": {
+          "forward": "embedding.cuda.cls-graph",
+          "turn": "embedding.cuda.prepared-input-turn"
+        },
+        "prepare": {
+          "tokenize": "embedding.tokenizer.all-inputs"
+        }
+      },
+      "cancelled": 1,
+      "checked": [
+        {
+          "session": 3,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 2,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 0,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        }
+      ]
+    },
+    "long": {
+      "bindings": {
+        "encode": {
+          "forward": "embedding.cuda.cls-graph",
+          "turn": "embedding.cuda.prepared-input-turn"
+        },
+        "prepare": {
+          "tokenize": "embedding.tokenizer.all-inputs"
+        }
+      },
+      "cancelled": 1,
+      "checked": [
+        {
+          "session": 3,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            8
+          ],
+          "tokens": 2666
+        },
+        {
+          "session": 2,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            4,
+            4
+          ],
+          "tokens": 2666
+        },
+        {
+          "session": 0,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            4,
+            4
+          ],
+          "tokens": 2666
+        }
+      ]
+    }
+  },
+  "host-output": {
+    "short": {
+      "bindings": {
+        "encode": {
+          "forward": "embedding.cuda.cls-graph",
+          "turn": "embedding.cuda.host-delivery-turn"
+        },
+        "prepare": {
+          "tokenize": "embedding.tokenizer.all-inputs"
+        }
+      },
+      "cancelled": 1,
+      "checked": [
+        {
+          "session": 3,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 2,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 0,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            3
+          ],
+          "tokens": 62
+        }
+      ]
+    },
+    "long": {
+      "bindings": {
+        "encode": {
+          "forward": "embedding.cuda.cls-graph",
+          "turn": "embedding.cuda.host-delivery-turn"
+        },
+        "prepare": {
+          "tokenize": "embedding.tokenizer.all-inputs"
+        }
+      },
+      "cancelled": 1,
+      "checked": [
+        {
+          "session": 3,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            8
+          ],
+          "tokens": 2666
+        },
+        {
+          "session": 2,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            4,
+            4
+          ],
+          "tokens": 2666
+        },
+        {
+          "session": 0,
+          "rows": 8,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding"
+          ],
+          "turn_rows": [
+            0,
+            4,
+            4
+          ],
+          "tokens": 2666
+        }
+      ]
+    },
+    "held": {
+      "bindings": {
+        "encode": {
+          "forward": "embedding.cuda.cls-graph",
+          "turn": "embedding.cuda.host-delivery-turn"
+        },
+        "prepare": {
+          "tokenize": "embedding.tokenizer.all-inputs"
+        }
+      },
+      "cancelled": 1,
+      "checked": [
+        {
+          "session": 3,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding_delivery"
+          ],
+          "turn_rows": [
+            0,
+            3,
+            0
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 2,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding_delivery"
+          ],
+          "turn_rows": [
+            0,
+            3,
+            0
+          ],
+          "tokens": 62
+        },
+        {
+          "session": 0,
+          "rows": 3,
+          "phases": [
+            "embedding_prepare",
+            "embedding",
+            "embedding_delivery"
+          ],
+          "turn_rows": [
+            0,
+            3,
+            0
+          ],
+          "tokens": 62
+        }
+      ]
+    }
+  }
+}

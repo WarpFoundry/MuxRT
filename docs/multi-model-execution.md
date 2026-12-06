@@ -46,6 +46,8 @@ For a local release, the package plugin planner validates adapter exports, start
 
 During deployment resolution the device binder receives private copies of the candidate queue, target and release metadata. It contributes the worker command, options and supported input constraints through its return value. The resolver retains the measured budgets and verified file digests across candidates. [Binder boundary](../src/runtime/planning/targets.py) · [Two-device regression](../tests/plugins/local_stage_placement.py) · [Timing and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)
 
+A package can also yield after a device forward has completed and its output is safe to keep in a session. The encoder reports completed work at the compute boundary. A later output-delivery turn returns the private result with zero additional encoded rows. The machine controller can schedule a different ready model in between. [BGE implementation and four-model replay](../tests/evidence/stage-composition/plugin-boundaries/embedding-turn-delivery/README.md)
+
 ### Adding a model or replacing one stage
 
 | Change | Where it belongs | How to exercise the boundary |

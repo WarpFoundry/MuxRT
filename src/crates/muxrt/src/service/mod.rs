@@ -2,6 +2,7 @@
 mod actor;
 mod events;
 mod host_cpu;
+mod model_directory;
 mod relocation;
 mod startup;
 #[cfg(test)]

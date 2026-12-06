@@ -181,47 +181,7 @@ pub(super) fn event(
             let _ = reply.send(core.resources());
         }
         Event::Models(reply) => {
-            let mut models = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
-            let mut revisions = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
-            let mut plans = BTreeMap::new();
-            for plan in core
-                .catalog
-                .plans
-                .iter()
-                .filter(|p| p.compatible(&core.catalog))
-            {
-                let mut description = json!({
-                    "model":plan.model, "revision":plan.revision(), "profile":plan.profile,
-                    "tasks":plan.tasks, "compute":plan.compute, "input_equals":plan.input_equals
-                });
-                if let Some(selection) = plan.options.get("muxrt_resolution") {
-                    description["resolution"] = selection.clone();
-                }
-                if let Some(composition) = &plan.stage_composition {
-                    // The catalog has already validated this plan.
-                    description["stage_bindings"] = json!(composition
-                        .resolve(&plan.compute)
-                        .expect("validated stage composition"));
-                }
-                if !plan.worker_cpus.is_empty() {
-                    description["worker_cpus"] = json!(plan.worker_cpus);
-                }
-                if !plan.input_workspace.is_empty() {
-                    description["input_workspace"] = json!(plan.input_workspace);
-                }
-                if !plan.input_max_items.is_empty() {
-                    description["input_max_items"] = json!(plan.input_max_items);
-                }
-                if !plan.input_optional.is_empty() {
-                    description["input_optional"] = json!(plan.input_optional);
-                }
-                plans.insert(&plan.id, description);
-                models.entry(&plan.model).or_default().extend(&plan.tasks);
-                if let Some(revision) = plan.revision() {
-                    revisions.entry(&plan.model).or_default().insert(revision);
-                }
-            }
-            let _ = reply.send(json!({"models":models,"revisions":revisions,"plans":plans}));
+            let _ = reply.send(super::model_directory::snapshot(&core.catalog));
         }
         Event::StopModel(id, reply) => {
             let result = core

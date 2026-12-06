@@ -74,3 +74,46 @@ fn invalid_stage_provider_leaves_the_socket_path_available_for_retry() -> Result
     assert!(!socket.exists());
     Ok(())
 }
+
+#[test]
+fn model_queries_report_worker_shapes_and_follow_device_health() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("catalog.json");
+    let queue = "accelerator:a";
+    let domain = "memory:a";
+    let workspace = json!({"encode":{"array":"/rows","tiers":[{"max_items":4,"work_mib":{domain:2}}]}});
+    let elastic = json!({"id":"elastic","model":"encoder","tasks":["encode"],"compute":[queue],
+        "plugin":"worker","resident_mib":{domain:8},"session_mib":{},"work_mib":{domain:4},
+        "input_workspace":workspace});
+    let mut fixed = elastic.clone();
+    fixed["id"] = json!("fixed");
+    fixed["max_sessions"] = json!(1);
+    fixed["fixed_memory"] = json!({"outside_pool_mib":0});
+    let cfg = json!({"version":1,"devices":{domain:64},"live_probe":false,
+        "compute_devices":{queue:{"provider":"accelerator","ready":true,"memory_domains":[domain]}},
+        "compute_probes":{"accelerator":{"queues":[queue],"command":{"program":"unused"}}},
+        "plugins":{"worker":{"program":"unused"}},"plans":[fixed,elastic]});
+    fs::write(&path, serde_json::to_vec(&cfg)?)?;
+    let (tx, rx) = mpsc::channel();
+    let (reply, answers) = mpsc::channel();
+    for ready in [true, false, true] {
+        tx.send(Event::QueueHealth(
+            "accelerator".into(),
+            Ok(serde_json::from_value(json!({queue:{"ready":ready}}))?),
+        ))?;
+        tx.send(Event::Models(reply.clone()))?;
+    }
+    tx.send(Event::Drain)?;
+    drive(startup::prepare(&path, Box::new(dispatch::policy::Interactive))?, rx, tx)?;
+    for ready in [true, false, true] {
+        let view = answers.recv()?;
+        if ready {
+            for id in ["fixed", "elastic"] {
+                assert_eq!(view["plans"][id]["input_workspace"], workspace, "{id}");
+            }
+        } else {
+            assert_eq!(view["plans"], json!({}));
+        }
+    }
+    Ok(())
+}

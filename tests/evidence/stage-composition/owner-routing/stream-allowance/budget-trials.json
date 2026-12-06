@@ -1,0 +1,432 @@
+{
+  "before": [
+    [
+      {
+        "arrival_ns": 133.0668,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 161.5652,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 180.2642,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 172.4074,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 526.8856,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 3108.4516,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 267.351,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 179.2202,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 299.7314,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 302.499,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 176.3468,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2268.1352,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 327.4276,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 183.3686,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 9823.2442,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 134.8212,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 158.7548,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 183.7854,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 176.2412,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 523.3178,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 3127.9744,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 267.149,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 174.3178,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 309.272,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 303.0422,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 181.2054,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2297.3228,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 335.9486,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 176.8786,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 9827.1444,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 131.6082,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 160.5658,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 178.4586,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 176.3464,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 531.0924,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 3139.968,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 272.613,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 177.1654,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 304.547,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 307.3354,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 180.7962,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2295.0852,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 333.8328,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 176.1366,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 9779.2536,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ]
+  ],
+  "after": [
+    [
+      {
+        "arrival_ns": 134.7994,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 166.7514,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 180.8818,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 104.5346,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 107.7884,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 109.4368,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 251.6532,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 106.0326,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 273.522,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 280.3708,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 103.8134,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2113.9422,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 304.4876,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 103.3974,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 8960.7472,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 135.776,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 162.1386,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 183.6492,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 102.291,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 106.7246,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 114.0898,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 245.8216,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 103.4064,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 274.2248,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 278.2876,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 105.237,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2126.2572,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 308.1876,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 103.3342,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 8940.1408,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 133.35,
+        "backlog": 0
+      },
+      {
+        "arrival_ns": 157.5316,
+        "backlog": 64
+      },
+      {
+        "arrival_ns": 180.445,
+        "backlog": 512
+      },
+      {
+        "budget_ns": 102.8796,
+        "stream_backlog": 0
+      },
+      {
+        "budget_ns": 106.8434,
+        "stream_backlog": 64
+      },
+      {
+        "budget_ns": 110.6756,
+        "stream_backlog": 512
+      },
+      {
+        "budget_ns": 245.676,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 104.4538,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 282.0618,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 281.3234,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 105.7718,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 2133.0824,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 301.2656,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 103.4904,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 8918.33,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ]
+  ]
+}

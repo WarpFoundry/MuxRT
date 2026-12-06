@@ -1,0 +1,30 @@
+{
+  "whole": {
+    "decision_wall_ms": {
+      "median": 1.6881415212992579,
+      "p95": 2.462274977006018
+    },
+    "decision_queue_ms": {
+      "median": 0.0457935,
+      "p95": 0.940293
+    },
+    "audio_service_ms": {
+      "median": 26.845785499999998,
+      "p95": 28.755424
+    }
+  },
+  "split": {
+    "decision_wall_ms": {
+      "median": 1.7235895211342722,
+      "p95": 2.7563070179894567
+    },
+    "decision_queue_ms": {
+      "median": 0.0408525,
+      "p95": 0.92819
+    },
+    "audio_service_ms": {
+      "median": 23.5000955,
+      "p95": 25.363001
+    }
+  }
+}

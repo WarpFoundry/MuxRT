@@ -81,7 +81,7 @@ def trial(root, binary, fixture, pair, previous):
         os.environ,
         MUXRT_CACHE=str(root / "cache"),
         MUXRT_COOPERATIVE_YIELD="1",
-        MUXRT_POLICY="interactive",
+        MUXRT_POLICY=os.environ.get("MUXRT_POLICY", "interactive"),
     )
     gate = root / "segment"
     with (
@@ -140,6 +140,7 @@ def trial(root, binary, fixture, pair, previous):
         npu_error = check(blocked.result(timeout=10))
         return dict(
             controller_sha256=digest,
+            scheduler_policy=env["MUXRT_POLICY"],
             preferred_device=npu["compute"][0],
             foreground_device="cpu:0",
             cpu_max_abs_error=error,

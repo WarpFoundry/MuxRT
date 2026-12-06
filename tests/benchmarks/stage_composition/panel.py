@@ -218,6 +218,7 @@ def main():
                            compute=selected["compute"], requests=len(reference), worker=started, manual_start_to_ready_ms=ready_ms,
                            request_policy=dict(task=task, max_output_tokens=args.tokens, explicit_stop_ids=args.stop_id),
                            trace_sha256=hashlib.sha256(args.output.read_bytes()).hexdigest(),
+                           scheduler_policy=env.get("MUXRT_POLICY", env.get("EDGE_POLICY", "interactive")),
                            controller_sha256=controller_digest)
             if args.trace_worker_steps:
                 receipt["request_policy"]["trace_worker_steps"] = True

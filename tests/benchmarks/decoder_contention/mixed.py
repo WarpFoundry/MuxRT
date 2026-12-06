@@ -74,6 +74,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("generator", "asr", "embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--scheduler-policy", default="interactive", choices=("interactive", "interactive-measured"))
     affinity = parser.add_mutually_exclusive_group()
     affinity.add_argument("--worker-cpus", type=int, nargs="+")
     affinity.add_argument("--role-cpus", type=json.loads, metavar="JSON",
@@ -128,7 +129,7 @@ def main():
             OMP_NUM_THREADS="4",
             MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
             MUXRT_CACHE=str(folder / "cache"),
-            MUXRT_POLICY="interactive",
+            MUXRT_POLICY=args.scheduler_policy,
             MUXRT_MEASURE_WORKER_STEPS="1",
         )
         packages = [args.generator, args.asr, args.embedding, probe]
@@ -339,6 +340,7 @@ def main():
                 **(dict(peer_arrivals="coincident", generation_tokens=controls["generation"]["token_ids"],
                         embedding_control=controls["embedding"], decision_control=controls["decision"])
                    if args.coincident_arrivals else {}),
+                scheduler_policy=args.scheduler_policy,
                 workload="isolated-stream" if args.isolated_stream else "mixed",
                 stream_priority=args.stream_priority,
                 peer_priorities={role: job.get("priority", 0) for role, job in jobs.items()},

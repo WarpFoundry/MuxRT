@@ -68,13 +68,14 @@ def trial(root, cfg, binary, jobs, env, rounds):
                                      finish_after_release_us=turn["finish_us"] - end)
                 samples.append(row)
         assert receipts() == loaded
-        return dict(controller_sha256=digest, receipts=loaded, samples=samples)
+        return dict(controller_sha256=digest, scheduler_policy=env["MUXRT_POLICY"], receipts=loaded, samples=samples)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--scheduler-policy", default="interactive", choices=("interactive", "interactive-measured"))
     parser.add_argument("--rounds", type=int, default=20)
     args = parser.parse_args()
     if args.rounds < 1:
@@ -86,7 +87,7 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         probe = stage_decision(root)
-        env = dict(os.environ, MUXRT_POLICY="interactive", OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1",
+        env = dict(os.environ, MUXRT_POLICY=args.scheduler_policy, OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1",
                    MUXRT_MODEL_PYTHON=str(args.worker.absolute()), MUXRT_CACHE=str(root / "cache"))
         deployment = root / "deploy.json"
         deployment.write_text(json.dumps(dict(models=[

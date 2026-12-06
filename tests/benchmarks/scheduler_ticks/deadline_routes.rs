@@ -124,7 +124,43 @@ fn arrival_cost(backlog: usize, capped: bool) -> (f64, f64) {
     (arrival_ns, start.elapsed().as_nanos() as f64 / 5_000.)
 }
 
+/// The public service polls the next wake and expires due requests on each turn.
+fn poll_expiry(backlog: usize, timed: bool) -> f64 {
+    let catalog = serde_json::from_value(json!({"version":1,"devices":{"gpu":64},
+        "plugins":{"worker":{"program":"unused"}},
+        "plans":[{"id":"model","model":"model","tasks":["run"],"plugin":"worker",
+                  "compute":["gpu"],"resident_mib":{},"work_mib":{},"session_mib":{}}]})).unwrap();
+    let mut core = Dispatcher::new(catalog, Box::new(Interactive)).unwrap();
+    for i in 0..backlog {
+        let mut request: Request = serde_json::from_value(json!({
+            "id":format!("req-{i}"), "model":"model", "task":"run"
+        })).unwrap();
+        if timed && i == backlog / 2 {
+            request.deadline_ms = Some(300_000);
+        }
+        core.add(request).unwrap();
+    }
+    let mut poll = || {
+        assert_eq!(black_box(core.next_deadline_in()).is_some(), timed);
+        assert!(black_box(core.expire_replies()).is_empty());
+    };
+    for _ in 0..100 {
+        poll();
+    }
+    let start = Instant::now();
+    for _ in 0..10_000 {
+        poll();
+    }
+    start.elapsed().as_nanos() as f64 / 10_000.
+}
+
 fn main() {
+    for backlog in [1, 64, 512] {
+        for timed in [false, true] {
+            println!("{}", json!({"queued":backlog, "one_deadline":timed,
+                                  "expiry_poll_ns":poll_expiry(backlog, timed)}));
+        }
+    }
     for backlog in [0, 64, 512] {
         for capped in [false, true] {
             let (arrival_ns, coalesce_ns) = arrival_cost(backlog, capped);

@@ -5,6 +5,13 @@ import json
 from runtime.plugin_contract import IncompatibleTarget
 
 
+def check_fields(declaration, allowed, location):
+    # These ABI objects also use deny_unknown_fields in the native plan reader.
+    unknown = declaration.keys() - allowed
+    if unknown:
+        raise ValueError(f"{location}: unknown fields {sorted(unknown)}")
+
+
 def check_contract(contract, location):
     """Keep an ill-typed stage declaration out of a catalog shared by sibling plans."""
     if isinstance(contract, dict) and contract.keys() <= {"name", "version", "attributes"}:
@@ -27,7 +34,10 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
     # still checks the complete ABI declaration before any worker starts.
     if not isinstance(warmups, dict):
         raise ValueError("plugin_warmups requires an object keyed by plugin ID")
+    check_fields(composition, {"stages", "providers"}, "stage_composition")
     for name, declaration in composition["providers"].items():
+        check_fields(declaration, {"offers", "devices", "memory_backings", "warmup", "requires_slots"},
+                     f"provider {name}")
         check_contract(declaration["offers"], f"provider {name}")
         for stage, slots in declaration.get("requires_slots", {}).items():
             for slot, contract in slots.items():
@@ -43,7 +53,10 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
     for stage, slots in composition["stages"].items():
         for slot, requirement in slots.items():
             location = f"{stage}.{slot}"
+            check_fields(requirement, {"requires", "provider", "optional"}, location)
             check_contract(requirement["requires"], location)
+            if not stage or not slot or not requirement["requires"]["name"]:
+                raise ValueError(f"{location}: empty stage, slot or contract name")
             provider = requirement.get("provider")
             optional = requirement.get("optional", False)
             if type(optional) is not bool:
@@ -52,6 +65,8 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
                 if optional:
                     continue
                 raise IncompatibleTarget(f"{location}: missing required provider")
+            if not isinstance(provider, str) or not provider:
+                raise ValueError(f"{location}: provider must be a nonempty ID")
             selected = composition["providers"].get(provider)
             if selected is None:
                 raise IncompatibleTarget(f"{location}: unknown provider {provider}")

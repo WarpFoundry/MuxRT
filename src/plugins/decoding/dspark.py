@@ -207,8 +207,10 @@ class DSpark:
         width = self.proposal_width
         target_cache = verifier.cache if verifier is not None else DynamicCache()
         layers = self.draft.target_layer_ids
+        verify_prefix = getattr(verifier, "verify_prefix", None)
+        target_only = cap == 2 and verify_prefix is not None
         prefill = self.decoder(input_ids=prompt, past_key_values=target_cache,
-                               use_cache=True, output_hidden_states=cap > 1, logits_to_keep=1)
+                               use_cache=True, output_hidden_states=cap > 1 and not target_only, logits_to_keep=1)
         current = prefill.logits[:, -1].argmax(-1, keepdim=True)
         tokens = [current.item()]
         decode_start = perf_counter_ns() if payload.get("measure_decode") else None
@@ -218,10 +220,6 @@ class DSpark:
             result["decode_started_ns"] = decode_start
         history = None
         if self.lookup_width or self.extension_width:
-            from plugins.decoding.continuations import Continuations
-            history = Continuations(self.lookup_ngram, min_ngram=self.lookup_ngram)
-            history.extend(ids)
-            history.extend(tokens)
             result.update(lookup_rounds=0, lookup_proposed=0, lookup_accepted=0)
             if self.extension_width:
                 result.update(extension_rounds=0, extension_proposed=0, extension_accepted=0)
@@ -230,6 +228,19 @@ class DSpark:
             del prefill
             yield dict(step, output=result)
             return
+        if target_only:
+            del prefill
+            yield step
+            if self.tree_parents:
+                result.update(self.tree_counters())
+            graph_width = len(self.tree_parents) or self.verify_width + 1
+            yield finish_at_anchor(verify_prefix, current, graph_width, result)
+            return
+        if self.lookup_width or self.extension_width:
+            from plugins.decoding.continuations import Continuations
+            history = Continuations(self.lookup_ngram, min_ngram=self.lookup_ngram)
+            history.extend(ids)
+            history.extend(tokens)
         features = extract_context_feature(prefill.hidden_states, layers)
         del prefill
         yield step
@@ -245,7 +256,6 @@ class DSpark:
                                         features, start, cap, stops)
             return
         current = masks[:, :1].copy_(current)
-        verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
             remaining = cap - len(tokens)
             if remaining == 1 and verify_prefix is not None:
@@ -325,6 +335,10 @@ class DSpark:
             yield step
 
 
+    def tree_counters(self):
+        return dict(tree_rounds=0, sibling_hits=0, branch_tokens=0,
+                    fork_hits_by_depth=[0] * self.proposal_width)
+
     def tree_rounds(self, verifier, result, current, masks, positions, cache, features, start, cap, stops):
         import torch
         from plugins.decoding.verification import greedy_tree_commit
@@ -332,7 +346,7 @@ class DSpark:
         parents = self.tree_parents
         children = self.tree_rows.children
         width = self.proposal_width
-        result.update(tree_rounds=0, sibling_hits=0, branch_tokens=0, fork_hits_by_depth=[0] * width)
+        result.update(self.tree_counters())
         uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
         project = getattr(self.selector, "project_top_two", None)

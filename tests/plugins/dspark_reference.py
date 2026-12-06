@@ -98,8 +98,13 @@ class DSparkVerification(unittest.TestCase):
         target = SimpleNamespace(speculative_target=self.target, open_dspark_verifier=lambda *args: verifier)
         plugin = DSpark(target, self.draft, 0)
         plugin.propose = Mock(side_effect=AssertionError("unexpected draft"))
+        plugin.new_draft_cache = Mock(side_effect=AssertionError("unexpected draft cache"))
+
         session = plugin.open("spec-generate", dict(input_ids=[1, 17, 6], max_new_tokens=2))
-        self.assertNotIn("output", plugin.step(session))
+        from unittest.mock import patch
+        with patch.object(self.target, "forward", wraps=self.target.forward) as prefill:
+            self.assertEqual(plugin.step(session)["phase"], "prefill")
+            self.assertFalse(prefill.call_args.kwargs["output_hidden_states"])
         result = plugin.step(session)["output"]
         session.close()
         current, width = verifier.verify_prefix.call_args.args

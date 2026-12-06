@@ -27,20 +27,25 @@ impl Policy for CountCosts {
     }
 }
 
-fn run(width: usize) {
+fn profiles(width: usize, blocked: usize) -> Catalog {
     let plans: Vec<_> = (0..width)
         .map(|i| {
+            let queue = if i < blocked { "gpu" } else { "peer" };
             json!({
                 "id":format!("p{i}"), "model":"shared", "plugin":"fixture", "tasks":["forward"],
-                "compute":["gpu"], "resident_mib":{"gpu":1}, "work_mib":{}, "session_mib":{},
+                "compute":[queue], "resident_mib":{queue:1}, "work_mib":{}, "session_mib":{},
                 "step_ms":(i * 11 + 3) % 8 + 1, "load_ms":0
             })
         })
         .collect();
-    let catalog: Catalog = serde_json::from_value(json!({
-        "version":1,"devices":{"gpu":128},"plugins":{"fixture":{"program":"unused"}},"plans":plans
+    serde_json::from_value(json!({
+        "version":1,"devices":{"gpu":128, "peer":128},"plugins":{"fixture":{"program":"unused"}},"plans":plans
     }))
-    .unwrap();
+    .unwrap()
+}
+
+fn run(width: usize) {
+    let catalog = profiles(width, width);
     let held: Request =
         serde_json::from_value(json!({"id":"holder","plan":"p0","task":"forward"})).unwrap();
     let waiting: Request =
@@ -81,7 +86,50 @@ fn run(width: usize) {
     );
 }
 
+// Time a dispatch that can proceed. Request submission and completion are outside
+// the measured interval. With some blocked profiles, p0 keeps the GPU occupied.
+fn runnable(width: usize, blocked: usize) {
+    let mut core = Dispatcher::new(profiles(width, blocked), Box::new(Interactive)).unwrap();
+    if blocked > 0 {
+        let holder =
+            serde_json::from_value(json!({"id":"holder","plan":"p0","task":"forward"})).unwrap();
+        core.add(holder).unwrap();
+        assert_eq!(core.next_action().unwrap().plan(), 0);
+    }
+    let request: Request =
+        serde_json::from_value(json!({"id":"peer","model":"shared","task":"forward"})).unwrap();
+    let done: Progress = serde_json::from_value(json!({"phase":"forward","output":true})).unwrap();
+    let expected = (blocked..width)
+        .min_by_key(|i| (i * 11 + 3) % 8 + 1)
+        .unwrap();
+    let mut ns = 0;
+    let samples = 10_000;
+    for i in 0..samples + 200 {
+        core.add(request.clone()).unwrap();
+        let begin = Instant::now();
+        let action = black_box(core.next_action()).unwrap();
+        let elapsed = begin.elapsed();
+        assert_eq!(action.plan(), expected);
+        assert!(core.complete(&action, done.clone(), 1.).is_some());
+        if i >= 200 {
+            ns += elapsed.as_nanos();
+        }
+    }
+    println!(
+        "{}",
+        json!({"profiles":width, "blocked":blocked, "selected":expected,
+                          "dispatch_ns":ns as f64 / f64::from(samples)})
+    );
+}
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--runnable") {
+        for width in [2, 8, 16, 32, 64] {
+            runnable(width, 0);
+            runnable(width, width / 2);
+        }
+        return;
+    }
     for width in [1, 2, 4, 8, 16, 32, 64] {
         run(width);
     }

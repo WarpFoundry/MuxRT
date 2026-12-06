@@ -46,17 +46,17 @@ impl Dispatcher {
             let traced = e.job.trace && e.job.deadline_ms.is_some();
             candidates.clear();
             candidates.extend(self.candidate_routes(e));
+            // Ordinary admission can discard a blocked local route before sorting.
+            // Pending installations affect fallback order even on occupied queues.
+            // Deadline forecasts and per-route diagnostics need the full candidate list.
+            if candidates.len() > 1 && !has_deadlines && !traced && !busy.is_empty() {
+                candidates.retain(|(i, plan)| {
+                    self.needs_release(*i)
+                        || self.preparing.contains_key(i)
+                        || !plan.compute.iter().any(|q| busy.contains(q))
+                });
+            }
             if candidates.len() > 1 {
-                // A busy queue still permits release preparation, and traced deadlines
-                // report each blocked route in policy order. Otherwise no ranking
-                // can produce an action until at least one queue is available.
-                if !traced
-                    && candidates.iter().all(|(i, plan)| {
-                        !self.needs_release(*i) && plan.compute.iter().any(|q| busy.contains(q))
-                    })
-                {
-                    continue;
-                }
                 let stage = e.next_stage();
                 self.rank_plans(e, &stage, now, &mut candidates);
                 if has_deadlines {

@@ -30,3 +30,21 @@ class BlockingTurns(unittest.TestCase):
         self.assertEqual([x["overlap_us"] for x in intervals()], [2, 3, 2])
         del waiting["accepted_us"]
         self.assertTrue(all("dispatch_minus_accept_us" not in x for x in intervals()))
+
+    def test_serial_queue_order_keeps_gaps_and_ties_separate(self):
+        from tests.benchmarks.decoder_contention.queue_order import report
+
+        waiting = dict(role="decision", due_s=0, completed_s=.01, accepted_us=10, first_dispatch_us=20)
+        peers = [waiting, dict(role="generation", due_s=0, generation_turns=[
+            dict(phase="start", dispatch_us=6, finish_us=13),
+            dict(phase="end", dispatch_us=16, finish_us=23)])]
+        run = dict(audio_chunks=[], peers=peers)
+        observation, = report([run], "decision")["requests"]
+        self.assertEqual(observation["overlap_us"], {"in_flight": 3, "later_dispatch": 4})
+        self.assertEqual(observation["unattributed_us"], 3)
+        waiting["accepted_us"] = 16
+        observation, = report([run], "decision")["requests"]
+        self.assertEqual(observation["overlap_us"], {"same_microsecond": 4})
+        del waiting["accepted_us"]
+        with self.assertRaisesRegex(ValueError, "observed acceptance"):
+            report([run], "decision")

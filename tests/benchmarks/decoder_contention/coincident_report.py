@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 import gzip
 import json
-from math import ceil
+from math import ceil, isfinite
 from pathlib import Path
 
 
@@ -87,13 +87,20 @@ def compare(groups, reference):
             assert run["final_tokens_match_one_shot"]
             assert run.get("embedding_input_sha256") == reference.get("embedding_input_sha256")
             for key in ("slice_ms", "reservations", "response_target_ms", "profile", "audio_sha256",
-                        "partials", "final_tokens", "decision_control", "generation_tokens"):
+                        "partials", "transcript", "final_tokens", "decision_control", "generation_tokens"):
                 assert run[key] == reference[key], key
             assert [c["due_s"] for c in run["audio_chunks"]] == [c["due_s"] for c in reference["audio_chunks"]]
             assert len(run["generation_tokens"]) == 1
             assert len(run["generation_tokens"][0]) == run["generated_tokens_per_request"]
-            for v, w in zip(run["embedding_control"]["vectors"], reference["embedding_control"]["vectors"], strict=True):
-                largest_error = max(largest_error, max(abs(a - b) for a, b in zip(v, w, strict=True)))
+            actual, frozen = run["embedding_control"], reference["embedding_control"]
+            assert {k: v for k, v in actual.items() if k != "vectors"} == {
+                k: v for k, v in frozen.items() if k != "vectors"
+            }, "embedding metadata"
+            for v, w in zip(actual["vectors"], frozen["vectors"], strict=True):
+                for a, b in zip(v, w, strict=True):
+                    error = abs(a - b)
+                    assert isfinite(error), "non-finite embedding"
+                    largest_error = max(largest_error, error)
     assert largest_error < 1e-6, largest_error
     return dict(audio_target_ms=reference["response_target_ms"], max_embedding_abs_error=largest_error,
                 groups={name: dict(pooled=summarize(runs), starts=[summarize([r]) for r in runs])

@@ -1,4 +1,9 @@
+import gzip
+import json
+from pathlib import Path
 import unittest
+
+from .coincident_report import compare
 
 from tests.benchmarks.decoder_contention.historical_rates import workload
 
@@ -15,3 +20,17 @@ class WorkloadMatching(unittest.TestCase):
         self.assertNotEqual(workload(run), workload(dict(alternative, role_cpus=dict(roles, decision=[0]))))
         self.assertNotEqual(workload(run), workload(dict(run, peers=[dict(peer, due_s=2.001)])))
         self.assertNotEqual(workload(run), workload(dict(run, peers=[peer, peer])))
+
+    def test_reject_changed_model_outputs_before_comparing_rates(self):
+        archive = Path(__file__).resolve().parents[2] / "evidence/stage-composition/plugin-boundaries/ready-routes/mixed.json.gz"
+        with gzip.open(archive, "rt") as stream:
+            reference = json.load(stream)["qualified-a"]
+        embeddings = reference["embedding_control"]
+        for reason, change in (
+            ("transcript", dict(transcript="")),
+            ("embedding metadata", dict(embedding_control=dict(embeddings, usage={}))),
+            ("non-finite embedding", dict(embedding_control=dict(embeddings, vectors=[
+                [float("nan"), *embeddings["vectors"][0][1:]], *embeddings["vectors"][1:]]))),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(AssertionError, reason):
+                compare({"candidate": [dict(reference, **change)]}, reference)

@@ -63,6 +63,10 @@ pub fn bind(
         });
     }
     ensure!(
+        !target.contains_key("result_encoder"),
+        "result_encoder requires a Python worker"
+    );
+    ensure!(
         [
             "python_worker",
             "entrypoint",

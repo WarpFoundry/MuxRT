@@ -78,6 +78,12 @@ def probe():
                                    dict(target, profile="experimental", step_ms=3, files=["run"]),
                                    optional]
         manifest.write_text(json.dumps(spec))
+        invalid_codec = package("native-codec-conflict", "test-arch", 1)
+        invalid_path = invalid_codec / "muxrt_model.json"
+        invalid_spec = json.loads(invalid_path.read_bytes())
+        invalid_spec["model"] = "native-codec-conflict"
+        invalid_spec["targets"]["test"]["result_encoder"] = "site_codec:encode"
+        invalid_path.write_text(json.dumps(invalid_spec))
         slow = package("slow", "test-arch", 10)
         wrong = package("wrong", "other-arch", 1)
         bad_stage = package("unsupported-stage", "test-arch", 1)
@@ -122,6 +128,7 @@ def probe():
             preferred,
             bad_stage,
             python_only,
+            invalid_codec,
         ]
         dep = root / "deployment.json"
         row = dict(
@@ -184,8 +191,12 @@ def probe():
             assert native["options"]["input_snapshot_codec"] == checkpoint_codec(
                 native, "cache-\U0001f310"
             )
-            row["profile"] = "wrong-pool"
             row.pop("fallback_package")
+            row["model"] = "native-codec-conflict"
+            rejection = build(success=False)
+            assert "result_encoder requires a Python worker" in rejection, rejection
+            row["model"] = "test-model"
+            row["profile"] = "wrong-pool"
             rejection = build(success=False)
             assert all(part in rejection for part in ("forward.kernel", "native", "cuda-async-pool")), rejection
             row["fallback_package"] = str(slow)

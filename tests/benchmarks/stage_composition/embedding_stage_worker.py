@@ -25,10 +25,11 @@ def _load_staged(plan, exports):
         else:
             graph_factory = ReleaseModules(Path(__file__).resolve().parents[1]).module("worker.embedding_graph").capture
         turn = selected.get("encode", {}).get("turn")
+        turn_factory = exports.get("encode", {}).get("turn")
         tokenize = selected.get("prepare", {}).get("tokenize")
         if input_factory is not None or (tokenize == "embedding.tokenizer.ids-only" and turn):
             supported["prepare"] = {"tokenize": tokenize}
-        if turn in ("embedding.cuda.row-turn", "embedding.cuda.prepared-row-turn"):
+        if turn_factory is not None or turn in ("embedding.cuda.row-turn", "embedding.cuda.prepared-row-turn"):
             supported["encode"]["turn"] = turn
         if selected != supported or provider not in ("embedding.cuda.graph", "embedding.cuda.cls-graph"):
             raise ValueError("unsupported embedding stage bindings")
@@ -59,11 +60,14 @@ def _load_staged(plan, exports):
             from embedding_row_inputs import bind as bind_inputs
             prepare = bind_inputs(model.tokenizer, backend.torch)
         if turn:
-            from embedding_row_turn import bind_rows
             if provider != "embedding.cuda.cls-graph":
                 raise ValueError("row turns require the normalized CLS provider")
-            bind_rows(backend, plan["options"]["row_shape"], minimum, encode_tensors, graph_factory,
-                      prepare=prepare, yield_after_prepare=turn == "embedding.cuda.prepared-row-turn")
+            args = (backend, plan["options"]["row_shape"], minimum, encode_tensors, graph_factory)
+            if turn_factory is not None:
+                turn_factory(*args, prepare=prepare)
+            else:
+                from embedding_row_turn import bind_rows
+                bind_rows(*args, prepare=prepare, yield_after_prepare=turn == "embedding.cuda.prepared-row-turn")
         return supported
 
     backend.bind_stages = bind

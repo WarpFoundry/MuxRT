@@ -3,7 +3,7 @@
 from runtime.cooperation import yield_requested
 
 
-def bind_rows(backend, shape, minimum, encode, capture, *, prepare=None, yield_after_prepare=False):
+def bind_rows(backend, shape, minimum, encode, capture, *, prepare=None, yield_after_prepare=False, all_shapes=False):
     model = backend.model
     width, length = shape
     if not 1 <= width <= 8 or not 1 <= length <= model.limit:
@@ -22,21 +22,28 @@ def bind_rows(backend, shape, minimum, encode, capture, *, prepare=None, yield_a
 
     def steps(data):
         texts = model.texts(data)
-        if len(texts) * length < minimum:
+        short = len(texts) * length < minimum
+        if short and not all_shapes:
             yield from original(data)
             return
-        ids, types, mask = prepare(texts)
+        tokenizer = model.prepare_inputs if short else prepare
+        ids, types, mask = tokenizer(texts)
         if ids.shape[1] > model.limit:
             raise ValueError("text exceeds model context")
         counts = mask.sum(dim=1).tolist()
-        if ids.shape[1] > length or ids.numel() < minimum:
-            vectors = model.encode_inputs(ids, types, mask).tolist()
-            yield dict(phase="embedding", tokens=sum(counts), work=dict(unit="texts", count=len(texts)),
-                       output=model.output(data, vectors, sum(counts)))
-            return
-        if yield_after_prepare and yield_requested():
+        row_graph = not short and ids.shape[1] <= length and ids.numel() >= minimum
+        if yield_after_prepare and (all_shapes or row_graph) and yield_requested():
             yield dict(phase="embedding_prepare", next_phase="embedding", tokens=0,
                        work=dict(unit="texts", count=0))
+        if not row_graph:
+            vectors = model.encode_inputs(ids, types, mask).tolist()
+            count = sum(counts)
+            result = dict(phase="embedding", tokens=count, work=dict(unit="texts", count=len(texts)),
+                          output=model.output(data, vectors, count))
+            if short:
+                result["telemetry"] = dict(samples=len(texts))
+            yield result
+            return
         vectors = []
         reported = 0
         for begin in range(0, len(texts), width):
@@ -52,3 +59,9 @@ def bind_rows(backend, shape, minimum, encode, capture, *, prepare=None, yield_a
                 reported = end
 
     backend.openers["embedding"] = steps
+
+
+def bind_prepared_inputs(backend, shape, minimum, encode, capture, *, prepare=None):
+    """Offer a scheduling boundary after tokenization on every supported input shape."""
+    bind_rows(backend, shape, minimum, encode, capture, prepare=prepare,
+              yield_after_prepare=True, all_shapes=True)

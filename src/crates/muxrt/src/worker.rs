@@ -337,11 +337,7 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
-        ensure!(
-            plan.fixed_memory.is_none(),
-            "fixed instance requires catalog admission"
-        );
-        Self::launch(plugin, plan, root, journal, true, None)
+        Self::launch_unmanaged(plugin, plan, root, journal, true)
     }
 
     /// Launch after the host received the install receipt. This path uses local files only.
@@ -351,11 +347,22 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
+        Self::launch_unmanaged(plugin, plan, root, journal, false)
+    }
+
+    fn launch_unmanaged(
+        plugin: &Plugin,
+        plan: &Plan,
+        root: &Path,
+        journal: Journal,
+        install: bool,
+    ) -> Result<Self> {
         ensure!(
             plan.fixed_memory.is_none(),
             "fixed instance requires catalog admission"
         );
-        Self::launch(plugin, plan, root, journal, false, None)
+        plan.validate_stage_backing(contracts::MemoryBacking::Unmanaged)?;
+        Self::launch(plugin, plan, root, journal, install, None)
     }
 
     pub fn load_admitted(
@@ -366,6 +373,7 @@ impl Instance {
         root: &Path,
         journal: Journal,
     ) -> Result<Self> {
+        plan.validate_stage_placement(catalog)?;
         let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
         let pool = if plan.fixed_memory.is_some() || !plan.execution_tiers.is_empty() {
             catalog.cuda_pool_domain(

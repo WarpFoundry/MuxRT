@@ -7,20 +7,24 @@ use std::collections::BTreeSet;
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        let backing = if self.stage_composition.is_some() && self.fixed_memory.is_some() {
+            MemoryBacking::fixed(
+                catalog.cuda_pool_domain(self.compute.first().context("missing compute queue")?)?,
+            )
+        } else {
+            MemoryBacking::Unmanaged
+        };
+        self.validate_stage_backing(backing)
+    }
+
+    /// Check the selected providers and their startup probes for a known backing protocol.
+    pub fn validate_stage_backing(&self, backing: MemoryBacking) -> Result<()> {
         crate::validate_probe_cases(
             &self.plugin_warmup_cases,
             &self.plugin_warmups,
             self.stage_composition.as_ref(),
         )?;
         if let Some(composition) = &self.stage_composition {
-            let backing = if self.fixed_memory.is_some() {
-                MemoryBacking::fixed(
-                    catalog
-                        .cuda_pool_domain(self.compute.first().context("missing compute queue")?)?,
-                )
-            } else {
-                MemoryBacking::Unmanaged
-            };
             composition.placement(&self.compute, &self.plugin_warmups, backing)?;
         }
         Ok(())

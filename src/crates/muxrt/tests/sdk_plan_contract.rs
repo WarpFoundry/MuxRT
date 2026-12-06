@@ -208,3 +208,62 @@ for line in sys.stdin:
     }
     Ok(())
 }
+
+#[test]
+fn raw_instance_loaders_check_stage_backing_and_probe_cases_before_launch() -> anyhow::Result<()> {
+    use muxrt::{journal::Journal, worker::Instance};
+
+    let dir = tempfile::tempdir()?;
+    let contract = json!({"name":"projection","version":1});
+    let mut manifest = json!({"version":1,"devices":{"cpu:0":64},
+        "plugins":{"p":{"program":"sh","args":["-c","touch worker-started"]}},
+        "plans":[{"id":"p","model":"example","plugin":"p","tasks":["test"],"compute":["cpu:0"],
+            "resident_mib":{"cpu:0":1},"session_mib":{},"work_mib":{},
+            "stage_composition":{"stages":{"encode":{"kernel":{"requires":contract,"provider":"only-fixed"}}},
+                "providers":{"only-fixed":{"offers":contract,"devices":["cpu"],"memory_backings":["worker-fixed"]}}}}]});
+    for expected in ["unmanaged", "undeclared"] {
+        let cat: Catalog = serde_json::from_value(manifest.clone())?;
+        let plan = &cat.plans[0];
+        let plugin = &cat.plugins["p"];
+        for result in [
+            Instance::load(plugin, plan, dir.path()),
+            Instance::load_prepared(plugin, plan, dir.path(), Journal::default()),
+            Instance::load_admitted(&cat, plugin, plan, &plan.resident_mib, dir.path(), Journal::default()),
+        ] {
+            let reason = result.err().expect("incompatible plan was launched").to_string();
+            assert!(reason.contains(expected), "{reason}");
+        }
+        assert!(!dir.path().join("worker-started").exists());
+        manifest["plans"][0].as_object_mut().unwrap().remove("stage_composition");
+        manifest["plans"][0]["plugin_warmup_cases"] = json!({"undeclared":[{}]});
+    }
+    Ok(())
+}
+
+#[test]
+fn profiling_rejects_an_incompatible_stage_before_cache_or_device_probes() -> anyhow::Result<()> {
+    use muxrt::{journal::Journal, profile};
+
+    let dir = tempfile::tempdir()?;
+    let domain = "cuda:GPU-stage-preflight";
+    let contract = json!({"name":"encode","version":1});
+    let manifest = json!({"version":1,"devices":{domain:256},
+        "compute_devices":{"encoder":{"ready":true,"provider":"cuda","memory_domains":[domain]}},
+        "plugins":{"p":{"program":"sh","args":["-c","touch worker-started"]}},
+        "plans":[{"id":"encoder","model":"any","plugin":"p","tasks":["encode"],"compute":["encoder"],
+            "fixed_memory":{"outside_pool_mib":0},"resident_mib":{domain:1},"session_mib":{},"work_mib":{},
+            "memory_profile":{"runtime_revision":"test","cases":[{"task":"encode","inputs":[1],"steps":1}]},
+            "stage_composition":{"stages":{"encode":{"op":{"requires":contract,"provider":"site"}}},
+                "providers":{"site":{"offers":contract,"devices":["encoder"],"memory_backings":["unmanaged"]}}}}]});
+    let cat: Catalog = serde_json::from_value(manifest)?;
+    let plan = &cat.plans[0];
+    for err in [
+        profile::cached(&cat, plan, dir.path()).err(),
+        profile::calibrate(&cat, plan, dir.path(), Journal::default(), None).err(),
+    ] {
+        let msg = err.expect("profile accepted incompatible backing").to_string();
+        assert!(msg.contains("encode.op") && msg.contains("cuda-async-pool"), "{msg}");
+    }
+    assert!(!dir.path().join("worker-started").exists());
+    Ok(())
+}

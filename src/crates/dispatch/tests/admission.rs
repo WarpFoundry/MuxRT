@@ -5362,15 +5362,18 @@ fn a_preparation_receipt_makes_a_waiting_request_eligible_to_interrupt() {
 
 #[test]
 fn a_cold_replica_needs_room_in_the_fixed_ledger_to_shorten_a_worker_turn() {
-    for shortfall in [0, 1] {
+    for (domain, shortfall) in [("gpu", 0), ("gpu", 1), ("shared-host", 1)] {
         let mut cat = catalog();
         cat.step_slice_ms = std::num::NonZeroU64::new(80);
         for p in &mut cat.plans[..2] {
+            p.resident_mib.insert("shared-host".into(), 8);
             p.fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
             p.max_sessions = std::num::NonZeroUsize::new(1);
         }
-        let peak = cat.plans[0].fixed_peak()["gpu"] + cat.plans[1].fixed_peak()["gpu"];
-        cat.devices.insert("gpu".into(), peak - shortfall);
+        for name in ["gpu", "shared-host"] {
+            let peak = cat.plans[0].fixed_peak()[name] + cat.plans[1].fixed_peak()[name];
+            cat.devices.insert(name.into(), peak - if name == domain { shortfall } else { 0 });
+        }
         cat.plans[2].model = "other".into();
         // Either eligible foreground forward needs more than its remaining deadline.
         for p in &mut cat.plans[1..] {

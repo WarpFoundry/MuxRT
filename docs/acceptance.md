@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Stage placement and request-owned prefill handoff
+
+Stage placement now rejects ill-typed contracts within the affected profile. Across 158 local target profiles, valid plugin launch options matched the preceding planner. Four CUDA models shared the same GPU while an optional 0.8B prefill provider retained request-local normalization state. Decision P95 went from 10.49 to 8.28 ms and generation P95 from 369.22 to 370.83 ms. All 388 standard language outputs matched, with 0/12 historical throughput records reached. [Layer boundaries, hardware measurements and reproduction](../tests/evidence/stage-composition/plugin-boundaries/prefill-signal/README.md)
+
 ## Batch selection alongside deadline traffic
 
 A candidate reduced median single-row batch selection from 20.00 to 0.67 microseconds with 64 unrelated timed requests. Four-model end-to-end P95 increased in all four roles and the default was restored. The candidate matched 388 language outputs and reached 0/12 historical speeds. Separate language diagnostics measured 98.88–99.43% of client time inside worker callbacks on 18 traced short-panel requests. [Crossovers, device receipts and interval measurements](../tests/evidence/stage-composition/owner-routing/batch-forecasts/README.md)

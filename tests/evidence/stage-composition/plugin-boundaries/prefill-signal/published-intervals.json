@@ -1,0 +1,21 @@
+{
+  "stock": {
+    "asr/asr_listen": [
+      1226,
+      3009
+    ],
+    "generation/prefill_layers": [
+      4779,
+      6281
+    ],
+    "asr/asr_encoder_input": [
+      5712
+    ]
+  },
+  "norm": {
+    "generation/prefill_input_norm": [
+      1566,
+      1051
+    ]
+  }
+}

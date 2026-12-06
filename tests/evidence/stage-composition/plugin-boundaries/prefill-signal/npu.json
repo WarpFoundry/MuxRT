@@ -1,0 +1,29 @@
+{
+  "controller_sha256": "a1934886cd0c88a0c1a01f512b58cb91f273e77748cc3c1ef447f73ffa8dc5be",
+  "scheduler_policy": "interactive",
+  "preferred_device": "npu:0000:00:0b.0",
+  "foreground_device": "cpu:0",
+  "cpu_max_abs_error": 3.0517578125e-05,
+  "npu_max_abs_error": 0.05233001708984375,
+  "background_turns": [
+    1,
+    7
+  ],
+  "background_intervals": [
+    {
+      "dispatch_us": 169433,
+      "yield_requested_us": 191860,
+      "finish_us": 192274
+    },
+    {
+      "dispatch_us": 323008,
+      "finish_us": 323324
+    }
+  ],
+  "npu_intervals": [
+    {
+      "dispatch_us": 190249,
+      "finish_us": 325322
+    }
+  ]
+}

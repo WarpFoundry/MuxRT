@@ -1,0 +1,12 @@
+{
+  "controller_sha256": {
+    "original": "0c34394242362224e0b4f3b8f621088b334ce0980aae979c83cc700c95969bb4",
+    "traced": "a1934886cd0c88a0c1a01f512b58cb91f273e77748cc3c1ef447f73ffa8dc5be"
+  },
+  "workspace_tests": 208,
+  "standalone_sdk_tests": 11,
+  "local_release_sha256": "707bf0fea850051912a624fea2135b6fd4997fea775a97918cc2c6abdae4ef69",
+  "traced_and_local_text_sha256": "98d048cdc1610f9c8aeba30758801edc183bb3f0c66aaf454108705ecbf613b4",
+  "python_binding_and_activation_tests": 26,
+  "local_stage_placement_suite": "passed"
+}

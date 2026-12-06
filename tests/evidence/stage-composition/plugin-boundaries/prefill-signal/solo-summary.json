@@ -1,0 +1,38 @@
+{
+  "stock": {
+    "pooled": {
+      "decode_tok_s": 372.3435334606857,
+      "request_tok_s": 335.7068760750602
+    },
+    "starts": [
+      {
+        "decode_tok_s": 372.281776483806,
+        "request_tok_s": 335.22230992215225
+      },
+      {
+        "decode_tok_s": 372.4053109304137,
+        "request_tok_s": 336.19284514330053
+      }
+    ],
+    "exact_per_start": 48,
+    "captured_shape_rows": 3
+  },
+  "norm": {
+    "pooled": {
+      "decode_tok_s": 372.1616065906225,
+      "request_tok_s": 335.92327543357027
+    },
+    "starts": [
+      {
+        "decode_tok_s": 372.1998909720423,
+        "request_tok_s": 335.9899869104076
+      },
+      {
+        "decode_tok_s": 372.12333008423525,
+        "request_tok_s": 335.8565904428655
+      }
+    ],
+    "exact_per_start": 48,
+    "captured_shape_rows": 3
+  }
+}

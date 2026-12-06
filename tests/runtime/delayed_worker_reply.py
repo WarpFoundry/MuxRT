@@ -55,6 +55,7 @@ def worker(combined, stream):
 
 
 def replay(binary, combined=False, stream=False):
+    from tests.integration.gpu_instance_isolation import wait_for_state
     from tests.integration.service import call
     from tests.runtime.package_checkpoints import serve
 
@@ -99,8 +100,9 @@ def replay(binary, combined=False, stream=False):
                 assert first.get("unconfirmed_input_sequence") == 0 and "next_sequence" not in first, first
             operation = "input_tick" if stream else "open_tick" if combined else "tick"
             assert f"timed out during {operation} " in first.get("error", ""), first
-            time.sleep(0.02)
-            assert run(job)["ok"] == "current"
+            wait_for_state(socket, "plan", lambda row: (row.get("recovery") or {}).get("retry_after_ms", 0) == 0)
+            replacement = run(job)
+            assert replacement.get("ok") == "current", replacement
             assert (root / "old-reply-sent").exists()
             assert run(dict(job, id="next"))["ok"] == "current"
 

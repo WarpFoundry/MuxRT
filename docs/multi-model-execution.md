@@ -94,6 +94,8 @@ on a different device. A queued hard deadline on the same GPU still competes
 according to the scheduling policy. [Queue ranking](../src/crates/dispatch/src/queue/routing.rs) ·
 [Dispatch regressions](../src/crates/dispatch/tests/admission.rs)
 
+During one admission pass the dispatcher reuses storage for candidate routes. Each request fills it from its own eligible plans. Multiple routes are ranked by the active policy. A bound turn goes back to its owner. The dispatcher counts ready batch widths when a fresh open competes with other runnable requests. An instance replacement or device change is visible to the next pass. [Admission](../src/crates/dispatch/src/queue/admission.rs) · [Route ranking](../src/crates/dispatch/src/queue/routing.rs)
+
 During deployment resolution the device binder receives private copies of the candidate queue, target and release metadata. It contributes the worker command, options and supported input constraints through its return value. The resolver retains the measured budgets and verified file digests across candidates. [Binder boundary](../src/runtime/planning/targets.py) · [Two-device regression](../tests/plugins/local_stage_placement.py) · [Timing and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)
 
 A package can also yield after a device forward has completed and its output is safe to keep in a session. The encoder reports completed work at the compute boundary. A later output-delivery turn returns the private result with zero additional encoded rows. The machine controller can schedule a different ready model in between. [BGE implementation and four-model replay](../tests/evidence/stage-composition/plugin-boundaries/embedding-turn-delivery/README.md)

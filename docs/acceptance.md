@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Admission cost for queued model sessions
+
+With 64 bound sessions waiting on one occupied device, the median admission poll fell from 4.49 to 3.27 microseconds. Separate GPU service runs checked generation, ASR, embedding and decision requests under fixed grants. The six language panels matched 388 outputs and reached 0/12 historical rates. [Host timings, shared GPU results and restart evidence](../tests/evidence/stage-composition/owner-routing/continuation-ranking/README.md)
+
 ## Stage validation at instance launch
 
 Raw instance loaders reject incompatible memory backing and undeclared startup probes before spawning a worker. Profile lookup and calibration check the same stage contract. On CUDA the service and SDK selected a compatible release and returned the same 12 reference tokens. On Intel NPU a CPU replica completed the foreground request. All 388 frozen language sequences matched, with 4/12 historical rates reached. [Contract regressions, device receipts and shared-GPU timings](../tests/evidence/stage-composition/plugin-boundaries/instance-launch-contract/README.md)

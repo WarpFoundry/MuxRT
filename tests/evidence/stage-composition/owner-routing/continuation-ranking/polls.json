@@ -1,0 +1,283 @@
+{
+  "cpu": 3,
+  "starts": {
+    "control": [
+      [
+        {
+          "opens": 0,
+          "poll_ns": 143.1626,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 591.23768,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 4484.553777208706,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 18850.06923076923,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 4412.4423815621,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 5642.713828425096,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 142.04793,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 585.34464,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 4492.018565941101,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 18623.938461538462,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 4356.860435339308,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 5571.480153649168,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 143.58741,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 616.46136,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 4608.401408450704,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 19317.71282051282,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 4443.101152368758,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 5648.252240717029,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 141.42566,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 588.45048,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 4431.3284250960305,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 18451.207692307693,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 4317.347631241997,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 5534.7170294494235,
+          "sessions": 32
+        }
+      ]
+    ],
+    "candidate": [
+      [
+        {
+          "opens": 0,
+          "poll_ns": 110.55859,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 427.86952,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 3259.4110115236876,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 13790.879487179487,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 3287.021766965429,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 4323.480793854033,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 108.78204,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 421.8448,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 3276.4903969270167,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 13706.546153846153,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 3252.510243277849,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 4323.292573623559,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 109.09817,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 425.1832,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 3269.7925736235597,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 13825.14358974359,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 3492.1338028169016,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 4314.175416133163,
+          "sessions": 32
+        }
+      ],
+      [
+        {
+          "opens": 0,
+          "poll_ns": 109.85805,
+          "sessions": 1
+        },
+        {
+          "opens": 0,
+          "poll_ns": 427.74136,
+          "sessions": 8
+        },
+        {
+          "opens": 0,
+          "poll_ns": 3284.9801536491677,
+          "sessions": 64
+        },
+        {
+          "opens": 0,
+          "poll_ns": 13759.328205128206,
+          "sessions": 256
+        },
+        {
+          "opens": 64,
+          "poll_ns": 3313.050576184379,
+          "sessions": 0
+        },
+        {
+          "opens": 32,
+          "poll_ns": 4368.250960307299,
+          "sessions": 32
+        }
+      ]
+    ]
+  },
+  "median_poll_ns": {
+    "control": [
+      142.605265,
+      589.84408,
+      4488.286171574904,
+      18737.003846153846,
+      4384.651408450704,
+      5607.096991037131
+    ],
+    "candidate": [
+      109.47811,
+      426.46227999999996,
+      3273.1414852752882,
+      13775.103846153846,
+      3300.036171574904,
+      4323.386683738796
+    ]
+  }
+}

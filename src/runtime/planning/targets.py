@@ -1,6 +1,5 @@
 """Construct device plans from a model's declarative ABI, without importing its code."""
 
-from copy import deepcopy
 import json
 import re
 from urllib.parse import quote
@@ -9,6 +8,7 @@ from runtime.device_plugins import memory_backing
 from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
+from .device_binding import bind_device
 from .plugins import check_stage_placement, configure_plugins, parse_entrypoint, release_entrypoint
 from .release import artifacts, definition, package_file
 
@@ -79,42 +79,8 @@ def build_target(
         if not isinstance(needed, list) or any(name not in release for name in needed):
             raise ValueError("target files must be a subset of the package release")
         release = {name: release[name] for name in [declaration, *needed]}
-    input_equals = dict(target.get("input_equals", {}))
-    optional = target.get("input_optional", [])
-    if not isinstance(optional, list) or not set(optional) <= input_equals.keys():
-        raise ValueError("input_optional must list paths declared in input_equals")
-    optional = set(optional)
-    worker = None
-    options = {}
-    batch_resident = target.get("batch_resident_mib")
-    if "provider_options" in target:
-        bind = binders.get(queue["provider"])
-        if bind is None:
-            raise ValueError("device provider does not implement bind_package")
-        # The binder may normalize its inputs. Keep the inventory, deployment
-        # intent and verified file metadata owned by the resolver across routes.
-        binding = bind(deepcopy(dict(queue, id=device)), deepcopy(target), deepcopy(release))
-        if len(binding) == 3:
-            worker, command, options = binding
-        else:
-            worker, command, options, required_inputs, *extra = binding
-            device_optional = set(extra[0]) if extra else set()
-            if len(extra) == 2:
-                batch_resident = extra[1]
-            if len(extra) > 2 or not device_optional <= required_inputs.keys():
-                raise ValueError("invalid optional device input constraints")
-            for path, expected in required_inputs.items():
-                if path in input_equals and json.dumps(
-                    input_equals[path], sort_keys=True
-                ) != json.dumps(expected, sort_keys=True):
-                    raise ValueError(
-                        f"target input constraint conflicts with device at {path}"
-                    )
-                if path not in device_optional:
-                    optional.discard(path)
-                elif path not in input_equals:
-                    optional.add(path)
-                input_equals[path] = expected
+    binding = bind_device(binders, device, queue, target, release)
+    worker, command, options = binding.worker, binding.command, binding.options
     if "result_encoder" in target:
         if "native_worker" in target or (worker is not None and "python_worker" not in target):
             raise ValueError("result_encoder requires a Python worker")
@@ -220,13 +186,13 @@ def build_target(
         plan["options"]["input_snapshot_codec"] = checkpoint_codec(
             plan, target.get("checkpoint_format"), target.get("checkpoint_compatibility")
         )
-    if input_equals:
-        for path in input_equals:
+    if binding.input_equals:
+        for path in binding.input_equals:
             if not valid_pointer(path):
                 raise ValueError(f"invalid input JSON pointer {path!r}")
-        plan["input_equals"] = input_equals
-        if optional:
-            plan["input_optional"] = sorted(optional)
+        plan["input_equals"] = binding.input_equals
+        if binding.input_optional:
+            plan["input_optional"] = sorted(binding.input_optional)
 
     if "input_max_items" in target:
         bounds = target["input_max_items"]
@@ -265,6 +231,7 @@ def build_target(
         plan["cache_growth_mib"] = budget(
             target["cache_growth_mib"], device, queue["memory_domains"]
         )
+    batch_resident = binding.batch_resident_mib
     if batch_resident is not None:
         if not isinstance(batch_resident, dict):
             raise ValueError("device binding must resolve batch_resident_mib by width")

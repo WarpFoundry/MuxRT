@@ -58,7 +58,7 @@ def worker():
     serve(Counter)
 
 
-def run(binary, python, slots):
+def run(binary, python, slots, *, cpu_capacity=4096):
     from tests.integration.service import call
     from tests.runtime.package_checkpoints import serve
 
@@ -68,7 +68,7 @@ def run(binary, python, slots):
         plans = [dict(id=device, model="counter", tasks=["compute"], compute=[device], plugin="counter",
                       resident_mib={device: 128}, session_mib={device: 1}, work_mib={device: 1},
                       max_sessions=limit) for device, limit in (("cpu:0", slots), ("cuda:0", 2))]
-        catalog = dict(version=1, devices={"cpu:0": 4096, "cuda:0": 4096}, plugins={"counter": plugin}, plans=plans)
+        catalog = dict(version=1, devices={"cpu:0": cpu_capacity, "cuda:0": 4096}, plugins={"counter": plugin}, plans=plans)
         env = dict(os.environ, MUXRT_COOPERATIVE_YIELD="1", MUXRT_POLICY="interactive")
         def job(id, **keys):
             return dict(id=id, model="counter", task="compute", **keys)
@@ -84,12 +84,18 @@ def run(binary, python, slots):
                 client.sendall(json.dumps(submit).encode() + b"\n")
                 with client.makefile() as stream:
                     assert json.loads(stream.readline())["accepted"]
-                    (root / "admitted").touch()
-                    foreground = json.loads(stream.readline())
+                    # One resident, one held session, one new session and one work unit.
+                    cpu_available = slots >= 2 and cpu_capacity >= 128 + 1 + 1 + 1
+                    if not cpu_available:
+                        (root / "admitted").touch()
+                    try:
+                        foreground = json.loads(stream.readline())
+                    finally:
+                        (root / "admitted").touch()
             background = back.result()["ok"]
             assert background["value"] == 8 and foreground["ok"]["value"] == 1
-            assert foreground["plan"] == ("cuda:0" if slots == 1 else "cpu:0")
-            return dict(slots=slots, foreground_plan=foreground["plan"], background_turns=background["turns"])
+            assert foreground["plan"] == ("cpu:0" if cpu_available else "cuda:0")
+            return dict(slots=slots, cpu_capacity_mib=cpu_capacity, foreground_plan=foreground["plan"], background_turns=background["turns"])
 
 
 if __name__ == "__main__":

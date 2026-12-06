@@ -5294,6 +5294,37 @@ fn a_free_queue_can_suppress_a_yield_only_if_its_fixed_grant_fits_now() {
 }
 
 #[test]
+fn an_idle_elastic_replica_needs_room_for_the_next_request_to_suppress_a_yield() {
+    for warm in [false, true] {
+        let mut cat = catalog();
+        let replica = &mut cat.plans[2];
+        replica.model = "large".into();
+        replica.load_work_mib.insert("cpu".into(), 18);
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        if warm {
+            let mut prior = job("warm", "large", 0);
+            prior.devices = vec!["cpu".into()];
+            d.add(prior).unwrap();
+            let first = step(&mut d, "warm");
+            done(&mut d, &first, true);
+        }
+        let mut background = job("background", "large", 0);
+        background.devices = vec!["gpu".into()];
+        d.add(background).unwrap();
+        let active = step(&mut d, "background");
+        d.add(job("foreground", "large", 4)).unwrap();
+        // Cold needs 50 resident + 18 startup + 5 session. Warm needs 5 work + 5 session.
+        let need = if warm { 10 } else { 73 };
+        d.observe_headroom(std::time::Instant::now(), [("cpu".into(), need - 1)].into());
+        assert!(d.should_yield_to(active.plan(), "foreground"));
+        assert!(d.next_action().is_none());
+        d.observe_headroom(std::time::Instant::now(), [("cpu".into(), need)].into());
+        assert!(!d.should_yield_to(active.plan(), "foreground"));
+        assert_eq!(step(&mut d, "foreground").plan(), 2);
+    }
+}
+
+#[test]
 fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
     for (capacity, stop_holder) in [(109, false), (109, true), (110, false)] {
         let mut cat = catalog();

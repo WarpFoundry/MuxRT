@@ -199,18 +199,15 @@ impl Dispatcher {
                 })
                 .peekable();
             if owners.peek().is_none() {
-                // An independent queue must still acquire its complete cold
-                // grant. A warm fixed instance already owns that reservation.
-                if cold_fixed {
-                    let peak = [&plan.resident_mib];
-                    if self.unobserved_domains(&peak, false)
-                        || !ledger.shortage(&peak).is_empty()
-                        || plan.resident_mib.iter().any(|(domain, need)| {
-                            available.get(domain).is_some_and(|free| free < need)
-                        })
-                    {
-                        continue;
-                    }
+                // Only an admissible independent route can take the new request.
+                // A warm fixed replica already owns its full session and work budget.
+                let cold = !self.residents.contains_key(&route);
+                if waiting.bound.is_none()
+                    && waiting.parked.is_none()
+                    && (cold || plan.fixed_memory.is_none())
+                    && !self.open_fits_now(waiting, plan, cold, &ledger, &available)
+                {
+                    continue;
                 }
                 return Vec::new();
             }
@@ -543,19 +540,36 @@ impl Dispatcher {
         Some((queue?, ms))
     }
 
-    // Check a new warm session against both the ledger and the latest device headroom.
-    fn warm_open_fits(&self, e: &Entry, p: &Plan, ledger: &Ledger, available: &Memory) -> bool {
-        let extra = [&p.session_mib, e.workspace(p)];
-        !self.unobserved_domains(&extra, false)
-            && ledger.shortage(&extra).is_empty()
-            && available.iter().all(|(domain, free)| {
-                extra[0]
-                    .get(domain)
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_add(extra[1].get(domain).copied().unwrap_or(0))
-                    <= *free
-            })
+    // Check the next open or cold calibration against the ledger and sampled headroom.
+    fn open_fits_now(
+        &self,
+        e: &Entry,
+        p: &Plan,
+        cold: bool,
+        ledger: &Ledger,
+        available: &Memory,
+    ) -> bool {
+        let fits = |extra: &[&Memory]| {
+            !self.unobserved_domains(extra, false)
+                && ledger.shortage(extra).is_empty()
+                && available.iter().all(|(domain, free)| {
+                    extra
+                        .iter()
+                        .filter_map(|m| m.get(domain))
+                        .copied()
+                        .fold(0u64, u64::saturating_add)
+                        <= *free
+                })
+        };
+        if cold && p.needs_memory_profile() {
+            return fits(&[&p.resident_mib, &p.load_work_mib]);
+        }
+        let workspace = p.dispatch_workspace(cold, e.workspace(p));
+        if cold {
+            fits(&[&p.resident_mib, &p.session_mib, &workspace])
+        } else {
+            fits(&[&p.session_mib, &workspace])
+        }
     }
 
     /// Among already preferred warm routes, minimize the time for this turn and
@@ -589,7 +603,7 @@ impl Dispatcher {
                 if busy.contains(queue)
                     || self.free_session_slots(i) == 0
                     || p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
-                    || !self.warm_open_fits(e, p, ledger, available)
+                    || !self.open_fits_now(e, p, false, ledger, available)
                 {
                     return None;
                 }
@@ -953,7 +967,7 @@ impl Dispatcher {
                 {
                     return None;
                 }
-                if !self.warm_open_fits(e, p, ledger, available) {
+                if !self.open_fits_now(e, p, false, ledger, available) {
                     return None;
                 }
                 let busy_ms = self.busy_ms(p, now_us)?;

@@ -1,0 +1,21 @@
+{
+  "utterances": 73,
+  "excluded": [],
+  "matched_historical_starts": 40,
+  "historical_best": {
+    "median_ms": 21.544437,
+    "source": "stage-composition/plugin-boundaries/encoder-handoff-grants/package-default/corpus.json.gz",
+    "plan": "whisper-tiny@fef2ce111a367d87ae9e91b426ed3e391e8e97c5915165413fd3e37ff1ee34a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "median_ms": {
+    "control": [
+      21.493525,
+      22.163704
+    ],
+    "graph": [
+      22.44165,
+      21.677951
+    ]
+  },
+  "meets_record": false
+}

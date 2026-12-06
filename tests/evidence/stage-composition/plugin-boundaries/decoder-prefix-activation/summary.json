@@ -1,0 +1,39 @@
+{
+  "language_highs": 0,
+  "language_exact": 388,
+  "first_token_us": {
+    "baseline": {
+      "en": 1281.44525,
+      "zh": 1282.76775,
+      "short": 1290.01675
+    },
+    "qualified": {
+      "en": 1201.77675,
+      "zh": 1203.6015,
+      "short": 1302.7205
+    }
+  },
+  "opaque_npu_fixed_mib": {
+    "cpu:0": 145
+  },
+  "speech_median_ms": {
+    "control": [
+      21.493525,
+      22.163704
+    ],
+    "graph": [
+      22.44165,
+      21.677951
+    ]
+  },
+  "speech_history_ms": 21.544437,
+  "mixed": {
+    "asr_p95_ms": 34.66200502589345,
+    "generation_p95_ms": 367.5016220076941,
+    "embedding_p95_ms": 12.16996303992346,
+    "decision_p95_ms": 12.46740500209853,
+    "generation_tok_s": 363.0136630274218
+  },
+  "mixed_highs": 0,
+  "controller_sha256": "6cd502e2d1b298719438eee76d7b501d520cf87ab87f06b9fbbeba4f8e6af69d"
+}

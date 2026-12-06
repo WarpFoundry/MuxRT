@@ -1,0 +1,90 @@
+[
+  {
+    "arm": "old-a",
+    "plan": "whisper-tiny@fef2ce111a367d87ae9e91b426ed3e391e8e97c5915165413fd3e37ff1ee34a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "before": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "after": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "warnings": 10,
+    "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a"
+  },
+  {
+    "arm": "graph-a",
+    "plan": "whisper-tiny@74ad0cbab7357233091b5ff3de4a7e367b3bdad428508179971c97d83143db6e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "before": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "after": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "warnings": 10,
+    "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a"
+  },
+  {
+    "arm": "graph-b",
+    "plan": "whisper-tiny@74ad0cbab7357233091b5ff3de4a7e367b3bdad428508179971c97d83143db6e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "before": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "after": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "warnings": 10,
+    "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a"
+  },
+  {
+    "arm": "old-b",
+    "plan": "whisper-tiny@fef2ce111a367d87ae9e91b426ed3e391e8e97c5915165413fd3e37ff1ee34a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "before": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "after": {
+      "free_mib": {
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15609
+      },
+      "processes": [
+        "GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b, 4551"
+      ]
+    },
+    "warnings": 10,
+    "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a"
+  }
+]

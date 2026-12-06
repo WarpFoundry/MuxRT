@@ -1,0 +1,32 @@
+{
+  "controller_sha256": "6cd502e2d1b298719438eee76d7b501d520cf87ab87f06b9fbbeba4f8e6af69d",
+  "plans": {
+    "4": "whisper-tiny@74ad0cbab7357233091b5ff3de4a7e367b3bdad428508179971c97d83143db6e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "100000": "whisper-tiny@377a87af33f96321b479b7749a30923472626d66a171d1c5cd665f146a685a7e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "stage": {
+    "decode": {
+      "selection": "whisper.greedy.cuda",
+      "tokens": "whisper.decoder.prefix-session-graph",
+      "turn": "whisper.decoder.turn-report"
+    },
+    "encode": {
+      "forward": "whisper.waveform.split-graph"
+    }
+  },
+  "startup": {
+    "cross_positions": 1500,
+    "decoder_positions": 448,
+    "prefix_width": 4,
+    "ready": true
+  },
+  "output_sha256": "e4c151b66efbec0d67a0dafc578740cc1278673bce99a090f1b31b040dffaf3a",
+  "service_matches_sdk": true,
+  "healthy_pid": 405965,
+  "same_pid_after_failure": true,
+  "grant": {
+    "cpu:0": 1040,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+  },
+  "error": "startup probe failed for plugin whisper.decoder.prefix-session-graph in whisper-tiny@377a87af33f96321b479b7749a30923472626d66a171d1c5cd665f146a685a7e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: prefix_width must leave room for a decoded token"
+}

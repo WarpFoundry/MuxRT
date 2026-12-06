@@ -74,6 +74,21 @@ def package_binders(root, extension, providers):
             for name, module in _selected_modules(root, extension, providers).items()}
 
 
+class PackageBinderLookup:
+    """Resolve a device binding hook on its first use during one package resolution."""
+
+    def __init__(self, root, extension):
+        self.root = root
+        self.extension = extension
+        self.binders = {}
+
+    def get(self, provider):
+        if provider not in self.binders:
+            selected = package_binders(self.root, self.extension, {provider})
+            self.binders[provider] = selected.get(provider)
+        return self.binders[provider]
+
+
 def host_inventory(program):
     """Read the same trusted executable inventory used by the native deployment loader."""
     report = json.loads(subprocess.check_output([program], timeout=10))

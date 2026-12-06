@@ -184,6 +184,33 @@ def bind_package(queue, target, release):
             assert plan["resident_mib"] == {"cpu:0": 1}
 
 
+def check_fallback_binds_only_eligible_providers():
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "model.py").write_text("def load(context): return lambda task, value: value")
+        common = dict(resident_mib={}, session_mib={}, work_mib={})
+        targets = {"opaque": common, "broken": dict(common, provider_options={}),
+                   "unused": dict(common, requires=["absent"], provider_options={})}
+        (root / "muxrt_model.json").write_text(json.dumps(dict(
+            abi=1, model="fixture", tasks=["score"], files=["model.py"],
+            entrypoint="model:load", targets=targets)))
+        overrides = {}
+        for name in targets:
+            path = root / f"{name}.py"
+            path.write_text(f"from pathlib import Path\nPath({str(root / (name + '.loaded'))!r}).touch()\n"
+                            "raise RuntimeError('provider unavailable')\n")
+            overrides[name] = str(path)
+        queues = {name: dict(provider=name, ready=True, features=[], memory_domains=["cpu:0"])
+                  for name in targets}
+        request = dict(fallback=str(root), queues=queues, extension=dict(provider_overrides=overrides))
+        result = json.loads(subprocess.check_output(
+            [sys.executable, ROOT / "tools/bind_target.py"], input=json.dumps(request), text=True))
+        assert [plan["compute"] for plan in result["plans"]] == [["opaque"]], result
+        assert len(result["rejected"]) == 1 and "provider unavailable" in result["rejected"][0], result
+        assert [path.stem for path in root.glob("*.loaded")] == ["broken"]
+
+
 if __name__ == "__main__":
     trial()
     check_binder_ownership()
+    check_fallback_binds_only_eligible_providers()

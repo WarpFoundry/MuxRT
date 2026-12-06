@@ -1,0 +1,44 @@
+{
+  "matched_starts": 109,
+  "current": {
+    "asr_p95_ms": 38.04749099072069,
+    "generation_p95_ms": 372.5289659923874,
+    "embedding_p95_ms": 12.613728002179414,
+    "decision_p95_ms": 12.870880018454045,
+    "generation_tok_s": 360.57772179503985
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": false,
+    "generation_p95_ms": false,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": false,
+    "generation_tok_s": false
+  }
+}

@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Stage provider placement and memory backing
+
+Local and indexed deployment select providers against the instance backing protocol before worker launch. The service and offline SDK reproduced the same frozen Qwen tokens through an automatically selected fixed CUDA release. A physical NPU denoiser ran through built-in and external queues. The six-panel replay matched all 388 frozen requests and reached four of twelve historical throughput records. The four-model replay retained its fixed grants and passed the speech deadline, with all five historical contention records still open. [Measurements, build identities and reproduction](../tests/evidence/stage-composition/plugin-boundaries/memory-backings/README.md)
+
 ## Package-selected streaming input turns
 
 Each runner can opt into one worker command for an input and its next granted step. Service and offline SDK verification covers retries, terminal failures, late replies, recovery across opposite input protocols and a timed peer. On one GPU, unchanged and opted-in speech packages ran alongside generation, embedding and decisions under the same four grants. All 388 frozen language requests matched, with 0 of twelve rates reaching the preceding archive highs. [Costs by input size, queue attribution and package experiments](../tests/evidence/stage-composition/worker-pipe/stream-turn/README.md)

@@ -236,17 +236,28 @@ impl Instance {
                 keep_page_quota,
             } => return self.reclaim("trim_memory", domain, mib, keep_page_quota),
         };
-        let mut command = json!({"op":"tick","id":id});
-        if p.step_budget {
-            if let Some(budget) = budget {
-                command["budget_ms"] = json!(budget.remaining_ms());
-                if p.tick_deadline && budget.has_competitor() {
-                    command["deadline_monotonic_ns"] = json!(clock::cutoff_ns(budget));
-                }
-            }
+        #[derive(serde::Serialize)]
+        struct Tick<'a> {
+            op: &'static str,
+            id: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            budget_ms: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deadline_monotonic_ns: Option<u64>,
         }
+        let budget = budget.filter(|_| p.step_budget);
+        let frame = Tick {
+            op: "tick",
+            id,
+            budget_ms: budget.map(|b| b.remaining_ms()),
+            deadline_monotonic_ns: budget
+                .filter(|b| p.tick_deadline && b.has_competitor())
+                .map(clock::cutoff_ns),
+        };
+        let fields = p.log.journal.enabled()
+            .then(|| json!({"op":frame.op, "id":id, "budget_ms":frame.budget_ms}));
         let mut meta = ReplyMetadata::default();
-        let reply = p.call_reported(command, &mut meta)?;
+        let reply = p.call_frame(frame.op, &frame, fields.as_ref(), &mut meta)?;
         p.finish_tick(id, reply, meta)
     }
 

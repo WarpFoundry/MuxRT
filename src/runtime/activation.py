@@ -81,7 +81,7 @@ class WorkerActivation:
     def fixed_ready(self, pool):
         verify = getattr(self.runner, "fixed_warmup", None)
         if pool is not None and not (verify or self.plan.get("memory_profile") or self.plan.get("warmup") is not None):
-            raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
+            raise ValueError("fixed pool needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
         boundary = verify(deepcopy(self.plan)) if verify else None
         receipt = pool.receipt() if pool is not None else self.device_receipt
         if receipt is None:

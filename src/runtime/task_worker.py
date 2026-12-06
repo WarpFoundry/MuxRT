@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # ABI 1 extensions may import a bundled plugin by its original Python name.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "compat/plugin-paths"))
 from runtime.activation import activate
+from runtime.worker_memory import worker_memory_provider
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
@@ -146,14 +147,15 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 if clock is not None:
                     result["monotonic_clock"] = clock
             elif op == "prepare_fixed_pool":
-                from plugins.devices.cuda.fixed_pool import FixedPool
-                fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
+                domain = req["domain"]
+                fixed_pool = worker_memory_provider(domain).prepare_fixed_pool(
+                    domain, req["peak_mib"], req["outside_pool_mib"])
                 result = {"prepared": True}
             elif op == "fixed_ready":
                 result = active.fixed_ready(fixed_pool)
             elif op == "profile_memory":
-                from plugins.devices.cuda.profile_memory import snapshot
-                result = snapshot(req["domain"], req["reset"])
+                domain = req["domain"]
+                result = worker_memory_provider(domain).profile_memory(domain, req["reset"])
                 if not req["reset"] and active is not None and active.read_pools:
                     result["resident_pool"] = active.read_pools().get(req["domain"])
             elif op == "load":

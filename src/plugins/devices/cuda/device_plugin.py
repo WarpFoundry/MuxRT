@@ -11,6 +11,16 @@ PLUGIN_ID = "cuda"
 DEVICE_ABI = 1
 
 
+def prepare_fixed_pool(domain, peak_mib, outside_pool_mib):
+    from plugins.devices.cuda.fixed_pool import FixedPool
+    return FixedPool(domain, peak_mib, outside_pool_mib)
+
+
+def profile_memory(domain, reset):
+    from plugins.devices.cuda.profile_memory import snapshot
+    return snapshot(domain, reset)
+
+
 def gpu_rows(fields):
     completed = subprocess.run(
         ["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"],

@@ -30,7 +30,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, site_memory=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -83,7 +83,7 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
                    PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
-    if change_script or change_context or change_loader or change_sampler:
+    if change_script or change_context or change_loader or change_sampler or site_memory:
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
@@ -106,6 +106,12 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         if change_sampler:
             sampler = runtime.parent / "plugins/devices/cuda/profile_memory.py"
             sample_source = sampler.read_text()
+    if site_memory:
+        worker = deployment["plugins"][plan["plugin"]]
+        worker.setdefault("env", {})["MUXRT_WORKER_MEMORY_PROVIDER"] = "site_memory"
+        sampler = installed / "site_memory.py"
+        sample_source = ("from plugins.devices.cuda.device_plugin import prepare_fixed_pool\n"
+                         "from plugins.devices.cuda.profile_memory import snapshot\n")
     if change_context:
         context_file = root / "allocation_context.py"
         plan["options"]["package_context"] = str(context_file)
@@ -144,7 +150,7 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
             allocation = "from runtime.release_modules import SIZE"
             loader.write_text(original + f'\nSIZE = int("{size:08d}")\n')
             os.utime(loader, ns=(1_000_000_000, 1_000_000_000))
-        if change_sampler:
+        if change_sampler or site_memory:
             allocation = "SIZE = 1"
             sampler.write_text(sample_source + f'''
 _original = snapshot
@@ -157,7 +163,7 @@ def snapshot(domain, reset):
         import torch
         _scratch = torch.zeros(int("{size:08d}"), device="cuda", dtype=torch.uint8)
     return sample
-''')
+''' + ('\nprofile_memory = snapshot\n' if site_memory else ''))
             os.utime(sampler, ns=(1_000_000_000, 1_000_000_000))
         extent = "SIZE"
         if change_context:
@@ -211,6 +217,7 @@ if __name__ == "__main__":
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
     mode.add_argument("--change-loader", action="store_true", help="replace only the engine plugin loader")
     mode.add_argument("--change-sampler", action="store_true", help="change only the installed CUDA memory sampler")
+    mode.add_argument("--site-memory", action="store_true", help="change an independently installed worker memory provider")
     mode.add_argument("--builtin-stage", action="store_true", help="change only the engine loader for a release with an internal stage")
     mode.add_argument("--change-context", action="store_true", help="replace a device context at the same size and mtime")
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
@@ -220,7 +227,7 @@ if __name__ == "__main__":
                      helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
-                     builtin_stage=args.builtin_stage, change_sampler=args.change_sampler,
+                     builtin_stage=args.builtin_stage, change_sampler=args.change_sampler, site_memory=args.site_memory,
                      prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1

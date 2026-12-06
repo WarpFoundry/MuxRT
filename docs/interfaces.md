@@ -105,3 +105,14 @@ Only opening the session can decline a route or report that a peer owns a sessio
 ### Cooperative turn after streaming input
 
 An ABI 1 runner may advertise `"input_tick": true` alongside the successful `load` result. The Python session driver does this when the activated runner defines `input_tick = True`. Each load selects its own mode. Existing packages use the separate commands by default. A package author can qualify the combined turn against typical input sizes before enabling it. The service and SDK can then send the session ID, chunk and optional `budget_ms` in a single `input_tick` command. One successful response confirms acceptance and reports one granted step. If the append is rejected before acceptance, the worker returns `error_kind: input_rejected` and preserves the input boundary for a corrected chunk with the same sequence. A step failure after acceptance terminates that request. A lost connection leaves the input unconfirmed. The same optional clock negotiation applies after append. Workers with separate input and tick commands retain host-side budget sampling. [Stream API regression](../tests/runtime/stream_input_turn.py)
+
+### Worker-local memory providers
+
+A trusted device queue can set `worker_env.MUXRT_WORKER_MEMORY_PROVIDER` to an installed Python module. A static catalog can set the same variable in the worker plugin's `env`. The cooperative worker imports that module on its first memory operation. An ABI 1 catalog that omits the setting uses the bundled CUDA implementation for a CUDA physical domain. A package-managed backend, including Intel NPU graph backing, may confirm its own fixed allocation during activation.
+
+| Operation | Provider contract |
+| --- | --- |
+| Fixed pool preparation | `prepare_fixed_pool(domain, peak_mib, outside_pool_mib)` returns a process-local pool. Its `receipt()` reports physical backing. Its `oom(exc)` returns error fields for allocation failures and an empty mapping for unrelated exceptions. |
+| Process memory measurement | `profile_memory(domain, reset)` reports the allocator and driver counters used by the host profiler. The host supplies the physical domain and controls the sampling points. |
+
+The host selects the operation supported by its backing and profiling protocols. A provider override on a CUDA plan must honor that plan's allocator and measurement semantics. An external sampler's module identity participates in the calibration key. List additional installed helper modules that affect measurements in `memory_profile.python_modules`. A worker that only executes sessions never imports an allocator through this interface.

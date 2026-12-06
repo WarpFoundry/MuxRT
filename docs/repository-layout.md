@@ -38,3 +38,5 @@ A new model family supplies its stage sequence through the model package. An exi
 Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.
 
 The root `plugins` symlink supports legacy paths for shared runtime and device plugins. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`.
+
+The instance worker resolves its device memory hooks on the first pool or profiling command. The host owns admission and fixed leases. The selected device module owns the process allocator, measurements and backing receipt. Model stages keep their existing direct calls inside the worker. [Worker binding](../src/runtime/worker_memory.py) · [CUDA implementation](../src/plugins/devices/cuda/device_plugin.py) · [Provider contract](interfaces.md#worker-local-memory-providers)

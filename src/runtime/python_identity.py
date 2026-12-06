@@ -57,7 +57,10 @@ def identity():
         # The managed worker drives calibration and reads CUDA peaks through its
         # installed sampler. A release digest covers neither implementation.
         dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension",
-                             "runtime.task_worker", "runtime.worker_frames", "plugins.devices.cuda.profile_memory"))
+                             "runtime.task_worker", "runtime.worker_frames", "runtime.worker_memory"))
+        if os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER", "plugins.devices.cuda.device_plugin") == "plugins.devices.cuda.device_plugin":
+            dependencies.extend(("plugins.devices.cuda.device_plugin", "plugins.devices.cuda.profile_memory",
+                                 "plugins.devices.cuda.fixed_pool"))
     if modules or dependencies:
         if "__file__" not in globals():
             return None

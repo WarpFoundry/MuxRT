@@ -135,12 +135,16 @@ pub(super) fn cache_file(
         .as_ref()
         .context("missing memory profile")?
         .python_modules;
+    // A site-selected worker allocator or sampler can change independently of the model.
+    let memory_provider = plugin.env.get("MUXRT_WORKER_MEMORY_PROVIDER").cloned()
+        .or_else(|| env::var("MUXRT_WORKER_MEMORY_PROVIDER").ok());
     let modules: Vec<_> = ["task_runner", "speculative_decoding"]
         .iter()
         .map(|role| &plan.options[*role])
         .filter(|adapter| adapter["source"] == "installed")
         .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
         .map(|(module, _)| module)
+        .chain(memory_provider.as_deref())
         .collect();
     let mut reusable = dependencies.is_empty() && modules.is_empty();
     if let Some(args) = identity_args {

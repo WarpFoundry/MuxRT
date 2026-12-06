@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Session capacity and width-one dispatch
+
+With 512 unrelated queued jobs and a two-session cap, cold-replica handoff selection took 177 ns and the width-one batch check took 64 ns. The four-model GPU crossover reproduced the reference outputs, with different latency changes across roles. Six language panels matched 388 outputs and reached 0/12 historical rates. [Controlled cost, arrival ordering and device replays](../tests/evidence/stage-composition/owner-routing/session-capacity/README.md)
+
 ## Foreground handoff as replicas activate
 
 With two launches outstanding, the first confirmed cooperative owner gave up its turn after one of eight controlled units. The later owner completed all eight of its units without an obsolete interruption. The standalone arrival-only API retained its original selection semantics. A real Intel NPU and CPU replica, CUDA diffusion, an opaque pruned INT8 model, a replacement CUDA worker, and Omni stage execution passed their reference checks. On the four-model CUDA replay, pooled decision P95 changed from 12.66 to 12.01 ms. All 388 language requests matched, with 0/12 rates meeting earlier highs. [Evidence, queue timelines and reproduction](../tests/evidence/stage-composition/owner-routing/activation-handoff/README.md)

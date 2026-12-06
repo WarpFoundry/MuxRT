@@ -1,0 +1,458 @@
+{
+  "before": [
+    [
+      {
+        "arrival_ns": 129.8226,
+        "backlog": 0,
+        "coalesce_ns": 23.7292,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 133.7428,
+        "backlog": 0,
+        "coalesce_ns": 44.1948,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 166.227,
+        "backlog": 64,
+        "coalesce_ns": 50.275,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 302.521,
+        "backlog": 64,
+        "coalesce_ns": 193.0636,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 180.8752,
+        "backlog": 512,
+        "coalesce_ns": 68.1328,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 1417.9686,
+        "backlog": 512,
+        "coalesce_ns": 1281.1844,
+        "max_sessions": 2
+      },
+      {
+        "budget_ns": 107.2012,
+        "stream_backlog": 0,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 110.2746,
+        "stream_backlog": 64,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 112.9516,
+        "stream_backlog": 512,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 109.4602,
+        "stream_backlog": 0,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 446.9774,
+        "stream_backlog": 64,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 3053.2172,
+        "stream_backlog": 512,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 245.3586,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 106.5266,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 252.3474,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 283.777,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 105.2104,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 818.8224,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 312.164,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 106.63,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 3673.1342,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 125.0276,
+        "backlog": 0,
+        "coalesce_ns": 24.3026,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 134.7968,
+        "backlog": 0,
+        "coalesce_ns": 30.777,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 154.5344,
+        "backlog": 64,
+        "coalesce_ns": 50.8352,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 291.3014,
+        "backlog": 64,
+        "coalesce_ns": 196.676,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 179.7116,
+        "backlog": 512,
+        "coalesce_ns": 67.1648,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 1440.326,
+        "backlog": 512,
+        "coalesce_ns": 1286.8028,
+        "max_sessions": 2
+      },
+      {
+        "budget_ns": 104.9172,
+        "stream_backlog": 0,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 108.9098,
+        "stream_backlog": 64,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 112.2572,
+        "stream_backlog": 512,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 106.5612,
+        "stream_backlog": 0,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 461.8328,
+        "stream_backlog": 64,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 3104.4278,
+        "stream_backlog": 512,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 246.0338,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 106.7302,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 255.8856,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 279.2106,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 106.0384,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 828.162,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 305.1328,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 105.396,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 3660.7056,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ]
+  ],
+  "after": [
+    [
+      {
+        "arrival_ns": 125.9424,
+        "backlog": 0,
+        "coalesce_ns": 23.3016,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 128.1842,
+        "backlog": 0,
+        "coalesce_ns": 22.6632,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 152.714,
+        "backlog": 64,
+        "coalesce_ns": 47.1692,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 154.8602,
+        "backlog": 64,
+        "coalesce_ns": 47.353,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 175.864,
+        "backlog": 512,
+        "coalesce_ns": 64.4992,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 176.2642,
+        "backlog": 512,
+        "coalesce_ns": 64.6036,
+        "max_sessions": 2
+      },
+      {
+        "budget_ns": 107.3842,
+        "stream_backlog": 0,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 108.971,
+        "stream_backlog": 64,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 112.1668,
+        "stream_backlog": 512,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 110.9104,
+        "stream_backlog": 0,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 442.9786,
+        "stream_backlog": 64,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 3086.1064,
+        "stream_backlog": 512,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 237.2458,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 105.3804,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 242.2892,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 269.9458,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 106.3694,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 814.2866,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 297.2268,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 107.5682,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 3664.7968,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ],
+    [
+      {
+        "arrival_ns": 127.2282,
+        "backlog": 0,
+        "coalesce_ns": 23.627,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 128.6824,
+        "backlog": 0,
+        "coalesce_ns": 22.6736,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 157.1092,
+        "backlog": 64,
+        "coalesce_ns": 48.133,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 152.9626,
+        "backlog": 64,
+        "coalesce_ns": 47.9964,
+        "max_sessions": 2
+      },
+      {
+        "arrival_ns": 178.8666,
+        "backlog": 512,
+        "coalesce_ns": 63.1966,
+        "max_sessions": null
+      },
+      {
+        "arrival_ns": 178.5332,
+        "backlog": 512,
+        "coalesce_ns": 63.8434,
+        "max_sessions": 2
+      },
+      {
+        "budget_ns": 106.1338,
+        "stream_backlog": 0,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 108.5006,
+        "stream_backlog": 64,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 114.552,
+        "stream_backlog": 512,
+        "stream_position": "first"
+      },
+      {
+        "budget_ns": 107.9862,
+        "stream_backlog": 0,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 454.5646,
+        "stream_backlog": 64,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 3071.6688,
+        "stream_backlog": 512,
+        "stream_position": "last"
+      },
+      {
+        "budget_ns": 238.1476,
+        "peer": "pinned",
+        "plans": 4
+      },
+      {
+        "budget_ns": 107.5716,
+        "peer": "bound",
+        "plans": 4
+      },
+      {
+        "budget_ns": 242.3226,
+        "peer": "unconstrained",
+        "plans": 4
+      },
+      {
+        "budget_ns": 273.4978,
+        "peer": "pinned",
+        "plans": 128
+      },
+      {
+        "budget_ns": 106.1566,
+        "peer": "bound",
+        "plans": 128
+      },
+      {
+        "budget_ns": 814.2064,
+        "peer": "unconstrained",
+        "plans": 128
+      },
+      {
+        "budget_ns": 295.5132,
+        "peer": "pinned",
+        "plans": 512
+      },
+      {
+        "budget_ns": 105.7694,
+        "peer": "bound",
+        "plans": 512
+      },
+      {
+        "budget_ns": 3672.2224,
+        "peer": "unconstrained",
+        "plans": 512
+      }
+    ]
+  ]
+}

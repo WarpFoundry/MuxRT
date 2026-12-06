@@ -1,0 +1,110 @@
+{
+  "08b-long": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/pinned-routing/screen-language/08b-long.jsonl.gz",
+      "requests": 128,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.6984055781249969,
+      "mean_decode_window_delta_ms": 0.30667818750000053,
+      "mean_outside_decode_delta_ms": 0.39172739062499634
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/pinned-routing/screen-language/08b-long.jsonl.gz",
+      "requests": 128,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.6984055781249969,
+      "mean_decode_window_delta_ms": 0.30667818750000053,
+      "mean_outside_decode_delta_ms": 0.39172739062499634
+    }
+  },
+  "08b-short": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/in-flight-deadlines/language/08b-short.jsonl.gz",
+      "requests": 48,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.7063369374999992,
+      "mean_decode_window_delta_ms": 0.31009139583333273,
+      "mean_outside_decode_delta_ms": 0.3962455416666663
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/in-flight-deadlines/language/08b-short.jsonl.gz",
+      "requests": 48,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.7063369374999992,
+      "mean_decode_window_delta_ms": 0.31009139583333273,
+      "mean_outside_decode_delta_ms": 0.3962455416666663
+    }
+  },
+  "4b-long": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/probe-cases/final-language/4b-long.jsonl.gz",
+      "requests": 64,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.11587824999999752,
+      "mean_decode_window_delta_ms": 0.30993487500000083,
+      "mean_outside_decode_delta_ms": -0.1940566250000033
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/replica-admission/language/4b-long.jsonl.gz",
+      "requests": 64,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.2166264531249947,
+      "mean_decode_window_delta_ms": 0.28782631250000756,
+      "mean_outside_decode_delta_ms": -0.07119985937501286
+    }
+  },
+  "4b-short": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/language/4b-short.jsonl.gz",
+      "requests": 42,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.3305785714285725,
+      "mean_decode_window_delta_ms": 0.12519795238095535,
+      "mean_outside_decode_delta_ms": 0.20538061904761712
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/ready-routes/language/4b-short.jsonl.gz",
+      "requests": 42,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.3716293333333335,
+      "mean_decode_window_delta_ms": 0.11181378571428559,
+      "mean_outside_decode_delta_ms": 0.25981554761904785
+    }
+  },
+  "8b-long": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/worker-model-views/directory-language/8b-long.jsonl.gz",
+      "requests": 64,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.4061529062499875,
+      "mean_decode_window_delta_ms": 0.3453322187499981,
+      "mean_outside_decode_delta_ms": 0.060820687499989395
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/worker-model-views/directory-language/8b-long.jsonl.gz",
+      "requests": 64,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.4061529062499875,
+      "mean_decode_window_delta_ms": 0.3453322187499981,
+      "mean_outside_decode_delta_ms": 0.060820687499989395
+    }
+  },
+  "8b-short": {
+    "decode_tok_s": {
+      "source": "tests/evidence/stage-composition/owner-routing/continuation-clock/deadline-language/8b-short.jsonl.gz",
+      "requests": 42,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.16955402380953005,
+      "mean_decode_window_delta_ms": 0.10720335714285778,
+      "mean_outside_decode_delta_ms": 0.0623506666666723
+    },
+    "request_tok_s": {
+      "source": "tests/evidence/stage-composition/plugin-boundaries/terminal-profiling/language/8b-short.jsonl.gz",
+      "requests": 42,
+      "single_token_requests": 0,
+      "mean_total_delta_ms": 0.28761823809524334,
+      "mean_decode_window_delta_ms": 0.098927190476191,
+      "mean_outside_decode_delta_ms": 0.1886910476190523
+    }
+  }
+}

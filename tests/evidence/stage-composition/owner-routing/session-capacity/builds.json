@@ -1,0 +1,17 @@
+{
+  "control": "7af21b3",
+  "candidate": "6990ed2",
+  "binaries": {
+    "before": "5206121bf9437d9176d5dd1bbd5e9ad8806924d50757d4cf9bcc7d03525588b1",
+    "after": "3ecfea49223e7a7e805b747cbc3cad0aa2e98aadb80ad264175190856fc24fd7"
+  },
+  "benchmarks": {
+    "before": "50d7afb2c19f5133923fe2e4502c60d0d92a7c9521c96550a0c43644e9f4e2da",
+    "after": "0312f363f395b8ce2bef9bb24698aa3479aac652bedbd5ed62b0bb568cdfcd1a"
+  },
+  "tests": {
+    "workspace": 198,
+    "sdk": 11,
+    "report": 6
+  }
+}

@@ -13,17 +13,17 @@ def greedy_commit(proposed, target_tokens, remaining, stop_ids=()):
     """
     if len(target_tokens) != len(proposed) + 1 or remaining < 0:
         raise ValueError("greedy verification needs one extra target prediction and a nonnegative limit")
+    if not remaining:
+        return [], 0
     emitted = []
-    accepted = 0
-    for i in range(min(remaining, len(target_tokens))):
-        token = target_tokens[i]
+    for expected, token in zip(proposed, target_tokens):
         emitted.append(token)
-        if i == len(proposed) or token != proposed[i]:
-            break
-        accepted += 1
-        if token in stop_ids:
-            break
-    return emitted, accepted
+        if token != expected:
+            return emitted, len(emitted) - 1
+        if len(emitted) == remaining or token in stop_ids:
+            return emitted, len(emitted)
+    emitted.append(target_tokens[-1])
+    return emitted, len(proposed)
 
 
 def decode_slice(advance, state, *, max_rounds, budget_ms=None):

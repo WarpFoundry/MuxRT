@@ -1,0 +1,13 @@
+{
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+  "sdk_sha256": "0e81c8ea310574ec7aa1f94dee8d689ba485b8f78e4d51ca350942192b263e7d",
+  "original_source": "5265d2315ba65f1d20926398834b63873b9dbb2250d53e9e89271d0568ea3e65",
+  "rust_tests": {
+    "workspace": 210,
+    "standalone": 22
+  },
+  "historical_language_records": {
+    "tree-panel.json": 2,
+    "final-panel.json": 0
+  }
+}

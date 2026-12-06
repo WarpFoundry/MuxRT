@@ -1,0 +1,92 @@
+{
+  "control": {
+    "4b-short": {
+      "decode_tok_s": 250.17827459436847,
+      "request_tok_s": 219.50110794388715
+    },
+    "8b-short": {
+      "decode_tok_s": 218.34776577860615,
+      "request_tok_s": 188.85933167824018
+    }
+  },
+  "candidate": {
+    "08b-long": {
+      "decode_tok_s": 366.91210529072845,
+      "request_tok_s": 351.6514698754056
+    },
+    "08b-short": {
+      "decode_tok_s": 372.8874756916655,
+      "request_tok_s": 336.1756679281773
+    },
+    "4b-long": {
+      "decode_tok_s": 124.70177054523295,
+      "request_tok_s": 119.60098002113027
+    },
+    "4b-short": {
+      "decode_tok_s": 249.96428165343903,
+      "request_tok_s": 219.1996767737671
+    },
+    "8b-long": {
+      "decode_tok_s": 112.50223237382157,
+      "request_tok_s": 105.62707965183897
+    },
+    "8b-short": {
+      "decode_tok_s": 218.38688098702326,
+      "request_tok_s": 188.86369580918404
+    }
+  },
+  "validation": {
+    "4b-long": {
+      "decode_tok_s": 124.24893575414265,
+      "request_tok_s": 119.16412276198267
+    },
+    "4b-short": {
+      "decode_tok_s": 250.0262624430032,
+      "request_tok_s": 219.21838650386172
+    },
+    "8b-short": {
+      "decode_tok_s": 218.31899538292802,
+      "request_tok_s": 188.77768483416307
+    }
+  },
+  "reverse": {
+    "4b-long": {
+      "decode_tok_s": 124.71890839325907,
+      "request_tok_s": 119.63645969865597
+    },
+    "4b-short": {
+      "decode_tok_s": 249.97088266699262,
+      "request_tok_s": 219.13140384360494
+    },
+    "8b-short": {
+      "decode_tok_s": 218.2851570660519,
+      "request_tok_s": 188.85470830692918
+    }
+  },
+  "qualified": {
+    "08b-long": {
+      "decode_tok_s": 367.10300850004046,
+      "request_tok_s": 351.81784364476556
+    },
+    "08b-short": {
+      "decode_tok_s": 372.5761400363734,
+      "request_tok_s": 336.20764519849786
+    },
+    "4b-long": {
+      "decode_tok_s": 124.69347074625793,
+      "request_tok_s": 119.59433268109414
+    },
+    "4b-short": {
+      "decode_tok_s": 250.00459997598298,
+      "request_tok_s": 219.18717549274453
+    },
+    "8b-long": {
+      "decode_tok_s": 112.28162356706457,
+      "request_tok_s": 105.41498695673778
+    },
+    "8b-short": {
+      "decode_tok_s": 218.32712744648228,
+      "request_tok_s": 188.83901634075056
+    }
+  }
+}

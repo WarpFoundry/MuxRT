@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Worker-local verification and cache ownership
+
+CUDA page allocation and cross-stream reuse now live in the CUDA backend. Speculative proposal indexing lives in the decoding plugin. Existing ABI imports retain the same objects. A four-start hardware regression also verifies that changing an installed verifier behind a stable ABI import triggers a new fixed-grant profile. All 388 frozen generation sequences matched in the verifier qualification. The final six-panel run reached zero of twelve historical throughput records. [Device measurements, throughput and reproduction](../tests/evidence/stage-composition/plugin-boundaries/verification-helpers/README.md)
+
 ## Stage-local memory providers and placement
 
 A split ASR release bound an installed buffer provider through the regular package, plan and worker interfaces. An incompatible forward was rejected during placement. SDK and service reproduced the transcription. Interleaved sessions and cancellation preserved device state. The isolated handoff saved 6 microseconds at the median. Under four-model contention, speech P95 changed from 37.69 to 35.57 ms and generation P95 from 370.79 to 371.12 ms. Both arms met every speech deadline. Retention stays opt-in. Six unchanged language panels reproduced all 388 outputs and fell short of their twelve historical rate records. [Bindings, measurements and reproducible commands](../tests/evidence/stage-composition/plugin-boundaries/deferred-snapshots/README.md)

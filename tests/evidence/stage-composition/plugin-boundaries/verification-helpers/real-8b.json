@@ -1,0 +1,30 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "calls": 51,
+  "loops": 1500,
+  "trace_sha256": "e8544b436f4f91081ae98866f2f448f13faf2674076c4411d74fe64e05ac16b9",
+  "control_sha256": "5265d2315ba65f1d20926398834b63873b9dbb2250d53e9e89271d0568ea3e65",
+  "candidate_sha256": "aefd98f52df1a0fee1878b09bee7bb597b933df11012c122f0cb99eec614452b",
+  "ns_per_call": {
+    "control": [
+      2118.9603790849674,
+      2127.304248366013,
+      2124.008209150327,
+      2126.06691503268,
+      2125.0658039215687,
+      2109.268091503268
+    ],
+    "candidate": [
+      715.3791633986928,
+      713.7721568627451,
+      731.1932418300654,
+      713.1391111111111,
+      715.199568627451,
+      710.21922875817
+    ]
+  },
+  "median_ns": {
+    "control": 2124.5370065359475,
+    "candidate": 714.4858627450981
+  }
+}

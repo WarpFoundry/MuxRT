@@ -1,0 +1,26 @@
+{
+  "4b": {
+    "xpress_refiner.py:ProjectedRefiner.__call__ > dflash_block.py:DFlash.proposals > dflash_block.py:DFlash.round": {
+      "launches": 47,
+      "median_ms": 2.192415952682495,
+      "total_ms": 103.09286427497864
+    },
+    "speculative_graph.py:TargetGraph.verify > dense_verifier.py:DenseTransaction.verify > dflash_block.py:DFlash.round": {
+      "launches": 48,
+      "median_ms": 22.680767059326172,
+      "total_ms": 1088.908348083496
+    }
+  },
+  "8b": {
+    "projected_tree.py:ProjectedTree.project_top_two > dspark.py:DSpark.tree_rounds > dspark.py:DSpark._rounds": {
+      "launches": 51,
+      "median_ms": 1.7991679906845093,
+      "total_ms": 93.5885124206543
+    },
+    "speculative_graph.py:TargetGraph.verify > dense_verifier.py:DenseTransaction.verify > dspark.py:DSpark.tree_rounds": {
+      "launches": 51,
+      "median_ms": 24.71833610534668,
+      "total_ms": 1260.582525253296
+    }
+  }
+}

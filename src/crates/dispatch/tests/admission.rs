@@ -5891,3 +5891,22 @@ fn expiry_wake_follows_live_deadlines_across_removal_and_id_reuse() {
     assert!(d.expire_replies().is_empty());
     assert_eq!(d.next_deadline_in(), None);
 }
+
+#[test]
+fn cancelling_the_inflight_wake_owner_keeps_the_next_request_timer() {
+    use std::time::Duration;
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    let mut first = job("running", "large", 0);
+    first.deadline_ms = Some(60_000);
+    d.add(first).unwrap();
+    let _running = step(&mut d, "running");
+    let mut next = job("queued", "other", 0);
+    next.deadline_ms = Some(120_000);
+    d.add(next).unwrap();
+    assert!(!d.cancel("running").unwrap());
+    assert!(d.expire_replies().is_empty());
+    let left = d.next_deadline_in().unwrap();
+    assert!(left > Duration::from_secs(110) && left <= Duration::from_secs(120));
+    assert!(d.cancel("queued").unwrap());
+    assert!(d.next_deadline_in().is_none());
+}

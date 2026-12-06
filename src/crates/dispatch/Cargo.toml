@@ -22,3 +22,8 @@ harness = false
 name = "deadline_routes"
 path = "../../../tests/benchmarks/scheduler_ticks/deadline_routes.rs"
 harness = false
+
+[[bench]]
+name = "busy_admission"
+path = "../../../tests/benchmarks/scheduler_ticks/busy_admission.rs"
+harness = false

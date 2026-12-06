@@ -29,6 +29,16 @@ def dispatch_overlap_ms(start, end, turns):
     return by_label
 
 
+def measured_turn(turn):
+    timing = turn.get("resources") or {}
+    row = {k: turn[k] for k in ("phase", "dispatch_us", "finish_us", "work", "tokens") if k in turn}
+    row["worker_us"] = timing.get("worker_step_us")
+    for key in ("worker_open_us", "worker_append_us"):
+        if key in timing:
+            row[key] = timing[key]
+    return row
+
+
 def attribute_chunks(chunks, trace, peer_turns):
     """Attribute service-clock intervals from accepted input to its next boundary."""
     groups = {}
@@ -56,11 +66,7 @@ def attribute_chunks(chunks, trace, peer_turns):
             asr_dispatch_ms=occupied / 1000,
             between_turns_ms=(end - first - occupied) / 1000,
             competing_dispatch_ms=dispatch_overlap_ms(accepted, end, peer_turns),
-            turns=[
-                dict(phase=t["phase"], tokens=t["tokens"], dispatch_us=t["dispatch_us"],
-                     finish_us=t["finish_us"], worker_us=(t.get("resources") or {}).get("worker_step_us"))
-                for t in turns
-            ],
+            turns=[measured_turn(t) for t in turns],
         )
 
 
@@ -264,21 +270,11 @@ def main():
                                 role=role,
                                 **({"verification": {k: value[k] for k in
                                     ("proposed_tokens", "accepted_tokens", "verification_steps")
-                                    if k in value}, "generation_turns": [
-                                    dict(phase=t["phase"], dispatch_us=t["dispatch_us"],
-                                         finish_us=t["finish_us"], work=t["work"],
-                                         worker_us=(t.get("resources") or {}).get("worker_step_us"))
-                                    for t in trace
-                                ], "prefill_turns": [
+                                    if k in value}, "prefill_turns": [
                                     {k: t[k] for k in ("phase", "dispatch_us", "finish_us")}
                                     for t in trace if t["phase"].startswith("prefill")
                                 ]} if role == "generation" else {}),
-                                **({"embedding_turns": [
-                                    dict(phase=t["phase"], work=t["work"], dispatch_us=t["dispatch_us"],
-                                         finish_us=t["finish_us"],
-                                         worker_us=(t.get("resources") or {}).get("worker_step_us"))
-                                    for t in trace
-                                ]} if role == "embedding" else {}),
+                                **{role + "_turns": [measured_turn(t) for t in trace]},
                                 **wall,
                                 queue_ms=reply["first_dispatch_ms"],
                                 first_dispatch_us=trace[0]["dispatch_us"],

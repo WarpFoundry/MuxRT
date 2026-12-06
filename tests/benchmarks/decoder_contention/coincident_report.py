@@ -61,7 +61,8 @@ def blocking_turns(run, waiting, begin_us, end_us):
             if overlap > 0:
                 hits.append(dict(role=role, due_s=row["due_s"], phase=turn["phase"],
                                  dispatch_us=start, turn_us=finish - start, overlap_us=overlap,
-                                 work=turn.get("work"), worker_step_us=turn.get("worker_us")))
+                                 work=turn.get("work"), worker_step_us=turn.get("worker_us"),
+                                 **{k: turn[k] for k in ("worker_open_us", "worker_append_us") if k in turn}))
     return sorted(hits, key=lambda turn: turn["dispatch_us"])
 
 

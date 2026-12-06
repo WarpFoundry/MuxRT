@@ -5,7 +5,7 @@
 | [src/crates](../src/crates) | Rust workspace members. The scheduler is in [dispatch](../src/crates/dispatch), the CLI and SDK in [muxrt](../src/crates/muxrt), the shared protocol in [contracts](../src/crates/contracts), and host checkpoint storage in [host-state](../src/crates/host-state). |
 | [src/runtime](../src/runtime) | Shared Python worker protocol, model package loading, session state, and cache management. |
 | [src/runtime/planning](../src/runtime/planning) | The local catalog reads the release, checks plugin declarations and constructs device plans here. The worker imports the selected code and owns the live runner in [activation.py](../src/runtime/activation.py). |
-| [src/plugins](../src/plugins) | Implementations for [devices](../src/plugins/devices), [speculative decoding](../src/plugins/decoding), [operators](../src/plugins/operators), [memory extensions](../src/plugins/memory), and [HTTP protocols](../src/plugins/http). |
+| [src/plugins](../src/plugins) | Implementations for [devices](../src/plugins/devices), [task runners](../src/plugins/tasks), [speculative decoding](../src/plugins/decoding), [operators](../src/plugins/operators), [memory extensions](../src/plugins/memory), [result encoding](../src/plugins/transport) and [HTTP protocols](../src/plugins/http). |
 | [src/native](../src/native) | The Intel NPU graph interface, and public headers. |
 | [tools](../tools) | Build utilities, catalog generation, artifact publication, and the HTTP gateway. |
 | [examples](../examples) | Runnable examples and sample model packages. |
@@ -27,6 +27,9 @@
 flowchart TD
     API[Shared service] --> Plan[Resolve deployment and stage contracts]
     SDK[Offline SDK] --> Plan
+    ABI[Python plugin declarations] -.-> Plan
+    ABI -.-> Worker
+    Store[Release store] -->|Cold release availability| Control
     Plan -->|Service plan| Control[Machine admission and dispatch]
     Plan -->|Standalone plan| Instance[Instance executor]
     Control -->|Grant and scheduled turn| Instance
@@ -86,8 +89,8 @@ The resolved plan belongs to the host. A model factory receives a private config
 The dispatcher indexes explicit plan IDs when it validates the catalog. A pinned
 request uses that index during admission and routing, then checks the selected
 plan's task, input constraints, device health and memory budget. The shared
-service uses the same lookup to sample release availability. Workers receive the
-resolved plan after admission. [Plan lookup](../src/crates/dispatch/src/queue/routing.rs)
+service samples the release store for matching cold plans. A warm request
+uses the resident worker, and a replacement checks the store again at startup. [Plan lookup](../src/crates/dispatch/src/queue/routing.rs)
 
 A new model family supplies its stage sequence through the model package. An existing family with a different kernel or decoder can select a new stage provider under the same contract. A new device implements discovery and execution in the device layer. An independently loaded SDK instance uses the execution and implementation layers directly, while the shared service adds machine-wide scheduling.
 

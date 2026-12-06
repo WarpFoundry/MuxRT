@@ -108,7 +108,7 @@ An ABI 1 runner may advertise `"input_tick": true` alongside the successful `loa
 
 ### Worker-local memory providers
 
-A trusted device queue can set `worker_env.MUXRT_WORKER_MEMORY_PROVIDER` to an installed Python module. A static catalog can set the same variable in the worker plugin's `env`. The cooperative worker imports that module on its first memory operation. An ABI 1 catalog that omits the setting uses the bundled CUDA implementation for a CUDA physical domain. A package-managed backend, including Intel NPU graph backing, may confirm its own fixed allocation during activation.
+A trusted device queue can set `worker_env.MUXRT_WORKER_MEMORY_PROVIDER` to an installed Python module. A static catalog can set the same variable in the worker plugin's `env`. The cooperative worker captures the selection at launch and imports that module on its first memory operation. Subsequent changes to the environment inside a loaded model leave that selection intact. An ABI 1 catalog that omits the setting uses the bundled CUDA implementation for a CUDA physical domain. A package-managed backend, including Intel NPU graph backing, may confirm its own fixed allocation during activation.
 
 | Operation | Provider contract |
 | --- | --- |

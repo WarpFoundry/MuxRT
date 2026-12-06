@@ -34,6 +34,24 @@ class WorkerMemoryProvider(unittest.TestCase):
             self.assertIn("absent_site_memory", replies[2]["error"])
             self.assertEqual(replies[3]["ok"]["output"], [3])
 
+    def test_model_load_cannot_redirect_later_measurements(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "chosen.py").write_text("def profile_memory(domain, reset): return {'value': 42}\n")
+            model = root / "model.py"
+            model.write_text(
+                "import os\n"
+                "def load_model(context):\n"
+                "    os.environ['MUXRT_WORKER_MEMORY_PROVIDER'] = 'different_memory'\n"
+                "    return lambda task, data: data\n"
+            )
+            plan = dict(compute=["site:0"], options=dict(entry=str(model), revision="one"))
+            loaded, sampled = self.run_frames([
+                dict(op="load", plan=plan), dict(op="profile_memory", domain="site:0", reset=True),
+            ], MUXRT_WORKER_MEMORY_PROVIDER="chosen", PYTHONPATH=tmp)
+            self.assertTrue(loaded["stateless_infer"])
+            self.assertEqual(sampled, {"ok": {"value": 42}})
+
     def test_site_sampler_is_independent_of_the_allocator(self):
         with TemporaryDirectory() as tmp:
             provider = Path(tmp) / "sample_only.py"

@@ -1,6 +1,7 @@
 """Compare CPU verification time for two decoder implementations on identical token IDs."""
 
 import argparse
+import gzip
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
@@ -41,6 +42,34 @@ def cases():
             yield "greedy_tree_commit", width, scenario, (tokens, predicted, children, limit, stops)
 
 
+def replay(control, candidate, trace, loops):
+    with gzip.open(trace, "rt") as stream:
+        capture = json.load(stream)
+    timed = {}
+    for name, source in (("control", control), ("candidate", candidate)):
+        module = load(source)
+        calls = []
+        for operation, args, expected in capture["calls"]:
+            args = (*args[:-1], set(args[-1]))
+            fn = getattr(module, operation)
+            assert list(fn(*args)) == expected
+            calls.append((fn, args))
+        timed[name] = calls
+    samples = {name: [] for name in timed}
+    for name in ("control", "candidate", "candidate", "control") * 3:
+        calls = timed[name]
+        begin = perf_counter_ns()
+        for _ in range(loops):
+            for fn, args in calls:
+                fn(*args)
+        samples[name].append((perf_counter_ns() - begin) / (loops * len(calls)))
+    return dict(plan=capture["plan"], calls=len(capture["calls"]), loops=loops,
+                trace_sha256=sha256(trace.read_bytes()).hexdigest(),
+                control_sha256=sha256(control.read_bytes()).hexdigest(),
+                candidate_sha256=sha256(candidate.read_bytes()).hexdigest(),
+                ns_per_call=samples, median_ns={name: median(v) for name, v in samples.items()})
+
+
 def benchmark(control, candidate, loops):
     modules = dict(control=load(control), candidate=load(candidate))
     rows = []
@@ -68,7 +97,10 @@ if __name__ == "__main__":
     for field in ("control", "candidate", "output"):
         parser.add_argument(field, type=Path)
     parser.add_argument("--loops", type=int, default=20000)
+    parser.add_argument("--recorded-inputs", type=Path, help="replay the exact calls from a diagnostic service run")
     args = parser.parse_args()
     if args.loops < 1:
         parser.error("loops must be positive")
-    args.output.write_text(json.dumps(benchmark(args.control, args.candidate, args.loops), indent=2) + "\n")
+    result = (replay(args.control, args.candidate, args.recorded_inputs, args.loops)
+              if args.recorded_inputs else benchmark(args.control, args.candidate, args.loops))
+    args.output.write_text(json.dumps(result, indent=2) + "\n")

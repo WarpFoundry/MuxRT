@@ -39,3 +39,9 @@ sha2 = "0.10"
 tempfile = "3"
 rustix = { version = "1", features = ["fs", "event", "time"] }
 host-state = { path = "../host-state" }
+
+[[bench]]
+name = "resumed_batch_pipe"
+path = "../../../tests/benchmarks/scheduler_ticks/resumed_batch_pipe.rs"
+required-features = ["scheduler"]
+harness = false

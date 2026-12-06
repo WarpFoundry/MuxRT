@@ -1,0 +1,54 @@
+{
+  "plan": "dflash-comparison@269a459a0bfc16630a9615fd0d9dbbc40485ad122738e57d74282698d2e41ece@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+  "model": "dflash-comparison",
+  "revision": "269a459a0bfc16630a9615fd0d9dbbc40485ad122738e57d74282698d2e41ece",
+  "profile": "dflash",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 245997,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "verify": {
+        "mlp_gate": "captured-packed-gate",
+        "prediction": "graph-tiled-argmax",
+        "target": "shared-mask-residual"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "draft_cache_bytes": 14745600,
+        "draft_cache_positions": 720,
+        "proposed_tokens": 150,
+        "ready": true,
+        "verification_steps": 10
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 7461.9944139849395,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "f19a58cf6929343f17caa2279081dc5ca16495039a22d6ad9b314f29ca4bee39",
+  "controller_sha256": "ff355c61697cd6c0fac783983e592cc6d0e4cc0f4521193c3f95f0283f29ad52"
+}

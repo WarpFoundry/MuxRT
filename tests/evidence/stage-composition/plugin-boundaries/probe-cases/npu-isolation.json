@@ -1,0 +1,20 @@
+{
+  "error": "plugin compiled-ddim startup case 2: startup probe failed for plugin compiled-ddim in bad-probe-plan: latent requires 2 contiguous native fp32 elements",
+  "peer": {
+    "device": "npu:0000:00:0b.0",
+    "hidden_channels": 2,
+    "latent": [
+      0.86590576171875,
+      -0.27581787109375
+    ]
+  },
+  "owners": [
+    {
+      "kind": "resident",
+      "plan": "latent-denoiser@c5d8d35e7510e7b7e40f39cb2938e85ce03eebd9832443e113337c0982107c9c@npu:0000:00:0b.0",
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    }
+  ]
+}

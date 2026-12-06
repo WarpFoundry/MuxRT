@@ -1,0 +1,80 @@
+{
+  "control-a": {
+    "rates": {
+      "decode_tok_s": 217.11067511888754,
+      "request_tok_s": 187.99890691196867
+    },
+    "ready_ms": 19365.679904993158,
+    "revision": "35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318",
+    "first_mbpp_ms": [
+      346.53211,
+      308.43719000000004,
+      308.537425
+    ]
+  },
+  "warm-a": {
+    "rates": {
+      "decode_tok_s": 217.5285449576447,
+      "request_tok_s": 188.15768633218107
+    },
+    "ready_ms": 15730.77917797491,
+    "revision": "9ff85bba987df496174dfb0feec2714b0a428d3da0294083040f50ec7bd0d51f",
+    "first_mbpp_ms": [
+      309.098539,
+      308.67200299999996,
+      308.788793
+    ]
+  },
+  "warm-b": {
+    "rates": {
+      "decode_tok_s": 217.64403836438413,
+      "request_tok_s": 188.314256751523
+    },
+    "ready_ms": 16530.344638973475,
+    "revision": "9ff85bba987df496174dfb0feec2714b0a428d3da0294083040f50ec7bd0d51f",
+    "first_mbpp_ms": [
+      309.004242,
+      308.612375,
+      308.188961
+    ]
+  },
+  "control-b": {
+    "rates": {
+      "decode_tok_s": 217.3381127392724,
+      "request_tok_s": 188.16300793809393
+    },
+    "ready_ms": 13919.448898988776,
+    "revision": "35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318",
+    "first_mbpp_ms": [
+      330.250187,
+      308.719982,
+      308.120882
+    ]
+  },
+  "diagnostic": {
+    "rates": {
+      "decode_tok_s": 217.3053962668858,
+      "request_tok_s": 188.09862570007041
+    },
+    "ready_ms": 12993.32960601896,
+    "revision": "7723c55921c7156c59af1887593705c320b3650c76bf8e374d8f3edbdc978455",
+    "first_mbpp_ms": [
+      333.260282,
+      309.896737,
+      309.288467
+    ]
+  },
+  "declared-a": {
+    "rates": {
+      "decode_tok_s": 217.83964511552082,
+      "request_tok_s": 188.55900834106978
+    },
+    "ready_ms": 14314.829025999643,
+    "revision": "5c837ec7e6dcfd72ab1f829fe743c41fb4fa71107a91d6b586a602894aa799ad",
+    "first_mbpp_ms": [
+      308.605557,
+      308.34308500000003,
+      308.600756
+    ]
+  }
+}

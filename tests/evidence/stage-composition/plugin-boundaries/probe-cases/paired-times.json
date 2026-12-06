@@ -1,0 +1,638 @@
+{
+  "record": [
+    {
+      "id": "gsm8k/0",
+      "repeat": 0,
+      "decode_ms": 216.159132
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 0,
+      "decode_ms": 276.53749
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 0,
+      "decode_ms": 214.927696
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 0,
+      "decode_ms": 246.096528
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 0,
+      "decode_ms": 309.92560299999997
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 0,
+      "decode_ms": 310.754544
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 0,
+      "decode_ms": 216.289931
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 0,
+      "decode_ms": 338.637385
+    },
+    {
+      "id": "math500/0",
+      "repeat": 0,
+      "decode_ms": 218.18072999999998
+    },
+    {
+      "id": "math500/1",
+      "repeat": 0,
+      "decode_ms": 217.52265200000002
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 0,
+      "decode_ms": 327.688018
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 0,
+      "decode_ms": 339.42857799999996
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 0,
+      "decode_ms": 497.196842
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 0,
+      "decode_ms": 343.148542
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 1,
+      "decode_ms": 218.044085
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 1,
+      "decode_ms": 277.57733099999996
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 1,
+      "decode_ms": 217.833777
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 1,
+      "decode_ms": 247.830029
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 1,
+      "decode_ms": 309.048889
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 1,
+      "decode_ms": 308.958511
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 1,
+      "decode_ms": 216.103453
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 1,
+      "decode_ms": 337.441224
+    },
+    {
+      "id": "math500/0",
+      "repeat": 1,
+      "decode_ms": 217.667629
+    },
+    {
+      "id": "math500/1",
+      "repeat": 1,
+      "decode_ms": 217.306176
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 1,
+      "decode_ms": 308.124202
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 1,
+      "decode_ms": 338.458908
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 1,
+      "decode_ms": 494.692621
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 1,
+      "decode_ms": 341.71825700000005
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 2,
+      "decode_ms": 218.532792
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 2,
+      "decode_ms": 277.890408
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 2,
+      "decode_ms": 217.118105
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 2,
+      "decode_ms": 247.58042899999998
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 2,
+      "decode_ms": 308.961129
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 2,
+      "decode_ms": 308.779915
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 2,
+      "decode_ms": 215.85270400000002
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 2,
+      "decode_ms": 337.727577
+    },
+    {
+      "id": "math500/0",
+      "repeat": 2,
+      "decode_ms": 217.239071
+    },
+    {
+      "id": "math500/1",
+      "repeat": 2,
+      "decode_ms": 217.183088
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 2,
+      "decode_ms": 309.345238
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 2,
+      "decode_ms": 338.50882
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 2,
+      "decode_ms": 494.94186299999996
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 2,
+      "decode_ms": 341.66123999999996
+    }
+  ],
+  "preceding": [
+    {
+      "id": "gsm8k/0",
+      "repeat": 0,
+      "decode_ms": 215.940306
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 0,
+      "decode_ms": 276.626929
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 0,
+      "decode_ms": 215.484917
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 0,
+      "decode_ms": 246.342857
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 0,
+      "decode_ms": 309.941537
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 0,
+      "decode_ms": 311.037469
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 0,
+      "decode_ms": 216.275323
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 0,
+      "decode_ms": 339.416497
+    },
+    {
+      "id": "math500/0",
+      "repeat": 0,
+      "decode_ms": 218.292456
+    },
+    {
+      "id": "math500/1",
+      "repeat": 0,
+      "decode_ms": 217.73087999999998
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 0,
+      "decode_ms": 448.09639899999996
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 0,
+      "decode_ms": 339.439506
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 0,
+      "decode_ms": 497.80029399999995
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 0,
+      "decode_ms": 343.654318
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 1,
+      "decode_ms": 218.546072
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 1,
+      "decode_ms": 277.289742
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 1,
+      "decode_ms": 217.408107
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 1,
+      "decode_ms": 247.307388
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 1,
+      "decode_ms": 309.160012
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 1,
+      "decode_ms": 309.542521
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 1,
+      "decode_ms": 215.614054
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 1,
+      "decode_ms": 338.33129099999996
+    },
+    {
+      "id": "math500/0",
+      "repeat": 1,
+      "decode_ms": 217.628342
+    },
+    {
+      "id": "math500/1",
+      "repeat": 1,
+      "decode_ms": 217.29448000000002
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 1,
+      "decode_ms": 308.485913
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 1,
+      "decode_ms": 338.571371
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 1,
+      "decode_ms": 495.018696
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 1,
+      "decode_ms": 341.47463500000003
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 2,
+      "decode_ms": 218.194626
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 2,
+      "decode_ms": 277.610895
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 2,
+      "decode_ms": 217.685228
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 2,
+      "decode_ms": 247.942322
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 2,
+      "decode_ms": 309.188295
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 2,
+      "decode_ms": 309.51963900000004
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 2,
+      "decode_ms": 215.911437
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 2,
+      "decode_ms": 337.507054
+    },
+    {
+      "id": "math500/0",
+      "repeat": 2,
+      "decode_ms": 217.410987
+    },
+    {
+      "id": "math500/1",
+      "repeat": 2,
+      "decode_ms": 217.781295
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 2,
+      "decode_ms": 308.38790700000004
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 2,
+      "decode_ms": 338.532921
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 2,
+      "decode_ms": 495.373587
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 2,
+      "decode_ms": 342.381127
+    }
+  ],
+  "preceding-repeat": [
+    {
+      "id": "gsm8k/0",
+      "repeat": 0,
+      "decode_ms": 215.703747
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 0,
+      "decode_ms": 276.10624
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 0,
+      "decode_ms": 215.12625599999998
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 0,
+      "decode_ms": 246.242345
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 0,
+      "decode_ms": 309.949175
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 0,
+      "decode_ms": 310.73610099999996
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 0,
+      "decode_ms": 216.328345
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 0,
+      "decode_ms": 338.491818
+    },
+    {
+      "id": "math500/0",
+      "repeat": 0,
+      "decode_ms": 217.769382
+    },
+    {
+      "id": "math500/1",
+      "repeat": 0,
+      "decode_ms": 217.530405
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 0,
+      "decode_ms": 455.919466
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 0,
+      "decode_ms": 338.710281
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 0,
+      "decode_ms": 497.291025
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 0,
+      "decode_ms": 343.520883
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 1,
+      "decode_ms": 218.63011
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 1,
+      "decode_ms": 277.382622
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 1,
+      "decode_ms": 217.28661499999998
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 1,
+      "decode_ms": 247.193269
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 1,
+      "decode_ms": 308.445943
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 1,
+      "decode_ms": 308.979713
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 1,
+      "decode_ms": 215.417886
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 1,
+      "decode_ms": 337.387664
+    },
+    {
+      "id": "math500/0",
+      "repeat": 1,
+      "decode_ms": 217.226644
+    },
+    {
+      "id": "math500/1",
+      "repeat": 1,
+      "decode_ms": 216.977418
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 1,
+      "decode_ms": 308.61042399999997
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 1,
+      "decode_ms": 338.57218500000005
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 1,
+      "decode_ms": 494.38704
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 1,
+      "decode_ms": 341.373942
+    },
+    {
+      "id": "gsm8k/0",
+      "repeat": 2,
+      "decode_ms": 218.57331499999998
+    },
+    {
+      "id": "gsm8k/1",
+      "repeat": 2,
+      "decode_ms": 277.597711
+    },
+    {
+      "id": "gsm8k/2",
+      "repeat": 2,
+      "decode_ms": 217.180357
+    },
+    {
+      "id": "gsm8k/3",
+      "repeat": 2,
+      "decode_ms": 247.39313499999997
+    },
+    {
+      "id": "gsm8k/4",
+      "repeat": 2,
+      "decode_ms": 308.860472
+    },
+    {
+      "id": "gsm8k/5",
+      "repeat": 2,
+      "decode_ms": 309.054437
+    },
+    {
+      "id": "gsm8k/6",
+      "repeat": 2,
+      "decode_ms": 215.665741
+    },
+    {
+      "id": "gsm8k/7",
+      "repeat": 2,
+      "decode_ms": 337.630821
+    },
+    {
+      "id": "math500/0",
+      "repeat": 2,
+      "decode_ms": 216.896977
+    },
+    {
+      "id": "math500/1",
+      "repeat": 2,
+      "decode_ms": 217.312903
+    },
+    {
+      "id": "mbpp/0",
+      "repeat": 2,
+      "decode_ms": 308.954526
+    },
+    {
+      "id": "mbpp/1",
+      "repeat": 2,
+      "decode_ms": 338.901616
+    },
+    {
+      "id": "mt-bench/0",
+      "repeat": 2,
+      "decode_ms": 495.26543699999996
+    },
+    {
+      "id": "mt-bench/1",
+      "repeat": 2,
+      "decode_ms": 341.48257
+    }
+  ]
+}

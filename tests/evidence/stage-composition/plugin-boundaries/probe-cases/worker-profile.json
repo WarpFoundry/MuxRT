@@ -1,0 +1,137 @@
+[
+  {
+    "function": "<built-in method torch._C._nn.linear>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 460,
+    "second_calls": 460,
+    "self_delta_ms": 21.801827000000003,
+    "cumulative_delta_ms": 21.725675
+  },
+  {
+    "function": "<method 'tolist' of 'torch._C.TensorBase' objects>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 10,
+    "second_calls": 10,
+    "self_delta_ms": 1.03315100000001,
+    "cumulative_delta_ms": 1.03315100000001
+  },
+  {
+    "function": "<method 'to' of 'torch._C.TensorBase' objects>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 770,
+    "second_calls": 770,
+    "self_delta_ms": 0.061530999999999655,
+    "cumulative_delta_ms": 0.061530999999999655
+  },
+  {
+    "function": "<built-in method torch.cat>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 239,
+    "second_calls": 239,
+    "self_delta_ms": 0.04100000000000002,
+    "cumulative_delta_ms": 0.04100000000000002
+  },
+  {
+    "function": "forward",
+    "file": "modeling_qwen3.py",
+    "line": 59,
+    "first_calls": 220,
+    "second_calls": 220,
+    "self_delta_ms": 0.03531699999999999,
+    "cumulative_delta_ms": 0.12181300000000013
+  },
+  {
+    "function": "_call_impl",
+    "file": "module.py",
+    "line": 1777,
+    "first_calls": 900,
+    "second_calls": 900,
+    "self_delta_ms": -0.03182999999999984,
+    "cumulative_delta_ms": 21.868399000000004
+  },
+  {
+    "function": "forward",
+    "file": "modeling_qwen3.py",
+    "line": 135,
+    "first_calls": 10,
+    "second_calls": 10,
+    "self_delta_ms": 0.02636099999999992,
+    "cumulative_delta_ms": 0.049007
+  },
+  {
+    "function": "<built-in method torch._C._nn.scaled_dot_product_attention>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 50,
+    "second_calls": 50,
+    "self_delta_ms": -0.025164000000000047,
+    "cumulative_delta_ms": -0.025164000000000047
+  },
+  {
+    "function": "run",
+    "file": "jit.py",
+    "line": 547,
+    "first_calls": 3,
+    "second_calls": 3,
+    "self_delta_ms": -0.023394999999999996,
+    "cumulative_delta_ms": -0.047508999999999996
+  },
+  {
+    "function": "_linear_bf16_act_uint4_weight_impl",
+    "file": "tensor_core_tiled_layout.py",
+    "line": 74,
+    "first_calls": 150,
+    "second_calls": 150,
+    "self_delta_ms": -0.021666999999999954,
+    "cumulative_delta_ms": -0.019573999999999633
+  },
+  {
+    "function": "<method 'mean' of 'torch._C.TensorBase' objects>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 220,
+    "second_calls": 220,
+    "self_delta_ms": 0.020561999999999796,
+    "cumulative_delta_ms": 0.020561999999999796
+  },
+  {
+    "function": "_dispatch__torch_function__",
+    "file": "utils.py",
+    "line": 621,
+    "first_calls": 750,
+    "second_calls": 750,
+    "self_delta_ms": -0.019704,
+    "cumulative_delta_ms": -0.07615200000000033
+  },
+  {
+    "function": "_",
+    "file": "affine_quantized_tensor_ops.py",
+    "line": 267,
+    "first_calls": 150,
+    "second_calls": 150,
+    "self_delta_ms": -0.01784700000000001,
+    "cumulative_delta_ms": -0.07141699999999984
+  },
+  {
+    "function": "forward",
+    "file": "modeling.py",
+    "line": 87,
+    "first_calls": 50,
+    "second_calls": 50,
+    "self_delta_ms": -0.01556600000000006,
+    "cumulative_delta_ms": -0.002216000000002799
+  },
+  {
+    "function": "<built-in method torch.embedding>",
+    "file": "~",
+    "line": 0,
+    "first_calls": 10,
+    "second_calls": 10,
+    "self_delta_ms": 0.01453199999999999,
+    "cumulative_delta_ms": 0.01453199999999999
+  }
+]

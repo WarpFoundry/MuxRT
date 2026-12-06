@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Package-defined plugin readiness and instance activation
+
+The service and offline SDK share instance activation for stage binding, startup probes and fixed backing. An Intel NPU denoiser completed two additional cases. A failing sibling released its grant while the healthy instance continued serving. The final GPU executable reproduced all 388 frozen responses and reached four of twelve historical language rates. The four-model service also preserved reference outputs and fixed grants, with five contention records still open. [Hardware results, controls and traces](../tests/evidence/stage-composition/plugin-boundaries/probe-cases/README.md)
+
 ## Memory-aware yield routing and package-selected encoder handoffs
 
 An idle replica suppresses a cooperative yield only when it can admit the incoming work. CUDA and host-domain service tests exercised the one-MiB threshold. A Whisper release can expose multiple encoder boundaries and skip polling fences on a detached worker. The release carries its measured pool partition through both local and cloud resolution. GPU decisions at controlled arrival offsets had lower p95. The matched four-task and six language throughput gates remain open. [Hardware, corpus, scheduler and fidelity measurements](../tests/evidence/stage-composition/plugin-boundaries/encoder-handoff-grants/README.md)

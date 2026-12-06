@@ -1,0 +1,93 @@
+{
+  "plan": "dflash-comparison@24a81f7943d94cdd114d2bffabd834667b7dd98067afb94e9b50b5917b3a677a@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
+  "model": "dflash-comparison",
+  "revision": "24a81f7943d94cdd114d2bffabd834667b7dd98067afb94e9b50b5917b3a677a",
+  "profile": "dflash",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 42,
+  "worker": {
+    "pid": 245303,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "verify": {
+        "mlp_gate": "captured-packed-gate",
+        "prediction": "graph-tiled-argmax",
+        "target": "shared-mask-residual"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 12928
+    },
+    "plugin_warmups": {
+      "speculative_decoding": {
+        "draft_cache_bytes": 6881280,
+        "draft_cache_positions": 336,
+        "proposed_tokens": 150,
+        "ready": true,
+        "verification_steps": 10
+      }
+    },
+    "plugin_warmup_cases": {
+      "speculative_decoding": [
+        {
+          "draft_cache_bytes": 6881280,
+          "draft_cache_positions": 336,
+          "proposed_tokens": 45,
+          "ready": true,
+          "verification_steps": 3
+        },
+        {
+          "draft_cache_bytes": 6881280,
+          "draft_cache_positions": 336,
+          "proposed_tokens": 45,
+          "ready": true,
+          "verification_steps": 3
+        },
+        {
+          "draft_cache_bytes": 6881280,
+          "draft_cache_positions": 336,
+          "proposed_tokens": 45,
+          "ready": true,
+          "verification_steps": 3
+        },
+        {
+          "draft_cache_bytes": 6881280,
+          "draft_cache_positions": 336,
+          "proposed_tokens": 105,
+          "ready": true,
+          "verification_steps": 8
+        },
+        {
+          "draft_cache_bytes": 6881280,
+          "draft_cache_positions": 336,
+          "proposed_tokens": 105,
+          "ready": true,
+          "verification_steps": 8
+        }
+      ]
+    }
+  },
+  "manual_start_to_ready_ms": 12505.416697997134,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 64,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "6ed71646214d0b8d0c601766273491c9a5490f6d6e6ea4d5653c2b3213c64f3b",
+  "controller_sha256": "ff355c61697cd6c0fac783983e592cc6d0e4cc0f4521193c3f95f0283f29ad52"
+}

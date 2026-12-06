@@ -3,7 +3,7 @@
 from runtime.planning.plugins import parse_entrypoint, release_entrypoint
 from runtime.planning.stage_placement import check_stage_placement, same_stage_contract
 from runtime.planning.release import (
-    ENTRY, MANIFEST, artifacts, definition, package_file, release_revision,
+    ENTRY, MANIFEST, artifacts, definition, package_file, read_package, release_revision,
 )
 from runtime.planning.targets import (
     budget, build_target, describe, describe_release, describe_targets, target_profiles, valid_pointer,

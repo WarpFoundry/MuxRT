@@ -1,6 +1,5 @@
 """Construct device plans from a model's declarative ABI, without importing its code."""
 
-import json
 import re
 from urllib.parse import quote
 
@@ -12,7 +11,7 @@ from .device_binding import bind_device
 from .plugins import configure_plugins
 from .stage_placement import check_stage_placement
 from .worker_launch import resolve_worker
-from .release import artifacts, definition, package_file
+from .release import read_package
 
 
 def budget(declared, device, domains):
@@ -246,21 +245,7 @@ def build_target(
 
 
 def describe_targets(folder, args, queues, root, binders, *, selected_profile=None, fixed_queues=()):
-    declaration = package_file(folder)
-    if declaration is None:
-        raise ValueError(f"missing model package declaration in {folder}")
-    source = (folder / declaration).read_bytes()
-    if declaration.endswith(".json"):
-        spec = json.loads(source)
-        if spec["abi"] != 1:
-            raise ValueError("unsupported model manifest ABI")
-    else:
-        spec = definition(source)
-    if not spec["tasks"] or not spec["targets"]:
-        raise ValueError("model package must declare tasks and deployment targets")
-    release, revision = artifacts(folder, declaration, spec["files"], source)
-    model = spec.get("model", folder.name)
-    return describe_release(args, queues, root, binders, spec, model, release, revision, declaration,
+    return describe_release(args, queues, root, binders, *read_package(folder),
                             selected_profile=selected_profile, fixed_queues=fixed_queues)
 
 

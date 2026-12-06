@@ -91,6 +91,26 @@ def trial():
         plans = json.loads(subprocess.check_output(cmd))["plans"]
         assert {(p["profile"], p["compute"][0], p["max_sessions"]) for p in plans} == {
             ("small", "cuda:a", 1), ("large", "cuda:a", 2), ("small", "cuda:b", 3)}
+        # A catalog owns one content snapshot per package, across separate row placements.
+        # A new build must still observe an updated file on disk.
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        sys.path.insert(0, str(ROOT / "tools"))
+        import catalog
+        from runtime.planning import release
+        args = SimpleNamespace(models=[], deployment=deployment, device_plugin=[device], python=sys.executable)
+        with patch.object(release, "_file_sha256", wraps=release._file_sha256) as read_digest:
+            first = catalog.build(args)["plans"]
+            assert read_digest.call_count == 1
+            (root / "model.py").write_text("# changed model implementation")
+            second = catalog.build(args)["plans"]
+            assert read_digest.call_count == 2
+        first[0]["release"]["model.py"]["source"] = "row-local"
+        assert first[1]["release"]["model.py"]["source"] != "row-local"
+        revisions = [{p["options"]["revision"] for p in group} for group in (first, second)]
+        assert all(len(group) == 1 for group in revisions) and revisions[0] != revisions[1]
+        assert {(p["compute"][0], p["profile"], p["max_sessions"]) for p in first} == {
+            (p["compute"][0], p["profile"], p["max_sessions"]) for p in second}
         for extra, error in ((rows[0], "duplicate model deployment"),
                              (dict(rows[0], device="gpu"), "duplicate plan ID")):
             deployment.write_text(json.dumps(dict(models=[rows[0], extra])))

@@ -2,7 +2,8 @@
 """Build a local deployment catalog from actual device headroom and explicit model roots."""
 
 import argparse
-from copy import copy
+from copy import copy, deepcopy
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ def devices():
     return discover(ROOT)[0]
 
 
-def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None, fixed_queues=()):
+def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None, fixed_queues=(), *, read_package=model_package.read_package):
     choices = []
     backend_errors = []
     package_targets = ()
@@ -42,8 +43,10 @@ def local_candidates(folder, args, capacity, features, queues, backends, errors,
                     backend_errors.append(f"{target}: {reason}")
             break
     if packaged and not choices:
-        workers, candidates, rejected, package_targets = model_package.describe_targets(
-            folder.resolve(), args, queues, ROOT, binders, selected_profile=selected_profile, fixed_queues=fixed_queues
+        # Site profilers can mutate plan options. Each placement gets private metadata.
+        release = deepcopy(read_package(folder.resolve()))
+        workers, candidates, rejected, package_targets = model_package.describe_release(
+            args, queues, ROOT, binders, *release, selected_profile=selected_profile, fixed_queues=fixed_queues
         )
         choices.append((workers, candidates))
         for device, reason in rejected.items():
@@ -130,6 +133,7 @@ def build(args):
         cloud = resolve_cloud(cloud_rows, queues, args, ROOT, offline, provider_overrides)
         resolutions = cloud["release_resolution"]
         selected_cloud = iter(cloud["plans"])
+    read_package = cache(model_package.read_package)
     for folder, row in models:
         if folder is None:
             plan = next(selected_cloud)
@@ -145,7 +149,8 @@ def build(args):
                 eligible = placement_ids(row.get("device", "gpu"), queues, queues)
                 model_queues = {k: v for k, v in queues.items() if k in eligible}
             choices, backend_errors = local_candidates(folder, model_args, capacity, features, model_queues,
-                backends, errors, package_binders, overrides, default_adapters, row.get("profile"), fixed_queues)
+                backends, errors, package_binders, overrides, default_adapters, row.get("profile"), fixed_queues,
+                read_package=read_package)
         if not choices:
             if backend_errors:
                 raise ValueError(f"no eligible deployment for {folder}: " + ", ".join(backend_errors))

@@ -75,3 +75,22 @@ def release_revision(objects):
         json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     return revision
+
+
+def read_package(folder):
+    """Read one local release independently of the plans that will use it."""
+    declaration = package_file(folder)
+    if declaration is None:
+        raise ValueError(f"missing model package declaration in {folder}")
+    source = (folder / declaration).read_bytes()
+    if declaration.endswith(".json"):
+        spec = json.loads(source)
+        if spec["abi"] != 1:
+            raise ValueError("unsupported model manifest ABI")
+    else:
+        spec = definition(source)
+    if not spec["tasks"] or not spec["targets"]:
+        raise ValueError("model package must declare tasks and deployment targets")
+    release, revision = artifacts(folder, declaration, spec["files"], source)
+    model = spec.get("model", folder.name)
+    return spec, model, release, revision, declaration

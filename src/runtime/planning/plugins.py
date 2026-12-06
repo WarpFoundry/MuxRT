@@ -15,6 +15,18 @@ def release_entrypoint(value, release, role):
     return module, symbol
 
 
+def check_contract(contract, location):
+    """Keep an ill-typed stage declaration out of a catalog shared by sibling plans."""
+    if isinstance(contract, dict) and contract.keys() <= {"name", "version", "attributes"}:
+        version = contract.get("version")
+        attributes = contract.get("attributes", {})
+        if (isinstance(contract.get("name"), str) and type(version) is int and 0 < version < 2**32
+                and isinstance(attributes, dict) and all(isinstance(v, str) for v in attributes.values())):
+            return
+    raise ValueError(f"{location}: expected a stage contract with a string name, "
+                     "a positive uint32 version and string attributes")
+
+
 def same_stage_contract(required, offered):
     return (required["name"] == offered["name"] and required["version"] == offered["version"]
             and required.get("attributes", {}) == offered.get("attributes", {}))
@@ -26,6 +38,10 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
     if not isinstance(warmups, dict):
         raise ValueError("plugin_warmups requires an object keyed by plugin ID")
     for name, declaration in composition["providers"].items():
+        check_contract(declaration["offers"], f"provider {name}")
+        for stage, slots in declaration.get("requires_slots", {}).items():
+            for slot, contract in slots.items():
+                check_contract(contract, f"provider {name} requires {stage}.{slot}")
         modes = declaration.get("memory_backings")
         if modes is not None and (not isinstance(modes, list) or any(
             mode not in ("unmanaged", "cuda-async-pool", "worker-fixed") for mode in modes
@@ -34,6 +50,7 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
     for stage, slots in composition["stages"].items():
         for slot, requirement in slots.items():
             location = f"{stage}.{slot}"
+            check_contract(requirement["requires"], location)
             provider = requirement.get("provider")
             if provider is None:
                 if requirement.get("optional", False):

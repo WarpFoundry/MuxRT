@@ -103,6 +103,15 @@ def trial():
         provider["offers"] = dict(contract, attributes={})
         wrong = json.loads(json.dumps(target))
         wrong["stage_composition"]["providers"]["local"]["offers"]["version"] = 2
+        # Python compares True and 1 as equal. The native stage ABI requires a u32.
+        boolean = json.loads(json.dumps(target))
+        boolean["stage_composition"]["providers"]["local"]["offers"]["version"] = True
+        malformed = json.loads(json.dumps(target))
+        for endpoint in (malformed["stage_composition"]["stages"]["encode"]["compute"]["requires"],
+                         malformed["stage_composition"]["providers"]["local"]["offers"]):
+            endpoint["attributes"] = {"layout": ["packed"]}
+        dormant = json.loads(json.dumps(target))
+        dormant["stage_composition"]["providers"]["dormant"] = dict(offers={"name": "future", "version": 2**32}, devices=["cpu"])
         missing = json.loads(json.dumps(target))
         del missing["stage_composition"]["stages"]["encode"]["compute"]["provider"]
         dependency = json.loads(json.dumps(target))
@@ -119,16 +128,22 @@ def trial():
             dict(clash, profile="conflicting-probe"),
             dict(dependency, profile="unbound-dependency"),
             dict(wrong, profile="wrong-version"),
+            dict(boolean, profile="boolean-version"),
+            dict(malformed, profile="invalid-attributes"),
+            dict(dormant, profile="invalid-dormant"),
             dict(missing, profile="missing-provider"),
             dict(target, profile="healthy"),
         ]
         spec.write_text(json.dumps(manifest))
         catalog = json.loads(subprocess.check_output(cmd))
         assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
-        for profile in ("wrong-pool", "wrong-version", "missing-provider", "unbound-dependency", "conflicting-probe"):
+        for profile in ("wrong-pool", "wrong-version", "boolean-version", "invalid-attributes", "invalid-dormant",
+                        "missing-provider", "unbound-dependency", "conflicting-probe"):
             deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
             fail = subprocess.run(cmd, text=True, capture_output=True)
-            assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr
+            location = {"boolean-version": "provider local", "invalid-attributes": "provider local",
+                        "invalid-dormant": "provider dormant"}.get(profile, "encode.compute")
+            assert fail.returncode and location in fail.stderr, fail.stderr
 
         # A legacy catalog can mix an unmanaged candidate and an explicitly fixed one.
         elastic = json.loads(json.dumps(target))

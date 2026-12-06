@@ -66,6 +66,39 @@ class WorkspaceProtocolTest(unittest.TestCase):
         self.assertEqual([(row["id"], row["ok"]["output"], row["ok"]["telemetry"])
                           for row in batch["ok"]], [(name, name, expected) for name in ("one", "two")])
 
+    def test_batch_estimates_observe_released_siblings_in_either_position(self):
+        class Runner:
+            def __init__(self):
+                self.held = set()
+
+            def open(self, task, name):
+                self.held.add(name)
+                class State:
+                    def close(state):
+                        self.held.remove(name)
+                return State()
+
+            def next_work_mib(self, state):
+                return {"gpu": len(self.held)}
+
+            def step_batch(self, states):
+                return self.rows
+
+        wait = {"ok": {"phase": "compute"}}
+        for terminal in ({"ok": {"output": 1}}, {"error": "rejected"}):
+            for rows in ([wait, terminal], [terminal, wait]):
+                runner = Runner()
+                runner.rows = json.loads(json.dumps(rows))
+                frames = [{"op": "load", "plan": {}}]
+                frames.extend({"op": "open", "request": {"id": name, "input": name, "task": "run"}}
+                              for name in ("a", "b"))
+                frames.append({"op": "tick_batch", "ids": ["a", "b"]})
+                output = StringIO()
+                with patch.object(sys, "stdin", StringIO("\n".join(map(json.dumps, frames)))):
+                    serve(lambda plan: runner, output=output)
+                batch = json.loads(output.getvalue().splitlines()[-1])["ok"]
+                self.assertEqual(batch[rows.index(wait)]["ok"]["telemetry"]["next_work_mib"], {"gpu": 1})
+
     def test_row_estimates_after_batch(self):
         model = Model()
         states = ["small", "large", "explicit", "invalid", "failure", "input", "done"]

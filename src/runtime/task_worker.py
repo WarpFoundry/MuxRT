@@ -65,6 +65,29 @@ class ActiveSession:
         return result
 
 
+def step_session_batch(active, sessions, ids, release):
+    states = [sessions[ident] for ident in ids]
+    if any(state.boundary is not None for state in states):
+        raise ValueError("batched session is waiting for input")
+    rows = active.runner.step_batch([state.state for state in states])
+    result = []
+    for ident, state, row in zip(ids, states, rows, strict=True):
+        row = batch_row(row, step=True)
+        if "error" in row or row["ok"].get("output") is not None:
+            release(ident)
+        else:
+            state.boundary = row["ok"].get("input_boundary")
+        result.append(dict(row, id=ident))
+
+    # Package estimates may consult shared pools. All sibling closes must be visible.
+    if active.staging_bound is not None or active.next_work is not None:
+        for row in result:
+            ident = row["id"]
+            if ident in sessions:
+                active.report_session(ident, sessions[ident], row["ok"])
+    return result
+
+
 def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     from runtime import cooperation
     cooperation.attach()
@@ -192,20 +215,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                             item = {"error": str(exc), "error_kind": "model_output_error"}
                         result.append(dict(item, id=job["id"]))
             elif op == "tick_batch":
-                ids = req["ids"]
-                states = [sessions[i] for i in ids]
-                if any(s.boundary is not None for s in states):
-                    raise ValueError("batched session is waiting for input")
-                rows = active.runner.step_batch([s.state for s in states])
-                result = []
-                for ident, state, row in zip(ids, states, rows, strict=True):
-                    row = batch_row(row, step=True)
-                    if "error" in row or row["ok"].get("output") is not None:
-                        release(ident)
-                    else:
-                        state.boundary = row["ok"].get("input_boundary")
-                        active.report_session(ident, state, row["ok"])
-                    result.append(dict(row, id=ident))
+                result = step_session_batch(active, sessions, req["ids"], release)
             elif op in ("export", "restore"):
                 if active is None or active.checkpoint is None:
                     raise ValueError("model has no checkpoint codec")

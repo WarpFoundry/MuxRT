@@ -119,11 +119,17 @@ def trial():
         clash = json.loads(json.dumps(target))
         clash["stage_composition"]["providers"]["local"]["warmup"] = {"offset": 1}
         clash["plugin_warmups"] = {"local": {"offset": True}}
+        text_devices = json.loads(json.dumps(target))
+        text_devices["stage_composition"]["providers"]["local"]["devices"] = "cuda:a"
+        text_optional = json.loads(json.dumps(target))
+        text_optional["stage_composition"]["stages"]["encode"]["optional"]["optional"] = "false"
         wrong_pool = json.loads(json.dumps(target))
         wrong_pool["stage_composition"]["providers"]["local"]["memory_backings"] = ["cuda-async-pool"]
         provider["memory_backings"] = ["worker-fixed"]
         composition["providers"]["unused"] = dict(provider, memory_backings=["unmanaged"])
         manifest["targets"]["dual-queue"] = [
+            dict(text_devices, profile="text-devices"),
+            dict(text_optional, profile="text-optional"),
             dict(wrong_pool, profile="wrong-pool"),
             dict(clash, profile="conflicting-probe"),
             dict(dependency, profile="unbound-dependency"),
@@ -137,11 +143,12 @@ def trial():
         spec.write_text(json.dumps(manifest))
         catalog = json.loads(subprocess.check_output(cmd))
         assert [p["profile"] for p in catalog["plans"]] == ["healthy"], catalog["plans"]
-        for profile in ("wrong-pool", "wrong-version", "boolean-version", "invalid-attributes", "invalid-dormant",
+        for profile in ("text-devices", "text-optional", "wrong-pool", "wrong-version", "boolean-version", "invalid-attributes", "invalid-dormant",
                         "missing-provider", "unbound-dependency", "conflicting-probe"):
             deployment.write_text(json.dumps(dict(models=[dict(path=".", device="cuda:a", profile=profile)])))
             fail = subprocess.run(cmd, text=True, capture_output=True)
-            location = {"boolean-version": "provider local", "invalid-attributes": "provider local",
+            location = {"text-devices": "provider local", "text-optional": "encode.optional",
+                        "boolean-version": "provider local", "invalid-attributes": "provider local",
                         "invalid-dormant": "provider dormant"}.get(profile, "encode.compute")
             assert fail.returncode and location in fail.stderr, fail.stderr
 

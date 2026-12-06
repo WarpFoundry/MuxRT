@@ -32,6 +32,9 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
         for stage, slots in declaration.get("requires_slots", {}).items():
             for slot, contract in slots.items():
                 check_contract(contract, f"provider {name} requires {stage}.{slot}")
+        devices = declaration.get("devices")
+        if not isinstance(devices, list) or any(not isinstance(d, str) for d in devices):
+            raise ValueError(f"provider {name}: devices must be a list of device IDs or families")
         modes = declaration.get("memory_backings")
         if modes is not None and (not isinstance(modes, list) or any(
             mode not in ("unmanaged", "cuda-async-pool", "worker-fixed") for mode in modes
@@ -42,8 +45,11 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
             location = f"{stage}.{slot}"
             check_contract(requirement["requires"], location)
             provider = requirement.get("provider")
+            optional = requirement.get("optional", False)
+            if type(optional) is not bool:
+                raise ValueError(f"{location}: optional must be a boolean")
             if provider is None:
-                if requirement.get("optional", False):
+                if optional:
                     continue
                 raise IncompatibleTarget(f"{location}: missing required provider")
             selected = composition["providers"].get(provider)

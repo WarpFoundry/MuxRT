@@ -1,0 +1,18 @@
+{
+  "controller_sha256": {
+    "control": "0c34394242362224e0b4f3b8f621088b334ce0980aae979c83cc700c95969bb4",
+    "candidate": "2c86bfa7c0334ba8f5c0ee586b536acba22e02f1e124faba5f87eee21de7629b"
+  },
+  "control": "fd6262d",
+  "implementation": "178cf09",
+  "tests": {
+    "final-tests": 206,
+    "sdk": 11
+  },
+  "restored_revision": "cfbc75e",
+  "restored_controller_sha256": "0c34394242362224e0b4f3b8f621088b334ce0980aae979c83cc700c95969bb4",
+  "restored_tests": {
+    "restored-tests": 206,
+    "restored-sdk": 11
+  }
+}

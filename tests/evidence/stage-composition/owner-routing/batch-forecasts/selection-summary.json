@@ -1,0 +1,48 @@
+{
+  "cpu": 3,
+  "per_start_samples": 201,
+  "columns": [
+    "other_timed_requests",
+    "compatible_sibling",
+    "before_ns",
+    "after_ns"
+  ],
+  "rows": [
+    [
+      0,
+      false,
+      176.5,
+      88.0
+    ],
+    [
+      0,
+      true,
+      434.0,
+      380.5
+    ],
+    [
+      8,
+      false,
+      2810.0,
+      169.5
+    ],
+    [
+      8,
+      true,
+      3128.0,
+      2906.0
+    ],
+    [
+      64,
+      false,
+      19996.0,
+      671.0
+    ],
+    [
+      64,
+      true,
+      20134.0,
+      19328.0
+    ]
+  ]
+}

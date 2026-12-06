@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Batch selection alongside deadline traffic
+
+A candidate reduced median single-row batch selection from 20.00 to 0.67 microseconds with 64 unrelated timed requests. Four-model end-to-end P95 increased in all four roles and the default was restored. The candidate matched 388 language outputs and reached 0/12 historical speeds. Separate language diagnostics measured 98.88–99.43% of client time inside worker callbacks on 18 traced short-panel requests. [Crossovers, device receipts and interval measurements](../tests/evidence/stage-composition/owner-routing/batch-forecasts/README.md)
+
 ## Admission cost for queued model sessions
 
 With 64 bound sessions waiting on one occupied device, the median admission poll fell from 4.49 to 3.27 microseconds. Separate GPU service runs checked generation, ASR, embedding and decision requests under fixed grants. The six language panels matched 388 outputs and reached 0/12 historical rates. [Host timings, shared GPU results and restart evidence](../tests/evidence/stage-composition/owner-routing/continuation-ranking/README.md)

@@ -1,0 +1,150 @@
+{
+  "abi": 1,
+  "model": "AxonMill-Qwen3.5-0.8B-stock",
+  "entrypoint": "model:build",
+  "files": [
+    "ARCHITECTURE-LICENSE",
+    "WEIGHTS-LICENSE",
+    "architecture.py",
+    "checkpoint/chat_template.jinja",
+    "checkpoint/config.json",
+    "checkpoint/merges.txt",
+    "checkpoint/model.safetensors-00001-of-00001.safetensors",
+    "checkpoint/model.safetensors.index.json",
+    "checkpoint/tokenizer.json",
+    "checkpoint/tokenizer_config.json",
+    "checkpoint/vocab.json",
+    "model.py",
+    "recipe.json",
+    "runtime.json",
+    "source.json",
+    "draft-vocab-int4.safetensors",
+    "libint8_decode.so",
+    "qwen35_mtp.py",
+    "speculative_gdn.py",
+    "speculative_graph.py",
+    "hybrid_verifier.py",
+    "dense_verifier.py",
+    "mtp_draft_vocab.py",
+    "int8_decode.py",
+    "grouped.py",
+    "projections.py",
+    "mlp_contract.py",
+    "draft_chain_graph.py",
+    "qwen35_mtp_graph.py",
+    "masked_query_groups.py",
+    "static_gain.py",
+    "layer_prefill.py",
+    "gdn_gates.py",
+    "position_prefix.py"
+  ],
+  "tasks": [
+    "chat",
+    "rsi-score",
+    "rsi-generate"
+  ],
+  "targets": {
+    "cuda": {
+      "context": 4096,
+      "max_sessions": 1,
+      "requires": [
+        "cuda"
+      ],
+      "resident_mib": {
+        "$device": 3210,
+        "cpu:0": 4096
+      },
+      "work_mib": {
+        "$device": 1792
+      },
+      "session_mib": {
+        "$device": 256
+      },
+      "worker_timeout_ms": 180000,
+      "speculative_decoding": {
+        "entrypoint": "qwen35_mtp:bind_staged",
+        "options": {
+          "draft_tokens": 3,
+          "graph_capacity": 256,
+          "gdn_strategy": "snapshots",
+          "capture_draft": true,
+          "resident_target": true,
+          "resident_draft": true,
+          "rounds_per_step": 32,
+          "slice_ms": 256.0,
+          "norm": "static_gain",
+          "draft_vocab_precision": "int4",
+          "pack_mlp": true,
+          "pack_parallel": true,
+          "direct_graph_projections": false,
+          "pad_tail": true,
+          "grouped_query_rows": true,
+          "layers_per_check": 4
+        }
+      },
+      "plugin_warmups": {
+        "speculative_decoding": {}
+      },
+      "stage_composition": {
+        "stages": {
+          "verify": {
+            "recurrent": {
+              "requires": {
+                "name": "mtp.recurrent-decay",
+                "version": 1,
+                "attributes": {
+                  "parameter": "fp32-negative-exp",
+                  "layout": "gdn-snapshots"
+                }
+              },
+              "provider": "paired-snapshot-gates"
+            }
+          },
+          "prefill": {
+            "forward": {
+              "requires": {
+                "name": "qwen35.hybrid-text-prefill",
+                "version": 1,
+                "attributes": {
+                  "output": "all-hidden-and-hybrid-cache"
+                }
+              },
+              "provider": "qwen35.position-prefix"
+            }
+          }
+        },
+        "providers": {
+          "paired-snapshot-gates": {
+            "offers": {
+              "name": "mtp.recurrent-decay",
+              "version": 1,
+              "attributes": {
+                "parameter": "fp32-negative-exp",
+                "layout": "gdn-snapshots"
+              }
+            },
+            "devices": [
+              "cuda"
+            ]
+          },
+          "qwen35.position-prefix": {
+            "offers": {
+              "name": "qwen35.hybrid-text-prefill",
+              "version": 1,
+              "attributes": {
+                "output": "all-hidden-and-hybrid-cache"
+              }
+            },
+            "devices": [
+              "cuda"
+            ]
+          }
+        }
+      },
+      "stage_entrypoints": {
+        "paired-snapshot-gates": "speculative_gdn:prepare_snapshot_gates",
+        "qwen35.position-prefix": "position_prefix:bind"
+      }
+    }
+  }
+}

@@ -33,7 +33,25 @@ def profile_manifest(directory, archive):
     return manifest
 
 
-def adapter_sources(module, *, helpers=None, manifest=profile_manifest):
+def source_fingerprint(spec):
+    digest = hashlib.sha256()
+    if isinstance(spec.loader, zipimporter):
+        # The origin names a member inside the archive, not a file on disk.
+        digest.update(spec.loader.get_data(spec.origin))
+    else:
+        with open(spec.origin, "rb") as source:
+            for chunk in iter(lambda: source.read(1 << 20), b""):
+                digest.update(chunk)
+    entry = [spec.origin, digest.hexdigest()]
+    if type(spec.loader) in (SourceFileLoader, zipimporter):
+        # Python may execute timestamp-valid bytecode even after a same-size
+        # source replacement. Identify the code actually selected at launch.
+        code = spec.loader.get_code(spec.name)
+        entry.append(hashlib.sha256(marshal.dumps(code)).hexdigest())
+    return entry
+
+
+def adapter_sources(module, *, helpers=None, manifest=profile_manifest, fingerprint=source_fingerprint):
     # Walk the import path without executing parent package initializers.
     search = sys.path
     parts = module.split(".")
@@ -46,20 +64,7 @@ def adapter_sources(module, *, helpers=None, manifest=profile_manifest):
             return None
         if spec.has_location:
             try:
-                digest = hashlib.sha256()
-                if isinstance(spec.loader, zipimporter):
-                    # The origin names a member inside the archive, not a file on disk.
-                    digest.update(spec.loader.get_data(spec.origin))
-                else:
-                    with open(spec.origin, "rb") as source:
-                        for chunk in iter(lambda: source.read(1 << 20), b""):
-                            digest.update(chunk)
-                entry = [spec.origin, digest.hexdigest()]
-                if type(spec.loader) in (SourceFileLoader, zipimporter):
-                    # Python may execute timestamp-valid bytecode even after a same-size
-                    # source replacement. Identify the code actually selected at launch.
-                    code = spec.loader.get_code(spec.name)
-                    entry.append(hashlib.sha256(marshal.dumps(code)).hexdigest())
+                entry = fingerprint(spec)
                 if helpers is not None:
                     path = Path(spec.origin)
                     archive = spec.loader.archive if isinstance(spec.loader, zipimporter) else None
@@ -107,12 +112,21 @@ def identity():
         sources = {}
         pending = [*modules, *dependencies]
         manifest = cache(profile_manifest)
+        # A probe can reach the same parent through many selected providers.
+        # The next launch starts a fresh probe and observes changed files.
+        fingerprints = {}
+
+        def fingerprint(spec):
+            if spec.origin not in fingerprints:
+                fingerprints[spec.origin] = source_fingerprint(spec)
+            return fingerprints[spec.origin]
+
         while pending:
             module = pending.pop()
             if module in sources:
                 continue
             helpers = []
-            files = adapter_sources(module, helpers=helpers, manifest=manifest)
+            files = adapter_sources(module, helpers=helpers, manifest=manifest, fingerprint=fingerprint)
             if files is None:
                 return None
             sources[module] = files

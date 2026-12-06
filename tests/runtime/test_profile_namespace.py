@@ -14,6 +14,35 @@ from src.runtime.python_identity import adapter_sources
 
 
 class ProfileNamespace(unittest.TestCase):
+    def test_shared_initializer_is_fingerprinted_once_per_probe(self):
+        import os
+        from src.runtime import python_identity
+
+        with TemporaryDirectory() as tmp:
+            pkg = Path(tmp) / "probe_shared"
+            pkg.mkdir()
+            init = pkg / "__init__.py"
+            init.write_text("raise AssertionError('initializer executed')\n")
+            for name in ("forward", "cache"):
+                (pkg / (name + ".py")).write_text("WIDTH = 4\n")
+            env = {"MUXRT_PROFILE_MODULES": '["probe_shared.forward","probe_shared.cache"]',
+                   "MUXRT_PROFILE_ADAPTERS": "[]"}
+            with patch.dict(os.environ, env), patch.object(sys, "argv", ["probe", "--abi-worker"]), \
+                    patch.object(sys, "path", [tmp, *sys.path]), \
+                    patch.object(python_identity, "source_fingerprint", wraps=python_identity.source_fingerprint) as fingerprint:
+                def probe():
+                    fingerprint.reset_mock()
+                    rows = python_identity.identity()["python_modules"]
+                    origins = [call.args[0].origin for call in fingerprint.call_args_list]
+                    self.assertCountEqual(origins, map(str, (init, pkg / "forward.py", pkg / "cache.py")))
+                    self.assertEqual(rows["probe_shared.forward"][0], rows["probe_shared.cache"][0])
+                    return rows["probe_shared.forward"][0]
+
+                first = probe()
+                init.write_text("raise AssertionError('updated initializer executed')\n")
+                self.assertNotEqual(first, probe())
+            self.assertNotIn("probe_shared", sys.modules)
+
     def test_old_worker_catalog_identifies_current_binding_contract(self):
         import json
         import os

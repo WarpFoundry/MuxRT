@@ -1,4 +1,5 @@
 from time import perf_counter_ns
+from types import MethodType
 
 
 class Worker:
@@ -14,5 +15,15 @@ class Worker:
         return result
 
 
+# Both configurations execute this exact function on the active worker.
+advance = Worker.step
+
+
 def load(context):
-    return Worker()
+    worker = Worker()
+    if providers := context.get("stage_providers"):
+        def bind(selected):
+            worker.step = MethodType(providers["decode"]["advance"], worker)
+            return selected
+        worker.bind_stages = bind
+    return worker

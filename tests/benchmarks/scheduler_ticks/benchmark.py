@@ -53,8 +53,15 @@ def worker_job(folder, env):
 
 
 @contextmanager
-def service_job(folder, binary, env, plans=1, *, expected_sha256=None, pin_plan=False):
+def service_job(folder, binary, env, plans=1, *, expected_sha256=None, pin_plan=False, stage_provider=False):
     target = {"resident_mib": {"cpu:0": 32}, "session_mib": {}, "work_mib": {}}
+    if stage_provider:
+        contract = {"name": "advance", "version": 1}
+        target["stage_composition"] = {
+            "stages": {"decode": {"advance": {"requires": contract, "provider": "local"}}},
+            "providers": {"local": {"offers": contract, "devices": ["cpu"], "memory_backings": ["unmanaged"]}},
+        }
+        target["stage_entrypoints"] = {"local": "fixture:advance"}
     manifest = {"abi": 1, "model": "tick-cost", "tasks": ["rsi-generate"], "files": ["fixture.py"],
                 "entrypoint": "fixture:load", "targets": {"linux-host": target}}
     (folder / "muxrt_model.json").write_text(json.dumps(manifest))
@@ -92,7 +99,10 @@ def service_job(folder, binary, env, plans=1, *, expected_sha256=None, pin_plan=
             actual = hashlib.sha256(Path(f"/proc/{proc.pid}/exe").read_bytes()).hexdigest()
             if actual != expected_sha256:
                 raise ValueError("running service differs from the recorded executable")
-        subprocess.run([binary, "start", ipc, plan["id"]], check=True, stdout=subprocess.DEVNULL)
+        started = subprocess.run([binary, "start", ipc, plan["id"]], check=True,
+                                 stdout=subprocess.PIPE if stage_provider else subprocess.DEVNULL)
+        if stage_provider:
+            assert json.loads(started.stdout)["load_report"]["stage_bindings"] == {"decode": {"advance": "local"}}
         yield run
     finally:
         proc.terminate()
@@ -127,6 +137,7 @@ def main():
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--plans", type=int, default=1, help="total catalog plans, including unrequested peers")
     parser.add_argument("--pin-plan", action="store_true", help="select the last catalog plan by ID on service requests")
+    parser.add_argument("--stage-provider", action="store_true", help="bind the same step via a release-local provider")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.steps < 2 or args.requests < 2:
@@ -139,6 +150,8 @@ def main():
     report = {"protocol": "warm-noop-cpu-tick-v1", "steps": args.steps, "requests": args.requests, "plans": args.plans, "warmups": args.warmups,
               "python": platform.python_version(), "kernel": platform.release(),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "roles": {}}
+    if args.stage_provider:
+        report["stage_provider"] = True
     if args.pin_plan:
         report["pinned_plan"] = True
     with TemporaryDirectory() as tmp:
@@ -146,7 +159,8 @@ def main():
         shutil.copyfile(Path(__file__).with_name("fixture.py"), folder / "fixture.py")
         env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), CUDA_VISIBLE_DEVICES="")
         methods = {"local": nullcontext(local_job), "isolated_worker": worker_job(folder, env),
-                   "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"], pin_plan=args.pin_plan)}
+                   "service": service_job(folder, binary, env, args.plans, expected_sha256=report["binary_sha256"], pin_plan=args.pin_plan,
+                                          stage_provider=args.stage_provider)}
         for name, manager in methods.items():
             with manager as run:
                 report["roles"][name] = sample(run, args.steps, args.requests, args.warmups)

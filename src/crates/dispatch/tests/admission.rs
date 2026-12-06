@@ -743,6 +743,58 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
 }
 
 #[test]
+fn batch_session_release_wakes_waiters_after_all_rows_settle() {
+    for terminal_first in [true, false] {
+        for rejected in [true, false] {
+            let mut cat = catalog();
+            let p = &mut cat.plans[0];
+            p.resident_mib.insert("gpu".into(), 20);
+            p.step_batch.insert("test".into(), 2);
+            let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+            let next =
+                || serde_json::from_value(json!({"phase":"compute","batch_key":"next"})).unwrap();
+            for id in ["a", "b", "c"] {
+                d.add(job(id, "large", 0)).unwrap();
+            }
+            for id in ["a", "b", "c"] {
+                let action = step(&mut d, id);
+                d.complete(&action, next(), 1.);
+            }
+            let first = step(&mut d, "a");
+            let batch = d.coalesce(first);
+            let Action::Batch { jobs, .. } = &batch else {
+                panic!("expected batch")
+            };
+            assert_eq!([jobs[0].id.as_str(), jobs[1].id.as_str()], ["a", "b"]);
+            let mut waiting: Progress = next();
+            waiting.telemetry = json!({"cache_wait_domain":"gpu","cache_debt_target_mib":0});
+            let terminal = if rejected {
+                Err("invalid row".to_owned())
+            } else {
+                let mut finished: Progress = next();
+                finished.output = Some(json!(true));
+                Ok(finished)
+            };
+            let mut rows = vec![terminal, Ok(waiting)];
+            if !terminal_first {
+                rows.reverse();
+            }
+            let replies = d.finish_batch(&batch, rows, 1.);
+            assert_eq!(replies.len(), 1);
+            assert_eq!(replies[0].0, if terminal_first { "a" } else { "b" });
+            let first = step(&mut d, "c");
+            let Action::Batch {
+                jobs, resume: true, ..
+            } = d.coalesce(first)
+            else {
+                panic!("the surviving session must be eligible after its peer releases capacity");
+            };
+            assert_eq!(jobs[1].id, if terminal_first { "b" } else { "a" });
+        }
+    }
+}
+
+#[test]
 fn package_batch_keys_and_legacy_readiness_have_independent_groups() {
     for first_is_named in [true, false] {
         let mut cat = catalog();

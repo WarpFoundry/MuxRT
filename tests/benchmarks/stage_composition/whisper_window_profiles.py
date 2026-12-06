@@ -4,6 +4,7 @@ import argparse
 from contextlib import ExitStack
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,7 +38,7 @@ def publish_profiles(padded, compact, package):
     manifest.write_text(json.dumps(spec, indent=2) + "\n")
 
 
-def replay(padded, compact, worker, binary, wav, indexed):
+def replay(padded, compact, worker, binary, wav, indexed, sdk=None):
     ref = json.loads((EVIDENCE / "reference.json").read_bytes())
     _, speech, _, _ = requests(wav, ref)
     with wave.open(str(wav)) as audio:
@@ -68,15 +69,16 @@ def replay(padded, compact, worker, binary, wav, indexed):
             assert set(ids) == {"padded", "compact"} and len(plans) == 2
             revisions = {p["revision"] for p in plans.values()}
             assert len(revisions) == 1
-            config = root / "check.json"
+            config = root / "deployment.json"
             config.write_text(json.dumps(deployment))
             resolved = json.loads(subprocess.check_output([binary, "resolve", config], env=env))
             assert {p["profile"]: p["max_sessions"] for p in resolved["plans"]} == {"padded": 1, "compact": 2}
             same = deployment["models"][0]
             queue, = resolved["plans"][0]["compute"]
             for extra, error in ((same, "duplicate model deployment"), (dict(same, device=queue), "duplicate plan ID")):
-                config.write_text(json.dumps(dict(models=[same, extra])))
-                failure = subprocess.run([binary, "resolve", config], env=env, capture_output=True, text=True)
+                invalid = root / "invalid.json"
+                invalid.write_text(json.dumps(dict(models=[same, extra])))
+                failure = subprocess.run([binary, "resolve", invalid], env=env, capture_output=True, text=True)
                 assert failure.returncode and error in failure.stderr, failure.stderr
             outputs, instances, bindings = {}, {}, {}
             for name, ident in ids.items():
@@ -104,8 +106,15 @@ def replay(padded, compact, worker, binary, wav, indexed):
 
             both = owners()
             assert both == {ident: instances[name]["grant"] for name, ident in ids.items()}
+            assert call(sock, dict(open_voice("hold-padded"), plan=ids["padded"]))["await_input"]
+            on_compact = call(sock, dict(speech, id="model-only-a"))
+            assert on_compact["plan"] == ids["compact"] and on_compact["ok"] == outputs["compact"]
+            completed = call(sock, piece("hold-padded", 0, 0, pcm, True))["ok"]
+            assert completed["token_ids"] == outputs["padded"]["token_ids"]
             assert call(sock, dict(open_voice("stream"), plan=ids["compact"]))["await_input"]
             assert call(sock, dict(open_voice("other"), plan=ids["compact"]))["await_input"]
+            on_padded = call(sock, dict(speech, id="model-only-b"))
+            assert on_padded["plan"] == ids["padded"] and on_padded["ok"] == outputs["padded"]
             cut = 2 * 16000
             assert call(sock, piece("other", 0, 0, bytes(cut), False))["next_sequence"] == 1
             assert call(sock, piece("stream", 0, 0, pcm[:cut], False))["next_sequence"] == 1
@@ -122,10 +131,20 @@ def replay(padded, compact, worker, binary, wav, indexed):
             call(sock, {"stop_model": ids["compact"]})
             wait_for_state(sock, ids["compact"], lambda r: r["state"] == "unloaded")
             assert not owners()
-            return dict(controller_sha256=digest, source="index" if indexed else "directory",
+            receipt = dict(controller_sha256=digest, source="index" if indexed else "directory",
                         revision=revisions.pop(), plans=ids, bindings=bindings,
                         instances=instances, both_grants=both, surviving_grant=surviving,
+                        routed_while_full={"padded": on_compact["plan"], "compact": on_padded["plan"]},
                         final_grants={}, token_ids=final["token_ids"])
+        if sdk:
+            for name, ident in ids.items():
+                output = subprocess.check_output(
+                    [sdk, config, ident], env=env, input=json.dumps(speech) + "\n", text=True
+                )
+                assert json.loads(output)["ok"] == outputs[name], name
+            receipt["sdk"] = dict(binary_sha256=hashlib.sha256(sdk.read_bytes()).hexdigest(),
+                                  matched_profiles=sorted(ids))
+        return receipt
 
 
 if __name__ == "__main__":
@@ -133,6 +152,8 @@ if __name__ == "__main__":
     for key in ("padded", "compact", "worker", "binary", "wav", "output"):
         cli.add_argument(key, type=Path)
     cli.add_argument("--index", action="store_true", help="publish and fetch the same release over loopback HTTP")
+    cli.add_argument("--sdk", type=Path, help="path to the standalone stream_input SDK example")
     args = cli.parse_args()
-    value = replay(args.padded.resolve(), args.compact.resolve(), args.worker.absolute(), args.binary.resolve(), args.wav, args.index)
+    value = replay(args.padded.resolve(), args.compact.resolve(), args.worker.absolute(), args.binary.resolve(),
+                   args.wav, args.index, args.sdk.resolve() if args.sdk else None)
     args.output.write_text(json.dumps(value, indent=2) + "\n")

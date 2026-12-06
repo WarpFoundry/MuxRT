@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Session ownership across a worker batch
+
+The worker closes completed rows before sampling surviving model state. The scheduler applies the full receipt before advertising capacity. Streaming input boundaries keep their sessions live. CUDA diffusion, native CUDA, Intel NPU and Omni stage execution passed. All 388 frozen generation outputs matched. The twelve language throughput maxima and five mixed-workload records remain open. [Measurements, fixtures and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/batch-session-ownership/README.md)
+
 ## Turn budgets across fixed-capacity replicas
 
 On CUDA a worker completed nine units in two turns under a 1,024 MiB grant while a CPU replica handled the urgent request. The previous controller required nine turns. With 512 plans the mean time to calculate a budget for a model-named peer fell from 8.96 to 4.08 µs. The Intel NPU and Omni tests reproduced their reference outputs. All 388 language responses matched, with the twelve language and five mixed-workload records still open. [Grants, digital outputs and latency comparisons](../tests/evidence/stage-composition/owner-routing/fixed-turn-capacity/README.md)

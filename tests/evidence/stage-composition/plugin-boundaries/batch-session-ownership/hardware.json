@@ -1,0 +1,282 @@
+{
+  "cuda_native": {
+    "revision": "fcb2084757d1499a255f90b100e6545a99ff7f7d1d5f872382630eb7ffe2d584",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "limits": {
+      "1": {
+        "project": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 0,
+          "dispatches_by_width": {
+            "1": 7
+          }
+        },
+        "project-window": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 0,
+          "dispatches_by_width": {
+            "1": 27
+          }
+        }
+      },
+      "2": {
+        "project": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 4,
+          "dispatches_by_width": {
+            "2": 4
+          }
+        },
+        "project-window": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 10,
+          "dispatches_by_width": {
+            "1": 8,
+            "2": 10
+          }
+        }
+      },
+      "4": {
+        "project": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 2,
+          "dispatches_by_width": {
+            "4": 2
+          }
+        },
+        "project-window": {
+          "correct": 7,
+          "rejected": 1,
+          "gemm_calls": 6,
+          "dispatches_by_width": {
+            "1": 7,
+            "4": 4,
+            "3": 1,
+            "2": 1
+          }
+        }
+      }
+    },
+    "sdk_output": [
+      -5.0,
+      9.5
+    ],
+    "unsupported_provider_rejected": true,
+    "stage_bindings": {
+      "project": {
+        "single": "one-column-gemm"
+      }
+    },
+    "live_clients": {
+      "long_steps": 640,
+      "short_steps": 5,
+      "shared_gemm_calls": 4,
+      "short_completed_before_long": true,
+      "request_owners_after": 0
+    },
+    "pool_bytes_after_all_rejected": 16
+  },
+  "intel_npu": {
+    "queue": "npu:0000:00:0b.0",
+    "graph_sha256": "248c47b39947dac7c13e45ba17c97992f8043e960b04edf91e8e39ae54ae1b10",
+    "base_resident_mib": 2,
+    "narrow_only_domain_mib": 4,
+    "two_model_domain_mib": 7,
+    "first": {
+      "wide_dispatches": 12,
+      "grants": 1,
+      "host_bytes_after_prepare": 259944
+    },
+    "trim": {
+      "confirmed_mib": 1,
+      "domain": "cpu:0",
+      "ms": 3.089969,
+      "remaining_mib": 2,
+      "report": {
+        "reclaimable_mib": {
+          "cpu:0": 0
+        },
+        "released_batch_widths": [
+          2
+        ],
+        "released_graph_bytes": 146824,
+        "released_mib": 1,
+        "resident_pool_bytes": {
+          "cpu:0": {
+            "allocated": 113120,
+            "quota": 113120
+          }
+        }
+      },
+      "requested_mib": 1
+    },
+    "after_regrant": {
+      "wide_dispatches": 11,
+      "grants": 1,
+      "host_bytes_after_prepare": 259944
+    },
+    "wide_load_failed_rows": 24,
+    "after_failed_prepare_mib": 2,
+    "base_remained_loaded": true,
+    "all_successful_outputs_match_reference": true
+  },
+  "cuda_packages": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "noise": [
+      0.5,
+      -0.25
+    ],
+    "runs": {
+      "dense": {
+        "revision": "7e4c359f7cdedb9f1eb52120f0ee495a98383b4df34c0e80e932445a83ade572",
+        "expected": [
+          0.9026611236227492,
+          -0.7361659320245667
+        ],
+        "output": {
+          "device": "cuda:0",
+          "hidden_channels": 4,
+          "latent": [
+            0.9026612043380737,
+            -0.7361658811569214
+          ]
+        },
+        "max_abs": 8.0715324535241e-08,
+        "denoise_steps": 3,
+        "sdk_equals_service": true
+      },
+      "packed": {
+        "revision": "129d94597ea23f4eb5e696162a706667577695c7ea8ab048205909abb5fff3ae",
+        "expected": [
+          0.865322681205373,
+          -0.2756261765166344
+        ],
+        "output": {
+          "device": "cuda:0",
+          "hidden_channels": 2,
+          "latent": [
+            0.8653225898742676,
+            -0.2756262421607971
+          ]
+        },
+        "max_abs": 9.133110545622714e-08,
+        "denoise_steps": 3,
+        "sdk_equals_service": true
+      }
+    },
+    "standalone_install_without_builtin_models": true,
+    "standalone_entrypoints_verified": [
+      "cli",
+      "sdk",
+      "service"
+    ],
+    "single_forward_score": 42,
+    "denoise_batches": [
+      {
+        "domain_budget_mib": 396,
+        "dispatch_widths": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "single_workspace_mib": [
+          4,
+          8
+        ],
+        "max_abs": 9.133110545622714e-08
+      },
+      {
+        "domain_budget_mib": 404,
+        "dispatch_widths": [
+          1,
+          1,
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "single_workspace_mib": [
+          8
+        ],
+        "max_abs": 9.133110545622714e-08
+      },
+      {
+        "domain_budget_mib": 420,
+        "dispatch_widths": [
+          1,
+          1,
+          1,
+          1,
+          4,
+          4
+        ],
+        "single_workspace_mib": [
+          8
+        ],
+        "max_abs": 9.133110545622714e-08
+      }
+    ],
+    "terminal_max_width": 4,
+    "terminal_valid_peers": 11,
+    "same_content_same_id": true,
+    "code_only_change_new_id": true,
+    "stale_weight_rejected": true,
+    "installed_package_works_without_source": true
+  },
+  "cuda_row_failure": {
+    "model": "latent-denoiser",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "input": {
+      "noise": [
+        3e+38,
+        -3e+38
+      ]
+    },
+    "http_status": 500,
+    "failure": "model_output_error",
+    "diagnostic": "worker result cannot be encoded as JSON: Out of range float values are not JSON compliant: inf",
+    "same_service_worker": true,
+    "resumed": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "independent": {
+      "device": "cuda:0",
+      "hidden_channels": 2,
+      "latent": [
+        0.8653225898742676,
+        -0.2756262421607971
+      ]
+    },
+    "mixed_batch_ids": [
+      "a",
+      "overflow",
+      "b",
+      "c"
+    ],
+    "healthy_batch_outputs_match": 3,
+    "retry_same_id": true,
+    "sdk_reported_output_error": true,
+    "session_owners_after_completion": 0
+  }
+}

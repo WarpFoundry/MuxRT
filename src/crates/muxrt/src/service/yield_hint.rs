@@ -59,10 +59,14 @@ impl YieldHint {
         }
     }
 
-    /// A competing request may have signalled the first open while LOAD was still in flight.
+    /// LOAD can invalidate a tentative hint or make an unsignalled owner ready
+    /// while the preferred owner's activation is still pending.
     pub(super) fn loaded(&mut self, terminal_opens: bool) -> bool {
         self.terminal_opens = terminal_opens;
-        terminal_opens && self.requested && matches!(self.turn, Turn::Open)
+        match self.turn {
+            Turn::Open if terminal_opens => self.requested,
+            _ => self.can_handoff() && !self.requested,
+        }
     }
 
     pub(super) fn set(&mut self, requested: bool) {

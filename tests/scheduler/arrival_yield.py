@@ -50,7 +50,15 @@ class Worker:
             report["output"] = state["count"]
         return report
 
-serve(lambda plan: Worker())
+def load(plan):
+    if gate := (plan.get("options") or {}).get("load_gate"):
+        gate = Path(gate)
+        gate.with_suffix(".entered").touch()
+        while not gate.exists():
+            time.sleep(.001)
+    return Worker()
+
+serve(load)
 """
 
 

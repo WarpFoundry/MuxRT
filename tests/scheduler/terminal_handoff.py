@@ -47,7 +47,7 @@ def entered(gate):
         sleep(0.001)
 
 
-def trial(binary, cold, *, previous=False, keep_loading=False):
+def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=False):
     with TemporaryDirectory() as directory:
         root = Path(directory)
         plugins = {}
@@ -83,6 +83,9 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
         ]
         if cold:
             plans[0]["options"] = dict(load_gate=str(load))
+        iterative_load = root / "iterative-load"
+        if both_loading:
+            plans[1]["options"] = dict(load_gate=str(iterative_load))
         cfg = dict(
             version=1,
             devices={"one": 1, "two": 1},
@@ -114,9 +117,16 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
                 run, "iterative", gate=str(segment), limit=8, unit_ms=4
             )
             try:
-                entered(segment)
+                entered(iterative_load if both_loading else segment)
                 held = pool.submit(run, "opaque", gate=str(forward))
-                entered(load if cold else forward)
+                if both_loading:
+                    # The preferred owner waits behind the cooperative owner's startup lock.
+                    until = monotonic() + 5
+                    while call(sock, {"instances": True})["instances"]["opaque"]["state"] != "starting":
+                        assert monotonic() < until
+                        sleep(0.001)
+                else:
+                    entered(load if cold else forward)
                 with socket.socket(socket.AF_UNIX) as client:
                     client.settimeout(5)
                     client.connect(str(sock))
@@ -140,6 +150,13 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
                             ].get("load_report"):
                                 assert monotonic() < until
                                 sleep(0.001)
+                        if both_loading:
+                            iterative_load.touch()
+                            entered(segment)
+                            until = monotonic() + 5
+                            while call(sock, {"instances": True})["instances"]["iterative"]["state"] == "starting":
+                                assert monotonic() < until
+                                sleep(0.001)
                         start = monotonic()
                         segment.touch()
                         answer = json.loads(responses.readline())
@@ -154,6 +171,7 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
                 )
                 assert not held.done()
             finally:
+                iterative_load.touch()
                 load.touch()
                 segment.touch()
                 forward.touch()
@@ -162,6 +180,7 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
                 controller_sha256=digest,
                 urgent_during_load=cold,
                 still_loading_at_reply=keep_loading,
+                cooperative_loading_at_arrival=both_loading,
                 cooperative_turns=counts,
                 terminal_completed=True,
                 foreground_plan=answer["plan"],
@@ -172,12 +191,14 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     previous = "--previous" in sys.argv[2:]
-    cases = [(False, False), (True, False), (True, True)]
+    cases = [(False, False, False), (True, False, False), (True, True, False)]
+    if "--concurrent-load" in sys.argv[2:]:
+        cases = [(True, True, True)]
     print(
         json.dumps(
             [
-                trial(binary, cold, previous=previous, keep_loading=held)
-                for cold, held in cases
+                trial(binary, cold, previous=previous, keep_loading=held, both_loading=both)
+                for cold, held, both in cases
             ],
             indent=2,
         )

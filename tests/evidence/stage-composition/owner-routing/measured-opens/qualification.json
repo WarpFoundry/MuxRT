@@ -1,0 +1,10 @@
+{
+  "tests": {
+    "workspace": 202,
+    "sdk": 11
+  },
+  "plugin_activation_tests": 12,
+  "trace_analysis_tests": 7,
+  "controller_sha256": "e962f3dddf2ddc8f404284c5ef47fa89bb4e4c241d5fdda98da2c01a8e6abfe5",
+  "upstream_source": "0d455a6"
+}

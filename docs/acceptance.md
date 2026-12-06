@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Measured scheduling across device queues
+
+With BGE queued ahead of a two-class CUDA decision probe, optional measured ordering dispatched the shorter decision first in 64/64 trials on one GPU and 64/64 with an independent CPU peer. Default interactive ordering kept submission order in both cases. With four workloads sharing the GPU, decision P95 rose from 8.93 to 10.84 ms and embedding P95 rose from 11.71 to 13.55 ms. The default remains interactive. All 388 frozen language outputs matched. The measured policy reached 0/12 historical language rates and its last mixed run reached 0/5 historical records. [Queue timings, model outputs and device receipts](../tests/evidence/stage-composition/owner-routing/measured-opens/README.md)
+
 ## Deploying multiple profiles of one release
 
 Local and indexed deployments loaded two encoder profiles with independent session caps, workers and fixed grants. A one-second audio input transferred 64,000 bytes under the compact profile. Pooled decision P95 on the four-model replay changed from 12.23 to 10.80 ms, and generation P95 changed from 368.46 to 370.57 ms. [Placement, output fidelity and shared GPU measurements](../tests/evidence/stage-composition/owner-routing/encoder-window-profiles/README.md)

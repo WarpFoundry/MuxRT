@@ -1,0 +1,86 @@
+{
+  "multi": {
+    "fifo": {
+      "pairs": 64,
+      "decision_before_embedding": 0,
+      "embedding": {
+        "median_ms": 2.0795,
+        "p95_ms": 2.836
+      },
+      "cpu": {
+        "median_ms": 0.6134999999999999,
+        "p95_ms": 0.937
+      },
+      "decision": {
+        "median_ms": 2.845,
+        "p95_ms": 3.778
+      },
+      "mean_pair_flow_ms": 2.4927265625,
+      "cpu_gpu_overlaps": 64
+    },
+    "measured": {
+      "pairs": 64,
+      "decision_before_embedding": 64,
+      "embedding": {
+        "median_ms": 2.922,
+        "p95_ms": 4.42
+      },
+      "cpu": {
+        "median_ms": 0.6395,
+        "p95_ms": 0.892
+      },
+      "decision": {
+        "median_ms": 0.7835000000000001,
+        "p95_ms": 1.136
+      },
+      "mean_pair_flow_ms": 1.906171875,
+      "cpu_gpu_overlaps": 64
+    }
+  },
+  "single": {
+    "fifo": {
+      "pairs": 64,
+      "decision_before_embedding": 0,
+      "embedding": {
+        "median_ms": 2.032,
+        "p95_ms": 2.533
+      },
+      "decision": {
+        "median_ms": 2.739,
+        "p95_ms": 3.32
+      },
+      "mean_pair_flow_ms": 2.40628125
+    },
+    "measured": {
+      "pairs": 64,
+      "decision_before_embedding": 64,
+      "embedding": {
+        "median_ms": 2.495,
+        "p95_ms": 3.241
+      },
+      "decision": {
+        "median_ms": 0.636,
+        "p95_ms": 0.879
+      },
+      "mean_pair_flow_ms": 1.590234375
+    }
+  },
+  "one_warmup_order": [
+    "embedding",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision",
+    "decision"
+  ]
+}

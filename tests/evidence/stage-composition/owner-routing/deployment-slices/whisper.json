@@ -1,0 +1,63 @@
+{
+  "controller_sha256": "567f9b1ce0e5871b2321e27fcfa6085e9039e97181a5076228d508fd921485c1",
+  "sdk_sha256": "37a9a9c0581447badf5f7c60c666338f9d4aa6c2c08afa84433eeba1207a63d1",
+  "plan": "whisper-tiny@ffb3af28c2006d3681a8a74d40b65414657deff6971e6a41a21e763b6e0f193b@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "selection": {
+    "decode": {
+      "selection": "whisper.greedy.cuda",
+      "tokens": "whisper.decoder.session-graph",
+      "turn": "whisper.decoder.turn-report"
+    },
+    "encode": {
+      "forward": "whisper.waveform.split-graph"
+    }
+  },
+  "fixed_mib": {
+    "cpu:0": 1040,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+  },
+  "slice_ms": 42,
+  "steps": [
+    {
+      "phase": "asr_encode",
+      "tokens": 0
+    },
+    {
+      "phase": "asr_decode",
+      "tokens": 23
+    }
+  ],
+  "sdk_phases": [
+    "asr_encode",
+    "asr_decode"
+  ],
+  "output": {
+    "finish_reason": "eos",
+    "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "token_ids": [
+      400,
+      370,
+      452,
+      7177,
+      6280,
+      1029,
+      406,
+      437,
+      428,
+      1941,
+      393,
+      360,
+      337,
+      291,
+      1029,
+      437,
+      291,
+      393,
+      360,
+      337,
+      428,
+      1941,
+      13
+    ]
+  }
+}

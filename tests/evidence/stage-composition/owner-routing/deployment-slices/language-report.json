@@ -1,0 +1,200 @@
+{
+  "08b-long": {
+    "reference": "tests/evidence/stage-composition/whole-release/reference-08b-long.jsonl.gz",
+    "replay": "08b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 336.40338376603967,
+      "request_tok_s": 322.4615080818578
+    },
+    "current": {
+      "decode_tok_s": 366.9585500916985,
+      "request_tok_s": 351.64877261699934
+    },
+    "ratio": 1.0908289505997038,
+    "paired_prompt_bootstrap_95": [
+      1.0903399095404371,
+      1.0913053583527024
+    ],
+    "exact_requests": 128,
+    "requests": 128,
+    "distinct_prompts": 64,
+    "matched_archive_traces": 96,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 367.15431046486026,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/pinned-routing/screen-language/08b-long.jsonl.gz",
+        "delta_tok_s": -0.19576037316176098
+      },
+      "request_tok_s": {
+        "value": 352.00465955212337,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/pinned-routing/screen-language/08b-long.jsonl.gz",
+        "delta_tok_s": -0.35588693512403324
+      }
+    }
+  },
+  "08b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen35-08b/short/resident_width3.jsonl.gz",
+    "replay": "08b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 345.9796141706392,
+      "request_tok_s": 312.6965538190602
+    },
+    "current": {
+      "decode_tok_s": 372.5129293913099,
+      "request_tok_s": 335.723218406122
+    },
+    "ratio": 1.0766904006303224,
+    "paired_prompt_bootstrap_95": [
+      1.0758129431766976,
+      1.0774709051547133
+    ],
+    "exact_requests": 48,
+    "requests": 48,
+    "distinct_prompts": 16,
+    "matched_archive_traces": 100,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 373.2905902242802,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/ready-routes/screen/08b-short.jsonl.gz",
+        "delta_tok_s": -0.7776608329702981
+      },
+      "request_tok_s": {
+        "value": 337.1258516720842,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/ready-routes/screen/08b-short.jsonl.gz",
+        "delta_tok_s": -1.4026332659622085
+      }
+    }
+  },
+  "4b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/long/muxrt_xpress.jsonl.gz",
+    "replay": "4b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 116.91673765016512,
+      "request_tok_s": 112.39589641322677
+    },
+    "current": {
+      "decode_tok_s": 124.64891326448345,
+      "request_tok_s": 119.54617967495108
+    },
+    "ratio": 1.066134034952757,
+    "paired_prompt_bootstrap_95": [
+      1.0656219872936306,
+      1.0666498450961697
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "matched_archive_traces": 74,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 124.72454083254085,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/probe-cases/final-language/4b-long.jsonl.gz",
+        "delta_tok_s": -0.07562756805739923
+      },
+      "request_tok_s": {
+        "value": 119.62185610756603,
+        "source": "tests/evidence/stage-composition/owner-routing/replica-admission/language/4b-long.jsonl.gz",
+        "delta_tok_s": -0.07567643261495505
+      }
+    }
+  },
+  "4b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-4b/short/muxrt_xpress.jsonl.gz",
+    "replay": "4b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 240.8268510440388,
+      "request_tok_s": 211.8809643387422
+    },
+    "current": {
+      "decode_tok_s": 249.89938095619516,
+      "request_tok_s": 219.113383623216
+    },
+    "ratio": 1.0376724184733759,
+    "paired_prompt_bootstrap_95": [
+      1.0368810732212264,
+      1.0386542576784072
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "matched_archive_traces": 87,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 250.1723584966138,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/language/4b-short.jsonl.gz",
+        "delta_tok_s": -0.2729775404186512
+      },
+      "request_tok_s": {
+        "value": 219.4563352526273,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/ready-routes/language/4b-short.jsonl.gz",
+        "delta_tok_s": -0.34295162941128865
+      }
+    }
+  },
+  "8b-long": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/long/muxrt_tree.jsonl.gz",
+    "replay": "8b-long.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 106.30216418619,
+      "request_tok_s": 94.50780288361759
+    },
+    "current": {
+      "decode_tok_s": 112.43333816273311,
+      "request_tok_s": 105.56374140533762
+    },
+    "ratio": 1.0576768499821345,
+    "paired_prompt_bootstrap_95": [
+      1.056996462009167,
+      1.0584596536953228
+    ],
+    "exact_requests": 64,
+    "requests": 64,
+    "distinct_prompts": 32,
+    "matched_archive_traces": 82,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 112.4653615005013,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/ranking/long-assoc-2.jsonl.gz",
+        "delta_tok_s": -0.03202333776819444
+      },
+      "request_tok_s": {
+        "value": 105.59415601785629,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/ranking/long-assoc-2.jsonl.gz",
+        "delta_tok_s": -0.03041461251866906
+      }
+    }
+  },
+  "8b-short": {
+    "reference": "tests/evidence/speculative-decode/qwen3-8b/short/masked_11_all_siblings.jsonl.gz",
+    "replay": "8b-short.jsonl.gz",
+    "prior": {
+      "decode_tok_s": 209.8525570770937,
+      "request_tok_s": 182.20958492853472
+    },
+    "current": {
+      "decode_tok_s": 218.25213535754966,
+      "request_tok_s": 188.78145193265797
+    },
+    "ratio": 1.0400260944991497,
+    "paired_prompt_bootstrap_95": [
+      1.036845441392386,
+      1.0449737468575377
+    ],
+    "exact_requests": 42,
+    "requests": 42,
+    "distinct_prompts": 14,
+    "matched_archive_traces": 108,
+    "historical_highs": {
+      "decode_tok_s": {
+        "value": 218.27924986754866,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/head/8b-short-head-1.jsonl.gz",
+        "delta_tok_s": -0.027114509998995118
+      },
+      "request_tok_s": {
+        "value": 188.7910594462957,
+        "source": "tests/evidence/stage-composition/plugin-boundaries/markov-rank/language/8b-short.jsonl.gz",
+        "delta_tok_s": -0.009607513637718057
+      }
+    }
+  }
+}

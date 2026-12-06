@@ -93,7 +93,8 @@ def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=Fals
             plans=plans,
             prewarm=["preferred", "alternative"],
         )
-        env = dict(os.environ, MUXRT_POLICY="interactive", MUXRT_COOPERATIVE_YIELD="1")
+        # Both compute queues are synthetic. Keep their launch lock local to this service.
+        env = dict(os.environ, HOME=str(root), MUXRT_POLICY="interactive", MUXRT_COOPERATIVE_YIELD="1")
         with (
             measured_service(root, cfg, env, binary=binary) as (sock, digest),
             ThreadPoolExecutor(2) as pool,

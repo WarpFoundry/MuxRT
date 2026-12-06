@@ -659,3 +659,25 @@ allocator and failed during Triton capture under the fixed CUDA worker's async
 allocator. A package-level binding check reported the mismatch before capture.
 A second model continued serving under its own grant. The same release could
 use a narrower capture that left recurrent attention eager. [CUDA qualification](../tests/evidence/stage-composition/plugin-boundaries/pinned-routing/README.md#cuda-graph-compatibility)
+
+### Python worker result encoding
+
+A Python target may set `"result_encoder": "plugins.transport.numeric_json:encode"`
+in its manifest. The resolver records the selection in the execution plan. The standard package worker and package scripts using
+`runtime.task_worker.serve` import the selected callable once, before accepting
+inference requests. The host checks the selected encoder against the worker’s
+load receipt before publishing the instance. The interpreter for that target must provide the module and its
+dependencies. A standalone worker implementing its own wire protocol owns its
+own encoder and must confirm an explicit selection in its load receipt.
+
+An encoder accepts one inference reply and returns one UTF-8 JSON string without
+a trailing newline. Decoding it must preserve the standard ABI 1 value, including
+finite binary64 values and signed zero. Raise `runtime.forward.ModelOutputError`
+for invalid output so the session driver can isolate a failed batch member.
+Control traffic and error recovery use the built-in encoder.
+
+The bundled numeric encoder uses `pydantic-core` in the selected worker's
+environment and suits dense arrays. Targets that omit the setting use the
+standard library. For reusable memory measurements, list any separately installed
+native implementation modules in `memory_profile.python_modules`, such as
+`pydantic_core._pydantic_core`. The planner adds the encoder module itself.

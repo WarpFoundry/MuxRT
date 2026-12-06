@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from time import perf_counter_ns
 import wave
 
 
@@ -30,7 +31,27 @@ def attention_error(release, model, torch):
     return worst
 
 
-def audit(package, wav):
+def time_first_token(decode, cases, repeats, synchronize):
+    """Time opening a ready decoder through its first host-visible token."""
+    samples = {name: [] for name, *_ in cases}
+    for iteration in range(10 + repeats):
+        offset = iteration % len(cases)
+        for name, audio, prefix, expected in cases[offset:] + cases[:offset]:
+            synchronize()
+            start = perf_counter_ns()
+            sequence = decode(audio, prefix)
+            try:
+                token, private_bytes = next(sequence)
+                elapsed_us = (perf_counter_ns() - start) / 1000
+            finally:
+                sequence.close()
+            assert token == expected and private_bytes == 0
+            if iteration >= 10:
+                samples[name].append(elapsed_us)
+    return samples
+
+
+def audit(package, wav, timed_starts=0):
     paths = package / "worker"
     sys.path.insert(0, str(paths))
     sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
@@ -68,7 +89,8 @@ def audit(package, wav):
         release = ReleaseModules(package)
         binder = release.stage_providers({"decode": {"tokens": name}}, target["stage_entrypoints"])
         warmup = binder["decode"]["tokens"](backend)
-        assert warmup(target["stage_composition"]["providers"][name]["warmup"])["ready"]
+        startup = warmup(target["stage_composition"]["providers"][name]["warmup"])
+        assert startup["ready"]
         owner = m.decode_tokens(a, prefix)
         peer = m.decode_tokens(b, other)
         for i in range(12):
@@ -86,7 +108,12 @@ def audit(package, wav):
         assert take(m.decode_tokens(b, other), 32) == reference_b
         assert take(m.decode_tokens(a, shorter), 8) == short_reference
         assert take(m.decode_tokens(a, prefix), count) == reference_a
-        return dict(provider=name, max_attention_error=attention_error(release, m, torch), final_position=m.max_target - 1, consecutive_tokens=count,
+        timed = {}
+        if timed_starts:
+            cases = [("en", a, prefix, reference_a[0]), ("zh", b, other, reference_b[0]),
+                     ("short", a, shorter, short_reference[0])]
+            timed["first_token_us"] = time_first_token(m.decode_tokens, cases, timed_starts, torch.cuda.synchronize)
+        return dict(provider=name, startup=startup, **timed, max_attention_error=attention_error(release, m, torch), final_position=m.max_target - 1, consecutive_tokens=count,
                     interleaved_private_tokens=32, shorter_prefix_tokens=8, cancelled_and_reacquired=True,
                     sequence_sha256=hashlib.sha256(json.dumps(reference_a).encode()).hexdigest())
 
@@ -95,5 +122,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("package", "wav", "output"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--timed-starts", type=int, default=0, help="measure this many first tokens per input after warmup")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(audit(args.package, args.wav), indent=2) + "\n")
+    if args.timed_starts < 0:
+        parser.error("--timed-starts must be nonnegative")
+    args.output.write_text(json.dumps(audit(args.package, args.wav, args.timed_starts), indent=2) + "\n")

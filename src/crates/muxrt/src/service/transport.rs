@@ -88,21 +88,34 @@ fn connection(mut conn: UnixStream, events: &Sender<Event>) -> Result<()> {
     Ok(())
 }
 
-fn serve_connections(connections: impl Iterator<Item = UnixStream>, events: Sender<Event>) {
-    // Reuse a waiting handler on sequential calls. A client awaiting completion
-    // must leave the listener free to accept concurrent work and cancellation.
-    let (handoff, waiting) = mpsc::sync_channel(0);
-    let handler_events = events.clone();
-    thread::spawn(move || {
-        for conn in waiting {
-            let _ = connection(conn, &handler_events);
+fn serve_connections(
+    connections: impl Iterator<Item = UnixStream>,
+    events: Sender<Event>,
+    max_reusable_handlers: usize,
+) {
+    let mut handlers = Vec::<mpsc::SyncSender<UnixStream>>::new();
+    'accept: for mut conn in connections {
+        // Each rendezvous accepts a socket only when its handler is already
+        // waiting. A client with a slow reply cannot queue another client's work.
+        for handler in &handlers {
+            match handler.try_send(conn) {
+                Ok(()) => continue 'accept,
+                Err(mpsc::TrySendError::Full(socket) | mpsc::TrySendError::Disconnected(socket)) => {
+                    conn = socket;
+                }
+            }
         }
-    });
-    for conn in connections {
-        if let Err(mpsc::TrySendError::Full(conn) | mpsc::TrySendError::Disconnected(conn)) =
-            handoff.try_send(conn)
-        {
-            let events = events.clone();
+        let events = events.clone();
+        if handlers.len() < max_reusable_handlers {
+            let (handoff, waiting) = mpsc::sync_channel(0);
+            handlers.push(handoff);
+            thread::spawn(move || {
+                let _ = connection(conn, &events);
+                for socket in waiting {
+                    let _ = connection(socket, &events);
+                }
+            });
+        } else {
             thread::spawn(move || connection(conn, &events));
         }
     }
@@ -114,7 +127,8 @@ pub(super) fn start(
 ) -> Result<Option<thread::JoinHandle<()>>> {
     if let Some(path) = socket {
         let listener = UnixListener::bind(path)?;
-        thread::spawn(move || serve_connections(listener.incoming().flatten(), events));
+        let width = thread::available_parallelism().map_or(1, usize::from);
+        thread::spawn(move || serve_connections(listener.incoming().flatten(), events, width));
         Ok(None)
     } else {
         let (reply, answers) = mpsc::channel::<Value>();
@@ -155,10 +169,40 @@ mod tests {
     }
 
     #[test]
+    fn pending_replies_survive_listener_shutdown_and_handlers_exit() -> Result<()> {
+        let (events, commands) = mpsc::channel();
+        let (accepted, connections) = mpsc::channel();
+        let acceptor = thread::spawn(move || serve_connections(connections.into_iter(), events, 2));
+        let timeout = Duration::from_secs(2);
+        let mut pending = Vec::new();
+        for id in ["first", "second", "overflow"] {
+            let (mut client, server) = UnixStream::pair()?;
+            accepted.send(server)?;
+            writeln!(client, "{}", json!({"id":id,"task":"model"}))?;
+            let Event::Submit(job, reply, false) = commands.recv_timeout(timeout)? else {
+                anyhow::bail!("missing concurrent request");
+            };
+            assert_eq!(job.id, id);
+            pending.push((client, reply));
+        }
+        drop(accepted);
+        acceptor.join().unwrap();
+        for (client, reply) in pending {
+            reply.send(json!({"ok":true}))?;
+            client.set_read_timeout(Some(timeout))?;
+            let mut line = String::new();
+            BufReader::new(client).read_line(&mut line)?;
+            assert_eq!(serde_json::from_str::<Value>(&line)?, json!({"ok":true}));
+        }
+        assert!(matches!(commands.recv_timeout(timeout), Err(mpsc::RecvTimeoutError::Disconnected)));
+        Ok(())
+    }
+
+    #[test]
     fn concurrent_client_can_cancel_while_submitter_waits() -> Result<()> {
         let (events, commands) = mpsc::channel();
         let (accepted, connections) = mpsc::channel();
-        let acceptor = thread::spawn(move || serve_connections(connections.into_iter(), events));
+        let acceptor = thread::spawn(move || serve_connections(connections.into_iter(), events, 1));
         let (mut job, server) = UnixStream::pair()?;
         accepted.send(server)?;
         writeln!(job, "{}", json!({"id":"job","task":"text","input":{}}))?;

@@ -1,0 +1,278 @@
+[
+  {
+    "mode": "hello",
+    "controller_sha256": "14bbd4938f3ccb195ddeacc651aeee6148539019ad2057617d4e8e33607c23a5",
+    "output": [
+      8,
+      -4
+    ],
+    "commands": {
+      "1110061": [
+        [
+          "hello",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "load",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "infer",
+          "profile-0-0"
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "batch",
+          [
+            "profile-1-0",
+            "profile-1-1"
+          ]
+        ],
+        [
+          "profile_memory",
+          null
+        ]
+      ],
+      "1110120": [
+        [
+          "hello",
+          null
+        ],
+        [
+          "prepare_fixed_pool",
+          null
+        ],
+        [
+          "load",
+          null
+        ],
+        [
+          "infer",
+          "profile-0-0"
+        ],
+        [
+          "batch",
+          [
+            "profile-1-0",
+            "profile-1-1"
+          ]
+        ],
+        [
+          "fixed_ready",
+          null
+        ],
+        [
+          "infer",
+          "actual"
+        ]
+      ]
+    },
+    "profile_case": {
+      "before_mib": 228,
+      "executed_steps": 1,
+      "increase_mib": 24,
+      "peak_mib": 252,
+      "sample": {
+        "cuda_version": "12.8",
+        "driver_mib": 252,
+        "peak_reserved_bytes": 33554432,
+        "peak_tensor_bytes": 40,
+        "reserved_bytes": 33554432,
+        "tensor_bytes": 24,
+        "torch_version": "2.8.0+cu128"
+      },
+      "task": "scale",
+      "tensor_increase_bytes": 32,
+      "width": 1
+    },
+    "batch_case": {
+      "before_mib": 252,
+      "executed_steps": 1,
+      "increase_mib": 0,
+      "peak_mib": 252,
+      "sample": {
+        "cuda_version": "12.8",
+        "driver_mib": 252,
+        "peak_reserved_bytes": 33554432,
+        "peak_tensor_bytes": 72,
+        "reserved_bytes": 33554432,
+        "tensor_bytes": 40,
+        "torch_version": "2.8.0+cu128"
+      },
+      "task": "scale",
+      "tensor_increase_bytes": 48,
+      "width": 2
+    },
+    "fixed_memory": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 335544320,
+        "backend": "cuda-private-async",
+        "driver_mib": 540,
+        "peak_mib": 640,
+        "pool_limit_bytes": 335544320,
+        "used_bytes": 40
+      },
+      "reserved_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+      }
+    }
+  },
+  {
+    "mode": "load",
+    "controller_sha256": "14bbd4938f3ccb195ddeacc651aeee6148539019ad2057617d4e8e33607c23a5",
+    "output": [
+      8,
+      -4
+    ],
+    "commands": {
+      "1110191": [
+        [
+          "hello",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "load",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "infer",
+          "profile-0-0"
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "profile_memory",
+          null
+        ],
+        [
+          "batch",
+          [
+            "profile-1-0",
+            "profile-1-1"
+          ]
+        ],
+        [
+          "profile_memory",
+          null
+        ]
+      ],
+      "1110246": [
+        [
+          "hello",
+          null
+        ],
+        [
+          "prepare_fixed_pool",
+          null
+        ],
+        [
+          "load",
+          null
+        ],
+        [
+          "infer",
+          "profile-0-0"
+        ],
+        [
+          "batch",
+          [
+            "profile-1-0",
+            "profile-1-1"
+          ]
+        ],
+        [
+          "fixed_ready",
+          null
+        ],
+        [
+          "infer",
+          "actual"
+        ]
+      ]
+    },
+    "profile_case": {
+      "before_mib": 228,
+      "executed_steps": 1,
+      "increase_mib": 24,
+      "peak_mib": 252,
+      "sample": {
+        "cuda_version": "12.8",
+        "driver_mib": 252,
+        "peak_reserved_bytes": 33554432,
+        "peak_tensor_bytes": 40,
+        "reserved_bytes": 33554432,
+        "tensor_bytes": 24,
+        "torch_version": "2.8.0+cu128"
+      },
+      "task": "scale",
+      "tensor_increase_bytes": 32,
+      "width": 1
+    },
+    "batch_case": {
+      "before_mib": 252,
+      "executed_steps": 1,
+      "increase_mib": 0,
+      "peak_mib": 252,
+      "sample": {
+        "cuda_version": "12.8",
+        "driver_mib": 252,
+        "peak_reserved_bytes": 33554432,
+        "peak_tensor_bytes": 72,
+        "reserved_bytes": 33554432,
+        "tensor_bytes": 40,
+        "torch_version": "2.8.0+cu128"
+      },
+      "task": "scale",
+      "tensor_increase_bytes": 48,
+      "width": 2
+    },
+    "fixed_memory": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 335544320,
+        "backend": "cuda-private-async",
+        "driver_mib": 540,
+        "peak_mib": 640,
+        "pool_limit_bytes": 335544320,
+        "used_bytes": 40
+      },
+      "reserved_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 640
+      }
+    }
+  }
+]

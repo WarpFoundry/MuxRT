@@ -1,0 +1,66 @@
+{
+  "cpu12-19": {
+    "16": {
+      "previous": {
+        "release_to_reply_median_us": 291.9185,
+        "median_process_peak_kib": 6608.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 340.42100000000005,
+        "median_process_peak_kib": 6596.0
+      }
+    },
+    "16384": {
+      "previous": {
+        "release_to_reply_median_us": 2812.1635,
+        "median_process_peak_kib": 11604.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 2400.233,
+        "median_process_peak_kib": 9110.0
+      }
+    },
+    "65536": {
+      "previous": {
+        "release_to_reply_median_us": 13533.7935,
+        "median_process_peak_kib": 26770.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 11169.9275,
+        "median_process_peak_kib": 16598.0
+      }
+    }
+  },
+  "cpu13": {
+    "16": {
+      "previous": {
+        "release_to_reply_median_us": 179.611,
+        "median_process_peak_kib": 6652.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 171.648,
+        "median_process_peak_kib": 6644.0
+      }
+    },
+    "16384": {
+      "previous": {
+        "release_to_reply_median_us": 3200.504,
+        "median_process_peak_kib": 11782.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 2634.139,
+        "median_process_peak_kib": 9182.0
+      }
+    },
+    "65536": {
+      "previous": {
+        "release_to_reply_median_us": 14421.362000000001,
+        "median_process_peak_kib": 26868.0
+      },
+      "candidate": {
+        "release_to_reply_median_us": 12382.062,
+        "median_process_peak_kib": 16814.0
+      }
+    }
+  }
+}

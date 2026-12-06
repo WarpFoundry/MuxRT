@@ -1,0 +1,10 @@
+{
+  "controllers": {
+    "before": "f8592263ee9b65fafa94b520a7fffb418392ce080ed8dc3c7d850a1c2954de25",
+    "candidate": "14bbd4938f3ccb195ddeacc651aeee6148539019ad2057617d4e8e33607c23a5"
+  },
+  "before_source": "873d26b",
+  "candidate_source": "17422ca",
+  "workspace_tests": 194,
+  "standalone_library_tests": 11
+}

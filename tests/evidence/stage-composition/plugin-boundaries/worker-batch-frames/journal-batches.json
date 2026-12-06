@@ -1,0 +1,44 @@
+[
+  {
+    "duration_us": 129,
+    "instance": {
+      "compute": [
+        "batch-fixture"
+      ],
+      "model": "sum",
+      "plan": "sum",
+      "plan_sha256": "c2c94095dc41f0470615625122f02209eebcb106cef1b260d206fde3c3ff3c65",
+      "plugin": "sum"
+    },
+    "op": "batch",
+    "request_ids": [
+      "0-0",
+      "0-1",
+      "0-2",
+      "0-3"
+    ],
+    "status": "ok",
+    "worker_pid": 1102393
+  },
+  {
+    "duration_us": 218,
+    "instance": {
+      "compute": [
+        "batch-fixture"
+      ],
+      "model": "sum",
+      "plan": "sum",
+      "plan_sha256": "c2c94095dc41f0470615625122f02209eebcb106cef1b260d206fde3c3ff3c65",
+      "plugin": "sum"
+    },
+    "op": "batch",
+    "request_ids": [
+      "1-0",
+      "1-1",
+      "1-2",
+      "1-3"
+    ],
+    "status": "ok",
+    "worker_pid": 1102393
+  }
+]

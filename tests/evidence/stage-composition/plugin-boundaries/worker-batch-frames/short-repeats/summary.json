@@ -1,0 +1,34 @@
+{
+  "before": {
+    "starts": [
+      {
+        "decode_tok_s": 372.3468924092431,
+        "request_tok_s": 335.88238142667024
+      },
+      {
+        "decode_tok_s": 372.6275531020097,
+        "request_tok_s": 336.486341353661
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 372.4871698877563,
+      "request_tok_s": 336.18409013454266
+    }
+  },
+  "candidate": {
+    "starts": [
+      {
+        "decode_tok_s": 372.62178787796813,
+        "request_tok_s": 336.1112226014332
+      },
+      {
+        "decode_tok_s": 372.7731894279713,
+        "request_tok_s": 336.47860488057916
+      }
+    ],
+    "pooled": {
+      "decode_tok_s": 372.6974732769409,
+      "request_tok_s": 336.2948134051599
+    }
+  }
+}

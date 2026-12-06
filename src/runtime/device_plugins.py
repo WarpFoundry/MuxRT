@@ -6,17 +6,23 @@ import subprocess
 from runtime.extension import IncompatibleTarget, load_module
 
 
+def cuda_pool_domain(device, queue):
+    """Resolve the allocator domain exposed by this compute queue."""
+    domains = queue["memory_domains"]
+    if device.startswith("cuda:") and device in domains:
+        return device
+    if queue["provider"] == "cuda":
+        pools = [domain for domain in domains if domain.startswith("cuda:")]
+        if len(pools) != 1:
+            raise IncompatibleTarget(f"{device} requires one physical CUDA pool domain")
+        return pools[0]
+    return None
+
+
 def memory_backing(device, queue, fixed):
     if not fixed:
         return "unmanaged"
-    domains = queue["memory_domains"]
-    if device.startswith("cuda:") and device in domains:
-        return "cuda-async-pool"
-    if queue["provider"] == "cuda":
-        if sum(domain.startswith("cuda:") for domain in domains) != 1:
-            raise IncompatibleTarget(f"{device} requires one physical CUDA pool domain")
-        return "cuda-async-pool"
-    return "worker-fixed"
+    return "cuda-async-pool" if cuda_pool_domain(device, queue) is not None else "worker-fixed"
 
 
 def _load_provider(path, external):

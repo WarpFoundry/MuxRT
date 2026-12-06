@@ -106,6 +106,39 @@ def bind_package(queue, target, release):
     assert failed.returncode and "requires a ready GPU compute queue" in failed.stderr
 
 
+def check_profile_placement(root):
+    package = root / "projector"
+    package.mkdir()
+    (package / "model.py").write_text("raise AssertionError('model loaded during placement')\n")
+    target = dict(resident_mib={}, session_mib={}, work_mib={})
+    manifest = dict(abi=1, model="projector", tasks=["project"], files=["model.py"],
+                    entrypoint="model:load", targets={"cuda": target, "site": target})
+    (package / "muxrt_model.json").write_text(json.dumps(manifest))
+    # The queues share host memory. Only the first one also owns a CUDA pool.
+    registrations = []
+    for provider, name, domains in [("cuda", "graphics-slot", {"cuda:physical": 512}),
+                                    ("site", "cuda:host-backed", {})]:
+        path = root / (provider + "-placement.py")
+        queue = dict(ready=True, device_class="gpu", memory_domains=[*domains, "cpu:0"])
+        report = dict(domains=domains, compute={name: queue})
+        path.write_text(f"PLUGIN_ID={provider!r}\nDEVICE_ABI=1\ndef probe(): return {report!r}\n")
+        registrations.extend(["--device-plugin", path])
+    profile = dict(cases=[dict(task="project", inputs=[1])])
+    tiers = [dict(id="one", task="project", width=1, lengths={"/features": 1}, floor_mib=8)]
+    overrides = []
+    for flag, value in [("--memory-profiles", profile), ("--execution-tiers", tiers)]:
+        path = root / (flag + ".json")
+        path.write_text(json.dumps({"projector": value}))
+        overrides.extend([flag, path])
+    command = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "graphics-slot",
+               "--device", "cuda:host-backed", *registrations, *overrides]
+    plans = {p["compute"][0]: p for p in json.loads(subprocess.check_output(command))["plans"]}
+    assert plans["graphics-slot"]["memory_profile"] == profile
+    assert plans["graphics-slot"]["execution_tiers"] == tiers
+    assert "memory_profile" not in plans["cuda:host-backed"]
+    assert "execution_tiers" not in plans["cuda:host-backed"]
+
+
 def trial():
     model=ROOT/"examples/recurrent_sensor"
     with tempfile.TemporaryDirectory() as tmp:
@@ -113,6 +146,7 @@ def trial():
         check_registration_update(folder)
         check_selected_binding(folder)
         check_gpu_placement(folder)
+        check_profile_placement(folder)
         plugin=folder/"device_plugin.py"
         (folder/"caps.py").write_text('QUEUE = "protocol-test:0"\n')
         plugin.write_text('''from .caps import QUEUE

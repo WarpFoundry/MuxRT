@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 # ABI 1 extensions may import a bundled plugin by its original Python name.
 sys.path.append(str(ROOT / "src" / "compat/plugin-paths"))
 from runtime.extension import load_module
-from runtime.device_plugins import discover, host_hooks, host_inventory
+from runtime.device_plugins import cuda_pool_domain, discover, host_hooks, host_inventory
 from runtime import model_package
 from deployment import accelerator_class, read_deployment, placement_ids, select, fix_capacity, python_plugin_name
 
@@ -202,7 +202,12 @@ def build(args):
         matched = set()
         for plan in plans:
             key = plan["id"] if plan["id"] in profiles else plan["model"]
-            if key in profiles and len(plan["compute"]) == 1 and plan["compute"][0].startswith("cuda:"):
+            if key not in profiles or len(plan["compute"]) != 1:
+                continue
+            device = plan["compute"][0]
+            # Legacy adapters may use a physical device directly as the compute queue.
+            queue = queues.get(device, {"provider": "", "memory_domains": capacity})
+            if cuda_pool_domain(device, queue) is not None:
                 plan[field] = profiles[key]
                 matched.add(key)
         if matched != set(profiles):

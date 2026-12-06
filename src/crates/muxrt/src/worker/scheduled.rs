@@ -200,22 +200,22 @@ impl Instance {
                 resident_grant,
                 ..
             } => {
-                let mut command = if *resume {
-                    json!({"op":"tick_batch","ids":jobs.iter().map(|j|&j.id).collect::<Vec<_>>()})
+                let grant = (!resident_grant.is_empty()).then_some(resident_grant);
+                let ids = jobs.iter().map(|job| job.id.as_str());
+                let (mut raw, batch_report) = if *resume {
+                    let mut command = json!({"op":"tick_batch","ids":ids.collect::<Vec<_>>()});
+                    if let Some(amount) = grant {
+                        command["resident_grant_mib"] = json!(amount);
+                    }
+                    let mut metadata = ReplyMetadata::default();
+                    let rows = p.call_reported(command, &mut metadata)?.map_err(|e| anyhow!(e))?;
+                    (rows, metadata.batch_report)
                 } else {
-                    json!({"op":"batch","requests":jobs})
+                    p.start_batch(jobs, ids, grant)?
                 };
-                if !resident_grant.is_empty() {
-                    command["resident_grant_mib"] = json!(resident_grant);
-                }
-                let mut report = ReplyMetadata::default();
-                let mut raw = p
-                    .call_reported(command, &mut report)?
-                    .map_err(|e| anyhow!("{e}"))?;
-                if !resident_grant.is_empty() {
+                if grant.is_some() {
                     ensure!(
-                        report
-                            .batch_report
+                        batch_report
                             .as_ref()
                             .and_then(|v| v["batch_resident_ready"].as_bool())
                             .is_some(),
@@ -241,7 +241,7 @@ impl Instance {
                         items.push(Ok(p))
                     }
                 }
-                return Ok(match report.batch_report {
+                return Ok(match batch_report {
                     Some(report) => Outcome::ReportedBatch(items, report),
                     None => Outcome::Batch(items),
                 });

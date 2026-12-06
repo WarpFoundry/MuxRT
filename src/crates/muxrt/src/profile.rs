@@ -255,30 +255,34 @@ pub(crate) fn run_case(
     i: usize,
     case: &contracts::ProfileCase,
 ) -> Result<usize> {
-    let jobs: Vec<_> = case
-        .inputs
-        .iter()
-        .enumerate()
-        .map(|(row, input)| {
-            json!({
-            "id":format!("profile-{i}-{row}"),"task":case.task,"model":plan.model,"input":input})
-        })
-        .collect();
+    #[derive(serde::Serialize)]
+    struct ProfileRequest<'a> {
+        id: String,
+        task: &'a str,
+        model: &'a str,
+        input: &'a Value,
+    }
+    let jobs: Vec<_> = case.inputs.iter().enumerate().map(|(row, input)| ProfileRequest {
+        id: format!("profile-{i}-{row}"),
+        task: &case.task,
+        model: &plan.model,
+        input,
+    }).collect();
     let mut steps = 0;
     if jobs.len() > 1 {
         steps = 1;
-        let mut command = json!({"op":"batch","requests":jobs});
-        if let Some(grant) = plan.batch_resident_mib.get(&jobs.len()) {
-            command["resident_grant_mib"] = json!(grant);
-        }
-        let rows = peer.checked(command)?;
+        let (rows, _) = peer.start_batch(
+            &jobs,
+            jobs.iter().map(|j| j.id.as_str()),
+            plan.batch_resident_mib.get(&jobs.len()),
+        )?;
         let rows = rows.as_array().context("invalid profiling batch reply")?;
         ensure!(
             rows.len() == jobs.len()
                 && rows
                     .iter()
                     .zip(&jobs)
-                    .all(|(r, j)| r["id"] == j["id"] && !r["ok"]["output"].is_null()),
+                    .all(|(r, j)| r["id"] == j.id && !r["ok"]["output"].is_null()),
             "profiling batch failed"
         );
     } else {
@@ -295,7 +299,7 @@ pub(crate) fn run_case(
         peer.checked(json!({"op":"open","request":job}))?;
         let mut done = false;
         for _ in 0..case.steps {
-            let step = peer.checked(json!({"op":"tick","id":job["id"]}))?;
+            let step = peer.checked(json!({"op":"tick","id":job.id}))?;
             ensure!(
                 step["telemetry"]["cache_wait_domain"].is_null(),
                 "dummy forward blocked on cache growth"
@@ -307,7 +311,7 @@ pub(crate) fn run_case(
             }
         }
         if !done {
-            peer.checked(json!({"op":"cancel","id":job["id"]}))?;
+            peer.checked(json!({"op":"cancel","id":job.id}))?;
         }
     }
     Ok(steps)

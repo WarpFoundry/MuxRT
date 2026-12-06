@@ -69,6 +69,30 @@ impl Peer {
         self.call_frame(frame.op, &frame, fields.as_ref(), metadata)
     }
 
+    /// Write the admitted rows directly to the pipe. Only an enabled journal needs
+    /// a separate list of row identifiers, independent of the model inputs.
+    pub(crate) fn start_batch<'a>(
+        &mut self,
+        requests: &[impl serde::Serialize],
+        ids: impl Iterator<Item = &'a str>,
+        grant: Option<&contracts::Memory>,
+    ) -> Result<(Value, Option<Value>)> {
+        #[derive(serde::Serialize)]
+        struct Batch<'a, T> {
+            op: &'static str,
+            requests: &'a [T],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            resident_grant_mib: Option<&'a contracts::Memory>,
+        }
+        let frame = Batch { op: "batch", requests, resident_grant_mib: grant };
+        let fields = self.log.journal.enabled()
+            .then(|| json!({"op":frame.op, "ids":ids.collect::<Vec<_>>()}));
+        let mut metadata = ReplyMetadata::default();
+        let rows = self.call_frame(frame.op, &frame, fields.as_ref(), &mut metadata)?
+            .map_err(|reason| anyhow!(reason))?;
+        Ok((rows, metadata.batch_report))
+    }
+
     fn append_input(
         &mut self,
         op: &'static str,

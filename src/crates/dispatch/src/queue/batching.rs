@@ -66,13 +66,14 @@ impl Dispatcher {
         let scan_tiers =
             !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
         let mut accepted_grant = Memory::new();
-        let mut accepted_work = self.residents[plan].workspace.clone();
+        let mut accepted_work = Memory::new();
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[plan].workspace;
         let now = Instant::now();
-        let margins = self.competing_margins(first, p, now);
+        // Only a wider dispatch needs to forecast the time it takes from other models.
+        let margins = LazyCell::new(|| self.competing_margins(first, p, now));
         let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
         let stage = first.stage(!resume);
@@ -193,7 +194,6 @@ impl Dispatcher {
         let tier = (!resume)
             .then(|| p.execution_tier(accepted, candidates.iter().map(|r| r.as_ref())))
             .flatten();
-        let jobs: Vec<_> = candidates.into_iter().cloned().collect();
         let ms = tier
             .and_then(|t| t.observed.as_ref())
             .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
@@ -212,6 +212,7 @@ impl Dispatcher {
         if accepted == 1 {
             return action;
         }
+        let jobs: Vec<_> = candidates.into_iter().cloned().collect();
         r.workspace = accepted_work;
         for job in &jobs[1..] {
             let e = self.entries.get_mut(&job.id).unwrap();

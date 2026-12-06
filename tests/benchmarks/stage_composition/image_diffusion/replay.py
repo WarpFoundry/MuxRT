@@ -1,6 +1,7 @@
 """Qualify complete image denoising and interleaved diffusion sessions on one fixed GPU."""
 
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
@@ -27,7 +28,7 @@ def slot(provider):
     return PROVIDERS[provider][0]
 
 
-def stage(root, checkpoint, provider):
+def stage(root, checkpoint, provider, *, bounded_turn=False):
     folder = root / "checkpoint"
     folder.mkdir(parents=True)
     files = ["runner.py"]
@@ -48,14 +49,20 @@ def stage(root, checkpoint, provider):
         target["stage_composition"] = dict(
             stages={"denoise": {slot(provider): dict(requires=contract, provider=provider)}},
             providers={provider: dict(offers=contract, devices=["cuda"])})
+    if bounded_turn:
+        turn_id = "muxrt.committed-turn"
+        turn = dict(name="muxrt.committed-turn", version=1)
+        target["stage_entrypoints"][turn_id] = dict(source="installed", entrypoint="runtime.cooperation:bind_turn")
+        target["stage_composition"]["stages"]["denoise"]["turn"] = dict(requires=turn, provider=turn_id)
+        target["stage_composition"]["providers"][turn_id] = dict(offers=turn, devices=["cuda"])
     manifest = dict(abi=1, model="image-denoiser", tasks=["sample"], entrypoint="runner:load",
                     files=files, targets={"cuda": target})
     (root / "muxrt_model.json").write_text(json.dumps(manifest))
 
 
-def trial(root, args, provider, reference, env):
+def trial(root, args, provider, reference, env, *, bounded_turn=False):
     pkg = root / "release"
-    stage(pkg, args.checkpoint, provider)
+    stage(pkg, args.checkpoint, provider, bounded_turn=bounded_turn)
     deployment = root / "deployment.json"
     deployment.write_text(json.dumps(dict(models=[dict(path=str(pkg), outside_pool_mib=384, max_sessions=2)])))
     cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py",
@@ -69,11 +76,14 @@ def trial(root, args, provider, reference, env):
             ms = (perf_counter() - start) * 1000
             assert reply.get("ok") == {"image_sha256": case["image_sha256"]}, reply
             trace = reply["trace"]
-            assert len(trace) == (case["steps"] if trace_steps else 0)
+            widths = [t["work"]["count"] for t in trace]
+            assert sum(widths) == (case["steps"] if trace_steps else 0)
+            assert all(t["work"]["unit"] == "noise_steps" and 1 <= width <= (4 if bounded_turn else 1)
+                       for t, width in zip(trace, widths))
             assert all(t["phase"] == "denoise" for t in trace)
             return dict(seed=case["seed"], steps=case["steps"], ms=ms, sha256=reply["ok"]["image_sha256"],
                         queue_ms=reply["first_dispatch_ms"], service_ms=reply["elapsed_ms"], work_ms=reply["work_ms"],
-                        worker_us=[(t.get("resources") or {}).get("worker_step_us") for t in trace],
+                        turn_widths=widths, worker_us=[(t.get("resources") or {}).get("worker_step_us") for t in trace],
                         dispatch_us=[[t["dispatch_us"], t["finish_us"]] for t in trace])
 
         cold = sample(reference[0], "warm")
@@ -86,16 +96,41 @@ def trial(root, args, provider, reference, env):
         instance, = call(sock, {"instances": True})["instances"].values()
         receipt = instance["load_report"]
         bindings = receipt.get("stage_bindings")
-        assert bindings == ({"denoise": {slot(provider): provider}} if provider else None)
-        return dict(service_sha256=controller_digest, cold_request_ms=cold["ms"], solo=single, overlapping=overlapping,
-                    bindings=bindings, fixed=receipt["fixed_memory"])
+        expected = {slot(provider): provider} if provider else {}
+        if bounded_turn:
+            expected["turn"] = "muxrt.committed-turn"
+        assert bindings == ({"denoise": expected} if expected else None)
+        run = dict(service_sha256=controller_digest, cold_request_ms=cold["ms"], solo=single, overlapping=overlapping,
+                   bindings=bindings, fixed=receipt["fixed_memory"])
+    if args.sdk:
+        catalog = root / "catalog.json"
+        catalog.write_text(json.dumps(cfg))
+        plan, = cfg["plans"]
+        cases = reference[:6]
+        jobs = [dict(id=f"sdk-{index}", plan=plan["id"], task="sample", trace=True,
+                     input=dict(steps=case["steps"], seed=case["seed"])) for index, case in enumerate(cases)]
+        wire = subprocess.check_output([args.sdk, catalog, plan["id"], "--reuse"], env=env,
+                                       input="".join(json.dumps(job) + "\n" for job in jobs), text=True)
+        results = []
+        for line, case in zip(wire.splitlines(), cases, strict=True):
+            reply = json.loads(line)
+            assert reply["ok"] == {"image_sha256": case["image_sha256"]}
+            turns = len(reply["trace"])
+            expected_turns = (case["steps"] + 3) // 4 if bounded_turn else case["steps"]
+            assert turns == expected_turns, (turns, expected_turns)
+            results.append(dict(steps=case["steps"], seed=case["seed"], turns=turns, **reply["ok"]))
+        run["sdk"] = dict(binary_sha256=hashlib.sha256(args.sdk.read_bytes()).hexdigest(), results=results)
+    return run
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("checkpoint", "worker", "binary", "output"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--compare-to-graph", choices=("cuda.ddim-step", "cuda.ddim-time-table"))
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--bounded-turn", action="store_true")
+    variants.add_argument("--compare-to-graph", choices=("cuda.ddim-step", "cuda.ddim-time-table"))
+    parser.add_argument("--sdk", type=Path, help="replay the six frozen cases through the offline SDK example")
     parser.add_argument("--short-panel", action="store_true", help="add 32 distinct untraced one-step requests")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
@@ -112,10 +147,13 @@ def main():
     providers = (None, "cuda.eager", "cuda.graph", "cuda.graph", "cuda.eager", None)
     if args.compare_to_graph:
         providers = ("cuda.graph", args.compare_to_graph, args.compare_to_graph, "cuda.graph")
-    for provider in providers:
+    if args.bounded_turn:
+        providers = ("cuda.ddim-time-table",) * 4
+    for index, provider in enumerate(providers):
         with TemporaryDirectory(dir=args.checkpoint.parent) as temp:
             root = Path(temp)
-            arm = trial(root, args, provider, reference, dict(env, MUXRT_CACHE=str(root / "cache")))
+            arm = trial(root, args, provider, reference, dict(env, MUXRT_CACHE=str(root / "cache")),
+                        bounded_turn=args.bounded_turn and index in (1, 2))
             if arms and arm["service_sha256"] != arms[0]["service_sha256"]:
                 raise ValueError("service executable changed between diffusion trials")
             arms.append(arm)

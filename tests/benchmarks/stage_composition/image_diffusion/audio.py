@@ -19,7 +19,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("checkpoint", "asr", "worker", "binary", "wav", "solo", "output"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--compare-to-graph", choices=("cuda.ddim-step", "cuda.ddim-time-table"))
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--bounded-turn", action="store_true")
+    variants.add_argument("--compare-to-graph", choices=("cuda.ddim-step", "cuda.ddim-time-table"))
     args = parser.parse_args()
     _, speech, _, _ = requests(args.wav, json.loads((EVIDENCE / "reference.json").read_text()))
     with wave.open(str(args.wav)) as wav:
@@ -29,18 +31,20 @@ def main():
                input=dict(steps=baseline["steps"], seed=baseline["seed"]))
     runs = []
     control, candidate = ("cuda.graph", args.compare_to_graph) if args.compare_to_graph else ("cuda.eager", "cuda.graph")
-    for provider in (control, candidate, candidate, control):
+    if args.bounded_turn:
+        control = candidate = "cuda.ddim-time-table"
+    for index, provider in enumerate((control, candidate, candidate, control)):
         with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
             root = Path(tmp)
             pkg = root / "release"
-            stage(pkg, args.checkpoint.resolve(), provider)
+            stage(pkg, args.checkpoint.resolve(), provider, bounded_turn=args.bounded_turn and index in (1, 2))
             env = dict(os.environ, MUXRT_MODEL_PYTHON=str(args.worker.resolve()), MUXRT_COOPERATIVE_YIELD="1",
                        MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), OMP_NUM_THREADS="4",
                        MUXRT_CACHE=str(root / "cache"), HF_HUB_OFFLINE="1")
             deployment = root / "deployment.json"
             deployment.write_text(json.dumps(dict(models=[
                 dict(path=str(pkg), outside_pool_mib=384, max_sessions=2),
-                dict(path=str(args.asr.resolve()), outside_pool_mib=192)])))
+                dict(path=str(args.asr.resolve()))])))
             cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py",
                 "--deployment", deployment, "--step-slice-ms", "42"], env=env))
             run = trial(root, cfg, env, args.binary.resolve(), speech, pcm, True, denoising=job)

@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -15,11 +16,11 @@ from tests.benchmarks.decoder_contention.mixed import attribute_chunks
 from tests.integration.audio_input import open_voice, piece
 from tests.integration.four_gpu_tasks import EVIDENCE, requests
 from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.runtime.package_checkpoints import measured_service
 
 
 def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
-    with serve(folder, cfg, env, binary=binary) as sock:
+    with measured_service(folder, cfg, env, binary=binary) as (sock, controller_digest):
         job = dict(
             model="latent-denoiser",
             task="sample-latent",
@@ -56,7 +57,8 @@ def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
         assert len(bindings) == (2 if staged else 0), bindings
         audio_id = "foreground"
         assert call(sock, open_voice(audio_id))["await_input"]
-        chunks, turns, pending, service_us = [], [], [], []
+        chunks, turns, pending, service_us, widths = [], [], [], [], []
+        publications = []
         start = monotonic()
         with ThreadPoolExecutor(max_workers=9) as pool:
             for seq, offset in enumerate(range(0, len(pcm), 64000)):
@@ -78,7 +80,13 @@ def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
                 out = future.result()
                 assert out["ok"] == control["ok"], out
                 trace = [r for r in out["trace"] if r["phase"] == "denoise"]
-                assert len(trace) == expected_steps
+                counts = [r["work"]["count"] for r in trace]
+                assert sum(counts) == expected_steps and all(r["work"]["unit"] == "noise_steps" for r in trace)
+                widths.extend(counts)
+                for r in trace:
+                    if "yield_requested_us" in r:
+                        assert r["dispatch_us"] <= r["yield_requested_us"] <= r["finish_us"]
+                        publications.append({k: r[k] for k in ("dispatch_us", "yield_requested_us", "finish_us", "work")})
                 service_us.extend(r["finish_us"] - r["dispatch_us"] for r in trace)
                 turns.extend(
                     ("denoise", r["dispatch_us"], r["finish_us"]) for r in trace
@@ -93,8 +101,12 @@ def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
         assert interleaved > 0
         return dict(
             staged=staged,
+            controller_sha256=controller_digest,
+            audio_pcm_sha256=hashlib.sha256(pcm).hexdigest(),
+            denoise_publications=publications,
             batches=len(pending),
-            denoise_steps=len(turns),
+            denoise_steps=sum(widths),
+            turn_widths=widths,
             denoise_turns_during_stream=interleaved,
             latent=control["ok"],
             transcript=transcript["text"],

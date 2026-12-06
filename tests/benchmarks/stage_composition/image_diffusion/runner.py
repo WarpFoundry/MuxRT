@@ -28,6 +28,7 @@ class Sampler:
         self.shape = (1, self.unet.config.in_channels, self.unet.config.sample_size, self.unet.config.sample_size)
         self.predict = self.eager
         self.prepared = None
+        self.turn = None
 
     def eager(self, image, t):
         return self.unet(image, t, return_dict=False)[0]
@@ -39,6 +40,8 @@ class Sampler:
             factory = self.providers["denoise"][slot]
             if slot == "advance":
                 self.prepared = factory(self)
+            elif slot == "turn":
+                self.turn = factory(self.committed_step, phase="denoise", max_steps=4)
             elif slot == "forward":
                 self.predict = factory(self)
             else:
@@ -60,7 +63,7 @@ class Sampler:
         return SimpleNamespace(image=image, scheduler=scheduler, steps=scheduler.timesteps.cuda(), index=0)
 
     @torch.inference_mode()
-    def step(self, state):
+    def committed_step(self, state):
         if self.prepared is not None:
             self.prepared.update(state)
         else:
@@ -75,6 +78,14 @@ class Sampler:
         else:
             torch.cuda.current_stream().synchronize()
             result["next_phase"] = "denoise"
+        return result
+
+    def step(self, state):
+        return self.step_with_budget(state, None)
+
+    def step_with_budget(self, state, budget_ms):
+        result = self.turn(state, budget_ms) if self.turn is not None else self.committed_step(state)
+        if "output" not in result:
             result["remaining_steps"] = len(state.steps) - state.index
         return result
 

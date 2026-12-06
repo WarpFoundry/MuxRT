@@ -106,12 +106,15 @@ def configure_plugins(plan, target, release):
         plan["options"][role] = plugin
     if "stage_entrypoints" in target:
         entries = target["stage_entrypoints"]
-        providers = target.get("stage_composition", {}).get("providers", {})
+        composition = target.get("stage_composition", {})
+        providers = composition.get("providers", {})
         if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
             raise ValueError("stage_entrypoints must map declared stage provider IDs to entrypoints")
+        selected = {slot["provider"] for slots in composition.get("stages", {}).values()
+                    for slot in slots.values() if slot.get("provider") is not None}
         for provider, entrypoint in entries.items():
             source, entrypoint = stage_export(entrypoint)
-            if source == "installed":
+            if source == "installed" or provider not in selected:
                 parse_entrypoint(entrypoint)
             else:
                 release_entrypoint(entrypoint, release, f"stage provider {provider}")

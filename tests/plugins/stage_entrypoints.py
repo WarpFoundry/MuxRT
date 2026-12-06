@@ -224,6 +224,8 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
             target = dict(stage_composition=spec, stage_entrypoints={"offset": "ops:adjust", "unused": "unused:load"},
                           resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
             target["task_runner"] = {"entrypoint": "model:wrap"}
+            # This device profile ships only the implementations it actually selects.
+            target["files"] = ["model.py", "ops.py"]
             manifest = dict(abi=1, model="sensor", tasks=["measure"], files=["model.py", "ops.py", "unused.py"],
                             entrypoint="model:load", targets={"linux-host": target})
             path = package / "muxrt_model.json"
@@ -233,6 +235,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
             path.write_text(json.dumps(manifest))
             catalog = json.loads(subprocess.check_output(command, env=env))
             (plan,) = catalog["plans"]
+            self.assertNotIn("unused.py", plan["release"])
             request = dict(id="sensor", task="measure", input=4, plan=plan["id"])
             with serve(work, catalog, env) as sock:
                 self.assertEqual(call(sock, request).get("ok"), 10)
@@ -286,6 +289,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
                              ["model_support.storage", "runtime.activation", "runtime.release_modules", "runtime.extension"])
 
             for name, entry, reason in (("offset", "absent:load", "missing from target files"),
+                                        ("offset", "unused:load", "missing from target files"),
                                         ("unknown", "ops:adjust", "declared stage provider IDs")):
                 target["stage_entrypoints"] = {name: entry}
                 path.write_text(json.dumps(manifest))

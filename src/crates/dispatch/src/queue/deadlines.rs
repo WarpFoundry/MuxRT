@@ -825,7 +825,6 @@ impl Dispatcher {
         &self,
         e: &Entry,
         ready: usize,
-        stage: &Stage,
         now: Instant,
         open_fits: impl Fn(&Plan) -> bool,
     ) -> Option<RouteWait> {
@@ -837,7 +836,8 @@ impl Dispatcher {
             return None;
         }
         let left = e.remaining_ms(now)?;
-        let (_, ready_ms) = self.costs(e, ready, stage)?;
+        let stage = e.next_stage();
+        let (_, ready_ms) = self.costs(e, ready, &stage)?;
         if ready_ms <= left {
             return None;
         }
@@ -858,7 +858,7 @@ impl Dispatcher {
                     return None;
                 }
                 let busy_ms = self.busy_ms(p, now_us)?;
-                let warm_ms = self.turn_cost(e, i, stage)?;
+                let warm_ms = self.turn_cost(e, i, &stage)?;
                 (busy_ms > 0. && busy_ms + warm_ms <= left).then_some(RouteWait {
                     started: now,
                     allowance_ms: busy_ms,

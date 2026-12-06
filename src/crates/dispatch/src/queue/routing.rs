@@ -348,18 +348,13 @@ impl Dispatcher {
         })
     }
 
-    pub(super) fn ranked_plans(
+    pub(super) fn rank_plans(
         &self,
         e: &Entry,
         stage: &Stage,
         now: Instant,
-    ) -> Vec<(usize, &Plan)> {
-        let mut routes = self.candidate_routes(e);
-        let Some(first) = routes.next() else {
-            return Vec::new();
-        };
-        let mut candidates = vec![first];
-        candidates.extend(routes);
+        candidates: &mut [(usize, &Plan)],
+    ) {
         candidates.sort_by_key(|(i, p)| {
             let warm = self.residents.contains_key(i);
             let fetch = self.fetch_cost(*i, now);
@@ -381,6 +376,5 @@ impl Dispatcher {
                     .route_key(p, warm, self.observed_turn(e, *i, stage), estimated_load),
             )
         });
-        candidates
     }
 }

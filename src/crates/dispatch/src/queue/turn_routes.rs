@@ -60,7 +60,10 @@ impl Dispatcher {
             return Vec::new();
         };
         let now = Instant::now();
-        let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
+        let mut routes: Vec<_> = self.candidate_routes(waiting).collect();
+        if routes.len() > 1 {
+            self.rank_plans(waiting, &waiting.next_stage(), now, &mut routes);
+        }
         let mut targets: Option<Vec<usize>> = None;
         let mut confirmed = false;
         let fits = self.fixed_start_fits();

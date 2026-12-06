@@ -70,6 +70,42 @@ fn separate_devices_run_concurrently_and_same_device_waits_for_boundary() {
     assert!(d.idle());
 }
 #[test]
+fn busy_replica_diagnostics_stay_with_their_request_in_one_admission_pass() {
+    let mut c = catalog();
+    c.plans[1].model = "large".into();
+    let mut d = Dispatcher::new(c, Box::new(Interactive)).unwrap();
+    let mut holder = job("holder", "large", 0);
+    holder.plan = Some("large".into());
+    d.add(holder).unwrap();
+    let busy = step(&mut d, "holder");
+
+    let mut urgent = job("waiting", "large", 8);
+    urgent.deadline_ms = Some(10_000);
+    d.add(urgent).unwrap();
+    let mut independent = job("independent", "small", 0);
+    independent.deadline_ms = Some(20_000);
+    d.add(independent).unwrap();
+
+    let mut observed = Vec::new();
+    let selected = d.next_action_with_observer(|id, plan, reason| {
+        if let dispatch::queue::AdmissionObservation::ComputeBusy { queue } = reason {
+            observed.push((id.to_owned(), plan.to_owned(), queue.to_owned()));
+        }
+    }).unwrap();
+    observed.sort();
+    assert_eq!(observed, [
+        ("waiting".into(), "large".into(), "gpu".into()),
+        ("waiting".into(), "other".into(), "gpu".into()),
+    ]);
+    assert!(matches!(&selected, Action::Step { id, plan: 2, .. } if id == "independent"));
+    done(&mut d, &selected, true);
+    done(&mut d, &busy, true);
+    let waiting = step(&mut d, "waiting");
+    done(&mut d, &waiting, true);
+    assert!(d.idle());
+}
+
+#[test]
 fn eviction_requires_ack_and_cancellation_retains_active_reservation() {
     let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
     d.add(job("a", "large", 0)).unwrap();

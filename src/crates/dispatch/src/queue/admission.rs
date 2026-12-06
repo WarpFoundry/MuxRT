@@ -39,14 +39,21 @@ impl Dispatcher {
         let mut drain = None;
         let mut new_waits = Vec::new();
         let mut placement_report = None;
+        // The candidate list belongs to this admission pass. Each entry rechecks its
+        // live routes; only competing routes need a stage forecast for ordering.
+        let mut candidates = Vec::new();
         'requests: for (_, e) in ranked {
             let traced = e.job.trace && e.job.deadline_ms.is_some();
-            let stage = e.next_stage();
-            let mut candidates = self.ranked_plans(e, &stage, now);
-            if has_deadlines {
-                self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, |plan| {
-                    self.open_fits_now(e, plan, false, &ledger, samples.available())
-                });
+            candidates.clear();
+            candidates.extend(self.candidate_routes(e));
+            if candidates.len() > 1 {
+                let stage = e.next_stage();
+                self.rank_plans(e, &stage, now, &mut candidates);
+                if has_deadlines {
+                    self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, |plan| {
+                        self.open_fits_now(e, plan, false, &ledger, samples.available())
+                    });
+                }
             }
             let mut trim = None;
             let awaiting_artifacts = candidates
@@ -57,7 +64,7 @@ impl Dispatcher {
             let mut possible_eviction = None;
             let mut consolidation = None;
             let mut parking = None;
-            for (i, p) in candidates {
+            for &(i, p) in &candidates {
                 if self.preparing.contains_key(&i) {
                     passed_install = true;
                     continue;
@@ -181,7 +188,7 @@ impl Dispatcher {
                     if action.is_some() {
                         break 'requests;
                     }
-                    if let Some(wait) = self.wait_for_warm_route(e, i, &stage, now, |plan| {
+                    if let Some(wait) = self.wait_for_warm_route(e, i, now, |plan| {
                         self.open_fits_now(e, plan, false, &ledger, samples.available())
                     }) {
                         if e.route_wait.is_none() {

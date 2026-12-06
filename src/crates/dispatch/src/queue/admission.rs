@@ -42,7 +42,9 @@ impl Dispatcher {
             let stage = e.next_stage();
             let mut candidates = self.ranked_plans(e, &stage, now);
             if has_deadlines {
-                self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, &ledger, &available);
+                self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, |plan| {
+                    self.open_fits_now(e, plan, false, &ledger, &available)
+                });
             }
             let mut trim = None;
             let awaiting_artifacts = candidates

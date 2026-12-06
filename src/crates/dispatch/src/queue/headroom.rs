@@ -97,6 +97,38 @@ pub(super) enum CapacityWait {
 }
 
 impl Dispatcher {
+    // Check the next open or cold calibration against the ledger and sampled headroom.
+    pub(super) fn open_fits_now(
+        &self,
+        e: &Entry,
+        p: &Plan,
+        cold: bool,
+        ledger: &Ledger,
+        available: &Memory,
+    ) -> bool {
+        let fits = |extra: &[&Memory]| {
+            !self.unobserved_domains(extra, false)
+                && ledger.shortage(extra).is_empty()
+                && available.iter().all(|(domain, free)| {
+                    extra
+                        .iter()
+                        .filter_map(|m| m.get(domain))
+                        .copied()
+                        .fold(0u64, u64::saturating_add)
+                        <= *free
+                })
+        };
+        if cold && p.needs_memory_profile() {
+            return fits(&[&p.resident_mib, &p.load_work_mib]);
+        }
+        let workspace = p.dispatch_workspace(cold, e.workspace(p));
+        if cold {
+            fits(&[&p.resident_mib, &p.session_mib, &workspace])
+        } else {
+            fits(&[&p.session_mib, &workspace])
+        }
+    }
+
     pub(super) fn busy_queues(&self) -> BTreeSet<&String> {
         self.residents
             .iter()

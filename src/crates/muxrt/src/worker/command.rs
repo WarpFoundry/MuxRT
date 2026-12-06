@@ -278,3 +278,86 @@ impl Instance {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standalone_tick_uses_only_the_clock_protocol_this_worker_confirmed() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let script = dir.path().join("echo.py");
+        std::fs::write(
+            &script,
+            r#"import json, sys
+hello = json.loads(sys.argv[1])
+for line in sys.stdin:
+    frame = json.loads(line)
+    op = frame["op"]
+    result = {}
+    if op == "hello":
+        result = hello
+    elif op == "tick":
+        result = {"phase":"echo","output":frame}
+    print(json.dumps({"ok":result}), flush=True)
+    if op == "unload": break
+"#,
+        )?;
+        let clock = format!(
+            "{}/{}",
+            std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?.trim(),
+            std::fs::read_link("/proc/self/ns/time")?.display()
+        );
+        let plan = serde_json::from_value(json!({
+            "id":"echo", "model":"example", "plugin":"worker", "compute":["cpu:0"],
+            "tasks":["run"], "resident_mib":{}, "work_mib":{}, "session_mib":{}
+        }))?;
+        for (capabilities, accepts_budget, accepts_cutoff) in [
+            (
+                json!({"step_budget":true,"monotonic_clock":clock,"tick_deadline":true}),
+                true,
+                true,
+            ),
+            (
+                json!({"step_budget":true,"monotonic_clock":clock}),
+                true,
+                false,
+            ),
+            (
+                json!({"step_budget":true,"monotonic_clock":"other","tick_deadline":true}),
+                true,
+                false,
+            ),
+            (
+                json!({"monotonic_clock":clock,"tick_deadline":true}),
+                false,
+                false,
+            ),
+        ] {
+            let mut hello = capabilities;
+            hello["abi"] = json!(1);
+            let plugin = serde_json::from_value(json!({
+                "program":"python3", "args":[script, hello.to_string()]
+            }))?;
+            let mut instance = Instance::load(&plugin, &plan, dir.path())?;
+            for competing in [false, true] {
+                let deadline = competing.then(|| (Instant::now(), 1000.));
+                let budget = StepBudget::with_competitor(42., deadline);
+                let command = InstanceCommand::Step {
+                    id: "echo",
+                    start: None,
+                };
+                let Outcome::Advanced(progress) = instance.execute(command, Some(budget))? else {
+                    anyhow::bail!("echo worker did not return its tick");
+                };
+                let frame = progress.output.context("missing wire frame")?;
+                assert_eq!(frame.get("budget_ms").is_some(), accepts_budget);
+                assert_eq!(
+                    frame.get("deadline_monotonic_ns").is_some(),
+                    competing && accepts_cutoff
+                );
+            }
+        }
+        Ok(())
+    }
+}

@@ -112,15 +112,20 @@ def configure_plugins(plan, target, release):
         for provider, entrypoint in entries.items():
             release_entrypoint(entrypoint, release, f"stage provider {provider}")
         plan["options"]["stage_entrypoints"] = entries
+    if "result_encoder" in target:
+        plan["result_encoder"] = target["result_encoder"]
     if "stage_composition" in target:
         plan["stage_composition"] = target["stage_composition"]
-    if "memory_profile" in plan and any(key in target for key in (*RUNNER_ADAPTER_ROLES, "stage_entrypoints")):
+    if "memory_profile" in plan and any(key in target for key in (*RUNNER_ADAPTER_ROLES, "stage_entrypoints", "result_encoder")):
         # The worker SDK also participates in constructing the resident model. Its
         # imports are outside the hashed model release and the launcher script.
         profile = plan["memory_profile"]
         modules = profile.get("python_modules", [])
         if not isinstance(modules, list) or not all(isinstance(name, str) for name in modules):
             raise ValueError("memory_profile.python_modules must be a list of module names")
+        if "result_encoder" in target:
+            module, _ = parse_entrypoint(target["result_encoder"])
+            modules = [*modules, module, "runtime.worker_frames", "runtime.task_worker"]
         plan["memory_profile"] = dict(profile, python_modules=list(dict.fromkeys([
             *modules, "runtime.activation", "runtime.release_modules", "runtime.extension",
         ])))

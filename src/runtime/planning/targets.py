@@ -9,7 +9,7 @@ from runtime.device_plugins import memory_backing
 from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
-from .plugins import check_stage_placement, configure_plugins, release_entrypoint
+from .plugins import check_stage_placement, configure_plugins, parse_entrypoint, release_entrypoint
 from .release import artifacts, definition, package_file
 
 
@@ -115,6 +115,10 @@ def build_target(
                 elif path not in input_equals:
                     optional.add(path)
                 input_equals[path] = expected
+    if "result_encoder" in target:
+        if "native_worker" in target or (worker is not None and "python_worker" not in target):
+            raise ValueError("result_encoder requires a Python worker")
+        parse_entrypoint(target["result_encoder"])
     if "python_worker" in target and (
         "entrypoint" in target or "native_worker" in target or "provider_options" in target
     ):

@@ -1,5 +1,6 @@
 """Serialize ABI 1 replies and isolate invalid package output to its request."""
 
+from importlib import import_module
 import json
 
 from runtime.forward import ModelOutputError
@@ -19,9 +20,21 @@ def encode_frame(value):
         raise ModelOutputError(f"worker result cannot be encoded as JSON: {detail}") from exc
 
 
-def encode_reply(op, request, reply, release, pool_report=None):
+def bind_frame_encoder(selected):
+    if selected is None:
+        return encode_frame
+    module, symbol = selected.split(":")
+    encoder = getattr(import_module(module), symbol)
+    if not callable(encoder):
+        raise TypeError(f"worker result encoder {selected} must be callable")
+    return encoder
+
+
+def encode_reply(op, request, reply, release, pool_report=None, *, encoder=encode_frame):
+    if op not in ("infer", "batch", "tick", "tick_batch"):
+        encoder = encode_frame
     try:
-        return encode_frame(reply)
+        return encoder(reply)
     except ModelOutputError as exc:
         reason = str(exc)
 

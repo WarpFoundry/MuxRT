@@ -27,6 +27,12 @@ Inside the Python instance, one activation owns the runner, checkpoint codec, pl
 
 Worker protocol framing validates each result before writing to the instance channel. A malformed result in a batch fails its own row. For a cooperative turn, the session driver releases that session through its existing callback. The package still owns numerical output and its in-process operator calls. [Worker framing](../src/runtime/worker_frames.py) · [UTF-8 session regression](../tests/runtime/worker_text_results.py)
 
+Worker transport is scoped to one activation. A target may name a result encoder
+in its manifest. Resolution records the selection, the worker binds the
+callable during LOAD, and both service and SDK check its load receipt. Sessions
+reuse that callable for inference replies. Model stage contracts and the global
+scheduler remain independent of the worker's wire implementation.
+
 A device context can confirm physically backed memory while activating the runner. The instance retains an independent copy of that receipt before passing the context to model code. The deployment and resolved plan carry configuration. A subsequent load obtains its own receipt. [Worker regression](../tests/plugins/task_runner.py)
 
 For an opaque optimized package the plan may bind no stages. For an ASR or Omni package the plan can bind different providers at different stages within the same worker. The scheduler can grant a turn to another model only at a boundary the active package actually returns. A cloud graph with a site-supplied device provider must use that provider's binder both when generating a catalog and when resolving a deployment directly. A subsequent resolution and activation can pick up an updated provider. A live inference session continues with its activated implementation.

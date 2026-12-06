@@ -285,7 +285,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             reply = {"ok": result}
             if op in ("batch", "tick_batch") and active.read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
-            wire = encode_reply(op, req, reply, release, pool_report if active is not None and active.read_pools else None)
+            wire = encode_reply(op, req, reply, release, pool_report if active is not None and active.read_pools else None,
+                                encoder=active.result_encoder if active is not None else encode_frame)
         except Exception as exc:
             if op == "tick" and req["op"] in ("open_tick", "input_tick"):
                 release(req["id"])

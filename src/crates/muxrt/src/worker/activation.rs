@@ -96,6 +96,13 @@ impl Peer {
             (None, std::borrow::Cow::Borrowed(&plan.plugin_warmups))
         };
         self.load_report = self.checked(command)?;
+        if let Some(encoder) = &plan.result_encoder {
+            ensure!(
+                self.load_report["result_encoder"].as_str() == Some(encoder.as_str()),
+                "worker did not confirm the selected result encoder for {}",
+                plan.id
+            );
+        }
         if let Some(selected) = bindings {
             ensure!(
                 self.load_report.get("stage_bindings") == Some(&selected),

@@ -34,9 +34,11 @@ class Reload(unittest.TestCase):
                     return {"host": float("nan")}
                 return {"host": 1}
 
-        for rejected in ("hook-failure", "pool-failure", "invalid-receipt"):
+        for rejected in ("hook-failure", "pool-failure", "invalid-receipt", "encoder-failure"):
             with self.subTest(rejected=rejected):
                 frames = [dict(op="load", plan={"name": name}) for name in ("old", rejected)]
+                if rejected == "encoder-failure":
+                    frames[1]["plan"]["result_encoder"] = "json:__all__"
                 frames += [dict(op="warmup_plugin", plugin="check", config={}),
                            dict(op="open_tick", request=dict(id="1", task="query", input=0)),
                            dict(op="load", plan={"name": "new"}),

@@ -144,6 +144,7 @@ pub(super) fn cache_file(
         .filter(|adapter| adapter["source"] == "installed")
         .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
         .map(|(module, _)| module)
+        .chain(plan.result_encoder.as_deref().and_then(|entry| entry.split_once(':')).map(|(module, _)| module))
         .chain(memory_provider.as_deref())
         .collect();
     let mut reusable = dependencies.is_empty() && modules.is_empty();

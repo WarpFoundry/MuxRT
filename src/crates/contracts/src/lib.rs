@@ -149,6 +149,9 @@ pub struct Plan {
     pub worker_cpus: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage_composition: Option<StageComposition>,
+    /// Optional result transport implementation to confirm once at worker activation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_encoder: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed_memory: Option<FixedMemory>,
     #[serde(skip)]

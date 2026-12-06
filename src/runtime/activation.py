@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 from runtime.forward import SingleForward
+from runtime.worker_frames import bind_frame_encoder
 
 
 class LoadedPackage:
@@ -68,7 +69,8 @@ def bind_runner(target, expected, adapters, context):
 class WorkerActivation:
     """Handles owned by one loaded runner. Sessions and physical grants live outside it."""
 
-    def __init__(self, plan, runner, checkpoint, device_receipt, warmups):
+    def __init__(self, plan, runner, checkpoint, device_receipt, warmups, result_encoder):
+        self.result_encoder = result_encoder
         self.plan = plan
         self.runner = runner
         self.checkpoint = checkpoint
@@ -105,6 +107,8 @@ class WorkerActivation:
 
 
 def activate(plan, load, prepare_runner, checkpoint_factory):
+    encoder_name = plan.get("result_encoder")
+    encoder = bind_frame_encoder(encoder_name)
     expected = plan.get("stage_bindings")
     # Release code can consume or normalize its own configuration during LOAD.
     backend = load(deepcopy(plan))
@@ -116,10 +120,14 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     if prepare_runner is not None:
         backend = prepare_runner(plan, backend)
     report = getattr(backend, "load_report", None)
-    if expected is not None:
+    if expected is not None or encoder_name is not None:
         if report is not None and not isinstance(report, dict):
             report = {"model_report": report}
-        report = dict(report or {}, stage_bindings=expected)
+        report = dict(report or {})
+        if expected is not None:
+            report["stage_bindings"] = expected
+        if encoder_name is not None:
+            report["result_encoder"] = encoder_name
 
     checkpoint = None
     if checkpoint_factory is not None:
@@ -136,5 +144,5 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     probes = (package.warmups.resolve_warmups(plan, backend) if package is not None and package.warmups is not None
               else dict(getattr(backend, "plugin_warmups", None) or {}))
     receipt = package.receipt if package is not None else None
-    activation = WorkerActivation(plan, backend, checkpoint, receipt, probes)
+    activation = WorkerActivation(plan, backend, checkpoint, receipt, probes, encoder)
     return activation, activation.load_reply(report)

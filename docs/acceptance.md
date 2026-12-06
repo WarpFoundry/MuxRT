@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Stage handles, device memory providers and cooperative turns
+
+A release can bind one lazy callable to several stages within an activation. The offline SDK and service both verified handle reuse. The host selected an external CUDA memory provider, remeasured a 64 MiB change and preserved the model output. An Intel NPU diffusion package returned identical service and SDK results. The final GPU controller reproduced all 388 frozen language responses and reached 0 of 12 historical rate records. The four-role workload also preserved outputs, fixed grants and cancellation behavior. [Layer boundaries, qualification and timings](../tests/evidence/stage-composition/plugin-boundaries/worker-devices/README.md)
+
 ## Deadline budgets and fixed fallback admission
 
 With 512 deployment plans, the median host cost of computing a turn budget fell from 12.445 to 0.325 µs for a pinned competitor and from 3.903 to 0.176 µs for a bound stream. An Intel NPU service returned a 45 MiB shortfall after one release failed its digest check, while its healthy denoiser retained its grant. A package-owned position table shortened the first safe prefill boundary across two CUDA prompt lengths. All 388 frozen language sequences matched. The historical language and mixed-service rate targets remain open. [Hardware runs, costs and package replays](../tests/evidence/stage-composition/owner-routing/deadline-budgets/README.md)

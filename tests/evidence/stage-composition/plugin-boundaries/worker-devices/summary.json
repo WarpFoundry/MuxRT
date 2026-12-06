@@ -1,0 +1,30 @@
+{
+  "control_binary": "b167ec1f32551a87ec0a5b4bb2c7622b2ba53b79e57e40c8d152cb4d077fa7a2",
+  "candidate_binary": "dec941b2ee1d1b7c45052b9d727f3860bd027f87fda6179bd4107741232f4758",
+  "contested_input_median_us": {
+    "pcm_64k": {
+      "control": 406.27549999999997,
+      "candidate": 372.44325000000003
+    },
+    "array_16": {
+      "control": 51.754999999999995,
+      "candidate": 41.113749999999996
+    },
+    "array_8192": {
+      "control": 635.22,
+      "candidate": 628.1134999999999
+    },
+    "array_65536": {
+      "control": 5299.906000000001,
+      "candidate": 5214.0115
+    }
+  },
+  "language_records_met": 0,
+  "language_cases": 388,
+  "mixed_records_met": {
+    "previous-a": 0,
+    "current-a": 0,
+    "current-b": 0,
+    "previous-b": 0
+  }
+}

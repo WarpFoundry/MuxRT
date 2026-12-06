@@ -1,0 +1,14 @@
+{
+  "builds": {
+    "before": "b355a6afa9ad123f066624535a3fe6f99c74ebe54fa7f0e461f32a5c41c754ab",
+    "after": "09f8f222e7d7da043ad898673ef8918f49a43e7988101f66a4f69a5c6ca73f7c"
+  },
+  "rust_tests": {
+    "workspace": 187,
+    "sdk": 20
+  },
+  "exact_language": 388,
+  "language_highs": 0,
+  "mixed_highs": 1,
+  "mixed_history_starts": 228
+}

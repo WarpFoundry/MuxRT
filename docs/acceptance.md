@@ -1775,3 +1775,12 @@ input shapes. Under four-model contention its embedding P95 increased from
 13.77 to 14.88 ms. The six language panels matched all 388 frozen outputs and
 reached one of twelve historical throughput records. The encoder remains a
 per-target deployment option. [Test conditions and results](../tests/evidence/stage-composition/worker-pipe/numeric-encoder/README.md)
+
+### Cold fixed requests competing with an active instance
+
+When returning a turn would preserve every blocking instance's fixed grant, the
+dispatcher checks sampled headroom before asking for that boundary. A live CUDA
+counter kept its three steps in one turn at a controlled 1 MiB shortfall. With
+headroom restored, the queued foreground request ran between background turns.
+The scheduling hint and final process-wide launch admission have separate
+owners. [Controlled replay, multi-model measurements and historical comparison](../tests/evidence/stage-composition/owner-routing/fixed-handoff/README.md)

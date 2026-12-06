@@ -1,0 +1,115 @@
+{
+  "held": {
+    "before": {
+      "controller_sha256": "b355a6afa9ad123f066624535a3fe6f99c74ebe54fa7f0e461f32a5c41c754ab",
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "reserved_mib": [
+        1024,
+        1024
+      ],
+      "sampled_mib": [
+        1023,
+        2048
+      ],
+      "hint_at_shortfall": true,
+      "background": {
+        "turns": [
+          1,
+          2
+        ],
+        "value": 3
+      },
+      "foreground": {
+        "turns": [
+          5
+        ],
+        "value": 5
+      },
+      "foreground_ran_between_turns": false
+    },
+    "after": {
+      "controller_sha256": "09f8f222e7d7da043ad898673ef8918f49a43e7988101f66a4f69a5c6ca73f7c",
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "reserved_mib": [
+        1024,
+        1024
+      ],
+      "sampled_mib": [
+        1023,
+        2048
+      ],
+      "hint_at_shortfall": false,
+      "background": {
+        "turns": [
+          3
+        ],
+        "value": 3
+      },
+      "foreground": {
+        "turns": [
+          5
+        ],
+        "value": 5
+      },
+      "foreground_ran_between_turns": false
+    }
+  },
+  "recovered": {
+    "before": {
+      "controller_sha256": "b355a6afa9ad123f066624535a3fe6f99c74ebe54fa7f0e461f32a5c41c754ab",
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "reserved_mib": [
+        1024,
+        1024
+      ],
+      "sampled_mib": [
+        1023,
+        1024,
+        2048
+      ],
+      "hint_at_shortfall": true,
+      "background": {
+        "turns": [
+          1,
+          2
+        ],
+        "value": 3
+      },
+      "foreground": {
+        "turns": [
+          5
+        ],
+        "value": 5
+      },
+      "foreground_ran_between_turns": true
+    },
+    "after": {
+      "controller_sha256": "09f8f222e7d7da043ad898673ef8918f49a43e7988101f66a4f69a5c6ca73f7c",
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "reserved_mib": [
+        1024,
+        1024
+      ],
+      "sampled_mib": [
+        1023,
+        1024,
+        2048
+      ],
+      "hint_at_shortfall": false,
+      "background": {
+        "turns": [
+          1,
+          2
+        ],
+        "value": 3
+      },
+      "foreground": {
+        "turns": [
+          5
+        ],
+        "value": 5
+      },
+      "foreground_ran_between_turns": true
+    }
+  }
+}

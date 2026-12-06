@@ -1,6 +1,6 @@
 """Capture a release-selected sequence of encoder graphs with session-owned handoffs."""
 
-from runtime.cooperation import yield_requested
+from runtime import cooperation
 
 
 def layer_boundaries(selection, depth):
@@ -19,6 +19,8 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
         raise ValueError("encoder graph capture requires resident weights")
     depth = model.encoder_layers
     cuts = layer_boundaries(split, depth)
+    # Older hosts expose only the current bit, so retain their completion fence.
+    check_live_hint = getattr(cooperation, "yield_channel_attached", lambda: True)()
     model.features = prepare
     graphs = []
     outputs = []
@@ -65,7 +67,7 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
         return finish()
 
     def turns(waveform, pcm_bytes):
-        if yield_before_encoding and yield_requested():
+        if yield_before_encoding and cooperation.yield_requested():
             yield dict(phase="asr_waveform_ready", next_phase="asr_encode",
                        work=dict(unit="audio_samples", count=0),
                        telemetry=dict(session_allocated_bytes={
@@ -75,8 +77,10 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
         reported = 0
         for index, cut in enumerate(cuts):
             graphs[index].replay()
+            if not check_live_hint:
+                continue
             torch.cuda.current_stream().synchronize()
-            if yield_requested():
+            if cooperation.yield_requested():
                 hidden = outputs[index]
                 saved = hidden.clone()
                 yield dict(phase="asr_encoder_layers" if cut else "asr_encoder_input", next_phase="asr_encode",

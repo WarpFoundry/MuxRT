@@ -102,6 +102,10 @@ flowchart TD
 
 The service schedules competing requests. The standalone SDK can drive its admitted instance directly. Both use the worker's load receipt. For a one-call package the first command can return the terminal result. A streaming or iterative package returns progress at the boundaries it implements. Stage selection and adapter construction run at load time. The worker calls its selected operators locally during each turn. [Instance commands](../src/crates/muxrt/src/worker/command.rs) · [Adapter composition](../src/runtime/activation.py) · [SDK and service regression](../tests/plugins/task_runner.py)
 
+A ready compute queue can host an urgent request only if the next admission fits its physical memory domain. For a cold replica this includes the startup workspace and resident allocation. A warm elastic replica still needs incremental session and turn memory. A warm fixed replica already holds its peak. The interactive scheduler uses the ledger and current headroom when deciding whether the independent route can suppress a cooperative yield. The executor retains the existing worker grant through the handoff. [Dispatch regression](../src/crates/dispatch/tests/admission.rs)
+
+Inside a Python worker, `runtime.cooperation.yield_channel_attached()` reports at activation whether a dispatcher can send live yield requests. An encoder may use that information to skip host waits whose sole purpose is to poll for a new request. The package still owns the device ordering, snapshots at exposed boundaries, and synchronization required for a final result. The split speech encoder uses identical captured graphs and the same boundary warmup in both modes. [Channel lifecycle](../src/runtime/cooperation.py) · [Encoder implementation](../tests/benchmarks/stage_composition/whisper_encoder_turns.py)
+
 A Python runner can combine completed steps of a package-selected phase with
 `runtime.cooperation.run_slice`. The package supplies the eligible phase names,
 work units and maximum step count. The instance checks its yield hint and time

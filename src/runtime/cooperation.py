@@ -9,9 +9,18 @@ _page = None
 def attach():
     global _page
     path = os.environ.get("MUXRT_WORKER_YIELD_PAGE")
+    page = None
     if path:
         with open(path, "rb") as stream:
-            _page = mmap.mmap(stream.fileno(), 1, access=mmap.ACCESS_READ)
+            page = mmap.mmap(stream.fileno(), 1, access=mmap.ACCESS_READ)
+    previous, _page = _page, page
+    if previous is not None:
+        previous.close()
+
+
+def yield_channel_attached():
+    """Whether a dispatcher can signal this worker between committed device segments."""
+    return _page is not None
 
 
 def yield_requested():

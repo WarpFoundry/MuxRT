@@ -9,7 +9,17 @@ from tempfile import TemporaryDirectory
 import wave
 
 
-def audit(package, wav, waveform_handoff=False):
+def exact_elements(actual, expected):
+    import torch
+    count = 0
+    for tensors, reference in zip(actual, expected, strict=True):
+        for item, ref in zip(tensors, reference, strict=True):
+            assert torch.equal(item, ref)
+            count += item.numel()
+    return count
+
+
+def audit(package, wav, waveform_handoff=False, detached=False):
     meta = json.loads((package / "muxrt_model.json").read_text())
     options = meta["targets"]["cuda"]["worker_options"]
     sys.path.insert(0, str(package / "worker"))
@@ -28,7 +38,10 @@ def audit(package, wav, waveform_handoff=False):
     with TemporaryDirectory() as tmp, torch.inference_mode():
         hint = Path(tmp) / "yield"
         hint.write_bytes(b"\0")
-        os.environ["MUXRT_WORKER_YIELD_PAGE"] = str(hint)
+        if detached:
+            os.environ.pop("MUXRT_WORKER_YIELD_PAGE", None)
+        else:
+            os.environ["MUXRT_WORKER_YIELD_PAGE"] = str(hint)
         cooperation.attach()
         backend = load(plan)
         model = backend.model
@@ -50,6 +63,20 @@ def audit(package, wav, waveform_handoff=False):
         bind(backend, options["encoder_layer_boundary"], prepare, mel)
         model.encode(waves[0])  # Exercise every capture and saved-state shape.
         states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
+        if detached:
+            from unittest.mock import patch
+            wait = torch.cuda.Stream.synchronize
+            checked = []
+            for state, reference in zip(states, expected, strict=True):
+                with patch.object(torch.cuda.Stream, "synchronize", autospec=True, side_effect=wait) as fence:
+                    try:
+                        next(state)
+                    except StopIteration as done:
+                        actual = done.value
+                    else:
+                        raise AssertionError("unattached encoder yielded")
+                checked.append(dict(elements=exact_elements(actual, reference), host_fences=fence.call_count))
+            return dict(detached=True, checked=checked)
         hint.write_bytes(b"\1")
         boundaries = [next(state) for state in states[:3]]
         if waveform_handoff:
@@ -86,12 +113,7 @@ def audit(package, wav, waveform_handoff=False):
                 result = done.value
             else:
                 raise AssertionError("unexpected additional yield")
-            count = 0
-            for layers in zip(result, expected[i], strict=True):
-                for actual, reference in zip(*layers, strict=True):
-                    assert torch.equal(actual, reference), i
-                    count += actual.numel()
-            checked.append(dict(session=i, exact_elements=count))
+            checked.append(dict(session=i, exact_elements=exact_elements(result, expected[i])))
         return dict(checked=checked, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
                     cancelled_at_layer=[3] if waveform_handoff else [1])
 
@@ -101,5 +123,6 @@ if __name__ == "__main__":
     for key in ("package", "wav", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--waveform-handoff", action="store_true")
+    parser.add_argument("--detached", action="store_true", help="count explicit stream waits without a dispatcher")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(audit(args.package, args.wav, args.waveform_handoff), indent=2) + "\n")
+    args.output.write_text(json.dumps(audit(args.package, args.wav, args.waveform_handoff, args.detached), indent=2) + "\n")

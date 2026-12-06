@@ -1,0 +1,44 @@
+{
+  "matched_starts": 179,
+  "current": {
+    "asr_p95_ms": 39.0728089842014,
+    "generation_p95_ms": 373.6810249974951,
+    "embedding_p95_ms": 12.119396007619798,
+    "decision_p95_ms": 12.059302011039108,
+    "generation_tok_s": 360.1439066398501
+  },
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 4.5806909911334515,
+      "source": "stage-composition/plugin-boundaries/stream-ingress/mixed.json.gz",
+      "run": 3
+    },
+    "generation_tok_s": {
+      "value": 366.53829347015414,
+      "source": "stage-composition/plugin-boundaries/stream-ingress/mixed.json.gz",
+      "run": 0
+    }
+  },
+  "meets_record": {
+    "asr_p95_ms": false,
+    "generation_p95_ms": false,
+    "embedding_p95_ms": false,
+    "decision_p95_ms": false,
+    "generation_tok_s": false
+  }
+}

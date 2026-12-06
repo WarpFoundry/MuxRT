@@ -89,7 +89,7 @@ fn drive(
         catalog: cat,
         root,
         dispatcher: mut core,
-        probes,
+        mut probes,
         release_routes,
     } = prepared;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
@@ -170,17 +170,14 @@ fn drive(
                     } else {
                         release_routes.candidates(job)
                     };
-                    for &i in candidates {
+                    let eligible = candidates.iter().copied().filter(|&i| {
                         let plan = &cat.plans[i];
-                        if plan.accepts(job) && plan.compatible(&cat) {
-                            core.observe_release(i, probes[i].sample());
-                        }
-                    }
+                        plan.accepts(job) && plan.compatible(&cat)
+                    });
+                    probes.observe(eligible, |i, state| core.observe_release(i, state));
                 }
                 Event::Instances(_) | Event::Prepared(..) => {
-                    for (i, probe) in probes.iter().enumerate() {
-                        core.observe_release(i, probe.sample());
-                    }
+                    probes.observe(0..cat.plans.len(), |i, state| core.observe_release(i, state));
                 }
                 _ => (),
             }
@@ -196,9 +193,9 @@ fn drive(
         }
         if last_probe.elapsed() >= probe_interval {
             reap_idle_workers(&journal, &mut core, &mut clients, &mut actors);
-            for i in core.waiting_release_alternatives() {
-                core.observe_release(i, probes[i].sample());
-            }
+            probes.observe(core.waiting_release_alternatives(), |i, state| {
+                core.observe_release(i, state)
+            });
             last_probe = Instant::now();
         }
         if drain {

@@ -1,6 +1,8 @@
 //! Catalogs are trusted deployment inputs; contents are verified before publication.
 use anyhow::{ensure, Context, Result};
-use contracts::{Object, Plan, Plugin, ReleaseAvailability};
+use contracts::{Object, Plan, Plugin};
+mod availability;
+pub use availability::{ReleaseProbe, ReleaseProbes};
 use rustix::fs::{flock, FlockOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -177,54 +179,6 @@ fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
         Sha256::digest(serde_json::to_vec(&plan.release)?)
     ));
     Ok((cache, release))
-}
-
-/// Read-only description of cache paths. Sampling opens no model or network connection.
-pub struct ReleaseProbe {
-    directory: PathBuf,
-    files: Vec<(Option<PathBuf>, Option<PathBuf>)>,
-}
-
-impl ReleaseProbe {
-    pub fn new(plan: &Plan, root: &Path) -> Result<Self> {
-        let (cache, directory) = release_paths(plan, root)?;
-        let objects = cache.join("objects");
-        let files = plan
-            .release
-            .values()
-            .map(|item| {
-                (
-                    object_key(item).ok().map(|key| objects.join(key)),
-                    (!remote(&item.source)).then(|| root.join(&item.source)),
-                )
-            })
-            .collect();
-        Ok(Self { directory, files })
-    }
-
-    pub fn sample(&self) -> ReleaseAvailability {
-        use ReleaseAvailability::*;
-        if self.files.is_empty() {
-            return Unmanaged;
-        }
-        if self.directory.is_dir() {
-            return Installed;
-        }
-        let mut status = Local;
-        for (object, source) in &self.files {
-            let Some(object) = object else {
-                return Unavailable;
-            };
-            if !object.is_file() {
-                match source {
-                    Some(path) if !path.is_file() => return Unavailable,
-                    None => status = Download,
-                    _ => (),
-                }
-            }
-        }
-        status
-    }
 }
 
 /// Install and verify the files of a plan without starting its worker.

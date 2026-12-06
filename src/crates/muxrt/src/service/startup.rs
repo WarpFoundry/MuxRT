@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 use contracts::{Catalog, Request};
 use dispatch::{policy::Policy, queue::Dispatcher};
-use muxrt::ReleaseProbe;
+use muxrt::ReleaseProbes;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -47,7 +47,7 @@ pub(super) struct PreparedService {
     pub(super) root: PathBuf,
     pub(super) dispatcher: Dispatcher,
     pub(super) release_routes: ReleaseRoutes,
-    pub(super) probes: Vec<ReleaseProbe>,
+    pub(super) probes: ReleaseProbes,
 }
 
 pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<PreparedService> {
@@ -79,11 +79,7 @@ pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<Pr
     for (i, report) in receipts {
         core.record_memory_profile(i, report);
     }
-    let probes = cat
-        .plans
-        .iter()
-        .map(|p| ReleaseProbe::new(p, &root))
-        .collect::<Result<Vec<_>>>()?;
+    let probes = ReleaseProbes::new(&cat, &root)?;
     if cat.live_probe {
         core.begin_memory_probes()?;
         core.begin_compute_probes();

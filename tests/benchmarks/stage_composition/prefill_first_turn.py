@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 
 import torch
 
@@ -41,6 +41,42 @@ def measure(package, reference, repeats, *, attention_handoff=False):
                 boundaries=boundaries, allocator=torch.cuda.get_allocator_backend())
 
 
+def measure_arrivals(package, reference, repeats, idle_ms):
+    """Time open through the first completed layer, both after a gap and on immediate reuse."""
+    decoder, selected, _ = load_decoder(package)
+    with gzip.open(reference, "rt") as stream:
+        tokens = json.loads(next(stream))["input_ids"][0]
+    data = dict(input_ids=[tokens], output_tokens=4)
+
+    def first_turn():
+        start = perf_counter_ns()
+        state = decoder.open("rsi-generate", data)
+        opened = perf_counter_ns()
+        reply = decoder.step_with_budget(state, 60000)
+        finished = perf_counter_ns()
+        assert reply["phase"] == "prefill_layers" and state.prefill_cursor.layer == 1
+        return (state.prefill_cursor.hidden.detach().cpu(),
+                dict(open_us=(opened - start) / 1000, turn_us=(finished - opened) / 1000,
+                     total_us=(finished - start) / 1000))
+
+    with NamedTemporaryFile() as page, torch.inference_mode():
+        page.write(bytes([1]))
+        page.flush()
+        os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
+        cooperation.attach()
+        expected, _ = first_turn()
+        pairs = []
+        for _ in range(repeats):
+            torch.cuda.synchronize()
+            sleep(idle_ms / 1000)
+            after_gap, gap_time = first_turn()
+            immediate, reuse_time = first_turn()
+            assert torch.equal(expected, after_gap) and torch.equal(expected, immediate)
+            pairs.append(dict(after_gap=gap_time, immediate=reuse_time))
+    return dict(idle_ms=idle_ms, pairs=pairs, tokens=len(tokens), selected=selected,
+                hidden_elements=expected.numel(), allocator=torch.cuda.get_allocator_backend())
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("package", "reference", "output"):
@@ -48,6 +84,14 @@ if __name__ == "__main__":
     parser.add_argument("--repeats", type=int, default=80)
     parser.add_argument("--attention-handoff", action="store_true",
                         help="expect the first attention boundary for captured lengths")
+    parser.add_argument("--idle-ms", type=int, help="compare a first-layer handoff after a quiet interval and on immediate reuse")
     args = parser.parse_args()
-    result = measure(args.package.resolve(), args.reference, args.repeats, attention_handoff=args.attention_handoff)
+    if args.repeats < 1:
+        parser.error("repeats must be positive")
+    if args.idle_ms is None:
+        result = measure(args.package.resolve(), args.reference, args.repeats, attention_handoff=args.attention_handoff)
+    else:
+        if args.idle_ms < 0 or args.attention_handoff:
+            parser.error("idle timing requires a nonnegative interval and the full first-layer boundary")
+        result = measure_arrivals(args.package.resolve(), args.reference, args.repeats, args.idle_ms)
     args.output.write_text(json.dumps(result) + "\n")

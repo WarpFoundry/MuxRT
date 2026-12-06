@@ -70,3 +70,20 @@ class ResultEncoder(unittest.TestCase):
             stale["plugins"] = {key: dict(config["plugins"][key], args=[str(raw)])}
             with serve(work, stale, env) as sock:
                 self.assertIn("did not confirm", echo(sock, "custom", "raw")["error"])
+
+            # The release and its worker command stay fixed while an installed
+            # provider changes. Probe its source without importing the module.
+            profiles[1]["memory_profile"] = dict(cases=[dict(task="echo", inputs=["probe"])])
+            (work / "muxrt_model.json").write_text(json.dumps(manifest))
+            config = json.loads(subprocess.check_output(command, env=env))
+            selected, = [p for p in config["plans"] if p.get("result_encoder") == "site_encoder:encode"]
+            modules = selected["memory_profile"]["python_modules"]
+            self.assertIn("site_encoder", modules)
+            probe_env = dict(env, MUXRT_PROFILE_MODULES=json.dumps(modules))
+            probe = [sys.executable, ROOT / "src/runtime/python_identity.py", "--abi-worker"]
+            digests = []
+            for revision in ("first", "second"):
+                (work / "site_encoder.py").write_text(f"raise RuntimeError('{revision}')\n")
+                identity = json.loads(subprocess.check_output(probe, env=probe_env))
+                digests.append(identity["python_modules"]["site_encoder"][0][1])
+            self.assertNotEqual(*digests)

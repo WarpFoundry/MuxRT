@@ -54,6 +54,36 @@ class Reload(unittest.TestCase):
                 self.assertEqual(new["ok"]["name"], "new")
                 self.assertEqual(second["ok"]["output"], "new")
 
+    def test_runner_and_checkpoint_plugins_receive_independent_plan_data(self):
+        from runtime.activation import activate
+
+        selected = {"audio": {"forward": "site"}}
+        plan = {"stage_bindings": selected, "context": 16}
+
+        class Runner:
+            def bind_stages(self, bindings):
+                return bindings
+
+            def fixed_warmup(self, config):
+                return {"limit": config["context"]}
+
+            def fixed_memory_receipt(self):
+                return {"backed_bytes": 4096}
+
+        def configure(config, runner):
+            self.assertEqual(config, {"stage_bindings": {"audio": {"forward": "site"}}, "context": 16})
+            config["stage_bindings"]["audio"].clear()
+            config["context"] = 8
+            return runner
+
+        def checkpoint(config, runner):
+            configure(config, runner)
+            return None
+
+        active, reply = activate(plan, lambda config: Runner(), configure, checkpoint)
+        self.assertEqual(reply["ok"]["stage_bindings"], {"audio": {"forward": "site"}})
+        self.assertEqual(active.fixed_ready(None)["boundary"], {"limit": 16})
+
     def test_startup_cases_keep_the_probe_bound_at_load(self):
         from runtime.activation import DeviceBackedModel
 

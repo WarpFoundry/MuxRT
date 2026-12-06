@@ -118,7 +118,7 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     elif expected:
         confirm_stages(backend, expected)
     if prepare_runner is not None:
-        backend = prepare_runner(plan, backend)
+        backend = prepare_runner(deepcopy(plan), backend)
     report = getattr(backend, "load_report", None)
     if expected is not None or encoder_name is not None:
         if report is not None and not isinstance(report, dict):
@@ -131,7 +131,7 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
 
     checkpoint = None
     if checkpoint_factory is not None:
-        checkpoint = checkpoint_factory(plan, backend)
+        checkpoint = checkpoint_factory(deepcopy(plan), backend)
         if isinstance(report, dict):
             report = {k: v for k, v in report.items()
                       if k not in ("snapshot_protocol", "snapshot_group", "host_checkpoint", "verified_input_snapshot")}

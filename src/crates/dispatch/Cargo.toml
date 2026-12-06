@@ -17,3 +17,8 @@ tempfile = "3"
 name = "fixed_grants"
 path = "../../../tests/benchmarks/scheduler_ticks/fixed_grants.rs"
 harness = false
+
+[[bench]]
+name = "deadline_routes"
+path = "../../../tests/benchmarks/scheduler_ticks/deadline_routes.rs"
+harness = false

@@ -42,7 +42,7 @@ def load_decoder(package):
     return decoder, selection, spec
 
 
-def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False,
+def replay(package, reference, *, urgent=False, entry_handoff=False, cache_handoff=False, setup_handoff=False,
            attention_handoff=False, neighbor_lengths=False, norm_handoff=False):
     decoder, selection, spec = load_decoder(package)
     with gzip.open(reference, "rt") as stream:
@@ -79,6 +79,19 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
     decoder.prefill_forward = provider
     states = {k: decoder.open("rsi-generate", dict(v, measure_decode=True)) for k, v in cases.items()}
     released = decoder.open("rsi-generate", cases["normal"])
+    if cache_handoff:
+        for state in [released, *states.values()]:
+            reply = decoder.step_with_budget(state, 60000)
+            assert reply["phase"] == "prefill_cache" and reply["next_phase"] == "prefill_layers"
+            assert reply["work"] == dict(unit="sessions", count=1)
+            assert not state.generated and not hasattr(state, "prefill_cursor")
+        caches = {key: weakref.ref(state.unfilled_prefill_cache) for key, state in states.items()}
+        assert len({id(ref()) for ref in caches.values()}) == len(states)
+        dropped = weakref.ref(released.unfilled_prefill_cache)
+        del released
+        assert dropped() is None
+        released = decoder.open("rsi-generate", cases["normal"])
+        assert decoder.step_with_budget(released, 60000)["phase"] == "prefill_cache"
     if entry_handoff:
         for state in [released, *states.values()]:
             reply = decoder.step_with_budget(state, 60000)
@@ -120,6 +133,9 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
             reply = decoder.step_with_budget(state, 60000 if urgent else 0)
             if not state.generated:
                 assert reply["phase"] == reply["next_phase"] == "prefill_layers"
+                if cache_handoff:
+                    assert state.prefill_cursor.cache is caches[label]()
+                    assert not hasattr(state, "unfilled_prefill_cache")
                 boundaries[label].append(state.prefill_cursor.layer)
                 continue
             tensors, control = expected[label]
@@ -144,6 +160,8 @@ if __name__ == "__main__":
                         help="require handoff at every layer with a live worker yield hint")
     parser.add_argument("--entry-handoff", action="store_true",
                         help="require a single yield before setup when an urgent peer is waiting")
+    parser.add_argument("--cache-handoff", action="store_true",
+                        help="verify a session can hand off and resume with its own unfilled cache")
     parser.add_argument("--setup-handoff", action="store_true",
                         help="require one yield after setup and before the first layer")
     parser.add_argument("--norm-handoff", action="store_true",
@@ -153,15 +171,17 @@ if __name__ == "__main__":
     parser.add_argument("--neighbor-lengths", action="store_true",
                         help="also interleave requests one token below and above the reference shape")
     args = parser.parse_args()
-    if args.urgent_layer_handoff or args.entry_handoff or args.setup_handoff or args.attention_handoff or args.norm_handoff:
+    if args.urgent_layer_handoff or args.entry_handoff or args.cache_handoff or args.setup_handoff or args.attention_handoff or args.norm_handoff:
         with NamedTemporaryFile() as page:
             page.write(bytes([1]))
             page.flush()
             os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
             cooperation.attach()
-            result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff,
+            result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff, cache_handoff=args.cache_handoff,
                             setup_handoff=args.setup_handoff, attention_handoff=args.attention_handoff, norm_handoff=args.norm_handoff,
                             neighbor_lengths=args.neighbor_lengths)
+            if args.cache_handoff:
+                result["cache_handoff"] = True
             if args.norm_handoff:
                 result["norm_handoff"] = True
             if args.attention_handoff:

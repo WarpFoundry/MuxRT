@@ -1,0 +1,51 @@
+--- a/muxrt_model.json
++++ b/muxrt_model.json
+@@ -112,7 +112,7 @@
+                   "output": "all-hidden-and-hybrid-cache"
+                 }
+               },
+-              "provider": "qwen35.first-mlp-position-prefix"
++              "provider": "qwen35.cache-open-position-prefix"
+             }
+           }
+         },
+@@ -130,7 +130,7 @@
+               "cuda"
+             ]
+           },
+-          "qwen35.first-mlp-position-prefix": {
++          "qwen35.cache-open-position-prefix": {
+             "offers": {
+               "name": "qwen35.hybrid-text-prefill",
+               "version": 1,
+@@ -149,7 +149,7 @@
+       },
+       "stage_entrypoints": {
+         "paired-snapshot-gates": "speculative_gdn:prepare_snapshot_gates",
+-        "qwen35.first-mlp-position-prefix": "first_linear_graph:bind"
++        "qwen35.cache-open-position-prefix": "first_linear_graph:bind"
+       },
+       "step_ms": 5
+     }
+--- a/layer_prefill.py
++++ b/layer_prefill.py
+@@ -25,7 +25,18 @@
+         start = perf_counter()
+         cursor = getattr(state, "prefill_cursor", None)
+         if cursor is None:
+-            cache = cache_type(config=body.config)
++            cache = getattr(state, "unfilled_prefill_cache", None)
++            if cache is None:
++                cache = cache_type(config=body.config)
++                if yield_requested():
++                    # open() has submitted the input transfer on the current stream.
++                    # Keep this session's fresh cache and hand off before its first layer.
++                    state.unfilled_prefill_cache = cache
++                    torch.cuda.current_stream(state.ids.device).synchronize()
++                    return dict(phase="prefill_cache", next_phase="prefill_layers",
++                                work=dict(unit="sessions", count=1))
++            else:
++                del state.unfilled_prefill_cache
+             hidden = body.embed_tokens(state.ids)
+             length = state.ids.size(1)
+             if position_table is not None and state.ids.size(0) == 1 and length <= position_table[0].size(1):

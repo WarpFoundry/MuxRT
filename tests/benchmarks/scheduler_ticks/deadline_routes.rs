@@ -68,7 +68,45 @@ fn measure(count: usize, mode: &str) -> f64 {
     start.elapsed().as_nanos() as f64 / 5000.
 }
 
+/// A foreground arrival competes with one in-flight turn while unrelated jobs wait.
+fn arrival_cost(backlog: usize) -> f64 {
+    let plan = |id| {
+        json!({"id":id, "model":id, "tasks":["run"], "plugin":"worker",
+                           "compute":["gpu"], "resident_mib":{}, "work_mib":{}, "session_mib":{}})
+    };
+    let catalog = serde_json::from_value(json!({"version":1,"devices":{"gpu":64},
+        "plugins":{"worker":{"program":"unused"}},"plans":[plan("background"),plan("foreground")]}))
+    .unwrap();
+    let mut core = Dispatcher::new(catalog, Box::new(Interactive)).unwrap();
+    let job = |id: &str, model: &str, priority| {
+        serde_json::from_value(json!({"id":id,"model":model,"task":"run","priority":priority}))
+            .unwrap()
+    };
+    core.add(job("running", "background", 0)).unwrap();
+    let active = core.next_action().unwrap();
+    for i in 0..backlog {
+        core.add(job(&format!("queued-{i}"), "background", 0))
+            .unwrap();
+    }
+    core.add(job("arrival", "foreground", 1)).unwrap();
+    let check = || assert!(black_box(core.should_yield_to(active.plan(), "arrival")));
+    for _ in 0..100 {
+        check();
+    }
+    let start = Instant::now();
+    for _ in 0..5_000 {
+        check();
+    }
+    start.elapsed().as_nanos() as f64 / 5_000.
+}
+
 fn main() {
+    for backlog in [0, 64, 512] {
+        println!(
+            "{}",
+            json!({"backlog":backlog,"arrival_ns":arrival_cost(backlog)})
+        );
+    }
     for n in [4, 128, 512] {
         for mode in ["pinned", "bound", "unconstrained"] {
             println!(

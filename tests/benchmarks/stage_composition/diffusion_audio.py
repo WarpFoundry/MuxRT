@@ -32,7 +32,9 @@ def trial(folder, cfg, env, binary, speech, pcm, staged, *, denoising=None):
         expected_steps = job["input"].get("steps", 3)
         control = call(sock, dict(job, id="control"))
         assert "ok" in control, control
-        transcript = call(sock, dict(speech, id="control-asr"))["ok"]
+        speech_control = call(sock, dict(speech, id="control-asr"))
+        assert "ok" in speech_control, (staged, speech_control)
+        transcript = speech_control["ok"]
 
         def owners():
             return {

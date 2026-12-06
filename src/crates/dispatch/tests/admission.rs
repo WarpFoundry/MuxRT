@@ -5226,9 +5226,10 @@ fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
 }
 
 #[test]
-fn an_independent_replica_needs_a_free_session_to_keep_the_running_turn() {
-    for cpu_slots in [1, 2] {
+fn an_independent_replica_needs_a_seat_and_opening_memory_to_keep_the_running_turn() {
+    for (cpu_slots, cpu_memory, can_open) in [(1, 100, false), (2, 60, false), (2, 100, true)] {
         let mut cat = catalog();
+        cat.devices.insert("cpu".into(), cpu_memory);
         cat.step_slice_ms = std::num::NonZeroU64::new(80);
         cat.plans[2].model = "large".into();
         cat.plans[2].max_sessions = std::num::NonZeroUsize::new(cpu_slots);
@@ -5250,8 +5251,8 @@ fn an_independent_replica_needs_a_free_session_to_keep_the_running_turn() {
         interactive.deadline_ms = Some(60);
         d.add(interactive).unwrap();
         let budget = |d: &Dispatcher| d.step_budget(&active).unwrap().remaining_ms();
-        assert_eq!(budget(&d) == 80., cpu_slots == 2);
-        if cpu_slots == 2 {
+        assert_eq!(budget(&d) == 80., can_open);
+        if can_open {
             let mut peer = job("another", "large", 4);
             peer.devices = vec!["cpu".into()];
             d.add(peer).unwrap();
@@ -5261,14 +5262,14 @@ fn an_independent_replica_needs_a_free_session_to_keep_the_running_turn() {
         }
         assert_eq!(
             d.should_yield_to(active.plan(), "interactive"),
-            cpu_slots == 1
+            !can_open
         );
-        if cpu_slots == 1 {
+        if !can_open {
             assert!(d.next_action().is_none());
             done(&mut d, &active, false);
         }
         let foreground = step(&mut d, "interactive");
-        assert_eq!(foreground.plan(), if cpu_slots == 1 { 0 } else { 2 });
+        assert_eq!(foreground.plan(), if can_open { 2 } else { 0 });
     }
 }
 

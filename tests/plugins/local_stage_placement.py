@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -188,7 +189,7 @@ def check_fallback_binds_only_eligible_providers():
     with TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "model.py").write_text("def load(context): return lambda task, value: value")
-        common = dict(resident_mib={}, session_mib={}, work_mib={})
+        common = dict(resident_mib={"cpu:0": 1}, session_mib={}, work_mib={})
         targets = {"opaque": common, "broken": dict(common, provider_options={}),
                    "unused": dict(common, requires=["absent"], provider_options={})}
         (root / "muxrt_model.json").write_text(json.dumps(dict(
@@ -200,14 +201,30 @@ def check_fallback_binds_only_eligible_providers():
             path.write_text(f"from pathlib import Path\nPath({str(root / (name + '.loaded'))!r}).touch()\n"
                             "raise RuntimeError('provider unavailable')\n")
             overrides[name] = str(path)
-        queues = {name: dict(provider=name, ready=True, features=[], memory_domains=["cpu:0"])
+        queues = {("cpu:0" if name == "opaque" else name):
+                  dict(provider=name, ready=True, features=[], memory_domains=["cpu:0"])
                   for name in targets}
         request = dict(fallback=str(root), queues=queues, extension=dict(provider_overrides=overrides))
         result = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/bind_target.py"], input=json.dumps(request), text=True))
-        assert [plan["compute"] for plan in result["plans"]] == [["opaque"]], result
+        assert [plan["compute"] for plan in result["plans"]] == [["cpu:0"]], result
         assert len(result["rejected"]) == 1 and "provider unavailable" in result["rejected"][0], result
         assert [path.stem for path in root.glob("*.loaded")] == ["broken"]
+
+        catalog = root / "catalog.json"
+        host_mib = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // (1 << 20)
+        catalog.write_text(json.dumps(dict(version=1, devices={"cpu:0": host_mib},
+                                           compute_devices=queues, features={name: [] for name in queues},
+                                           plans=result["plans"],
+                                           plugins=result["workers"])))
+        plan = result["plans"][0]["id"]
+        data = {"features": [3, 1, 4]}
+        job = json.dumps(dict(id="opaque-call", task="score", plan=plan, input=data)) + "\n"
+        env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
+        for command in ([ROOT / "target/release/muxrt", "run", catalog],
+                        [ROOT / "target/release/examples/stream_input", catalog, plan]):
+            answer = json.loads(subprocess.check_output(command, input=job, env=env, text=True))
+            assert answer.get("ok") == data, answer
 
 
 if __name__ == "__main__":

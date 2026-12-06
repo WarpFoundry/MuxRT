@@ -36,6 +36,8 @@ def measured_turn(turn):
     for key in ("worker_open_us", "worker_append_us"):
         if key in timing:
             row[key] = timing[key]
+    if "yield_requested_us" in turn:
+        row["yield_requested_us"] = turn["yield_requested_us"]
     return row
 
 

@@ -3,6 +3,16 @@
 use super::*;
 
 impl Dispatcher {
+    /// Timestamp the first handoff notification published for the current worker turn.
+    pub fn observe_turn_yield(&mut self, plan: usize, published: Instant) {
+        if let Some(resident) = self.residents.get_mut(&plan) {
+            let us = published.saturating_duration_since(self.origin).as_micros();
+            if resident.busy.is_some() && us >= resident.dispatched_us {
+                resident.yield_requested_us.get_or_insert(us);
+            }
+        }
+    }
+
     pub(super) fn reserve_dispatch(
         &mut self,
         mut a: Action,
@@ -125,6 +135,7 @@ impl Dispatcher {
                 e.bound = Some(*plan);
                 r.busy = Some(id.clone());
                 r.dispatched_us = self.origin.elapsed().as_micros();
+                r.yield_requested_us = None;
             }
         }
         Some(a)

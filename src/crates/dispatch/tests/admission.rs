@@ -3170,6 +3170,24 @@ fn deadline_waits_only_for_an_available_warm_slot_within_its_budget() {
 }
 
 #[test]
+fn a_published_yield_is_traced_only_on_its_own_dispatch() {
+    let mut core = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    core.add(job("stream", "large", 0)).unwrap();
+    let first = step(&mut core, "stream");
+    let signal = std::time::Instant::now();
+    core.observe_turn_yield(first.plan(), signal);
+    done(&mut core, &first, false);
+    let next = step(&mut core, "stream");
+    let result = core.complete(&next,
+        serde_json::from_value(json!({"phase":"done","output":true})).unwrap(), 1.).unwrap().1;
+    let trace = result["trace"].as_array().unwrap();
+    assert_eq!(trace.len(), 2);
+    let stamp = trace[0]["yield_requested_us"].as_u64().unwrap();
+    assert!((trace[0]["dispatch_us"].as_u64().unwrap()..=trace[0]["finish_us"].as_u64().unwrap()).contains(&stamp));
+    assert!(trace[1].get("yield_requested_us").is_none());
+}
+
+#[test]
 fn a_batchable_singleton_still_yields_to_an_unbatchable_deadline() {
     let mut cat = catalog();
     let plan = &mut cat.plans[0];

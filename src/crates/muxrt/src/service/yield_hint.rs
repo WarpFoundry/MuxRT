@@ -1,7 +1,7 @@
 //! One local hint shared by the dispatcher and a single worker lifetime.
 use contracts::Plugin;
 use dispatch::queue::Action;
-use std::{io, os::unix::fs::FileExt};
+use std::{io, os::unix::fs::FileExt, time::Instant};
 use tempfile::NamedTempFile;
 
 enum Turn {
@@ -13,6 +13,7 @@ enum Turn {
 pub(super) struct YieldHint {
     file: NamedTempFile,
     requested: bool,
+    published: Option<Instant>,
     terminal_opens: bool,
     turn: Turn,
 }
@@ -31,12 +32,14 @@ impl YieldHint {
         Ok(Some(Self {
             file,
             requested: false,
+            published: None,
             terminal_opens: false,
             turn: Turn::Terminal,
         }))
     }
 
     pub(super) fn begin(&mut self, action: &Action) {
+        self.published = None;
         self.set(false);
         self.turn = match action {
             Action::Step { start: Some(_), .. } | Action::RenewAndStep { start: Some(_), .. } => {
@@ -66,6 +69,10 @@ impl YieldHint {
         matches!(self.turn, Turn::Open | Turn::Resumable)
     }
 
+    pub(super) fn take_publication(&mut self) -> Option<Instant> {
+        self.published.take()
+    }
+
     pub(super) fn set(&mut self, requested: bool) {
         if self.requested != requested
             && self
@@ -75,6 +82,9 @@ impl YieldHint {
                 .is_ok()
         {
             self.requested = requested;
+            if requested {
+                self.published = Some(Instant::now());
+            }
         }
     }
 }
@@ -84,10 +94,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repeated_requests_keep_the_first_successful_publication() {
+        let mut hint = YieldHint {
+            file: NamedTempFile::new().unwrap(),
+            requested: false,
+            published: None,
+            terminal_opens: false,
+            turn: Turn::Resumable,
+        };
+        hint.set(true);
+        let first = hint.published.unwrap();
+        hint.set(true);
+        assert_eq!(hint.take_publication(), Some(first));
+        assert_eq!(hint.take_publication(), None);
+        hint.begin(&Action::Input {
+            plan: 0,
+            id: "stream".into(),
+            chunk: serde_json::from_value(serde_json::json!({"sequence":0,"data":1})).unwrap(),
+        });
+        assert!(hint.can_handoff());
+        assert_eq!(hint.take_publication(), None);
+        hint.set(true);
+        assert!(hint.take_publication().is_some());
+    }
+
+    #[test]
     fn only_resumed_batches_can_give_back_an_unfinished_turn() {
         let mut hint = YieldHint {
             file: NamedTempFile::new().unwrap(),
             requested: false,
+            published: None,
             terminal_opens: false,
             turn: Turn::Terminal,
         };

@@ -439,6 +439,9 @@ impl Dispatcher {
         }
         if e.job.trace {
             let mut row = json!({"turn":self.tick,"plan":self.catalog.plans[plan].id,"compute":self.catalog.plans[plan].compute,"phase":progress.phase,"tokens":progress.tokens,"work":progress.work,"ms":ms,"reserved_work_mib":resident.workspace,"batch_width":resident.dispatch_width,"estimated_step_ms":resident.estimate_ms,"batch_window_ms":resident.batch_window_ms,"dispatch_us":resident.dispatched_us,"finish_us":self.origin.elapsed().as_micros()});
+            if let Some(us) = resident.yield_requested_us {
+                row["yield_requested_us"] = json!(us);
+            }
             // The scheduler has consumed its resource fields. The trace now owns the report.
             row["resources"] = progress.telemetry;
             if let Action::Input { chunk, .. } = a {

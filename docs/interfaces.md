@@ -125,3 +125,5 @@ The host selects the operation supported by its backing and profiling protocols.
 ### Scheduling timestamps
 
 A successful traced inference reply includes `request_accepted_us`, measured from the same monotonic origin as `trace[].dispatch_us` and `finish_us`. An appended stream chunk has its own `input_accepted_us` on the input turn. Compare a competing turn's dispatch with the relevant acceptance to distinguish work already in flight from work selected while the request was waiting. Timestamps with the same microsecond value do not establish order. These timestamps are local to one service lifetime.
+
+When a traced worker turn receives a cooperative handoff request, `yield_requested_us` records the host clock immediately after the first successful write to that worker's hint page. A repeated signal during the same turn keeps the original timestamp. Batch members share the turn timestamp. The interval to `finish_us` includes pending device work and delivery of the receipt. A model's next poll can observe the flag after publication, or the turn can complete without polling again. The field is absent on turns without a recorded publication.

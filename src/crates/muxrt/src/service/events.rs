@@ -341,6 +341,12 @@ pub(super) fn event(
             }
         }
         Event::Done(a, out, ms, retirement_ms) => {
+            if let Some(at) = actors.get_mut(&a.plan())
+                .and_then(|actor| actor.yield_hint.as_mut())
+                .and_then(|hint| hint.take_publication())
+            {
+                core.observe_turn_yield(a.plan(), at);
+            }
             if matches!(a, Action::Unload { .. }) {
                 actors.remove(&a.plan());
             }

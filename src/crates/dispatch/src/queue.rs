@@ -210,6 +210,7 @@ struct Resident {
     warmup_report: Value,
     prewarming: bool,
     dispatched_us: u128,
+    yield_requested_us: Option<u128>,
     dispatch_width: usize,
     resident_widths: BTreeMap<usize, Memory>,
     estimate_ms: Option<f64>,

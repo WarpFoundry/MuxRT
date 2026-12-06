@@ -53,7 +53,9 @@ def trial(package, binary, sdk=None):
         spec.update(entrypoint="muxrt_model:load_model", files=[entry, *spec["files"]])
         target = spec["targets"]["intel-npu"]
         target["files"] = [entry, *target["files"]]
-        target["stage_composition"]["providers"]["compiled-ddim"]["devices"].append("tile")
+        provider = target["stage_composition"]["providers"]["compiled-ddim"]
+        provider["devices"].append("tile")
+        provider["memory_backings"] = ["worker-fixed"]
         (release / "muxrt_model.json").write_text(json.dumps(spec))
         registration = root / "device.py"
         registration.write_text(REGISTRATION)

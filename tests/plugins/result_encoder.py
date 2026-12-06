@@ -92,6 +92,7 @@ class ResultEncoder(unittest.TestCase):
             selected, = [p for p in config["plans"] if p.get("result_encoder") == "site_encoder:encode"]
             modules = selected["memory_profile"]["python_modules"]
             self.assertIn("site_encoder", modules)
+            self.assertIn("runtime.worker_memory", modules)
             probe_env = dict(env, MUXRT_PROFILE_MODULES=json.dumps(modules))
             probe = [sys.executable, ROOT / "src/runtime/python_identity.py", "--abi-worker"]
             digests = []

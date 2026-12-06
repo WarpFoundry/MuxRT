@@ -86,11 +86,44 @@ class WorkerActivation:
         self.plan = plan
         self.runner = runner
         self.checkpoint = checkpoint
+        self.staging_bound = getattr(checkpoint, "staging_bound", None)
         self.device_receipt = device_receipt
         self.warmups = warmups
         self.next_work = getattr(runner, "next_work_mib", None)
         self.read_pools = getattr(runner, "resident_pool_bytes", None)
         self.resident_demand = getattr(runner, "resident_demand", None)
+
+    def report_session(self, ident, session, result, *, restored=False):
+        bound = self.staging_bound
+        if bound is None and self.next_work is None:
+            return
+        updates = {}
+        if bound is not None:
+            try:
+                size = bound(ident, session)
+            except Exception:
+                size = None
+            if type(size) is int and 0 <= size < 1 << 64:
+                updates["checkpoint_staging_bytes"] = size
+
+        report = result if restored else result.get("telemetry")
+        if report is not None and not isinstance(report, dict):
+            return
+        if self.next_work is not None and session.boundary is None and "next_work_mib" not in (report or {}):
+            # Optional estimates must not invalidate a completed step or restore.
+            try:
+                work = self.next_work(session.state)
+            except Exception:
+                work = None
+            if isinstance(work, dict) and all(
+                type(k) is str and type(v) is int and 0 <= v < 1 << 64 for k, v in work.items()
+            ):
+                updates["next_work_mib"] = work
+        if updates:
+            if report is None:
+                result["telemetry"] = updates
+            else:
+                report.update(updates)
 
     def fixed_ready(self, pool):
         verify = getattr(self.runner, "fixed_warmup", None)

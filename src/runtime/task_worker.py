@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 # ABI 1 extensions may import a bundled plugin by its original Python name.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "compat/plugin-paths"))
 from runtime.activation import activate
-from runtime.worker_memory import bind_worker_memory
+from runtime.worker_memory import attach_memory_feedback, bind_worker_memory
 from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
@@ -85,39 +85,6 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             raise ValueError("duplicate session")
         sessions[ident] = ActiveSession(job["task"], active.runner.open(job["task"], job["input"]))
         return ident
-
-    def report_session(ident, result, *, restored=False):
-        bound = getattr(active.checkpoint, "staging_bound", None)
-        if bound is None and active.next_work is None:
-            return
-        session = sessions[ident]
-        updates = {}
-        if bound is not None:
-            try:
-                size = bound(ident, session)
-            except Exception:
-                size = None
-            if type(size) is int and 0 <= size < 1 << 64:
-                updates["checkpoint_staging_bytes"] = size
-
-        report = result if restored else result.get("telemetry")
-        if report is not None and not isinstance(report, dict):
-            return
-        if active.next_work is not None and session.boundary is None and "next_work_mib" not in (report or {}):
-            # Optional estimates must not invalidate a completed step or restore.
-            try:
-                work = active.next_work(session.state)
-            except Exception:
-                work = None
-            if isinstance(work, dict) and all(
-                type(k) is str and type(v) is int and 0 <= v < 1 << 64 for k, v in work.items()
-            ):
-                updates["next_work_mib"] = work
-        if updates:
-            if report is None:
-                result["telemetry"] = updates
-            else:
-                report.update(updates)
 
     def pool_report():
         return {"resident_pool_bytes": active.read_pools()}
@@ -201,11 +168,12 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     cutoff = req.get("deadline_monotonic_ns")
                     if cutoff is not None:
                         budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
-                    result = sessions[ident].step(active.runner, budget)
+                    session = sessions[ident]
+                    result = session.step(active.runner, budget)
                     if result.get("output") is not None:
                         release(ident)
                     else:
-                        report_session(ident, result)
+                        active.report_session(ident, session, result)
                 except Exception:
                     release(ident)
                     raise
@@ -236,7 +204,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                         release(ident)
                     else:
                         state.boundary = row["ok"].get("input_boundary")
-                        report_session(ident, row["ok"])
+                        active.report_session(ident, state, row["ok"])
                     result.append(dict(row, id=ident))
             elif op in ("export", "restore"):
                 if active is None or active.checkpoint is None:
@@ -253,9 +221,9 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     if ident in sessions:
                         raise ValueError("duplicate session")
                     task, state, sequence, boundary, result = active.checkpoint.restore(ident, req["directory"], req.get("staging_bytes"), **options)
-                    sessions[ident] = ActiveSession(task, state, sequence, boundary)
+                    session = sessions[ident] = ActiveSession(task, state, sequence, boundary)
                     if isinstance(result, dict):
-                        report_session(ident, result, restored=True)
+                        active.report_session(ident, session, result, restored=True)
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":
@@ -286,7 +254,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     feedback["resident_pool_bytes"] = active.read_pools()
                 rows = [result] if op in ("infer", "tick") else [row["ok"] for row in result if "ok" in row]
                 for row in rows:
-                    row.setdefault("telemetry", {}).update(feedback)
+                    attach_memory_feedback(row, feedback)
             reply = {"ok": result}
             if op in ("batch", "tick_batch") and active.read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}

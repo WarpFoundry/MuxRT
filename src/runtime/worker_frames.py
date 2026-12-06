@@ -4,6 +4,7 @@ import os
 import json
 
 from runtime.forward import ModelOutputError
+from runtime.worker_memory import attach_memory_feedback
 
 
 _dump = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode
@@ -56,5 +57,5 @@ def encode_reply(op, request, reply, release, pool_report=None, *, encoder=encod
         reply["batch_report"] = report
         for row in reply["ok"]:
             if "ok" in row:
-                row["ok"].setdefault("telemetry", {}).update(report)
+                attach_memory_feedback(row["ok"], report)
     return encode_frame(reply)

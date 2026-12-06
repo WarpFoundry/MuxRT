@@ -1,6 +1,7 @@
 """Test package-supplied workspace estimates at cooperative worker boundaries."""
 
 import json
+import os
 import sys
 import unittest
 from io import StringIO
@@ -39,6 +40,32 @@ class Model:
 
 
 class WorkspaceProtocolTest(unittest.TestCase):
+    def test_pool_receipt_accepts_null_progress_telemetry_for_single_and_batch(self):
+        class PoolModel(Model):
+            def resident_pool_bytes(self):
+                return {"gpu": {"quota": 4096, "allocated": 512}}
+
+            def step(self, state):
+                return {"phase": "complete", "output": state, "telemetry": None}
+
+        model = PoolModel()
+        frames = [{"op": "load", "plan": {}}]
+        for name in ["single", "one", "two"]:
+            op = "open_tick" if name == "single" else "open"
+            frames.append({"op": op, "request": {"id": name, "task": "run", "input": name}})
+        frames.extend([{"op": "tick_batch", "ids": ["one", "two"]}, {"op": "unload"}])
+        output = StringIO()
+        with patch.dict(os.environ, MUXRT_MEASURE_WORKER_STEPS="0"), patch.object(
+            sys, "stdin", StringIO("\n".join(map(json.dumps, frames)))
+        ):
+            serve(lambda plan: model, output=output)
+        _, single, _, _, batch, _ = map(json.loads, output.getvalue().splitlines())
+        expected = {"resident_pool_bytes": model.resident_pool_bytes()}
+        self.assertEqual(single["ok"]["telemetry"], expected)
+        self.assertEqual(batch["batch_report"], expected)
+        self.assertEqual([(row["id"], row["ok"]["output"], row["ok"]["telemetry"])
+                          for row in batch["ok"]], [(name, name, expected) for name in ("one", "two")])
+
     def test_row_estimates_after_batch(self):
         model = Model()
         states = ["small", "large", "explicit", "invalid", "failure", "input", "done"]

@@ -16,3 +16,12 @@ def bind_worker_memory():
         raise ValueError(f"no worker memory provider selected for {domain}")
 
     return provider
+
+
+def attach_memory_feedback(progress, report):
+    """Merge the instance's memory receipt into a successful model progress row."""
+    telemetry = progress.get("telemetry")
+    if telemetry is None:
+        progress["telemetry"] = dict(report)
+    else:
+        telemetry.update(report)

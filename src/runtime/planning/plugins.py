@@ -132,7 +132,7 @@ def configure_plugins(plan, target, release):
             raise ValueError("memory_profile.python_modules must be a list of module names")
         if "result_encoder" in target:
             module, _ = parse_entrypoint(target["result_encoder"])
-            modules = [*modules, module, "runtime.worker_frames", "runtime.task_worker"]
+            modules = [*modules, module, "runtime.worker_frames", "runtime.task_worker", "runtime.worker_memory"]
         plan["memory_profile"] = dict(profile, python_modules=list(dict.fromkeys([
             *modules, "runtime.activation", "runtime.release_modules", "runtime.extension",
         ])))

@@ -1,0 +1,14 @@
+{
+  "controller_sha256": "c7bcc0f6bd6f272eac4dbfe6430fe6c4f9c2c411757ca1df1318f6cb51a18849",
+  "control_sha256": "e962f3dddf2ddc8f404284c5ef47fa89bb4e4c241d5fdda98da2c01a8e6abfe5",
+  "implementation": "b041631",
+  "workspace_tests": 204,
+  "scheduler_free_sdk_tests": 11,
+  "python_plugin_tests": 14,
+  "checked_plan_tests": 7,
+  "regressions_before_fix": {
+    "before.log": "worker exited during hello (exit status: 0)",
+    "before-profile.log": "profile accepted incompatible backing",
+    "before-receipt.log": "unnegotiated receipt field verified_input_snapshot"
+  }
+}

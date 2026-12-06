@@ -529,6 +529,8 @@ A stage provider can declare the instance memory protocols it supports, for exam
 
 The release selects the stage implementations. The resolver checks their declarations against the effective deployment, including a fixed grant supplied by deployment defaults. It can choose another compatible release or profile before starting a worker. Pinning an incompatible combination returns the affected stage, provider and backing. Physical domains and their device provider determine the protocol, including for custom queue names.
 
+The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../src/crates/muxrt/src/worker.rs) · [Contract regressions](../src/crates/muxrt/tests/sdk_plan_contract.rs)
+
 A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder.
 
 ```json

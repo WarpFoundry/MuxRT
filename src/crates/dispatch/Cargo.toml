@@ -32,3 +32,8 @@ harness = false
 name = "timing_history"
 path = "../../../tests/benchmarks/scheduler_ticks/timing_history.rs"
 harness = false
+
+[[bench]]
+name = "batch_receipts"
+path = "../../../tests/benchmarks/scheduler_ticks/batch_receipts.rs"
+harness = false

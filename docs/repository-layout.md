@@ -21,6 +21,12 @@
 | Instance execution | The [executor](../src/crates/muxrt/src/worker.rs) owns the worker connection. The [Python activator](../src/runtime/activation.py) checks the resolved bindings before the runner serves its first request. Native model packages can implement the same worker protocol directly. | The worker owns live sessions and device allocations. It confirms backing and completed work to the host. A replacement has its own connection and grant lifetime. |
 | Model and device implementations | The model package defines its task stages, weights, operators and safe yield points. Device providers identify compute queues and physical memory domains. | A decoding implementation can bind to a compatible text stage in a speech or multimodal package. Its verifier, draft state and row selections stay in the worker. A denoising stage can advance a whole device step under the same scheduler. |
 
+A socket append has two owners. The access layer validates its sequence number and end flag, then moves the parsed package payload into the scheduling event. The scheduler owns the ordered input boundary. The selected release interprets the payload. A new tensor, audio or multimodal input format can follow this path without adding a parser to machine control. [Socket ingress](../src/crates/muxrt/src/service/transport.rs) · [Input boundaries](../src/crates/dispatch/src/queue/inputs.rs)
+
+When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)
+
+During fixed-memory startup, the device provider confirms physical backing and the runner can verify its boundary inputs. The activation composes those results for the current readiness reply. A provider can reuse its backing receipt across checks without carrying an earlier runner’s boundary into a new activation. [Worker activation](../src/runtime/activation.py) · [Reload regression](../tests/runtime/activation_reload.py)
+
 The dispatcher indexes explicit plan IDs when it validates the catalog. A pinned
 request uses that index during admission and routing, then checks the selected
 plan's task, input constraints, device health and memory budget. The shared

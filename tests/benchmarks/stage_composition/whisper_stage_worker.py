@@ -94,7 +94,9 @@ def _load_staged(plan, stages):
                     # Keep the package's complete encoder as one callable.
                     if factory := stages.get(stage, {}).get(slot):
                         prepare, log_mel = waveform_frontend(model.features, backend.torch)
-                        factory(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel)
+                        snapshot = stages[stage].get("snapshot")
+                        options = {"snapshot_factory": snapshot} if snapshot is not None else {}
+                        factory(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel, **options)
                     elif provider in ("whisper.audio.graph", "whisper.waveform.graph"):
                         model.encode = graph_encoder(
                             backend, provider == "whisper.waveform.graph"
@@ -105,6 +107,9 @@ def _load_staged(plan, stages):
                         bind(backend, plan["options"]["encoder_layer_boundary"], prepare, log_mel)
                     elif provider != "whisper.audio":
                         raise ValueError(f"unknown Whisper encoder {provider}")
+                elif (stage, slot) == ("encode", "snapshot"):
+                    if slot not in stages.get(stage, {}) or "forward" not in stages[stage]:
+                        raise ValueError("snapshot binding requires an encoder forward entrypoint")
                 elif (stage, slot) == ("decode", "tokens"):
                     if not hasattr(backend, "plugin_warmups"):
                         backend.plugin_warmups = {}

@@ -1,5 +1,7 @@
 """Capture a release-selected sequence of encoder graphs with session-owned handoffs."""
 
+from contextlib import contextmanager
+
 from runtime import cooperation
 
 
@@ -12,7 +14,7 @@ def layer_boundaries(selection, depth):
     return tuple(cuts)
 
 
-def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compact_waveform=False, split_features=False):
+def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compact_waveform=False, split_features=False, snapshot_factory=None):
     model = backend.model
     torch = backend.torch
     if backend.managed is not None:
@@ -29,6 +31,7 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         model.features = prepare
     graphs = []
     outputs = []
+    slots = []
     samples = None
     previous_length = 0
 
@@ -79,6 +82,26 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
             graphs.append(graph)
             outputs.append(value)
 
+        if snapshot_factory is not None:
+            slots.extend(snapshot_factory(hidden, reserve=torch.empty_like, copy=torch.Tensor.copy_)
+                         for hidden in outputs[:-1])
+
+    def replay_cut(index):
+        if slots:
+            slots[index].before_write()
+        graphs[index].replay()
+
+    @contextmanager
+    def hold(index):
+        if slots:
+            with slots[index].hold() as saved:
+                yield saved
+        else:
+            hidden = outputs[index]
+            saved = hidden.clone()
+            yield saved
+            hidden.copy_(saved)
+
     def finish():
         graphs[-1].replay()
         return [tuple(t.clone() for t in pair) for pair in outputs[-1]]
@@ -87,11 +110,12 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         if samples is None:
             capture(waveform)
         write_waveform(waveform)
-        for graph, hidden in zip(graphs[:-1], outputs[:-1]):
-            graph.replay()
-            saved = hidden.clone()
-            hidden.copy_(saved)
-            del saved
+        for index in range(len(graphs) - 1):
+            replay_cut(index)
+            # Exercise the worst-case save and restore while profiling a fixed grant.
+            with hold(index):
+                if slots:
+                    slots[index].before_write()
         return finish()
 
     def turns(waveform, pcm_bytes):
@@ -104,23 +128,22 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         del waveform
         reported = 0
         for index, cut in enumerate(graph_cuts):
-            graphs[index].replay()
+            replay_cut(index)
             if not check_live_hint:
                 continue
             torch.cuda.current_stream().synchronize()
             if cooperation.yield_requested():
                 hidden = outputs[index]
-                saved = hidden.clone()
                 if cut is None:
                     phase, work = "asr_features", dict(unit="mel_frames", count=hidden.shape[-1])
                 elif cut == 0:
                     phase, work = "asr_encoder_input", dict(unit="audio_samples", count=samples.numel())
                 else:
                     phase, work = "asr_encoder_layers", dict(unit="layers", count=cut - reported)
-                yield dict(phase=phase, next_phase="asr_encode", work=work,
-                           telemetry=dict(session_allocated_bytes={
-                               model.cuda_domain: saved.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
-                hidden.copy_(saved)
+                with hold(index) as saved:
+                    yield dict(phase=phase, next_phase="asr_encode", work=work,
+                               telemetry=dict(session_allocated_bytes={
+                                   model.cuda_domain: saved.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
                 del saved
                 if cut is not None:
                     reported = cut

@@ -624,6 +624,25 @@ model.step = model.step_with_budget = turn
 
 Each repeated step must fit the current workspace grant and commit its device work before returning progress. If the next step needs a new grant, return its resource report at that boundary. A plain same-phase work report allows another iteration. The worker checks the elapsed budget and the instance's yield signal between iterations. An output, new phase announcement, input boundary, resource report or other additional fields return control to the host. The final report includes all work completed in that turn. Model tensors and caches stay with the session. The time allowance is soft because one device step must finish before the model can yield. A single-step or opaque package can use its existing worker entrypoint.
 
+#### Retaining a device buffer across a yield
+
+A Python release may select the installed factory `plugins.memory.deferred_snapshot:DeferredSnapshot` for a stage with the version 1 contract `muxrt.stage-buffer-snapshot`. A stage that replays into reusable storage can keep a suspended value in place until the next write. Bind one handle per physical buffer in each worker activation. The release supplies allocation and copy operations for its device.
+
+```python
+snapshot = factory(buffer, reserve=allocate_like, copy=copy_into)
+# Before each operation that can overwrite this storage, including graph replay:
+snapshot.before_write()
+forward_into(buffer)
+if should_yield():
+    with snapshot.hold() as reservation:
+        yield progress(reserved_bytes=storage_bytes(reservation))
+consume(buffer)
+```
+
+The package serializes all writers and orders device work on the same stream or by equivalent fences. Every write to an alias must obey the same handle. `hold()` reserves independent scratch within the fixed grant immediately. The yielded reservation reports capacity. Read the result from the original buffer after resumption. Closing the suspended generator drops its reservation and leaves the current writer's value intact. Profile both a spill and a restore during warmup. A package with independent session buffers can keep its existing ownership scheme.
+
+The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../tests/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../src/plugins/memory/deferred_snapshot.py)
+
 #### Configuration and live handles during activation
 
 | Python hook | What it receives | What it returns or owns |

@@ -39,6 +39,8 @@ def worker():
                 used += 1
                 if data.get("gate") and i == 0:
                     suffix = "-" + data["gate"] if isinstance(data["gate"], str) else ""
+                    if data.get("record_hint"):
+                        Path("page").write_text(os.environ["MUXRT_WORKER_YIELD_PAGE"])
                     Path("boundary" + suffix).touch()
                     wait_file(Path("admitted" + suffix), 15)
                 if count != data["steps"] and not yield_requested():

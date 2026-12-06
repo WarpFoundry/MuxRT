@@ -33,7 +33,7 @@ def load_model(context):
 """
 
 
-async def replay(python, folder):
+async def replay(python, folder, *, numeric_encoder=False):
     # Include powers, adjacent values, signed zero and normal/subnormal exponent boundaries.
     bits = [0, 1 << 63, 1, (1 << 52) - 1, 1 << 52, 0x3fefffffffffffff,
             0x3ff0000000000000, 0x3ff0000000000001, 0x7fefffffffffffff]
@@ -51,6 +51,8 @@ async def replay(python, folder):
     spec = dict(abi=1, tasks=["transfer"], files=["weights"],
                 targets={"cuda": {"resident_mib": {"$device": 384, "cpu:0": 768},
                                   "work_mib": {"$device": 1}, "session_mib": {}}})
+    if numeric_encoder:
+        spec["targets"]["cuda"]["result_encoder"] = "plugins.transport.numeric_json:encode"
     (package / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     config = catalog(package, "--python", python)
     plan, = config["plans"]
@@ -75,8 +77,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("python", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--numeric-encoder", action="store_true",
+                        help="run the managed worker with the optional native JSON result encoder")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        result = asyncio.run(replay(args.python.resolve(), Path(tmp)))
+        result = asyncio.run(replay(args.python.resolve(), Path(tmp), numeric_encoder=args.numeric_encoder))
+    if args.numeric_encoder:
+        result["frame_encoder"] = "plugins.transport.numeric_json:encode"
     args.report.write_text(json.dumps(result, indent=2) + "\n")
     assert all(n == 0 for key in ("http", "sdk") for n in result[key].values()), result

@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -16,8 +17,18 @@ from tests.runtime.package_checkpoints import job, serve
 from tests.integration.service import ROOT
 
 
-async def replay(python, folder):
-    config = catalog(ROOT / "examples/latent_denoiser", "--python", python)
+async def replay(python, folder, *, numeric_encoder=False):
+    package = ROOT / "examples/latent_denoiser"
+    if numeric_encoder:
+        from runtime.planning.release import definition
+
+        package = Path(shutil.copytree(package, folder / "release"))
+        spec = definition((package / "muxrt_model.py").read_bytes())
+        spec["files"].append("muxrt_model.py")
+        spec["entrypoint"] = "muxrt_model:load_model"
+        spec["targets"]["cuda"]["result_encoder"] = "plugins.transport.numeric_json:encode"
+        (package / "muxrt_model.json").write_text(json.dumps(spec))
+    config = catalog(package, "--python", python)
     plan, = config["plans"]
     logs = folder / "logs"
     env = os.environ | dict(MUXRT_CACHE=str(folder / "cache"), MUXRT_LOG_DIR=str(logs),
@@ -70,7 +81,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("python", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--numeric-encoder", action="store_true",
+                        help="run the managed worker with the optional native JSON result encoder")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        result = asyncio.run(replay(args.python.resolve(), Path(tmp)))
+        result = asyncio.run(replay(args.python.resolve(), Path(tmp), numeric_encoder=args.numeric_encoder))
+    if args.numeric_encoder:
+        result["frame_encoder"] = "plugins.transport.numeric_json:encode"
     args.report.write_text(json.dumps(result, indent=2) + "\n")

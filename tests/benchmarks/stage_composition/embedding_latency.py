@@ -69,6 +69,7 @@ def measure(package, worker, binary, repeats, *, extended_shapes=False, sdk=None
     return dict(
         **({"sdk_sha256": sha256(sdk.read_bytes()).hexdigest(), "sdk_matched": len(cases)} if sdk else {}),
         controller_sha256=controller_digest, plan=plan,
+        **({"result_encoder": instance["load_report"]["result_encoder"]} if "result_encoder" in instance["load_report"] else {}),
         bindings=instance["load_report"]["stage_bindings"],
         output_sha256=hashes,
         request_ms=samples,

@@ -48,6 +48,17 @@ flowchart TD
 
 The diagram shows two ways to enter the same instance protocol. A shared service arbitrates among resident models. A standalone SDK instance runs its selected plan directly. In either case the worker calls bound operators locally. A model can expose one stage and keep the rest of its pipeline fused. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Installed and release-local providers](../src/runtime/release_modules.py) · [Activation tests](../tests/plugins/stage_entrypoints.py)
 
+### Inspecting a loaded deployment
+
+| Question | Source of truth |
+| --- | --- |
+| Which release or device did the user request? | The deployment declaration, including its fallback policy. |
+| Which implementation and input shapes can clients select? | The service's `models` query describes each compatible executable plan, including its selected stage bindings, optional result encoder and current input workspace tiers. Device health controls which plans appear. |
+| What did this process actually load? | The `instances` query reports the worker's confirmed bindings, readiness checks and backing receipt for the current activation. An opaque worker can report its own diagnostics. |
+| What capacity is still available to another model? | The dispatcher's `resources` query shows reservations by physical domain and owner. A fixed grant already includes the worker's private workspace. |
+
+The [model directory](../src/crates/muxrt/src/service/model_directory.rs) reads calibrated worker budgets when describing a plan. The [activation path](../src/crates/muxrt/src/worker/activation.rs) checks the worker's confirmations before publishing the load report. The same activation code serves the offline SDK and the shared service.
+
 ### Scheduling different model families
 
 A stage slot identifies where the package can substitute an implementation. A scheduling boundary identifies where the worker can yield the device and report committed work. A single GPU turn can call several bound stages. Operators and intermediate tensors stay in the worker across those calls.

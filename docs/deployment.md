@@ -2,6 +2,8 @@
 
 A deployment row may set `"profile": "plain"` (or another name declared in the device target list) to choose a single execution profile on its device. The same filter applies to local packages, cloud releases and explicit fallback packages. An unavailable profile fails resolution. Omitting the field retains automatic selection among ordinary profiles. Named speculative decoding profiles require explicit selection.
 
+Set `step_slice_ms` at the top level of a deployment to give each cooperative worker turn a soft budget in milliseconds. For example, `{"step_slice_ms": 42, "models": [{"path": "models/speech"}]}` works with both the service and the offline SDK. Local, indexed and fallback releases share the setting. The scheduler may shorten a turn for a waiting peer. Each package defines its safe yield points. Omitting the field leaves the deployment without a configured per-turn limit. An explicit `tools/catalog.py --step-slice-ms` overrides the file when generating a catalog.
+
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
 
 Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).

@@ -143,7 +143,7 @@ def main():
         if args.profile is not None:
             rows[0]["profile"] = args.profile
         dep = folder / "deployment.json"
-        dep.write_text(json.dumps(dict(models=rows)))
+        dep.write_text(json.dumps(dict(models=rows, step_slice_ms=args.step_slice_ms)))
         cfg = json.loads(
             subprocess.check_output(
                 [
@@ -151,12 +151,11 @@ def main():
                     str(ROOT / "tools/catalog.py"),
                     "--deployment",
                     str(dep),
-                    "--step-slice-ms",
-                    str(args.step_slice_ms),
                 ],
                 env=env,
             )
         )
+        assert cfg["step_slice_ms"] == args.step_slice_ms
         assert len(cfg["plans"]) == 4
         assert all(p.get("fixed_memory") is not None for p in cfg["plans"])
         devices = {tuple(p["compute"]) for p in cfg["plans"]}

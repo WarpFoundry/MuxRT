@@ -50,6 +50,7 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct Deployment {
     models: Vec<Value>,
+    step_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     offline: bool,
 }
@@ -81,6 +82,9 @@ pub fn resolve_cloud(
 ) -> Result<Value> {
     let deployment: Deployment = serde_json::from_value(input)?;
     ensure!(!deployment.models.is_empty(), "provide at least one model");
+    if let Some(slice) = deployment.step_slice_ms {
+        inventory["step_slice_ms"] = json!(slice);
+    }
     let cache = std::path::absolute(crate::settings::cache_dir(root))?;
     let mut indexes = BTreeMap::new();
     let mut placements = BTreeSet::new();

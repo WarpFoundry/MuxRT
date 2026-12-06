@@ -307,10 +307,12 @@ def bind_package(queue, target, release):
             alias.symlink_to(device)
             reported["provider_overrides"] = {"intel-npu": str(alias)}
             provider.write_text(f"#!{sys.executable}\nprint({json.dumps(reported)!r})\n")
+            dep.write_text(json.dumps(dict(models=[row], step_slice_ms=42)))
             resolved = subprocess.check_output(
                 [binary, "resolve", dep], text=True,
                 env=dict(os.environ, MUXRT_DEVICE_INVENTORY=str(provider), MUXRT_CACHE=str(root / "cache")),
             )
+            assert json.loads(resolved)["step_slice_ms"] == 42
             (direct_plan,) = json.loads(resolved)["plans"]
             assert (direct_plan["plugin"], direct_plan["options"]) == (bound["plugin"], bound["options"])
 
@@ -320,7 +322,7 @@ def bind_package(queue, target, release):
             (local / "run").write_bytes((preferred / "run").read_bytes())
             (local / "muxrt_model.json").write_text(json.dumps(dict(spec, model="local-only")))
             mixed = root / "mixed.json"
-            mixed.write_text(json.dumps(dict(models=[row, dict(path="local-only", device="npu:test")])))
+            mixed.write_text(json.dumps(dict(models=[row, dict(path="local-only", device="npu:test")], step_slice_ms=19)))
             unrelated = dict(ready=True, provider="other", device_class="gpu", memory_domains=["cpu:0"])
             reported["compute_devices"]["gpu:other"] = unrelated
             reported["provider_overrides"]["other"] = str(root / "unused-entry.py")
@@ -328,6 +330,7 @@ def bind_package(queue, target, release):
             host_env = dict(os.environ, MUXRT_DEVICE_INVENTORY=str(provider), MUXRT_CACHE=str(root / "cache"),
                             MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), MUXRT_BIN=str(binary))
             result = json.loads(subprocess.check_output([binary, "resolve", mixed], env=host_env))
+            assert result["step_slice_ms"] == 19
             assert result["compute_devices"] == reported["compute_devices"]
             plans = {p["model"]: p for p in result["plans"]}
             assert set(plans) == {"replacement-test", "local-only"}

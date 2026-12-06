@@ -1,4 +1,4 @@
-"""Measure live and peak bytes in the fixed CUDA pool during a two-token service request."""
+"""Measure live and peak bytes in the fixed CUDA pool at speculative decoding boundaries."""
 
 from pathlib import Path
 
@@ -38,7 +38,7 @@ def bind(target, context, options):
 bind.requires_bound_target = True
 
 
-def replay(binary, deployment, prompts):
+def replay(binary, deployment, prompts, tokens=2):
     import json
     import os
     from tempfile import TemporaryDirectory
@@ -57,6 +57,9 @@ def replay(binary, deployment, prompts):
     decoder = target["speculative_decoding"]
     assert decoder.get("source", "package") == "package" and decoder["entrypoint"] == "dspark:bind"
     decoder["entrypoint"] = "turn_probe:bind"
+    if tokens > 2:
+        # Measure retained bytes at every suspension using identical one-round turns.
+        decoder["options"]["rounds_per_step"] = 1
     with TemporaryDirectory(dir=source.parent) as stage, TemporaryDirectory() as runtime_dir:
         instrumented = Path(stage) / "package"
         write_release(source, instrumented, manifest, target, {"turn_probe.py": Path(__file__)})
@@ -67,13 +70,24 @@ def replay(binary, deployment, prompts):
             samples = []
             for row in prompts:
                 ids = row["input_ids"][0]
+                expected = row["token_ids"][0][:tokens]
+                if len(expected) != tokens:
+                    raise ValueError(f"{row['id']}: reference does not cover {tokens} tokens")
                 result = call(sock, dict(id=str(row["id"]), plan=plan, task="spec-generate", trace=True,
-                                         input=dict(input_ids=ids, max_new_tokens=2, temperature=0, stop_ids=[])))
-                assert result.get("ok", {}).get("token_ids") == row["token_ids"][0][:2], result
+                                         input=dict(input_ids=ids, max_new_tokens=tokens, temperature=0, stop_ids=[])))
+                assert result.get("ok", {}).get("token_ids") == expected, result
                 events = result["trace"]
-                assert [e["phase"] for e in events] == ["prefill", "verify"]
-                turns = {e["phase"]: {k: e["resources"][k] for k in
-                         ("allocated_before", "allocated_after", "peak_allocated")} for e in events}
+                phases = [e["phase"] for e in events]
+                assert phases[0] == "prefill" and all(phase == "verify" for phase in phases[1:])
+                sizes = [{k: e["resources"][k] for k in ("allocated_before", "allocated_after", "peak_allocated")}
+                         for e in events]
+                if tokens == 2:
+                    assert phases == ["prefill", "verify"]
+                    turns = dict(zip(phases, sizes, strict=True))
+                else:
+                    turns = [dict(phase=e["phase"], work=e["work"], **size)
+                             for e, size in zip(events, sizes, strict=True)]
+                    assert sum(t["work"]["count"] for t in turns[1:]) == tokens - 1
                 samples.append(dict(prompt=row["id"], length=len(ids), turns=turns))
             return dict(worker=activation, controller_sha256=digest, rows=samples)
 
@@ -86,9 +100,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("binary", "baseline", "candidate", "reference", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--tokens", type=int, default=2,
+                        help="at larger caps record every single-round suspension in order")
     args = parser.parse_args()
+    if args.tokens < 2:
+        parser.error("at least two tokens are required to measure verification")
     with gzip.open(args.reference, "rt") as stream:
         prompts = {row["id"]: row for row in map(json.loads, stream)}
-    runs = {name: replay(args.binary.resolve(), getattr(args, name), prompts.values())
+    runs = {name: replay(args.binary.resolve(), getattr(args, name), prompts.values(), args.tokens)
             for name in ("baseline", "candidate")}
     args.output.write_text(json.dumps(runs, indent=2) + "\n")

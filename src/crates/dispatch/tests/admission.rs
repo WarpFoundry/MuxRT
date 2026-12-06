@@ -5780,3 +5780,6 @@ fn traced_requests_locate_acceptance_on_the_dispatch_clock() {
         }
     }
 }
+
+#[path = "admission/measured_order.rs"]
+mod measured_order;

@@ -14,6 +14,16 @@ python3 -m tests.plugins.registry
 
 示例将两个输入向量投影并归一化，输出为 `[[1,0],[0,1]]`。每行请求和应答使用 JSON。并行调用用 `id` 关联应答。可用 `target/release/muxrt serve CATALOG /tmp/muxrt.sock` 启动 Unix socket 服务。Rust 应用使用 `muxrt::Client::submit/cancel`，单应用使用 `muxrt::Executor::load/start/step/cancel/relocate`。直连模式下调用方负责准入。共享服务默认使用交互优先，设置 `MUXRT_POLICY=round-robin` 可切换策略。
 
+### Measured ordering for concurrent interactive requests
+
+Set `MUXRT_POLICY=interactive-measured` on the shared service to prefer the shorter observed opening turn when several requests compete for one queue. This policy uses the same priorities, aging and deadline handling as `interactive`. Within an equal-rank group it compares new requests that arrived in the same scheduler turn interval. Each request must have one eligible plan, an idle resident instance on the shared queue and an observed opening time. Equal or unavailable measurements preserve arrival order. Later arrivals retain their own place behind the earlier group. Final dispatch still checks session and memory capacity.
+
+```sh
+MUXRT_POLICY=interactive-measured target/release/muxrt serve deployment.json /tmp/muxrt.sock
+```
+
+An application embedding the scheduler can pass `Box::new(dispatch::policy::MeasuredInteractive)` to `Dispatcher::new`. A custom policy can opt into this tie breaker with `Policy::orders_measured_opens`. The standalone model executor runs the plan its caller selects.
+
 ### 按需启动、预热与故障查询
 
 共享服务默认随请求启动实例。若某些实例需要提前就绪，在清单顶层的 `prewarm` 数组中按顺序填写计划 ID。调度器逐个检查设备兼容性、常驻容量和启动工作区；已加载的实例可以复用。超出可用容量的预热项会报告 `skipped_capacity`，装载或预热出错会记录具体原因，服务继续处理其他实例。请求驱动的加载保持原有的回收与换出策略。

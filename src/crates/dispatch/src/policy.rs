@@ -21,6 +21,10 @@ pub trait Policy: Send {
     fn schedules_deadlines(&self) -> bool {
         false
     }
+    /// Use observed open-turn costs to order otherwise tied, co-arriving requests.
+    fn orders_measured_opens(&self) -> bool {
+        false
+    }
     /// Allow a waiting model to borrow unused quota at a boundary of this resumable request.
     fn yield_for_start_loan(&self, _request: &Request) -> bool {
         false
@@ -74,7 +78,22 @@ pub trait Policy: Send {
     fn plan_cost(&self, plan: &Plan, warm: bool, measured_ms: Option<f64>) -> u64;
 }
 pub struct Interactive;
-impl Policy for Interactive {
+pub struct MeasuredInteractive;
+
+// Both policies use the same priorities, aging, deadlines and placement decisions.
+trait InteractiveMode: Send {
+    const ORDER_MEASURED_OPENS: bool;
+}
+impl InteractiveMode for Interactive {
+    const ORDER_MEASURED_OPENS: bool = false;
+}
+impl InteractiveMode for MeasuredInteractive {
+    const ORDER_MEASURED_OPENS: bool = true;
+}
+impl<T: InteractiveMode> Policy for T {
+    fn orders_measured_opens(&self) -> bool {
+        T::ORDER_MEASURED_OPENS
+    }
     fn yield_for_start_loan(&self, request: &Request) -> bool {
         request.deadline_ms.is_none() && request.priority <= 0
     }

@@ -266,12 +266,63 @@ impl Dispatcher {
         ranked.sort_by_key(|(rank, e)| (*rank, e.ticket));
         let has_deadlines = self.policy.schedules_deadlines()
             && ranked.iter().any(|(_, e)| e.scheduling_ms(now).is_some());
+        let measured_opens = self.policy.orders_measured_opens();
+        if measured_opens && ranked.len() > 1 {
+            for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
+                if !has_deadlines || group.iter().all(|(_, e)| e.scheduling_ms(now).is_none()) {
+                    for cohort in group.chunk_by_mut(|a, b| a.1.since == b.1.since) {
+                        self.order_measured_opens(cohort);
+                    }
+                }
+            }
+        }
         if has_deadlines {
             for group in ranked.chunk_by_mut(|a, b| a.0 == b.0) {
                 self.order_deadlines(group, now);
             }
         }
         (ranked, has_deadlines)
+    }
+
+    // Compare only fresh opens that would run on the same warm queue. Without an
+    // unambiguous measurement for every member, keep this cohort in ticket order.
+    // Session slots and headroom are checked by admission when it tries each entry.
+    fn order_measured_opens<'a>(&self, cohort: &mut [(QueueRank, &'a Entry)]) {
+        if cohort.len() < 2 {
+            return;
+        }
+        let mut costs = Vec::with_capacity(cohort.len());
+        let mut queue = None;
+        for &(_, entry) in cohort.iter() {
+            if entry.cancelled || entry.bound.is_some() || entry.parked.is_some() {
+                return;
+            }
+            let mut routes = self.candidate_routes(entry);
+            let Some((i, plan)) = routes.next() else {
+                return;
+            };
+            let [device] = plan.compute.as_slice() else {
+                return;
+            };
+            if routes.next().is_some()
+                || !self
+                    .residents
+                    .get(&i)
+                    .is_some_and(|r| !r.starting() && !r.maintenance && r.busy.is_none())
+                || queue.is_some_and(|q| q != device)
+            {
+                return;
+            }
+            let Some(ms) = self.observed_turn(entry, i, &entry.next_stage()) else {
+                return;
+            };
+            queue = Some(device);
+            costs.push((ms, entry));
+        }
+        costs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for ((_, slot), (_, entry)) in cohort.iter_mut().zip(costs) {
+            *slot = entry;
+        }
     }
 
     /// Routing and deadline forecasts use the same owner or user-selected plan.

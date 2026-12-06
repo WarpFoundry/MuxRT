@@ -1,7 +1,7 @@
 mod service;
 
 use anyhow::{bail, ensure, Context, Result};
-use dispatch::policy::{Interactive, Policy, RoundRobin};
+use dispatch::policy::{Interactive, MeasuredInteractive, Policy, RoundRobin};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -96,6 +96,7 @@ fn main() -> Result<()> {
         .and_then(|v| v.into_string().ok())
         .as_deref()
     {
+        Some("interactive-measured") => Box::new(MeasuredInteractive),
         Some("round-robin") => Box::new(RoundRobin),
         Some("interactive") | None => Box::new(Interactive),
         Some(v) => bail!("unknown policy {v}"),

@@ -906,16 +906,27 @@ impl Dispatcher {
         if group.len() < 2 || !group.iter().any(|(_, e)| e.scheduling_ms(now).is_some()) {
             return;
         }
-        // A best-effort chunk must not displace a hard deadline in its cohort.
-        let hard = group.iter().any(|(_, e)| e.job.deadline_ms.is_some());
+        // A stream can also be awaiting restore. Only a hard deadline with a
+        // route on one of those queues can compete with the next input turn.
+        let hard_queues = std::cell::LazyCell::new(|| {
+            group
+                .iter()
+                .filter(|(_, e)| e.job.deadline_ms.is_some())
+                .flat_map(|(_, e)| self.forecast_routes(e))
+                .flat_map(|(_, p)| &p.compute)
+                .collect::<BTreeSet<_>>()
+        });
         let mut ordinary = VecDeque::new();
         let mut timed = Vec::new();
         for &(_, e) in group.iter() {
-            let left = if hard {
-                e.remaining_ms(now)
-            } else {
-                e.scheduling_ms(now)
-            };
+            let mut left = e.remaining_ms(now);
+            if left.is_none() && e.input_target_ms.is_some() {
+                let shares_queue = !hard_queues.is_empty() && self.forecast_routes(e)
+                    .any(|(_, plan)| plan.compute.iter().any(|q| hard_queues.contains(q)));
+                if !shares_queue {
+                    left = e.scheduling_ms(now);
+                }
+            }
             if let Some(left) = left {
                 timed.push((left - self.response_cost(e).unwrap_or(left), left, e));
             } else {

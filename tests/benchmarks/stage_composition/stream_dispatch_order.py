@@ -1,7 +1,8 @@
-"""Observe two resident Whisper streams competing while a separate CPU deadline is in flight."""
+"""Observe two resident Whisper streams competing while a separate CPU queue holds hard deadlines."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ from tests.integration.audio_input import open_voice, piece
 from tests.integration.service import ROOT, call
 from tests.runtime.delayed_worker_reply import wait_file
 from tests.runtime.package_checkpoints import measured_service
+from tests.scheduler.serial_deadlines import submit
 
 
 def wait_for_append(sock, ident):
@@ -39,8 +41,8 @@ def gates(config, worker, gpu):
             resident_mib={queue: 128}, work_mib={}, session_mib={}, max_sessions=1))
 
 
-def trial(root, binary, config, env, pcm):
-    with measured_service(root, config, env, binary=binary) as (sock, digest), ThreadPoolExecutor(4) as pool:
+def trial(root, binary, config, env, pcm, queue_deadline):
+    with measured_service(root, config, env, binary=binary) as (sock, digest), ThreadPoolExecutor(4) as pool, ExitStack() as stack:
         plans = [p["id"] for p in config["plans"][:2]]
         streams = ["background", "audio"]
         for ident, plan in zip(streams, plans, strict=True):
@@ -61,6 +63,10 @@ def trial(root, binary, config, env, pcm):
                     request["deadline_ms"] = 60000
                 active[name] = pool.submit(call, sock, request)
                 wait_file(root / ("boundary-" + name), 15)
+            queued = None
+            if queue_deadline:
+                queued = submit(stack, sock, dict(id="queued", plan="cpu-gate", task="compute",
+                                                  deadline_ms=60000, trace=True, input=dict(steps=1)))
             for ident in streams:
                 request = piece(ident, 0, 0, pcm, True)
                 if ident == "audio":
@@ -78,6 +84,9 @@ def trial(root, binary, config, env, pcm):
         inputs = {k: next(t for t in v["trace"] if "input_sequence" in t) for k, v in replies.items()}
         gpu_end = gates_done["gpu-gate"]["trace"][-1]["finish_us"]
         cpu_end = gates_done["cpu-gate"]["trace"][-1]["finish_us"]
+        if queued is not None:
+            reply = json.loads(queued.readline())
+            assert reply["ok"]["value"] == 1 and reply["trace"][0]["dispatch_us"] >= cpu_end
         assert all(t["input_accepted_us"] < gpu_end <= t["dispatch_us"] < cpu_end for t in inputs.values())
         assert replies["audio"]["ok"] == replies["background"]["ok"]
         remaining = call(sock, {"resources": True})["owners"]
@@ -85,7 +94,7 @@ def trial(root, binary, config, env, pcm):
         assert [next(o["reserved_mib"] for o in remaining if o["kind"] == "resident" and o["plan"] == p)
                 for p in plans] == grants
         return dict(controller_sha256=digest, order=sorted(inputs, key=lambda k: inputs[k]["dispatch_us"]),
-                    grants=grants, bindings=bindings[0],
+                    grants=grants, bindings=bindings[0], queued_cpu_deadline=queue_deadline,
                     gpu_release_us=gpu_end, cpu_finish_us=cpu_end, first_inputs=inputs, output=replies["audio"]["ok"])
 
 
@@ -93,6 +102,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("speech", "wav", "worker", "previous", "current", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--queued-deadline", action="store_true", help="enqueue another hard deadline behind the CPU gate")
     parser.add_argument("--current-first", action="store_true", help="reverse the order of service starts")
     args = parser.parse_args()
     with wave.open(str(args.wav)) as audio:
@@ -113,7 +123,7 @@ def main():
         for name in (("current", "previous") if args.current_first else ("previous", "current")):
             root = work / name
             root.mkdir()
-            results[name] = trial(root, getattr(args, name).resolve(), config, env, pcm)
+            results[name] = trial(root, getattr(args, name).resolve(), config, env, pcm, args.queued_deadline)
     args.output.write_text(json.dumps(results, indent=2) + "\n")
     assert results["previous"]["order"] == ["background", "audio"]
     assert results["current"]["order"] == ["audio", "background"]

@@ -950,9 +950,8 @@ impl Dispatcher {
         e: &Entry,
         ready: usize,
         stage: &Stage,
-        ledger: &Ledger,
-        available: &Memory,
         now: Instant,
+        open_fits: impl Fn(&Plan) -> bool,
     ) -> Option<RouteWait> {
         if !self.policy.schedules_deadlines()
             || e.bound.is_some()
@@ -979,7 +978,7 @@ impl Dispatcher {
                 {
                     return None;
                 }
-                if !self.open_fits_now(e, p, false, ledger, available) {
+                if !open_fits(p) {
                     return None;
                 }
                 let busy_ms = self.busy_ms(p, now_us)?;

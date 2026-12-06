@@ -439,7 +439,7 @@ impl Dispatcher {
         entry: &Entry,
         plan: usize,
         ledger: &Ledger,
-        available: &Memory,
+        samples: &grant_samples::GrantSamples,
         required: &[&Memory],
     ) -> Option<Action> {
         if entry.pending_input.is_some() {
@@ -455,7 +455,7 @@ impl Dispatcher {
             });
             ledger
                 .unreserved(domain)
-                .min(available.get(domain).copied().unwrap_or(u64::MAX))
+                .min(samples.available().get(domain).copied().unwrap_or(u64::MAX))
                 .saturating_sub(total)
         };
         if let Some((domain, target)) = &entry.optional_cache_growth {

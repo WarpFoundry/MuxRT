@@ -1,5 +1,5 @@
 //! CPU-only dispatcher probe with sixteen small resident fixed-grant models.
-use contracts::{Catalog, Progress, Request};
+use contracts::{Catalog, Memory, Progress, Request};
 use dispatch::{policy::Interactive, queue::Dispatcher};
 use serde_json::json;
 use std::{hint::black_box, time::Instant};
@@ -42,6 +42,8 @@ fn main() {
         let action = core.next_action().unwrap();
         core.complete(&action, done.clone(), 1.);
     }
+    // Physical samples engage production grant accounting on this shared domain.
+    core.observe_headroom(Instant::now(), Memory::from([("gpu".into(), 128)]));
     core.add(request("waiting", &models[15])).unwrap();
     let ready_denials = measure(|| assert!(black_box(core.fixed_capacity_denials()).is_empty()));
     let idle_hints =

@@ -1,5 +1,8 @@
 //! Select the next admissible action against physical headroom, reservations and pending receipts.
-use super::*;
+use super::{
+    grant_samples::{GrantDecision, GrantSamples},
+    *,
+};
 use std::cell::LazyCell;
 
 impl Dispatcher {
@@ -30,8 +33,7 @@ impl Dispatcher {
         // Busy queues can rule out every route before memory admission. Build each
         // view on first use and reuse it for the rest of this scheduling decision.
         let ledger = LazyCell::new(|| self.ledger());
-        let available = LazyCell::new(|| self.available_for_grants());
-        let eventual = LazyCell::new(|| self.headroom_after_commitments());
+        let samples = GrantSamples::new(self);
         let mut action = None;
         let mut growth_failure = None;
         let mut drain = None;
@@ -43,7 +45,7 @@ impl Dispatcher {
             let mut candidates = self.ranked_plans(e, &stage, now);
             if has_deadlines {
                 self.prefer_parallel_turn(e, &stage, &mut candidates, &busy, |plan| {
-                    self.open_fits_now(e, plan, false, &ledger, &available)
+                    self.open_fits_now(e, plan, false, &ledger, samples.available())
                 });
             }
             let mut trim = None;
@@ -143,68 +145,17 @@ impl Dispatcher {
                         required.push(&growth);
                     }
                 }
-                let mut shortage = ledger.shortage(&required);
-                if self.unobserved_domains(&required, false) {
-                    if traced {
-                        observe(&e.job.id, &p.id, AdmissionObservation::MissingMemorySample);
-                    }
-                    continue;
-                }
-                let mut waiting_for_grant = false;
-                let mut report_memory = |domain: &str, need, waiting| {
-                    observe(
-                        &e.job.id,
-                        &p.id,
-                        AdmissionObservation::Memory {
-                            domain,
-                            request_mib: need,
-                            ledger_free_mib: ledger.unreserved(domain),
-                            grantable_mib: available.get(domain).copied(),
-                            after_settlement_mib: eventual.get(domain).copied(),
-                            waiting_for_sample: waiting,
-                        },
-                    )
+                let shortage = match samples.assess(
+                    &ledger,
+                    &required,
+                    e,
+                    traced,
+                    &mut refreshes,
+                    |observation| observe(&e.job.id, &p.id, observation),
+                ) {
+                    GrantDecision::Wait => continue,
+                    GrantDecision::Checked(domains) => domains,
                 };
-                for (device, free) in available.iter() {
-                    let extra = required
-                        .iter()
-                        .map(|m| m.get(device).copied().unwrap_or(0))
-                        .fold(0u64, u64::saturating_add);
-                    let pending_sample = extra > *free
-                        && (extra <= eventual[device] || self.release_needs_observation(device));
-                    if pending_sample {
-                        waiting_for_grant = true;
-
-                        if e.job.deadline_ms.is_some() {
-                            let release = self.unobserved_release(device);
-                            let settlement = if extra <= eventual[device] {
-                                self.backing_refresh(device, e.submitted)
-                            } else {
-                                None
-                            };
-                            if let Some(after) = release.max(settlement) {
-                                let marker = refreshes.entry(device.clone()).or_insert(after);
-                                *marker = (*marker).max(after);
-                            }
-                        }
-                    } else if extra > *free && !shortage.contains(device) {
-                        shortage.push(device.clone());
-                    }
-                    if traced && (extra > *free || shortage.contains(device)) {
-                        report_memory(device, extra, pending_sample);
-                    }
-                }
-                if traced {
-                    for domain in shortage.iter().filter(|d| !available.contains_key(*d)) {
-                        let need = required.iter().fold(0u64, |n, m| {
-                            n.saturating_add(m.get(domain).copied().unwrap_or(0))
-                        });
-                        report_memory(domain, need, false);
-                    }
-                }
-                if shortage.is_empty() && waiting_for_grant {
-                    continue;
-                }
                 if shortage.is_empty() {
                     if restore.is_some() && self.needs_release(i) {
                         prepare = Some(i);
@@ -218,7 +169,7 @@ impl Dispatcher {
                         break 'requests;
                     }
                     action = self
-                        .optional_growth(e, i, &ledger, &available, &required)
+                        .optional_growth(e, i, &ledger, &samples, &required)
                         .or_else(|| {
                             growth.first_key_value().map(|(d, n)| Action::GrowAndStep {
                                 id: e.job.id.clone(),
@@ -230,9 +181,9 @@ impl Dispatcher {
                     if action.is_some() {
                         break 'requests;
                     }
-                    if let Some(wait) =
-                        self.wait_for_warm_route(e, i, &stage, &ledger, &available, now)
-                    {
+                    if let Some(wait) = self.wait_for_warm_route(e, i, &stage, now, |plan| {
+                        self.open_fits_now(e, plan, false, &ledger, samples.available())
+                    }) {
                         if e.route_wait.is_none() {
                             new_waits.push((e.job.id.clone(), wait));
                         }
@@ -285,8 +236,9 @@ impl Dispatcher {
                             let extra = required.iter().fold(0u64, |total, amount| {
                                 total.saturating_add(amount.get(domain).copied().unwrap_or(0))
                             });
-                            let observed = extra
-                                .saturating_sub(available.get(domain).copied().unwrap_or(u64::MAX));
+                            let observed = extra.saturating_sub(
+                                samples.available().get(domain).copied().unwrap_or(u64::MAX),
+                            );
                             // A stale sample after an acknowledgement cannot justify an additional trim.
                             let missing = if self.release_needs_observation(domain) {
                                 logical
@@ -359,7 +311,9 @@ impl Dispatcher {
                     && possible_eviction.is_none()
                     && consolidation.is_none()
                 {
-                    if let Some(m) = self.pressure_move(e, i, &required, &ledger, &available) {
+                    if let Some(m) =
+                        self.pressure_move(e, i, &required, &ledger, samples.available())
+                    {
                         let alternative = self
                             .transfer_times
                             .get(&(m.source, m.target, self.next_staging_load()))
@@ -369,7 +323,7 @@ impl Dispatcher {
                                     i,
                                     &required,
                                     &ledger,
-                                    &available,
+                                    samples.available(),
                                     Some(m.source),
                                 )?;
                                 let cost = self.placement_cost(&park, times, e, i)?;
@@ -377,7 +331,8 @@ impl Dispatcher {
                             });
                         consolidation = Some((m, alternative));
                     } else if parking.is_none() {
-                        parking = self.pressure_park(e, i, &required, &ledger, &available, None);
+                        parking =
+                            self.pressure_park(e, i, &required, &ledger, samples.available(), None);
                     }
                 }
             }

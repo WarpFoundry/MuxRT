@@ -9,6 +9,7 @@ mod reservation;
 mod routing;
 pub use contracts::{RequestFailure, StepBudget};
 pub use deadlines::StreamDeadline;
+mod grant_samples;
 mod headroom;
 mod health;
 mod inputs;

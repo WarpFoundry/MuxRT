@@ -166,7 +166,9 @@ impl Dispatcher {
         self.entries.retain(|id,e| {
             if e.bound.is_some() || e.parked.is_some() || e.cancelled { return true; }
             let mut last = None;
-            for (i,p) in self.plan_ids.candidates(&self.catalog.plans, &e.job).filter(|(_,p)| p.accepts(&e.job) && p.compatible(&self.catalog)) {
+            for (i, p) in self.plan_ids.candidates(&self.catalog.plans, &e.job).filter(|(i, p)| {
+                !e.excluded_plans.contains_key(i) && p.accepts(&e.job) && p.compatible(&self.catalog)
+            }) {
                 if p.fixed_memory.is_none() || self.residents.contains_key(&i) { return true; }
                 let shortage = held.shortage(&[&p.resident_mib]);
                 if shortage.is_empty() { return true; }

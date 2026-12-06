@@ -5026,6 +5026,49 @@ fn fixed_instances_charge_peak_once_and_hold_it_when_idle() {
 }
 
 #[test]
+fn rejected_release_cannot_hide_a_fixed_capacity_denial() {
+    let mut cat = catalog();
+    let mut fallback = plan("fallback", "gpu", 70);
+    fallback["model"] = json!("cold");
+    cat.plans = [plan("holder", "gpu", 60), remote_plan("broken"), fallback]
+        .into_iter()
+        .map(|p| serde_json::from_value(p).unwrap())
+        .collect();
+    for i in [0, 2] {
+        cat.plans[i].fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+        cat.plans[i].max_sessions = std::num::NonZeroUsize::new(1);
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("warm", "holder", 0)).unwrap();
+    let action = step(&mut d, "warm");
+    done(&mut d, &action, true);
+
+    let mut pinned = job("install", "cold", 0);
+    pinned.plan = Some("broken".into());
+    d.add(pinned).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 1 })));
+    d.add(job("auto", "cold", 0)).unwrap();
+    assert!(d.fixed_capacity_denials().is_empty());
+    assert_eq!(
+        d.finish_preparation(1, Some("missing file"), 1.),
+        ["install"]
+    );
+
+    let denied = d.fixed_capacity_denials();
+    assert_eq!(denied.len(), 1);
+    assert_eq!(denied[0].0, "auto");
+    assert_eq!(denied[0].1["plan"], "fallback");
+    assert_eq!(denied[0].1["available_mib"], 30);
+    assert_eq!(denied[0].1["needed_mib"], 80);
+    assert!(d.idle());
+    d.add(job("again", "holder", 0)).unwrap();
+    let action = step(&mut d, "again");
+    done(&mut d, &action, true);
+}
+
+#[test]
 fn fixed_graphs_and_cache_are_resident_while_load_and_forward_have_distinct_peaks() {
     let p: contracts::Plan = serde_json::from_value(json!({
         "id":"two-graphs","model":"example","tasks":["test"],"compute":["device"],"plugin":"p",

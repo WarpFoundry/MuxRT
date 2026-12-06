@@ -50,7 +50,7 @@ def resolve_worker(target, binding, *, args, root, default_entrypoint, release,
             "profile_identity_args": [str(root / "src/runtime/python_identity.py"), "--abi-worker"],
             "env": environment,
         }
-        if "stage_entrypoints" in target:
+        if "stage_entrypoints" in target or "result_encoder" in target:
             command["env"] = dict(command["env"], MUXRT_RELEASE_ROOT="@release/")
         options = target.get("worker_options", {})
         if not isinstance(options, dict):

@@ -1,6 +1,6 @@
 """Serialize ABI 1 replies and isolate invalid package output to its request."""
 
-from importlib import import_module
+import os
 import json
 
 from runtime.forward import ModelOutputError
@@ -23,11 +23,8 @@ def encode_frame(value):
 def bind_frame_encoder(selected):
     if selected is None:
         return encode_frame
-    module, symbol = selected.split(":")
-    encoder = getattr(import_module(module), symbol)
-    if not callable(encoder):
-        raise TypeError(f"worker result encoder {selected} must be callable")
-    return encoder
+    from runtime.release_modules import installed_callable
+    return installed_callable(selected, "worker result encoder", os.environ.get("MUXRT_RELEASE_ROOT"))
 
 
 def encode_reply(op, request, reply, release, pool_report=None, *, encoder=encode_frame):

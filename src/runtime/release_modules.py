@@ -11,6 +11,29 @@ from types import ModuleType
 from runtime.extension import RUNNER_ADAPTER_ROLES, load_module, stage_export
 
 
+def exported_callable(module, symbol, entrypoint, role):
+    implementation = getattr(module, symbol, None)
+    if not callable(implementation):
+        raise TypeError(f"{role} requires callable {entrypoint}")
+    return implementation
+
+
+def installed_callable(entrypoint, role, release_root=None):
+    name, symbol = entrypoint.split(":")
+    if release_root is not None:
+        directory = Path(release_root).resolve()
+        # Check each parent before resolving a child can execute its initializer.
+        parts = name.split(".")
+        for length in range(1, len(parts) + 1):
+            parent = ".".join(parts[:length])
+            spec = importlib.util.find_spec(parent)
+            if spec is None:
+                raise ModuleNotFoundError(f"installed {role} requires module {parent}")
+            if spec.has_location and Path(spec.origin).resolve().is_relative_to(directory):
+                raise ValueError(f"installed {role} is shadowed by release module {parent}")
+    return exported_callable(importlib.import_module(name), symbol, entrypoint, role)
+
+
 class ReleaseModules:
     def __init__(self, directory):
         self.directory = Path(directory).resolve()
@@ -34,26 +57,11 @@ class ReleaseModules:
             return self.namespace
         return importlib.import_module(f"{self.namespace.__name__}.{name}")
 
-    def installed_module(self, module, provider):
-        # A package worker can put its script directory first on sys.path.
-        # Check each parent before importing the next component.
-        parts = module.split(".")
-        for length in range(1, len(parts) + 1):
-            name = ".".join(parts[:length])
-            spec = importlib.util.find_spec(name)
-            if spec is None:
-                raise ModuleNotFoundError(f"installed {provider} requires module {name}")
-            if spec.has_location and Path(spec.origin).resolve().is_relative_to(self.directory):
-                raise ValueError(f"installed {provider} is shadowed by release module {name}")
-        return importlib.import_module(module)
-
     def resolve_callable(self, source, entrypoint, role):
+        if source == "installed":
+            return installed_callable(entrypoint, role, self.directory)
         name, symbol = entrypoint.split(":")
-        module = self.installed_module(name, role) if source == "installed" else self.module(name)
-        implementation = getattr(module, symbol, None)
-        if not callable(implementation):
-            raise TypeError(f"{role} requires callable {entrypoint}")
-        return implementation
+        return exported_callable(self.module(name), symbol, entrypoint, role)
 
     def stage_providers(self, selected, entrypoints):
         """Bind selected callables once per provider for this activation."""

@@ -678,7 +678,7 @@ in its manifest. The resolver records the selection in the execution plan. The s
 `runtime.task_worker.serve` import the selected callable once, before accepting
 inference requests. The host checks the selected encoder against the worker’s
 load receipt before publishing the instance. The interpreter for that target must provide the module and its
-dependencies. A standalone worker implementing its own wire protocol owns its
+dependencies. When generating a catalog for a package-supplied Python worker, the resolver passes the materialized release root. At activation the installed encoder uses the same source check as installed stage providers. A same-named module in the release fails that instance before model construction. Regenerate older Python worker catalogs to enable this check. A standalone worker implementing its own wire protocol owns its
 own encoder and must confirm an explicit selection in its load receipt.
 
 An encoder accepts one inference reply and returns one UTF-8 JSON string without

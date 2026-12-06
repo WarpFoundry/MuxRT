@@ -87,3 +87,44 @@ class ResultEncoder(unittest.TestCase):
                 identity = json.loads(subprocess.check_output(probe, env=probe_env))
                 digests.append(identity["python_modules"]["site_encoder"][0][1])
             self.assertNotEqual(*digests)
+
+    def test_nested_abi_worker_resolves_the_installed_encoder_before_loading_model(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "package"
+            scripts = package / "worker"
+            scripts.mkdir(parents=True)
+            loaded = root / "model-loaded"
+            (scripts / "main.py").write_text(
+                "from pathlib import Path\nfrom runtime.task_worker import serve\n"
+                "from runtime.forward import SingleForward\n"
+                f"def load(plan):\n    Path({str(loaded)!r}).touch()\n"
+                "    return SingleForward(lambda task, value: value)\nserve(load)\n"
+            )
+            site = root / "site"
+            (site / "site_codec").mkdir(parents=True)
+            (site / "site_codec/__init__.py").touch()
+            (site / "site_codec/frames.py").write_text("from runtime.worker_frames import encode_frame as encode\n")
+            target = dict(python_worker="worker/main.py", result_encoder="site_codec.frames:encode",
+                          resident_mib={"cpu:0": 16}, session_mib={}, work_mib={})
+            files = ["worker/main.py"]
+            manifest = dict(abi=1, model="echo", tasks=["echo"], files=files, targets={"linux-host": target})
+            env = dict(os.environ, PYTHONPATH=str(site), MUXRT_CACHE=str(root / "cache"))
+            command = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+                       "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
+
+            def run():
+                (package / "muxrt_model.json").write_text(json.dumps(manifest))
+                config = json.loads(subprocess.check_output(command, env=env))
+                with serve(root, config, env) as sock:
+                    return call(sock, dict(id="check", task="echo", input=9, plan=config["plans"][0]["id"]))
+
+            self.assertEqual(run()["ok"], 9)
+            self.assertTrue(loaded.exists())
+            loaded.unlink()
+            shadow = scripts / "site_codec/__init__.py"
+            shadow.parent.mkdir()
+            shadow.write_text("raise AssertionError('release initializer was executed')\n")
+            files.append(str(shadow.relative_to(package)))
+            self.assertIn("shadowed by release module site_codec", run()["error"])
+            self.assertFalse(loaded.exists())

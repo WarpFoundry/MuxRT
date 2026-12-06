@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Deadline budgets and fixed fallback admission
+
+With 512 deployment plans, the median host cost of computing a turn budget fell from 12.445 to 0.325 µs for a pinned competitor and from 3.903 to 0.176 µs for a bound stream. An Intel NPU service returned a 45 MiB shortfall after one release failed its digest check, while its healthy denoiser retained its grant. A package-owned position table shortened the first safe prefill boundary across two CUDA prompt lengths. All 388 frozen language sequences matched. The historical language and mixed-service rate targets remain open. [Hardware runs, costs and package replays](../tests/evidence/stage-composition/owner-routing/deadline-budgets/README.md)
+
 ## Package-defined plugin readiness and instance activation
 
 The service and offline SDK share instance activation for stage binding, startup probes and fixed backing. An Intel NPU denoiser completed two additional cases. A failing sibling released its grant while the healthy instance continued serving. The final GPU executable reproduced all 388 frozen responses and reached four of twelve historical language rates. The four-model service also preserved reference outputs and fixed grants, with five contention records still open. [Hardware results, controls and traces](../tests/evidence/stage-composition/plugin-boundaries/probe-cases/README.md)

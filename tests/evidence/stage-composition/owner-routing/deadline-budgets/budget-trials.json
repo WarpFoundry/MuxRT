@@ -1,0 +1,190 @@
+{
+  "before-a": [
+    {
+      "budget_ns": 388.87,
+      "peer": "pinned",
+      "plans": 4
+    },
+    {
+      "budget_ns": 197.1566,
+      "peer": "bound",
+      "plans": 4
+    },
+    {
+      "budget_ns": 296.9098,
+      "peer": "unconstrained",
+      "plans": 4
+    },
+    {
+      "budget_ns": 2592.0766,
+      "peer": "pinned",
+      "plans": 128
+    },
+    {
+      "budget_ns": 1107.114,
+      "peer": "bound",
+      "plans": 128
+    },
+    {
+      "budget_ns": 2590.7614,
+      "peer": "unconstrained",
+      "plans": 128
+    },
+    {
+      "budget_ns": 12382.9304,
+      "peer": "pinned",
+      "plans": 512
+    },
+    {
+      "budget_ns": 3881.2486,
+      "peer": "bound",
+      "plans": 512
+    },
+    {
+      "budget_ns": 10150.447,
+      "peer": "unconstrained",
+      "plans": 512
+    }
+  ],
+  "after-a": [
+    {
+      "budget_ns": 268.351,
+      "peer": "pinned",
+      "plans": 4
+    },
+    {
+      "budget_ns": 175.7572,
+      "peer": "bound",
+      "plans": 4
+    },
+    {
+      "budget_ns": 294.5368,
+      "peer": "unconstrained",
+      "plans": 4
+    },
+    {
+      "budget_ns": 307.353,
+      "peer": "pinned",
+      "plans": 128
+    },
+    {
+      "budget_ns": 178.3044,
+      "peer": "bound",
+      "plans": 128
+    },
+    {
+      "budget_ns": 2323.624,
+      "peer": "unconstrained",
+      "plans": 128
+    },
+    {
+      "budget_ns": 323.5838,
+      "peer": "pinned",
+      "plans": 512
+    },
+    {
+      "budget_ns": 175.5666,
+      "peer": "bound",
+      "plans": 512
+    },
+    {
+      "budget_ns": 9647.39,
+      "peer": "unconstrained",
+      "plans": 512
+    }
+  ],
+  "after-b": [
+    {
+      "budget_ns": 267.3344,
+      "peer": "pinned",
+      "plans": 4
+    },
+    {
+      "budget_ns": 177.567,
+      "peer": "bound",
+      "plans": 4
+    },
+    {
+      "budget_ns": 298.3458,
+      "peer": "unconstrained",
+      "plans": 4
+    },
+    {
+      "budget_ns": 303.2762,
+      "peer": "pinned",
+      "plans": 128
+    },
+    {
+      "budget_ns": 177.585,
+      "peer": "bound",
+      "plans": 128
+    },
+    {
+      "budget_ns": 2312.8292,
+      "peer": "unconstrained",
+      "plans": 128
+    },
+    {
+      "budget_ns": 325.9862,
+      "peer": "pinned",
+      "plans": 512
+    },
+    {
+      "budget_ns": 177.1032,
+      "peer": "bound",
+      "plans": 512
+    },
+    {
+      "budget_ns": 9663.9252,
+      "peer": "unconstrained",
+      "plans": 512
+    }
+  ],
+  "before-b": [
+    {
+      "budget_ns": 305.8598,
+      "peer": "pinned",
+      "plans": 4
+    },
+    {
+      "budget_ns": 199.1786,
+      "peer": "bound",
+      "plans": 4
+    },
+    {
+      "budget_ns": 311.6742,
+      "peer": "unconstrained",
+      "plans": 4
+    },
+    {
+      "budget_ns": 2563.1212,
+      "peer": "pinned",
+      "plans": 128
+    },
+    {
+      "budget_ns": 1109.4828,
+      "peer": "bound",
+      "plans": 128
+    },
+    {
+      "budget_ns": 2611.134,
+      "peer": "unconstrained",
+      "plans": 128
+    },
+    {
+      "budget_ns": 12506.3216,
+      "peer": "pinned",
+      "plans": 512
+    },
+    {
+      "budget_ns": 3924.4692,
+      "peer": "bound",
+      "plans": 512
+    },
+    {
+      "budget_ns": 10150.0016,
+      "peer": "unconstrained",
+      "plans": 512
+    }
+  ]
+}

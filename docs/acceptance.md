@@ -1764,3 +1764,14 @@ A single worker turn and a resident-weight renewal can stop forecasting once an 
 The shared service and offline SDK consumed the same 42 ms deployment setting and returned the same 23 Whisper tokens on CUDA. All 388 isolated language requests and both four-model replays reproduced their controls. The shipped build reached 0/12 language throughput highs and 0/5 mixed-workload records on its default speech release. The physical NPU passed its inference and fixed-grant denial checks. [Deployment and hardware qualification](../tests/evidence/stage-composition/owner-routing/deployment-slices/README.md)
 
 The private worker pipe now uses the existing byte-search dependency to delimit JSON replies. A cached 1,536-float response took 79.6 / 72.2 µs of scheduled work before and after the change. All 388 language results matched. The updated build reached 0/12 language and 0/5 mixed historical records. [Numeric frames, encoding costs and device checks](../tests/evidence/stage-composition/worker-pipe/numeric-frames/README.md)
+
+### Per-activation worker result encoding
+
+A Python target's optional result encoder is resolved in the plan and confirmed
+in the worker's load receipt. A missing callable or an unconfirmed selection
+rejects that instance. HTTP and offline SDK inference preserved all 1,024
+tested binary64 values. BGE's median service latency improved at eight of nine
+input shapes. Under four-model contention its embedding P95 increased from
+13.77 to 14.88 ms. The six language panels matched all 388 frozen outputs and
+reached one of twelve historical throughput records. The encoder remains a
+per-target deployment option. [Test conditions and results](../tests/evidence/stage-composition/worker-pipe/numeric-encoder/README.md)

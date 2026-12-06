@@ -1,0 +1,41 @@
+{
+  "model": "latent-denoiser",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "input": {
+    "noise": [
+      3e+38,
+      -3e+38
+    ]
+  },
+  "http_status": 500,
+  "failure": "model_output_error",
+  "diagnostic": "worker result cannot be encoded as JSON: Out of range float values are not JSON compliant: inf",
+  "same_service_worker": true,
+  "resumed": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "independent": {
+    "device": "cuda:0",
+    "hidden_channels": 2,
+    "latent": [
+      0.8653225898742676,
+      -0.2756262421607971
+    ]
+  },
+  "mixed_batch_ids": [
+    "a",
+    "overflow",
+    "b",
+    "c"
+  ],
+  "healthy_batch_outputs_match": 3,
+  "retry_same_id": true,
+  "sdk_reported_output_error": true,
+  "session_owners_after_completion": 0,
+  "frame_encoder": "plugins.transport.numeric_json:encode"
+}

@@ -1,0 +1,66 @@
+{
+  "plan": "projection@49ab49397de3010a7236ad38bad52894417749df050b599691c79396316d368e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "original": {
+    "pid": 588894,
+    "state": "ready",
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 100663296,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "sample": 2
+        },
+        "driver_mib": 316,
+        "peak_mib": 416,
+        "pool_limit_bytes": 100663296,
+        "used_bytes": 4
+      },
+      "reserved_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 416
+      }
+    },
+    "stages": {
+      "forward": {
+        "weights": "cuda-int32"
+      }
+    }
+  },
+  "failure": {
+    "error": "worker timed out during infer after 5000 ms",
+    "error_kind": "worker_failure",
+    "id": "reused",
+    "plan": "projection@49ab49397de3010a7236ad38bad52894417749df050b599691c79396316d368e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "old_pipe": "closed",
+  "retired_output": 6,
+  "replacement": {
+    "pid": 589110,
+    "state": "busy",
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 100663296,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "sample": 2
+        },
+        "driver_mib": 316,
+        "peak_mib": 416,
+        "pool_limit_bytes": 100663296,
+        "used_bytes": 4
+      },
+      "reserved_mib": {
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 416
+      }
+    },
+    "stages": {
+      "forward": {
+        "weights": "cuda-int32"
+      }
+    }
+  },
+  "returned": 14,
+  "followup": 18,
+  "grants_after_stop": []
+}

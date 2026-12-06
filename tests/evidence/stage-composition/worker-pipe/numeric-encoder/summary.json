@@ -1,0 +1,16 @@
+{
+  "controller_sha256": "b355a6afa9ad123f066624535a3fe6f99c74ebe54fa7f0e461f32a5c41c754ab",
+  "sdk_sha256": "e2313c5db88d1e3923c455acc9e6f822764658eec335cc57d5e498ddb46a29d6",
+  "encoder": "plugins.transport.numeric_json:encode",
+  "plugin_sha256": "5aa976ab7087d29b317a00f4f598e476c6aa54f07c9f716d14294b8975cf7115",
+  "rust_tests": {
+    "workspace": 185,
+    "sdk": 20
+  },
+  "exact_language_requests": 388,
+  "language_highs": 1,
+  "mixed_highs": 0,
+  "mixed_prior_starts": 224,
+  "bge_service_requests": 1728,
+  "bge_sdk_requests": 36
+}

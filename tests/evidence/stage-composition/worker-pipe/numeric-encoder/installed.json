@@ -1,0 +1,11 @@
+{
+  "plan": "bge-small-zh-v1.5@1a7c43a49a9318b4f66531ef6ec1cce503f324d4041f983a1244c8be40dc229d@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "result_encoder": "plugins.transport.numeric_json:encode",
+  "fixed_mib": {
+    "cpu:0": 1088,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+  },
+  "output_sha256": "82c7855b5fa40a5e854076ca402f12bcf79e286d537ba7219354c8da181d46ce",
+  "controller_sha256": "b355a6afa9ad123f066624535a3fe6f99c74ebe54fa7f0e461f32a5c41c754ab",
+  "sdk_match": true
+}

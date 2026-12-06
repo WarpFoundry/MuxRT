@@ -1,0 +1,86 @@
+{
+  "control": {
+    "decision": {
+      "encode_us": {
+        "median": 1.161,
+        "p95": 1.241
+      },
+      "service_us": {
+        "median": 51.692499999999995,
+        "p95": 77.962
+      }
+    },
+    "speech": {
+      "encode_us": {
+        "median": 1.378,
+        "p95": 1.462
+      },
+      "service_us": {
+        "median": 44.701499999999996,
+        "p95": 62.104
+      }
+    },
+    "generation": {
+      "encode_us": {
+        "median": 4.934,
+        "p95": 5.115
+      },
+      "service_us": {
+        "median": 55.26,
+        "p95": 73.452
+      }
+    },
+    "embedding": {
+      "encode_us": {
+        "median": 399.5975,
+        "p95": 408.86
+      },
+      "service_us": {
+        "median": 759.405,
+        "p95": 801.029
+      }
+    }
+  },
+  "candidate": {
+    "decision": {
+      "encode_us": {
+        "median": 1.7245,
+        "p95": 1.857
+      },
+      "service_us": {
+        "median": 51.028000000000006,
+        "p95": 68.814
+      }
+    },
+    "speech": {
+      "encode_us": {
+        "median": 1.772,
+        "p95": 1.849
+      },
+      "service_us": {
+        "median": 44.316500000000005,
+        "p95": 55.086
+      }
+    },
+    "generation": {
+      "encode_us": {
+        "median": 10.5205,
+        "p95": 11.077
+      },
+      "service_us": {
+        "median": 59.949,
+        "p95": 72.901
+      }
+    },
+    "embedding": {
+      "encode_us": {
+        "median": 99.23349999999999,
+        "p95": 101.587
+      },
+      "service_us": {
+        "median": 456.4315,
+        "p95": 479.837
+      }
+    }
+  }
+}

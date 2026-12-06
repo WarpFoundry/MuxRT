@@ -744,8 +744,8 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
 
 #[test]
 fn batch_session_release_wakes_waiters_after_all_rows_settle() {
-    for terminal_first in [true, false] {
-        for rejected in [true, false] {
+    for reply_first in [true, false] {
+        for outcome in ["finished", "rejected", "input_boundary"] {
             let mut cat = catalog();
             let p = &mut cat.plans[0];
             p.resident_mib.insert("gpu".into(), 20);
@@ -768,28 +768,37 @@ fn batch_session_release_wakes_waiters_after_all_rows_settle() {
             assert_eq!([jobs[0].id.as_str(), jobs[1].id.as_str()], ["a", "b"]);
             let mut waiting: Progress = next();
             waiting.telemetry = json!({"cache_wait_domain":"gpu","cache_debt_target_mib":0});
-            let terminal = if rejected {
-                Err("invalid row".to_owned())
-            } else {
-                let mut finished: Progress = next();
-                finished.output = Some(json!(true));
-                Ok(finished)
+            let reply = match outcome {
+                "rejected" => Err("invalid row".to_owned()),
+                "input_boundary" => Ok(serde_json::from_value(json!({
+                    "phase": "input", "input_boundary": {"update": "ready"}
+                })).unwrap()),
+                _ => {
+                    let mut finished: Progress = next();
+                    finished.output = Some(json!(true));
+                    Ok(finished)
+                }
             };
-            let mut rows = vec![terminal, Ok(waiting)];
-            if !terminal_first {
+            let mut rows = vec![reply, Ok(waiting)];
+            if !reply_first {
                 rows.reverse();
             }
             let replies = d.finish_batch(&batch, rows, 1.);
             assert_eq!(replies.len(), 1);
-            assert_eq!(replies[0].0, if terminal_first { "a" } else { "b" });
+            assert_eq!(replies[0].0, if reply_first { "a" } else { "b" });
             let first = step(&mut d, "c");
+            let following = d.coalesce(first);
+            if outcome == "input_boundary" {
+                assert!(matches!(following, Action::Step { .. }));
+                continue;
+            }
             let Action::Batch {
                 jobs, resume: true, ..
-            } = d.coalesce(first)
+            } = following
             else {
                 panic!("the surviving session must be eligible after its peer releases capacity");
             };
-            assert_eq!(jobs[1].id, if terminal_first { "b" } else { "a" });
+            assert_eq!(jobs[1].id, if reply_first { "b" } else { "a" });
         }
     }
 }

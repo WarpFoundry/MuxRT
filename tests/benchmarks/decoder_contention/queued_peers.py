@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,13 +19,13 @@ from tests.runtime.delayed_worker_reply import wait_file
 from tests.runtime.package_checkpoints import measured_service
 
 
-def trial(root, cfg, binary, jobs, env, rounds):
+def trial(root, cfg, binary, jobs, env, rounds, warmup_calls=2):
     plans = [p["id"] for p in cfg["plans"][:2]]
     samples = []
     with measured_service(root, cfg, env, binary=binary) as (sock, digest), ThreadPoolExecutor(1) as pool:
         controls = {}
         for name, job in jobs.items():
-            for i in range(2):
+            for i in range(warmup_calls):
                 reply = call(sock, dict(job, id=f"warm-{name}-{i}"))
                 if name in controls:
                     assert reply["ok"] == controls[name]
@@ -68,7 +69,10 @@ def trial(root, cfg, binary, jobs, env, rounds):
                                      finish_after_release_us=turn["finish_us"] - end)
                 samples.append(row)
         assert receipts() == loaded
-        return dict(controller_sha256=digest, scheduler_policy=env["MUXRT_POLICY"], receipts=loaded, samples=samples)
+        hashes = {role: sha256(json.dumps(output, sort_keys=True).encode()).hexdigest()
+                  for role, output in controls.items()}
+        return dict(controller_sha256=digest, scheduler_policy=env["MUXRT_POLICY"], warmup_calls=warmup_calls,
+                    output_sha256=hashes, receipts=loaded, samples=samples)
 
 
 if __name__ == "__main__":
@@ -76,6 +80,10 @@ if __name__ == "__main__":
     for key in ("embedding", "wav", "worker", "binary", "output"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--scheduler-policy", default="interactive", choices=("interactive", "interactive-measured"))
+    parser.add_argument("--warmup-calls", type=int, choices=(1, 2), default=2,
+                        help="one call activates the model, a second also supplies a warm opening sample")
+    parser.add_argument("--cpu-peer", action="store_true",
+                        help="queue an independent CPU request between the two GPU arrivals")
     parser.add_argument("--rounds", type=int, default=20)
     args = parser.parse_args()
     if args.rounds < 1:
@@ -100,5 +108,13 @@ if __name__ == "__main__":
                                        args=[str(ROOT / "tests/scheduler/replica_yield.py"), "--worker"])
         cfg["plans"].append(dict(id="holder", model="holder", tasks=["compute"], compute=[queue],
                                  plugin="holder", resident_mib={queue: 512}, work_mib={}, session_mib={}))
-        result = trial(root, cfg, args.binary.resolve(), jobs, env, args.rounds)
+        if args.cpu_peer:
+            # Reserve both queue IDs until the three requests have reached the scheduler.
+            # The holder still executes its counter on the GPU.
+            cfg["plans"][-1]["compute"].append("cpu:0")
+            cfg["plans"].append(dict(id="cpu-peer", model="cpu-peer", tasks=["compute"], compute=["cpu:0"],
+                                     plugin="holder", resident_mib={"cpu:0": 128}, work_mib={}, session_mib={}))
+            cpu = dict(plan="cpu-peer", task="compute", priority=8, trace=True, input=dict(steps=1))
+            jobs = dict(embedding=jobs["embedding"], cpu=cpu, decision=jobs["decision"])
+        result = trial(root, cfg, args.binary.resolve(), jobs, env, args.rounds, args.warmup_calls)
     args.output.write_text(json.dumps(result, indent=2) + "\n")

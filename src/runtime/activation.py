@@ -134,7 +134,7 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
                 report["verified_input_snapshot"] = True
 
     probes = (package.warmups.resolve_warmups(plan, backend) if package is not None and package.warmups is not None
-              else getattr(backend, "plugin_warmups", {}))
+              else dict(getattr(backend, "plugin_warmups", None) or {}))
     receipt = package.receipt if package is not None else None
     activation = WorkerActivation(plan, backend, checkpoint, receipt, probes)
     return activation, activation.load_reply(report)

@@ -52,6 +52,32 @@ class Reload(unittest.TestCase):
                 self.assertEqual(new["ok"]["name"], "new")
                 self.assertEqual(second["ok"]["output"], "new")
 
+    def test_startup_cases_keep_the_probe_bound_at_load(self):
+        from runtime.activation import DeviceBackedModel
+
+        class Runner:
+            def __init__(self):
+                self.plugin_warmups = {"graph": self.probe}
+
+            def probe(self, config):
+                self.plugin_warmups["graph"] = lambda cfg: {"source": "replacement"}
+                return {"source": "selected", "width": config["width"]}
+
+        frames = [dict(op="load", plan={"plugin_warmups": {"graph": {"width": 4}}})]
+        frames += [dict(op="warmup_plugin", plugin="graph", config={"width": width})
+                   for width in (4, 8)]
+        for backed in (False, True):
+            with self.subTest(device_backed=backed):
+                runner = Runner()
+                model = DeviceBackedModel(runner, {"backed_bytes": 4096}) if backed else runner
+                output = io.StringIO()
+                with patch("sys.stdin", io.StringIO("\n".join(map(json.dumps, frames)))):
+                    task_worker.serve(lambda plan: model, output=output)
+                loaded, first, second = map(json.loads, output.getvalue().splitlines())
+                self.assertIn("ok", loaded)
+                self.assertEqual(first["ok"], {"source": "selected", "width": 4})
+                self.assertEqual(second["ok"], {"source": "selected", "width": 8})
+
     def test_boundary_receipt_belongs_to_one_readiness_check(self):
         from runtime.activation import LoadedPackage
 

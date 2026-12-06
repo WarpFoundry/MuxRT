@@ -107,6 +107,14 @@ def audit(package, wav, waveform_handoff=False, detached=False):
             assert next(states[3])["phase"] == "asr_waveform_ready"
             layers = [next(states[i]) for i in (0, 2, 3)]
             states[3].close()
+        elif provider == "whisper.waveform.feature-handoff":
+            for i, boundary in enumerate(boundaries):
+                features = mel(waves[i])
+                assert boundary["phase"] == "asr_features"
+                assert boundary["work"] == dict(unit="mel_frames", count=features.shape[-1])
+                assert boundary["telemetry"]["session_allocated_bytes"][model.cuda_domain] == features.numel() * features.element_size()
+            states[1].close()
+            layers = [next(states[i]) for i in (2, 0)]
         else:
             layers = boundaries
             states[1].close()

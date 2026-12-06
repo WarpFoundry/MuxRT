@@ -12,7 +12,7 @@ def layer_boundaries(selection, depth):
     return tuple(cuts)
 
 
-def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compact_waveform=False):
+def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compact_waveform=False, split_features=False):
     model = backend.model
     torch = backend.torch
     if backend.managed is not None:
@@ -43,9 +43,14 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         else:
             samples.copy_(waveform)
 
+    # A feature graph ends before convolution; all later cuts count encoder layers.
+    graph_cuts = (None, *cuts) if split_features else cuts
+
     def segment(value, index, start, end):
-        if index == 0:
-            value = model.encoder_input(log_mel(value))
+        if end is None:
+            return log_mel(value)
+        if index == int(split_features):
+            value = model.encoder_input(value if split_features else log_mel(value))
         value = model.encoder_layers_forward(value, start, end)
         return model.encoder_output(value) if end == depth else value
 
@@ -57,6 +62,8 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         else:
             samples = waveform.clone()
         ranges = list(zip((0, *cuts), (*cuts, depth)))
+        if split_features:
+            ranges.insert(0, (0, None))
         stream = torch.cuda.Stream()
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
@@ -96,7 +103,7 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
         write_waveform(waveform)
         del waveform
         reported = 0
-        for index, cut in enumerate(cuts):
+        for index, cut in enumerate(graph_cuts):
             graphs[index].replay()
             if not check_live_hint:
                 continue
@@ -104,14 +111,19 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False, compa
             if cooperation.yield_requested():
                 hidden = outputs[index]
                 saved = hidden.clone()
-                yield dict(phase="asr_encoder_layers" if cut else "asr_encoder_input", next_phase="asr_encode",
-                           work=dict(unit="layers", count=cut - reported) if cut else
-                           dict(unit="audio_samples", count=samples.numel()),
+                if cut is None:
+                    phase, work = "asr_features", dict(unit="mel_frames", count=hidden.shape[-1])
+                elif cut == 0:
+                    phase, work = "asr_encoder_input", dict(unit="audio_samples", count=samples.numel())
+                else:
+                    phase, work = "asr_encoder_layers", dict(unit="layers", count=cut - reported)
+                yield dict(phase=phase, next_phase="asr_encode", work=work,
                            telemetry=dict(session_allocated_bytes={
                                model.cuda_domain: saved.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
                 hidden.copy_(saved)
                 del saved
-                reported = cut
+                if cut is not None:
+                    reported = cut
         return finish()
 
     model.encode, model.encode_turns = warmup, turns
@@ -124,3 +136,8 @@ def bind_waveform_handoff(backend, split, prepare, log_mel):
 def bind_compact_waveform(backend, split, prepare, log_mel):
     """Copy only valid samples to the resident graph's zero-padded input window."""
     bind(backend, split, prepare, log_mel, compact_waveform=True)
+
+
+def bind_feature_handoff(backend, split, prepare, log_mel):
+    """Allow a waiting peer to run between feature extraction and input convolution."""
+    bind(backend, split, prepare, log_mel, split_features=True)

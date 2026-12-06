@@ -9,13 +9,15 @@ import shutil
 
 def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_once=False,
           encoder_boundary=None, architecture=None, decoder_graph=None, waveform_handoff=False, outside_pool_mib=None,
-          decoder_prefix_width=None, compact_waveform=False):
+          decoder_prefix_width=None, compact_waveform=False, feature_handoff=False):
     if decoder_prefix_width is not None and (
         decoder_graph is None or type(decoder_prefix_width) is not int or decoder_prefix_width < 1
     ):
         raise ValueError("decoder_prefix_width requires a decoder graph and a positive token count")
     if outside_pool_mib is not None and outside_pool_mib < 0:
         raise ValueError("outside_pool_mib must be nonnegative")
+    if feature_handoff and (encoder_boundary is None or waveform_handoff or compact_waveform):
+        raise ValueError("feature handoff requires its own split encoder provider")
     if compact_waveform and (waveform_handoff or encoder_boundary is None):
         raise ValueError("compact waveform input requires the split encoder provider")
     if waveform_handoff and encoder_boundary is None:
@@ -69,6 +71,8 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         "mel-graph": "whisper.audio.graph",
         "waveform-graph": "whisper.waveform.graph" if encoder_boundary is None else "whisper.waveform.split-graph",
     }[encoder]
+    if feature_handoff:
+        encoder = "whisper.waveform.feature-handoff"
     if compact_waveform:
         encoder = "whisper.waveform.compact-window"
     if waveform_handoff:
@@ -101,6 +105,8 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         target["stage_entrypoints"] = {provider: f"worker.whisper_decoder_turns:{symbol}"}
     if encoder_boundary is not None:
         symbol = "bind_waveform_handoff" if waveform_handoff else "bind"
+        if feature_handoff:
+            symbol = "bind_feature_handoff"
         if compact_waveform:
             symbol = "bind_compact_waveform"
         target.setdefault("stage_entrypoints", {})[encoder] = f"worker.whisper_encoder_turns:{symbol}"
@@ -142,7 +148,8 @@ if __name__ == "__main__":
     parser.add_argument("--decoder-prefix-width", type=int, help="capture initialization for this number of prompt tokens")
     parser.add_argument("--waveform-handoff", action="store_true", help="yield prepared waveform storage before encoder dispatch on demand")
     parser.add_argument("--compact-waveform", action="store_true", help="transfer valid samples into the fixed encoder window")
+    parser.add_argument("--feature-handoff", action="store_true", help="offer a handoff after log-mel extraction")
     args = parser.parse_args()
     stage(args.source, args.destination, args.encoder, args.decoder_turn_steps, args.report_once,
           args.encoder_boundary, args.architecture, args.decoder_graph, args.waveform_handoff, args.outside_pool_mib,
-          args.decoder_prefix_width, args.compact_waveform)
+          args.decoder_prefix_width, args.compact_waveform, args.feature_handoff)

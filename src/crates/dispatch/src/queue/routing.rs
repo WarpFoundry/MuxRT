@@ -355,7 +355,7 @@ impl Dispatcher {
         now: Instant,
         candidates: &mut [(usize, &Plan)],
     ) {
-        candidates.sort_by_key(|(i, p)| {
+        let key = |(i, p): &(usize, &Plan)| {
             let warm = self.residents.contains_key(i);
             let fetch = self.fetch_cost(*i, now);
             let load = self.last_load_ms(*i);
@@ -375,6 +375,13 @@ impl Dispatcher {
                 self.policy
                     .route_key(p, warm, self.observed_turn(e, *i, stage), estimated_load),
             )
-        });
+        };
+        // A pair needs only one comparison. Larger sets reuse each route's
+        // acquisition and execution forecast throughout this ranking pass.
+        if candidates.len() <= 2 {
+            candidates.sort_by_key(key);
+        } else {
+            candidates.sort_by_cached_key(key);
+        }
     }
 }

@@ -47,3 +47,8 @@ harness = false
 name = "batch_forecast"
 path = "../../../tests/benchmarks/scheduler_ticks/batch_forecast.rs"
 harness = false
+
+[[bench]]
+name = "route_profiles"
+path = "../../../tests/benchmarks/scheduler_ticks/route_profiles.rs"
+harness = false

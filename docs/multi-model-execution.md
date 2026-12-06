@@ -159,6 +159,12 @@ A capability provider can require another slot in the same release. The local ca
 
 When the service loads a deployment, it indexes the release probes by logical model and task. A named request checks the releases for that model. A task-only request checks the releases that advertise the task. This index belongs to the service's immutable deployment catalog. Request input, device readiness, current grants and worker recovery remain live routing checks. The standalone dispatcher can still operate on its own catalog.
 
+### Streaming requests across independent queues
+
+A stream append can carry a response target for the next input boundary. Within the same scheduling cohort, a hard deadline takes precedence when an eligible route uses a compute queue that the stream can also use. A hard deadline queued on a separate device leaves the stream's target in effect. Route selection uses the resolved deployment and current availability, including the target of a pending restore. Logical and physical memory admission still apply when devices share a memory domain. [Dispatcher implementation](../src/crates/dispatch/src/queue/deadlines.rs)
+
+The worker activation binds the checkpoint staging estimate and the runner's next-workspace estimate. At a safe point or after restore it reports these estimates for that session. The device's memory plugin may also report pool usage. A successful progress row can carry an empty telemetry field and still receive its pool receipt. Batches also publish a single instance-level pool receipt. These reports use the existing worker reply. [Worker activation](../src/runtime/activation.py) · [Worker memory feedback](../src/runtime/worker_memory.py)
+
 ## Decisions from the experiments
 
 | Observation on this machine | Design consequence |

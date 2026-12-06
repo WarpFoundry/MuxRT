@@ -25,7 +25,7 @@ A socket append has two owners. The access layer validates its sequence number a
 
 When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)
 
-During fixed-memory startup, the device provider confirms physical backing and the runner can verify its boundary inputs. The activation composes those results for the current readiness reply. A provider can reuse its backing receipt across checks without carrying an earlier runner’s boundary into a new activation. [Worker activation](../src/runtime/activation.py) · [Reload regression](../tests/runtime/activation_reload.py)
+During startup, the host sends the resolved bindings, checks the selected plugins with package-supplied inputs, and obtains the fixed backing receipt from the device provider. The service and offline SDK use the same [instance activation path](../src/crates/muxrt/src/worker/activation.rs). The worker owns the loaded implementations and their device state. A provider can reuse its backing receipt across checks without carrying an earlier runner’s boundary into a new activation. [Worker activation](../src/runtime/activation.py) · [Reload regression](../tests/runtime/activation_reload.py)
 
 The dispatcher indexes explicit plan IDs when it validates the catalog. A pinned
 request uses that index during admission and routing, then checks the selected

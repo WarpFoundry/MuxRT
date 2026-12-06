@@ -5,6 +5,7 @@ use crate::{
 };
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::{Plan, Plugin, Progress, ABI};
+mod activation;
 mod command;
 #[cfg(feature = "scheduler")]
 mod scheduled;
@@ -135,91 +136,6 @@ impl Peer {
     }
     pub(crate) fn checked(&mut self, command: Value) -> Result<Value> {
         self.call(command)?.map_err(|reason| anyhow!(reason))
-    }
-    fn record_load_evidence(&mut self, key: &str, value: Value) {
-        if !self.load_report.is_null() && !self.load_report.is_object() {
-            self.load_report = json!({"model_report": self.load_report.take()});
-        }
-        self.load_report[key] = value;
-    }
-
-    fn probe_plugin(&mut self, plugin: &str, config: &Value, plan_id: &str) -> Result<Value> {
-        let receipt = self
-            .checked(json!({"op":"warmup_plugin","plugin":plugin,"config":config}))
-            .with_context(|| format!("startup probe failed for plugin {plugin} in {plan_id}"))?;
-        ensure!(
-            receipt["ready"] == true,
-            "plugin {plugin} did not confirm readiness for {plan_id}"
-        );
-        Ok(receipt)
-    }
-
-    pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
-        let mut command = json!({"op":"load","plan":plan});
-        if !plan.plugin_warmup_cases.is_empty() {
-            command["plan"]
-                .as_object_mut()
-                .unwrap()
-                .remove("plugin_warmup_cases");
-        }
-        let (bindings, warmups) = if let Some(composition) = &plan.stage_composition {
-            let (selected, warmups) =
-                composition.activation(&plan.compute, &plan.plugin_warmups)?;
-            let selected = serde_json::to_value(selected)?;
-            let wire_plan = &mut command["plan"];
-            wire_plan
-                .as_object_mut()
-                .unwrap()
-                .remove("stage_composition");
-            wire_plan["stage_bindings"] = selected.clone();
-            wire_plan["plugin_warmups"] = json!(warmups);
-            (Some(selected), std::borrow::Cow::Owned(warmups))
-        } else {
-            (None, std::borrow::Cow::Borrowed(&plan.plugin_warmups))
-        };
-        self.load_report = self.call(command)?.map_err(|s| anyhow!(s))?;
-        if let Some(selected) = bindings {
-            ensure!(
-                self.load_report.get("stage_bindings") == Some(&selected),
-                "worker did not confirm the selected stage bindings for {}",
-                plan.id
-            );
-        }
-        if let Some(report) = self.load_report.as_object_mut() {
-            // Only the host knows which probe frames it sent for this activation.
-            report.remove("plugin_warmup_cases");
-            if !self.bounded_staging {
-                report.remove("snapshot_group");
-                report.remove("snapshot_protocol");
-                report.remove("host_checkpoint");
-            }
-        }
-        if let Some(config) = &plan.warmup {
-            self.warmup_report = self
-                .call(json!({"op":"warmup","config":config}))?
-                .map_err(|error| anyhow!("warmup failed: {error}"))?;
-        }
-        if !warmups.is_empty() {
-            let mut receipts = serde_json::Map::new();
-            let mut case_receipts = serde_json::Map::new();
-            for (plugin, config) in warmups.iter() {
-                receipts.insert(plugin.clone(), self.probe_plugin(plugin, config, &plan.id)?);
-                if let Some(cases) = plan.plugin_warmup_cases.get(plugin) {
-                    let mut results = Vec::with_capacity(cases.len());
-                    for (index, input) in cases.iter().enumerate() {
-                        results.push(self.probe_plugin(plugin, input, &plan.id).with_context(
-                            || format!("plugin {plugin} startup case {}", index + 1),
-                        )?);
-                    }
-                    case_receipts.insert(plugin.clone(), Value::Array(results));
-                }
-            }
-            if !case_receipts.is_empty() {
-                self.record_load_evidence("plugin_warmup_cases", Value::Object(case_receipts));
-            }
-            self.record_load_evidence("plugin_warmups", Value::Object(receipts));
-        }
-        Ok(())
     }
     fn call(&mut self, q: Value) -> Result<Result<Value, String>> {
         self.call_reported(q, &mut ReplyMetadata::default())
@@ -458,50 +374,7 @@ impl Instance {
             let (program, installed) =
                 crate::install::materialize(plugin, plan, root, cuda_pool_domain)?;
             let mut peer = Peer::start(&program, &installed, root, log)?;
-            if let Some(fixed) = &installed.fixed_memory {
-                let mut prepared = installed.clone();
-                let peak = installed.fixed_peak();
-                // Deferred pools and graph widths can use their full grant from the first command.
-                for (domain, amount) in std::mem::take(&mut prepared.cache_growth_mib)
-                    .into_iter()
-                    .chain(
-                        std::mem::take(&mut prepared.batch_resident_mib)
-                            .into_values()
-                            .flatten(),
-                    )
-                {
-                    *prepared.resident_mib.entry(domain).or_default() += amount;
-                }
-                let domain = &prepared.compute[0];
-                if let Some(pool) = cuda_pool_domain {
-                    let mib = peak
-                        .get(pool)
-                        .context("fixed CUDA plan requires a peak budget for its physical pool")?;
-                    peer.checked(
-                        json!({"op":"prepare_fixed_pool", "domain":pool, "peak_mib":mib,
-                        "outside_pool_mib":fixed.outside_pool_mib}),
-                    )?;
-                }
-                peer.load_model(&prepared)?;
-                if let Some(profile) = &prepared.memory_profile {
-                    for (i, case) in profile.cases.iter().enumerate() {
-                        crate::profile::run_case(&mut peer, &prepared, i, case).with_context(
-                            || format!("fixed-memory readiness case {i} for {}", prepared.id),
-                        )?;
-                    }
-                }
-                let receipt = peer.checked(json!({"op":"fixed_ready", "peak_mib":peak}))?;
-                ensure!(
-                    receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
-                    "worker cannot confirm physical backing"
-                );
-                peer.record_load_evidence(
-                    "fixed_memory",
-                    json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
-                );
-            } else {
-                peer.load_model(&installed)?;
-            }
+            peer.activate(installed, cuda_pool_domain)?;
             Ok::<_, anyhow::Error>(peer)
         })();
         match peer {

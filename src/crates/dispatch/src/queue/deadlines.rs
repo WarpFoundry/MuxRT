@@ -226,6 +226,14 @@ impl Dispatcher {
                     }
                     blockers.push(owner);
                 }
+                // Fixed instances keep their complete grants between turns. Interrupting
+                // only those owners cannot create the headroom for a cold fixed launch.
+                if cold_fixed && !blockers.is_empty()
+                    && blockers.iter().all(|&i| self.catalog.plans[i].fixed_memory.is_some())
+                    && !self.open_fits_now(waiting, plan, true, &ledger, &available)
+                {
+                    continue;
+                }
                 targets = blockers;
             }
         }
@@ -263,6 +271,17 @@ impl Dispatcher {
             .filter(|e| e.bound == Some(owner) && e.in_step)
             .peekable();
         active.peek().is_some() && active.all(outranks)
+    }
+
+    /// A new physical sample can make a previously blocked cold launch feasible.
+    pub fn waiting_for_fixed_handoff(&self) -> impl Iterator<Item = &str> {
+        self.entries.values().filter_map(|e| {
+            (e.bound.is_none() && e.parked.is_none() && !e.cancelled
+                && self.candidate_routes(e).any(|(i, p)| {
+                    p.fixed_memory.is_some() && !self.residents.contains_key(&i)
+                }))
+            .then_some(e.job.id.as_str())
+        })
     }
 
     pub fn should_yield_to(&self, index: usize, id: &str) -> bool {

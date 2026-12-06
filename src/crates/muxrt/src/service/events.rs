@@ -29,6 +29,14 @@ fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, i
     }
 }
 
+fn reconsider_fixed_handoffs(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>) {
+    if actors.values().any(|actor| actor.yield_hint.is_some()) {
+        for id in core.waiting_for_fixed_handoff() {
+            notify_busy_workers(core, actors, id);
+        }
+    }
+}
+
 pub(super) fn deliver(
     journal: &Journal,
     clients: &mut BTreeMap<String, Reply>,
@@ -158,9 +166,13 @@ pub(super) fn event(
                 deliver(journal, clients, &id, response);
             }
         }
-        Event::Headroom(start, m) => core.observe_headroom(start, m),
+        Event::Headroom(start, m) => {
+            core.observe_headroom(start, m);
+            reconsider_fixed_handoffs(core, actors);
+        }
         Event::ProviderHeadroom(provider, start, sample) => {
-            core.observe_provider(&provider, start, sample)
+            core.observe_provider(&provider, start, sample);
+            reconsider_fixed_handoffs(core, actors);
         }
         Event::Observability(reply) => {
             let _ = reply.send(journal.status());

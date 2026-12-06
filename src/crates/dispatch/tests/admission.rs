@@ -5484,3 +5484,51 @@ fn a_pinned_request_still_checks_the_current_plan_and_its_task() {
     let action = d.next_action().unwrap();
     assert_eq!(action.plan(), 2);
 }
+
+#[test]
+fn yielding_a_fixed_owner_cannot_supply_missing_headroom_for_a_cold_plan() {
+    for (queue, domain) in [("gpu", "gpu"), ("npu", "cpu")] {
+        let mut cat = catalog();
+        cat.devices.insert(domain.into(), 200);
+        cat.compute_devices.insert(
+            queue.into(),
+            serde_json::from_value(json!({"ready":true, "memory_domains":[domain], "provider":"test"})).unwrap(),
+        );
+        cat.plans = [("large", 80), ("other", 70)].map(|(id, mib)| {
+            let mut p = plan(id, domain, mib);
+            p["compute"] = json!([queue]);
+            p["max_sessions"] = json!(1);
+            p["fixed_memory"] = json!({"outside_pool_mib":0});
+            serde_json::from_value(p).unwrap()
+        }).into();
+        let peak = cat.plans[1].fixed_peak()[domain];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("warm", "large", 0)).unwrap();
+        let warm = step(&mut d, "warm");
+        done(&mut d, &warm, true);
+        d.add(job("background", "large", 0)).unwrap();
+        let active = step(&mut d, "background");
+        d.observe_headroom(std::time::Instant::now(), [(domain.into(), peak - 1)].into());
+        d.add(job("foreground", "other", 5)).unwrap();
+        assert!(!d.should_yield_to(active.plan(), "foreground"));
+        d.observe_headroom(std::time::Instant::now(), [(domain.into(), peak)].into());
+        assert!(d.should_yield_to(active.plan(), "foreground"));
+        done(&mut d, &active, false);
+        assert_eq!(step(&mut d, "foreground").plan(), 1);
+    }
+}
+
+#[test]
+fn an_elastic_owner_can_still_return_workspace_at_a_cold_fixed_handoff() {
+    let mut cat = catalog();
+    cat.devices.insert("gpu".into(), 200);
+    cat.plans[1].fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+    cat.plans[1].max_sessions = std::num::NonZeroUsize::new(1);
+    let peak = cat.plans[1].fixed_peak()["gpu"];
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("background", "large", 0)).unwrap();
+    let active = step(&mut d, "background");
+    d.observe_headroom(std::time::Instant::now(), [("gpu".into(), peak - 1)].into());
+    d.add(job("foreground", "other", 5)).unwrap();
+    assert!(d.should_yield_to(active.plan(), "foreground"));
+}

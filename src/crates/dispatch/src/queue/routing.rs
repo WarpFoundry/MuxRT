@@ -189,7 +189,7 @@ impl Dispatcher {
 
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         (entry.bound.is_some() || !entry.open_blockers.contains(&i))
-            && (self.residents.contains_key(&i) || !self.awaiting_start_samples(i))
+            && (!self.awaiting_start_samples(i) || self.residents.contains_key(&i))
             && self.eligible_route(entry, i, p)
     }
 

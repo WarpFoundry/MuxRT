@@ -5,6 +5,7 @@ from runtime.planning.stage_placement import check_stage_placement, same_stage_c
 from runtime.planning.release import (
     ENTRY, MANIFEST, artifacts, definition, package_file, read_package, release_revision,
 )
+from runtime.planning.resources import budget, valid_pointer
 from runtime.planning.targets import (
-    budget, build_target, describe, describe_release, describe_targets, target_profiles, valid_pointer,
+    build_target, describe, describe_release, describe_targets, target_profiles,
 )

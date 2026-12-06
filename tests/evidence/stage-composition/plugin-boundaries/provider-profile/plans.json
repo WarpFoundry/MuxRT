@@ -1,0 +1,20 @@
+{
+  "before": {
+    "plans": {
+      "AxonMill-Qwen3.5-0.8B-stock": "b8f942a39fc01b63e2d5495655fc6ef0ffa517620abeaefe34c6e8ffa07d3d70",
+      "whisper-tiny": "efcb43ac950ab8cd99346278978957a97ef9c1e07581b5ca562de02ec23df9df",
+      "bge-small-zh-v1.5": "d690e1a34cc69636b619377ede8ff0b92d97bd2968d510e2ab87e296726df0a9"
+    },
+    "worker_commands": "37904865d14fc3103038f7a6e08825dd0e921fd78ff9399279fc19aa2dd52310",
+    "prewarm": "114e8b8ab76d4c1ded5cc8318dd8e5a63c70fadcef73abc891d4e3ac7d46913a"
+  },
+  "after": {
+    "plans": {
+      "AxonMill-Qwen3.5-0.8B-stock": "b8f942a39fc01b63e2d5495655fc6ef0ffa517620abeaefe34c6e8ffa07d3d70",
+      "whisper-tiny": "efcb43ac950ab8cd99346278978957a97ef9c1e07581b5ca562de02ec23df9df",
+      "bge-small-zh-v1.5": "d690e1a34cc69636b619377ede8ff0b92d97bd2968d510e2ab87e296726df0a9"
+    },
+    "worker_commands": "37904865d14fc3103038f7a6e08825dd0e921fd78ff9399279fc19aa2dd52310",
+    "prewarm": "114e8b8ab76d4c1ded5cc8318dd8e5a63c70fadcef73abc891d4e3ac7d46913a"
+  }
+}

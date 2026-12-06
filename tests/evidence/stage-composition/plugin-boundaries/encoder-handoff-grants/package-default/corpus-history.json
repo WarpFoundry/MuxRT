@@ -1,0 +1,17 @@
+{
+  "utterances": 73,
+  "excluded": [],
+  "matched_historical_starts": 38,
+  "historical_best": {
+    "median_ms": 21.563866,
+    "source": "stage-composition/plugin-boundaries/encoder-handoff-grants/final/corpus.json.gz",
+    "plan": "whisper-tiny@f8394ce77450195d17aba5d2767f45a0e9678d29d790953b5da5dc94ea0adbde@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "median_ms": {
+    "graph": [
+      22.24116,
+      21.544437
+    ]
+  },
+  "meets_record": false
+}

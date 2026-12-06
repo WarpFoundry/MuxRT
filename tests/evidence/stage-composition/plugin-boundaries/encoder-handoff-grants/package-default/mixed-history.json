@@ -1,0 +1,137 @@
+{
+  "prior_starts": 144,
+  "records": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "runs": {
+    "a": {
+      "values": {
+        "asr_p95_ms": 33.468871959485114,
+        "generation_p95_ms": 367.3324770061299,
+        "embedding_p95_ms": 13.29938496928662,
+        "decision_p95_ms": 13.452039973344654,
+        "generation_tok_s": 361.8900859872615
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 33.468871959485114,
+          "submitted_late_ms": 0.10146398562937975,
+          "first_wait_ms": 9.477,
+          "after_first_dispatch_ms": 21.413999999999998,
+          "dispatch_ms": 21.301,
+          "between_turns_ms": 0.113
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 13.29938496928662,
+          "submitted_late_ms": 0.14856597408652306,
+          "first_wait_ms": 6.482112,
+          "after_first_dispatch_ms": 2.802893,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 6.451111999999732
+          },
+          "dispatch_ms": 2.799
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 8.0,
+          "client_ms": 13.452039973344654,
+          "submitted_late_ms": 0.8191670058295131,
+          "first_wait_ms": 8.01294,
+          "after_first_dispatch_ms": 0.814683999999998,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 5.112940000001341,
+            "embedding/embedding": 2.799
+          },
+          "dispatch_ms": 0.812
+        }
+      }
+    },
+    "b": {
+      "values": {
+        "asr_p95_ms": 34.5443399855867,
+        "generation_p95_ms": 369.61439601145685,
+        "embedding_p95_ms": 8.538108959328383,
+        "decision_p95_ms": 8.066414971835911,
+        "generation_tok_s": 363.8925529531184
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 34.5443399855867,
+          "submitted_late_ms": 0.7987339631654322,
+          "first_wait_ms": 4.836,
+          "after_first_dispatch_ms": 26.75,
+          "dispatch_ms": 26.584,
+          "between_turns_ms": 0.166
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 2.0,
+          "client_ms": 8.538108959328383,
+          "submitted_late_ms": 0.8963519940152764,
+          "first_wait_ms": 0.175548,
+          "after_first_dispatch_ms": 4.1845989999999995,
+          "queue_overlap_ms": {
+            "decision/forward": 0.08354800000041723
+          },
+          "dispatch_ms": 4.178
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 8.066414971835911,
+          "submitted_late_ms": 0.08421298116445541,
+          "first_wait_ms": 5.210169,
+          "after_first_dispatch_ms": 0.8480129999999999,
+          "queue_overlap_ms": {
+            "embedding/embedding": 5.122
+          },
+          "dispatch_ms": 0.846
+        }
+      }
+    }
+  }
+}

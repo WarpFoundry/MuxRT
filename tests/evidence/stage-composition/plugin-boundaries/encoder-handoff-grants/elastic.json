@@ -1,0 +1,45 @@
+{
+  "before": {
+    "controller_sha256": "9827ddc2e247b6cae87f3506d41cd5f4dbe5b43bba0dfdb06d0832c6b4cacae3",
+    "rows": [
+      {
+        "slots": 2,
+        "cpu_capacity_mib": 130,
+        "foreground_plan": "cuda:0",
+        "background_turns": [
+          8
+        ]
+      },
+      {
+        "slots": 2,
+        "cpu_capacity_mib": 131,
+        "foreground_plan": "cpu:0",
+        "background_turns": [
+          8
+        ]
+      }
+    ]
+  },
+  "after": {
+    "controller_sha256": "0d227d895c9542c216c65ebf549db392586143460a68fe787dcaa73ab47d195a",
+    "rows": [
+      {
+        "slots": 2,
+        "cpu_capacity_mib": 130,
+        "foreground_plan": "cuda:0",
+        "background_turns": [
+          1,
+          7
+        ]
+      },
+      {
+        "slots": 2,
+        "cpu_capacity_mib": 131,
+        "foreground_plan": "cpu:0",
+        "background_turns": [
+          8
+        ]
+      }
+    ]
+  }
+}

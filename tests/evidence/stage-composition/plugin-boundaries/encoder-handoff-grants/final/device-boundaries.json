@@ -1,0 +1,124 @@
+{
+  "stem-off": {
+    "detached": true,
+    "checked": [
+      {
+        "elements": 4608000,
+        "host_fences": 2
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 2
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 2
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 2
+      }
+    ]
+  },
+  "channel-off": {
+    "detached": true,
+    "checked": [
+      {
+        "elements": 4608000,
+        "host_fences": 0
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 0
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 0
+      },
+      {
+        "elements": 4608000,
+        "host_fences": 0
+      }
+    ]
+  },
+  "channel-on": {
+    "checked": [
+      {
+        "session": 3,
+        "exact_elements": 4608000
+      },
+      {
+        "session": 2,
+        "exact_elements": 4608000
+      },
+      {
+        "session": 0,
+        "exact_elements": 4608000
+      }
+    ],
+    "cancelled_session": 1,
+    "boundaries": [
+      {
+        "phase": "asr_encoder_input",
+        "next_phase": "asr_encode",
+        "work": {
+          "unit": "audio_samples",
+          "count": 480000
+        },
+        "telemetry": {
+          "session_allocated_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+            "cpu:0": 352000
+          }
+        }
+      },
+      {
+        "phase": "asr_encoder_input",
+        "next_phase": "asr_encode",
+        "work": {
+          "unit": "audio_samples",
+          "count": 480000
+        },
+        "telemetry": {
+          "session_allocated_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+            "cpu:0": 352000
+          }
+        }
+      },
+      {
+        "phase": "asr_encoder_input",
+        "next_phase": "asr_encode",
+        "work": {
+          "unit": "audio_samples",
+          "count": 480000
+        },
+        "telemetry": {
+          "session_allocated_bytes": {
+            "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+            "cpu:0": 32000
+          }
+        }
+      }
+    ],
+    "observed_cuts": [
+      {
+        "phase": "asr_encoder_input",
+        "work": {
+          "unit": "audio_samples",
+          "count": 480000
+        }
+      },
+      {
+        "phase": "asr_encoder_layers",
+        "work": {
+          "unit": "layers",
+          "count": 2
+        }
+      }
+    ],
+    "cancelled_at_layer": [
+      1
+    ]
+  }
+}

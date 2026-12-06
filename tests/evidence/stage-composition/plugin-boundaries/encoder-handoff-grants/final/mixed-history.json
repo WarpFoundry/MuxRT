@@ -1,0 +1,139 @@
+{
+  "prior_starts": 142,
+  "prior": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "max_embedding_abs_error": 0,
+  "runs": {
+    "mixed-channel-a": {
+      "values": {
+        "asr_p95_ms": 30.521735025104135,
+        "generation_p95_ms": 366.4258780190721,
+        "embedding_p95_ms": 14.64198500616476,
+        "decision_p95_ms": 13.72126501519233,
+        "generation_tok_s": 361.6941860793329
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 30.521735025104135,
+          "submitted_late_ms": 0.06509001832455397,
+          "first_wait_ms": 3.575,
+          "after_first_dispatch_ms": 26.169,
+          "dispatch_ms": 25.996,
+          "between_turns_ms": 0.173
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 6.0,
+          "client_ms": 14.64198500616476,
+          "submitted_late_ms": 0.7695819949731231,
+          "first_wait_ms": 8.394402000000001,
+          "after_first_dispatch_ms": 2.7114719999999988,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 7.310401999998838,
+            "decision/forward": 0.927
+          },
+          "dispatch_ms": 2.705
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 4.0,
+          "client_ms": 13.72126501519233,
+          "submitted_late_ms": 1.0281580034643412,
+          "first_wait_ms": 8.726420000000001,
+          "after_first_dispatch_ms": 0.823245,
+          "queue_overlap_ms": {
+            "generation/prefill_layers": 5.994420000001788,
+            "embedding/embedding": 2.522
+          },
+          "dispatch_ms": 0.817
+        }
+      }
+    },
+    "mixed-channel-b": {
+      "values": {
+        "asr_p95_ms": 34.51447596307844,
+        "generation_p95_ms": 369.4354859762825,
+        "embedding_p95_ms": 14.754028001334518,
+        "decision_p95_ms": 7.507500995416194,
+        "generation_tok_s": 363.858022601476
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "tails": {
+        "asr": {
+          "start": 1,
+          "due_s": 11.0,
+          "client_ms": 34.51447596307844,
+          "submitted_late_ms": 0.21820800611749291,
+          "first_wait_ms": 4.749,
+          "after_first_dispatch_ms": 27.482000000000003,
+          "dispatch_ms": 27.154,
+          "between_turns_ms": 0.328
+        },
+        "embedding": {
+          "start": 1,
+          "due_s": 4.0,
+          "client_ms": 14.754028001334518,
+          "submitted_late_ms": 0.5703899660147727,
+          "first_wait_ms": 7.493551,
+          "after_first_dispatch_ms": 2.625655,
+          "queue_overlap_ms": {
+            "asr/asr_encoder_input": 7.474550999999046
+          },
+          "dispatch_ms": 2.624
+        },
+        "decision": {
+          "start": 1,
+          "due_s": 10.0,
+          "client_ms": 7.507500995416194,
+          "submitted_late_ms": 0.19965996034443378,
+          "first_wait_ms": 4.355742,
+          "after_first_dispatch_ms": 1.3149859999999993,
+          "queue_overlap_ms": {
+            "embedding/embedding": 4.17
+          },
+          "dispatch_ms": 1.309
+        }
+      }
+    }
+  }
+}

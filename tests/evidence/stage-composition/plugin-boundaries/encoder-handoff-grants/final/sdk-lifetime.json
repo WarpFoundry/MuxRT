@@ -1,0 +1,22 @@
+{
+  "control": {
+    "after_each_result": [
+      0,
+      0,
+      0
+    ],
+    "after_exit": 9,
+    "exit_code": 0,
+    "exact_results": 3
+  },
+  "channel": {
+    "after_each_result": [
+      0,
+      0,
+      0
+    ],
+    "after_exit": 10,
+    "exit_code": 0,
+    "exact_results": 3
+  }
+}

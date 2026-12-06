@@ -1,0 +1,21 @@
+{
+  "utterances": 73,
+  "excluded": [],
+  "matched_historical_starts": 30,
+  "historical_best": {
+    "median_ms": 22.200788,
+    "source": "stage-composition/plugin-boundaries/speech-token-stage/corpus.json.gz",
+    "plan": "whisper-tiny@c7b0b112640be9e41e64fe230118237221f557a8695a2716ae001a0b29dd51e2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "median_ms": {
+    "control": [
+      21.972049,
+      21.799017
+    ],
+    "graph": [
+      22.264121,
+      22.137029
+    ]
+  },
+  "meets_record": false
+}

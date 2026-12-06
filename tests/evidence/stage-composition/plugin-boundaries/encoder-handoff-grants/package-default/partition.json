@@ -1,0 +1,43 @@
+{
+  "first_outside_pool_mib": 224,
+  "rejected": "Error: fixed CUDA peak 936 MiB, pool backing 603979776 of 603979776 bytes, driver usage 950 MiB",
+  "release_outside_pool_mib": 384,
+  "with_channel": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "receipt": {
+      "backed_bytes": 436207616,
+      "backend": "cuda-private-async",
+      "boundary": {
+        "audio_samples": 480000,
+        "decoder_positions": 448
+      },
+      "driver_mib": 790,
+      "peak_mib": 936,
+      "pool_limit_bytes": 436207616,
+      "used_bytes": 202628068
+    },
+    "reserved_mib": {
+      "cpu:0": 1040,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+    }
+  },
+  "without_channel": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "receipt": {
+      "backed_bytes": 436207616,
+      "backend": "cuda-private-async",
+      "boundary": {
+        "audio_samples": 480000,
+        "decoder_positions": 448
+      },
+      "driver_mib": 790,
+      "peak_mib": 936,
+      "pool_limit_bytes": 436207616,
+      "used_bytes": 202628068
+    },
+    "reserved_mib": {
+      "cpu:0": 1040,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+    }
+  }
+}

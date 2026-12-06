@@ -1,0 +1,48 @@
+{
+  "single-cut": {
+    "requests": 64,
+    "per_start_p95_ms": [
+      5.08880103006959,
+      5.502704007085413
+    ],
+    "decision_wall_ms": {
+      "p50": 3.1911919941194355,
+      "p95": 5.296976014506072
+    },
+    "decision_queue_ms": {
+      "p50": 1.8895315,
+      "p95": 3.8620769999999998
+    },
+    "audio_service_ms": {
+      "p50": 27.364948499999997,
+      "p95": 28.510748
+    },
+    "handoffs": {
+      "asr_encoder_input": 0,
+      "asr_encoder_layers": 29
+    }
+  },
+  "stem-and-layer": {
+    "requests": 64,
+    "per_start_p95_ms": [
+      4.4339229934848845,
+      4.650240007322282
+    ],
+    "decision_wall_ms": {
+      "p50": 2.862888970412314,
+      "p95": 4.448292020242661
+    },
+    "decision_queue_ms": {
+      "p50": 1.5125899999999999,
+      "p95": 3.105288
+    },
+    "audio_service_ms": {
+      "p50": 26.8432575,
+      "p95": 28.401129
+    },
+    "handoffs": {
+      "asr_encoder_input": 7,
+      "asr_encoder_layers": 21
+    }
+  }
+}

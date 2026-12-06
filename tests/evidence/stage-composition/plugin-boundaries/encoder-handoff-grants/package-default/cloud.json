@@ -1,0 +1,126 @@
+[
+  {
+    "plan": "whisper-tiny@bcd24941b0cd17d2a56d1b609ee19bda73578f996660ef0610c83103ae493aae@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "selected_before_preload": null,
+    "headroom_mib": 192,
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 637534208,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "audio_samples": 480000,
+          "decoder_positions": 448
+        },
+        "driver_mib": 918,
+        "peak_mib": 936,
+        "pool_limit_bytes": 637534208,
+        "used_bytes": 170068580
+      },
+      "reserved_mib": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      }
+    },
+    "bindings": {
+      "decode": {
+        "selection": "whisper.greedy.cuda"
+      },
+      "encode": {
+        "forward": "whisper.waveform.graph"
+      }
+    },
+    "output": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    }
+  },
+  {
+    "plan": "whisper-tiny@fef2ce111a367d87ae9e91b426ed3e391e8e97c5915165413fd3e37ff1ee34a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "selected_before_preload": "whisper-tiny@bcd24941b0cd17d2a56d1b609ee19bda73578f996660ef0610c83103ae493aae@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "headroom_mib": 384,
+    "fixed": {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 436207616,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "audio_samples": 480000,
+          "decoder_positions": 448
+        },
+        "driver_mib": 790,
+        "peak_mib": 936,
+        "pool_limit_bytes": 436207616,
+        "used_bytes": 202628068
+      },
+      "reserved_mib": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      }
+    },
+    "bindings": {
+      "decode": {
+        "selection": "whisper.greedy.cuda",
+        "tokens": "whisper.decoder.session-graph",
+        "turn": "whisper.decoder.turn-report"
+      },
+      "encode": {
+        "forward": "whisper.waveform.split-graph"
+      }
+    },
+    "output": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    }
+  }
+]

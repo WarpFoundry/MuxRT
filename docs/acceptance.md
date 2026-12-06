@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Memory-aware yield routing and package-selected encoder handoffs
+
+An idle replica suppresses a cooperative yield only when it can admit the incoming work. CUDA and host-domain service tests exercised the one-MiB threshold. A Whisper release can expose multiple encoder boundaries and skip polling fences on a detached worker. The release carries its measured pool partition through both local and cloud resolution. GPU decisions at controlled arrival offsets had lower p95. The matched four-task and six language throughput gates remain open. [Hardware, corpus, scheduler and fidelity measurements](../tests/evidence/stage-composition/plugin-boundaries/encoder-handoff-grants/README.md)
+
 ## Publish complete worker activations
 
 Python workers now publish the model runner, its selected plugin hooks and its load receipt together. Failed replacements preserve the previous activation. Public-service, offline SDK, GPU and NPU results cover independent packages, Omni stages and cooperative session output recovery. [Hardware, frozen-workload comparisons and reproduction](../tests/evidence/stage-composition/worker-pipe/activation-frames/README.md)

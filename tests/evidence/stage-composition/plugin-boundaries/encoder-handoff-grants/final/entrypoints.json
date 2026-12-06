@@ -1,0 +1,126 @@
+{
+  "controller": "0d227d895c9542c216c65ebf549db392586143460a68fe787dcaa73ab47d195a",
+  "sdk_sha256": "4ec5c794c7467a37f9c51c6e3176f13505e86fb16b60561b9ea57eb35bef243f",
+  "plan": "whisper-tiny@75a8a79e732d37e76fdfedc2a8c6ff7a2b98130cbe91ae182366444e6e031bd6@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "sdk_output": {
+    "finish_reason": "eos",
+    "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+    "token_ids": [
+      400,
+      370,
+      452,
+      7177,
+      6280,
+      1029,
+      406,
+      437,
+      428,
+      1941,
+      393,
+      360,
+      337,
+      291,
+      1029,
+      437,
+      291,
+      393,
+      360,
+      337,
+      428,
+      1941,
+      13
+    ]
+  },
+  "service": {
+    "0": {
+      "bindings": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.split-graph"
+        }
+      },
+      "grant": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      },
+      "output": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    },
+    "1": {
+      "bindings": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.split-graph"
+        }
+      },
+      "grant": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      },
+      "output": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    }
+  }
+}

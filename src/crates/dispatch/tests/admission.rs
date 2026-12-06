@@ -5226,6 +5226,42 @@ fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
 }
 
 #[test]
+fn an_unprepared_independent_release_cannot_suppress_a_ready_route_yield() {
+    let mut cat = catalog();
+    cat.plans[2].model = "large".into();
+    cat.plans[2].release = serde_json::from_value(remote_plan("cold")["release"].clone()).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let mut background = job("background", "large", 0);
+    background.devices = vec!["gpu".into()];
+    d.add(background).unwrap();
+    let active = step(&mut d, "background");
+    d.add(job("foreground", "large", 4)).unwrap();
+    assert!(d.should_yield_to(active.plan(), "foreground"));
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 2 })));
+    assert!(d.should_yield_to(active.plan(), "foreground"));
+    assert!(d.finish_preparation(2, None, 20.).is_empty());
+    assert!(!d.should_yield_to(active.plan(), "foreground"));
+    assert_eq!(step(&mut d, "foreground").plan(), 2);
+}
+
+#[test]
+fn a_preparation_receipt_makes_a_waiting_request_eligible_to_interrupt() {
+    let mut cat = catalog();
+    cat.plans[1] = serde_json::from_value(remote_plan("cold")).unwrap();
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("background", "large", 0)).unwrap();
+    let active = step(&mut d, "background");
+    d.add(job("foreground", "cold", 4)).unwrap();
+    assert!(matches!(d.next_action(), Some(Action::Prepare { plan: 1 })));
+    assert!(!d.should_yield_to(active.plan(), "foreground"));
+    assert!(d.finish_preparation(1, None, 20.).is_empty());
+    let waiting: Vec<_> = d.waiting_for_prepared_plan(1).collect();
+    assert_eq!(waiting, ["foreground"]);
+    assert!(d.should_yield_to(active.plan(), waiting[0]));
+    assert!(d.next_action().is_none());
+}
+
+#[test]
 fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
     for (capacity, stop_holder) in [(109, false), (109, true), (110, false)] {
         let mut cat = catalog();

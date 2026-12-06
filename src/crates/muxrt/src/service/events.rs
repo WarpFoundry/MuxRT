@@ -285,6 +285,11 @@ pub(super) fn event(
                     json!({"error":error,"error_kind":"artifact_failure","plan":core.catalog.plans[plan].id}),
                 );
             }
+            if error.is_none() && actors.values().any(|actor| actor.yield_hint.is_some()) {
+                for id in core.waiting_for_prepared_plan(plan) {
+                    notify_busy_workers(core, actors, id);
+                }
+            }
         }
         Event::Captured(task, saved) => {
             if let Some((id, response)) = core.finish_boundary_capture(task, saved) {

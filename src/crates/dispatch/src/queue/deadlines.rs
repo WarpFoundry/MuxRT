@@ -170,7 +170,9 @@ impl Dispatcher {
             resources::fixed_grant_ledger(&self.catalog, &self.residents)
         });
         for (route, plan) in routes {
-            if !self.has_session_slot(waiting, route) {
+            // Installation may proceed on a free or busy queue. Until its
+            // receipt arrives, this route cannot run the waiting inference.
+            if self.needs_release(route) || !self.has_session_slot(waiting, route) {
                 continue;
             }
             if plan.fixed_memory.is_some() && !self.residents.contains_key(&route) {

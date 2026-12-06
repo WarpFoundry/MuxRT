@@ -57,6 +57,18 @@ impl Dispatcher {
         !self.catalog.plans[plan].release.is_empty() && !self.prepared.contains(&plan)
     }
 
+    /// Requests whose next runnable turn may now use a newly prepared release.
+    pub fn waiting_for_prepared_plan(&self, plan: usize) -> impl Iterator<Item = &str> {
+        self.entries.values().filter_map(move |entry| {
+            (!entry.in_step
+                && !entry.input_wait
+                && !entry.cancelled
+                && !entry.awaiting_capture()
+                && self.candidate(entry, plan, &self.catalog.plans[plan]))
+                .then_some(entry.job.id.as_str())
+        })
+    }
+
     pub(super) fn start_preparation(&mut self, plan: usize) -> Action {
         self.preparing.insert(plan, Instant::now());
         self.lifecycle.entry(plan).or_insert_with(|| json!({}))["artifacts"] =

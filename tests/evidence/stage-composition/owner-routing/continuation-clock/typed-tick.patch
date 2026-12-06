@@ -1,0 +1,44 @@
+diff --git a/src/crates/muxrt/src/worker/command.rs b/src/crates/muxrt/src/worker/command.rs
+index 6533bd2..c24060b 100644
+--- a/src/crates/muxrt/src/worker/command.rs
++++ b/src/crates/muxrt/src/worker/command.rs
+@@ -106,0 +107,25 @@ impl Peer {
++    fn tick(&mut self, id: &str, budget: Option<StepBudget>) -> Result<Outcome> {
++        #[derive(serde::Serialize)]
++        struct Tick<'a> {
++            op: &'static str,
++            id: &'a str,
++            #[serde(skip_serializing_if = "Option::is_none")]
++            budget_ms: Option<f64>,
++            #[serde(skip_serializing_if = "Option::is_none")]
++            deadline_monotonic_ns: Option<u64>,
++        }
++
++        let frame = Tick {
++            op: "tick",
++            id,
++            budget_ms: budget.filter(|_| self.step_budget).map(|b| b.remaining_ms()),
++            deadline_monotonic_ns: budget
++                .filter(|b| self.tick_deadline && b.has_competitor())
++                .map(clock::cutoff_ns),
++        };
++        let fields = self.log.journal.enabled().then(|| json!(&frame));
++        let mut meta = ReplyMetadata::default();
++        let reply = self.call_frame(frame.op, &frame, fields.as_ref(), &mut meta)?;
++        self.finish_tick(id, reply, meta)
++    }
++
+@@ -239,12 +264 @@ impl Instance {
+-        let mut command = json!({"op":"tick","id":id});
+-        if p.step_budget {
+-            if let Some(budget) = budget {
+-                command["budget_ms"] = json!(budget.remaining_ms());
+-                if p.tick_deadline && budget.has_competitor() {
+-                    command["deadline_monotonic_ns"] = json!(clock::cutoff_ns(budget));
+-                }
+-            }
+-        }
+-        let mut meta = ReplyMetadata::default();
+-        let reply = p.call_reported(command, &mut meta)?;
+-        p.finish_tick(id, reply, meta)
++        p.tick(id, budget)

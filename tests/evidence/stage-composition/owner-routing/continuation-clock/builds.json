@@ -1,0 +1,20 @@
+{
+  "controller": {
+    "control": "8ec660f55acefa5dfb43bda0779cf18b84fde331ff0ebf5c710425687c030e01",
+    "cutoff": "355c58577ebfb990fdf4d057c352b83fce1cf0414157f7e270e65b204d609728",
+    "framed": "8ec14485589ff24038903fc17738eeef686edb42054bb8ebade149c18e5db6c4"
+  },
+  "baseline": "d28c1be",
+  "deadline": "8a0037c",
+  "numeric_encoder": "bf78426",
+  "activation": "9deb1c5",
+  "encoder_module_sha256": {
+    "previous": "5aa976ab7087d29b317a00f4f598e476c6aa54f07c9f716d14294b8975cf7115",
+    "candidate": "847d6a703c0c004aff6a9502e96996f46ce924b4f6d09cc3c46813278af384d5"
+  },
+  "encoder_cpu_version": "2.50.5",
+  "rust_tests": {
+    "workspace": 193,
+    "minimal": 22
+  }
+}

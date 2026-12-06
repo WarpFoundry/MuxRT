@@ -1,0 +1,26 @@
+[
+  {
+    "arm": "control",
+    "sent_ms": 874.684703,
+    "applied_ms": 874.684703,
+    "command_us": 80586
+  },
+  {
+    "arm": "cutoff",
+    "sent_ms": 875.228965,
+    "applied_ms": 795.066385,
+    "command_us": 80253
+  },
+  {
+    "arm": "cutoff",
+    "sent_ms": 877.392063,
+    "applied_ms": 797.200712,
+    "command_us": 80473
+  },
+  {
+    "arm": "control",
+    "sent_ms": 877.121941,
+    "applied_ms": 877.121941,
+    "command_us": 80499
+  }
+]

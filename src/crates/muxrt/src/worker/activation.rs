@@ -112,6 +112,12 @@ impl Peer {
         }
         if let Some(report) = self.load_report.as_object_mut() {
             // Publish host-owned evidence only after this activation completes its checks.
+            if plan.stage_composition.is_none() {
+                report.remove("stage_bindings");
+            }
+            if plan.result_encoder.is_none() {
+                report.remove("result_encoder");
+            }
             report.remove("plugin_warmups");
             report.remove("plugin_warmup_cases");
             report.remove("fixed_memory");

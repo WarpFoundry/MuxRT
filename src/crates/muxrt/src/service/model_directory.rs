@@ -32,6 +32,9 @@ fn describe(plan: &Plan) -> Value {
     if let Some(selection) = plan.options.get("muxrt_resolution") {
         description["resolution"] = selection.clone();
     }
+    if let Some(encoder) = &plan.result_encoder {
+        description["result_encoder"] = json!(encoder);
+    }
     if let Some(composition) = &plan.stage_composition {
         description["stage_bindings"] = json!(composition
             .resolve(&plan.compute)

@@ -310,11 +310,16 @@ def main():
             plans = call(sock, {"models": True})["plans"]
             instances = call(sock, {"instances": True})["instances"]
             bindings = {}
+            encoders = {}
             for plan, description in plans.items():
                 if "stage_bindings" in description:
                     confirmed = instances[plan]["load_report"]["stage_bindings"]
                     assert confirmed == description["stage_bindings"]
                     bindings[plan] = confirmed
+                if "result_encoder" in description:
+                    confirmed = instances[plan]["load_report"]["result_encoder"]
+                    assert confirmed == description["result_encoder"]
+                    encoders[plan] = confirmed
             for role, job in {"asr": speech, **jobs}.items():
                 cpus = args.worker_cpus or placement.get(role)
                 if cpus is not None:
@@ -327,6 +332,7 @@ def main():
                 **({"role_cpus": placement} if placement else {}),
                 controller_sha256=controller_digest,
                 stage_bindings=bindings,
+                **({"result_encoders": encoders} if encoders else {}),
                 **(dict(peer_arrivals="coincident", generation_tokens=controls["generation"]["token_ids"],
                         embedding_control=controls["embedding"], decision_control=controls["decision"])
                    if args.coincident_arrivals else {}),

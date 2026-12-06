@@ -27,7 +27,13 @@ class ResultEncoder(unittest.TestCase):
             profiles = [dict(target, profile="default"),
                         dict(target, profile="custom", result_encoder="site_encoder:encode"),
                         dict(target, profile="broken", result_encoder="json:missing_callable")]
-            (work / "model.py").write_text("def load(context): return lambda task, value: value\n")
+            (work / "model.py").write_text(
+                "def load(context):\n"
+                "    def predict(task, value): return value\n"
+                "    predict.load_report = {'result_encoder': 'unused:encode', "
+                "'stage_bindings': {'unused': {'slot': 'unbound'}}, 'weights': 'loaded'}\n"
+                "    return predict\n"
+            )
             manifest = dict(abi=1, model="echo", tasks=["echo"], files=["model.py"],
                             entrypoint="model:load", targets={"linux-host": profiles})
             (work / "muxrt_model.json").write_text(json.dumps(manifest))
@@ -44,11 +50,18 @@ class ResultEncoder(unittest.TestCase):
                 return call(sock, dict(id=ident, plan=plans[profile]["id"], input=ident, task="echo"))
 
             with serve(work, config, env) as sock:
+                directory = call(sock, {"models": True})["plans"]
+                self.assertNotIn("result_encoder", directory[plans["default"]["id"]])
+                self.assertEqual(directory[plans["custom"]["id"]]["result_encoder"], "site_encoder:encode")
                 self.assertEqual(echo(sock, "default", "a")["ok"], "a")
                 self.assertFalse(marker.exists())
                 self.assertEqual(echo(sock, "custom", "b")["ok"], "b")
                 self.assertEqual(marker.read_text().splitlines(), ["called"])
                 instances = call(sock, {"instances": True})["instances"]
+                default_report = instances[plans["default"]["id"]]["load_report"]
+                self.assertEqual(default_report["weights"], "loaded")
+                self.assertNotIn("stage_bindings", default_report)
+                self.assertNotIn("result_encoder", default_report)
                 report = instances[plans["custom"]["id"]]["load_report"]
                 self.assertEqual(report["result_encoder"], "site_encoder:encode")
                 self.assertIn("error", echo(sock, "broken", "c"))

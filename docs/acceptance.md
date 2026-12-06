@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Ready routes and model-owned handoffs
+
+Release preparation and fixed admission determine whether an independent worker can run an urgent request. Device binding preserves each candidate's configuration and verified artifacts. Qualification includes simultaneous GPU and NPU residency, two release preparations, four concurrent socket clients, interleaved GPU model sessions and six frozen language panels. All 388 language outputs matched. The current controller reached two of twelve historical language throughput records and none of five contention records. [Hardware, timings and open performance gates](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)
+
 ## Stage provider placement and memory backing
 
 Local and indexed deployment select providers against the instance backing protocol before worker launch. The service and offline SDK reproduced the same frozen Qwen tokens through an automatically selected fixed CUDA release. A physical NPU denoiser ran through built-in and external queues. The six-panel replay matched all 388 frozen requests and reached four of twelve historical throughput records. The four-model replay retained its fixed grants and passed the speech deadline, with all five historical contention records still open. [Measurements, build identities and reproduction](../tests/evidence/stage-composition/plugin-boundaries/memory-backings/README.md)

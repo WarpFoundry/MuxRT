@@ -1,0 +1,86 @@
+[
+  {
+    "queue": "npu:0000:00:0b.0",
+    "input": "catalog",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 5246,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "be7aec4bc258e8c3069c9866fcff6c71692e5b0facc8f3ac35841283c2b47b7f"
+  },
+  {
+    "queue": "tile:0000:00:0b.0",
+    "input": "deployment",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "tile:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 4219,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "tile:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "be7aec4bc258e8c3069c9866fcff6c71692e5b0facc8f3ac35841283c2b47b7f",
+    "sdk": {
+      "output": {
+        "device": "tile:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "busy_us": 5260,
+      "binary_sha256": "04ac4f8dd615ba9c811abeba701ed70f9745676de7884fa817a686f46c22e514"
+    }
+  }
+]

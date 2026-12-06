@@ -33,6 +33,15 @@ The two public plugin boundaries have different scopes. Stage slots select compa
 
 For a local release, the package plugin planner validates adapter exports, startup probes and stage requirements from the manifest. It can reject a device route before invoking its binder. During activation the worker imports the selected implementations and checks the model's binding receipt. During inference a bound prefill provider can keep its layer cursor, hidden tensors and cache on the request. An urgent peer can then run at a returned boundary while the verifier and its graphs stay resident in the original worker. [Manifest plugin planner](../src/runtime/planning/plugins.py) · [Release imports](../src/runtime/release_modules.py) · [Worker activation](../src/runtime/activation.py)
 
+### Ownership when two models need the same device
+
+1. Access accepts each connection independently. A reusable reader waiting for a socket can accept the next request. A connection waiting for a worker reply keeps its own reply channel.
+2. Machine control decides which instance can serve the request. A download in progress cannot make an independent queue immediately usable. A cold fixed instance needs its complete grant in both the ledger and observed memory. The dispatcher rechecks waiting work when release preparation succeeds.
+3. Instance execution delivers a yield hint to the worker that owns the active turn. The worker retains its grant and session until it acknowledges completed work. The scheduler can then dispatch the waiting instance.
+4. Each model package chooses where it can preserve state and return progress. For example, a release can keep a recurrent prefill residual on the GPU and finish its feed-forward graph when it resumes. The dispatcher handles the same progress protocol for an encoder or a denoiser.
+
+During deployment resolution the device binder receives private copies of the candidate queue, target and release metadata. It contributes the worker command, options and supported input constraints through its return value. The resolver retains the measured budgets and verified file digests across candidates. [Binder boundary](../src/runtime/planning/targets.py) · [Two-device regression](../tests/plugins/local_stage_placement.py) · [Timing and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)
+
 ### Adding a model or replacing one stage
 
 | Change | Where it belongs | How to exercise the boundary |
@@ -56,31 +65,35 @@ flowchart TD
     end
     subgraph C["Machine control"]
         Resolve["Resolve release, device and stage bindings"]
+        Plan["Plan with release identity, bindings and peak profile"]
         Grant["Check headroom and acquire fixed grant"]
         Schedule["Select ready instance and budget"]
     end
     subgraph E["Instance execution"]
         Launch["Start isolated worker and verify load receipt"]
-        Run["Active runner"]
+        Run["Activated runner with session state"]
     end
     subgraph I["Model and device implementations"]
         HostDevice["Registered device provider"]
         Package["Release with model code, weights and operators"]
-        Task["Optional task and decoder adapters"]
+        Task["Optional whole-runner adapters"]
+        Stage["Selected stage implementations and kernels"]
     end
     HostDevice -->|queues and target binding| Resolve
     Package -->|capabilities and compatible targets| Resolve
     Service --> Resolve
     SDK --> Resolve
-    Resolve --> Grant --> Launch
+    Resolve --> Plan --> Grant --> Launch
     Package -->|local implementation| Launch
-    Task -->|compose at startup| Launch
+    Task -->|attach during activation| Launch
+    Stage -->|bind declared slots during activation| Launch
     Launch -->|ready with confirmed bindings| Run
     Service --> Schedule
     Schedule -->|one granted turn| Run
     SDK -->|direct execution on admitted instance| Run
     Run -->|service progress and resource feedback| Schedule
     Run -->|direct progress or terminal result| SDK
+    Run -->|in-process calls for open slots| Stage
 ```
 
 The service schedules competing requests. The standalone SDK can drive its admitted instance directly. Both use the worker's load receipt. For a one-call package the first command can return the terminal result. A streaming or iterative package returns progress at the boundaries it implements. Stage selection and adapter construction run at load time. The worker calls its selected operators locally during each turn. [Instance commands](../src/crates/muxrt/src/worker/command.rs) · [Adapter composition](../src/runtime/activation.py) · [SDK and service regression](../tests/plugins/task_runner.py)

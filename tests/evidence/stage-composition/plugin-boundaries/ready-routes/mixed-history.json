@@ -1,0 +1,212 @@
+{
+  "matched_prior_starts": 110,
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "runs": {
+    "control-a": {
+      "metrics": {
+        "asr_p95_ms": 37.4600529903546,
+        "generation_p95_ms": 372.8370780008845,
+        "embedding_p95_ms": 14.020931965205818,
+        "decision_p95_ms": 14.451689959969372,
+        "generation_tok_s": 363.317902420952
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 37.4600529903546,
+      "attention_boundaries": 0
+    },
+    "control-b": {
+      "metrics": {
+        "asr_p95_ms": 36.09728702576831,
+        "generation_p95_ms": 371.0125390207395,
+        "embedding_p95_ms": 16.186912020202726,
+        "decision_p95_ms": 12.223865021951497,
+        "generation_tok_s": 361.4677632917715
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 36.09728702576831,
+      "attention_boundaries": 0
+    },
+    "lanes-a": {
+      "metrics": {
+        "asr_p95_ms": 34.846754046157,
+        "generation_p95_ms": 369.878851051908,
+        "embedding_p95_ms": 11.884691019076854,
+        "decision_p95_ms": 12.449886999092996,
+        "generation_tok_s": 361.628188200041
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 34.846754046157,
+      "attention_boundaries": 0
+    },
+    "lanes-b": {
+      "metrics": {
+        "asr_p95_ms": 34.52079195994884,
+        "generation_p95_ms": 371.71542196301743,
+        "embedding_p95_ms": 14.407704991754144,
+        "decision_p95_ms": 10.298023000359535,
+        "generation_tok_s": 364.0861838418142
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 34.52079195994884,
+      "attention_boundaries": 0
+    },
+    "shipped-a": {
+      "metrics": {
+        "asr_p95_ms": 36.696227034553885,
+        "generation_p95_ms": 372.63490800978616,
+        "embedding_p95_ms": 14.105617010500282,
+        "decision_p95_ms": 12.353222002275288,
+        "generation_tok_s": 361.46471971257284
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 36.696227034553885,
+      "attention_boundaries": 0
+    },
+    "shipped-b": {
+      "metrics": {
+        "asr_p95_ms": 34.16214702883735,
+        "generation_p95_ms": 370.9901759866625,
+        "embedding_p95_ms": 12.326564989052713,
+        "decision_p95_ms": 9.05197102110833,
+        "generation_tok_s": 362.55195682879713
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 34.16214702883735,
+      "attention_boundaries": 0
+    },
+    "qualified-a": {
+      "metrics": {
+        "asr_p95_ms": 36.26978903776035,
+        "generation_p95_ms": 372.20294104190543,
+        "embedding_p95_ms": 11.199525033589453,
+        "decision_p95_ms": 11.87220704741776,
+        "generation_tok_s": 360.17883847310816
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 36.26978903776035,
+      "attention_boundaries": 0
+    },
+    "qualified-b": {
+      "metrics": {
+        "asr_p95_ms": 31.348816002719104,
+        "generation_p95_ms": 367.43281700182706,
+        "embedding_p95_ms": 7.966878009028733,
+        "decision_p95_ms": 8.9221210218966,
+        "generation_tok_s": 363.2000700681035
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 31.348816002719104,
+      "attention_boundaries": 0
+    },
+    "qualified-split-a": {
+      "metrics": {
+        "asr_p95_ms": 36.41043102834374,
+        "generation_p95_ms": 372.3136429907754,
+        "embedding_p95_ms": 9.602682024706155,
+        "decision_p95_ms": 9.926408994942904,
+        "generation_tok_s": 362.2776632166915
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 36.41043102834374,
+      "attention_boundaries": 0
+    },
+    "qualified-split-b": {
+      "metrics": {
+        "asr_p95_ms": 35.07039899704978,
+        "generation_p95_ms": 371.4782009483315,
+        "embedding_p95_ms": 11.089238978456706,
+        "decision_p95_ms": 6.542772985994816,
+        "generation_tok_s": 361.8888445578195
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "maximum_speech_lag_ms": 35.07039899704978,
+      "attention_boundaries": 0
+    }
+  }
+}

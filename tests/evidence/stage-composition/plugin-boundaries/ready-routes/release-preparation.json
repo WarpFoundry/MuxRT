@@ -1,0 +1,193 @@
+{
+  "installed": {
+    "controller_sha256": "be7aec4bc258e8c3069c9866fcff6c71692e5b0facc8f3ac35841283c2b47b7f",
+    "hint_during_transfer": false,
+    "foreground": {
+      "elapsed_ms": 37.011822,
+      "first_dispatch_ms": 16.214189,
+      "id": "urgent",
+      "instance_lifecycle": {
+        "cold": {
+          "artifacts": {
+            "elapsed_ms": 15.485768,
+            "status": "ready"
+          },
+          "last_load_ms": 20.523176
+        },
+        "hot": {
+          "last_load_ms": 22.181023,
+          "prewarm": {
+            "report": null,
+            "reserved_work_mib": {},
+            "status": "ready"
+          }
+        }
+      },
+      "ok": 42,
+      "plan": "cold",
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "processor"
+          ],
+          "dispatch_us": 84141,
+          "estimated_step_ms": null,
+          "finish_us": 104935,
+          "ms": 20.730759000000003,
+          "phase": "infer",
+          "plan": "cold",
+          "reserved_work_mib": {},
+          "resources": null,
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        }
+      ],
+      "work_ms": 20.730759000000003
+    },
+    "background": {
+      "elapsed_ms": 39.276306,
+      "first_dispatch_ms": 0.01907,
+      "id": "background",
+      "instance_lifecycle": {
+        "cold": {
+          "artifacts": {
+            "elapsed_ms": 15.485768,
+            "status": "ready"
+          },
+          "last_load_ms": 20.523176
+        },
+        "hot": {
+          "last_load_ms": 22.181023,
+          "prewarm": {
+            "report": null,
+            "reserved_work_mib": {},
+            "status": "ready"
+          }
+        }
+      },
+      "ok": 2,
+      "plan": "hot",
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "processor"
+          ],
+          "dispatch_us": 65786,
+          "estimated_step_ms": null,
+          "finish_us": 84132,
+          "ms": 18.323369,
+          "phase": "yielded",
+          "plan": "hot",
+          "reserved_work_mib": {},
+          "resources": null,
+          "tokens": 0,
+          "turn": 1,
+          "work": {
+            "count": 1,
+            "unit": "blocks"
+          }
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "processor"
+          ],
+          "dispatch_us": 104969,
+          "estimated_step_ms": null,
+          "finish_us": 105042,
+          "ms": 0.056687,
+          "phase": "finished",
+          "plan": "hot",
+          "reserved_work_mib": {},
+          "resources": null,
+          "tokens": 0,
+          "turn": 3,
+          "work": null
+        }
+      ],
+      "work_ms": 18.380056
+    }
+  },
+  "rejected": {
+    "controller_sha256": "be7aec4bc258e8c3069c9866fcff6c71692e5b0facc8f3ac35841283c2b47b7f",
+    "hint_during_transfer": false,
+    "foreground": {
+      "error": "artifact digest mismatch",
+      "error_kind": "artifact_failure",
+      "id": "urgent",
+      "plan": "cold"
+    },
+    "background": {
+      "elapsed_ms": 10.917622,
+      "first_dispatch_ms": 0.016940999999999998,
+      "id": "background",
+      "instance_lifecycle": {
+        "cold": {
+          "artifacts": {
+            "elapsed_ms": 7.881704999999999,
+            "error": "artifact digest mismatch",
+            "status": "failed"
+          }
+        },
+        "hot": {
+          "last_load_ms": 21.191617,
+          "prewarm": {
+            "report": null,
+            "reserved_work_mib": {},
+            "status": "ready"
+          }
+        }
+      },
+      "ok": 2,
+      "plan": "hot",
+      "trace": [
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "processor"
+          ],
+          "dispatch_us": 65827,
+          "estimated_step_ms": null,
+          "finish_us": 76676,
+          "ms": 10.827816,
+          "phase": "progress",
+          "plan": "hot",
+          "reserved_work_mib": {},
+          "resources": null,
+          "tokens": 0,
+          "turn": 1,
+          "work": {
+            "count": 1,
+            "unit": "blocks"
+          }
+        },
+        {
+          "batch_width": 1,
+          "batch_window_ms": null,
+          "compute": [
+            "processor"
+          ],
+          "dispatch_us": 76683,
+          "estimated_step_ms": null,
+          "finish_us": 76725,
+          "ms": 0.031158,
+          "phase": "finished",
+          "plan": "hot",
+          "reserved_work_mib": {},
+          "resources": null,
+          "tokens": 0,
+          "turn": 2,
+          "work": null
+        }
+      ],
+      "work_ms": 10.858974
+    }
+  }
+}

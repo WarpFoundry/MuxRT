@@ -1,0 +1,93 @@
+{
+  "placement": {
+    "bge-small-zh-v1.5": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "mnist-12": [
+      "npu:0000:00:0b.0"
+    ],
+    "second-classifier": [
+      "npu:0000:00:0b.0"
+    ]
+  },
+  "ready": [
+    {
+      "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "receipt": {
+        "backed_bytes": 1577058304,
+        "backend": "cuda-private-async",
+        "boundary": {
+          "batch": 4,
+          "sequence_length": 512,
+          "texts": 32
+        },
+        "driver_mib": 1734,
+        "peak_mib": 1824,
+        "pool_limit_bytes": 1577058304,
+        "used_bytes": 121432080
+      },
+      "reserved_mib": {
+        "cpu:0": 1088,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+      }
+    },
+    {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 216962,
+        "backend": "intel-native-graphs",
+        "peak_mib": 113,
+        "resident_graphs": 1
+      },
+      "reserved_mib": {
+        "cpu:0": 113
+      }
+    },
+    {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 216962,
+        "backend": "intel-native-graphs",
+        "peak_mib": 113,
+        "resident_graphs": 1
+      },
+      "reserved_mib": {
+        "cpu:0": 113
+      }
+    }
+  ],
+  "host_total_mib": 1314,
+  "startup_ms": [
+    {
+      "model": "mnist-12",
+      "start": 0.0,
+      "ready": 32.487
+    },
+    {
+      "model": "second-classifier",
+      "start": 51.985,
+      "ready": 80.303
+    },
+    {
+      "model": "bge-small-zh-v1.5",
+      "start": 146.649,
+      "ready": 2239.537
+    }
+  ],
+  "mixed_requests": 36,
+  "gpu_second_sdk_refused": "Error: GPU admission denied for bge-small-zh-v1.5@e892161507328470beae078f9c87c958218449d84bdfed38bc9283204062e72e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: need 1824 MiB, free 13835 MiB, reserve 128 MiB, fixed grants 1824 MiB, outstanding 58 MiB, shortfall 1 MiB, device budget 3647 MiB",
+  "two_npu": {
+    "combined_peak_mib": 226,
+    "shortfall_mib": 1,
+    "sdk_denial": "Error: memory admission denied for second-classifier@npu:0000:00:0b.0 on cpu:0: need 113 MiB, free 19351 MiB, reserve 0 MiB, fixed grants 113 MiB, outstanding 109 MiB, shortfall 1 MiB, device budget 225 MiB",
+    "service_denial": true,
+    "existing_worker_survived": true,
+    "exact_sdk_matches_reference": true,
+    "owner_unload_releases_mib": 113
+  },
+  "simultaneous_sdk_launches": {
+    "accepted": 1,
+    "denied": 1,
+    "capacity_mib": 113
+  }
+}

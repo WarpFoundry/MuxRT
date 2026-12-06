@@ -64,6 +64,7 @@ def load(context):
                 dense,
                 ROOT / "examples/latent_denoiser",
                 "--gpu-only",
+                "--legacy-elastic",
                 "--python",
                 python,
             ]

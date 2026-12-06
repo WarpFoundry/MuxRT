@@ -43,14 +43,16 @@ def replay(folder, catalog, engine, rebound, expect_success):
     ) as sock:
         expected = call(sock, request)["ok"]
         assert call(sock, lookup)["ok"] == {"score": -2}
-        report(31)
+        reserve = call(sock, {"resources": True})["domains"][domain].get("device_reserve_mib", 0)
+        report(reserve + 31)
         low = wait_domain(
             sock,
             domain,
             lambda row: row["grantable_mib"] == 31 and row["probe_age_ms"] < 100,
         )
-        # The 31 MiB reading is still live. The next real probe invocation reads the new value.
-        report(33 if rebound else 31)
+        # The next physical sample includes the driver reserve above the desired grantable MiB.
+        next_raw = reserve + (33 if rebound else 31)
+        report(next_raw)
         timed = call(sock, request | {"id": "timed", "deadline_ms": 250})
         assert (timed.get("ok") == expected) == expect_success, timed
         if not expect_success:
@@ -72,7 +74,8 @@ def replay(folder, catalog, engine, rebound, expect_success):
         assert call(sock, lookup | {"id": "again"})["ok"] == {"score": -2}
         return {
             "raw_mib_before": low["observed_free_mib"],
-            "next_raw_mib": 33 if rebound else 31,
+            "next_raw_mib": next_raw,
+            "device_reserve_mib": reserve,
             "required_mib": 33,
             "allocator_returned_bytes": trimmed["report"]["allocator_returned_bytes"],
             "deadline_ms": 250,

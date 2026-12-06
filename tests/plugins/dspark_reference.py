@@ -197,6 +197,39 @@ class DSparkVerification(unittest.TestCase):
         self.assertEqual(plugin.step(session)["output"]["token_ids"][-1], 31)
         session.close()
 
+    def test_final_anchor_needs_no_draft_features_from_the_previous_verification(self):
+        from unittest.mock import Mock
+        from transformers import DynamicCache
+
+        choices = torch.tensor([[2, 3, 4, 5], [12, 13, 14, 15]])
+        for tree in (False, True):
+            with self.subTest(tree=tree):
+                verifier = SimpleNamespace(cache=DynamicCache(config=self.target.config), close=Mock(),
+                                           commit=Mock(), commit_tree=Mock(),
+                                           verify_prefix=Mock(return_value=(torch.tensor([[19]]), ())),
+                                           verify=lambda nodes: (torch.full_like(nodes, 31), ()))
+                base = SimpleNamespace(speculative_target=self.target, open_dspark_verifier=lambda *args: verifier,
+                                       open_dspark_tree_verifier=lambda *args: verifier,
+                                       build_draft_selector=lambda _: SimpleNamespace(top_two=lambda *_: choices))
+                plugin = DSpark(base, self.draft, 0, side_branches=tree)
+                plugin.propose = lambda *_: (choices[:1], None)
+                plugin.draft_scores = lambda *_: (None, None)
+                session = plugin.open("spec-generate", dict(input_ids=[1, 17, 6], max_new_tokens=3))
+                self.assertEqual(plugin.step(session)["phase"], "prefill")
+                self.assertEqual(plugin.step(session)["work"], {"unit": "output_tokens", "count": 1})
+                if tree:
+                    verifier.commit_tree.assert_called_once_with([0])
+                else:
+                    verifier.commit.assert_called_once_with(1, self.draft.block_size + 1)
+                result = plugin.step(session)["output"]
+                self.assertEqual(result["token_ids"][1:], [31, 19])
+                self.assertEqual(result["verification_steps"], 2)
+                anchor, width = verifier.verify_prefix.call_args.args
+                self.assertEqual(anchor.item(), 31)
+                self.assertEqual(width, len(plugin.tree_parents) if tree else self.draft.block_size + 1)
+                session.close()
+                verifier.close.assert_called_once()
+
     def test_extended_queries_preserve_trained_prefix_and_greedy_target(self):
         from transformers import DynamicCache
 

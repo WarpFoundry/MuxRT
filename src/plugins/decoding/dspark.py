@@ -331,12 +331,14 @@ class DSpark:
                 del verify
             else:
                 verifier.commit(len(emitted), self.verify_width + 1)
-                latest = torch.cat([tap[:, :len(emitted)] for tap in taps], dim=-1)
+                latest = None
+                if verify_prefix is None or len(tokens) + 1 < cap:
+                    latest = torch.cat([tap[:, :len(emitted)] for tap in taps], dim=-1)
             # The mask row belongs to this session, while graph outputs may be reused.
             current.copy_(choices[:, accepted:accepted + 1])
             # A history proposal skips the learned draft. Supply every missed
             # target feature when the learned draft next advances its KV.
-            features = torch.cat((features, latest), dim=1) if copied else latest
+            features = torch.cat((features, latest), dim=1) if copied and latest is not None else latest
             yield step
 
 
@@ -408,7 +410,8 @@ class DSpark:
             verifier.commit_tree(path)
             start += len(emitted)
             current.copy_(predictions[:, last:last + 1])
-            features = self.tree_rows.features(taps, last)
+            if verify_prefix is None or len(tokens) + 1 < cap:
+                features = self.tree_rows.features(taps, last)
             yield step
 
 

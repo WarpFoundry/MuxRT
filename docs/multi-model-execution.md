@@ -39,7 +39,19 @@ For an opaque optimized package the plan may bind no stages. For an ASR or Omni 
 
 At a streaming input boundary the package owns the contents of the partial result. The executor validates the scheduling fields and hands the parsed value to the dispatcher. The dispatcher publishes it immediately or holds it until the requested checkpoint succeeds or fails. Verified export and restore pass the sequence and partial value to the worker for comparison. This contract also applies to packages that return arrays or structured results. [Transport and recovery measurements](../tests/evidence/stage-composition/worker-pipe/partial-outputs/README.md)
 
-The two public plugin boundaries have different scopes. Stage slots select compatible implementations within a model release. Device discovery selects providers installed by the host administrator. Package revisions, host registrations and live worker PIDs serve different purposes and are recorded separately. The remaining acceptance gate includes peak throughput, urgent-request latency, isolation and teardown on the same release. [Deployment configuration](cloud-releases.md) · [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
+### Plugin ownership and lifetime
+
+| Extension | Selection and binding | Owner during inference |
+| --- | --- | --- |
+| HTTP protocol | The service enables an installed adapter at ingress. | The adapter translates requests and responses. The offline SDK can drive a plan directly. [Protocol adapters](../src/plugins/http) |
+| Device | Host discovery registers compute queues and physical memory domains. The resolver asks the selected provider to bind the target. | Instance code operates the device. Admission owns the fixed grant. [Device providers](../src/plugins/devices) |
+| Complete model and runner adapters | The release supplies its factory, weights and operators. It may declare a task runner or speculative decoder. | The resident runner executes the package's flow and owns its sessions. An opaque optimized package can expose a single step. [Package loader](../src/runtime/package_worker.py) |
+| Model stage | The plan matches each requested slot to a provider by contract and placement. The package binds its selected handles at load. | The stage calls its provider locally. Whisper can expose its decoder, Omni can expose separate audio, vision and text stages, and a diffusion package can expose its noise predictor. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) |
+| Worker result transport | A Python target can select an installed encoder. Host and worker confirm the selection during load. | One activation owns the callable. Control replies and batch error recovery use the ABI encoder. [Transport contract](model-packages.md#python-worker-result-encoding) |
+
+The scheduler grants time at the boundaries the runner reports. A model family
+can define new work units while continuing to use the same placement, admission
+and retirement protocols. [Cross-layer qualification](../tests/evidence/stage-composition/activation-boundaries/README.md)
 
 For a local release, the package plugin planner validates adapter exports, startup probes and stage requirements from the manifest. It can reject a device route before invoking its binder. During activation the worker imports the selected implementations and checks the model's binding receipt. During inference a bound prefill provider can keep its layer cursor, hidden tensors and cache on the request. An urgent peer can then run at a returned boundary while the verifier and its graphs stay resident in the original worker. [Manifest plugin planner](../src/runtime/planning/plugins.py) · [Release imports](../src/runtime/release_modules.py) · [Worker activation](../src/runtime/activation.py)
 

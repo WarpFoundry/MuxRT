@@ -44,10 +44,12 @@ def greedy_tree_commit(node_tokens, predictions, children, remaining, stops):
         emitted.append(token)
         if token in stops or len(emitted) == remaining:
             break
-        match = next((child for child in children[node] if node_tokens[child] == token), None)
-        if match is None:
+        for child in children[node]:
+            if node_tokens[child] == token:
+                node = child
+                break
+        else:
             break
-        node = match
     return emitted, path
 
 

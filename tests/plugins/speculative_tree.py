@@ -23,6 +23,10 @@ class SpeculativeTree(unittest.TestCase):
         out = self.traverse([20, 0, 0, 0, 21, 88, 0])
         self.assertEqual(out, ([20, 21, 88], [0, 4, 5]))
 
+    def test_duplicate_child_token_keeps_the_first_proposed_path(self):
+        self.tokens[4] = self.tokens[1]
+        self.assertEqual(self.traverse([10, 11, 99, 0, 21, 0, 0]), ([10, 11, 99], [0, 1, 2]))
+
     def test_rejection_after_primary_and_stop_after_fork(self):
         choices = [10, 30, 0, 0, 0, 0, 90]
         self.assertEqual(self.traverse(choices), ([10, 30, 90], [0, 1, 6]))

@@ -1,0 +1,26 @@
+{
+  "before": {
+    "installed_us": {
+      "count": 240,
+      "median": 42.661500000000004,
+      "p95": 160.152
+    },
+    "detached_us": {
+      "count": 240,
+      "median": 170.315,
+      "p95": 268.435
+    }
+  },
+  "final": {
+    "installed_us": {
+      "count": 240,
+      "median": 39.789500000000004,
+      "p95": 67.796
+    },
+    "detached_us": {
+      "count": 240,
+      "median": 36.298,
+      "p95": 200.006
+    }
+  }
+}

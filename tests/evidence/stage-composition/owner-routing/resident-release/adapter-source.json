@@ -1,0 +1,15 @@
+{
+  "before": {
+    "load": {
+      "ok": null,
+      "stateless_infer": true
+    },
+    "model_imported": true
+  },
+  "after": {
+    "load": {
+      "error": "task_runner requires a package or installed entrypoint"
+    },
+    "model_imported": false
+  }
+}

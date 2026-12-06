@@ -40,7 +40,12 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             package = work / "package"
             scripts = package / "engine"
             scripts.mkdir(parents=True)
-            (scripts / "ops.py").write_text("def transform(value): return value + 7\n")
+            # Device providers may materialize a callable lazily on attribute access.
+            (scripts / "ops.py").write_text(
+                "def __getattr__(name):\n"
+                "    if name == 'transform': return lambda value: value + 7\n"
+                "    raise AttributeError(name)\n"
+            )
             worker = scripts / "launch" / "nested" / "worker.py"
             worker.parent.mkdir(parents=True)
             marker = work / "constructed"
@@ -50,6 +55,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
                 "from runtime.task_worker import serve\n"
                 "from runtime.forward import SingleForward\n"
                 "def load(plan, slots):\n"
+                "    assert slots['apply']['op'] is slots['final']['op'], 'duplicate provider handle'\n"
                 f"    Path({str(marker)!r}).touch()\n"
                 "    def bind(selected):\n"
                 "        runner.predict = lambda task, value: slots['apply']['op'](value)\n"
@@ -61,7 +67,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             )
             contract = dict(name="transform", version=1)
             target = dict(python_worker=str(worker.relative_to(package)), stage_entrypoints={"custom": "engine.ops:transform"},
-                          stage_composition=dict(stages={"apply": {"op": dict(provider="custom", requires=contract)}},
+                          stage_composition=dict(stages={name: {"op": dict(provider="custom", requires=contract)} for name in ("apply", "final")},
                                                  providers={"custom": dict(offers=contract, devices=["cpu"])}),
                           resident_mib={"cpu:0": 16}, work_mib={}, session_mib={})
             spec = dict(abi=1, model="external", tasks=["apply"], files=[target["python_worker"], "engine/ops.py"],

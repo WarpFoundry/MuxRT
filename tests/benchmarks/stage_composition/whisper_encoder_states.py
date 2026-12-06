@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from time import perf_counter_ns
 import wave
 
 
@@ -19,7 +20,33 @@ def exact_elements(actual, expected):
     return count
 
 
-def audit(package, wav, waveform_handoff=False, detached=False):
+def time_handoffs(model, wave, pcm_bytes, reference, hint, torch, repeats):
+    rows = []
+    for _ in range(repeats):
+        hint.write_bytes(b"\1")
+        turns = model.encode_turns(wave, pcm_bytes)
+        torch.cuda.synchronize()
+        start = perf_counter_ns()
+        boundary = next(turns)
+        torch.cuda.synchronize()
+        paused = perf_counter_ns()
+        hint.write_bytes(b"\0")
+        resume = perf_counter_ns()
+        try:
+            next(turns)
+        except StopIteration as done:
+            result = done.value
+        else:
+            raise AssertionError("encoder did not finish after the hint cleared")
+        torch.cuda.synchronize()
+        finish = perf_counter_ns()
+        assert boundary["phase"] == "asr_encoder_input"
+        rows.append(dict(to_boundary_us=(paused - start) / 1000, resume_us=(finish - resume) / 1000,
+                         exact_elements=exact_elements(result, reference)))
+    return rows
+
+
+def audit(package, wav, waveform_handoff=False, detached=False, timed_repeats=0):
     meta = json.loads((package / "muxrt_model.json").read_text())
     options = meta["targets"]["cuda"]["worker_options"]
     sys.path.insert(0, str(package / "worker"))
@@ -56,12 +83,23 @@ def audit(package, wav, waveform_handoff=False, detached=False):
         target = meta["targets"]["cuda"]
         provider = target["stage_composition"]["stages"]["encode"]["forward"]["provider"]
         exports = ReleaseModules(package).stage_providers(
-            {"encode": {"forward": provider}}, target.get("stage_entrypoints", {}))
+            {"encode": {slot: spec["provider"] for slot, spec in target["stage_composition"]["stages"]["encode"].items()}},
+            target.get("stage_entrypoints", {}))
         if "encode" in exports:
             bind = exports["encode"]["forward"]
         else:
             from whisper_encoder_turns import bind
-        bind(backend, options["encoder_layer_boundary"], prepare, mel)
+        snapshot = exports.get("encode", {}).get("snapshot")
+        copies = []
+        def counted_slot(buffer, *, reserve, copy):
+            def counted_copy(destination, source):
+                copies.append(buffer.numel() * buffer.element_size())
+                copy(destination, source)
+            return snapshot(buffer, reserve=reserve, copy=counted_copy)
+        settings = {}
+        if snapshot is not None:
+            settings["snapshot_factory"] = snapshot if timed_repeats else counted_slot
+        bind(backend, options["encoder_layer_boundary"], prepare, mel, **settings)
         def transfer(signal):
             value = model.features(signal, 16000, "pt").input_features
             return model.transfers.move(value, "cuda", "audio_features")
@@ -80,6 +118,14 @@ def audit(package, wav, waveform_handoff=False, detached=False):
             reference = eager(mel(prepare(signal, 16000, "pt").input_features.cuda()))
             count = exact_elements(model.encode(transfer(signal)), reference)
             edge_cases.append(dict(samples=len(signal), elements=count))
+        if timed_repeats:
+            return dict(samples=time_handoffs(model, waves[0], len(pcm) * 2, expected[0], hint, torch, timed_repeats))
+        snapshot_check = {}
+        if snapshot is not None and not detached:
+            copies.clear()
+            solo = time_handoffs(model, waves[0], len(pcm) * 2, expected[0], hint, torch, 1)
+            assert not copies
+            snapshot_check = dict(solo_snapshot_copy_bytes=sum(copies), solo_exact_elements=solo[0]["exact_elements"])
         states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
         if detached:
             from unittest.mock import patch
@@ -140,7 +186,10 @@ def audit(package, wav, waveform_handoff=False, detached=False):
             else:
                 raise AssertionError("unexpected additional yield")
             checked.append(dict(session=i, exact_elements=exact_elements(result, expected[i])))
-        return dict(checked=checked, input_bytes=sizes, window_edges=edge_cases, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
+        if snapshot_check:
+            assert copies
+            snapshot_check["interleaved_snapshot_copy_bytes"] = copies
+        return dict(checked=checked, **snapshot_check, input_bytes=sizes, window_edges=edge_cases, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
                     cancelled_at_layer=[3] if waveform_handoff else [1])
 
 
@@ -150,5 +199,6 @@ if __name__ == "__main__":
         parser.add_argument(key, type=Path)
     parser.add_argument("--waveform-handoff", action="store_true")
     parser.add_argument("--detached", action="store_true", help="count explicit stream waits without a dispatcher")
+    parser.add_argument("--timed-repeats", type=int, default=0, help="time a synchronized pause and resume at input convolution")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(audit(args.package, args.wav, args.waveform_handoff, args.detached), indent=2) + "\n")
+    args.output.write_text(json.dumps(audit(args.package, args.wav, args.waveform_handoff, args.detached, args.timed_repeats), indent=2) + "\n")

@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -65,12 +66,40 @@ def trial(source, wav, worker, binary):
             return dict(decision=expected, speech=reference, turns=turns, decision_wait_ms=decision["first_dispatch_ms"])
 
 
+def sdk_replay(source, wav, worker, sdk, reference):
+    _, audio, _, _ = requests(wav, json.loads((EVIDENCE / "reference.json").read_text()))
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        deployment = root / "deployment.json"
+        deployment.write_text(json.dumps(dict(models=[dict(path=str(source.resolve()))])))
+        hint = root / "yield"
+        hint.write_bytes(b"\1")
+        env = dict(os.environ, MUXRT_MODEL_PYTHON=str(worker.absolute()), MUXRT_CACHE=str(root / "cache"),
+                   MUXRT_WORKER_YIELD_PAGE=str(hint), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+        catalog = root / "catalog.json"
+        catalog.write_bytes(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py",
+                            "--deployment", deployment, "--step-slice-ms", "42"], env=env))
+        plan, = json.loads(catalog.read_bytes())["plans"]
+        job = dict(audio, id="sdk", plan=plan["id"], trace=True)
+        raw = subprocess.check_output([sdk.resolve(), catalog, plan["id"], "--reuse"],
+                                      input=json.dumps(job) + "\n", text=True, env=env)
+        result = json.loads(raw)
+        assert result["ok"] == reference
+        phases = [turn["phase"] for turn in result["trace"]]
+        assert phases[0].startswith("asr_") and "asr_encode" in phases
+        slots = plan["stage_composition"]["stages"]
+        resolved = {stage: {slot: spec["provider"] for slot, spec in items.items()} for stage, items in slots.items()}
+        return dict(binary_sha256=sha256(sdk.read_bytes()).hexdigest(), plan=plan["id"],
+                    resolved_bindings=resolved, phases=phases, output=result["ok"])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("control", "split", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--control-phase", default="asr_encode", help="expected first cooperative boundary of the control")
     parser.add_argument("--split-phase", default="asr_encoder_layers", help="expected first cooperative boundary of the candidate")
+    parser.add_argument("--sdk", type=Path, help="replay each original package with an asserted offline yield hint")
     args = parser.parse_args()
     evidence = {key: trial(getattr(args, key).resolve(), args.wav, args.worker.absolute(), args.binary.resolve())
                 for key in ("control", "split")}
@@ -80,4 +109,8 @@ if __name__ == "__main__":
         if phase != "asr_encode":
             expected.append("asr_encode")
         assert [t[2] for t in evidence[key]["turns"][:len(expected)]] == expected, evidence[key]["turns"][:3]
+        if args.sdk:
+            sdk = sdk_replay(getattr(args, key), args.wav, args.worker, args.sdk, evidence[key]["speech"])
+            assert sdk["phases"][0] == phase
+            evidence[key]["sdk"] = sdk
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")

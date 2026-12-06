@@ -15,8 +15,10 @@ def adapter_sources(module):
     search = sys.path
     parts = module.split(".")
     files = []
-    for length in range(1, len(parts) + 1):
-        spec = PathFinder.find_spec(".".join(parts[:length]), search)
+    for length, part in enumerate(parts, 1):
+        # Search this parent's paths directly. A dotted namespace lookup asks
+        # importlib for an already imported parent, which a source probe avoids.
+        spec = PathFinder.find_spec(part, search)
         if spec is None:
             return None
         if spec.has_location:
@@ -52,7 +54,10 @@ def identity():
     # An unmarked catalog may launch the engine package worker. Its activation
     # code participates even when the release exposes no external adapter.
     if sys.argv[1:] != ["--abi-worker"]:
-        dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension"))
+        # The managed worker drives calibration and reads CUDA peaks through its
+        # installed sampler. A release digest covers neither implementation.
+        dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension",
+                             "runtime.task_worker", "plugins.devices.cuda.profile_memory"))
     if modules or dependencies:
         if "__file__" not in globals():
             return None

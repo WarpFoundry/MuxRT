@@ -30,7 +30,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -83,23 +83,29 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
         env.update(MUXRT_MODEL_PYTHON=program.name, PYTORCH_ALLOC_CONF="backend:native",
                    PYTORCH_CUDA_ALLOC_CONF="backend:native",
                    PATH=os.pathsep.join([str(program.parent), env["PATH"]]))
-    if change_script or change_context or change_loader:
+    if change_script or change_context or change_loader or change_sampler:
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
-    if change_loader:
+    if change_loader or change_sampler:
         runtime = root / "src/runtime"
         shutil.copytree(ROOT / "src/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
         for directory in ("plugins", "compat"):
-            (runtime.parent / directory).symlink_to(ROOT / "src" / directory, target_is_directory=True)
+            if directory == "plugins" and change_sampler:
+                shutil.copytree(ROOT / "src/plugins", runtime.parent / directory, ignore=shutil.ignore_patterns("__pycache__"))
+            else:
+                (runtime.parent / directory).symlink_to(ROOT / "src" / directory, target_is_directory=True)
         worker = deployment["plugins"][plan["plugin"]]
         worker["args"][0] = str(runtime / "package_worker.py")
         worker["profile_identity_args"] = [str(runtime / "python_identity.py")]
         loader = runtime / "release_modules.py"
         original = loader.read_text()
+        if change_sampler:
+            sampler = runtime.parent / "plugins/devices/cuda/profile_memory.py"
+            sample_source = sampler.read_text()
     if change_context:
         context_file = root / "allocation_context.py"
         plan["options"]["package_context"] = str(context_file)
@@ -138,6 +144,21 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
             allocation = "from runtime.release_modules import SIZE"
             loader.write_text(original + f'\nSIZE = int("{size:08d}")\n')
             os.utime(loader, ns=(1_000_000_000, 1_000_000_000))
+        if change_sampler:
+            allocation = "SIZE = 1"
+            sampler.write_text(sample_source + f'''
+_original = snapshot
+_scratch = None
+
+def snapshot(domain, reset):
+    global _scratch
+    sample = _original(domain, reset)
+    if _scratch is None:
+        import torch
+        _scratch = torch.zeros(int("{size:08d}"), device="cuda", dtype=torch.uint8)
+    return sample
+''')
+            os.utime(sampler, ns=(1_000_000_000, 1_000_000_000))
         extent = "SIZE"
         if change_context:
             allocation = ""
@@ -189,6 +210,7 @@ if __name__ == "__main__":
     mode.add_argument("--change-launcher", action="store_true", help="replace a PATH launcher at the same size and mtime")
     mode.add_argument("--change-script", action="store_true", help="replace a relative worker script at the same size and mtime")
     mode.add_argument("--change-loader", action="store_true", help="replace only the engine plugin loader")
+    mode.add_argument("--change-sampler", action="store_true", help="change only the installed CUDA memory sampler")
     mode.add_argument("--builtin-stage", action="store_true", help="change only the engine loader for a release with an internal stage")
     mode.add_argument("--change-context", action="store_true", help="replace a device context at the same size and mtime")
     mode.add_argument("--prime-cache-with", type=Path, help="prime the fixed CUDA cache with a pre-environment-key binary")
@@ -198,7 +220,7 @@ if __name__ == "__main__":
                      helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
-                     builtin_stage=args.builtin_stage,
+                     builtin_stage=args.builtin_stage, change_sampler=args.change_sampler,
                      prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1

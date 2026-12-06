@@ -50,7 +50,8 @@ class Thinker:
                 if stage == "text" and slot == "decode":
                     self.decode = self.stages[stage][slot](fn)
                 elif stage == "text" and slot == "turn":
-                    self.step = self.step_with_budget = self.stages[stage][slot](self.step)
+                    bind = self.stages[stage][slot]
+                    self.step = self.step_with_budget = bind(self.step, phase="decode", max_steps=4)
                 else:
                     raise ValueError(f"unsupported {stage}.{slot}")
             self.forward[stage] = fn

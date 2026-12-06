@@ -19,7 +19,7 @@ from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import measured_service
 
 
-def stage(package, checkpoint, group_text=False, text_attention=False):
+def stage(package, checkpoint, group_text=False, text_attention=False, *, installed_turn=False):
     package.mkdir()
     dest = package / "checkpoint"
     dest.mkdir()
@@ -42,11 +42,13 @@ def stage(package, checkpoint, group_text=False, text_attention=False):
         contract = dict(name=id, version=1, attributes=dict(dtype="bf16"))
         slots[stage] = {"forward": dict(requires=contract, provider=id)}
         providers[id] = dict(offers=contract, devices=["cuda"])
-    if group_text:
-        contract = dict(name="thinker.text-turn", version=1, attributes=dict(decoding="greedy"))
-        slots["text"]["turn"] = dict(requires=contract, provider="thinker.greedy-four")
-        providers["thinker.greedy-four"] = dict(offers=contract, devices=["cuda"])
-        entrypoints["thinker.greedy-four"] = "text_turn:bind"
+    if installed_turn or group_text:
+        name = "muxrt.committed-turn" if installed_turn else "thinker.greedy-four"
+        contract = dict(name="muxrt.committed-turn", version=1)
+        slots["text"]["turn"] = dict(requires=contract, provider=name)
+        providers[name] = dict(offers=contract, devices=["cuda"])
+        entrypoints[name] = (dict(source="installed", entrypoint="runtime.cooperation:bind_turn")
+                             if installed_turn else "text_turn:bind")
     if text_attention:
         name = "thinker.text-axis"
         contract = dict(name="thinker.text-decode", version=1, attributes=dict(dtype="bf16", input="single-token"))
@@ -54,6 +56,8 @@ def stage(package, checkpoint, group_text=False, text_attention=False):
         providers[name] = dict(offers=contract, devices=["cuda"])
         entrypoints[name] = "text_attention:bind_text_attention"
     for entrypoint in entrypoints.values():
+        if isinstance(entrypoint, dict):
+            continue
         filename = entrypoint.split(":")[0] + ".py"
         shutil.copyfile(Path(__file__).with_name(filename), package / filename)
         files.append(filename)
@@ -83,7 +87,9 @@ def main():
         p.add_argument(name, type=Path)
     p.add_argument("--paired-repeats", type=int, default=0, help="repeat warmed staged and reference calls in alternating order")
     p.add_argument("--text-attention", action="store_true", help="bind causal attention for equal-axis text positions")
-    p.add_argument("--group-text", action="store_true", help="bind the four-token cooperative text turn")
+    turns = p.add_mutually_exclusive_group()
+    turns.add_argument("--installed-turn", action="store_true", help="bind the installed cooperative turn to text decode")
+    turns.add_argument("--group-text", action="store_true", help="bind the four-token cooperative text turn")
     p.add_argument("--step-slice-ms", type=int, help="soft service budget for each cooperative dispatch")
     args = p.parse_args()
     if args.paired_repeats < 0:
@@ -108,7 +114,7 @@ def main():
     with TemporaryDirectory(dir=args.checkpoint.resolve().parent) as tmp:
         root = Path(tmp)
         pkg = root / "release"
-        stage(pkg, args.checkpoint, args.group_text, args.text_attention)
+        stage(pkg, args.checkpoint, args.group_text, args.text_attention, installed_turn=args.installed_turn)
         env = dict(
             os.environ,
             MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
@@ -170,7 +176,7 @@ def main():
                 assert phases[:len(prefix)] == prefix and all(p == "decode" for p in phases[len(prefix):]), phases
                 counts = [t["work"]["count"] for t in response["trace"][len(prefix):]]
                 assert sum(counts) == len(response["ok"]["token_ids"]) - 1, counts
-                assert all(1 <= n <= (4 if args.group_text else 1) for n in counts), counts
+                assert all(1 <= n <= (4 if args.group_text or args.installed_turn else 1) for n in counts), counts
                 rows.append(
                     dict(
                         input=name,

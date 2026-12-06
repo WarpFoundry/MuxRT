@@ -21,6 +21,17 @@ fn inference(mut envelope: Value) -> Result<contracts::Request> {
     Ok(job)
 }
 
+// Sequence and end belong to the transport. The release owns the payload,
+// including an explicit null. Leave the key present for required-field validation.
+fn input_chunk(mut envelope: Value) -> Result<contracts::InputChunk> {
+    let data = envelope.get_mut("data").map(Value::take);
+    let mut chunk: contracts::InputChunk = serde_json::from_value(envelope)?;
+    if let Some(data) = data {
+        chunk.data = data;
+    }
+    Ok(chunk)
+}
+
 fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     let mut v: Value = serde_json::from_str(&text)?;
     drop(text);
@@ -48,7 +59,7 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
     } else if let Some(id) = v["append_input"].as_str() {
         Event::Append(
             id.into(),
-            serde_json::from_value(v["chunk"].take())?,
+            input_chunk(v["chunk"].take())?,
             v.get("response_target_ms")
                 .map(|value| serde_json::from_value(value.clone()))
                 .transpose()
@@ -165,6 +176,26 @@ mod tests {
             .input
             .is_null());
         assert!(inference(json!({"id":"a","task":"model-defined","priority":"urgent"})).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn append_preserves_package_data_and_validates_the_sequence_envelope() -> Result<()> {
+        let envelope = json!({"sequence":4,"data":{"frames":[[2,4]]}});
+        let frames = envelope["data"]["frames"].as_array().unwrap().as_ptr();
+        let chunk = input_chunk(envelope)?;
+        assert_eq!(chunk.data["frames"].as_array().unwrap().as_ptr(), frames);
+        assert_eq!(chunk.sequence, 4);
+        assert!(!chunk.end);
+        assert!(input_chunk(json!({"sequence":0,"end":true,"data":null}))?.end);
+        for invalid in [
+            json!({"sequence":0}),
+            json!({"data":[]}),
+            json!({"sequence":-1,"data":[]}),
+            json!({"sequence":0,"end":"yes","data":[]}),
+        ] {
+            assert!(input_chunk(invalid).is_err());
+        }
         Ok(())
     }
 

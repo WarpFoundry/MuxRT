@@ -21,7 +21,7 @@ fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, i
     if !actors.values().any(|actor| actor.yield_hint.is_some()) {
         return;
     }
-    let targets = core.yield_targets(id, |i| {
+    let targets = core.yield_targets_with_load_receipts(id, |i| {
         actors.get(&i).and_then(|a| a.yield_hint.as_ref()).is_some_and(|hint| hint.can_handoff())
     });
     for index in targets {

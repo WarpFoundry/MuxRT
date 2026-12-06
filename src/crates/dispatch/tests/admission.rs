@@ -5386,6 +5386,12 @@ fn two_busy_replicas_yield_only_the_preferred_interruptible_route() {
                 Vec::new()
             }
         );
+        let waiting_for_load = d.yield_targets_with_load_receipts("urgent", |_| true);
+        if gpu_priority < 4 && cpu_priority < 4 {
+            assert!(waiting_for_load.is_empty());
+        } else {
+            assert_eq!(waiting_for_load, expected.into_iter().collect::<Vec<_>>());
+        }
         for index in [0, 2] {
             assert_eq!(
                 d.should_yield_to(index, "urgent"),

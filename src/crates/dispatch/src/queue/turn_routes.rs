@@ -29,6 +29,25 @@ impl Dispatcher {
     /// Select one compatible route whose current occupants can yield to the new request.
     /// A free independent route takes precedence even if it ranks below the busy one.
     pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
+        self.select_handoff(id, can_signal, false)
+    }
+
+    /// The caller rechecks pending requests at each LOAD receipt. Tentative routes
+    /// can therefore wait for their first confirmed owner before choosing a replica.
+    pub fn yield_targets_with_load_receipts(
+        &self,
+        id: &str,
+        can_signal: impl Fn(usize) -> bool,
+    ) -> Vec<usize> {
+        self.select_handoff(id, can_signal, true)
+    }
+
+    fn select_handoff(
+        &self,
+        id: &str,
+        can_signal: impl Fn(usize) -> bool,
+        recheck_on_load: bool,
+    ) -> Vec<usize> {
         if !self.policy.schedules_deadlines()
             || !self
                 .residents
@@ -116,7 +135,9 @@ impl Dispatcher {
                 } else if let Some(pending) = &mut targets {
                     // LOAD order is unknown. Arm only owners shared by all
                     // tentative routes until an activation selects a live route.
-                    pending.retain(|owner| blockers.contains(owner));
+                    if recheck_on_load {
+                        pending.retain(|owner| blockers.contains(owner));
+                    }
                 } else {
                     targets = Some(blockers);
                 }

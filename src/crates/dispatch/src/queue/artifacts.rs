@@ -1,6 +1,13 @@
 use super::*;
 
 impl Dispatcher {
+    /// A resident activation owns its loaded release. Only cold routes use the
+    /// store observation for admission. A queue can recover while the request
+    /// waits, so readiness is checked separately when the dispatcher selects it.
+    pub fn needs_release_observation(&self, plan: usize, job: &Request) -> bool {
+        !self.residents.contains_key(&plan) && self.catalog.plans[plan].accepts(job)
+    }
+
     pub fn observe_release(&mut self, plan: usize, state: ReleaseAvailability) {
         self.availability.insert(plan, state);
         if state != ReleaseAvailability::Installed && !self.residents.contains_key(&plan) {

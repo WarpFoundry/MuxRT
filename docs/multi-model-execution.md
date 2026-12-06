@@ -16,9 +16,12 @@ Maka separates composition input, resolved bindings and live activations in its 
 The stage contract and its implementation have separate owners. The resolver checks each required capability against the proposed provider. On Python targets, the worker resolves selected callables from the verified release or its installed environment and passes them to the factory by stage and slot. Packages sharing an installed implementation retain separate activation state and grants. Profiling identifies the selected installed module. Native cloud targets declaring a Python result encoder fail selection. The package binds the callables to its resident model and selects its own execution order. The service and SDK check the same binding receipt. An unopened slot adds no per-step dispatch. The DDIM denoiser uses this interface for its CUDA graph and the Omni Thinker uses it for text attention and cooperative turns. [Manifest interface](model-packages.md#release-local-python-stage-implementations) · [Hardware qualification](../tests/evidence/stage-composition/plugin-boundaries/release-entrypoints)
 
 Two plans may select the same release with different profiles or grants. The
-artifact manager samples the shared installation once per dispatch event and
-reports availability for each eligible plan. The next event observes local file
-changes. Each plan still passes its own admission checks. For an installed
+artifact manager samples each matching cold release once per submission. A warm
+worker owns the release it loaded. Serving that worker needs no filesystem
+probe, even if an operator has since detached the installation. An explicit
+instance-status query still inspects the store. A replacement worker must
+materialize its release again. Queue health and memory admission belong to the
+dispatcher, so a change in device readiness cannot establish artifact availability. For an installed
 Python stage, the profiling key identifies the selected module and its package
 initializers, including code loaded from a ZIP on the worker's import path.
 The worker binds that stage at activation and calls it in process.

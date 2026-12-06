@@ -3745,11 +3745,16 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     }))
     .unwrap();
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    let cold = job("probe", "other", 0);
+    assert!(d.needs_release_observation(1, &cold));
+    assert!(!d.needs_release_observation(0, &cold));
     d.add(job("old", "large", 0)).unwrap();
     let old = step(&mut d, "old");
+    assert!(!d.needs_release_observation(0, &job("warm", "large", 0)));
     d.add(job("next", "large", 0)).unwrap();
     let sample = |ready| Ok(serde_json::from_value(json!({"gpu":{"ready":ready}})).unwrap());
     d.observe_queues("accelerator", sample(false));
+    assert!(d.needs_release_observation(1, &cold));
     assert!(d.begin_device_retirements().is_empty());
     assert!(d.add(job("too-soon", "large", 0)).is_err());
     d.add(job("peer", "small", 0)).unwrap();
@@ -3759,6 +3764,7 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     d.lost(peer.plan(), "unrelated host worker exited", 1.);
     assert!(d.take_unroutable_after_loss(peer.plan()).is_empty());
     d.observe_queues("accelerator", sample(true));
+    assert!(d.needs_release_observation(1, &cold));
     done(&mut d, &old, false);
     assert!(d.next_action().is_none());
     let retired = d.begin_device_retirements();
@@ -3768,6 +3774,7 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     assert!(d.begin_device_retirements().is_empty());
     assert_eq!(d.lost(*plan, reason, 1.), ["old"]);
     assert!(d.instances()["instances"]["large"]["recovery"].is_null());
+    assert!(d.needs_release_observation(0, &job("reloaded", "large", 0)));
     step(&mut d, "next");
 }
 

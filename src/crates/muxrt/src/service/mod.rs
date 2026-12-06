@@ -142,6 +142,7 @@ fn drive(
         });
         memory_samplers.push((cat.devices.keys().cloned().collect(), sampler));
     }
+    let mut cold_routes = Vec::new();
     let probe_interval = Duration::from_millis(250);
     let mut last_probe = Instant::now();
     loop {
@@ -171,11 +172,15 @@ fn drive(
                     } else {
                         release_routes.candidates(job)
                     };
-                    let eligible = candidates.iter().copied().filter(|&i| {
-                        let plan = &cat.plans[i];
-                        plan.accepts(job) && plan.compatible(&cat)
+                    cold_routes.extend(
+                        candidates
+                            .iter()
+                            .copied()
+                            .filter(|&i| core.needs_release_observation(i, job)),
+                    );
+                    probes.observe(cold_routes.drain(..), |i, state| {
+                        core.observe_release(i, state)
                     });
-                    probes.observe(eligible, |i, state| core.observe_release(i, state));
                 }
                 Event::Instances(_) | Event::Prepared(..) => {
                     probes.observe(0..cat.plans.len(), |i, state| core.observe_release(i, state));

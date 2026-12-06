@@ -78,6 +78,21 @@ class WorkerActivation:
         self.read_pools = getattr(runner, "resident_pool_bytes", None)
         self.resident_demand = getattr(runner, "resident_demand", None)
 
+    def fixed_ready(self, pool):
+        verify = getattr(self.runner, "fixed_warmup", None)
+        if pool is not None and not (verify or self.plan.get("memory_profile") or self.plan.get("warmup") is not None):
+            raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
+        boundary = verify(deepcopy(self.plan)) if verify else None
+        receipt = pool.receipt() if pool is not None else self.device_receipt
+        if receipt is None:
+            report = getattr(self.runner, "fixed_memory_receipt", None)
+            if report is None:
+                raise ValueError("backend does not confirm a fixed device allocation")
+            receipt = report()
+        # A device can reuse its backing receipt. Boundary evidence belongs to
+        # this invocation and must never be written back into the device object.
+        return dict(receipt, boundary=boundary) if boundary is not None else receipt
+
     def load_reply(self, report):
         if self.read_pools is not None:
             report = dict(report or {}, resident_pool_bytes=self.read_pools())

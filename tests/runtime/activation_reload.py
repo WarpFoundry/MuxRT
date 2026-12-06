@@ -51,3 +51,25 @@ class Reload(unittest.TestCase):
                 self.assertEqual(first["ok"]["output"], "old")
                 self.assertEqual(new["ok"]["name"], "new")
                 self.assertEqual(second["ok"]["output"], "new")
+
+    def test_boundary_receipt_belongs_to_one_readiness_check(self):
+        from runtime.activation import LoadedPackage
+
+        class Runner:
+            def __init__(self, boundary):
+                self.boundary = boundary
+
+            def fixed_warmup(self, plan):
+                return self.boundary
+
+        backing = {"backed_bytes": 4096}
+        first_boundary = {"verified_rows": 4}
+        frames = [frame for boundary in (first_boundary, None) for frame in
+                  (dict(op="load", plan={"boundary": boundary}), dict(op="fixed_ready"))]
+        output = io.StringIO()
+        with patch("sys.stdin", io.StringIO("\n".join(map(json.dumps, frames)))):
+            task_worker.serve(lambda plan: LoadedPackage(Runner(plan["boundary"]), backing), output=output)
+        _, first, _, second = map(json.loads, output.getvalue().splitlines())
+        self.assertEqual(first["ok"], {"backed_bytes": 4096, "boundary": first_boundary})
+        self.assertEqual(second["ok"], {"backed_bytes": 4096})
+        self.assertEqual(backing, {"backed_bytes": 4096})

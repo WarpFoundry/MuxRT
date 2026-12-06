@@ -1,5 +1,4 @@
 """Cooperative ABI 1 session driver. The plan's adapter owns its execution graph."""
-from copy import deepcopy
 import json
 import os
 from time import perf_counter_ns
@@ -139,18 +138,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
                 result = {"prepared": True}
             elif op == "fixed_ready":
-                verify = getattr(active.runner, "fixed_warmup", None)
-                if fixed_pool is not None and not (verify or active.plan.get("memory_profile") or active.plan.get("warmup") is not None):
-                    raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
-                boundary = verify(deepcopy(active.plan)) if verify else None
-                result = fixed_pool.receipt() if fixed_pool is not None else active.device_receipt
-                if result is None:
-                    report = getattr(active.runner, "fixed_memory_receipt", None)
-                    if report is None:
-                        raise ValueError("backend does not confirm a fixed device allocation")
-                    result = report()
-                if boundary is not None:
-                    result["boundary"] = boundary
+                result = active.fixed_ready(fixed_pool)
             elif op == "profile_memory":
                 from plugins.devices.cuda.profile_memory import snapshot
                 result = snapshot(req["domain"], req["reset"])

@@ -47,7 +47,7 @@ def run(args, package, reference):
             errors = [compare(out, ref) for out, ref in zip(outputs, reference or outputs, strict=True)]
             assert max(errors) <= 1e-6, errors
             rows = []
-            offsets = (1, 5, 3, 7, 2, 6, 4, 8)
+            offsets = args.offset_ms
             for repeat in range(args.repeats):
                 for pos, delay in enumerate(offsets if repeat % 2 == 0 else reversed(offsets)):
                     with socket.socket(socket.AF_UNIX) as client:
@@ -68,7 +68,8 @@ def run(args, package, reference):
                     rows.append(dict(repeat=repeat, delay_ms=delay, actual_offset_ms=1000*(start-accepted),
                                      decision_ms=peer_ms, decision_queue_ms=peer["first_dispatch_ms"],
                                      decision_turn=[tick["dispatch_us"], tick["finish_us"]],
-                                     embedding_ms=out["elapsed_ms"], embedding_turns=turns))
+                                     embedding_ms=out["elapsed_ms"], embedding_turns=turns,
+                                     embedding_phases=[t["phase"] for t in out["trace"]]))
             instances=call(sock, {"instances":True})["instances"]
             return outputs, dict(controller_sha256=digest, input_sha256=sha256(args.input.read_bytes()).hexdigest(),
                                  plan=initial["plan"], bindings=instances[initial["plan"]]["load_report"]["stage_bindings"],
@@ -81,7 +82,11 @@ if __name__ == "__main__":
     for k in ("control","candidate","worker","binary","input","output"):
         parser.add_argument(k,type=Path)
     parser.add_argument("--repeats",type=int,default=4)
+    parser.add_argument("--offset-ms", type=float, nargs="+", default=(1, 5, 3, 7, 2, 6, 4, 8),
+                        help="delays from embedding acceptance to foreground submission")
     args=parser.parse_args()
+    if any(not 0 <= ms < float("inf") for ms in args.offset_ms):
+        parser.error("offsets must be finite and nonnegative")
     reference=None
     starts=[]
     for arm in ("control","candidate","candidate","control"):

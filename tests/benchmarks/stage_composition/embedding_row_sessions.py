@@ -27,7 +27,7 @@ def load_backend(package):
     return backend, bindings, options
 
 
-def check(package, body):
+def check(package, body, *, single_forward=False):
     backend, bindings, options = load_backend(package)
     from runtime import cooperation
     texts = body["texts"]
@@ -41,25 +41,29 @@ def check(package, body):
         sessions = [backend.open("embedding", row) for row in requests]
         path.write_bytes(b"\1")
         turns_by_session = [[backend.step(session)] for session in sessions[:3]]
-        prepared = bindings["encode"]["turn"] == "embedding.cuda.prepared-row-turn"
+        prepared = single_forward or bindings["encode"]["turn"] in (
+            "embedding.cuda.prepared-row-turn", "embedding.cuda.prepared-input-turn")
         if prepared:
             for turns in turns_by_session:
                 assert turns[0]["phase"] == "embedding_prepare" and turns[0]["tokens"] == 0
                 assert turns[0]["work"] == {"unit": "texts", "count": 0}
-            # Cancel one session while it holds prepared inputs, and resume two
-            # interleaved owners while the same graph and tokenizer serve both.
+        if not single_forward:
             for i in (0, 2):
-                turns_by_session[i].append(backend.step(sessions[i]))
-        for i in (0, 2):
-            turn = turns_by_session[i][-1]
-            assert turn["next_phase"] == "embedding" and turn["work"]["count"] == options["row_shape"][0]
+                if prepared:
+                    turns_by_session[i].append(backend.step(sessions[i]))
+                turn = turns_by_session[i][-1]
+                assert turn["next_phase"] == "embedding" and turn["work"]["count"] == options["row_shape"][0]
         sessions[1].close()
         path.write_bytes(b"\0")
         receipts = []
         for i in (3, 2, 0):
             result = backend.step(sessions[i])
             assert result["output"] == controls[i]["output"]
-            turns = [result] if i == 3 else turns_by_session[i] + [result]
+            if single_forward:
+                for field in ("phase", "tokens", "work"):
+                    assert result[field] == controls[i][field]
+                assert result["telemetry"]["samples"] == controls[i]["telemetry"]["samples"]
+            turns = turns_by_session[i] + [result]
             assert sum(r["tokens"] for r in turns) == result["output"]["usage"]["input_tokens"]
             assert sum(r["work"]["count"] for r in turns) == len(texts)
             receipts.append(dict(session=i, rows=len(result["output"]["vectors"]),
@@ -72,5 +76,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("package", "input", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--single-forward", action="store_true",
+                        help="require a preparation boundary followed by the complete encoder result")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(check(args.package.resolve(), json.loads(args.input.read_text())), indent=2)+"\n")
+    args.output.write_text(json.dumps(check(args.package.resolve(), json.loads(args.input.read_text()), single_forward=args.single_forward), indent=2)+"\n")

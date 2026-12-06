@@ -105,10 +105,14 @@ def package_entrypoints(entry, options, selected):
     entries = options.get("stage_entrypoints")
     adapters = [(role, *runner_adapter(role, options[role])) for role in RUNNER_ADAPTER_ROLES if role in options]
     release = ReleaseModules(entry.parent)
-    providers = None
-    if entries is not None or module or any(source == "package" for _, source, _, _ in adapters):
-        if entries is not None:
-            providers = release.stage_providers(selected or {}, entries)
+    providers = release.stage_providers(selected or {}, entries) if entries is not None else None
+    # A release-local implementation and its factory must share Python types.
+    # Dormant exports and installed handles do not own the embedded factory.
+    local_stages = entries and any(
+        isinstance(entries.get(provider), str)
+        for slots in (selected or {}).values() for provider in slots.values()
+    )
+    if module or local_stages or any(source == "package" for _, source, _, _ in adapters):
         factory = getattr(release.module(module or entry.stem),
                           options["package_factory"] if module else "load_model")
     else:

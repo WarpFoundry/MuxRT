@@ -34,6 +34,35 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             env.pop("MUXRT_RELEASE_ROOT", None)
             subprocess.run([sys.executable, "-c", program, directory], env=env, check=True)
 
+    def test_dormant_and_installed_stage_exports_preserve_the_embedded_factory(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            package = work / "package"
+            package.mkdir()
+            (package / "__init__.py").write_text("raise RuntimeError('unused release namespace')\n")
+            entry = package / "muxrt_model.py"
+            entry.write_text(
+                "def load_model(context):\n"
+                "    transform = context['stage_providers'].get('score', {}).get('op', abs)\n"
+                "    def predict(task, value): return transform(value)\n"
+                "    predict.bind_stages = lambda selected: selected\n"
+                "    return predict\n"
+            )
+            exports = {"dormant": "unavailable:transform",
+                       "external": {"source": "installed", "entrypoint": "operator:neg"}}
+            for selected, expected in (({}, 3), ({"score": {"op": "external"}}, -3)):
+                with self.subTest(selected=selected):
+                    options = dict(entry=str(entry), revision="test", stage_entrypoints=exports)
+                    frames = [dict(op="load", plan=dict(compute=["cpu:0"], options=options,
+                                                        stage_bindings=selected)),
+                              dict(op="infer", request=dict(id="one", task="score", input=3))]
+                    wire = subprocess.check_output(
+                        [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                        input="".join(json.dumps(row) + "\n" for row in frames), text=True)
+                    loaded, output = map(json.loads, wire.splitlines())
+                    self.assertIn("ok", loaded)
+                    self.assertEqual(output["ok"]["output"], expected)
+
     def test_nested_worker_binds_release_exports_before_construction_in_both_entrypoints(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)

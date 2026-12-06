@@ -1,0 +1,48 @@
+{
+  "control": {
+    "runs": [
+      {
+        "run": 1,
+        "requests": 48,
+        "decode_tok_s": 372.14591129378937,
+        "request_tok_s": 336.10208990697424
+      },
+      {
+        "run": 2,
+        "requests": 48,
+        "decode_tok_s": 372.24918850067746,
+        "request_tok_s": 336.319320885845
+      }
+    ],
+    "requests": 96,
+    "pooled": {
+      "decode_tok_s": 372.1975427329053,
+      "request_tok_s": 336.210670307329
+    }
+  },
+  "candidate": {
+    "runs": [
+      {
+        "run": 1,
+        "requests": 48,
+        "decode_tok_s": 372.7733373485854,
+        "request_tok_s": 336.6965991696957
+      },
+      {
+        "run": 2,
+        "requests": 48,
+        "decode_tok_s": 372.16244554177183,
+        "request_tok_s": 335.25089742220877
+      }
+    ],
+    "requests": 96,
+    "pooled": {
+      "decode_tok_s": 372.46764096130585,
+      "request_tok_s": 335.97219307508055
+    }
+  },
+  "grants": {
+    "cpu:0": 4096,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 5258
+  }
+}

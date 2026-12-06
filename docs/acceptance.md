@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Ordinary admission on occupied compute queues
+
+With 64 eligible profiles, an occupied-queue poll fell from 6.39 to 5.39 µs and a dispatch with half of the profiles blocked fell from 7.31 to 6.94 µs. The final four-model GPU crossover also compared a package-local prefill handoff. Embedding P95 fell from 12.07 to 10.09 ms and decision P95 from 12.37 to 9.92 ms. Active generation throughput went from 363.52 to 362.63 tokens/s. The experimental handoff remains optional. On the established language deployments all 388 output sequences matched and one of twelve metrics reached its historical high. Physical GPU and NPU execution, overlapping diffusion and speech, Omni inputs and fixed-grant ownership after worker replacement were rechecked. [Measurements, model bindings and release receipts](../tests/evidence/stage-composition/owner-routing/occupied-profiles/README.md)
+
 ## Per-pass scheduling cost and session-owned draft state
 
 With 64 compatible profiles, one scheduling poll evaluated 64 costs and took 6.64 µs, compared with 816 evaluations and 15.00 µs in the control. Both selected the same plan. In a separate real GPU measurement, a two-token request using the DSpark prefix verifier reduced median incremental prefill peak from 38.29 to 19.16 MiB under the same fixed grant. The six frozen language panels matched all 388 reference sequences. The strict historical throughput gate remains open. [Paired runs, device measurements and workload qualification](../tests/evidence/stage-composition/plugin-boundaries/session-anchors/README.md)

@@ -1,0 +1,422 @@
+{
+  "busy": {
+    "control": [
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 152.9921,
+        "profiles": 1,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 2,
+        "poll_ns": 263.1999,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 4,
+        "poll_ns": 448.5857,
+        "profiles": 4,
+        "selected": 2
+      },
+      {
+        "cost_evaluations": 8,
+        "poll_ns": 838.623,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 16,
+        "poll_ns": 1600.0732,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 32,
+        "poll_ns": 3211.2945,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 64,
+        "poll_ns": 6424.5177,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 153.3359,
+        "profiles": 1,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 2,
+        "poll_ns": 265.7525,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 4,
+        "poll_ns": 454.1071,
+        "profiles": 4,
+        "selected": 2
+      },
+      {
+        "cost_evaluations": 8,
+        "poll_ns": 830.0523,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 16,
+        "poll_ns": 1607.2451,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 32,
+        "poll_ns": 3202.2999,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 64,
+        "poll_ns": 6360.7754,
+        "profiles": 64,
+        "selected": 7
+      }
+    ],
+    "pruned": [
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 155.4938,
+        "profiles": 1,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 235.4476,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 378.463,
+        "profiles": 4,
+        "selected": 2
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 703.8223,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 1364.2945,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 2604.9044,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 5329.0707,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 157.3525,
+        "profiles": 1,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 230.7513,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 381.7365,
+        "profiles": 4,
+        "selected": 2
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 710.3983,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 1359.444,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 2656.5489,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "cost_evaluations": 0,
+        "poll_ns": 5446.705,
+        "profiles": 64,
+        "selected": 7
+      }
+    ]
+  },
+  "ready": {
+    "control": [
+      {
+        "blocked": 0,
+        "dispatch_ns": 698.4859,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "blocked": 1,
+        "dispatch_ns": 753.725,
+        "profiles": 2,
+        "selected": 1
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 1280.0807,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 4,
+        "dispatch_ns": 1440.959,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 2228.4655,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "blocked": 8,
+        "dispatch_ns": 2371.6695,
+        "profiles": 16,
+        "selected": 15
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 3960.6322,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "blocked": 16,
+        "dispatch_ns": 4093.2354,
+        "profiles": 32,
+        "selected": 23
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 7442.5553,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "blocked": 32,
+        "dispatch_ns": 7369.2156,
+        "profiles": 64,
+        "selected": 39
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 654.2383,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "blocked": 1,
+        "dispatch_ns": 757.5755,
+        "profiles": 2,
+        "selected": 1
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 1285.7374,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 4,
+        "dispatch_ns": 1433.8143,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 2208.4629,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "blocked": 8,
+        "dispatch_ns": 2340.4954,
+        "profiles": 16,
+        "selected": 15
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 3918.0971,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "blocked": 16,
+        "dispatch_ns": 4037.7635,
+        "profiles": 32,
+        "selected": 23
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 7324.3973,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "blocked": 32,
+        "dispatch_ns": 7259.4788,
+        "profiles": 64,
+        "selected": 39
+      }
+    ],
+    "pruned": [
+      {
+        "blocked": 0,
+        "dispatch_ns": 648.8696,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "blocked": 1,
+        "dispatch_ns": 697.5789,
+        "profiles": 2,
+        "selected": 1
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 1312.2914,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 4,
+        "dispatch_ns": 1430.3057,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 2246.5743,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "blocked": 8,
+        "dispatch_ns": 2226.2709,
+        "profiles": 16,
+        "selected": 15
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 3902.4277,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "blocked": 16,
+        "dispatch_ns": 3852.9691,
+        "profiles": 32,
+        "selected": 23
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 7356.6791,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "blocked": 32,
+        "dispatch_ns": 6965.4584,
+        "profiles": 64,
+        "selected": 39
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 646.8832,
+        "profiles": 2,
+        "selected": 0
+      },
+      {
+        "blocked": 1,
+        "dispatch_ns": 677.3763,
+        "profiles": 2,
+        "selected": 1
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 1289.2413,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 4,
+        "dispatch_ns": 1385.5652,
+        "profiles": 8,
+        "selected": 7
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 2217.1865,
+        "profiles": 16,
+        "selected": 7
+      },
+      {
+        "blocked": 8,
+        "dispatch_ns": 2199.7698,
+        "profiles": 16,
+        "selected": 15
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 3859.6975,
+        "profiles": 32,
+        "selected": 7
+      },
+      {
+        "blocked": 16,
+        "dispatch_ns": 3798.6582,
+        "profiles": 32,
+        "selected": 23
+      },
+      {
+        "blocked": 0,
+        "dispatch_ns": 7262.5798,
+        "profiles": 64,
+        "selected": 7
+      },
+      {
+        "blocked": 32,
+        "dispatch_ns": 6907.9472,
+        "profiles": 64,
+        "selected": 39
+      }
+    ]
+  }
+}

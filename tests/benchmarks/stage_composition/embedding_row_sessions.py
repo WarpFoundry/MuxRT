@@ -27,7 +27,7 @@ def load_backend(package):
     return backend, bindings, options
 
 
-def check(package, body, *, single_forward=False):
+def check(package, body, *, single_forward=False, host_result=False):
     backend, bindings, options = load_backend(package)
     from runtime import cooperation
     texts = body["texts"]
@@ -40,14 +40,22 @@ def check(package, body, *, single_forward=False):
         controls = [backend.step(backend.open("embedding", row)) for row in requests]
         sessions = [backend.open("embedding", row) for row in requests]
         path.write_bytes(b"\1")
-        turns_by_session = [[backend.step(session)] for session in sessions[:3]]
-        prepared = single_forward or bindings["encode"]["turn"] in (
-            "embedding.cuda.prepared-row-turn", "embedding.cuda.prepared-input-turn")
+        turns_by_session = [[backend.step(session)] for session in sessions]
+        prepared = single_forward or host_result or bindings["encode"]["turn"] in (
+            "embedding.cuda.prepared-row-turn", "embedding.cuda.prepared-input-turn", "embedding.cuda.host-delivery-turn")
         if prepared:
             for turns in turns_by_session:
                 assert turns[0]["phase"] == "embedding_prepare" and turns[0]["tokens"] == 0
                 assert turns[0]["work"] == {"unit": "texts", "count": 0}
-        if not single_forward:
+        if host_result:
+            for i in (0, 1, 2, 3):
+                ready = backend.step(sessions[i])
+                assert ready["phase"] == controls[i]["phase"] and ready["next_phase"] == "embedding_delivery"
+                assert "output" not in ready and ready["work"] == controls[i]["work"]
+                assert ready["tokens"] == controls[i]["tokens"]
+                assert ready["telemetry"]["samples"] == controls[i]["telemetry"]["samples"]
+                turns_by_session[i].append(ready)
+        elif not single_forward:
             for i in (0, 2):
                 if prepared:
                     turns_by_session[i].append(backend.step(sessions[i]))
@@ -59,7 +67,10 @@ def check(package, body, *, single_forward=False):
         for i in (3, 2, 0):
             result = backend.step(sessions[i])
             assert result["output"] == controls[i]["output"]
-            if single_forward:
+            if host_result:
+                assert result["phase"] == "embedding_delivery"
+                assert result["work"] == {"unit": "texts", "count": 0} and result["tokens"] == 0
+            elif single_forward:
                 for field in ("phase", "tokens", "work"):
                     assert result[field] == controls[i][field]
                 assert result["telemetry"]["samples"] == controls[i]["telemetry"]["samples"]
@@ -67,7 +78,7 @@ def check(package, body, *, single_forward=False):
             assert sum(r["tokens"] for r in turns) == result["output"]["usage"]["input_tokens"]
             assert sum(r["work"]["count"] for r in turns) == len(texts)
             receipts.append(dict(session=i, rows=len(result["output"]["vectors"]),
-                                 turn_rows=[r["work"]["count"] for r in turns], tokens=result["output"]["usage"]["input_tokens"]))
+                                 phases=[r["phase"] for r in turns], turn_rows=[r["work"]["count"] for r in turns], tokens=result["output"]["usage"]["input_tokens"]))
             sessions[i].close()
         return dict(bindings=bindings, cancelled=1, checked=receipts)
 
@@ -78,5 +89,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--single-forward", action="store_true",
                         help="require a preparation boundary followed by the complete encoder result")
+    parser.add_argument("--host-result", action="store_true",
+                        help="hold complete host outputs across another session before delivery")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(check(args.package.resolve(), json.loads(args.input.read_text()), single_forward=args.single_forward), indent=2)+"\n")
+    args.output.write_text(json.dumps(check(args.package.resolve(), json.loads(args.input.read_text()), single_forward=args.single_forward, host_result=args.host_result), indent=2)+"\n")

@@ -8,12 +8,12 @@ import shutil
 
 
 def stage(source, destination, architecture, shape, *, cls_min_positions=None, row_shape=None,
-          ids_only=False, yield_after_prepare=False, shared_tokenizer=False, graph_io=None, extra_shapes=(), shape_policy="smallest", handoff_all_shapes=False):
+          ids_only=False, yield_after_prepare=False, shared_tokenizer=False, graph_io=None, extra_shapes=(), shape_policy="smallest", handoff_point=None):
     if cls_min_positions is not None and cls_min_positions < 1:
         raise ValueError("CLS projection threshold must be positive")
     if row_shape is not None and cls_min_positions is None:
         raise ValueError("row turns require a CLS position threshold")
-    if (ids_only or yield_after_prepare or handoff_all_shapes) and row_shape is None:
+    if (ids_only or yield_after_prepare or handoff_point) and row_shape is None:
         raise ValueError("row input and handoff providers require a row shape")
     shutil.copytree(source, destination, copy_function=os.link)
     manifest = destination / "muxrt_model.json"
@@ -64,12 +64,15 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
         turn = dict(name="embedding.turn", version=1, attributes={"unit": "texts"})
         stages = target["stage_composition"]
         turn_provider = "embedding.cuda.prepared-row-turn" if yield_after_prepare else "embedding.cuda.row-turn"
-        if handoff_all_shapes:
-            turn_provider = "embedding.cuda.prepared-input-turn"
-            target.setdefault("stage_entrypoints", {})[turn_provider] = "worker.embedding_row_turn:bind_prepared_inputs"
+        if handoff_point:
+            turn_provider, factory = {
+                "prepared": ("embedding.cuda.prepared-input-turn", "worker.embedding_row_turn:bind_prepared_inputs"),
+                "host-result": ("embedding.cuda.host-delivery-turn", "worker.embedding_output_turn:bind"),
+            }[handoff_point]
+            target.setdefault("stage_entrypoints", {})[turn_provider] = factory
         stages["stages"]["encode"]["turn"] = dict(requires=turn, provider=turn_provider)
         stages["providers"][turn_provider] = dict(offers=turn, devices=["cuda"])
-        if handoff_all_shapes:
+        if handoff_point:
             forward = stages["stages"]["encode"]["forward"]["requires"]
             stages["providers"][turn_provider]["requires_slots"] = {"encode": {"forward": forward}}
     if ids_only or shared_tokenizer:
@@ -86,6 +89,10 @@ def stage(source, destination, architecture, shape, *, cls_min_positions=None, r
             target.setdefault("stage_entrypoints", {})[name] = "worker.embedding_row_inputs:bind"
         else:
             stages["providers"][name]["requires_slots"] = {"encode": {"turn": turn}}
+    if handoff_point == "host-result":
+        entry = "worker/embedding_output_turn.py"
+        shutil.copyfile(Path(__file__).with_name("embedding_output_turn.py"), destination / entry)
+        package["files"].append(entry)
     if graph_io:
         stages = target["stage_composition"]
         capture = dict(name="embedding.graph-capture", version=1,
@@ -118,11 +125,13 @@ if __name__ == "__main__":
     selection.add_argument("--shared-tokenizer", action="store_true", help="bind one tokenizer for steps, row turns and batches")
     selection.add_argument("--ids-only", action="store_true", help="bind the host tokenizer for row inputs")
     handoff = parser.add_mutually_exclusive_group()
-    handoff.add_argument("--handoff-all-shapes", action="store_true", help="offer a handoff after tokenization for any input shape")
+    handoff.add_argument("--handoff-all-shapes", dest="handoff_point", action="store_const", const="prepared", help="offer a handoff after tokenization for any input shape")
+    handoff.add_argument("--handoff-before-output", dest="handoff_point", action="store_const", const="host-result",
+                         help="also offer a handoff while the session owns its completed host result")
     handoff.add_argument("--yield-after-prepare", action="store_true", help="offer a handoff before the row graph")
     parser.add_argument("--graph-io", choices=("host-result", "round-trip"),
                         help="select CUDA graph transfers with runner-owned pinned buffers")
     args = parser.parse_args()
     stage(args.source, args.destination, args.architecture, args.shape, cls_min_positions=args.cls_min_positions, row_shape=args.row_shape,
           ids_only=args.ids_only, yield_after_prepare=args.yield_after_prepare, shared_tokenizer=args.shared_tokenizer,
-          graph_io=args.graph_io, extra_shapes=args.extra_shape, shape_policy=args.shape_policy, handoff_all_shapes=args.handoff_all_shapes)
+          graph_io=args.graph_io, extra_shapes=args.extra_shape, shape_policy=args.shape_policy, handoff_point=args.handoff_point)

@@ -48,6 +48,20 @@ flowchart TD
 
 The diagram shows two ways to enter the same instance protocol. A shared service arbitrates among resident models. A standalone SDK instance runs its selected plan directly. In either case the worker calls bound operators locally. A model can expose one stage and keep the rest of its pipeline fused. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Installed and release-local providers](../src/runtime/release_modules.py) · [Activation tests](../tests/plugins/stage_entrypoints.py)
 
+### Scheduling different model families
+
+A stage slot identifies where the package can substitute an implementation. A scheduling boundary identifies where the worker can yield the device and report committed work. A single GPU turn can call several bound stages. Operators and intermediate tensors stay in the worker across those calls.
+
+| Executable package | Package-owned work | Machine-wide decision |
+| --- | --- | --- |
+| Autoregressive generation | Select the target and optional draft stages, verify proposals, and commit the accepted tokens and model state. | Admit sessions against the model's grant and group compatible rows at advertised step boundaries. |
+| Streaming speech | Encode audio and advance the decoder. Confirm the accepted input sequence and retain the stream state. | Route the next chunk to its owner and schedule it against other runnable work using its deadline. |
+| Diffusion | Advance the denoiser and keep the latent on the device. | Between reported steps, choose whether to resume denoising or dispatch another model. |
+| Multimodal | Select compatible vision, audio and text implementations. The package controls modality order and shared state. | Dispatch the instance using its declared resources and reported progress. |
+| Opaque optimized release | Load the matching code, weights and operators together. The package may expose one indivisible forward. | Reserve the fixed resources and dispatch the whole call. An indivisible turn places a lower bound on how soon a competing request can run. |
+
+Continuous batching has responsibilities on both sides. The dispatcher picks compatible requests under the time and memory budget. The model's batch implementation owns row layout and the actual forward. Token verification, KV paging and prefix reuse belong to implementations with the corresponding state semantics. An ASR text decoder can reuse such an implementation when its stage contract matches. Its audio encoder has its own contract. [Batch admission](../src/crates/dispatch/src/queue/batching.rs) · [Stage compatibility](../src/crates/contracts/src/stage_composition.rs) · [Cooperative execution](../src/runtime/cooperation.py)
+
 A socket append has two owners. The access layer validates its sequence number and end flag, then moves the parsed package payload into the scheduling event. The scheduler owns the ordered input boundary. The selected release interprets the payload. A new tensor, audio or multimodal input format can follow this path without adding a parser to machine control. [Socket ingress](../src/crates/muxrt/src/service/transport.rs) · [Input boundaries](../src/crates/dispatch/src/queue/inputs.rs)
 
 When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)

@@ -152,6 +152,27 @@ impl Entry {
 }
 
 impl Dispatcher {
+    // Resident fixed grants survive a scheduling boundary. Only cold fixed
+    // candidates need this projection, shared by all routes in the scan.
+    fn fixed_start_fits(&self) -> impl Fn(usize, &Plan) -> bool + '_ {
+        let held = std::cell::LazyCell::new(|| {
+            resources::fixed_grant_ledger(&self.catalog, &self.residents)
+        });
+        move |i, plan| {
+            plan.fixed_memory.is_none()
+                || self.residents.contains_key(&i)
+                || plan.resident_mib.iter().all(|(d, &mib)| mib <= held.unreserved(d))
+        }
+    }
+
+    fn forecast_routes<'a, 'e>(
+        &'a self,
+        e: &'e Entry,
+    ) -> impl Iterator<Item = (usize, &'a Plan)> + use<'a, 'e> {
+        let fits = self.fixed_start_fits();
+        self.candidate_routes(e).filter(move |(i, p)| fits(*i, p))
+    }
+
     /// Select one compatible route whose current occupants can yield to the new request.
     /// A free independent route takes precedence even if it ranks below the busy one.
     pub fn yield_targets(&self, id: &str, can_signal: impl Fn(usize) -> bool) -> Vec<usize> {
@@ -169,9 +190,7 @@ impl Dispatcher {
         let now = Instant::now();
         let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
         let mut targets = Vec::new();
-        let fixed_grants = std::cell::LazyCell::new(|| {
-            resources::fixed_grant_ledger(&self.catalog, &self.residents)
-        });
+        let fits = self.fixed_start_fits();
         let available = std::cell::LazyCell::new(|| self.available_for_grants());
         let ledger = std::cell::LazyCell::new(|| self.ledger());
         for (route, plan) in routes {
@@ -181,14 +200,8 @@ impl Dispatcher {
                 continue;
             }
             let cold_fixed = plan.fixed_memory.is_some() && !self.residents.contains_key(&route);
-            if cold_fixed {
-                if plan
-                    .resident_mib
-                    .iter()
-                    .any(|(domain, &need)| need > fixed_grants.unreserved(domain))
-                {
-                    continue;
-                }
+            if !fits(route, plan) {
+                continue;
             }
             let mut owners = self
                 .residents
@@ -367,7 +380,7 @@ impl Dispatcher {
             return None;
         }
         let stage = e.next_stage();
-        self.candidate_routes(e)
+        self.forecast_routes(e)
             .map(|(i, p)| {
                 let busy_ms = self.busy_ms(p, now_us);
                 let (point_ms, horizon_ms) = if e.in_step {
@@ -513,7 +526,7 @@ impl Dispatcher {
         let mut longest: Option<f64> = None;
         let mut unknown = false;
         for (i, _) in self
-            .candidate_routes(e)
+            .forecast_routes(e)
             .filter(|(i, _)| self.has_session_slot(e, *i))
         {
             if let Some((turn, finish)) = self.costs(e, i, &stage) {
@@ -545,7 +558,7 @@ impl Dispatcher {
         let stage = e.next_stage();
         let mut queue = None;
         let mut ms = f64::INFINITY;
-        for (i, p) in self.candidate_routes(e) {
+        for (i, p) in self.forecast_routes(e) {
             let [device] = p.compute.as_slice() else {
                 return None;
             };
@@ -701,7 +714,7 @@ impl Dispatcher {
                 || e.input_wait
                 || e.cancelled
                 || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
-                || !self.candidate_routes(e).any(|(i, p)| {
+                || !self.forecast_routes(e).any(|(i, p)| {
                     self.has_session_slot(e, i)
                         && p.compute.iter().any(|d| plan.compute.contains(d))
                 })
@@ -833,7 +846,7 @@ impl Dispatcher {
                 bound
             } else {
                 // With an alternative route the waiting job does not depend on this donor.
-                let mut routes = self.candidate_routes(e);
+                let mut routes = self.forecast_routes(e);
                 let Some((only, _)) = routes.next() else {
                     continue;
                 };
@@ -915,7 +928,7 @@ impl Dispatcher {
                 shared.iter().any(|m| {
                     ms > m.slack_ms.max(0.)
                         && self
-                            .candidate_routes(e)
+                            .forecast_routes(e)
                             .any(|(_, p)| p.compute.iter().any(|d| d == m.queue))
                 })
             }) {

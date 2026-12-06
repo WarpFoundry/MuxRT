@@ -5361,6 +5361,74 @@ fn a_preparation_receipt_makes_a_waiting_request_eligible_to_interrupt() {
 }
 
 #[test]
+fn a_cold_replica_needs_room_in_the_fixed_ledger_to_shorten_a_worker_turn() {
+    for shortfall in [0, 1] {
+        let mut cat = catalog();
+        cat.step_slice_ms = std::num::NonZeroU64::new(80);
+        for p in &mut cat.plans[..2] {
+            p.fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+            p.max_sessions = std::num::NonZeroUsize::new(1);
+        }
+        let peak = cat.plans[0].fixed_peak()["gpu"] + cat.plans[1].fixed_peak()["gpu"];
+        cat.devices.insert("gpu".into(), peak - shortfall);
+        cat.plans[2].model = "other".into();
+        // Either eligible foreground forward needs more than its remaining deadline.
+        for p in &mut cat.plans[1..] {
+            p.step_ms = 1000;
+        }
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.add(job("background", "large", 0)).unwrap();
+        let active = step(&mut d, "background");
+        let mut occupied = job("cpu-work", "other", 8);
+        occupied.plan = Some(d.catalog.plans[2].id.clone());
+        d.add(occupied).unwrap();
+        let cpu = step(&mut d, "cpu-work");
+        let mut urgent = job("urgent", "other", 4);
+        urgent.deadline_ms = Some(500);
+        d.add(urgent).unwrap();
+        assert!(d.fixed_capacity_denials().is_empty());
+        assert_eq!(
+            d.step_budget(&active).unwrap().remaining_ms(),
+            if shortfall == 0 { 0. } else { 80. }
+        );
+        assert!(d.next_action().is_none());
+        done(&mut d, &cpu, true);
+        let foreground = step(&mut d, "urgent");
+        assert_eq!(foreground.plan(), 2);
+        done(&mut d, &foreground, true);
+        done(&mut d, &active, true);
+    }
+}
+
+#[test]
+fn a_fast_unstartable_replica_cannot_supply_the_foreground_cost_estimate() {
+    let mut cat = catalog();
+    cat.step_slice_ms = std::num::NonZeroU64::new(80);
+    cat.plans[2] = cat.plans[1].clone();
+    cat.plans[2].id = "smaller".into();
+    cat.plans[2].resident_mib.insert("gpu".into(), 69);
+    cat.plans[1].step_ms = 1;
+    cat.plans[2].step_ms = 1000;
+    for p in &mut cat.plans {
+        p.fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+        p.max_sessions = std::num::NonZeroUsize::new(1);
+    }
+    let capacity = cat.plans[0].fixed_peak()["gpu"] + cat.plans[2].fixed_peak()["gpu"];
+    cat.devices.insert("gpu".into(), capacity);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("background", "large", 0)).unwrap();
+    let active = step(&mut d, "background");
+    let mut urgent = job("urgent", "other", 4);
+    urgent.deadline_ms = Some(500);
+    d.add(urgent).unwrap();
+    assert_eq!(d.step_budget(&active).unwrap().remaining_ms(), 0.);
+    done(&mut d, &active, false);
+    let next = step(&mut d, "urgent");
+    assert_eq!(next.plan(), 2);
+    done(&mut d, &next, true);
+}
+
+#[test]
 fn a_free_queue_can_suppress_a_yield_only_if_its_fixed_grant_fits_now() {
     for warm in [false, true] {
         let mut cat = catalog();

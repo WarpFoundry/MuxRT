@@ -16,7 +16,10 @@ def trial(root, mode, python, binary):
     entry = "terminal_profile_worker.py"
     shutil.copyfile(ROOT / "tests/fixtures" / entry, root / entry)
     target = dict(python_worker=entry, resident_mib={"$device": 512}, work_mib={"$device": 128},
-                  session_mib={}, memory_profile=dict(cases=[dict(task="scale", inputs=[[1, 3]], steps=3)]))
+                  session_mib={}, batch={"scale": 2}, memory_profile=dict(cases=[
+                      dict(task="scale", inputs=[[1, 3]], steps=3),
+                      dict(task="scale", inputs=[[2, 4], [-3, 7]]),
+                  ]))
     manifest = dict(abi=1, model="terminal", tasks=["scale"], files=[entry], targets={"cuda": target})
     (root / "muxrt_model.json").write_text(json.dumps(manifest))
     deployment = dict(models=[dict(path=str(root), outside_pool_mib=192, prewarm=False)])
@@ -30,7 +33,8 @@ def trial(root, mode, python, binary):
         assert reply.get("ok") == [8, -4], reply
         instance = call(socket, {"instances": True})["instances"][plan]
         profile = instance["lifecycle"]["memory_profile"]
-        case, = profile["cases"]
+        case, paired = profile["cases"]
+        assert paired["width"] == 2 and paired["executed_steps"] == 1
         assert profile["source"] == "measured" and case["executed_steps"] == 1
         grant = instance["load_report"]["fixed_memory"]
         assert grant["receipt"]["backed_bytes"] > 0 and instance["state"] == "ready"
@@ -40,11 +44,12 @@ def trial(root, mode, python, binary):
     assert len(commands) == 2
     for ops in commands.values():
         assert [op for op, job in ops if job == "profile-0-0"] == ["infer"]
+        assert [job for op, job in ops if op == "batch"] == [["profile-1-0", "profile-1-1"]]
         assert all(op not in ("open", "tick", "cancel") for op, _ in ops)
     live, = [ops for ops in commands.values() if ["infer", "actual"] in ops]
     assert live.index(["infer", "profile-0-0"]) < live.index(["fixed_ready", None]) < live.index(["infer", "actual"])
     return dict(mode=mode, controller_sha256=digest, output=reply["ok"], commands=commands,
-                profile_case=case, fixed_memory=grant)
+                profile_case=case, batch_case=paired, fixed_memory=grant)
 
 
 if __name__ == "__main__":

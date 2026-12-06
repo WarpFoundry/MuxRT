@@ -15,7 +15,8 @@ def serve():
             frame = json.loads(line)
             op = frame["op"]
             job = frame.get("request", {})
-            print(json.dumps([os.getpid(), op, job.get("id")]), file=log)
+            ids = [r["id"] for r in frame["requests"]] if op == "batch" else job.get("id")
+            print(json.dumps([os.getpid(), op, ids]), file=log)
             reply = {}
             if op == "hello":
                 reply["ok"] = dict(abi=1, stateless_infer=mode == "hello")
@@ -26,6 +27,14 @@ def serve():
             elif op == "infer":
                 values = torch.tensor(job["input"], device=weight.device)
                 reply["ok"] = dict(phase="scale", output=(values * weight).tolist())
+            elif op == "batch":
+                rows = frame["requests"]
+                assert all(r["model"] == "terminal" and r["task"] == "scale" for r in rows)
+                values = torch.tensor([r["input"] for r in rows], device=weight.device)
+                outputs = (values * weight).tolist()
+                assert outputs == [[4, 8], [-6, 14]]
+                reply["ok"] = [dict(id=r["id"], ok=dict(phase="scale", output=value))
+                               for r, value in zip(rows, outputs, strict=True)]
             elif op == "profile_memory":
                 reply["ok"] = profile_memory(frame["domain"], frame["reset"])
             elif op == "prepare_fixed_pool":

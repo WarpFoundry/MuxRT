@@ -1,0 +1,298 @@
+{
+  "before": [
+    [
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.10231299838051
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.27818802790716
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.48422097042203
+      }
+    ],
+    [
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.48858701065183
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.016087021678686
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.92032702686265
+      }
+    ],
+    [
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.31450204132125
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.93457899801433
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.14462001435459
+      }
+    ],
+    [
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.22146402206272
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.53666904149577
+      },
+      {
+        "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          8
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 33.72676204890013
+      }
+    ]
+  ],
+  "current": [
+    [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.4269669451750815
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.541493020951748
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.957901022862643
+      }
+    ],
+    [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.373974050395191
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.143000977113843
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.183822999242693
+      }
+    ],
+    [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.8259199829772115
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.284276034217328
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.516287997830659
+      }
+    ],
+    [
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": false,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.659504978917539
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": false,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 5.320465948898345
+      },
+      {
+        "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+        "urgent_during_load": true,
+        "still_loading_at_reply": true,
+        "cooperative_turns": [
+          1,
+          7
+        ],
+        "terminal_completed": true,
+        "foreground_plan": "alternative",
+        "foreground_after_release_ms": 4.339155973866582
+      }
+    ]
+  ]
+}

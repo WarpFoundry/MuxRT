@@ -1,0 +1,53 @@
+{
+  "npu": {
+    "before": {
+      "controller_sha256": "1aee070a66564990acde9f706e5d830c27c6b8d380e93d97e4d055b136415d6d",
+      "preferred_device": "npu:0000:00:0b.0",
+      "foreground_device": "cpu:0",
+      "cpu_max_abs_error": 3.0517578125e-05,
+      "npu_max_abs_error": 0.05233001708984375,
+      "background_turns": [
+        8
+      ]
+    },
+    "current": {
+      "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+      "preferred_device": "npu:0000:00:0b.0",
+      "foreground_device": "cpu:0",
+      "cpu_max_abs_error": 3.0517578125e-05,
+      "npu_max_abs_error": 0.05233001708984375,
+      "background_turns": [
+        1,
+        7
+      ]
+    }
+  },
+  "cuda": {
+    "controller_sha256": "f1924afa28c1341b993eefb92391385701754bee3ba1b6f164922bae150c7a82",
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "reserved_mib": [
+      1024,
+      1024
+    ],
+    "sampled_mib": [
+      1023,
+      1024,
+      2048
+    ],
+    "hint_at_shortfall": false,
+    "background": {
+      "turns": [
+        1,
+        2
+      ],
+      "value": 3
+    },
+    "foreground": {
+      "turns": [
+        5
+      ],
+      "value": 5
+    },
+    "foreground_ran_between_turns": true
+  }
+}

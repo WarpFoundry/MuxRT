@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Device placement and foreground handoff across replicas
+
+The catalog binds only eligible queues and applies CUDA profiling overrides by physical pool. The instance reports its negotiated execution mode to machine control. With two busy replicas, an urgent request reached a safe point after one of eight background units on both the controlled service and an Intel NPU plus CPU setup. The controlled median fell from 33.27 to 4.54 ms with both replicas loaded. The four-model GPU replay met its speech deadline, while decision P95 increased from 10.35 to 11.27 ms. Six frozen generation panels matched all 388 sequences. The twelve historical language rate records and five mixed-service records remain open. [Measurements and reproduction](../tests/evidence/stage-composition/owner-routing/terminal-handoff/README.md)
+
 ## Session ownership across a worker batch
 
 The worker closes completed rows before sampling surviving model state. The scheduler applies the full receipt before advertising capacity. Streaming input boundaries keep their sessions live. CUDA diffusion, native CUDA, Intel NPU and Omni stage execution passed. All 388 frozen generation outputs matched. The twelve language throughput maxima and five mixed-workload records remain open. [Measurements, fixtures and hardware receipts](../tests/evidence/stage-composition/plugin-boundaries/batch-session-ownership/README.md)

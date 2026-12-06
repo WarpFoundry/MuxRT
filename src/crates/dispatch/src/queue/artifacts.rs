@@ -124,7 +124,7 @@ impl Dispatcher {
                     .plans
                     .iter()
                     .enumerate()
-                    .any(|(i, p)| self.eligible_route(e, i, p) && self.fits_alone(i, p, &e.job))
+                    .any(|(i, p)| self.live_route(e, i, p) && self.fits_alone(i, p, &e.job))
             })
             .collect();
         for id in &denied {

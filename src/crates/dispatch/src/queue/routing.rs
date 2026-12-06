@@ -188,15 +188,15 @@ impl Dispatcher {
     }
 
     pub(super) fn candidate(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
-        (entry.bound.is_some() || !entry.open_blockers.contains(&i))
+        p.accepts(&entry.job)
+            && (entry.bound.is_some() || !entry.open_blockers.contains(&i))
             && (!self.awaiting_start_samples(i) || self.residents.contains_key(&i))
-            && self.eligible_route(entry, i, p)
+            && self.live_route(entry, i, p)
     }
 
-    pub(super) fn eligible_route(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
+    pub(super) fn live_route(&self, entry: &Entry, i: usize, p: &Plan) -> bool {
         entry.bound.is_none_or(|owner| owner == i)
             && entry.parked.as_ref().is_none_or(|h| h.plan == i)
-            && p.accepts(&entry.job)
             && !self.awaiting_queue_probe(p)
             && !self.invalidated.contains_key(&i)
             && (p.compatible(&self.catalog) || (entry.cancelled && entry.bound == Some(i)))

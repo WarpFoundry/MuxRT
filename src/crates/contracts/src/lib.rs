@@ -514,12 +514,17 @@ impl Plan {
     }
 
     pub fn matches_selector(&self, r: &Request) -> bool {
-        self.tasks.contains(&r.task) && self.matches_deployment(r)
+        r.model.as_ref().is_none_or(|m| m == &self.model)
+            && self.tasks.contains(&r.task)
+            && self.matches_target(r)
     }
 
     pub fn matches_deployment(&self, r: &Request) -> bool {
-        r.model.as_ref().is_none_or(|m| m == &self.model)
-            && r.revision
+        r.model.as_ref().is_none_or(|m| m == &self.model) && self.matches_target(r)
+    }
+
+    fn matches_target(&self, r: &Request) -> bool {
+        r.revision
                 .as_deref()
                 .is_none_or(|id| self.revision() == Some(id))
             && r.plan.as_ref().is_none_or(|id| id == &self.id)

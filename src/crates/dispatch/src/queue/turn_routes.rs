@@ -42,8 +42,8 @@ impl Dispatcher {
         };
         let now = Instant::now();
         let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
-        let mut targets = Vec::new();
-        let mut waiting_for_load = false;
+        let mut targets: Option<Vec<usize>> = None;
+        let mut confirmed = false;
         let fits = self.fixed_start_fits();
         let available = std::cell::LazyCell::new(|| self.available_for_grants());
         let ledger = std::cell::LazyCell::new(|| self.ledger());
@@ -81,7 +81,7 @@ impl Dispatcher {
                 }
                 return Vec::new();
             }
-            if targets.is_empty() || waiting_for_load {
+            if !confirmed {
                 let mut starting = false;
                 let mut blockers = Vec::new();
                 for (&owner, resident) in owners {
@@ -106,15 +106,23 @@ impl Dispatcher {
                 {
                     continue;
                 }
-                // A loaded owner can act on its hint now. An opening worker
-                // may stay inside model initialization past this request's deadline.
-                if !blockers.is_empty() && (targets.is_empty() || !starting) {
-                    targets = blockers;
-                    waiting_for_load = starting;
+                if blockers.is_empty() {
+                    continue;
+                }
+                if !starting {
+                    // The first confirmed route can act on the hint now.
+                    targets = Some(blockers);
+                    confirmed = true;
+                } else if let Some(pending) = &mut targets {
+                    // LOAD order is unknown. Arm only owners shared by all
+                    // tentative routes until an activation selects a live route.
+                    pending.retain(|owner| blockers.contains(owner));
+                } else {
+                    targets = Some(blockers);
                 }
             }
         }
-        targets
+        targets.unwrap_or_default()
     }
 
     fn can_yield_to(

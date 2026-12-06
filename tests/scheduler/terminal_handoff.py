@@ -47,7 +47,7 @@ def entered(gate):
         sleep(0.001)
 
 
-def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=False):
+def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=False, cooperative_preferred=False):
     with TemporaryDirectory() as directory:
         root = Path(directory)
         plugins = {}
@@ -83,6 +83,8 @@ def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=Fals
         ]
         if cold:
             plans[0]["options"] = dict(load_gate=str(load))
+        if cooperative_preferred:
+            plans[0]["plugin"] = "steps"
         iterative_load = root / "iterative-load"
         if both_loading:
             plans[1]["options"] = dict(load_gate=str(iterative_load))
@@ -119,7 +121,7 @@ def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=Fals
             )
             try:
                 entered(iterative_load if both_loading else segment)
-                held = pool.submit(run, "opaque", gate=str(forward))
+                held = pool.submit(run, "opaque", gate=str(forward), limit=8)
                 if both_loading:
                     # The preferred owner waits behind the cooperative owner's startup lock.
                     until = monotonic() + 5
@@ -176,14 +178,18 @@ def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=Fals
                 load.touch()
                 segment.touch()
                 forward.touch()
-            assert held.result(timeout=5)["ok"] == 1
+            late = held.result(timeout=5)
+            assert late["ok"] == (8 if cooperative_preferred else 1)
+            late_turns = [row["work"]["count"] for row in late["trace"]]
+            if cooperative_preferred:
+                assert late_turns == ([1, 7] if previous else [8]), late_turns
             return dict(
                 controller_sha256=digest,
                 urgent_during_load=cold,
                 still_loading_at_reply=keep_loading,
                 cooperative_loading_at_arrival=both_loading,
                 cooperative_turns=counts,
-                terminal_completed=True,
+                **({"late_cooperative_turns": late_turns} if cooperative_preferred else {"terminal_completed": True}),
                 foreground_plan=answer["plan"],
                 foreground_after_release_ms=foreground_ms,
             )
@@ -193,12 +199,14 @@ if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     previous = "--previous" in sys.argv[2:]
     cases = [(False, False, False), (True, False, False), (True, True, False)]
-    if "--concurrent-load" in sys.argv[2:]:
+    cooperative_preferred = "--both-cooperative" in sys.argv[2:]
+    if "--concurrent-load" in sys.argv[2:] or cooperative_preferred:
         cases = [(True, True, True)]
     print(
         json.dumps(
             [
-                trial(binary, cold, previous=previous, keep_loading=held, both_loading=both)
+                trial(binary, cold, previous=previous, keep_loading=held, both_loading=both,
+                      cooperative_preferred=cooperative_preferred)
                 for cold, held, both in cases
             ],
             indent=2,

@@ -63,10 +63,7 @@ impl YieldHint {
     /// while the preferred owner's activation is still pending.
     pub(super) fn loaded(&mut self, terminal_opens: bool) -> bool {
         self.terminal_opens = terminal_opens;
-        match self.turn {
-            Turn::Open if terminal_opens => self.requested,
-            _ => self.can_handoff() && !self.requested,
-        }
+        matches!(self.turn, Turn::Open | Turn::Resumable)
     }
 
     pub(super) fn set(&mut self, requested: bool) {

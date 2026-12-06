@@ -1,0 +1,11 @@
+{
+  "controller_sha256": "bc7a9e933373eac6bf4a7ae0e49758486c210d30344cbae8d79485705f8419f2",
+  "screen_controller_sha256": "3ecfea49223e7a7e805b747cbc3cad0aa2e98aadb80ad264175190856fc24fd7",
+  "sdk_sha256": "083daf20b21771edd0a08c3d0f664be33c04119f15c0ce93a0c5f5718f890931",
+  "rust_tests": {
+    "workspace": 198,
+    "sdk": 11
+  },
+  "python_plugin_tests": 24,
+  "local_stage_placement_passed": true
+}

@@ -1,0 +1,272 @@
+{
+  "padded": {
+    "attached": {
+      "checked": [
+        {
+          "session": 3,
+          "exact_elements": 4608000
+        },
+        {
+          "session": 2,
+          "exact_elements": 4608000
+        },
+        {
+          "session": 0,
+          "exact_elements": 4608000
+        }
+      ],
+      "input_bytes": [
+        1920000,
+        1920000,
+        1920000,
+        1920000
+      ],
+      "window_edges": [
+        {
+          "samples": 480000,
+          "elements": 4608000
+        },
+        {
+          "samples": 1,
+          "elements": 4608000
+        }
+      ],
+      "cancelled_session": 1,
+      "boundaries": [
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 352000
+            }
+          }
+        },
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 352000
+            }
+          }
+        },
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 32000
+            }
+          }
+        }
+      ],
+      "observed_cuts": [
+        {
+          "phase": "asr_encoder_input",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          }
+        },
+        {
+          "phase": "asr_encoder_layers",
+          "work": {
+            "unit": "layers",
+            "count": 2
+          }
+        }
+      ],
+      "cancelled_at_layer": [
+        1
+      ]
+    },
+    "detached": {
+      "detached": true,
+      "checked": [
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        }
+      ],
+      "input_bytes": [
+        1920000,
+        1920000,
+        1920000,
+        1920000
+      ],
+      "window_edges": [
+        {
+          "samples": 480000,
+          "elements": 4608000
+        },
+        {
+          "samples": 1,
+          "elements": 4608000
+        }
+      ]
+    }
+  },
+  "compact": {
+    "attached": {
+      "checked": [
+        {
+          "session": 3,
+          "exact_elements": 4608000
+        },
+        {
+          "session": 2,
+          "exact_elements": 4608000
+        },
+        {
+          "session": 0,
+          "exact_elements": 4608000
+        }
+      ],
+      "input_bytes": [
+        704000,
+        704000,
+        64000,
+        128000
+      ],
+      "window_edges": [
+        {
+          "samples": 480000,
+          "elements": 4608000
+        },
+        {
+          "samples": 1,
+          "elements": 4608000
+        }
+      ],
+      "cancelled_session": 1,
+      "boundaries": [
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 352000
+            }
+          }
+        },
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 352000
+            }
+          }
+        },
+        {
+          "phase": "asr_encoder_input",
+          "next_phase": "asr_encode",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          },
+          "telemetry": {
+            "session_allocated_bytes": {
+              "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 2304000,
+              "cpu:0": 32000
+            }
+          }
+        }
+      ],
+      "observed_cuts": [
+        {
+          "phase": "asr_encoder_input",
+          "work": {
+            "unit": "audio_samples",
+            "count": 480000
+          }
+        },
+        {
+          "phase": "asr_encoder_layers",
+          "work": {
+            "unit": "layers",
+            "count": 2
+          }
+        }
+      ],
+      "cancelled_at_layer": [
+        1
+      ]
+    },
+    "detached": {
+      "detached": true,
+      "checked": [
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        },
+        {
+          "elements": 4608000,
+          "host_fences": 0
+        }
+      ],
+      "input_bytes": [
+        704000,
+        704000,
+        64000,
+        128000
+      ],
+      "window_edges": [
+        {
+          "samples": 480000,
+          "elements": 4608000
+        },
+        {
+          "samples": 1,
+          "elements": 4608000
+        }
+      ]
+    }
+  }
+}

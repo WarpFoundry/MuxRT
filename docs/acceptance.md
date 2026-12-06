@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Deploying multiple profiles of one release
+
+Local and indexed deployments loaded two encoder profiles with independent session caps, workers and fixed grants. A one-second audio input transferred 64,000 bytes under the compact profile. Pooled decision P95 on the four-model replay changed from 12.23 to 10.80 ms, and generation P95 changed from 368.46 to 370.57 ms. [Placement, output fidelity and shared GPU measurements](../tests/evidence/stage-composition/owner-routing/encoder-window-profiles/README.md)
+
 ## Session capacity and width-one dispatch
 
 With 512 unrelated queued jobs and a two-session cap, cold-replica handoff selection took 177 ns and the width-one batch check took 64 ns. The four-model GPU crossover reproduced the reference outputs, with different latency changes across roles. Six language panels matched 388 outputs and reached 0/12 historical rates. [Controlled cost, arrival ordering and device replays](../tests/evidence/stage-composition/owner-routing/session-capacity/README.md)

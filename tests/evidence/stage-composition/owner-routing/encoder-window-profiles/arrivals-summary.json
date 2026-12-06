@@ -1,0 +1,32 @@
+{
+  "padded": {
+    "decision_wall_ms": {
+      "median": 2.9290689853951335,
+      "p95": 4.344090993981808
+    },
+    "decision_queue_ms": {
+      "median": 1.5013355,
+      "p95": 3.028031
+    },
+    "audio_service_ms": {
+      "median": 26.276953499999998,
+      "p95": 27.998774
+    },
+    "observations": 64
+  },
+  "compact": {
+    "decision_wall_ms": {
+      "median": 2.640482533024624,
+      "p95": 4.239019006490707
+    },
+    "decision_queue_ms": {
+      "median": 1.3496299999999999,
+      "p95": 2.85436
+    },
+    "audio_service_ms": {
+      "median": 26.851353500000002,
+      "p95": 28.224603000000002
+    },
+    "observations": 64
+  }
+}

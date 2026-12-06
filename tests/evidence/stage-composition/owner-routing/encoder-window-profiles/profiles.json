@@ -1,0 +1,202 @@
+{
+  "local": {
+    "controller_sha256": "bc7a9e933373eac6bf4a7ae0e49758486c210d30344cbae8d79485705f8419f2",
+    "source": "directory",
+    "revision": "a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2",
+    "plans": {
+      "compact": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact",
+      "padded": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded"
+    },
+    "bindings": {
+      "compact": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.compact-window"
+        }
+      },
+      "padded": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.split-graph"
+        }
+      }
+    },
+    "instances": {
+      "compact": {
+        "pid": 1305820,
+        "grant": {
+          "cpu:0": 1056,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+        }
+      },
+      "padded": {
+        "pid": 1305873,
+        "grant": {
+          "cpu:0": 1040,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+        }
+      }
+    },
+    "both_grants": {
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      },
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact": {
+        "cpu:0": 1056,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+      }
+    },
+    "surviving_grant": {
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact": {
+        "cpu:0": 1056,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+      }
+    },
+    "routed_while_full": {
+      "padded": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact",
+      "compact": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded"
+    },
+    "final_grants": {},
+    "token_ids": [
+      400,
+      370,
+      452,
+      7177,
+      6280,
+      1029,
+      406,
+      437,
+      428,
+      1941,
+      393,
+      360,
+      337,
+      291,
+      1029,
+      437,
+      291,
+      393,
+      360,
+      337,
+      428,
+      1941,
+      13
+    ],
+    "sdk": {
+      "binary_sha256": "083daf20b21771edd0a08c3d0f664be33c04119f15c0ce93a0c5f5718f890931",
+      "matched_profiles": [
+        "compact",
+        "padded"
+      ]
+    }
+  },
+  "index": {
+    "controller_sha256": "bc7a9e933373eac6bf4a7ae0e49758486c210d30344cbae8d79485705f8419f2",
+    "source": "index",
+    "revision": "a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2",
+    "plans": {
+      "compact": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact",
+      "padded": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded"
+    },
+    "bindings": {
+      "compact": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.compact-window"
+        }
+      },
+      "padded": {
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "tokens": "whisper.decoder.session-graph",
+          "turn": "whisper.decoder.turn-report"
+        },
+        "encode": {
+          "forward": "whisper.waveform.split-graph"
+        }
+      }
+    },
+    "instances": {
+      "compact": {
+        "pid": 1306800,
+        "grant": {
+          "cpu:0": 1056,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+        }
+      },
+      "padded": {
+        "pid": 1306847,
+        "grant": {
+          "cpu:0": 1040,
+          "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+        }
+      }
+    },
+    "both_grants": {
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded": {
+        "cpu:0": 1040,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 936
+      },
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact": {
+        "cpu:0": 1056,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+      }
+    },
+    "surviving_grant": {
+      "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact": {
+        "cpu:0": 1056,
+        "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 968
+      }
+    },
+    "routed_while_full": {
+      "padded": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=compact",
+      "compact": "whisper-tiny@a70eefd3a172fc71f1da36961cb116a86f34b21f6344feeeebf67a16efa2f7a2@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=padded"
+    },
+    "final_grants": {},
+    "token_ids": [
+      400,
+      370,
+      452,
+      7177,
+      6280,
+      1029,
+      406,
+      437,
+      428,
+      1941,
+      393,
+      360,
+      337,
+      291,
+      1029,
+      437,
+      291,
+      393,
+      360,
+      337,
+      428,
+      1941,
+      13
+    ],
+    "sdk": {
+      "binary_sha256": "083daf20b21771edd0a08c3d0f664be33c04119f15c0ce93a0c5f5718f890931",
+      "matched_profiles": [
+        "compact",
+        "padded"
+      ]
+    }
+  }
+}

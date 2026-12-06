@@ -622,7 +622,7 @@ turn = bind(model.committed_step, phase="denoise", max_steps=4)
 model.step = model.step_with_budget = turn
 ```
 
-The model must commit each step before returning progress. A plain same-phase work report allows another iteration. The worker checks the elapsed budget and the instance's yield signal between iterations. An output, new phase announcement, input boundary, resource report or other additional fields return control to the host. The final report includes all work completed in that turn. Model tensors and caches stay with the session. The time allowance is soft because one device step must finish before the model can yield. A single-step or opaque package can use its existing worker entrypoint.
+Each repeated step must fit the current workspace grant and commit its device work before returning progress. If the next step needs a new grant, return its resource report at that boundary. A plain same-phase work report allows another iteration. The worker checks the elapsed budget and the instance's yield signal between iterations. An output, new phase announcement, input boundary, resource report or other additional fields return control to the host. The final report includes all work completed in that turn. Model tensors and caches stay with the session. The time allowance is soft because one device step must finish before the model can yield. A single-step or opaque package can use its existing worker entrypoint.
 
 #### Configuration and live handles during activation
 

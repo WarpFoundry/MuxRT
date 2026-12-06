@@ -24,16 +24,22 @@ class Sampler:
         self.graphs = context["provider"]["graphs"]
         self.load_report = {"npu_graph_storage": context["provider"]["storage"]}
         self.device = context["device"]
+        self.stages = context.get("stage_providers", {})
 
     def graph_at(self, index):
         return self.graphs[str(index)]
 
     def bind_stages(self, selected):
         expected = {"denoise": {"step": "compiled-ddim"}}
+        turn = self.stages.get("denoise", {}).get("turn")
+        if turn is not None:
+            expected["denoise"]["turn"] = selected["denoise"]["turn"]
         if selected != expected:
             raise ValueError("unsupported NPU denoising stage")
         ordered = tuple(self.graph_at(i) for i in range(len(self.graphs)))
         self.graph_at = ordered.__getitem__
+        if turn is not None:
+            self.step = self.step_with_budget = turn(self.step, phase="denoise", max_steps=len(ordered))
         return expected
 
     def open(self, task, data):

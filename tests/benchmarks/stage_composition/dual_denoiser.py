@@ -19,7 +19,7 @@ def declaration(source):
     )
 
 
-def stage(compiled, destination):
+def stage(compiled, destination, *, bounded_turn=False):
     example = ROOT / "examples/latent_denoiser"
     source = example / "muxrt_model.py"
     target = declaration(source.read_text())
@@ -38,6 +38,13 @@ def stage(compiled, destination):
         stages={"denoise": {"step": dict(requires=contract, provider="compiled-ddim")}},
         providers={"compiled-ddim": dict(offers=contract, devices=["npu"])},
     )
+    if bounded_turn:
+        name = "muxrt.committed-turn"
+        turn = dict(name=name, version=1)
+        composition = npu["stage_composition"]
+        composition["stages"]["denoise"]["turn"] = dict(provider=name, requires=turn)
+        composition["providers"][name] = dict(offers=turn, devices=["npu"])
+        npu["stage_entrypoints"] = {name: dict(source="installed", entrypoint="runtime.cooperation:bind_turn")}
     target["targets"]["cuda"]["files"] = ["cuda_model.py", "weights.bin"]
     target["targets"]["intel-npu"] = dict(npu, files=files)
     target["files"] += ["cuda_model.py", *files]
@@ -56,5 +63,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("compiled", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--bounded-turn", action="store_true")
     args = parser.parse_args()
-    stage(args.compiled, args.destination)
+    stage(args.compiled, args.destination, bounded_turn=args.bounded_turn)

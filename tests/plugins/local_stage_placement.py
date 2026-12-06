@@ -110,6 +110,22 @@ def trial():
             fail = subprocess.run(cmd, text=True, capture_output=True)
             assert fail.returncode and "encode.compute" in fail.stderr, fail.stderr
 
+        # A legacy catalog can mix an unmanaged candidate and an explicitly fixed one.
+        elastic = json.loads(json.dumps(target))
+        elastic["stage_composition"]["providers"]["local"]["memory_backings"] = ["unmanaged"]
+        manifest["targets"]["dual-queue"] = [
+            dict(target, profile="requires-default-grant"),
+            dict(target, profile="explicit-grant", outside_pool_mib=0, max_sessions=1),
+            dict(elastic, profile="unmanaged"),
+        ]
+        spec.write_text(json.dumps(manifest))
+        legacy = json.loads(subprocess.check_output([
+            sys.executable, ROOT / "tools/catalog.py", root, "--device-plugin", device,
+            "--device", "cuda:a", "--legacy-elastic",
+        ]))
+        fixed = {p["profile"]: p.get("fixed_memory") for p in legacy["plans"]}
+        assert fixed == {"explicit-grant": {"outside_pool_mib": 0}, "unmanaged": None}, fixed
+
         # Both packages support both queues. A fixed placement should invoke just its binder.
         device.write_text(DEVICE + """
 from pathlib import Path

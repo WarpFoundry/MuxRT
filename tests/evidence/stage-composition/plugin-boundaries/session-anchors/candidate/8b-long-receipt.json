@@ -1,0 +1,79 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@cf9a9c17ec7b257155699c910ef707e839e8c0df68ea7a2b03a4a26ca5027d43@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "cf9a9c17ec7b257155699c910ef707e839e8c0df68ea7a2b03a4a26ca5027d43",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 1695386,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "rank": "associative-markov"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 587.3683509998955,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 41.10942000988871,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 40.83274002186954,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 61.227969999890774,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 6865.977429959457,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "59ec293c7ff256b7889071fb1bc3a85d9f4e10b8e3f99a728f409d594f40ac7f",
+  "scheduler_policy": "interactive",
+  "controller_sha256": "8935656f98439e5dd4475734dbdde7de4d0534e754cd58828a0c100ce34cb52a"
+}

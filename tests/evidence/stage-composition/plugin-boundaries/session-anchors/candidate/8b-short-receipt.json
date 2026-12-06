@@ -1,0 +1,104 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@c7da82202fb03efcbb9e3c473ce1582dc7d0d4a416714ab459d201908649c391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23",
+  "revision": "c7da82202fb03efcbb9e3c473ce1582dc7d0d4a416714ab459d201908649c391",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 42,
+  "worker": {
+    "pid": 1693710,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "rank": "associative-markov",
+        "tree_projection": "projected-tree"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 785.815515962895,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 42.221645009703934,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 155.0559690222144,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 63.22353397263214,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    },
+    "plugin_warmup_cases": {
+      "speculative_decoding": [
+        {
+          "ready": true,
+          "verification_steps": 2
+        },
+        {
+          "ready": true,
+          "verification_steps": 2
+        },
+        {
+          "ready": true,
+          "verification_steps": 2
+        },
+        {
+          "ready": true,
+          "verification_steps": 2
+        },
+        {
+          "ready": true,
+          "verification_steps": 2
+        }
+      ]
+    }
+  },
+  "manual_start_to_ready_ms": 12300.07548397407,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 64,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "cff7a4746a3a7e1257ab1ab038215ad57248f3b9df8b0f2fcc41006e6316b3de",
+  "scheduler_policy": "interactive",
+  "controller_sha256": "8935656f98439e5dd4475734dbdde7de4d0534e754cd58828a0c100ce34cb52a"
+}

@@ -1,0 +1,174 @@
+{
+  "prior": [
+    {
+      "cost_evaluations": 0,
+      "poll_ns": 153.2565,
+      "profiles": 1,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 2,
+      "poll_ns": 283.2561,
+      "profiles": 2,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 10,
+      "poll_ns": 512.8261,
+      "profiles": 4,
+      "selected": 2
+    },
+    {
+      "cost_evaluations": 42,
+      "poll_ns": 1194.4783,
+      "profiles": 8,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 146,
+      "poll_ns": 3014.3657,
+      "profiles": 16,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 348,
+      "poll_ns": 6714.3599,
+      "profiles": 32,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 816,
+      "poll_ns": 14955.6323,
+      "profiles": 64,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 0,
+      "poll_ns": 147.2325,
+      "profiles": 1,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 2,
+      "poll_ns": 273.701,
+      "profiles": 2,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 10,
+      "poll_ns": 506.8842,
+      "profiles": 4,
+      "selected": 2
+    },
+    {
+      "cost_evaluations": 42,
+      "poll_ns": 1204.6768,
+      "profiles": 8,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 146,
+      "poll_ns": 3035.5072,
+      "profiles": 16,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 348,
+      "poll_ns": 6692.9696,
+      "profiles": 32,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 816,
+      "poll_ns": 15034.2199,
+      "profiles": 64,
+      "selected": 7
+    }
+  ],
+  "current": [
+    {
+      "cost_evaluations": 0,
+      "poll_ns": 154.99,
+      "profiles": 1,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 2,
+      "poll_ns": 283.7106,
+      "profiles": 2,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 4,
+      "poll_ns": 461.4249,
+      "profiles": 4,
+      "selected": 2
+    },
+    {
+      "cost_evaluations": 8,
+      "poll_ns": 897.0055,
+      "profiles": 8,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 16,
+      "poll_ns": 1649.8485,
+      "profiles": 16,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 32,
+      "poll_ns": 3417.4898,
+      "profiles": 32,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 64,
+      "poll_ns": 6782.3702,
+      "profiles": 64,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 0,
+      "poll_ns": 152.0126,
+      "profiles": 1,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 2,
+      "poll_ns": 274.5178,
+      "profiles": 2,
+      "selected": 0
+    },
+    {
+      "cost_evaluations": 4,
+      "poll_ns": 459.3213,
+      "profiles": 4,
+      "selected": 2
+    },
+    {
+      "cost_evaluations": 8,
+      "poll_ns": 891.2606,
+      "profiles": 8,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 16,
+      "poll_ns": 1633.3897,
+      "profiles": 16,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 32,
+      "poll_ns": 3324.326,
+      "profiles": 32,
+      "selected": 7
+    },
+    {
+      "cost_evaluations": 64,
+      "poll_ns": 6503.1243,
+      "profiles": 64,
+      "selected": 7
+    }
+  ]
+}

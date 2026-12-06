@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Per-pass scheduling cost and session-owned draft state
+
+With 64 compatible profiles, one scheduling poll evaluated 64 costs and took 6.64 µs, compared with 816 evaluations and 15.00 µs in the control. Both selected the same plan. In a separate real GPU measurement, a two-token request using the DSpark prefix verifier reduced median incremental prefill peak from 38.29 to 19.16 MiB under the same fixed grant. The six frozen language panels matched all 388 reference sequences. The strict historical throughput gate remains open. [Paired runs, device measurements and workload qualification](../tests/evidence/stage-composition/plugin-boundaries/session-anchors/README.md)
+
 ## Independent placements and target-only verification
 
 Two 8B deployment profiles reused one local release snapshot and produced the same normalized catalog as independent reads. The warm catalog comparison took 3.01 seconds before and 1.53 seconds after the change. On the frozen two-token cases the bound prefix verifier reduced median 8B request latency from 86.18 to 80.27 ms with identical tokens. The original short and long service panels and the cross-family results are recorded separately. [Controls, device receipts and frozen workloads](../tests/evidence/stage-composition/plugin-boundaries/target-only-tail/README.md)

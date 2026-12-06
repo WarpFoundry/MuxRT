@@ -1,0 +1,580 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@c7da82202fb03efcbb9e3c473ce1582dc7d0d4a416714ab459d201908649c391@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "sdk_sha256": "0594f444dc4a557c0fcaeae2a4d345a607115b55383fa9b1bbf5baec1e223b43",
+  "rows": [
+    {
+      "id": "gsm8k/0-1",
+      "tokens": [
+        10061
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/0-2",
+      "tokens": [
+        10061,
+        594
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/0-9",
+      "tokens": [
+        10061,
+        594,
+        1438,
+        419,
+        1495,
+        3019,
+        553,
+        3019,
+        1447
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "gsm8k/1-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/1-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/1-9",
+      "tokens": [
+        1654,
+        525,
+        3229,
+        1447,
+        12,
+        362,
+        62619,
+        4990,
+        3070
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "gsm8k/2-1",
+      "tokens": [
+        10061
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/2-2",
+      "tokens": [
+        10061,
+        594
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/2-9",
+      "tokens": [
+        10061,
+        594,
+        1438,
+        419,
+        1495,
+        3019,
+        553,
+        3019,
+        311
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "gsm8k/3-1",
+      "tokens": [
+        10061
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/3-2",
+      "tokens": [
+        10061,
+        594
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/3-9",
+      "tokens": [
+        10061,
+        594,
+        1438,
+        419,
+        1495,
+        3019,
+        553,
+        3019,
+        1447
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 22
+    },
+    {
+      "id": "gsm8k/4-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/4-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/4-9",
+      "tokens": [
+        1654,
+        525,
+        2661,
+        279,
+        2701,
+        1995,
+        1447,
+        12,
+        467
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 22
+    },
+    {
+      "id": "gsm8k/5-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/5-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/5-9",
+      "tokens": [
+        1654,
+        525,
+        2661,
+        279,
+        2701,
+        1447,
+        12,
+        3070,
+        6972
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "gsm8k/6-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/6-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/6-9",
+      "tokens": [
+        1654,
+        525,
+        2661,
+        279,
+        2701,
+        11871,
+        1447,
+        16,
+        13
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 22
+    },
+    {
+      "id": "gsm8k/7-1",
+      "tokens": [
+        10061
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/7-2",
+      "tokens": [
+        10061,
+        594
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "gsm8k/7-9",
+      "tokens": [
+        10061,
+        594,
+        1438,
+        419,
+        3491,
+        1495,
+        3019,
+        553,
+        3019
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "math500/0-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "math500/0-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "math500/0-9",
+      "tokens": [
+        1654,
+        525,
+        2661,
+        279,
+        51424,
+        320,
+        12593,
+        29221,
+        8
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "math500/1-1",
+      "tokens": [
+        1654
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "math500/1-2",
+      "tokens": [
+        1654,
+        525
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "math500/1-9",
+      "tokens": [
+        1654,
+        525,
+        2661,
+        1447,
+        14085,
+        198,
+        79,
+        284,
+        1124
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 22
+    },
+    {
+      "id": "mbpp/0-1",
+      "tokens": [
+        8420
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mbpp/0-2",
+      "tokens": [
+        8420,
+        594
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mbpp/0-9",
+      "tokens": [
+        8420,
+        594,
+        264,
+        13027,
+        729,
+        429,
+        28160,
+        279,
+        3070
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 22
+    },
+    {
+      "id": "mbpp/1-1",
+      "tokens": [
+        1249
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mbpp/1-2",
+      "tokens": [
+        1249,
+        3378
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mbpp/1-9",
+      "tokens": [
+        1249,
+        3378,
+        264,
+        6172,
+        304,
+        35388,
+        1973,
+        4092,
+        311
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "mt-bench/0-1",
+      "tokens": [
+        334
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mt-bench/0-2",
+      "tokens": [
+        334,
+        32
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mt-bench/0-9",
+      "tokens": [
+        334,
+        32,
+        42580,
+        311,
+        47591,
+        25,
+        18006,
+        5503,
+        279
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    },
+    {
+      "id": "mt-bench/1-1",
+      "tokens": [
+        13019
+      ],
+      "phases": [
+        "prefill"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mt-bench/1-2",
+      "tokens": [
+        13019,
+        25
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 0
+    },
+    {
+      "id": "mt-bench/1-9",
+      "tokens": [
+        13019,
+        25,
+        6145,
+        369,
+        36857,
+        389,
+        74383,
+        17503,
+        8259
+      ],
+      "phases": [
+        "prefill",
+        "verify"
+      ],
+      "proposed": 44
+    }
+  ]
+}

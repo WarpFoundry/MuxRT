@@ -121,6 +121,14 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             target["stage_entrypoints"]["custom"] = "engine.ops:missing"
             (package / "muxrt_model.json").write_text(json.dumps(spec))
             invalid = json.loads(subprocess.check_output(command, env=env))
+            path.write_text(json.dumps(invalid))
+            invalid_plan = invalid["plans"][0]["id"]
+            failed = subprocess.run([ROOT / "target/release/examples/stream_input", path, invalid_plan],
+                                    input=json.dumps(dict(request, plan=invalid_plan)) + "\n",
+                                    capture_output=True, text=True, env=env)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("engine.ops:missing", failed.stderr)
+            self.assertFalse(marker.exists())
             with serve(work, invalid, env) as sock:
                 error = call(sock, dict(request, plan=invalid["plans"][0]["id"]))["error"]
                 self.assertIn("engine.ops:missing", error)

@@ -1,0 +1,26 @@
+[
+  {
+    "arm": "previous",
+    "elapsed_s": 7.574480481038336,
+    "revision": "4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e",
+    "catalog_sha256": "8e5a675bcd7ad9d55d75bb5aaeefe9dd03db99215a26ccd9d7b96376bd698599"
+  },
+  {
+    "arm": "candidate",
+    "elapsed_s": 1.5197862109635025,
+    "revision": "4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e",
+    "catalog_sha256": "8e5a675bcd7ad9d55d75bb5aaeefe9dd03db99215a26ccd9d7b96376bd698599"
+  },
+  {
+    "arm": "candidate",
+    "elapsed_s": 1.5283803069614805,
+    "revision": "4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e",
+    "catalog_sha256": "8e5a675bcd7ad9d55d75bb5aaeefe9dd03db99215a26ccd9d7b96376bd698599"
+  },
+  {
+    "arm": "previous",
+    "elapsed_s": 3.0079019690165296,
+    "revision": "4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e",
+    "catalog_sha256": "8e5a675bcd7ad9d55d75bb5aaeefe9dd03db99215a26ccd9d7b96376bd698599"
+  }
+]

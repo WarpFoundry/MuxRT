@@ -1,0 +1,36 @@
+{
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+  "revision": "4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e",
+  "active": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "sibling": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=ar",
+  "admission": {
+    "domains": [
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+    ],
+    "needed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "shortfall_mib": {
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 14869
+    },
+    "status": "skipped_capacity"
+  },
+  "worker_pid": 1658862,
+  "fixed": {
+    "cpu:0": 2048,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+  },
+  "before": {
+    "token_ids": [
+      10061,
+      594
+    ]
+  },
+  "after": {
+    "token_ids": [
+      10061,
+      594
+    ]
+  }
+}

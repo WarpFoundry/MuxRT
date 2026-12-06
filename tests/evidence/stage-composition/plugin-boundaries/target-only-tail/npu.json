@@ -1,0 +1,176 @@
+{
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+  "plan": "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0",
+  "bindings": {
+    "denoise": {
+      "step": "compiled-ddim",
+      "turn": "muxrt.committed-turn"
+    }
+  },
+  "fixed": {
+    "device": "npu:0000:00:0b.0",
+    "receipt": {
+      "backed_bytes": 367476,
+      "backend": "intel-package-graphs",
+      "resident_graphs": 3
+    },
+    "reserved_mib": {
+      "cpu:0": 145
+    }
+  },
+  "sdk": {
+    "ok": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "trace": [
+      {
+        "phase": "denoise",
+        "resources": {
+          "next_work_mib": {
+            "cpu:0": 1
+          },
+          "noise_step": 0
+        }
+      },
+      {
+        "phase": "denoise",
+        "resources": {
+          "next_work_mib": {
+            "cpu:0": 1
+          },
+          "noise_step": 1
+        }
+      },
+      {
+        "phase": "denoise",
+        "resources": {
+          "noise_step": 2
+        }
+      }
+    ]
+  },
+  "service": {
+    "elapsed_ms": 117.98924199999999,
+    "first_dispatch_ms": 22.682898,
+    "id": "plain",
+    "instance_lifecycle": {
+      "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0": {
+        "artifacts": {
+          "elapsed_ms": 0.019979,
+          "status": "ready"
+        },
+        "last_load_ms": 92.641242
+      }
+    },
+    "ok": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "plan": "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0",
+    "request_accepted_us": 9399,
+    "trace": [
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 32083,
+        "estimated_step_ms": null,
+        "finish_us": 125988,
+        "ms": 93.82199,
+        "phase": "denoise",
+        "plan": "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0",
+        "reserved_work_mib": {},
+        "resources": {
+          "next_work_mib": {
+            "cpu:0": 1
+          },
+          "noise_step": 0
+        },
+        "tokens": 0,
+        "turn": 1,
+        "work": {
+          "count": 1,
+          "unit": "noise_steps"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 126005,
+        "estimated_step_ms": null,
+        "finish_us": 126713,
+        "ms": 0.668319,
+        "phase": "denoise",
+        "plan": "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0",
+        "reserved_work_mib": {},
+        "resources": {
+          "next_work_mib": {
+            "cpu:0": 1
+          },
+          "noise_step": 1
+        },
+        "tokens": 0,
+        "turn": 2,
+        "work": {
+          "count": 1,
+          "unit": "noise_steps"
+        }
+      },
+      {
+        "batch_width": 1,
+        "batch_window_ms": null,
+        "compute": [
+          "npu:0000:00:0b.0"
+        ],
+        "dispatch_us": 126718,
+        "estimated_step_ms": 0.668319,
+        "finish_us": 127386,
+        "ms": 0.651099,
+        "phase": "denoise",
+        "plan": "latent-denoiser@0c36dabbc96ead425115255f52b487d24730091b5f3b4fe96d4c7a8f974744fe@npu:0000:00:0b.0",
+        "reserved_work_mib": {},
+        "resources": {
+          "noise_step": 2
+        },
+        "tokens": 0,
+        "turn": 3,
+        "work": {
+          "count": 1,
+          "unit": "noise_steps"
+        }
+      }
+    ],
+    "work_ms": 95.141408
+  },
+  "partial": {
+    "completed_noise_steps": 1
+  },
+  "resumed": {
+    "device": "npu:0000:00:0b.0",
+    "hidden_channels": 2,
+    "latent": [
+      0.86590576171875,
+      -0.27581787109375
+    ]
+  },
+  "reference": [
+    0.865322681205373,
+    -0.2756261765166344
+  ],
+  "sdk_busy_us": 4098,
+  "service_busy_us": 4257
+}

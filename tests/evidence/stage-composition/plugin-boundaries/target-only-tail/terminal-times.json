@@ -1,0 +1,82 @@
+[
+  {
+    "arm": "previous",
+    "cases": {
+      "one": {
+        "samples": 42,
+        "median_ms": 54.8464695,
+        "proposals": 0
+      },
+      "two": {
+        "samples": 42,
+        "median_ms": 86.439559,
+        "proposals": 924
+      },
+      "first_stop": {
+        "samples": 42,
+        "median_ms": 54.713249,
+        "proposals": 0
+      }
+    }
+  },
+  {
+    "arm": "candidate",
+    "cases": {
+      "one": {
+        "samples": 42,
+        "median_ms": 54.660198,
+        "proposals": 0
+      },
+      "two": {
+        "samples": 42,
+        "median_ms": 80.36672949999999,
+        "proposals": 0
+      },
+      "first_stop": {
+        "samples": 42,
+        "median_ms": 54.5681575,
+        "proposals": 0
+      }
+    }
+  },
+  {
+    "arm": "candidate",
+    "cases": {
+      "one": {
+        "samples": 42,
+        "median_ms": 54.519239,
+        "proposals": 0
+      },
+      "two": {
+        "samples": 42,
+        "median_ms": 80.2194115,
+        "proposals": 0
+      },
+      "first_stop": {
+        "samples": 42,
+        "median_ms": 54.7907145,
+        "proposals": 0
+      }
+    }
+  },
+  {
+    "arm": "previous",
+    "cases": {
+      "one": {
+        "samples": 42,
+        "median_ms": 54.460167,
+        "proposals": 0
+      },
+      "two": {
+        "samples": 42,
+        "median_ms": 86.0751435,
+        "proposals": 924
+      },
+      "first_stop": {
+        "samples": 42,
+        "median_ms": 54.5000955,
+        "proposals": 0
+      }
+    }
+  }
+]

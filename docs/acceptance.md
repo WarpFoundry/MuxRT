@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Independent placements and target-only verification
+
+Two 8B deployment profiles reused one local release snapshot and produced the same normalized catalog as independent reads. The warm catalog comparison took 3.01 seconds before and 1.53 seconds after the change. On the frozen two-token cases the bound prefix verifier reduced median 8B request latency from 86.18 to 80.27 ms with identical tokens. The original short and long service panels and the cross-family results are recorded separately. [Controls, device receipts and frozen workloads](../tests/evidence/stage-composition/plugin-boundaries/target-only-tail/README.md)
+
 ## Worker-local verification and cache ownership
 
 CUDA page allocation and cross-stream reuse now live in the CUDA backend. Speculative proposal indexing lives in the decoding plugin. Existing ABI imports retain the same objects. A four-start hardware regression also verifies that changing an installed verifier behind a stable ABI import triggers a new fixed-grant profile. All 388 frozen generation sequences matched in the verifier qualification. The final six-panel run reached zero of twelve historical throughput records. [Device measurements, throughput and reproduction](../tests/evidence/stage-composition/plugin-boundaries/verification-helpers/README.md)

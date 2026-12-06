@@ -1,0 +1,79 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@2ab0b749c762a9ca0cacb86158733cd0e05b4d75484107724e0d09290d2377c0@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "2ab0b749c762a9ca0cacb86158733cd0e05b4d75484107724e0d09290d2377c0",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 1643118,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "rank": "associative-markov"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 786.9848810369149,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 48.24350104900077,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 50.92359002446756,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 69.50896902708337,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 49598.95798901562,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "fbddcd56996d387f811e677b04ca3f5b6ff760bda17d33fd4a39d8377b55684b",
+  "scheduler_policy": "interactive",
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa"
+}

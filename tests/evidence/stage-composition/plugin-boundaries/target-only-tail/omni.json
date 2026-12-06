@@ -1,0 +1,264 @@
+{
+  "plan": "omni-thinker@da7885d9cc1c5338c74c49874f0b65bf7dd6e99468f381b4a859f61422c34100@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "audio": {
+      "forward": "thinker.audio"
+    },
+    "text": {
+      "decode": "thinker.text-axis",
+      "forward": "thinker.causal",
+      "turn": "muxrt.committed-turn"
+    },
+    "vision": {
+      "forward": "thinker.vision"
+    }
+  },
+  "requests": [
+    {
+      "input": "image",
+      "output": {
+        "text": "The dominant color in the image is red.",
+        "token_ids": [
+          785,
+          24456,
+          1894,
+          304,
+          279,
+          2168,
+          374,
+          2518,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 201.200283,
+      "reference_elapsed_ms": 274.003349
+    },
+    {
+      "input": "audio",
+      "output": {
+        "text": "The original content of this audio is: 'And so my fellow Americans, ask.'",
+        "token_ids": [
+          785,
+          4024,
+          2213,
+          315,
+          419,
+          7699,
+          374,
+          25,
+          364,
+          3036,
+          773,
+          847,
+          12357,
+          8877,
+          11,
+          2548,
+          3159,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 437.702786,
+      "reference_elapsed_ms": 437.43313900000004
+    },
+    {
+      "input": "both",
+      "output": {
+        "text": "The image is red and I hear a speech.",
+        "token_ids": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8806,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "elapsed_ms": 309.13802499999997,
+      "reference_elapsed_ms": 309.934875
+    }
+  ],
+  "interleaved_image_audio_match": true,
+  "overlap_us": 434802,
+  "ready_ms": 23076.711531,
+  "step_slice_ms": 42,
+  "worker_pid": 1647364,
+  "fixed_mib": {
+    "cpu:0": 10000,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 11968
+  },
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+  "paired": [
+    {
+      "input": "image",
+      "repeat": 0,
+      "order": [
+        "respond",
+        "reference"
+      ],
+      "samples": {
+        "respond": {
+          "service_ms": 204.571979,
+          "client_ms": 205.058811
+        },
+        "reference": {
+          "service_ms": 203.223573,
+          "client_ms": 203.888772
+        }
+      }
+    },
+    {
+      "input": "audio",
+      "repeat": 0,
+      "order": [
+        "reference",
+        "respond"
+      ],
+      "samples": {
+        "reference": {
+          "service_ms": 417.573551,
+          "client_ms": 418.801194
+        },
+        "respond": {
+          "service_ms": 416.375997,
+          "client_ms": 418.512125
+        }
+      }
+    },
+    {
+      "input": "both",
+      "repeat": 0,
+      "order": [
+        "respond",
+        "reference"
+      ],
+      "samples": {
+        "respond": {
+          "service_ms": 307.11902299999997,
+          "client_ms": 307.770623
+        },
+        "reference": {
+          "service_ms": 310.086024,
+          "client_ms": 311.38622
+        }
+      }
+    },
+    {
+      "input": "image",
+      "repeat": 1,
+      "order": [
+        "reference",
+        "respond"
+      ],
+      "samples": {
+        "reference": {
+          "service_ms": 200.777739,
+          "client_ms": 202.13974
+        },
+        "respond": {
+          "service_ms": 200.169928,
+          "client_ms": 201.354286
+        }
+      }
+    },
+    {
+      "input": "audio",
+      "repeat": 1,
+      "order": [
+        "respond",
+        "reference"
+      ],
+      "samples": {
+        "respond": {
+          "service_ms": 415.495406,
+          "client_ms": 416.597267
+        },
+        "reference": {
+          "service_ms": 417.286813,
+          "client_ms": 419.744325
+        }
+      }
+    },
+    {
+      "input": "both",
+      "repeat": 1,
+      "order": [
+        "reference",
+        "respond"
+      ],
+      "samples": {
+        "reference": {
+          "service_ms": 316.92352,
+          "client_ms": 319.743493
+        },
+        "respond": {
+          "service_ms": 313.24073699999997,
+          "client_ms": 316.166246
+        }
+      }
+    }
+  ]
+}

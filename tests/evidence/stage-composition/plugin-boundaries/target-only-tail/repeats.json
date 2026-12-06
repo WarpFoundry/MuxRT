@@ -1,0 +1,90 @@
+{
+  "baseline": {
+    "short": {
+      "rates": {
+        "decode_tok_s": 218.5888553055687,
+        "request_tok_s": 189.07319431484143
+      },
+      "requests": 42,
+      "verification_steps": 393,
+      "accepted_tokens": 2289,
+      "proposed_tokens": 8646
+    },
+    "long": {
+      "rates": {
+        "decode_tok_s": 112.45176282285334,
+        "request_tok_s": 105.58129896193114
+      },
+      "requests": 64,
+      "verification_steps": 2660,
+      "accepted_tokens": 6304,
+      "proposed_tokens": 37240
+    }
+  },
+  "candidate": {
+    "short": {
+      "rates": {
+        "decode_tok_s": 218.41161383579498,
+        "request_tok_s": 188.9493505972636
+      },
+      "requests": 42,
+      "verification_steps": 393,
+      "accepted_tokens": 2289,
+      "proposed_tokens": 8646
+    },
+    "long": {
+      "rates": {
+        "decode_tok_s": 112.52245856851688,
+        "request_tok_s": 105.64332956823469
+      },
+      "requests": 64,
+      "verification_steps": 2660,
+      "accepted_tokens": 6298,
+      "proposed_tokens": 37156
+    }
+  },
+  "repeat-candidate": {
+    "short": {
+      "rates": {
+        "decode_tok_s": 218.38986119869628,
+        "request_tok_s": 188.9474532379336
+      },
+      "requests": 42,
+      "verification_steps": 393,
+      "accepted_tokens": 2289,
+      "proposed_tokens": 8646
+    },
+    "long": {
+      "rates": {
+        "decode_tok_s": 112.49896541111983,
+        "request_tok_s": 105.6073137442928
+      },
+      "requests": 64,
+      "verification_steps": 2660,
+      "accepted_tokens": 6298,
+      "proposed_tokens": 37156
+    }
+  },
+  "repeat-baseline": {
+    "short": {
+      "rates": {
+        "decode_tok_s": 218.48414103376032,
+        "request_tok_s": 188.99924488157166
+      },
+      "requests": 42,
+      "verification_steps": 393,
+      "accepted_tokens": 2289,
+      "proposed_tokens": 8646
+    },
+    "long": {
+      "rates": {
+        "decode_tok_s": 112.47726177327901,
+        "request_tok_s": 105.59059282409784
+      },
+      "requests": 64,
+      "verification_steps": 2660,
+      "accepted_tokens": 6304,
+      "proposed_tokens": 37240
+    }
+  }
+}

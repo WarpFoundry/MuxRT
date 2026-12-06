@@ -1,0 +1,78 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree",
+  "revision": "5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 64,
+  "worker": {
+    "pid": 1004789,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "rank": "associative-markov"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 884.777276951354,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 43.78964303759858,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 51.60049500409514,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 69.85293398611248,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 14921.867488999851,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 256,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "78b2fe617c1e3bafdbb3ff888b54cf204e7ddc369ef080d8490f715bfeaa3f40",
+  "controller_sha256": "ea158898590088a671cb2e2a50132bfd1b0bb710508f8c8e96d1ac66dd4b1b51"
+}

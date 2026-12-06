@@ -1,0 +1,44 @@
+{
+  "queue": "npu:0000:00:0b.0",
+  "graph_sha256": "248c47b39947dac7c13e45ba17c97992f8043e960b04edf91e8e39ae54ae1b10",
+  "base_resident_mib": 2,
+  "narrow_only_domain_mib": 4,
+  "two_model_domain_mib": 7,
+  "first": {
+    "wide_dispatches": 12,
+    "grants": 1,
+    "host_bytes_after_prepare": 259944
+  },
+  "trim": {
+    "confirmed_mib": 1,
+    "domain": "cpu:0",
+    "ms": 3.481499,
+    "remaining_mib": 2,
+    "report": {
+      "reclaimable_mib": {
+        "cpu:0": 0
+      },
+      "released_batch_widths": [
+        2
+      ],
+      "released_graph_bytes": 146824,
+      "released_mib": 1,
+      "resident_pool_bytes": {
+        "cpu:0": {
+          "allocated": 113120,
+          "quota": 113120
+        }
+      }
+    },
+    "requested_mib": 1
+  },
+  "after_regrant": {
+    "wide_dispatches": 11,
+    "grants": 1,
+    "host_bytes_after_prepare": 259944
+  },
+  "wide_load_failed_rows": 24,
+  "after_failed_prepare_mib": 2,
+  "base_remained_loaded": true,
+  "all_successful_outputs_match_reference": true
+}

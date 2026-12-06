@@ -31,6 +31,21 @@ class BlockingTurns(unittest.TestCase):
         del waiting["accepted_us"]
         self.assertTrue(all("dispatch_minus_accept_us" not in x for x in intervals()))
 
+    def test_first_turn_compares_observed_arrivals_only(self):
+        waiting = dict(accepted_us=100)
+        peer = dict(role="embedding", due_s=2, first_dispatch_us=104,
+                    embedding_turns=[dict(phase="start", dispatch_us=104, finish_us=108),
+                                     dict(phase="end", dispatch_us=110, finish_us=115)])
+        run = dict(audio_chunks=[], peers=[waiting, peer])
+        for accepted in (97, 100, 102):
+            peer["accepted_us"] = accepted
+            first, resumed = blocking_turns(run, waiting, 100, 120)
+            self.assertEqual(first["owner_accept_minus_waiter_us"], accepted - 100)
+            self.assertNotIn("owner_accept_minus_waiter_us", resumed)
+        del peer["accepted_us"]
+        first, _ = blocking_turns(run, waiting, 100, 120)
+        self.assertNotIn("owner_accept_minus_waiter_us", first)
+
     def test_serial_queue_order_keeps_gaps_and_ties_separate(self):
         from tests.benchmarks.decoder_contention.queue_order import report
 

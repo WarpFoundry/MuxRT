@@ -60,10 +60,13 @@ def blocking_turns(run, waiting, begin_us, end_us):
             overlap = min(end_us, finish) - max(begin_us, start)
             if overlap > 0:
                 accepted = waiting.get("accepted_us")
+                arrival_order = {}
+                if accepted is not None and row.get("accepted_us") is not None and start == row.get("first_dispatch_us"):
+                    arrival_order["owner_accept_minus_waiter_us"] = row["accepted_us"] - accepted
                 hits.append(dict(role=role, due_s=row["due_s"], phase=turn["phase"],
                                  dispatch_us=start, turn_us=finish - start, overlap_us=overlap,
                                  **({"dispatch_minus_accept_us": start - accepted} if accepted is not None else {}),
-                                 work=turn.get("work"), worker_step_us=turn.get("worker_us"),
+                                 **arrival_order, work=turn.get("work"), worker_step_us=turn.get("worker_us"),
                                  **{k: turn[k] for k in ("worker_open_us", "worker_append_us") if k in turn}))
     return sorted(hits, key=lambda turn: turn["dispatch_us"])
 

@@ -35,7 +35,7 @@ def trial(source, wav, worker, binary):
         manifest.write_text(json.dumps(spec))
         dep = root / "deployment.json"
         dep.write_text(json.dumps(dict(models=[
-            dict(path=str(package), outside_pool_mib=224), dict(path=str(stage_decision(root)), outside_pool_mib=768)])))
+            dict(path=str(package), outside_pool_mib=spec["targets"]["cuda"].get("outside_pool_mib", 224)), dict(path=str(stage_decision(root)), outside_pool_mib=768)])))
         env = dict(os.environ, MUXRT_TEST_ENCODER_GATE=str(root), MUXRT_COOPERATIVE_YIELD="1",
                    MUXRT_POLICY="interactive", MUXRT_MODEL_PYTHON=str(worker), MUXRT_CACHE=str(root / "cache"),
                    MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
@@ -69,10 +69,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("control", "split", "wav", "worker", "binary", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--control-phase", default="asr_encode", help="expected first cooperative boundary of the control")
+    parser.add_argument("--split-phase", default="asr_encoder_layers", help="expected first cooperative boundary of the candidate")
     args = parser.parse_args()
     evidence = {key: trial(getattr(args, key).resolve(), args.wav, args.worker.absolute(), args.binary.resolve())
                 for key in ("control", "split")}
     assert evidence["control"]["speech"] == evidence["split"]["speech"]
-    for key, expected in (("control", ["asr_encode", "forward"]), ("split", ["asr_encoder_layers", "forward", "asr_encode"])):
+    for key, phase in (("control", args.control_phase), ("split", args.split_phase)):
+        expected = [phase, "forward"]
+        if phase != "asr_encode":
+            expected.append("asr_encode")
         assert [t[2] for t in evidence[key]["turns"][:len(expected)]] == expected, evidence[key]["turns"][:3]
     args.output.write_text(json.dumps(evidence, indent=2) + "\n")

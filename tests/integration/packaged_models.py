@@ -151,6 +151,7 @@ def load_model(context):
             "python_identity.py",
             "session_checkpoint.py",
             "task_worker.py",
+            "worker_frames.py",
         ]:
             shutil.copy2(ROOT / "src/runtime" / name, runtime)
         shutil.copytree(ROOT / "src/runtime/planning", runtime / "planning",

@@ -57,7 +57,7 @@ def identity():
         # The managed worker drives calibration and reads CUDA peaks through its
         # installed sampler. A release digest covers neither implementation.
         dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension",
-                             "runtime.task_worker", "plugins.devices.cuda.profile_memory"))
+                             "runtime.task_worker", "runtime.worker_frames", "plugins.devices.cuda.profile_memory"))
     if modules or dependencies:
         if "__file__" not in globals():
             return None

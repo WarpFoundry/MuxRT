@@ -1,0 +1,50 @@
+"""Serialize ABI 1 replies and isolate invalid package output to its request."""
+
+import json
+
+from runtime.forward import ModelOutputError
+
+
+_dump = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode
+
+
+def encode_frame(value):
+    try:
+        wire = _dump(value)
+        if not wire.isascii():
+            wire.encode("utf-8")
+        return wire
+    except (TypeError, ValueError, RecursionError) as exc:
+        detail = str(exc).encode("utf-8", "backslashreplace").decode()
+        raise ModelOutputError(f"worker result cannot be encoded as JSON: {detail}") from exc
+
+
+def encode_reply(op, request, reply, release, pool_report=None):
+    try:
+        return encode_frame(reply)
+    except ModelOutputError as exc:
+        reason = str(exc)
+
+    if op == "tick":
+        release(request["id"])
+    if op not in ("batch", "tick_batch") or "ok" not in reply:
+        return encode_frame({"error": reason, "error_kind": "model_output_error"})
+
+    # Valid batches take one encoding pass. Inspect individual rows only on failure.
+    for index, row in enumerate(reply["ok"]):
+        try:
+            encode_frame(row)
+        except ModelOutputError as exc:
+            ident = row["id"]
+            if op == "tick_batch":
+                release(ident)
+            reply["ok"][index] = {"id": ident, "error_kind": "model_output_error",
+                                  "error": str(exc)}
+
+    if pool_report is not None:
+        report = pool_report()
+        reply["batch_report"] = report
+        for row in reply["ok"]:
+            if "ok" in row:
+                row["ok"].setdefault("telemetry", {}).update(report)
+    return encode_frame(reply)

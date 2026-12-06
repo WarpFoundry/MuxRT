@@ -15,6 +15,7 @@ from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
 from runtime.forward import ModelOutputError, SingleForward, forward_result
+from runtime.worker_frames import encode_frame, encode_reply
 
 
 def batch_row(row, *, step=False):
@@ -24,40 +25,6 @@ def batch_row(row, *, step=False):
         if "error" not in row and "ok" in row and (not step or isinstance(row["ok"], dict)):
             return row
     return {"error": "model returned an invalid batch result row", "error_kind": "model_output_error"}
-
-
-def encode_reply(op, request, reply, release, pool_report=None):
-    def encode(value):
-        return json.dumps(value, ensure_ascii=False, allow_nan=False)
-
-    try:
-        return encode(reply)
-    except (TypeError, ValueError, RecursionError) as exc:
-        reason = f"worker result cannot be encoded as JSON: {exc}"
-
-    if op == "tick":
-        release(request["id"])
-    if op not in ("batch", "tick_batch") or "ok" not in reply:
-        return encode({"error": reason, "error_kind": "model_output_error"})
-
-    # Valid batches take one encoding pass. Inspect individual rows only on failure.
-    for index, row in enumerate(reply["ok"]):
-        try:
-            encode(row)
-        except (TypeError, ValueError, RecursionError) as exc:
-            ident = row["id"]
-            if op == "tick_batch":
-                release(ident)
-            reply["ok"][index] = {"id": ident, "error_kind": "model_output_error",
-                                  "error": f"worker result cannot be encoded as JSON: {exc}"}
-
-    if pool_report is not None:
-        report = pool_report()
-        reply["batch_report"] = report
-        for row in reply["ok"]:
-            if "ok" in row:
-                row["ok"].setdefault("telemetry", {}).update(report)
-    return encode(reply)
 
 
 class ActiveSession:
@@ -194,10 +161,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     raise ValueError("cannot replace a runner with open sessions")
                 plan = req["plan"]
                 candidate, reply = activate(plan, load, prepare_runner, checkpoint_factory)
-                try:
-                    wire = json.dumps(reply, ensure_ascii=False, allow_nan=False)
-                except (TypeError, ValueError, RecursionError) as exc:
-                    raise ModelOutputError(f"worker result cannot be encoded as JSON: {exc}") from exc
+                wire = encode_frame(reply)
                 active = candidate
                 return op, wire
             elif op == "trim_memory":
@@ -331,12 +295,14 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     reply.update(error_kind="session_busy", owner=owner)
             if fixed_pool is not None:
                 reply.update(fixed_pool.oom(exc))
-            wire = json.dumps(reply, ensure_ascii=False)
+            wire = json.dumps(reply, ensure_ascii=False).encode("utf-8", "replace").decode()
         return op, wire
 
+    target = output if output is not None else sys.stdout
     for line in sys.stdin:
         op, wire = respond(line)
-        print(wire, file=output, flush=True)
+        target.write(wire + "\n")
+        target.flush()
         del line, wire
         if op == "unload":
             break

@@ -131,8 +131,10 @@ class DSparkVerification(unittest.TestCase):
         engine = DSpark(target, self.draft, 0, side_branches=True)
         taps = [torch.arange(9).reshape(1, 9, 1), torch.arange(10, 19).reshape(1, 9, 1)]
         seen = []
+        anchors = []
         def scores(masks, positions, cache, features, start):
             seen.append(features.clone())
+            anchors.append(masks[0, 0].item())
             return hidden if projected else (None, None)
         if projected:
             engine.draft_hidden = scores
@@ -146,13 +148,15 @@ class DSparkVerification(unittest.TestCase):
         rounds = engine.tree_rounds(verifier, result, torch.tensor([[1]]), torch.zeros(1, 4, dtype=torch.long),
                                     None, None, torch.zeros(1, 1, 2), 1, 8, set())
         expected = []
-        for path in ([0, 1, 2], [0, 1, 6]):
+        for turn, path in enumerate(([0, 1, 2], [0, 1, 6])):
             next(rounds)
             self.assertEqual(verifier.commit_tree.call_args.args, (path,))
             expected.append(torch.cat(taps, -1)[:, path])
+            predictions[turn].fill_(-1)  # Another request reuses the graph outputs.
             for tap in taps:
                 tap.add_(100)
         self.assertEqual(next(rounds)["output"]["token_ids"], [1, 2, 3, 9, 2, 13, 17, 31])
+        self.assertEqual(anchors, [1, 9, 17])
         for actual, reference in zip(seen[1:], expected, strict=True):
             torch.testing.assert_close(actual, reference)
 

@@ -244,13 +244,13 @@ class DSpark:
             yield from self.tree_rounds(verifier, result, current, masks, positions, draft_cache,
                                         features, start, cap, stops)
             return
+        current = masks[:, :1].copy_(current)
         verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
             remaining = cap - len(tokens)
             if remaining == 1 and verify_prefix is not None:
                 yield finish_at_anchor(verify_prefix, current, self.verify_width + 1, result)
                 return
-            masks[:, :1] = current
             copied = []
             extra = 0
             if self.lookup_width:
@@ -309,7 +309,6 @@ class DSpark:
             if tokens[-1] in stops or len(tokens) == cap:
                 yield dict(step, output=result)
                 return
-            current = choices[:, accepted:accepted + 1]
             start += len(emitted)
             if verifier is None:
                 target_cache.crop(start)
@@ -317,9 +316,9 @@ class DSpark:
                 del verify
             else:
                 verifier.commit(len(emitted), self.verify_width + 1)
-                # Graph outputs are borrowed until the worker runs another request.
-                current = current.clone()
                 latest = torch.cat([tap[:, :len(emitted)] for tap in taps], dim=-1)
+            # The mask row belongs to this session, while graph outputs may be reused.
+            current.copy_(choices[:, accepted:accepted + 1])
             # A history proposal skips the learned draft. Supply every missed
             # target feature when the learned draft next advances its KV.
             features = torch.cat((features, latest), dim=1) if copied else latest
@@ -337,12 +336,12 @@ class DSpark:
         uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
         project = getattr(self.selector, "project_top_two", None)
+        current = masks[:, :1].copy_(current)
         verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
             if len(tokens) + 1 == cap and verify_prefix is not None:
                 yield finish_at_anchor(verify_prefix, current, len(parents), result)
                 return
-            masks[:, :1] = current
             if project is None:
                 _, logits = self.draft_scores(masks, positions, cache, features, start)
                 candidates = self.selector.top_two(logits, current)
@@ -386,7 +385,7 @@ class DSpark:
                 return
             verifier.commit_tree(path)
             start += len(emitted)
-            current = predictions[:, last:last + 1].clone()
+            current.copy_(predictions[:, last:last + 1])
             features = self.tree_rows.features(taps, last)
             yield step
 

@@ -46,6 +46,41 @@ class TaskRunner(unittest.TestCase):
                 self.assertIn("ok", replies[2 * i])
                 self.assertEqual(replies[2 * i + 1]["ok"]["output"], i)
 
+    def test_installed_adapters_use_the_declared_source_before_model_construction(self):
+        with TemporaryDirectory() as directory:
+            release, site = (Path(directory) / name for name in ("release", "site"))
+            release.mkdir()
+            site.mkdir()
+            marker = release / "constructed"
+            entry = release / "model.py"
+            entry.write_text(
+                "from pathlib import Path\ndef load_model(context):\n"
+                f"    Path({str(marker)!r}).touch()\n"
+                "    return lambda task, value: value\n"
+            )
+            (site / "processor.py").write_text(
+                "def wrap(model, context, options): return lambda task, value: model(task, value) + 2\n"
+            )
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, [release, site, ROOT / "src"])))
+            for role in ("task_runner", "speculative_decoding"):
+                with self.subTest(role=role):
+                    shadow = release / "processor.py"
+                    shadow.unlink(missing_ok=True)
+                    options = dict(entry=str(entry), revision="test")
+                    options[role] = dict(source="installed", entrypoint="processor:wrap")
+                    load = dict(op="load", plan=dict(compute=["cpu:0"], options=options))
+                    def run(*frames):
+                        wire = subprocess.check_output([sys.executable, ROOT / "src/runtime/package_worker.py"],
+                            input="".join(json.dumps(row) + "\n" for row in frames), text=True, env=env)
+                        return list(map(json.loads, wire.splitlines()))
+                    _, result = run(load, dict(op="infer", request=dict(id="one", task="score", input=3)))
+                    self.assertEqual(result["ok"]["output"], 5)
+                    marker.unlink()
+                    shadow.write_text("def wrap(model, context, options): return model\n")
+                    rejected, = run(load)
+                    self.assertIn("shadowed by release module processor", rejected.get("error", ""))
+                    self.assertFalse(marker.exists())
+
     def test_load_preserves_the_runner_that_owns_open_sessions(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

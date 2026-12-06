@@ -42,10 +42,18 @@ class ReleaseModules:
             name = ".".join(parts[:length])
             spec = importlib.util.find_spec(name)
             if spec is None:
-                raise ModuleNotFoundError(f"installed stage provider {provider} requires module {name}")
+                raise ModuleNotFoundError(f"installed {provider} requires module {name}")
             if spec.has_location and Path(spec.origin).resolve().is_relative_to(self.directory):
-                raise ValueError(f"installed stage provider {provider} is shadowed by release module {name}")
+                raise ValueError(f"installed {provider} is shadowed by release module {name}")
         return importlib.import_module(module)
+
+    def resolve_callable(self, source, entrypoint, role):
+        name, symbol = entrypoint.split(":")
+        module = self.installed_module(name, role) if source == "installed" else self.module(name)
+        implementation = getattr(module, symbol, None)
+        if not callable(implementation):
+            raise TypeError(f"{role} requires callable {entrypoint}")
+        return implementation
 
     def stage_providers(self, selected, entrypoints):
         """Bind selected callables once per provider for this activation."""
@@ -57,15 +65,9 @@ class ReleaseModules:
                     continue
                 if provider not in handles:
                     source, entry = stage_export(entrypoints[provider])
-                    module, symbol = entry.split(":")
-                    resolved = (self.installed_module(module, provider) if source == "installed"
-                                else self.module(module))
-                    implementation = getattr(resolved, symbol, None)
-                    if not callable(implementation):
-                        raise TypeError(
-                            f"stage provider {provider} at {stage}.{slot} requires callable {module}:{symbol}"
-                        )
-                    handles[provider] = implementation
+                    handles[provider] = self.resolve_callable(
+                        source, entry, f"stage provider {provider} at {stage}.{slot}"
+                    )
                 result.setdefault(stage, {})[slot] = handles[provider]
         return result
 
@@ -93,10 +95,9 @@ def package_entrypoints(entry, options, selected):
     module = options.get("package_module")
     entries = options.get("stage_entrypoints")
     adapters = [(role, options[role]) for role in RUNNER_ADAPTER_ROLES if role in options]
-    release = None
+    release = ReleaseModules(entry.parent)
     providers = None
     if entries is not None or module or any(a.get("source", "package") == "package" for _, a in adapters):
-        release = ReleaseModules(entry.parent)
         if entries is not None:
             providers = release.stage_providers(selected or {}, entries)
         factory = getattr(release.module(module or entry.stem),
@@ -108,13 +109,7 @@ def package_entrypoints(entry, options, selected):
         raise TypeError(f"model factory in {entry} must be callable")
     implementations = []
     for role, adapter in adapters:
-        spec = adapter["entrypoint"]
-        name, symbol = spec.split(":")
-        module = (importlib.import_module(name) if adapter.get("source") == "installed"
-                  else release.module(name))
-        attach = getattr(module, symbol, None)
-        if not callable(attach):
-            raise TypeError(f"{role} requires callable {spec}")
+        attach = release.resolve_callable(adapter.get("source", "package"), adapter["entrypoint"], role)
         implementations.append((attach, adapter.get("options", {})))
 
     return factory, providers, implementations

@@ -45,6 +45,18 @@ class PackageWarmups:
         return probes
 
 
+def bind_warmups(plan, runner, registrations):
+    if registrations is not None:
+        return registrations.resolve_warmups(plan, runner)
+    # ABI workers may export extra callbacks for older hosts. A declared probe
+    # must be callable before this runner can replace the current activation.
+    probes = dict(getattr(runner, "plugin_warmups", None) or {})
+    for name in plan.get("plugin_warmups", {}):
+        if not callable(probes.get(name)):
+            raise ValueError(f"missing callable for declared plugin warmup: {name}")
+    return probes
+
+
 def confirm_stages(target, expected):
     bind = getattr(target, "bind_stages", None)
     if not callable(bind):
@@ -141,8 +153,7 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
             if getattr(checkpoint, "verified_input_snapshot", False):
                 report["verified_input_snapshot"] = True
 
-    probes = (package.warmups.resolve_warmups(plan, backend) if package is not None and package.warmups is not None
-              else dict(getattr(backend, "plugin_warmups", None) or {}))
+    probes = bind_warmups(plan, backend, package.warmups if package else None)
     receipt = package.receipt if package is not None else None
     activation = WorkerActivation(plan, backend, checkpoint, receipt, probes, encoder)
     return activation, activation.load_reply(report)

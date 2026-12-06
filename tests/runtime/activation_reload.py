@@ -54,6 +54,41 @@ class Reload(unittest.TestCase):
                 self.assertEqual(new["ok"]["name"], "new")
                 self.assertEqual(second["ok"]["output"], "new")
 
+    def test_declared_readiness_hooks_are_bound_before_replacing_an_abi_runner(self):
+        from runtime.activation import DeviceBackedModel
+
+        class Runner:
+            def __init__(self, callbacks):
+                self.plugin_warmups = callbacks
+
+        for backed in (False, True):
+            with self.subTest(device_backed=backed):
+                def load(plan):
+                    def probe(cfg):
+                        return {"runner": plan["name"], "width": cfg["width"]}
+
+                    hooks = {"shape": probe, "legacy": probe}
+                    if plan["name"] == "missing":
+                        del hooks["shape"]
+                    if plan["name"] == "invalid":
+                        hooks["shape"] = 3
+                    runner = Runner(hooks)
+                    return DeviceBackedModel(runner, {}) if backed else runner
+
+                frames = [dict(op="load", plan={"name": name, "plugin_warmups": {"shape": {}}})
+                          for name in ("old", "missing", "invalid")]
+                frames += [dict(op="warmup_plugin", plugin=name, config={"width": 4})
+                           for name in ("shape", "legacy")]
+                output = io.StringIO()
+                with patch("sys.stdin", io.StringIO("\n".join(map(json.dumps, frames)))):
+                    task_worker.serve(load, output=output)
+                old, missing, invalid, selected, legacy = map(json.loads, output.getvalue().splitlines())
+                self.assertIn("ok", old)
+                for failure in (missing, invalid):
+                    self.assertIn("shape", failure.get("error", ""))
+                self.assertEqual(selected["ok"], {"runner": "old", "width": 4})
+                self.assertEqual(legacy["ok"], {"runner": "old", "width": 4})
+
     def test_runner_and_checkpoint_plugins_receive_independent_plan_data(self):
         from runtime.activation import activate
 

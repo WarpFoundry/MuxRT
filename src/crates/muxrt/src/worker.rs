@@ -136,6 +136,13 @@ impl Peer {
     pub(crate) fn checked(&mut self, command: Value) -> Result<Value> {
         self.call(command)?.map_err(|reason| anyhow!(reason))
     }
+    fn record_load_evidence(&mut self, key: &str, value: Value) {
+        if !self.load_report.is_null() && !self.load_report.is_object() {
+            self.load_report = json!({"model_report": self.load_report.take()});
+        }
+        self.load_report[key] = value;
+    }
+
     pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
         let mut command = json!({"op":"load","plan":plan});
         let (bindings, warmups) = if let Some(composition) = &plan.stage_composition {
@@ -188,10 +195,7 @@ impl Peer {
                 );
                 receipts.insert(plugin.clone(), receipt);
             }
-            if !self.load_report.is_null() && !self.load_report.is_object() {
-                self.load_report = json!({"model_report": self.load_report});
-            }
-            self.load_report["plugin_warmups"] = Value::Object(receipts);
+            self.record_load_evidence("plugin_warmups", Value::Object(receipts));
         }
         Ok(())
     }
@@ -469,11 +473,10 @@ impl Instance {
                     receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
                     "worker cannot confirm physical backing"
                 );
-                if peer.load_report.is_null() {
-                    peer.load_report = json!({});
-                }
-                peer.load_report["fixed_memory"] =
-                    json!({"reserved_mib":peak,"device":domain,"receipt":receipt});
+                peer.record_load_evidence(
+                    "fixed_memory",
+                    json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
+                );
             } else {
                 peer.load_model(&installed)?;
             }

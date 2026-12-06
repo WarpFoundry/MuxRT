@@ -165,6 +165,7 @@ for line in sys.stdin:
         with open("pool", "w") as f:
             json.dump([frame["domain"], frame["peak_mib"]], f)
     result = {"hello": {"abi": 1}, "fixed_ready": {"backed_bytes": 1048576}}.get(op)
+    if op == "load": result = frame["plan"]["compute"]
     print(json.dumps({"ok": result}), flush=True)
     if op == "unload": break
 "#,
@@ -185,6 +186,7 @@ for line in sys.stdin:
             worker.load_report()["fixed_memory"]["reserved_mib"],
             json!({domain:1})
         );
+        assert_eq!(worker.load_report()["model_report"], json!([queue]));
         let placement: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.path().join("placement"))?)?;
         assert_eq!(

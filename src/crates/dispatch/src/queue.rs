@@ -558,6 +558,7 @@ pub struct Dispatcher {
     plan_ids: routing::PlanIds,
     policy: Box<dyn Policy>,
     entries: BTreeMap<String, Entry>,
+    hard_deadlines: deadlines::DeadlineWake,
     stream_receipts: inputs::StreamReceipts,
     pending_stop: BTreeSet<usize>,
     pending_warm: VecDeque<prewarm::PendingStart>,
@@ -642,6 +643,7 @@ impl Dispatcher {
             plan_ids,
             policy,
             entries: BTreeMap::new(),
+            hard_deadlines: Default::default(),
             stream_receipts: Default::default(),
             residents: BTreeMap::new(),
             invalidated: BTreeMap::new(),
@@ -708,6 +710,8 @@ impl Dispatcher {
         }
         self.stream_receipts.take(&job.id);
         self.sequence += 1;
+        let submitted = Instant::now();
+        self.hard_deadlines.observe(&job, submitted - self.origin);
         self.entries.insert(
             job.id.clone(),
             Entry {
@@ -738,7 +742,7 @@ impl Dispatcher {
                 wanted_object: None,
                 next_phase: None,
                 remaining_steps: None,
-                submitted: Instant::now(),
+                submitted,
                 first_dispatch_ms: None,
                 working_ms: 0.0,
                 history: Vec::new(),

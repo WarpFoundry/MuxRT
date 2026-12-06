@@ -1,5 +1,32 @@
 //! Forecast only work the plan can describe, up to the next safe point or a declared tail.
 use super::*;
+use std::time::Duration;
+
+/// Keep one earliest hard deadline. Removal can leave a stale lower bound until
+/// the next expiry sweep. Session turns and soft append targets never change it.
+#[derive(Default)]
+pub(super) struct DeadlineWake {
+    first: Option<(Duration, String)>,
+}
+
+impl DeadlineWake {
+    pub(super) fn observe(&mut self, job: &Request, submitted: Duration) {
+        if let Some(limit) = job.deadline_ms {
+            let due = submitted.saturating_add(Duration::from_millis(limit));
+            if self.first.as_ref().is_none_or(|(first, _)| due < *first) {
+                self.first = Some((due, job.id.clone()));
+            }
+        }
+    }
+
+    fn live<'a>(&self, entries: &'a BTreeMap<String, Entry>, origin: Instant) -> Option<(&'a Entry, Duration)> {
+        let (due, id) = self.first.as_ref()?;
+        let entry = entries.get(id)?;
+        let limit = Duration::from_millis(entry.job.deadline_ms?);
+        // A completed or cancelled request ID can already belong to a new request.
+        ((entry.submitted - origin).saturating_add(limit) == *due).then_some((entry, *due))
+    }
+}
 
 struct SerialMargin<'a> {
     queue: &'a str,
@@ -161,8 +188,16 @@ impl Dispatcher {
         &mut self,
         mut notify: impl FnMut(usize),
     ) -> Vec<(String, Value)> {
-        let now = Instant::now();
         let mut replies = Vec::new();
+        if self.hard_deadlines.first.is_none() {
+            return replies;
+        }
+        let now = Instant::now();
+        if self.hard_deadlines.live(&self.entries, self.origin)
+            .is_some_and(|(_, due)| due > now - self.origin) {
+            return replies;
+        }
+        self.hard_deadlines.first = None;
         self.entries.retain(|id, e| {
             if e.remaining_ms(now) == Some(0.) {
                 e.cancel_at_boundary(&mut notify);
@@ -175,13 +210,20 @@ impl Dispatcher {
                     return false;
                 }
             }
+            self.hard_deadlines.observe(&e.job, e.submitted - self.origin);
             true
         });
         replies
     }
 
-    pub fn next_deadline_in(&self) -> Option<std::time::Duration> {
+    pub fn next_deadline_in(&self) -> Option<Duration> {
+        self.hard_deadlines.first.as_ref()?;
         let now = Instant::now();
+        if let Some((entry, due)) = self.hard_deadlines.live(&self.entries, self.origin) {
+            if !entry.cancelled {
+                return Some(due.saturating_sub(now - self.origin));
+            }
+        }
         self.entries
             .values()
             .filter(|e| !e.cancelled)

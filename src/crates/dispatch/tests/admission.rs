@@ -5863,3 +5863,31 @@ fn traced_requests_locate_acceptance_on_the_dispatch_clock() {
 
 #[path = "admission/measured_order.rs"]
 mod measured_order;
+
+#[test]
+fn expiry_wake_follows_live_deadlines_across_removal_and_id_reuse() {
+    use std::time::Duration;
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    let timed = |id, ms| {
+        let mut request = job(id, "large", 0);
+        request.deadline_ms = Some(ms);
+        request
+    };
+    d.add(timed("first", 30_000)).unwrap();
+    d.add(timed("next", 60_000)).unwrap();
+    assert!(d.cancel("first").unwrap());
+    d.add(timed("first", 120_000)).unwrap();
+    let wait = d.next_deadline_in().unwrap();
+    assert!(wait > Duration::from_secs(50) && wait <= Duration::from_secs(60));
+    assert!(d.expire_replies().is_empty());
+    assert!(d.next_deadline_in().unwrap() <= wait);
+    d.add(timed("due", 0)).unwrap();
+    let expired = d.expire_replies();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].0, "due");
+    assert!(d.cancel("next").unwrap() && d.cancel("first").unwrap());
+    d.add(job("first", "small", 0)).unwrap();
+    assert_eq!(d.next_deadline_in(), None);
+    assert!(d.expire_replies().is_empty());
+    assert_eq!(d.next_deadline_in(), None);
+}

@@ -43,6 +43,7 @@ impl Dispatcher {
         let now = Instant::now();
         let routes = self.ranked_plans(waiting, &waiting.next_stage(), now);
         let mut targets = Vec::new();
+        let mut waiting_for_load = false;
         let fits = self.fixed_start_fits();
         let available = std::cell::LazyCell::new(|| self.available_for_grants());
         let ledger = std::cell::LazyCell::new(|| self.ledger());
@@ -80,7 +81,8 @@ impl Dispatcher {
                 }
                 return Vec::new();
             }
-            if targets.is_empty() {
+            if targets.is_empty() || waiting_for_load {
+                let mut starting = false;
                 let mut blockers = Vec::new();
                 for (&owner, resident) in owners {
                     if resident.maintenance
@@ -90,6 +92,7 @@ impl Dispatcher {
                         blockers.clear();
                         break;
                     }
+                    starting |= resident.starting();
                     blockers.push(owner);
                 }
                 // Fixed instances keep their complete grants between turns. Interrupting
@@ -103,7 +106,12 @@ impl Dispatcher {
                 {
                     continue;
                 }
-                targets = blockers;
+                // A loaded owner can act on its hint now. An opening worker
+                // may stay inside model initialization past this request's deadline.
+                if !blockers.is_empty() && (targets.is_empty() || !starting) {
+                    targets = blockers;
+                    waiting_for_load = starting;
+                }
             }
         }
         targets

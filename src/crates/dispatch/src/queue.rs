@@ -240,6 +240,10 @@ struct Resident {
 }
 
 impl Resident {
+    fn starting(&self) -> bool {
+        self.first_ack.is_none() && !self.load_confirmed
+    }
+
     fn active_workspace(&self) -> Option<&Memory> {
         (self.busy.is_some() || self.prewarming || self.parking).then_some(&self.workspace)
     }

@@ -384,7 +384,7 @@ impl Dispatcher {
                 let state = match self.residents.get(&i) {
                     Some(r) if r.prewarming => "starting",
                     Some(r) if r.maintenance => "maintenance",
-                    Some(r) if r.first_ack.is_none() && !r.load_confirmed => "starting",
+                    Some(r) if r.starting() => "starting",
                     Some(r) if r.busy.is_some() => "busy",
                     Some(_) => "ready",
                     None if self.preparing.contains_key(&i) => "installing",

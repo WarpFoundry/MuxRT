@@ -84,7 +84,11 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
         if cold:
             plans[0]["options"] = dict(load_gate=str(load))
         cfg = dict(
-            version=1, devices={"one": 1, "two": 1}, plugins=plugins, plans=plans
+            version=1,
+            devices={"one": 1, "two": 1},
+            plugins=plugins,
+            plans=plans,
+            prewarm=["preferred", "alternative"],
         )
         env = dict(os.environ, MUXRT_POLICY="interactive", MUXRT_COOPERATIVE_YIELD="1")
         with (
@@ -98,12 +102,20 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
                     dict(id=ident, model=ident, task="run", input=data, trace=True),
                 )
 
+            for ident in ("preferred", "alternative"):
+                until = monotonic() + 5
+                while (
+                    call(sock, {"instances": True})["instances"][ident]["state"]
+                    != "ready"
+                ):
+                    assert monotonic() < until
+                    sleep(0.001)
             active = pool.submit(
                 run, "iterative", gate=str(segment), limit=8, unit_ms=4
             )
-            held = pool.submit(run, "opaque", gate=str(forward))
             try:
                 entered(segment)
+                held = pool.submit(run, "opaque", gate=str(forward))
                 entered(load if cold else forward)
                 with socket.socket(socket.AF_UNIX) as client:
                     client.settimeout(5)
@@ -159,11 +171,13 @@ def trial(binary, cold, *, previous=False, keep_loading=False):
 
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
+    previous = "--previous" in sys.argv[2:]
+    cases = [(False, False), (True, False), (True, True)]
     print(
         json.dumps(
             [
-                trial(binary, cold, previous="--previous" in sys.argv[2:])
-                for cold in (False, True)
+                trial(binary, cold, previous=previous, keep_loading=held)
+                for cold, held in cases
             ],
             indent=2,
         )

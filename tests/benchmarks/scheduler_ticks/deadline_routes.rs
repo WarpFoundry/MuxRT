@@ -76,10 +76,14 @@ fn measure(count: usize, mode: &str, backlog: usize, queued_prefix: &str) -> f64
 }
 
 /// A foreground arrival competes with one in-flight turn while unrelated jobs wait.
-fn arrival_cost(backlog: usize) -> f64 {
+fn arrival_cost(backlog: usize, capped: bool) -> (f64, f64) {
     let plan = |id| {
-        json!({"id":id, "model":id, "tasks":["run"], "plugin":"worker",
-                           "compute":["gpu"], "resident_mib":{}, "work_mib":{}, "session_mib":{}})
+        let mut plan = json!({"id":id, "model":id, "tasks":["run"], "plugin":"worker",
+                           "compute":["gpu"], "resident_mib":{}, "work_mib":{}, "session_mib":{}});
+        if capped {
+            plan["max_sessions"] = json!(2);
+        }
+        plan
     };
     let catalog = serde_json::from_value(json!({"version":1,"devices":{"gpu":64},
         "plugins":{"worker":{"program":"unused"}},"plans":[plan("background"),plan("foreground")]}))
@@ -104,15 +108,32 @@ fn arrival_cost(backlog: usize) -> f64 {
     for _ in 0..5_000 {
         check();
     }
-    start.elapsed().as_nanos() as f64 / 5_000.
+    let arrival_ns = start.elapsed().as_nanos() as f64 / 5_000.;
+    // A width-one OPEN is already reserved when the service considers coalescing it.
+    let mut coalesce = || {
+        let selected = core.coalesce(active.clone());
+        assert_eq!(black_box(selected).plan(), active.plan());
+    };
+    for _ in 0..100 {
+        coalesce();
+    }
+    let start = Instant::now();
+    for _ in 0..5_000 {
+        coalesce();
+    }
+    (arrival_ns, start.elapsed().as_nanos() as f64 / 5_000.)
 }
 
 fn main() {
     for backlog in [0, 64, 512] {
-        println!(
-            "{}",
-            json!({"backlog":backlog,"arrival_ns":arrival_cost(backlog)})
-        );
+        for capped in [false, true] {
+            let (arrival_ns, coalesce_ns) = arrival_cost(backlog, capped);
+            println!(
+                "{}",
+                json!({"backlog":backlog,"max_sessions":capped.then_some(2),
+                       "arrival_ns":arrival_ns,"coalesce_ns":coalesce_ns})
+            );
+        }
     }
     for (position, prefix) in [("first", "waiting"), ("last", "ahead")] {
         for backlog in [0, 64, 512] {

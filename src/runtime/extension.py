@@ -9,6 +9,16 @@ import sys
 RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
 
 
+def stage_export(entry):
+    """Return the source and module:function for one stage export."""
+    if isinstance(entry, str):
+        return "package", entry
+    if (isinstance(entry, dict) and entry.keys() == {"source", "entrypoint"}
+            and entry["source"] == "installed" and isinstance(entry["entrypoint"], str)):
+        return "installed", entry["entrypoint"]
+    raise ValueError("stage export requires a release module:function or an installed entrypoint")
+
+
 class IncompatibleTarget(ValueError):
     """A well-formed package target does not support the probed device."""
 

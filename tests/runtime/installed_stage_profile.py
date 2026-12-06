@@ -30,7 +30,7 @@ def cached_helper(path, iteration, python):
 
 
 def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
-          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, site_memory=False, prime_with=None):
+          change_launcher=False, change_script=False, change_context=False, change_loader=False, builtin_stage=False, change_sampler=False, site_memory=False, stage_export=False, prime_with=None):
     package = root / "package"
     package.mkdir()
     (package / "model.py").write_text("def load(context): return 2\n")
@@ -44,6 +44,23 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
                   memory_profile=dict(cases=[dict(task="project", inputs=[[3]])]),
                   stage_composition=dict(stages={"project": {"forward": dict(requires=contract, provider="gpu")}},
                                          providers={"gpu": dict(offers=contract, devices=["cuda"])}))
+    if stage_export:
+        del target["task_runner"]
+        target["stage_entrypoints"] = {
+            "gpu": dict(source="installed", entrypoint="installed_projection.runner:allocate"),
+            "unused": dict(source="installed", entrypoint="absent_provider:allocate"),
+        }
+        target["stage_composition"]["providers"]["unused"] = dict(offers=contract, devices=["cuda"])
+        (package / "model.py").write_text(
+            "def load(context):\n"
+            "    def bind(selected):\n"
+            "        predict.table = context['stage_providers']['project']['forward'](2)\n"
+            "        return selected\n"
+            "    def predict(task, values):\n"
+            "        return [int(predict.table[0].item()) * x for x in values]\n"
+            "    predict.bind_stages = bind\n"
+            "    return predict\n"
+        )
     if helper:
         target["memory_profile"]["python_modules"] = ["installed_projection.storage"]
     if builtin_stage:
@@ -190,6 +207,11 @@ def attach(weight, context, options):
     predict.bind_stages = bind
     return predict
 """)
+        if stage_export:
+            (module / "runner.py").write_text(
+                f"import torch\ndef allocate(weight):\n"
+                f"    return torch.full(({size},), weight, device='cuda', dtype=torch.int8)\n"
+            )
         with serve(root, deployment, env, binary=prime_with if prime_with and i == 0 else binary) as sock:
             (plan,) = call(sock, {"models": True})["plans"]
             reply = call(sock, dict(id="one", plan=plan, task="project", input=[3]))
@@ -210,6 +232,7 @@ if __name__ == "__main__":
     for arg in ("python", "binary", "output"):
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--stage-export", action="store_true", help="change a selected installed stage while an unselected export is absent")
     mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
     mode.add_argument("--cached-bytecode", action="store_true", help="remove timestamp-valid old helper bytecode with the source unchanged")
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
@@ -228,7 +251,7 @@ if __name__ == "__main__":
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
                      builtin_stage=args.builtin_stage, change_sampler=args.change_sampler, site_memory=args.site_memory,
-                     prime_with=args.prime_cache_with)
+                     stage_export=args.stage_export, prime_with=args.prime_cache_with)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     assert len({r["plan"] for r in rows}) == 1
     if args.prime_cache_with:

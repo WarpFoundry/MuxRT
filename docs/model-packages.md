@@ -566,7 +566,7 @@ For example, a projection plugin that accepts a row count can exercise two addit
 
 The worker receives only the selected stage map in the existing LOAD request. A Python package may normalize its private copy of the configuration. The worker validates the activated runner against the original plan and imports the resolved adapters even when model code edits its copy. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. By default the outermost runner receives the binding map once. It can delegate individual slots to the objects that own them. A task or speculative decoder adapter that captures a selected operator, graph or verifier can declare `bind.requires_bound_target = True` on its entrypoint. With a nonempty selection, the input to the first such adapter receives the stage map. Once it confirms the binding, the worker attaches that adapter and all remaining adapters in their original order. For example, a projection task can capture its bound encoder operator, while a verifier-based decoder can capture a bound task runner. Both paths install bindings once at startup. Binding may install the selected warmup, batching and telemetry hooks. The worker adapts and validates the resulting runner before executing any warmup. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.
 
-#### Release-local Python stage implementations
+#### Python stage implementations
 
 A release can export an operation that chooses among its resident graphs. The BGE example declares an optional `encode.shapes` slot, its dependency on `encode.forward` and an entrypoint for the selected provider. At activation the provider captures the declared shapes and returns a callable to the encoder. One implementation picks the smallest compatible padded shape. Another keeps the original padding envelope and uses additional graphs only on an exact input shape. The worker executes the callable locally and retains the release's eager implementation for uncovered inputs. These policies apply only to packages that expose this contract. [Release builder](../tests/benchmarks/stage_composition/embedding_package.py) · [Shape implementations](../tests/benchmarks/stage_composition/embedding_shape_graphs.py)
 
@@ -577,6 +577,17 @@ A Python package target can map selected provider IDs to callable entrypoints wi
 ```
 
 Add the module to the target's release files. Catalog construction checks the provider IDs and module paths without importing model code. At LOAD the managed Python worker imports the selected entrypoints in the same release namespace as the model. Its factory receives the callables as `context["stage_providers"][stage][slot]`. The signature belongs to the stage contract. For example, a denoiser can call a graph factory with its instance during `bind_stages`, save the returned forward function and invoke it directly at each step. The runner acknowledges the IDs it installed through the existing load receipt. Slots implemented internally can use the same receipt and omit an entrypoint. Native packages continue to bind their own implementations. [Image denoiser package](../tests/benchmarks/stage_composition/image_diffusion/replay.py) · [Service and SDK regression](../tests/plugins/stage_entrypoints.py)
+
+To share a separately installed Python operator across releases, declare its import path on the provider:
+
+```json
+"stage_entrypoints": {
+  "packed-verifier": "kernels.verify:prepare",
+  "shared-projection": {"source": "installed", "entrypoint": "device_ops.projection:bind"}
+}
+```
+
+Install the module in the selected **worker interpreter**. Catalog discovery validates the declaration without importing it. The worker resolves only selected provider IDs at startup. A release module shadowing the installed import fails activation. Both forms deliver a callable through the same stage slot. The model decides when to invoke it and owns any borrowed buffers across a yield. An installed stage adds no per-request lookup or process hop. A memory profile fingerprints the selected installed module. Declare separately changing implementation helpers in `memory_profile.python_modules`. Fused releases can keep their existing native or package-local entrypoints. [Service and SDK tests](../tests/plugins/stage_entrypoints.py)
 
 During a LOAD, slots selecting the same exported provider ID receive the same callable. This also applies when the module constructs a handle on attribute access. A later activation resolves its own set of exports. The package controls any state captured by its callables.
 

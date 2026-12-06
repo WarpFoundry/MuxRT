@@ -1,5 +1,6 @@
-"""Resolve a verified Python release's factory and adapters in one import namespace."""
+"""Resolve the package factory, runner adapters and selected stage handles at load time."""
 
+from functools import cached_property
 from hashlib import sha256
 import importlib
 import os
@@ -7,31 +8,47 @@ from pathlib import Path
 import sys
 from types import ModuleType
 
-from runtime.extension import RUNNER_ADAPTER_ROLES, load_module
+from runtime.extension import RUNNER_ADAPTER_ROLES, load_module, stage_export
 
 
 class ReleaseModules:
     def __init__(self, directory):
-        directory = Path(directory).resolve()
+        self.directory = Path(directory).resolve()
+
+    @cached_property
+    def namespace(self):
+        directory = self.directory
         initializer = directory / "__init__.py"
         if initializer.is_file():
-            self.namespace = load_module(initializer)
-        else:
-            # Python caches submodules by qualified name, including across loads.
-            name = f"_muxrt_release_{sha256(os.fsencode(directory)).hexdigest()}"
-            if name not in sys.modules:
-                package = ModuleType(name)
-                package.__path__ = [str(directory)]
-                sys.modules[name] = package
-            self.namespace = sys.modules[name]
+            return load_module(initializer)
+        # Python caches submodules by qualified name, including across loads.
+        name = f"_muxrt_release_{sha256(os.fsencode(directory)).hexdigest()}"
+        if name not in sys.modules:
+            package = ModuleType(name)
+            package.__path__ = [str(directory)]
+            sys.modules[name] = package
+        return sys.modules[name]
 
     def module(self, name):
         if name == "__init__":
             return self.namespace
         return importlib.import_module(f"{self.namespace.__name__}.{name}")
 
+    def installed_module(self, module, provider):
+        # A package worker can put its script directory first on sys.path.
+        # Check each parent before importing the next component.
+        parts = module.split(".")
+        for length in range(1, len(parts) + 1):
+            name = ".".join(parts[:length])
+            spec = importlib.util.find_spec(name)
+            if spec is None:
+                raise ModuleNotFoundError(f"installed stage provider {provider} requires module {name}")
+            if spec.has_location and Path(spec.origin).resolve().is_relative_to(self.directory):
+                raise ValueError(f"installed stage provider {provider} is shadowed by release module {name}")
+        return importlib.import_module(module)
+
     def stage_providers(self, selected, entrypoints):
-        """Import selected release callables before the model constructs its stages."""
+        """Bind selected callables once per provider for this activation."""
         result = {}
         handles = {}
         for stage, slots in selected.items():
@@ -39,8 +56,11 @@ class ReleaseModules:
                 if provider not in entrypoints:
                     continue
                 if provider not in handles:
-                    module, symbol = entrypoints[provider].split(":")
-                    implementation = getattr(self.module(module), symbol, None)
+                    source, entry = stage_export(entrypoints[provider])
+                    module, symbol = entry.split(":")
+                    resolved = (self.installed_module(module, provider) if source == "installed"
+                                else self.module(module))
+                    implementation = getattr(resolved, symbol, None)
                     if not callable(implementation):
                         raise TypeError(
                             f"stage provider {provider} at {stage}.{slot} requires callable {module}:{symbol}"

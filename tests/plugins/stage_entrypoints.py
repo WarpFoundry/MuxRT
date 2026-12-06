@@ -97,6 +97,86 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
                 self.assertIn("engine.ops:missing", error)
                 self.assertFalse(marker.exists())
 
+    def test_abi_worker_site_stage_avoids_release_initializers_and_rejects_shadowing(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            package, site = work / "release", work / "site"
+            package.mkdir()
+            site.mkdir()
+            (package / "__init__.py").write_text("raise AssertionError('unexpected release initialization')\n")
+            (site / "scale.py").write_text("def apply(x): return x * 3\n")
+            program = """
+from runtime.release_modules import stage_loader
+plan = {"options": {"stage_entrypoints": {"p": {"source": "installed", "entrypoint": "scale:apply"}}},
+        "stage_bindings": {"score": {"op": "p"}}}
+assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
+"""
+            env = dict(os.environ, MUXRT_RELEASE_ROOT=str(package),
+                       PYTHONPATH=os.pathsep.join(map(str, [package, site, ROOT / "src"])))
+            run = [sys.executable, "-c", program]
+            subprocess.run(run, env=env, check=True)
+            (package / "scale.py").write_text("raise AssertionError('unexpected shadow import')\n")
+            rejected = subprocess.run(run, env=env, capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("shadowed by release module scale", rejected.stderr)
+
+    def test_installed_stage_can_be_shared_without_packaging_a_runner_adapter(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            package = work / "release"
+            package.mkdir()
+            site = work / "site"
+            site.mkdir()
+            (site / "sensor_op.py").write_text(
+                "def __getattr__(name):\n"
+                "    if name == 'offset': return lambda value: value + 4\n"
+                "    raise AttributeError(name)\n"
+            )
+            (package / "model.py").write_text(
+                "def load(context):\n"
+                "    handles = context['stage_providers']\n"
+                "    fn = handles['read']['op']\n"
+                "    assert fn is handles['score']['op']\n"
+                "    def run(task, value): return fn(fn(value))\n"
+                "    run.bind_stages = lambda selected: selected\n"
+                "    return run\n"
+            )
+            contract = dict(name="offset", version=1)
+            offer = dict(offers=contract, devices=["cpu"])
+            spec = dict(
+                stages={name: {"op": dict(requires=contract, provider="site")} for name in ("read", "score")},
+                providers={"site": offer, "unused": offer},
+            )
+            entries = {name: dict(source="installed", entrypoint=export) for name, export in
+                       (("site", "sensor_op:offset"), ("unused", "missing_unused_plugin:offset"))}
+            target = dict(stage_composition=spec, stage_entrypoints=entries, resident_mib={"cpu:0": 16},
+                          work_mib={}, session_mib={})
+            manifest = dict(abi=1, model="sensor", tasks=["measure"], entrypoint="model:load",
+                            files=["model.py"], targets={"linux-host": target})
+            path = package / "muxrt_model.json"
+            path.write_text(json.dumps(manifest))
+            env = dict(os.environ, MUXRT_CACHE=str(work / "cache"), PYTHONPATH=str(site))
+            cmd = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+                   "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
+            def catalog():
+                return json.loads(subprocess.check_output(cmd, env=env))
+            config = catalog()
+            plan, = config["plans"]
+            request = dict(id="a", plan=plan["id"], task="measure", input=5)
+            with serve(work, config, env) as sock:
+                self.assertEqual(call(sock, request).get("ok"), 13)
+                report = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
+                self.assertEqual(report["stage_bindings"], {"read": {"op": "site"}, "score": {"op": "site"}})
+            raw = subprocess.check_output([ROOT / "target/release/examples/stream_input", work / "catalog.json", plan["id"]],
+                                          env=env, input=json.dumps(request) + "\n", text=True)
+            self.assertEqual(json.loads(raw)["ok"], 13)
+            entries["site"]["entrypoint"] = "sensor_op:absent"
+            path.write_text(json.dumps(manifest))
+            config = catalog()
+            with serve(work, config, env) as sock:
+                failure = call(sock, dict(request, plan=config["plans"][0]["id"]))
+                self.assertIn("sensor_op:absent", failure["error"])
+
     def test_only_selected_release_code_is_loaded_and_shared_with_the_model(self):
         with TemporaryDirectory() as directory:
             work = Path(directory)

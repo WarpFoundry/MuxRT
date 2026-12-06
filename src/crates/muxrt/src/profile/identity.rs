@@ -138,7 +138,7 @@ pub(super) fn cache_file(
     // A site-selected worker allocator or sampler can change independently of the model.
     let memory_provider = plugin.env.get("MUXRT_WORKER_MEMORY_PROVIDER").cloned()
         .or_else(|| env::var("MUXRT_WORKER_MEMORY_PROVIDER").ok());
-    let modules: Vec<_> = ["task_runner", "speculative_decoding"]
+    let mut modules: Vec<_> = ["task_runner", "speculative_decoding"]
         .iter()
         .map(|role| &plan.options[*role])
         .filter(|adapter| adapter["source"] == "installed")
@@ -147,6 +147,22 @@ pub(super) fn cache_file(
         .chain(plan.result_encoder.as_deref().and_then(|entry| entry.split_once(':')).map(|(module, _)| module))
         .chain(memory_provider.as_deref())
         .collect();
+    if let (Some(entries), Some(stages)) = (
+        plan.options["stage_entrypoints"].as_object(),
+        &plan.stage_composition,
+    ) {
+        for slots in stages.resolve(&plan.compute)?.into_values() {
+            for provider in slots.into_values() {
+                if let Some(entry) = entries.get(&provider).filter(|e| e["source"] == "installed") {
+                    let (module, _) = entry["entrypoint"].as_str().and_then(|s| s.split_once(':'))
+                        .with_context(|| format!("missing installed stage entrypoint for {provider}"))?;
+                    if !modules.contains(&module) {
+                        modules.push(module);
+                    }
+                }
+            }
+        }
+    }
     let mut reusable = dependencies.is_empty() && modules.is_empty();
     if let Some(args) = identity_args {
         // A released launcher or argument may be unavailable before acquisition.

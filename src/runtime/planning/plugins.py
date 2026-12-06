@@ -2,7 +2,7 @@
 
 import json
 
-from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget
+from runtime.extension import RUNNER_ADAPTER_ROLES, IncompatibleTarget, stage_export
 
 
 def parse_entrypoint(entry):
@@ -108,9 +108,13 @@ def configure_plugins(plan, target, release):
         entries = target["stage_entrypoints"]
         providers = target.get("stage_composition", {}).get("providers", {})
         if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
-            raise ValueError("stage_entrypoints must map declared stage provider IDs to release entrypoints")
+            raise ValueError("stage_entrypoints must map declared stage provider IDs to entrypoints")
         for provider, entrypoint in entries.items():
-            release_entrypoint(entrypoint, release, f"stage provider {provider}")
+            source, entrypoint = stage_export(entrypoint)
+            if source == "installed":
+                parse_entrypoint(entrypoint)
+            else:
+                release_entrypoint(entrypoint, release, f"stage provider {provider}")
         plan["options"]["stage_entrypoints"] = entries
     if "result_encoder" in target:
         plan["result_encoder"] = target["result_encoder"]

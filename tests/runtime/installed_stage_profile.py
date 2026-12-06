@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
@@ -84,6 +86,9 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
     env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
                MUXRT_CACHE=str(root / "cache"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONPATH=os.pathsep.join([str(installed), os.environ.get("PYTHONPATH", "")]))
+    if stage_export == "archive":
+        archive = root / "projection.zip"
+        env["PYTHONPATH"] = os.pathsep.join([str(archive), os.environ.get("PYTHONPATH", "")])
     if opaque_probe:
         launcher = root / "worker"
         launcher.write_text(
@@ -212,14 +217,22 @@ def attach(weight, context, options):
                 f"import torch\ndef allocate(weight):\n"
                 f"    return torch.full(({size},), weight, device='cuda', dtype=torch.int8)\n"
             )
+        if stage_export == "archive" and i in (0, 2):
+            with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+                for path in sorted(module.glob("*.py")):
+                    bundle.write(path, path.relative_to(installed))
+        start = perf_counter()
         with serve(root, deployment, env, binary=prime_with if prime_with and i == 0 else binary) as sock:
             (plan,) = call(sock, {"models": True})["plans"]
             reply = call(sock, dict(id="one", plan=plan, task="project", input=[3]))
+            first_reply_ms = 1000 * (perf_counter() - start)
             assert reply.get("ok") == [6], (reply, call(sock, {"instances": True})["instances"][plan]["lifecycle"])
             state = call(sock, {"instances": True})["instances"][plan]
             record = state["lifecycle"]["memory_profile"]
             rows.append(dict(plan=plan, bytes=size, source=record["source"], key=record["key"],
                              tensor_bytes=record["load"]["tensor_bytes"], output=reply["ok"]))
+        if stage_export == "archive":
+            rows[-1]["service_start_to_first_reply_ms"] = first_reply_ms
         if change_launcher:
             launches = [row.split("|") for row in probes.read_text().splitlines()]
             rows[-1]["identity_probes"] = sum(role == "probe" for role, *_ in launches)
@@ -233,6 +246,8 @@ if __name__ == "__main__":
         cli.add_argument(arg, type=Path)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--stage-export", action="store_true", help="change a selected installed stage while an unselected export is absent")
+    mode.add_argument("--archived-stage", dest="stage_export", action="store_const", const="archive",
+                      help="load the selected stage from an independently installed zip archive")
     mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
     mode.add_argument("--cached-bytecode", action="store_true", help="remove timestamp-valid old helper bytecode with the source unchanged")
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")

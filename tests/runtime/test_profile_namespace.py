@@ -1,11 +1,14 @@
 """A profile probe can identify a helper in a split namespace without importing it."""
 
 from hashlib import sha256
+import importlib
 from pathlib import Path
+import py_compile
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from src.runtime.python_identity import adapter_sources
 
@@ -33,3 +36,32 @@ class ProfileNamespace(unittest.TestCase):
                 self.assertNotEqual(before, adapter_sources("profile_site.drivers.vendor.sample"))
                 self.assertIsNone(adapter_sources("profile_site.drivers.absent"))
             self.assertNotIn("profile_site.drivers.vendor", sys.modules)
+
+    def test_archive_members_and_selected_bytecode_without_package_imports(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "operators.zip"
+            source = root / "operation.py"
+            bytecode = root / "operation.pyc"
+
+            def bundle(code, unrelated):
+                source.write_text(code)
+                py_compile.compile(str(source), cfile=str(bytecode), dfile="op.py", doraise=True,
+                                   invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+                with ZipFile(archive, "w", compression=ZIP_DEFLATED) as stream:
+                    stream.writestr("site_ops/__init__.py", "raise AssertionError('unexpected import')")
+                    stream.writestr("site_ops/sibling.py", unrelated)
+                    stream.write(bytecode, "site_ops/operation.pyc")
+                importlib.invalidate_caches()
+
+            with patch.object(sys, "path", [str(archive), *sys.path]):
+                bundle("SIZE = 1", "unused = 0")
+                first = adapter_sources("site_ops.operation")
+                self.assertIsNotNone(first)
+                self.assertEqual([Path(row[0]).name for row in first], ["__init__.py", "operation.pyc"])
+                bundle("SIZE = 1", "unused = 2")
+                self.assertEqual(adapter_sources("site_ops.operation"), first)
+                bundle("SIZE = 2", "unused = 2")
+                self.assertNotEqual(adapter_sources("site_ops.operation"), first)
+                self.assertIsNone(adapter_sources("site_ops.missing"))
+            self.assertNotIn("site_ops", sys.modules)

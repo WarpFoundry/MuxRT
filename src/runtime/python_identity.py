@@ -8,6 +8,7 @@ import marshal
 import os
 from pathlib import Path
 import sys
+from zipimport import zipimporter
 
 
 def adapter_sources(module):
@@ -23,12 +24,16 @@ def adapter_sources(module):
             return None
         if spec.has_location:
             try:
-                with open(spec.origin, "rb") as source:
-                    digest = hashlib.sha256()
-                    for chunk in iter(lambda: source.read(1 << 20), b""):
-                        digest.update(chunk)
-                    entry = [spec.origin, digest.hexdigest()]
-                if type(spec.loader) is SourceFileLoader:
+                digest = hashlib.sha256()
+                if isinstance(spec.loader, zipimporter):
+                    # The origin names a member inside the archive, not a file on disk.
+                    digest.update(spec.loader.get_data(spec.origin))
+                else:
+                    with open(spec.origin, "rb") as source:
+                        for chunk in iter(lambda: source.read(1 << 20), b""):
+                            digest.update(chunk)
+                entry = [spec.origin, digest.hexdigest()]
+                if type(spec.loader) in (SourceFileLoader, zipimporter):
                     # Python may execute timestamp-valid bytecode even after a same-size
                     # source replacement. Identify the code actually selected at launch.
                     code = spec.loader.get_code(spec.name)

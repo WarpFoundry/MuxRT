@@ -60,6 +60,8 @@ class DSpark:
             from plugins.decoding.tree_rows import TreeRows
             self.tree_parents = branch_layout(self.proposal_width, self.branch_lengths)
             self.tree_rows = TreeRows(self.tree_parents, self.decoder.device)
+            self.uniform_siblings = self.branch_lengths == (1,) * self.proposal_width
+            self.tree_project = getattr(self.selector, "project_top_two", None)
         self.plugin_warmups = {**getattr(target, "plugin_warmups", {}), "speculative_decoding": self.probe}
 
     def open(self, task, payload):
@@ -252,8 +254,11 @@ class DSpark:
         start = len(ids)
         masks = torch.full((1, width), self.draft.mask_token_id, device=device, dtype=torch.long)
         if verifier is not None and self.tree_parents:
-            yield from self.tree_rounds(verifier, result, current, masks, positions, draft_cache,
-                                        features, start, cap, stops)
+            rounds = self.tree_rounds(verifier, result, current, masks, positions, draft_cache,
+                                     features, start, cap, stops)
+            # The tree session owns these prompt features until its first proposal.
+            del features
+            yield from rounds
             return
         current = masks[:, :1].copy_(current)
         while len(tokens) < cap:
@@ -339,6 +344,26 @@ class DSpark:
         return dict(tree_rounds=0, sibling_hits=0, branch_tokens=0,
                     fork_hits_by_depth=[0] * self.proposal_width)
 
+    def propose_tree_nodes(self, current, masks, positions, cache, features, start):
+        import torch
+
+        if self.tree_project is None:
+            _, logits = self.draft_scores(masks, positions, cache, features, start)
+            candidates = self.selector.top_two(logits, current)
+        else:
+            hidden = self.draft_hidden(masks, positions, cache, features, start)
+            logits, candidates = self.tree_project(hidden, current)
+        if self.uniform_siblings:
+            return torch.cat((current, candidates.reshape(1, -1)), dim=1)
+        parts = [current, candidates[:1]]
+        for depth, length in enumerate(self.branch_lengths):
+            if length:
+                alternate = candidates[1:, depth:depth + 1]
+                parts.append(alternate)
+                if length > 1:
+                    parts.append(self.selector(logits[:, depth + 1:depth + length], alternate, None))
+        return torch.cat(parts, dim=1)
+
     def tree_rounds(self, verifier, result, current, masks, positions, cache, features, start, cap, stops):
         import torch
         from plugins.decoding.verification import greedy_tree_commit
@@ -347,32 +372,15 @@ class DSpark:
         children = self.tree_rows.children
         width = self.proposal_width
         result.update(self.tree_counters())
-        uniform_siblings = self.branch_lengths == (1,) * width
         tokens = result["token_ids"]
-        project = getattr(self.selector, "project_top_two", None)
         current = masks[:, :1].copy_(current)
         verify_prefix = getattr(verifier, "verify_prefix", None)
         while len(tokens) < cap:
             if len(tokens) + 1 == cap and verify_prefix is not None:
                 yield finish_at_anchor(verify_prefix, current, len(parents), result)
                 return
-            if project is None:
-                _, logits = self.draft_scores(masks, positions, cache, features, start)
-                candidates = self.selector.top_two(logits, current)
-            else:
-                hidden = self.draft_hidden(masks, positions, cache, features, start)
-                logits, candidates = project(hidden, current)
-            if uniform_siblings:
-                nodes = torch.cat((current, candidates.reshape(1, -1)), dim=1)
-            else:
-                parts = [current, candidates[:1]]
-                for depth, length in enumerate(self.branch_lengths):
-                    if length:
-                        alternate = candidates[1:, depth:depth + 1]
-                        parts.append(alternate)
-                        if length > 1:
-                            parts.append(self.selector(logits[:, depth + 1:depth + length], alternate, None))
-                nodes = torch.cat(parts, dim=1)
+            nodes = self.propose_tree_nodes(current, masks, positions, cache, features, start)
+            del features
             predictions, taps = verifier.verify(nodes)
             packed = torch.cat((nodes, predictions), dim=1)[0].tolist()
             emitted, path = greedy_tree_commit(packed[:len(parents)], packed[len(parents):],

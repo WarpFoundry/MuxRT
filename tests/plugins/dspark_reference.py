@@ -165,6 +165,38 @@ class DSparkVerification(unittest.TestCase):
         for actual, reference in zip(seen[1:], expected, strict=True):
             torch.testing.assert_close(actual, reference)
 
+    def test_tree_verifier_starts_after_prompt_features_and_projection_temporaries_are_released(self):
+        import weakref
+        from transformers import DynamicCache
+
+        refs = {}
+        def draft_hidden(masks, positions, cache, features, start):
+            refs["features"] = weakref.ref(features)
+            return torch.zeros(1, 4, 8)
+
+        def project(hidden, anchor):
+            refs["hidden"] = weakref.ref(hidden)
+            logits = torch.zeros(1, 4, 128)
+            refs["logits"] = weakref.ref(logits)
+            return logits, torch.tensor([[2, 3, 4, 5], [12, 13, 14, 15]])
+
+        def verify(nodes):
+            for name, ref in refs.items():
+                self.assertIsNone(ref(), name)
+            return torch.full_like(nodes, 31), ()
+
+        verifier = SimpleNamespace(cache=DynamicCache(config=self.target.config), verify=verify,
+                                   close=lambda: None)
+        base = SimpleNamespace(speculative_target=self.target,
+                               build_draft_selector=lambda _: SimpleNamespace(project_top_two=project),
+                               open_dspark_tree_verifier=lambda *args: verifier)
+        plugin = DSpark(base, self.draft, 0, side_branches=True)
+        plugin.draft_hidden = draft_hidden
+        session = plugin.open("spec-generate", dict(input_ids=[1, 17, 6], max_new_tokens=2))
+        self.assertEqual(plugin.step(session)["phase"], "prefill")
+        self.assertEqual(plugin.step(session)["output"]["token_ids"][-1], 31)
+        session.close()
+
     def test_extended_queries_preserve_trained_prefix_and_greedy_target(self):
         from transformers import DynamicCache
 

@@ -1,5 +1,6 @@
 """Construct device plans from a model's declarative ABI, without importing its code."""
 
+from copy import deepcopy
 import json
 import re
 from urllib.parse import quote
@@ -90,7 +91,9 @@ def build_target(
         bind = binders.get(queue["provider"])
         if bind is None:
             raise ValueError("device provider does not implement bind_package")
-        binding = bind(dict(queue, id=device), target, release)
+        # The binder may normalize its inputs. Keep the inventory, deployment
+        # intent and verified file metadata owned by the resolver across routes.
+        binding = bind(deepcopy(dict(queue, id=device)), deepcopy(target), deepcopy(release))
         if len(binding) == 3:
             worker, command, options = binding
         else:

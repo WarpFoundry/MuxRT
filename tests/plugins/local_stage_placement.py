@@ -1,5 +1,6 @@
 """Choose a physical queue after checking all selected stage providers."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -151,5 +152,38 @@ def bind_package(queue, target, release):
         assert set(catalog["plugins"]) == {plan["plugin"] for plan in catalog["plans"]}
 
 
+def check_binder_ownership():
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        entry = root / "model.py"
+        entry.write_text("raise AssertionError('imported at discovery')\n")
+        digest = hashlib.sha256(entry.read_bytes()).hexdigest()
+        target = dict(provider_options={"axes": ["time"]}, resident_mib={"cpu:0": 1},
+                      work_mib={}, session_mib={})
+        (root / "muxrt_model.json").write_text(json.dumps(dict(
+            abi=1, tasks=["score"], files=["model.py"], entrypoint="model:load",
+            targets={"dual-queue": target})))
+        device = root / "device.py"
+        device.write_text(DEVICE + """
+def bind_package(queue, target, release):
+    axis = target["provider_options"]["axes"].pop()
+    domain = queue["memory_domains"].pop()
+    digest = release["model.py"].pop("sha256")
+    return queue["id"], {"program": "/bin/true"}, {"axis": axis, "domain": domain, "digest": digest}
+""")
+        catalog = json.loads(subprocess.check_output([
+            sys.executable, ROOT / "tools/catalog.py", root, "--device-plugin", device,
+            "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu",
+            "--device", "cuda:a", "--device", "cuda:b",
+        ]))
+        assert {p["compute"][0] for p in catalog["plans"]} == {"cuda:a", "cuda:b"}
+        for plan in catalog["plans"]:
+            options = plan["options"]
+            assert (options["axis"], options["domain"], options["digest"]) == ("time", "cpu:0", digest)
+            assert plan["release"]["model.py"]["sha256"] == digest
+            assert plan["resident_mib"] == {"cpu:0": 1}
+
+
 if __name__ == "__main__":
     trial()
+    check_binder_ownership()

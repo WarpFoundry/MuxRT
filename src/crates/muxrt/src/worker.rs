@@ -143,8 +143,25 @@ impl Peer {
         self.load_report[key] = value;
     }
 
+    fn probe_plugin(&mut self, plugin: &str, config: &Value, plan_id: &str) -> Result<Value> {
+        let receipt = self
+            .checked(json!({"op":"warmup_plugin","plugin":plugin,"config":config}))
+            .with_context(|| format!("startup probe failed for plugin {plugin} in {plan_id}"))?;
+        ensure!(
+            receipt["ready"] == true,
+            "plugin {plugin} did not confirm readiness for {plan_id}"
+        );
+        Ok(receipt)
+    }
+
     pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
         let mut command = json!({"op":"load","plan":plan});
+        if !plan.plugin_warmup_cases.is_empty() {
+            command["plan"]
+                .as_object_mut()
+                .unwrap()
+                .remove("plugin_warmup_cases");
+        }
         let (bindings, warmups) = if let Some(composition) = &plan.stage_composition {
             let (selected, warmups) =
                 composition.activation(&plan.compute, &plan.plugin_warmups)?;
@@ -182,18 +199,21 @@ impl Peer {
         }
         if !warmups.is_empty() {
             let mut receipts = serde_json::Map::new();
+            let mut case_receipts = serde_json::Map::new();
             for (plugin, config) in warmups.iter() {
-                let receipt = self
-                    .checked(json!({"op":"warmup_plugin","plugin":plugin,"config":config}))
-                    .with_context(|| {
-                        format!("startup probe failed for plugin {plugin} in {}", plan.id)
-                    })?;
-                ensure!(
-                    receipt["ready"] == true,
-                    "plugin {plugin} did not confirm readiness for {}",
-                    plan.id
-                );
-                receipts.insert(plugin.clone(), receipt);
+                receipts.insert(plugin.clone(), self.probe_plugin(plugin, config, &plan.id)?);
+                if let Some(cases) = plan.plugin_warmup_cases.get(plugin) {
+                    let mut results = Vec::with_capacity(cases.len());
+                    for (index, input) in cases.iter().enumerate() {
+                        results.push(self.probe_plugin(plugin, input, &plan.id).with_context(
+                            || format!("plugin {plugin} startup case {}", index + 1),
+                        )?);
+                    }
+                    case_receipts.insert(plugin.clone(), Value::Array(results));
+                }
+            }
+            if !case_receipts.is_empty() {
+                self.record_load_evidence("plugin_warmup_cases", Value::Object(case_receipts));
             }
             self.record_load_evidence("plugin_warmups", Value::Object(receipts));
         }

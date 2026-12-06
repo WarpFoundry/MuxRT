@@ -79,6 +79,16 @@ def configure_plugins(plan, target, release):
         if not isinstance(probes, dict) or any(not name.strip() for name in probes):
             raise ValueError("plugin_warmups requires an object keyed by plugin ID")
         plan["plugin_warmups"] = probes
+    if "plugin_warmup_cases" in target:
+        cases = target["plugin_warmup_cases"]
+        declared = set(plan.get("plugin_warmups", {}))
+        declared.update(name for name, provider in target.get("stage_composition", {}).get("providers", {}).items()
+                        if provider.get("warmup") is not None)
+        if not isinstance(cases, dict) or not cases.keys() <= declared:
+            raise ValueError("plugin_warmup_cases requires a declared probe for each plugin")
+        if any(not isinstance(inputs, list) or not inputs for inputs in cases.values()):
+            raise ValueError("plugin_warmup_cases requires nonempty lists of probe inputs")
+        plan["plugin_warmup_cases"] = cases
     for role in RUNNER_ADAPTER_ROLES:
         if role not in target:
             continue

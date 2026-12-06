@@ -72,7 +72,9 @@ def probe():
                         files=["model.py"], plugin_warmups={"speculative_decoding": {}},
                         speculative_decoding={"source": "installed", "entrypoint": "optional_decoder:bind"})
         del optional["native_worker"]
-        spec["targets"]["test"] = [dict(target, profile="plain", files=["run"], checkpoint_format="cache-\U0001f310"),
+        probe_cases = {"native-project": [{"rows": 4}, {"rows": 8}]}
+        spec["targets"]["test"] = [dict(target, profile="plain", files=["run"], checkpoint_format="cache-\U0001f310",
+                                        plugin_warmups={"native-project": {"rows": 1}}, plugin_warmup_cases=probe_cases),
                                    dict(target, profile="experimental", step_ms=3, files=["run"]),
                                    optional]
         manifest.write_text(json.dumps(spec))
@@ -151,6 +153,7 @@ def probe():
             subprocess.run(cmd, check=True)
             online = build()
             (plan,) = online["plans"]
+            assert plan["plugin_warmup_cases"] == probe_cases
             assert (
                 plan["step_ms"] == 2
                 and online["release_resolution"][plan["id"]]["route"] == "optimized"

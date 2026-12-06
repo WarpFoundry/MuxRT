@@ -123,6 +123,7 @@ pub fn bind(
         "chunk",
         "decode_batch",
         "plugin_warmups",
+        "plugin_warmup_cases",
         "execution_tiers",
         "stage_composition",
         "memory_profile",

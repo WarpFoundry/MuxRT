@@ -47,15 +47,29 @@ fn policy(p: &Value, row: &Row) -> bool {
         })
 }
 fn resolve_stages(target: &Value, id: &str, queue: &Value) -> Result<contracts::StageBindings> {
-    if let Some(spec) = target.get("stage_composition") {
-        let composition: contracts::StageComposition =
-            serde_json::from_value(spec.clone()).context("invalid stage composition")?;
-        let unconditional = target
-            .get("plugin_warmups")
-            .cloned()
-            .map(serde_json::from_value)
-            .transpose()?
-            .unwrap_or_default();
+    if target.get("stage_composition").is_none() && target.get("plugin_warmup_cases").is_none() {
+        return Ok(Default::default());
+    }
+    let composition: Option<contracts::StageComposition> = target
+        .get("stage_composition")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()
+        .context("invalid stage composition")?;
+    let unconditional = target
+        .get("plugin_warmups")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    if let Some(cases) = target.get("plugin_warmup_cases") {
+        contracts::validate_probe_cases(
+            &serde_json::from_value(cases.clone())?,
+            &unconditional,
+            composition.as_ref(),
+        )?;
+    }
+    if let Some(composition) = composition {
         let device: contracts::ComputeDevice = serde_json::from_value(queue.clone())?;
         return composition.placement(
             &[id.to_owned()],

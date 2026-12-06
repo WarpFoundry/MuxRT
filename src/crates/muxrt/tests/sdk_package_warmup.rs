@@ -11,7 +11,7 @@ fn external_callable_prepares_once_before_the_first_request() -> anyhow::Result<
     fs::write(
         &entry,
         r#"MUXRT_MODEL = {"abi":1,"tasks":["scale"],"files":[],
-"targets":{"linux-host":{"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}}}}}
+"targets":{"linux-host":{"resident_mib":{"cpu:0":8},"work_mib":{},"session_mib":{},"warmup":0,"plugin_warmups":{"demo":{"mode":"ok"}},"plugin_warmup_cases":{"demo":[{"mode":"ok","rows":1},{"mode":"ok","rows":16}]}}}}
 def load_model(context):
     calls = []
     def run(task, x):
@@ -26,7 +26,9 @@ def load_model(context):
         if mode == "exit":
             import os
             os._exit(2)
-        return {"ready":mode == "ok", "model_warmup_calls":len(calls)}
+        result = {"ready":mode == "ok", "model_warmup_calls":len(calls)}
+        if "rows" in config: result["rows"] = config["rows"]
+        return result
     run.plugin_warmups = {"demo":probe}
     return run
 "#,
@@ -57,6 +59,13 @@ def load_model(context):
         exec.load_report()["plugin_warmups"]["demo"],
         json!({"ready":true, "model_warmup_calls":1})
     );
+    assert_eq!(
+        exec.load_report()["plugin_warmup_cases"]["demo"],
+        json!([
+            {"ready":true,"model_warmup_calls":1,"rows":1},
+            {"ready":true,"model_warmup_calls":1,"rows":16}
+        ])
+    );
     for n in [3, 5] {
         let request: Request =
             serde_json::from_value(json!({"id":"test","task":"scale","input":n}))?;
@@ -84,6 +93,16 @@ def load_model(context):
         let error = format!("{error:#}");
         assert!(error.contains("demo") && error.contains(message), "{error}");
     }
+    catalog.plans[0].plugin_warmups.get_mut("demo").unwrap()["mode"] = json!("ok");
+    catalog.plans[0]
+        .plugin_warmup_cases
+        .get_mut("demo")
+        .unwrap()[1]["mode"] = json!("reject");
+    let error = Executor::load(&catalog, &id, root)
+        .err()
+        .expect("failed supplemental case");
+    assert!(format!("{error:#}").contains("plugin demo startup case 2"));
+    catalog.plans[0].plugin_warmup_cases.clear();
     catalog.plans[0].plugin_warmups.clear();
     let error = Executor::load(&catalog, &id, root)
         .err()

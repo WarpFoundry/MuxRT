@@ -1,6 +1,6 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
 mod stage_composition;
-pub use stage_composition::{StageBindings, StageComposition};
+pub use stage_composition::{validate_probe_cases, StageBindings, StageComposition};
 mod execution;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
@@ -214,6 +214,9 @@ pub struct Plan {
     /// Enabled execution plugins run their own probes before the worker can serve requests.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugin_warmups: BTreeMap<String, Value>,
+    /// Additional startup inputs for a declared probe, in package order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugin_warmup_cases: BTreeMap<String, Vec<Value>>,
     pub session_mib: Memory,
     /// Session reservations in these domains may become physically backed over several steps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

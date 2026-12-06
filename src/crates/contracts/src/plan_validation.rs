@@ -7,6 +7,11 @@ use std::collections::BTreeSet;
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        crate::validate_probe_cases(
+            &self.plugin_warmup_cases,
+            &self.plugin_warmups,
+            self.stage_composition.as_ref(),
+        )?;
         if let Some(composition) = &self.stage_composition {
             let backing = if self.fixed_memory.is_some() {
                 MemoryBacking::fixed(

@@ -552,6 +552,18 @@ The service publishes its Unix socket after it has resolved the catalog, validat
 
 A provider can declare an optional `warmup` configuration, for example `{"offers": ..., "devices": ["cuda"], "warmup": {}}`. When any slot selects that provider, the worker receives one startup probe keyed by the provider ID. Multiple stages sharing the same provider reuse the probe. Unselected providers add no startup calls. Python stages register their callback under the provider ID, and native workers handle the same `warmup_plugin` command. Target-level `plugin_warmups` still declares unconditional probes. If both declarations name one probe, their configurations must agree.
 
+A target can exercise additional shapes or input representations before publishing readiness. Set `plugin_warmup_cases` to a mapping from probe ID to an ordered, nonempty list of ordinary probe inputs. Each ID must have a base probe, either in `plugin_warmups` or in a stage provider's `warmup`. Only activated probes run. For each one, the host sends the base input followed by its extra inputs, using the existing `warmup_plugin` operation. The base receipt remains in `load_report.plugin_warmups`; the ordered extra receipts appear in `load_report.plugin_warmup_cases`. A failed case stops startup and identifies its plugin and one-based position. The logical plan and its profiling identity include the case list. A release that requires these extra checks needs a host that supports this field.
+
+For example, a projection plugin that accepts a row count can exercise two additional batch sizes while a separate decoder keeps its own input format.
+
+```json
+{
+  "plugin_warmups": {"projection": {"rows": 1}},
+  "plugin_warmup_cases": {"projection": [{"rows": 4}, {"rows": 16}]}
+}
+```
+
+
 The worker receives only the selected stage map in the existing LOAD request. A Python package may normalize its private copy of the configuration. The worker validates the activated runner against the original plan and imports the resolved adapters even when model code edits its copy. A Python package implements `bind_stages(selected)` on its runner, installs the local callables and returns the map it actually installed. A native worker reports the same map in its LOAD receipt. For the example the receipt is `{"stage_bindings":{"decode":{"verify":"packed-verifier"}}}`. MuxRT checks it before warmup. Compare the plan's `stage_bindings` in the models response with the worker's `load_report.stage_bindings` in the instances response. By default the outermost runner receives the binding map once. It can delegate individual slots to the objects that own them. A task or speculative decoder adapter that captures a selected operator, graph or verifier can declare `bind.requires_bound_target = True` on its entrypoint. With a nonempty selection, the input to the first such adapter receives the stage map. Once it confirms the binding, the worker attaches that adapter and all remaining adapters in their original order. For example, a projection task can capture its bound encoder operator, while a verifier-based decoder can capture a bound task runner. Both paths install bindings once at startup. Binding may install the selected warmup, batching and telemetry hooks. The worker adapts and validates the resulting runner before executing any warmup. The stage slots add no commands to an inference step. The package continues to define its own yield boundaries.
 
 #### Release-local Python stage implementations

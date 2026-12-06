@@ -45,6 +45,25 @@ pub struct StageComposition {
 
 pub type StageBindings = BTreeMap<String, BTreeMap<String, String>>;
 
+/// Cases belong to a declared probe. An unbound provider's cases stay dormant.
+pub fn validate_probe_cases(
+    cases: &BTreeMap<String, Vec<Value>>,
+    unconditional: &BTreeMap<String, Value>,
+    composition: Option<&StageComposition>,
+) -> Result<()> {
+    for (id, inputs) in cases {
+        ensure!(!inputs.is_empty(), "empty startup cases for plugin {id}");
+        ensure!(
+            unconditional.contains_key(id)
+                || composition
+                    .and_then(|c| c.providers.get(id))
+                    .is_some_and(|p| p.warmup.is_some()),
+            "startup cases require a declared probe for plugin {id}"
+        );
+    }
+    Ok(())
+}
+
 impl StageComposition {
     /// Only bound slots constrain the host protocol used for this instance.
     pub fn placement(
@@ -151,6 +170,29 @@ mod tests {
 
     fn resolve(spec: Value, device: &str) -> Result<StageBindings> {
         serde_json::from_value::<StageComposition>(spec)?.resolve(&[device.into()])
+    }
+
+    #[test]
+    fn supplemental_cases_do_not_activate_an_unselected_provider() {
+        let mut spec = fixture();
+        spec["providers"]["unused"] = spec["providers"]["packed"].clone();
+        spec["providers"]["unused"]["warmup"] = json!({"rows":1});
+        let comp: StageComposition = serde_json::from_value(spec).unwrap();
+        let cases = BTreeMap::from([("unused".into(), vec![json!({"rows":8})])]);
+        validate_probe_cases(&cases, &BTreeMap::new(), Some(&comp)).unwrap();
+        assert!(comp
+            .activation(&["cuda:0".into()], &BTreeMap::new())
+            .unwrap()
+            .1
+            .is_empty());
+        assert!(validate_probe_cases(&cases, &BTreeMap::new(), None).is_err());
+        let declared = BTreeMap::from([("unused".into(), json!({}))]);
+        assert!(validate_probe_cases(
+            &BTreeMap::from([("unused".into(), vec![])]),
+            &declared,
+            None
+        )
+        .is_err());
     }
 
     #[test]

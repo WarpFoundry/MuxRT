@@ -21,6 +21,33 @@
 | Instance execution | The [executor](../src/crates/muxrt/src/worker.rs) owns the worker connection. The [Python activator](../src/runtime/activation.py) checks the resolved bindings before the runner serves its first request. Native model packages can implement the same worker protocol directly. | The worker owns live sessions and device allocations. It confirms backing and completed work to the host. A replacement has its own connection and grant lifetime. |
 | Model and device implementations | The model package defines its task stages, weights, operators and safe yield points. Device providers identify compute queues and physical memory domains. | A decoding implementation can bind to a compatible text stage in a speech or multimodal package. Its verifier, draft state and row selections stay in the worker. A denoising stage can advance a whole device step under the same scheduler. |
 
+### How a package reaches the device
+
+```mermaid
+flowchart TD
+    API[Shared service] --> Plan[Resolve deployment and stage contracts]
+    SDK[Offline SDK] --> Plan
+    Plan -->|Service plan| Control[Machine admission and dispatch]
+    Plan -->|Standalone plan| Instance[Instance executor]
+    Control -->|Grant and scheduled turn| Instance
+    Instance -->|Load plan and check readiness| Worker[Model worker]
+    Worker -->|Direct call| Fused[Opaque package implementation]
+    Worker -->|Bind once at startup| Stage[Package-selected stage implementations]
+    Fused --> Device[Device operations]
+    Stage --> Device
+    Worker -->|Progress or resource receipt| Instance
+    Instance -->|Service event| Control
+```
+
+| Extension | Where the implementation belongs | What the host sees |
+| --- | --- | --- |
+| New task or model architecture | Model package with its own inputs, work units, weights, and safe yield points | Task name, deployment constraints and completed work |
+| Alternate kernel, attention layout, or speculative decoder | An internal package call, or a provider for a stage slot the package exposes | For exposed slots, a compatible contract and a confirmed provider ID |
+| New device | Device discovery, worker launch binding and device-specific execution or memory hooks | Compute queues, physical memory domains and confirmed resource grants |
+| New machine scheduling policy | The dispatcher, using admitted plans, priorities and observed costs | Turn selection across runnable instances |
+
+The diagram shows two ways to enter the same instance protocol. A shared service arbitrates among resident models. A standalone SDK instance runs its selected plan directly. In either case the worker calls bound operators locally. A model can expose one stage and keep the rest of its pipeline fused. [Stage contracts](../src/crates/contracts/src/stage_composition.rs) · [Installed and release-local providers](../src/runtime/release_modules.py) · [Activation tests](../tests/plugins/stage_entrypoints.py)
+
 A socket append has two owners. The access layer validates its sequence number and end flag, then moves the parsed package payload into the scheduling event. The scheduler owns the ordered input boundary. The selected release interprets the payload. A new tensor, audio or multimodal input format can follow this path without adding a parser to machine control. [Socket ingress](../src/crates/muxrt/src/service/transport.rs) · [Input boundaries](../src/crates/dispatch/src/queue/inputs.rs)
 
 When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)

@@ -1,0 +1,36 @@
+{
+  "memory": {
+    "control": {
+      "verify_live_mib": 15.212516784667969,
+      "request_peak_mib": 38.2862548828125
+    },
+    "candidate": {
+      "verify_live_mib": 12.314079284667969,
+      "request_peak_mib": 38.2862548828125
+    }
+  },
+  "paired": {
+    "8b-short": {
+      "requests": 42,
+      "control": {
+        "decode_tok_s": 218.76081623574422,
+        "request_tok_s": 189.24985045287426
+      },
+      "candidate": {
+        "decode_tok_s": 218.4765521392065,
+        "request_tok_s": 188.9437994137828
+      }
+    },
+    "8b-long": {
+      "requests": 64,
+      "control": {
+        "decode_tok_s": 112.54149992224366,
+        "request_tok_s": 105.65358018043811
+      },
+      "candidate": {
+        "decode_tok_s": 112.5535810559772,
+        "request_tok_s": 105.67024243184395
+      }
+    }
+  }
+}

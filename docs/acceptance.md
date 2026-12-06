@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Confirmed plugin bindings and decoder memory lifetime
+
+The Python worker publishes only confirmed stage bindings and the selected result encoder in its activation receipt. On 14 fixed 8B prompts, median live CUDA pool growth after the first verification fell from 15.21 to 12.31 MiB. Median request peak remained 38.29 MiB. Six service panels matched 388 reference outputs and reached two of twelve historical throughput maxima. Four-model GPU contention, worker replacement, Omni and diffusion with speech were replayed. A physical NPU ran the same denoiser through the service and offline SDK. [Binding ownership, measurements and historical comparisons](../tests/evidence/stage-composition/plugin-boundaries/draft-feature-lifetime/README.md)
+
 ## Ordinary admission on occupied compute queues
 
 With 64 eligible profiles, an occupied-queue poll fell from 6.39 to 5.39 µs and a dispatch with half of the profiles blocked fell from 7.31 to 6.94 µs. The final four-model GPU crossover also compared a package-local prefill handoff. Embedding P95 fell from 12.07 to 10.09 ms and decision P95 from 12.37 to 9.92 ms. Active generation throughput went from 363.52 to 362.63 tokens/s. The experimental handoff remains optional. On the established language deployments all 388 output sequences matched and one of twelve metrics reached its historical high. Physical GPU and NPU execution, overlapping diffusion and speech, Omni inputs and fixed-grant ownership after worker replacement were rechecked. [Measurements, model bindings and release receipts](../tests/evidence/stage-composition/owner-routing/occupied-profiles/README.md)

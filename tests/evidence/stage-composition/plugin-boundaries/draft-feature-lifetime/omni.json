@@ -1,0 +1,154 @@
+{
+  "plan": "omni-thinker@da7885d9cc1c5338c74c49874f0b65bf7dd6e99468f381b4a859f61422c34100@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "audio": {
+      "forward": "thinker.audio"
+    },
+    "text": {
+      "decode": "thinker.text-axis",
+      "forward": "thinker.causal",
+      "turn": "muxrt.committed-turn"
+    },
+    "vision": {
+      "forward": "thinker.vision"
+    }
+  },
+  "requests": [
+    {
+      "input": "image",
+      "output": {
+        "text": "The dominant color in the image is red.",
+        "token_ids": [
+          785,
+          24456,
+          1894,
+          304,
+          279,
+          2168,
+          374,
+          2518,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 200.098802,
+      "reference_elapsed_ms": 269.164674
+    },
+    {
+      "input": "audio",
+      "output": {
+        "text": "The original content of this audio is: 'And so my fellow Americans, ask.'",
+        "token_ids": [
+          785,
+          4024,
+          2213,
+          315,
+          419,
+          7699,
+          374,
+          25,
+          364,
+          3036,
+          773,
+          847,
+          12357,
+          8877,
+          11,
+          2548,
+          3159,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 421.267465,
+      "reference_elapsed_ms": 443.97398599999997
+    },
+    {
+      "input": "both",
+      "output": {
+        "text": "The image is red and I hear a speech.",
+        "token_ids": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8806,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "elapsed_ms": 310.10574,
+      "reference_elapsed_ms": 312.50227600000005
+    }
+  ],
+  "interleaved_image_audio_match": true,
+  "overlap_us": 436558,
+  "ready_ms": 21157.492851,
+  "step_slice_ms": 42,
+  "worker_pid": 1771963,
+  "fixed_mib": {
+    "cpu:0": 10000,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 11968
+  },
+  "controller_sha256": "752447064138bb440e0b492261eb8615ac1fa046e6d710552bffef51e181d41d"
+}

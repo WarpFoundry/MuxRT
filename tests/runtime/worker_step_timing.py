@@ -114,6 +114,34 @@ class WorkerTiming(unittest.TestCase):
         self.assertIn("requires open and tick", rejected["error"])
         self.assertEqual(completed["ok"]["output"], 9)
 
+    def test_combined_turn_accounts_for_setup_and_execution_separately(self):
+        class State:
+            def append(self, chunk):
+                self.value = chunk["data"]
+
+        class Runner:
+            def open(self, task, value):
+                return State()
+
+            def step(self, state):
+                if hasattr(state, "value"):
+                    return {"phase": "finish", "output": state.value}
+                return {"phase": "wait", "input_boundary": {"kind": "audio"}}
+
+        frames = [dict(op="load", plan={}),
+                  dict(op="open_tick", request=dict(id="r", task="record", input={})),
+                  dict(op="input_tick", id="r", chunk=dict(sequence=0, end=True, data=9))]
+        for enabled in ("0", "1"):
+            wire, out = io.StringIO("\n".join(map(json.dumps, frames))), io.StringIO()
+            with patch("sys.stdin", wire), patch.dict(os.environ, MUXRT_MEASURE_WORKER_STEPS=enabled), \
+                 patch.object(task_worker, "perf_counter_ns", side_effect=[0, 2000, 5000, 9000, 16000, 27000]) as clock:
+                task_worker.serve(lambda plan: Runner(), output=out)
+            _, opened, appended = [json.loads(line)["ok"] for line in out.getvalue().splitlines()]
+            self.assertEqual(appended["output"], 9)
+            self.assertEqual(clock.call_count, 6 if enabled == "1" else 0)
+            self.assertEqual(opened.get("telemetry"), {"worker_step_us": 3, "worker_open_us": 2} if enabled == "1" else None)
+            self.assertEqual(appended.get("telemetry"), {"worker_step_us": 11, "worker_append_us": 7} if enabled == "1" else None)
+
     def test_optional_host_intervals_preserve_rows(self):
         jobs = [
             dict(id=str(i), task="test", input=value)

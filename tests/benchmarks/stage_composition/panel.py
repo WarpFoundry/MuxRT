@@ -158,8 +158,12 @@ def main():
                 steps = []
                 for event in response["trace"]:
                     resources = event.get("resources") or {}
-                    steps.append(dict(phase=event["phase"], dispatch_ms=event["ms"],
-                                      worker_us=resources.get("worker_step_us")))
+                    step = dict(phase=event["phase"], dispatch_ms=event["ms"],
+                                worker_us=resources.get("worker_step_us"))
+                    for key in ("worker_open_us", "worker_append_us"):
+                        if key in resources:
+                            step[key] = resources[key]
+                    steps.append(step)
                 if not any(step["worker_us"] is not None for step in steps):
                     raise ValueError("the selected worker did not report step timing")
                 measured["worker_steps"] = steps

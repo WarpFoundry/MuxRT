@@ -129,6 +129,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         try:
             req = json.loads(line)
             op = req["op"]
+            setup_start = perf_counter_ns() if measure_steps and op in ("open_tick", "input_tick") else None
             if op == "open_tick":
                 # The host already granted the first turn. Only open may decline the route.
                 op = "open"
@@ -272,6 +273,9 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                         row["telemetry"] = {}
                     if isinstance(row["telemetry"], dict):
                         row["telemetry"][field] = elapsed_us
+                        if setup_start is not None:
+                            setup_field = "worker_open_us" if req["op"] == "open_tick" else "worker_append_us"
+                            row["telemetry"][setup_field] = (started - setup_start) / 1000
             if op in ("warmup", "restore", "cancel", "revoke_pool", "grow_cache",
                       "trim_memory", "renew_resident") and active is not None and active.read_pools is not None:
                 result = dict(result or {}, resident_pool_bytes=active.read_pools())

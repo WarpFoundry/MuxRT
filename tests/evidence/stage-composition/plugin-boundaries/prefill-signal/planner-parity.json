@@ -1,0 +1,546 @@
+{
+  "previous": "ef845d6",
+  "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "opaque_profiles": 105,
+  "staged_profiles": 53,
+  "stages": [
+    {
+      "package": "BGE-Numeric-JSON",
+      "manifest_sha256": "36af7032520d16647e76066b9ba9e2fde06b5e60dd72cff0c894ba8145a5eb76",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "BGE-Release-Tokenizer-Row4",
+      "manifest_sha256": "cf694759ed43303f7c3257df230ff77dad100b2916e80f9f893c40f488dab26b",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "BGE-Shared-Input-Row4",
+      "manifest_sha256": "990818078ddc80114fa80dd8add3bab60301c2d1b8e7ef7de9a33bd219c841dc",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "BGE-small-zh-v1.5-CLS-2048",
+      "manifest_sha256": "3aed9c5d29273f338349ff24df87343c48e248d4a655721a8c27adb5db35e1e2",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "BGE-small-zh-v1.5-Interactive-Row4",
+      "manifest_sha256": "76d4acdfedc63abf52806f0aa490662f4db340815be515a7094a730ddd470e6c",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "BGE-small-zh-v1.5-Prepared-Row4",
+      "manifest_sha256": "b5f3e455d616d5c3b2ba277bef36b69b6e909a8e2c1558391bd36ef1e0e1f665",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-GraphHead-long",
+      "manifest_sha256": "807a7840839ad200efcc7bf6918d1ea5be1ba785a43ab2cc9823c29005c3dce9",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-GraphHead-short",
+      "manifest_sha256": "4c1b755586459284cedd2b28495bf1bd97a5e178404aeca81a9aaf7f377c53a3",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-Packed-Gate-long",
+      "manifest_sha256": "3d0409394049a7838e9a205592e5e7ea18df63733e4cdc3ef6531879b143e3c8",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-Packed-Gate-short",
+      "manifest_sha256": "e407f6f4f783601316345a4dc59214e115e3c47b0a50440e3cfba566e00efd6d",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-Staged-long",
+      "manifest_sha256": "bfcfe5df905b98661b9dbf2e3f5c76b4bf2bf396f47f82ee2d170e4ba3be44e1",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-4B-XPress-Staged-short",
+      "manifest_sha256": "4b179dcba1836521d6ab66f02db38dba29ca5f11e54c40375a473348ac2d5d44",
+      "profile": "dflash",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-long",
+      "manifest_sha256": "129c3b815eda3e8a3600454385d0ab5754e260955446d9849aa9b56fb718b7a1",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-long",
+      "manifest_sha256": "129c3b815eda3e8a3600454385d0ab5754e260955446d9849aa9b56fb718b7a1",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-short",
+      "manifest_sha256": "7c5862e6e376209da3f73a21a6c061f400a3904b85d1ac0236dcda7adde6f6f3",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-short",
+      "manifest_sha256": "7c5862e6e376209da3f73a21a6c061f400a3904b85d1ac0236dcda7adde6f6f3",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-GraphHead-long",
+      "manifest_sha256": "6f024315825fd7a17d843dcabefbb83f7d18f41561b9e79f12c3dc92e64f5822",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-GraphHead-long",
+      "manifest_sha256": "6f024315825fd7a17d843dcabefbb83f7d18f41561b9e79f12c3dc92e64f5822",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-GraphHead-short",
+      "manifest_sha256": "730ab290486923d1bdc9d7fa7809f148835a072786421ab74e0bc28cf5260fb0",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-GraphHead-short",
+      "manifest_sha256": "730ab290486923d1bdc9d7fa7809f148835a072786421ab74e0bc28cf5260fb0",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-PrefillReady-v1-long",
+      "manifest_sha256": "bcdf1198b5cb283af96e96914317795aaea5c0d5fbc58ded1315048bb201bba4",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-PrefillReady-v1-long",
+      "manifest_sha256": "bcdf1198b5cb283af96e96914317795aaea5c0d5fbc58ded1315048bb201bba4",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-PrefillReady-v1-short",
+      "manifest_sha256": "08ee27c8c4bf843caf9049dbf576d912c9ace4db11c8253531f9633246c28981",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-PrefillReady-v1-short",
+      "manifest_sha256": "08ee27c8c4bf843caf9049dbf576d912c9ace4db11c8253531f9633246c28981",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Staged-long",
+      "manifest_sha256": "522711111fe9e47aeae18ee62684069bfc43d6b539a5f69d56cc188de2a15103",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Staged-long",
+      "manifest_sha256": "522711111fe9e47aeae18ee62684069bfc43d6b539a5f69d56cc188de2a15103",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Staged-short",
+      "manifest_sha256": "d63a422387de818edf35865232505d50537db2d57935f47ec4210aec42af3113",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Staged-short",
+      "manifest_sha256": "d63a422387de818edf35865232505d50537db2d57935f47ec4210aec42af3113",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Tile128-Warmup-short",
+      "manifest_sha256": "6e72aac5c1d54c52bae15f61cad8be864596fe41a11a6a59bfb550119f5e8c58",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Tile128-Warmup-short",
+      "manifest_sha256": "6e72aac5c1d54c52bae15f61cad8be864596fe41a11a6a59bfb550119f5e8c58",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Wide-Rank-long",
+      "manifest_sha256": "f66f51d452b6a91fa77083c9a1ad811ce6ae4e13024cdb4c242dc1b071f30d68",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Wide-Rank-long",
+      "manifest_sha256": "f66f51d452b6a91fa77083c9a1ad811ce6ae4e13024cdb4c242dc1b071f30d68",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Wide-Rank-short",
+      "manifest_sha256": "1102b6eb598e6543b7bafed2ef6febb65eb0564ee6fdb4f1bc8483b3bd2a4cf3",
+      "profile": "ar",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3-8B-FP8-DSpark-Wide-Rank-short",
+      "manifest_sha256": "1102b6eb598e6543b7bafed2ef6febb65eb0564ee6fdb4f1bc8483b3bd2a4cf3",
+      "profile": "dspark",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Grouped-Staged",
+      "manifest_sha256": "3090299ec52e10403fb5f88602ef44ff395ff764dcf89533523821e208370dfb",
+      "profile": "mtp-draft-int8",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Grouped-Staged",
+      "manifest_sha256": "3090299ec52e10403fb5f88602ef44ff395ff764dcf89533523821e208370dfb",
+      "profile": "mtp-draft-int4-w2",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Grouped-Staged",
+      "manifest_sha256": "3090299ec52e10403fb5f88602ef44ff395ff764dcf89533523821e208370dfb",
+      "profile": "mtp-draft-int4-w3",
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Interactive-Position-Table",
+      "manifest_sha256": "0492f779d9633c01b4bc7ef4836497025c0a3fb4e26a882069e5e2ee756a2962",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": {
+          "error": "prefill.forward: provider qwen35.first-mlp-position-prefix does not support memory backing worker-fixed"
+        },
+        "unmanaged": {
+          "error": "prefill.forward: provider qwen35.first-mlp-position-prefix does not support memory backing unmanaged"
+        }
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Interactive-Prefill-short",
+      "manifest_sha256": "ba213dd7b61214972856ea3ee2ce2c40e0fb1f8a00fb6f9eba5d577241fb3f48",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Layer-Recurrent-long",
+      "manifest_sha256": "9c0e7e8590ff4725db3f0908c99e87c3c03a458c3f047a13c954b70cd96176f4",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Layer-Recurrent-short",
+      "manifest_sha256": "aa2ad7bba8dcf4d2ec9e0557ac8fb6319dabbfed62e974a65c756b432708194c",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Packed-Snapshot-long",
+      "manifest_sha256": "739948f02ebfbf11eceb70e1d60c13830e35c074959860fb3d510a3518e7ad18",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Packed-Snapshot-short",
+      "manifest_sha256": "b421100b58e573e809309057da1794fff33ce4b5424d38fa3789e542ab4ad7e3",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Recurrent-long",
+      "manifest_sha256": "adbe7e8c453a3b49a521dcdacc6bed54f74c37c629627e39d4d452b32939df79",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Recurrent-short",
+      "manifest_sha256": "2b04e4c67e979a48e19e2c579d1e2fa79dfd2c06515388d0ed5760367b31e33e",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Snapshot-Gates-long",
+      "manifest_sha256": "739948f02ebfbf11eceb70e1d60c13830e35c074959860fb3d510a3518e7ad18",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Qwen3.5-0.8B-MTP-Snapshot-Gates-short",
+      "manifest_sha256": "b421100b58e573e809309057da1794fff33ce4b5424d38fa3789e542ab4ad7e3",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Whisper-Decoder-Turn24",
+      "manifest_sha256": "c6dcbd0f131cb4a311c4cb516ac5197b8df195473212bec74ad9461d385cf277",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Whisper-Interactive-Encoder-0-2",
+      "manifest_sha256": "88685ac650f02a8095103c3fafbc03a1903e232dcd36778e12d9593801a2650a",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Whisper-Interactive-Token-Graph",
+      "manifest_sha256": "4099a40e4d2e089da22f91e0f10776ca67f9c5522032c1064c6fc8f61db9aa05",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Whisper-Staged-Decoder",
+      "manifest_sha256": "4099a40e4d2e089da22f91e0f10776ca67f9c5522032c1064c6fc8f61db9aa05",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "Whisper-Tiny-Interactive-Layer2",
+      "manifest_sha256": "67ac76403d423c009bcd4e16764ff2fe4f9fed9d9d29813f82c803d7e8dcb7e2",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": "compatible",
+        "unmanaged": "compatible"
+      }
+    },
+    {
+      "package": "norm",
+      "manifest_sha256": "84ceb53a502593df4bfa7fe522025f6f94d3f338ec7c384ac1d0971fdbd385f2",
+      "profile": null,
+      "placement": {
+        "cuda-async-pool": "compatible",
+        "worker-fixed": {
+          "error": "prefill.forward: provider qwen35.first-norm-handoff does not support memory backing worker-fixed"
+        },
+        "unmanaged": {
+          "error": "prefill.forward: provider qwen35.first-norm-handoff does not support memory backing unmanaged"
+        }
+      }
+    }
+  ]
+}

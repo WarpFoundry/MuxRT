@@ -1,8 +1,7 @@
 """Public local package planning API for catalog tools and ABI 1 clients."""
 
-from runtime.planning.plugins import (
-    check_stage_placement, parse_entrypoint, release_entrypoint, same_stage_contract,
-)
+from runtime.planning.plugins import parse_entrypoint, release_entrypoint
+from runtime.planning.stage_placement import check_stage_placement, same_stage_contract
 from runtime.planning.release import (
     ENTRY, MANIFEST, artifacts, definition, package_file, release_revision,
 )

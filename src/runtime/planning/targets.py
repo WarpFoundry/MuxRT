@@ -9,7 +9,8 @@ from runtime.plugin_contract import IncompatibleTarget
 from runtime.checkpoint_contract import checkpoint_codec
 
 from .device_binding import bind_device
-from .plugins import check_stage_placement, configure_plugins
+from .plugins import configure_plugins
+from .stage_placement import check_stage_placement
 from .worker_launch import resolve_worker
 from .release import artifacts, definition, package_file
 

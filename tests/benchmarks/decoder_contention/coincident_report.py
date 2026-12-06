@@ -59,8 +59,10 @@ def blocking_turns(run, waiting, begin_us, end_us):
             start, finish = turn["dispatch_us"], turn["finish_us"]
             overlap = min(end_us, finish) - max(begin_us, start)
             if overlap > 0:
+                accepted = waiting.get("accepted_us")
                 hits.append(dict(role=role, due_s=row["due_s"], phase=turn["phase"],
                                  dispatch_us=start, turn_us=finish - start, overlap_us=overlap,
+                                 **({"dispatch_minus_accept_us": start - accepted} if accepted is not None else {}),
                                  work=turn.get("work"), worker_step_us=turn.get("worker_us"),
                                  **{k: turn[k] for k in ("worker_open_us", "worker_append_us") if k in turn}))
     return sorted(hits, key=lambda turn: turn["dispatch_us"])
@@ -85,7 +87,7 @@ def tail_arrival(runs, role):
     if "first_dispatch_us" in row:
         end = row["first_dispatch_us"]
         result["recorded_blocking_turns"] = blocking_turns(
-            runs[start - 1], row, end - 1000 * queue, end)
+            runs[start - 1], row, row.get("accepted_us", end - 1000 * queue), end)
     if speech:
         result.update(dispatch_ms=row["asr_dispatch_ms"], between_turns_ms=row["between_turns_ms"])
     else:

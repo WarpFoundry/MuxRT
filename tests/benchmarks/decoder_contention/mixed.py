@@ -276,6 +276,7 @@ def main():
                                 ]} if role == "generation" else {}),
                                 **{role + "_turns": [measured_turn(t) for t in trace]},
                                 **wall,
+                                **({"accepted_us": reply["request_accepted_us"]} if "request_accepted_us" in reply else {}),
                                 queue_ms=reply["first_dispatch_ms"],
                                 first_dispatch_us=trace[0]["dispatch_us"],
                                 dispatch_ms=sum(t["finish_us"] - t["dispatch_us"] for t in trace) / 1000,
@@ -287,7 +288,9 @@ def main():
             phases.extend((f"asr/{t['phase']}", t["dispatch_us"], t["finish_us"]) for t in audio["trace"])
             for row in peer_samples:
                 end = row["first_dispatch_us"]
-                row["queue_overlap_ms"] = dispatch_overlap_ms(end - 1000 * row["queue_ms"], end, phases)
+                begin = row.get("accepted_us", end - 1000 * row["queue_ms"])
+                assert begin <= end
+                row["queue_overlap_ms"] = dispatch_overlap_ms(begin, end, phases)
             # A missed soft target still returns a boundary that accepts cancellation.
             check_id = "cancel-after-boundary"
             assert call(sock, dict(open_voice(check_id), priority=args.stream_priority))["await_input"]

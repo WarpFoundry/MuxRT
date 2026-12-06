@@ -5731,3 +5731,22 @@ fn an_elastic_owner_can_still_return_workspace_at_a_cold_fixed_handoff() {
     d.add(job("foreground", "other", 5)).unwrap();
     assert!(d.should_yield_to(active.plan(), "foreground"));
 }
+
+#[test]
+fn traced_requests_locate_acceptance_on_the_dispatch_clock() {
+    let mut d = Dispatcher::new(catalog(), Box::new(Interactive)).unwrap();
+    for traced in [true, false] {
+        let mut request = job("one", "small", 0);
+        request.trace = traced;
+        d.add(request).unwrap();
+        let action = step(&mut d, "one");
+        let progress = serde_json::from_value(json!({"phase":"forward","output":true})).unwrap();
+        let (_, reply) = d.complete(&action, progress, 1.).unwrap();
+        if traced {
+            let accepted = reply["request_accepted_us"].as_u64().unwrap();
+            assert!(accepted <= reply["trace"][0]["dispatch_us"].as_u64().unwrap());
+        } else {
+            assert!(reply.get("request_accepted_us").is_none());
+        }
+    }
+}

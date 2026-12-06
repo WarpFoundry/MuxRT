@@ -17,3 +17,16 @@ class BlockingTurns(unittest.TestCase):
         self.assertEqual([(r["role"], r["overlap_us"], r["turn_us"]) for r in rows],
                          [("embedding", 5, 7), ("asr", 2, 7)])
         self.assertEqual(rows[0]["worker_step_us"], 4.5)
+
+    def test_only_observed_acceptance_can_order_competing_dispatches(self):
+        waiting = dict(role="decision", accepted_us=100)
+        times = [(80, 102), (100, 103), (108, 125)]
+        peers = [dict(role="embedding", due_s=2, embedding_turns=[
+            dict(phase="encode", dispatch_us=start, finish_us=end)]) for start, end in times]
+        run = dict(audio_chunks=[], peers=[waiting, *peers])
+        def intervals():
+            return blocking_turns(run, waiting, 100, 110)
+        self.assertEqual([x["dispatch_minus_accept_us"] for x in intervals()], [-20, 0, 8])
+        self.assertEqual([x["overlap_us"] for x in intervals()], [2, 3, 2])
+        del waiting["accepted_us"]
+        self.assertTrue(all("dispatch_minus_accept_us" not in x for x in intervals()))

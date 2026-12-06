@@ -120,3 +120,8 @@ A trusted device queue can set `worker_env.MUXRT_WORKER_MEMORY_PROVIDER` to an i
 | Process memory measurement | `profile_memory(domain, reset)` reports the allocator and driver counters used by the host profiler. The host supplies the physical domain and controls the sampling points. |
 
 The host selects the operation supported by its backing and profiling protocols. A provider override on a CUDA plan must honor that plan's allocator and measurement semantics. An external sampler's module identity participates in the calibration key. List additional installed helper modules that affect measurements in `memory_profile.python_modules`. A worker that only executes sessions never imports an allocator through this interface.
+
+
+### Scheduling timestamps
+
+For a traced request, the dispatcher's completion reply includes `request_accepted_us`, measured from the same monotonic origin as `trace[].dispatch_us` and `finish_us`. An appended stream chunk has its own `input_accepted_us` on the input turn. Compare a competing turn's dispatch with the relevant acceptance to distinguish work already in flight from work selected while the request was waiting. Timestamps with the same microsecond value do not establish order. These timestamps are local to one service lifetime.

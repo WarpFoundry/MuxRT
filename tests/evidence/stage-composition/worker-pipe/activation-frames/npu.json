@@ -1,0 +1,86 @@
+[
+  {
+    "queue": "npu:0000:00:0b.0",
+    "input": "catalog",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 5601,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "9827ddc2e247b6cae87f3506d41cd5f4dbe5b43bba0dfdb06d0832c6b4cacae3"
+  },
+  {
+    "queue": "tile:0000:00:0b.0",
+    "input": "deployment",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "tile:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 5579,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "tile:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "9827ddc2e247b6cae87f3506d41cd5f4dbe5b43bba0dfdb06d0832c6b4cacae3",
+    "sdk": {
+      "output": {
+        "device": "tile:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "busy_us": 5079,
+      "binary_sha256": "4ec5c794c7467a37f9c51c6e3176f13505e86fb16b60561b9ea57eb35bef243f"
+    }
+  }
+]

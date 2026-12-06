@@ -1,0 +1,242 @@
+{
+  "control-1": {
+    "decision": {
+      "encoder_p50_us": 1.16,
+      "frame_bytes": 81,
+      "dispatch_p50_us": 125.10050000000001,
+      "service_p50_us": 193.8555,
+      "service_p95_us": 1049.3696000000002
+    },
+    "speech": {
+      "encoder_p50_us": 1.341,
+      "frame_bytes": 187,
+      "dispatch_p50_us": 115.32249999999999,
+      "service_p50_us": 205.5095,
+      "service_p95_us": 958.9653499999998
+    },
+    "generation": {
+      "encoder_p50_us": 3.7385,
+      "frame_bytes": 802,
+      "dispatch_p50_us": 35.047,
+      "service_p50_us": 189.3955,
+      "service_p95_us": 1058.889
+    },
+    "embedding": {
+      "encoder_p50_us": 316.1495,
+      "frame_bytes": 33917,
+      "dispatch_p50_us": 524.5835,
+      "service_p50_us": 842.6990000000001,
+      "service_p95_us": 1768.0756000000001
+    }
+  },
+  "candidate-1": {
+    "decision": {
+      "encoder_p50_us": 0.845,
+      "frame_bytes": 72,
+      "dispatch_p50_us": 114.4315,
+      "service_p50_us": 291.29449999999997,
+      "service_p95_us": 819.1181
+    },
+    "speech": {
+      "encoder_p50_us": 1.058,
+      "frame_bytes": 178,
+      "dispatch_p50_us": 111.625,
+      "service_p50_us": 266.937,
+      "service_p95_us": 680.5332500000001
+    },
+    "generation": {
+      "encoder_p50_us": 3.399,
+      "frame_bytes": 666,
+      "dispatch_p50_us": 112.72650000000002,
+      "service_p50_us": 244.02949999999998,
+      "service_p95_us": 696.76215
+    },
+    "embedding": {
+      "encoder_p50_us": 316.25750000000005,
+      "frame_bytes": 32372,
+      "dispatch_p50_us": 520.3325,
+      "service_p50_us": 928.6135,
+      "service_p95_us": 1392.7963499999998
+    }
+  },
+  "candidate-2": {
+    "decision": {
+      "encoder_p50_us": 0.842,
+      "frame_bytes": 72,
+      "dispatch_p50_us": 10.2255,
+      "service_p50_us": 42.783500000000004,
+      "service_p95_us": 859.60725
+    },
+    "speech": {
+      "encoder_p50_us": 1.065,
+      "frame_bytes": 178,
+      "dispatch_p50_us": 9.905999999999999,
+      "service_p50_us": 37.406,
+      "service_p95_us": 711.4170000000001
+    },
+    "generation": {
+      "encoder_p50_us": 3.471,
+      "frame_bytes": 666,
+      "dispatch_p50_us": 15.003499999999999,
+      "service_p50_us": 45.888999999999996,
+      "service_p95_us": 727.6889
+    },
+    "embedding": {
+      "encoder_p50_us": 310.04949999999997,
+      "frame_bytes": 32372,
+      "dispatch_p50_us": 401.467,
+      "service_p50_us": 635.9295,
+      "service_p95_us": 1463.2763
+    }
+  },
+  "control-2": {
+    "decision": {
+      "encoder_p50_us": 1.1705,
+      "frame_bytes": 81,
+      "dispatch_p50_us": 26.8315,
+      "service_p50_us": 245.136,
+      "service_p95_us": 1136.72165
+    },
+    "speech": {
+      "encoder_p50_us": 1.3575,
+      "frame_bytes": 187,
+      "dispatch_p50_us": 24.817,
+      "service_p50_us": 212.34,
+      "service_p95_us": 1035.2479
+    },
+    "generation": {
+      "encoder_p50_us": 3.9684999999999997,
+      "frame_bytes": 802,
+      "dispatch_p50_us": 26.848999999999997,
+      "service_p50_us": 144.41750000000002,
+      "service_p95_us": 1002.34975
+    },
+    "embedding": {
+      "encoder_p50_us": 314.64700000000005,
+      "frame_bytes": 33917,
+      "dispatch_p50_us": 435.453,
+      "service_p50_us": 851.4425,
+      "service_p95_us": 1738.6682
+    }
+  },
+  "control-3": {
+    "decision": {
+      "encoder_p50_us": 1.16,
+      "frame_bytes": 81,
+      "dispatch_p50_us": 23.494500000000002,
+      "service_p50_us": 165.413,
+      "service_p95_us": 922.1413
+    },
+    "speech": {
+      "encoder_p50_us": 1.3625,
+      "frame_bytes": 187,
+      "dispatch_p50_us": 23.293,
+      "service_p50_us": 177.34699999999998,
+      "service_p95_us": 880.6452499999999
+    },
+    "generation": {
+      "encoder_p50_us": 3.8265000000000002,
+      "frame_bytes": 802,
+      "dispatch_p50_us": 22.048000000000002,
+      "service_p50_us": 79.553,
+      "service_p95_us": 825.12345
+    },
+    "embedding": {
+      "encoder_p50_us": 318.4475,
+      "frame_bytes": 33917,
+      "dispatch_p50_us": 429.4135,
+      "service_p50_us": 765.8645,
+      "service_p95_us": 1602.0576500000002
+    }
+  },
+  "candidate-3": {
+    "decision": {
+      "encoder_p50_us": 0.8134999999999999,
+      "frame_bytes": 72,
+      "dispatch_p50_us": 13.695,
+      "service_p50_us": 65.378,
+      "service_p95_us": 861.5353499999999
+    },
+    "speech": {
+      "encoder_p50_us": 1.0375,
+      "frame_bytes": 178,
+      "dispatch_p50_us": 11.961,
+      "service_p50_us": 46.3875,
+      "service_p95_us": 854.5656999999999
+    },
+    "generation": {
+      "encoder_p50_us": 3.3945,
+      "frame_bytes": 666,
+      "dispatch_p50_us": 16.9215,
+      "service_p50_us": 51.503,
+      "service_p95_us": 823.1800499999999
+    },
+    "embedding": {
+      "encoder_p50_us": 315.2205,
+      "frame_bytes": 32372,
+      "dispatch_p50_us": 408.81500000000005,
+      "service_p50_us": 656.0045,
+      "service_p95_us": 1546.5443
+    }
+  },
+  "candidate-4": {
+    "decision": {
+      "encoder_p50_us": 0.831,
+      "frame_bytes": 72,
+      "dispatch_p50_us": 15.885000000000002,
+      "service_p50_us": 217.38049999999998,
+      "service_p95_us": 807.442
+    },
+    "speech": {
+      "encoder_p50_us": 0.998,
+      "frame_bytes": 178,
+      "dispatch_p50_us": 13.906500000000001,
+      "service_p50_us": 161.0685,
+      "service_p95_us": 713.7079
+    },
+    "generation": {
+      "encoder_p50_us": 3.4405,
+      "frame_bytes": 666,
+      "dispatch_p50_us": 19.158,
+      "service_p50_us": 88.9245,
+      "service_p95_us": 720.79685
+    },
+    "embedding": {
+      "encoder_p50_us": 319.7125,
+      "frame_bytes": 32372,
+      "dispatch_p50_us": 414.827,
+      "service_p50_us": 776.5664999999999,
+      "service_p95_us": 1398.66135
+    }
+  },
+  "control-4": {
+    "decision": {
+      "encoder_p50_us": 1.213,
+      "frame_bytes": 81,
+      "dispatch_p50_us": 23.116,
+      "service_p50_us": 272.453,
+      "service_p95_us": 868.0297
+    },
+    "speech": {
+      "encoder_p50_us": 1.402,
+      "frame_bytes": 187,
+      "dispatch_p50_us": 19.816499999999998,
+      "service_p50_us": 195.118,
+      "service_p95_us": 854.7201000000001
+    },
+    "generation": {
+      "encoder_p50_us": 3.916,
+      "frame_bytes": 802,
+      "dispatch_p50_us": 24.146,
+      "service_p50_us": 161.514,
+      "service_p95_us": 814.12045
+    },
+    "embedding": {
+      "encoder_p50_us": 314.6995,
+      "frame_bytes": 33917,
+      "dispatch_p50_us": 431.41850000000005,
+      "service_p50_us": 823.0699999999999,
+      "service_p95_us": 1556.3109
+    }
+  }
+}

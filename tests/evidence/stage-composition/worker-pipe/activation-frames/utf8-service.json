@@ -1,0 +1,21 @@
+{
+  "controller_sha256": "9827ddc2e247b6cae87f3506d41cd5f4dbe5b43bba0dfdb06d0832c6b4cacae3",
+  "responses": [
+    {
+      "ok": [
+        130810,
+        "\u97f3\u58f0"
+      ]
+    },
+    {
+      "error": "worker result cannot be encoded as JSON: 'utf-8' codec can't encode character '\\ud800' in position 69: surrogates not allowed",
+      "error_kind": "model_output_error"
+    },
+    {
+      "ok": [
+        130810,
+        "\ud83c\udf0a"
+      ]
+    }
+  ]
+}

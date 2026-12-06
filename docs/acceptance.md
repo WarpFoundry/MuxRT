@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Publish complete worker activations
+
+Python workers now publish the model runner, its selected plugin hooks and its load receipt together. Failed replacements preserve the previous activation. Public-service, offline SDK, GPU and NPU results cover independent packages, Omni stages and cooperative session output recovery. [Hardware, frozen-workload comparisons and reproduction](../tests/evidence/stage-composition/worker-pipe/activation-frames/README.md)
+
 ## Release-selected encoder shapes and memory sampler identity
 
 Two shape providers ran through the GPU service and offline SDK. The exact-shape policy matched all nine control responses. Smallest-cover reduced isolated short-request latency with small changes in floating-point values. A failed graph activation preserved its sibling's PID and grant. Replacing the managed worker's CUDA sampler invalidated the stale peak observation. Six frozen language panels reproduced all 388 token sequences. The twelve language rate records and five mixed-workload records remained open on this run. [Traces, measurements and reproduction](../tests/evidence/stage-composition/plugin-boundaries/encoder-shapes/README.md)

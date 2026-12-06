@@ -1,0 +1,80 @@
+{
+  "prior_starts": 131,
+  "historical": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 5.6096650077961385,
+      "source": "stage-composition/plugin-boundaries/speech-token-stage/crossovers.json.gz",
+      "run": 10
+    },
+    "generation_tok_s": {
+      "value": 365.8738591587987,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/profile-update-runs.json.gz",
+      "run": 2
+    }
+  },
+  "runs": {
+    "control": {
+      "values": {
+        "asr_p95_ms": 34.01851200032979,
+        "generation_p95_ms": 368.4148459578864,
+        "embedding_p95_ms": 11.335819959640503,
+        "decision_p95_ms": 8.023444970604032,
+        "generation_tok_s": 363.2376908360787
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    },
+    "candidate-1": {
+      "values": {
+        "asr_p95_ms": 35.14898504363373,
+        "generation_p95_ms": 369.1877270466648,
+        "embedding_p95_ms": 14.260116033256054,
+        "decision_p95_ms": 11.684249038808048,
+        "generation_tok_s": 363.6221710085015
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    },
+    "candidate-2": {
+      "values": {
+        "asr_p95_ms": 36.05100396089256,
+        "generation_p95_ms": 371.17843196028844,
+        "embedding_p95_ms": 16.463273961562663,
+        "decision_p95_ms": 12.651852972339839,
+        "generation_tok_s": 360.88928584120623
+      },
+      "meets_record": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      }
+    }
+  }
+}

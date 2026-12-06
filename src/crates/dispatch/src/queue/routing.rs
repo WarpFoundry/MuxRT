@@ -215,31 +215,32 @@ impl Dispatcher {
     }
 
     pub(super) fn ranked_entries(&self, now: Instant) -> (Vec<(QueueRank, &Entry)>, bool) {
-        let order: Vec<_> = self
-            .entries
-            .values()
-            // A dispatched turn belongs to its worker until the completion receipt.
-            // Its deadline remains live, but cannot rank work on another queue.
-            .filter(|e| e.ready_for_dispatch())
-            .collect();
-        let mut runnable = BTreeMap::new();
-        for entry in &order {
-            if let Some(plan) = entry.bound {
-                if !entry.cancelled && !entry.input_wait {
-                    *runnable
+        // Only a fresh open compares its execution width with runnable sessions.
+        // A bound turn keeps its owner and never consults this count.
+        let runnable = std::cell::LazyCell::new(|| {
+            let mut counts = BTreeMap::new();
+            for entry in self.entries.values().filter(|e| {
+                e.ready_for_dispatch() && !e.cancelled && !e.input_wait
+            }) {
+                if let Some(plan) = entry.bound {
+                    *counts
                         .entry((plan, &entry.job.task, entry.job.priority))
                         .or_insert(0usize) += 1;
                 }
             }
-        }
-        let mut ranked: Vec<_> = order
-            .into_iter()
+            counts
+        });
+        let mut ranked: Vec<_> = self
+            .entries
+            .values()
+            .filter(|e| e.ready_for_dispatch())
             .map(|e| {
                 // A full execution width is already waiting on every compatible route. Give it a
                 // turn before opening another session, but still try the open if nobody can advance.
-                let defer_open = !runnable.is_empty()
-                    && e.bound.is_none()
+                let defer_open = e.bound.is_none()
                     && e.parked.is_none()
+                    && self.entries.len() > 1
+                    && !runnable.is_empty()
                     && self
                         .plan_ids
                         .candidates(&self.catalog.plans, &e.job)

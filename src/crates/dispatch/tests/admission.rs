@@ -5262,6 +5262,38 @@ fn a_preparation_receipt_makes_a_waiting_request_eligible_to_interrupt() {
 }
 
 #[test]
+fn a_free_queue_can_suppress_a_yield_only_if_its_fixed_grant_fits_now() {
+    for warm in [false, true] {
+        let mut cat = catalog();
+        cat.plans[2].model = "large".into();
+        cat.plans[2].fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+        cat.plans[2].max_sessions = std::num::NonZeroUsize::new(1);
+        let peak = cat.plans[2].fixed_peak()["cpu"];
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        if warm {
+            let mut prior = job("warm", "large", 0);
+            prior.devices = vec!["cpu".into()];
+            d.add(prior).unwrap();
+            let first = step(&mut d, "warm");
+            done(&mut d, &first, true);
+        }
+        let mut background = job("background", "large", 0);
+        background.devices = vec!["gpu".into()];
+        d.add(background).unwrap();
+        let active = step(&mut d, "background");
+        d.observe_headroom(std::time::Instant::now(), [("cpu".into(), peak - 1)].into());
+        d.add(job("foreground", "large", 4)).unwrap();
+        assert_eq!(d.should_yield_to(active.plan(), "foreground"), !warm);
+        if !warm {
+            assert!(d.next_action().is_none());
+            d.observe_headroom(std::time::Instant::now(), [("cpu".into(), peak)].into());
+            assert!(!d.should_yield_to(active.plan(), "foreground"));
+        }
+        assert_eq!(step(&mut d, "foreground").plan(), 2);
+    }
+}
+
+#[test]
 fn cold_replica_requires_room_outside_lifetime_grants_to_suppress_yield() {
     for (capacity, stop_holder) in [(109, false), (109, true), (110, false)] {
         let mut cat = catalog();

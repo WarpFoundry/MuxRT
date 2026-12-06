@@ -169,13 +169,16 @@ impl Dispatcher {
         let fixed_grants = std::cell::LazyCell::new(|| {
             resources::fixed_grant_ledger(&self.catalog, &self.residents)
         });
+        let available = std::cell::LazyCell::new(|| self.available_for_grants());
+        let ledger = std::cell::LazyCell::new(|| self.ledger());
         for (route, plan) in routes {
             // Installation may proceed on a free or busy queue. Until its
             // receipt arrives, this route cannot run the waiting inference.
             if self.needs_release(route) || !self.has_session_slot(waiting, route) {
                 continue;
             }
-            if plan.fixed_memory.is_some() && !self.residents.contains_key(&route) {
+            let cold_fixed = plan.fixed_memory.is_some() && !self.residents.contains_key(&route);
+            if cold_fixed {
                 if plan
                     .resident_mib
                     .iter()
@@ -196,6 +199,19 @@ impl Dispatcher {
                 })
                 .peekable();
             if owners.peek().is_none() {
+                // An independent queue must still acquire its complete cold
+                // grant. A warm fixed instance already owns that reservation.
+                if cold_fixed {
+                    let peak = [&plan.resident_mib];
+                    if self.unobserved_domains(&peak, false)
+                        || !ledger.shortage(&peak).is_empty()
+                        || plan.resident_mib.iter().any(|(domain, need)| {
+                            available.get(domain).is_some_and(|free| free < need)
+                        })
+                    {
+                        continue;
+                    }
+                }
                 return Vec::new();
             }
             if targets.is_empty() {

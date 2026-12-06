@@ -62,11 +62,13 @@ def audit(package, wav):
                 tokens.close()
         reference_a = take(m.decode_tokens(a, prefix), count)
         reference_b = take(m.decode_tokens(b, other), 32)
+        shorter = prefix[:-1]
+        short_reference = take(m.decode_tokens(a, shorter), 8)
         name = target["stage_composition"]["stages"]["decode"]["tokens"]["provider"]
         release = ReleaseModules(package)
         binder = release.stage_providers({"decode": {"tokens": name}}, target["stage_entrypoints"])
         warmup = binder["decode"]["tokens"](backend)
-        assert warmup({})["ready"]
+        assert warmup(target["stage_composition"]["providers"][name]["warmup"])["ready"]
         owner = m.decode_tokens(a, prefix)
         peer = m.decode_tokens(b, other)
         for i in range(12):
@@ -82,9 +84,10 @@ def audit(package, wav):
         peer.close()
         replacement.close()
         assert take(m.decode_tokens(b, other), 32) == reference_b
+        assert take(m.decode_tokens(a, shorter), 8) == short_reference
         assert take(m.decode_tokens(a, prefix), count) == reference_a
         return dict(provider=name, max_attention_error=attention_error(release, m, torch), final_position=m.max_target - 1, consecutive_tokens=count,
-                    interleaved_private_tokens=32, cancelled_and_reacquired=True,
+                    interleaved_private_tokens=32, shorter_prefix_tokens=8, cancelled_and_reacquired=True,
                     sequence_sha256=hashlib.sha256(json.dumps(reference_a).encode()).hexdigest())
 
 

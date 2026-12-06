@@ -185,8 +185,10 @@ impl Peer {
                 plan.id
             );
         }
-        if !self.bounded_staging {
-            if let Some(report) = self.load_report.as_object_mut() {
+        if let Some(report) = self.load_report.as_object_mut() {
+            // Only the host knows which probe frames it sent for this activation.
+            report.remove("plugin_warmup_cases");
+            if !self.bounded_staging {
                 report.remove("snapshot_group");
                 report.remove("snapshot_protocol");
                 report.remove("host_checkpoint");

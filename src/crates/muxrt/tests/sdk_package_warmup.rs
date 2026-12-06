@@ -29,6 +29,7 @@ def load_model(context):
         result = {"ready":mode == "ok", "model_warmup_calls":len(calls)}
         if "rows" in config: result["rows"] = config["rows"]
         return result
+    run.load_report = {"plugin_warmup_cases":{"unverified":[]}, "package_version":7}
     run.plugin_warmups = {"demo":probe}
     return run
 "#,
@@ -103,6 +104,11 @@ def load_model(context):
         .expect("failed supplemental case");
     assert!(format!("{error:#}").contains("plugin demo startup case 2"));
     catalog.plans[0].plugin_warmup_cases.clear();
+    {
+        let plain = Executor::load(&catalog, &id, root)?;
+        assert!(plain.load_report().get("plugin_warmup_cases").is_none());
+        assert_eq!(plain.load_report()["package_version"], 7);
+    }
     catalog.plans[0].plugin_warmups.clear();
     let error = Executor::load(&catalog, &id, root)
         .err()

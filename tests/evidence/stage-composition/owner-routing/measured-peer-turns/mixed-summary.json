@@ -1,0 +1,397 @@
+{
+  "audio_target_ms": 120,
+  "max_embedding_abs_error": 0,
+  "groups": {
+    "timing": {
+      "pooled": {
+        "requests": {
+          "asr": 12,
+          "generation": 12,
+          "embedding": 12,
+          "decision": 12
+        },
+        "scheduled_to_completion_p95_ms": {
+          "asr": 39.51374301686883,
+          "generation": 374.68090100446716,
+          "embedding": 13.95722001325339,
+          "decision": 9.5193280139938
+        },
+        "scheduled_to_completion_max_ms": {
+          "asr": 39.51374301686883,
+          "generation": 374.68090100446716,
+          "embedding": 13.95722001325339,
+          "decision": 9.5193280139938
+        },
+        "max_submission_lateness_ms": 1.2354400241747499,
+        "audio_deadline_misses": 0,
+        "generation_tokens_per_active_s": 361.85775302419665
+      },
+      "starts": [
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 39.51374301686883,
+            "generation": 374.68090100446716,
+            "embedding": 13.95722001325339,
+            "decision": 9.5193280139938
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 39.51374301686883,
+            "generation": 374.68090100446716,
+            "embedding": 13.95722001325339,
+            "decision": 9.5193280139938
+          },
+          "max_submission_lateness_ms": 1.213064999319613,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 362.3046494254684
+        },
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 34.300504019483924,
+            "generation": 369.1564049804583,
+            "embedding": 9.416071989107877,
+            "decision": 8.723561011720449
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 34.300504019483924,
+            "generation": 369.1564049804583,
+            "embedding": 9.416071989107877,
+            "decision": 8.723561011720449
+          },
+          "max_submission_lateness_ms": 1.2354400241747499,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 361.41195774238685
+        }
+      ],
+      "decision_tail": {
+        "start": 1,
+        "due_s": 11.0,
+        "client_ms": 9.5193280139938,
+        "submitted_late_ms": 0.22650003666058183,
+        "first_wait_ms": 6.654741,
+        "after_first_dispatch_ms": 1.0283920000000002,
+        "recorded_blocking_turns": [
+          {
+            "role": "generation",
+            "due_s": 11.0,
+            "phase": "prefill_layers",
+            "dispatch_us": 24066724,
+            "turn_us": 7096,
+            "overlap_us": 6597.741000000387,
+            "work": {
+              "count": 1,
+              "unit": "layers"
+            },
+            "worker_step_us": 5291.859,
+            "worker_open_us": 732.028
+          }
+        ],
+        "queue_overlap_ms": {
+          "generation/prefill_layers": 6.597741000000387
+        },
+        "dispatch_ms": 1.019
+      }
+    },
+    "short-first": {
+      "pooled": {
+        "requests": {
+          "asr": 12,
+          "generation": 12,
+          "embedding": 12,
+          "decision": 12
+        },
+        "scheduled_to_completion_p95_ms": {
+          "asr": 36.378876015078276,
+          "generation": 371.5617870329879,
+          "embedding": 11.910866014659405,
+          "decision": 7.463082962203771
+        },
+        "scheduled_to_completion_max_ms": {
+          "asr": 36.378876015078276,
+          "generation": 371.5617870329879,
+          "embedding": 11.910866014659405,
+          "decision": 7.463082962203771
+        },
+        "max_submission_lateness_ms": 1.391489990055561,
+        "audio_deadline_misses": 0,
+        "generation_tokens_per_active_s": 363.66906208256563
+      },
+      "starts": [
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 36.378876015078276,
+            "generation": 371.5617870329879,
+            "embedding": 11.910866014659405,
+            "decision": 7.432804035488516
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 36.378876015078276,
+            "generation": 371.5617870329879,
+            "embedding": 11.910866014659405,
+            "decision": 7.432804035488516
+          },
+          "max_submission_lateness_ms": 1.0485009988769889,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 363.3130767543943
+        },
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 35.58696497930214,
+            "generation": 370.9489759639837,
+            "embedding": 11.700714996550232,
+            "decision": 7.463082962203771
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 35.58696497930214,
+            "generation": 370.9489759639837,
+            "embedding": 11.700714996550232,
+            "decision": 7.463082962203771
+          },
+          "max_submission_lateness_ms": 1.391489990055561,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 364.0257457056973
+        }
+      ],
+      "decision_tail": {
+        "start": 2,
+        "due_s": 11.0,
+        "client_ms": 7.463082962203771,
+        "submitted_late_ms": 1.3731839717365801,
+        "first_wait_ms": 3.8942680000000003,
+        "after_first_dispatch_ms": 1.036752,
+        "recorded_blocking_turns": [
+          {
+            "role": "asr",
+            "due_s": 11.0,
+            "phase": "asr_encoder_input",
+            "dispatch_us": 27391194,
+            "turn_us": 4807,
+            "overlap_us": 3856.267999999225,
+            "work": {
+              "count": 480000,
+              "unit": "audio_samples"
+            },
+            "worker_step_us": 3452.9
+          }
+        ],
+        "queue_overlap_ms": {
+          "asr/asr_encoder_input": 3.856267999999225
+        },
+        "dispatch_ms": 1.032
+      }
+    },
+    "control": {
+      "pooled": {
+        "requests": {
+          "asr": 12,
+          "generation": 12,
+          "embedding": 12,
+          "decision": 12
+        },
+        "scheduled_to_completion_p95_ms": {
+          "asr": 35.14757298398763,
+          "generation": 370.33475702628493,
+          "embedding": 12.716269004158676,
+          "decision": 13.02346697775647
+        },
+        "scheduled_to_completion_max_ms": {
+          "asr": 35.14757298398763,
+          "generation": 370.33475702628493,
+          "embedding": 12.716269004158676,
+          "decision": 13.02346697775647
+        },
+        "max_submission_lateness_ms": 2.507706987671554,
+        "audio_deadline_misses": 0,
+        "generation_tokens_per_active_s": 362.81861025802215
+      },
+      "starts": [
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 35.14757298398763,
+            "generation": 370.33475702628493,
+            "embedding": 12.716269004158676,
+            "decision": 13.02346697775647
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 35.14757298398763,
+            "generation": 370.33475702628493,
+            "embedding": 12.716269004158676,
+            "decision": 13.02346697775647
+          },
+          "max_submission_lateness_ms": 2.507706987671554,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 362.4602205512392
+        },
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 34.749703016132116,
+            "generation": 370.0112220249139,
+            "embedding": 8.44080199021846,
+            "decision": 8.637824968900532
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 34.749703016132116,
+            "generation": 370.0112220249139,
+            "embedding": 8.44080199021846,
+            "decision": 8.637824968900532
+          },
+          "max_submission_lateness_ms": 1.09726598020643,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 363.1777093960809
+        }
+      ],
+      "decision_tail": {
+        "start": 1,
+        "due_s": 2.0,
+        "client_ms": 13.02346697775647,
+        "submitted_late_ms": 1.5709230210632086,
+        "first_wait_ms": 8.055216,
+        "after_first_dispatch_ms": 1.2932100000000002,
+        "recorded_blocking_turns": [
+          {
+            "role": "asr",
+            "due_s": 2.0,
+            "phase": "asr_listen",
+            "dispatch_us": 16584310,
+            "turn_us": 3748,
+            "overlap_us": 3000.216000000015,
+            "work": null,
+            "worker_step_us": 1027.918
+          },
+          {
+            "role": "embedding",
+            "due_s": 2.0,
+            "phase": "embedding",
+            "dispatch_us": 16588138,
+            "turn_us": 4838,
+            "overlap_us": 4838,
+            "work": {
+              "count": 3,
+              "unit": "texts"
+            },
+            "worker_step_us": 3033.003,
+            "worker_open_us": 25.382
+          }
+        ],
+        "queue_overlap_ms": {
+          "embedding/embedding": 4.838,
+          "asr/asr_listen": 3.000216000000015
+        },
+        "dispatch_ms": 1.286
+      }
+    },
+    "final": {
+      "pooled": {
+        "requests": {
+          "asr": 6,
+          "generation": 6,
+          "embedding": 6,
+          "decision": 6
+        },
+        "scheduled_to_completion_p95_ms": {
+          "asr": 30.98798799328506,
+          "generation": 366.86000297777355,
+          "embedding": 11.9624650105834,
+          "decision": 10.242158954497427
+        },
+        "scheduled_to_completion_max_ms": {
+          "asr": 30.98798799328506,
+          "generation": 366.86000297777355,
+          "embedding": 11.9624650105834,
+          "decision": 10.242158954497427
+        },
+        "max_submission_lateness_ms": 1.361213973723352,
+        "audio_deadline_misses": 0,
+        "generation_tokens_per_active_s": 361.6473342912125
+      },
+      "starts": [
+        {
+          "requests": {
+            "asr": 6,
+            "generation": 6,
+            "embedding": 6,
+            "decision": 6
+          },
+          "scheduled_to_completion_p95_ms": {
+            "asr": 30.98798799328506,
+            "generation": 366.86000297777355,
+            "embedding": 11.9624650105834,
+            "decision": 10.242158954497427
+          },
+          "scheduled_to_completion_max_ms": {
+            "asr": 30.98798799328506,
+            "generation": 366.86000297777355,
+            "embedding": 11.9624650105834,
+            "decision": 10.242158954497427
+          },
+          "max_submission_lateness_ms": 1.361213973723352,
+          "audio_deadline_misses": 0,
+          "generation_tokens_per_active_s": 361.6473342912125
+        }
+      ],
+      "decision_tail": {
+        "start": 1,
+        "due_s": 10.0,
+        "client_ms": 10.242158954497427,
+        "submitted_late_ms": 0.11036597425118089,
+        "first_wait_ms": 6.93064,
+        "after_first_dispatch_ms": 1.2632189999999994,
+        "recorded_blocking_turns": [
+          {
+            "role": "embedding",
+            "due_s": 10.0,
+            "phase": "embedding",
+            "dispatch_us": 24070331,
+            "turn_us": 7652,
+            "overlap_us": 6840.640000000596,
+            "work": {
+              "count": 3,
+              "unit": "texts"
+            },
+            "worker_step_us": 4820.866,
+            "worker_open_us": 32.05
+          }
+        ],
+        "queue_overlap_ms": {
+          "embedding/embedding": 6.8406400000005965
+        },
+        "dispatch_ms": 1.259
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+diff --git a/src/crates/dispatch/src/queue/routing.rs b/src/crates/dispatch/src/queue/routing.rs
+index d9c68c2..44ea143 100644
+--- a/src/crates/dispatch/src/queue/routing.rs
++++ b/src/crates/dispatch/src/queue/routing.rs
+@@ -260,0 +261,5 @@ impl Dispatcher {
++        if self.policy.schedules_deadlines() && ranked.len() > 1 {
++            for cohort in ranked.chunk_by_mut(|a, b| a.0 == b.0 && a.1.since == b.1.since && a.1.job.priority == b.1.job.priority) {
++                self.prefer_shorter_opens(cohort);
++            }
++        }
+@@ -270,0 +276,29 @@ impl Dispatcher {
++    // Screening policy for simultaneous ordinary opens that target a single warm queue.
++    fn prefer_shorter_opens<'a>(&self, group: &mut [(QueueRank, &'a Entry)]) {
++        if group.len() < 2 {
++            return;
++        }
++        let mut queue = None;
++        let mut timed = Vec::new();
++        for &(_, entry) in group.iter() {
++            if entry.bound.is_some() || entry.parked.is_some() || entry.cancelled
++                || entry.job.deadline_ms.is_some() || entry.input_target_ms.is_some() {
++                return;
++            }
++            let mut candidates = self.candidate_routes(entry);
++            let Some((i, plan)) = candidates.next() else { return };
++            let [device] = plan.compute.as_slice() else { return };
++            if candidates.next().is_some() || !self.residents.contains_key(&i)
++                || !self.has_session_slot(entry, i) || queue.is_some_and(|q| q != device) {
++                return;
++            }
++            let Some(ms) = self.observed_turn(entry, i, &entry.stage(true)) else { return };
++            queue = Some(device);
++            timed.push((ms, entry));
++        }
++        timed.sort_by(|a, b| a.0.total_cmp(&b.0));
++        for ((_, slot), (_, entry)) in group.iter_mut().zip(timed) {
++            *slot = entry;
++        }
++    }
++

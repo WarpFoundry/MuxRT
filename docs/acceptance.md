@@ -1816,3 +1816,7 @@ Its delay after release of the GPU fell from 8.56–9.03 ms to 0.053–0.054 ms.
 Both workers retained their 936 MiB GPU grants and reproduced the transcript.
 Six language panels reproduced 388 sequences and reached three of twelve
 historical rate records. [Controlled ordering, mixed-load latency and host timing](../tests/evidence/stage-composition/owner-routing/in-flight-deadlines/README.md)
+
+### Activation ownership and scheduling across model families
+
+Runner preparation and checkpoint hooks receive private plan data. An installed encoder and an installed stage provider share the same source resolver. A package-supplied Python worker rejected a shadowed encoder before constructing the model. Four GPU replays per speech release exercised opaque and stage-bound execution alongside DDIM, with both model grants held throughout. Six language panels reproduced all 388 sequences. The final twelve rates were 0.020% to 0.186% below their individual historical highs. A shorter-first scheduling experiment accelerated decisions and increased embedding latency under controlled contention, so it remains experimental. [Layer diagram](repository-layout.md#how-a-package-reaches-the-device) · [Module, latency and hardware results](../tests/evidence/stage-composition/owner-routing/measured-peer-turns/README.md)

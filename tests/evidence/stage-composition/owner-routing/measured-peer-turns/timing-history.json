@@ -1,0 +1,314 @@
+{
+  "control": [
+    [
+      {
+        "case": "recent",
+        "ns": 8.28708,
+        "stages": 1
+      },
+      {
+        "case": "oldest",
+        "ns": 7.82439,
+        "stages": 1
+      },
+      {
+        "case": "extrapolated",
+        "ns": 8.27448,
+        "stages": 1
+      },
+      {
+        "case": "missing",
+        "ns": 6.96676,
+        "stages": 1
+      },
+      {
+        "case": "update_recent",
+        "ns": 28.43693,
+        "stages": 1
+      },
+      {
+        "case": "recent",
+        "ns": 124.95793,
+        "stages": 32
+      },
+      {
+        "case": "oldest",
+        "ns": 130.23323,
+        "stages": 32
+      },
+      {
+        "case": "extrapolated",
+        "ns": 125.25416,
+        "stages": 32
+      },
+      {
+        "case": "missing",
+        "ns": 124.39315,
+        "stages": 32
+      },
+      {
+        "case": "update_recent",
+        "ns": 184.89505,
+        "stages": 32
+      },
+      {
+        "case": "recent",
+        "ns": 1034.85895,
+        "stages": 256
+      },
+      {
+        "case": "oldest",
+        "ns": 1003.39364,
+        "stages": 256
+      },
+      {
+        "case": "extrapolated",
+        "ns": 1038.22829,
+        "stages": 256
+      },
+      {
+        "case": "missing",
+        "ns": 1023.53505,
+        "stages": 256
+      },
+      {
+        "case": "update_recent",
+        "ns": 1231.69797,
+        "stages": 256
+      }
+    ],
+    [
+      {
+        "case": "recent",
+        "ns": 8.29718,
+        "stages": 1
+      },
+      {
+        "case": "oldest",
+        "ns": 9.09707,
+        "stages": 1
+      },
+      {
+        "case": "extrapolated",
+        "ns": 8.25876,
+        "stages": 1
+      },
+      {
+        "case": "missing",
+        "ns": 7.05129,
+        "stages": 1
+      },
+      {
+        "case": "update_recent",
+        "ns": 28.92024,
+        "stages": 1
+      },
+      {
+        "case": "recent",
+        "ns": 141.28599,
+        "stages": 32
+      },
+      {
+        "case": "oldest",
+        "ns": 130.59643,
+        "stages": 32
+      },
+      {
+        "case": "extrapolated",
+        "ns": 141.23768,
+        "stages": 32
+      },
+      {
+        "case": "missing",
+        "ns": 141.78466,
+        "stages": 32
+      },
+      {
+        "case": "update_recent",
+        "ns": 185.42451,
+        "stages": 32
+      },
+      {
+        "case": "recent",
+        "ns": 1052.61237,
+        "stages": 256
+      },
+      {
+        "case": "oldest",
+        "ns": 1005.6879,
+        "stages": 256
+      },
+      {
+        "case": "extrapolated",
+        "ns": 1081.39879,
+        "stages": 256
+      },
+      {
+        "case": "missing",
+        "ns": 1019.26315,
+        "stages": 256
+      },
+      {
+        "case": "update_recent",
+        "ns": 1193.93804,
+        "stages": 256
+      }
+    ]
+  ],
+  "timing": [
+    [
+      {
+        "case": "recent",
+        "ns": 8.10921,
+        "stages": 1
+      },
+      {
+        "case": "oldest",
+        "ns": 7.77641,
+        "stages": 1
+      },
+      {
+        "case": "extrapolated",
+        "ns": 8.27605,
+        "stages": 1
+      },
+      {
+        "case": "missing",
+        "ns": 7.34278,
+        "stages": 1
+      },
+      {
+        "case": "update_recent",
+        "ns": 29.82011,
+        "stages": 1
+      },
+      {
+        "case": "recent",
+        "ns": 7.79339,
+        "stages": 32
+      },
+      {
+        "case": "oldest",
+        "ns": 111.77383,
+        "stages": 32
+      },
+      {
+        "case": "extrapolated",
+        "ns": 21.99433,
+        "stages": 32
+      },
+      {
+        "case": "missing",
+        "ns": 124.13401,
+        "stages": 32
+      },
+      {
+        "case": "update_recent",
+        "ns": 30.04271,
+        "stages": 32
+      },
+      {
+        "case": "recent",
+        "ns": 7.8431,
+        "stages": 256
+      },
+      {
+        "case": "oldest",
+        "ns": 831.02419,
+        "stages": 256
+      },
+      {
+        "case": "extrapolated",
+        "ns": 128.73413,
+        "stages": 256
+      },
+      {
+        "case": "missing",
+        "ns": 1015.06341,
+        "stages": 256
+      },
+      {
+        "case": "update_recent",
+        "ns": 29.99397,
+        "stages": 256
+      }
+    ],
+    [
+      {
+        "case": "recent",
+        "ns": 8.12923,
+        "stages": 1
+      },
+      {
+        "case": "oldest",
+        "ns": 7.80702,
+        "stages": 1
+      },
+      {
+        "case": "extrapolated",
+        "ns": 8.29022,
+        "stages": 1
+      },
+      {
+        "case": "missing",
+        "ns": 7.33305,
+        "stages": 1
+      },
+      {
+        "case": "update_recent",
+        "ns": 29.78501,
+        "stages": 1
+      },
+      {
+        "case": "recent",
+        "ns": 7.79232,
+        "stages": 32
+      },
+      {
+        "case": "oldest",
+        "ns": 110.28848,
+        "stages": 32
+      },
+      {
+        "case": "extrapolated",
+        "ns": 21.95052,
+        "stages": 32
+      },
+      {
+        "case": "missing",
+        "ns": 123.99819,
+        "stages": 32
+      },
+      {
+        "case": "update_recent",
+        "ns": 29.70014,
+        "stages": 32
+      },
+      {
+        "case": "recent",
+        "ns": 7.60713,
+        "stages": 256
+      },
+      {
+        "case": "oldest",
+        "ns": 831.04567,
+        "stages": 256
+      },
+      {
+        "case": "extrapolated",
+        "ns": 128.30272,
+        "stages": 256
+      },
+      {
+        "case": "missing",
+        "ns": 1018.22921,
+        "stages": 256
+      },
+      {
+        "case": "update_recent",
+        "ns": 29.43683,
+        "stages": 256
+      }
+    ]
+  ]
+}

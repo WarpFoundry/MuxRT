@@ -1,0 +1,36 @@
+{
+  "timing": {
+    "controller_sha256": "8ec660f55acefa5dfb43bda0779cf18b84fde331ff0ebf5c710425687c030e01",
+    "order": {
+      "equal": [
+        "slow",
+        "fast"
+      ],
+      "slow-higher": [
+        "slow",
+        "fast"
+      ],
+      "slow-deadline": [
+        "slow",
+        "fast"
+      ]
+    }
+  },
+  "short-first": {
+    "controller_sha256": "928a7ce622557a06888fab9dde4aa5d764e2991e145c526dec5b3f14aa33a807",
+    "order": {
+      "equal": [
+        "fast",
+        "slow"
+      ],
+      "slow-higher": [
+        "slow",
+        "fast"
+      ],
+      "slow-deadline": [
+        "slow",
+        "fast"
+      ]
+    }
+  }
+}

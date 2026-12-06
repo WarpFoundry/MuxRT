@@ -77,3 +77,28 @@ impl YieldHint {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_resumed_batches_can_give_back_an_unfinished_turn() {
+        let mut hint = YieldHint {
+            file: NamedTempFile::new().unwrap(),
+            requested: false,
+            terminal_opens: false,
+            turn: Turn::Terminal,
+        };
+        for resume in [false, true] {
+            hint.begin(&Action::Batch {
+                plan: 0,
+                jobs: Vec::new(),
+                resident_grant: Default::default(),
+                resume,
+                cold: false,
+            });
+            assert_eq!(hint.can_handoff(), resume);
+        }
+    }
+}

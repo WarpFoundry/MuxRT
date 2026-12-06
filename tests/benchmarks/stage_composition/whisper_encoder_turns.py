@@ -1,49 +1,67 @@
-"""Package-local waveform encoder with one cooperative boundary between CUDA graphs."""
+"""Capture a release-selected sequence of encoder graphs with session-owned handoffs."""
 
 from runtime.cooperation import yield_requested
+
+
+def layer_boundaries(selection, depth):
+    cuts = [selection] if type(selection) is int else selection
+    if not isinstance(cuts, (list, tuple)) or not cuts or any(
+        type(i) is not int or not 0 <= i < depth for i in cuts
+    ) or any(a >= b for a, b in zip(cuts, cuts[1:])):
+        raise ValueError("encoder boundaries must be strictly increasing layer offsets below its depth")
+    return tuple(cuts)
 
 
 def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
     model = backend.model
     torch = backend.torch
-    if backend.managed is not None or not 0 < split < model.encoder_layers:
-        raise ValueError("split capture requires resident weights and an interior encoder boundary")
-    model.features = prepare
+    if backend.managed is not None:
+        raise ValueError("encoder graph capture requires resident weights")
     depth = model.encoder_layers
-    first_graph = last_graph = samples = hidden = cross = None
+    cuts = layer_boundaries(split, depth)
+    model.features = prepare
+    graphs = []
+    outputs = []
+    samples = None
 
-    def first(waveform):
-        return model.encoder_layers_forward(model.encoder_input(log_mel(waveform)), 0, split)
-
-    def last(features):
-        return model.encoder_output(model.encoder_layers_forward(features, split, depth))
+    def segment(value, index, start, end):
+        if index == 0:
+            value = model.encoder_input(log_mel(value))
+        value = model.encoder_layers_forward(value, start, end)
+        return model.encoder_output(value) if end == depth else value
 
     def capture(waveform):
-        nonlocal first_graph, last_graph, samples, hidden, cross
+        nonlocal samples
         samples = waveform.clone()
+        ranges = list(zip((0, *cuts), (*cuts, depth)))
         stream = torch.cuda.Stream()
         stream.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(stream):
-            last(first(samples))
+            value = samples
+            for i, (start, end) in enumerate(ranges):
+                value = segment(value, i, start, end)
         torch.cuda.current_stream().wait_stream(stream)
-        first_graph, last_graph = torch.cuda.CUDAGraph(), torch.cuda.CUDAGraph()
-        with torch.cuda.graph(first_graph):
-            hidden = first(samples)
-        with torch.cuda.graph(last_graph):
-            cross = last(hidden)
+        value = samples
+        for i, (start, end) in enumerate(ranges):
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                value = segment(value, i, start, end)
+            graphs.append(graph)
+            outputs.append(value)
 
     def finish():
-        last_graph.replay()
-        return [tuple(t.clone() for t in pair) for pair in cross]
+        graphs[-1].replay()
+        return [tuple(t.clone() for t in pair) for pair in outputs[-1]]
 
     def warmup(waveform):
-        if first_graph is None:
+        if samples is None:
             capture(waveform)
         samples.copy_(waveform)
-        first_graph.replay()
-        # Exercise the session-owned buffer used when the first graph yields.
-        saved = hidden.clone()
-        hidden.copy_(saved)
+        for graph, hidden in zip(graphs[:-1], outputs[:-1]):
+            graph.replay()
+            saved = hidden.clone()
+            hidden.copy_(saved)
+            del saved
         return finish()
 
     def turns(waveform, pcm_bytes):
@@ -54,18 +72,21 @@ def bind(backend, split, prepare, log_mel, *, yield_before_encoding=False):
                            model.cuda_domain: waveform.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
         samples.copy_(waveform)
         del waveform
-        first_graph.replay()
-        # A request can arrive while the first graph is running on the device.
-        torch.cuda.current_stream().synchronize()
-        if yield_requested():
-            saved = hidden.clone()
-            yield dict(phase="asr_encoder_layers", next_phase="asr_encode",
-                       work=dict(unit="layers", count=split),
-                       telemetry=dict(session_allocated_bytes={
-                           model.cuda_domain: saved.untyped_storage().nbytes(),
-                           "cpu:0": pcm_bytes}))
-            hidden.copy_(saved)
-            del saved
+        reported = 0
+        for index, cut in enumerate(cuts):
+            graphs[index].replay()
+            torch.cuda.current_stream().synchronize()
+            if yield_requested():
+                hidden = outputs[index]
+                saved = hidden.clone()
+                yield dict(phase="asr_encoder_layers" if cut else "asr_encoder_input", next_phase="asr_encode",
+                           work=dict(unit="layers", count=cut - reported) if cut else
+                           dict(unit="audio_samples", count=samples.numel()),
+                           telemetry=dict(session_allocated_bytes={
+                               model.cuda_domain: saved.untyped_storage().nbytes(), "cpu:0": pcm_bytes}))
+                hidden.copy_(saved)
+                del saved
+                reported = cut
         return finish()
 
     model.encode, model.encode_turns = warmup, turns

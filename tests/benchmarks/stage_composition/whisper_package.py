@@ -15,8 +15,13 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         raise ValueError("decoder_turn_steps must be positive")
     if report_once and decoder_turn_steps == 1:
         raise ValueError("turn-level reporting needs a multi-step decoder turn")
-    if encoder_boundary is not None and (encoder != "waveform-graph" or encoder_boundary < 1 or architecture is None):
-        raise ValueError("a split waveform graph needs a positive layer boundary and the staged model code")
+    if encoder_boundary is not None:
+        if encoder != "waveform-graph" or architecture is None:
+            raise ValueError("a split waveform graph needs the staged model code")
+        cuts = [encoder_boundary] if type(encoder_boundary) is int else encoder_boundary
+        if not cuts or any(type(i) is not int or i < 0 for i in cuts) or any(a >= b for a, b in zip(cuts, cuts[1:])):
+            raise ValueError("encoder boundaries must be increasing nonnegative offsets")
+        encoder_boundary = cuts[0] if len(cuts) == 1 else list(cuts)
     shutil.copytree(source, destination, copy_function=os.link)
     declaration = destination / "muxrt_model.json"
     manifest = json.loads(declaration.read_text())
@@ -112,7 +117,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--decoder-turn-steps", type=int, default=1)
     parser.add_argument("--report-once", action="store_true")
-    parser.add_argument("--encoder-boundary", type=int)
+    parser.add_argument("--encoder-boundary", type=int, action="append",
+                        help="capture a handoff after this many encoder layers; repeat in order for additional cuts")
     parser.add_argument("--architecture", type=Path)
     parser.add_argument("--decoder-graph", type=Path, help="bind an external resident token-sequence provider")
     parser.add_argument("--waveform-handoff", action="store_true", help="yield prepared waveform storage before encoder dispatch on demand")

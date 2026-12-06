@@ -48,7 +48,7 @@ def audit(package, wav, waveform_handoff=False):
         else:
             from whisper_encoder_turns import bind
         bind(backend, options["encoder_layer_boundary"], prepare, mel)
-        model.encode(waves[0])  # Package startup captures and warms both halves.
+        model.encode(waves[0])  # Exercise every capture and saved-state shape.
         states = [model.encode_turns(s, len(raw) * 2) for s, raw in zip(waves, signals)]
         hint.write_bytes(b"\1")
         boundaries = [next(state) for state in states[:3]]
@@ -65,7 +65,18 @@ def audit(package, wav, waveform_handoff=False):
         else:
             layers = boundaries
             states[1].close()
-        assert all(b["phase"] == "asr_encoder_layers" for b in layers)
+        selection = options["encoder_layer_boundary"]
+        cuts = [selection] if isinstance(selection, int) else selection
+        observed = []
+        for index, cut in enumerate(cuts):
+            if index:
+                layers = [next(states[i]) for i in (2, 0)]
+            phase = "asr_encoder_layers" if cut else "asr_encoder_input"
+            work = (dict(unit="layers", count=cut - (cuts[index - 1] if index else 0))
+                    if cut else dict(unit="audio_samples", count=waves[0].numel()))
+            assert all(row["phase"] == phase and row["work"] == work for row in layers), layers
+            observed.append(dict(phase=phase, work=work))
+
         hint.write_bytes(b"\0")
         checked = []
         for i in ((2, 0) if waveform_handoff else (3, 2, 0)):
@@ -81,7 +92,7 @@ def audit(package, wav, waveform_handoff=False):
                     assert torch.equal(actual, reference), i
                     count += actual.numel()
             checked.append(dict(session=i, exact_elements=count))
-        return dict(checked=checked, cancelled_session=1, boundaries=boundaries,
+        return dict(checked=checked, cancelled_session=1, boundaries=boundaries, observed_cuts=observed,
                     cancelled_at_layer=[3] if waveform_handoff else [1])
 
 

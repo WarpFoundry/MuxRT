@@ -4,7 +4,7 @@ use dispatch::{policy::Interactive, queue::Dispatcher};
 use serde_json::json;
 use std::{hint::black_box, num::NonZeroU64, time::Instant};
 
-fn measure(count: usize, mode: &str, backlog: usize) -> f64 {
+fn measure(count: usize, mode: &str, backlog: usize, queued_prefix: &str) -> f64 {
     let plans: Vec<_> = (0..count)
         .map(|i| {
             let name = format!("alternative-{i}");
@@ -53,7 +53,7 @@ fn measure(count: usize, mode: &str, backlog: usize) -> f64 {
     }
     for n in 0..backlog {
         let job = serde_json::from_value(json!({
-            "id":format!("waiting-{n}"), "model":"alternative-0", "task":"run"
+            "id":format!("{queued_prefix}-{n}"), "model":"alternative-0", "task":"run"
         }))
         .unwrap();
         core.add(job).unwrap();
@@ -114,17 +114,20 @@ fn main() {
             json!({"backlog":backlog,"arrival_ns":arrival_cost(backlog)})
         );
     }
-    for backlog in [0, 64, 512] {
-        println!(
-            "{}",
-            json!({"stream_backlog":backlog, "budget_ns":measure(4,"bound",backlog)})
-        );
+    for (position, prefix) in [("first", "waiting"), ("last", "ahead")] {
+        for backlog in [0, 64, 512] {
+            println!(
+                "{}",
+                json!({"stream_backlog":backlog, "stream_position":position,
+                                  "budget_ns":measure(4,"bound",backlog,prefix)})
+            );
+        }
     }
     for n in [4, 128, 512] {
         for mode in ["pinned", "bound", "unconstrained"] {
             println!(
                 "{}",
-                json!({"plans":n, "peer":mode, "budget_ns":measure(n,mode,0)})
+                json!({"plans":n, "peer":mode, "budget_ns":measure(n,mode,0,"waiting")})
             );
         }
     }

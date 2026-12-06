@@ -1,0 +1,32 @@
+{
+  "controller_sha256": "27760b8087e493ea64b4736944699e2fa3146a16dfc96b74680bf2e9048b6cba",
+  "healthy_plan": "bge-small-zh-v1.5@eec05f04445b1b28483aea343b31148e9f263cff002e21fbaf66a2a438c4c568@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "refused_plan": "bge-small-zh-v1.5@71e6b5ed4e3d79299ca734293879e7ea9c08fde106709b793fe995d3d05bd0b5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "failure": "capture shape exceeds the embedding input envelope",
+  "same_worker": true,
+  "same_output": true,
+  "fixed_grant": {
+    "device": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+    "receipt": {
+      "backed_bytes": 1577058304,
+      "backend": "cuda-private-async",
+      "boundary": {
+        "batch": 4,
+        "sequence_length": 512,
+        "texts": 32
+      },
+      "driver_mib": 1734,
+      "peak_mib": 1824,
+      "pool_limit_bytes": 1577058304,
+      "used_bytes": 138497040
+    },
+    "reserved_mib": {
+      "cpu:0": 1088,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 1824
+    }
+  },
+  "invalid_shape": [
+    33,
+    32
+  ]
+}

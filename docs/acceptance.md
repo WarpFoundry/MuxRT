@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Release-selected encoder shapes and memory sampler identity
+
+Two shape providers ran through the GPU service and offline SDK. The exact-shape policy matched all nine control responses. Smallest-cover reduced isolated short-request latency with small changes in floating-point values. A failed graph activation preserved its sibling's PID and grant. Replacing the managed worker's CUDA sampler invalidated the stale peak observation. Six frozen language panels reproduced all 388 token sequences. The twelve language rate records and five mixed-workload records remained open on this run. [Traces, measurements and reproduction](../tests/evidence/stage-composition/plugin-boundaries/encoder-shapes/README.md)
+
 ## Ready routes and model-owned handoffs
 
 Release preparation and fixed admission determine whether an independent worker can run an urgent request. Device binding preserves each candidate's configuration and verified artifacts. Qualification includes simultaneous GPU and NPU residency, two release preparations, four concurrent socket clients, interleaved GPU model sessions and six frozen language panels. All 388 language outputs matched. The current controller reached two of twelve historical language throughput records and none of five contention records. [Hardware, timings and open performance gates](../tests/evidence/stage-composition/plugin-boundaries/ready-routes/README.md)

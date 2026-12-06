@@ -1,0 +1,78 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23",
+  "revision": "35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 42,
+  "worker": {
+    "pid": 99574,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "tree_projection": "projected-tree"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 751.4634829713032,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 39.65247102314606,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 39.885124017018825,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 60.84735598415136,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 12706.841706996784,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 64,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "70c9a2e6416e7ebdba67b998637814fbb8ce06fa05b59b53cb41687cae75a9e4",
+  "controller_sha256": "27760b8087e493ea64b4736944699e2fa3146a16dfc96b74680bf2e9048b6cba"
+}

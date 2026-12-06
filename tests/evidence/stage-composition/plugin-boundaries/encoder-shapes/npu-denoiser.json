@@ -1,0 +1,86 @@
+[
+  {
+    "queue": "npu:0000:00:0b.0",
+    "input": "catalog",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "npu:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 5138,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "npu:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "27760b8087e493ea64b4736944699e2fa3146a16dfc96b74680bf2e9048b6cba"
+  },
+  {
+    "queue": "tile:0000:00:0b.0",
+    "input": "deployment",
+    "graph": {
+      "denoise": {
+        "step": "compiled-ddim"
+      }
+    },
+    "fixed": {
+      "device": "tile:0000:00:0b.0",
+      "receipt": {
+        "backed_bytes": 367476,
+        "backend": "intel-package-graphs",
+        "resident_graphs": 3
+      },
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    },
+    "revision": "591162703690a2f53956593f6f311c850d136663fc861b5d37a569d879af1f02",
+    "busy_us": 4223,
+    "phases": [
+      "denoise",
+      "denoise",
+      "denoise"
+    ],
+    "output": {
+      "device": "tile:0000:00:0b.0",
+      "hidden_channels": 2,
+      "latent": [
+        0.86590576171875,
+        -0.27581787109375
+      ]
+    },
+    "controller_sha256": "27760b8087e493ea64b4736944699e2fa3146a16dfc96b74680bf2e9048b6cba",
+    "sdk": {
+      "output": {
+        "device": "tile:0000:00:0b.0",
+        "hidden_channels": 2,
+        "latent": [
+          0.86590576171875,
+          -0.27581787109375
+        ]
+      },
+      "busy_us": 4461,
+      "binary_sha256": "d748cb7a2580a2e6d9b3cae40ee4cf68d52c1dc0c0470a20f27999c2a292e9aa"
+    }
+  }
+]

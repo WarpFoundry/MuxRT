@@ -1,0 +1,78 @@
+{
+  "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+  "model": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23",
+  "revision": "35a52e7803d3a36d60c4c88767698adb9adcdd5d0dd6e6859cc32d061e594318",
+  "profile": "dspark",
+  "compute": [
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  ],
+  "requests": 42,
+  "worker": {
+    "pid": 86801,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "stage_bindings": {
+      "prefill": {
+        "prepare": "fp8-prefill-tiles"
+      },
+      "propose": {
+        "kv_cache": "bounded-draft",
+        "tree_projection": "projected-tree"
+      },
+      "verify": {
+        "attention": "grouped-query",
+        "prediction": "graph-tiled-argmax"
+      }
+    },
+    "fixed_mib": {
+      "cpu:0": 2048,
+      "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 15360
+    },
+    "plugin_warmups": {
+      "fp8-prefill-tiles": {
+        "ready": true,
+        "shapes": [
+          {
+            "elapsed_ms": 650.9913880145177,
+            "rows": 16
+          },
+          {
+            "elapsed_ms": 40.20494595170021,
+            "rows": 32
+          },
+          {
+            "elapsed_ms": 43.20521600311622,
+            "rows": 64
+          },
+          {
+            "elapsed_ms": 62.35076196026057,
+            "rows": 128
+          }
+        ]
+      },
+      "speculative_decoding": {
+        "ready": true,
+        "verification_steps": 2
+      }
+    }
+  },
+  "manual_start_to_ready_ms": 12586.604067008011,
+  "request_policy": {
+    "task": "spec-generate",
+    "max_output_tokens": 64,
+    "explicit_stop_ids": [
+      151645,
+      151643
+    ]
+  },
+  "trace_sha256": "20a923c040f1099fe70602d1cdadcdb71d02e5f856b01d43ddd320e08ec5bbd9",
+  "controller_sha256": "1fc0029e674e9a32880489c80ad01f8f8ecec3942c8957a1f7f34f053ae5a794"
+}

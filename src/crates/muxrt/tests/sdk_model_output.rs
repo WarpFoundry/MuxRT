@@ -51,6 +51,7 @@ fn stateless_worker_receives_one_command_and_keeps_serving_after_an_error() -> a
     fs::write(
         &entry,
         r#"import json, sys
+probes = 0
 for line in sys.stdin:
     req = json.loads(line)
     op = req["op"]
@@ -60,8 +61,13 @@ for line in sys.stdin:
         reply = {"ok": {}, "stateless_infer": True}
     elif op in ("load", "unload"):
         reply = {"ok": {}}
+    elif op == "fixed_ready":
+        assert probes == 1
+        reply = {"ok": {"backed_bytes": 1 << 20}}
     elif op == "infer":
         value = req["request"]["input"]
+        if req["request"]["id"] == "profile-0-0":
+            probes += 1
         reply = ({"error": "invalid output", "error_kind": "model_output_error"}
                  if value == 0 else {"ok": {"phase": "forward", "output": value}})
     else:
@@ -72,12 +78,20 @@ for line in sys.stdin:
 "#,
     )?;
     for phase in ["hello", "load"] {
-        let catalog: Catalog = serde_json::from_value(json!({
+        let mut catalog: Catalog = serde_json::from_value(json!({
             "version":1, "devices":{"cpu":64},
             "plugins":{"probe":{"program":"python3","args":[entry, phase]}},
             "plans":[{"id":"probe","model":"probe","tasks":["apply"],"compute":["cpu"],"plugin":"probe",
                 "resident_mib":{"cpu":16},"session_mib":{},"work_mib":{}}]
         }))?;
+        // Exercise the fixed-readiness replay of a previously profiled device.
+        let plan = &mut catalog.plans[0];
+        plan.max_sessions = std::num::NonZeroUsize::new(1);
+        plan.fixed_memory = Some(serde_json::from_value(json!({"outside_pool_mib":0}))?);
+        plan.profiled_headroom_mib.insert("cpu".into(), 0);
+        plan.memory_profile = Some(serde_json::from_value(json!({
+            "cases":[{"task":"apply","inputs":[9],"steps":3}]
+        }))?);
         let mut executor = Executor::load(&catalog, "probe", directory.path())?;
         let request =
             |value| serde_json::from_value(json!({"task":"apply","id":"reuse","input":value}));
@@ -87,6 +101,12 @@ for line in sys.stdin:
             .downcast::<RequestFailure>()?;
         assert!(matches!(error, RequestFailure::ModelOutput(_)));
         assert_eq!(executor.start(request(9)?)?.output, Some(json!(9)));
+        drop(executor);
+        catalog.plans[0].memory_profile.as_mut().unwrap().cases[0].inputs = vec![json!(null)];
+        let rejected = Executor::load(&catalog, "probe", directory.path())
+            .err()
+            .expect("an incomplete terminal probe cannot confirm readiness");
+        assert!(format!("{rejected:#}").contains("stateless inference returned no output"));
     }
     Ok(())
 }

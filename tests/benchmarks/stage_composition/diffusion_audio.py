@@ -131,7 +131,7 @@ def main():
         )
         deployment = dict(
             models=[
-                dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=192)
+                dict(path=str(p.resolve()), prewarm=False)
                 for p in (args.asr, ROOT / "examples/latent_denoiser")
             ]
         )

@@ -1,0 +1,28 @@
+{
+  "controller_sha256": {
+    "control": "dec941b2ee1d1b7c45052b9d727f3860bd027f87fda6179bd4107741232f4758",
+    "current": "4be9c11343f9ab9148c81f99ed39e49e1444da6f8f38e26a07f1574b265623a9",
+    "final": "6cd502e2d1b298719438eee76d7b501d520cf87ab87f06b9fbbeba4f8e6af69d"
+  },
+  "admission_poll_us": {
+    "before": 12.2778204,
+    "after": 7.99183865,
+    "settled-old": 12.25759705,
+    "settled-final": 6.27993805
+  },
+  "language_highs": 1,
+  "language_exact": 388,
+  "prior_mixed_starts": 169,
+  "mixed_highs": {
+    "control-a": 0,
+    "current-a": 0,
+    "current-b": 0,
+    "control-b": 0,
+    "final-a": 0,
+    "control-c": 0,
+    "control-d": 0,
+    "final-b": 0,
+    "prepared-a": 0,
+    "prepared-b": 0
+  }
+}

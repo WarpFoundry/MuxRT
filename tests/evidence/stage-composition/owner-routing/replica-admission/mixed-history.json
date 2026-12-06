@@ -1,0 +1,333 @@
+{
+  "records": {
+    "asr_p95_ms": {
+      "value": 29.22626497456804,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "generation_p95_ms": {
+      "value": 364.82161399908364,
+      "source": "stage-composition/worker-pipe/stream-turn/mixed.json.gz",
+      "run": 5
+    },
+    "embedding_p95_ms": {
+      "value": 6.257115979678929,
+      "source": "stage-composition/plugin-boundaries/embedding-graph-io/mixed-screen.json.gz",
+      "run": 4
+    },
+    "decision_p95_ms": {
+      "value": 4.5806909911334515,
+      "source": "stage-composition/plugin-boundaries/stream-ingress/mixed.json.gz",
+      "run": 3
+    },
+    "generation_tok_s": {
+      "value": 366.53829347015414,
+      "source": "stage-composition/plugin-boundaries/stream-ingress/mixed.json.gz",
+      "run": 0
+    }
+  },
+  "trials": {
+    "control-a": {
+      "metrics": {
+        "asr_p95_ms": 33.75280101317912,
+        "generation_p95_ms": 372.7977880043909,
+        "embedding_p95_ms": 13.000933977309614,
+        "decision_p95_ms": 13.456237968057394,
+        "generation_tok_s": 361.45912605730064
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 6.0,
+        "submitted_s": 6.001812755013816,
+        "completed_s": 6.013456237968057,
+        "queue_ms": 8.764607,
+        "first_dispatch_us": 19217932,
+        "dispatch_ms": 0.731,
+        "elapsed_ms": 9.499494,
+        "queue_overlap_ms": {
+          "generation/prefill_layers": 5.677607000000775,
+          "embedding/embedding": 2.995
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "current-a": {
+      "metrics": {
+        "asr_p95_ms": 30.78855201601982,
+        "generation_p95_ms": 365.82419101614505,
+        "embedding_p95_ms": 8.895627048332244,
+        "decision_p95_ms": 8.597750042099506,
+        "generation_tok_s": 364.31851693946766
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 2.0,
+        "submitted_s": 2.000436034053564,
+        "completed_s": 2.0085977500420995,
+        "queue_ms": 6.452979999999999,
+        "first_dispatch_us": 15166162,
+        "dispatch_ms": 1.042,
+        "elapsed_ms": 7.496974,
+        "queue_overlap_ms": {
+          "embedding/embedding": 6.405980000000447
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "current-b": {
+      "metrics": {
+        "asr_p95_ms": 37.30584500590339,
+        "generation_p95_ms": 373.53433103999123,
+        "embedding_p95_ms": 9.39318403834477,
+        "decision_p95_ms": 9.614858019631356,
+        "generation_tok_s": 362.1619474751698
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 11.0,
+        "submitted_s": 11.00021095003467,
+        "completed_s": 11.009614858019631,
+        "queue_ms": 6.141808999999999,
+        "first_dispatch_us": 24033653,
+        "dispatch_ms": 0.937,
+        "elapsed_ms": 7.082662,
+        "queue_overlap_ms": {
+          "embedding/embedding": 6.072809000000357
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "control-b": {
+      "metrics": {
+        "asr_p95_ms": 36.12038103165105,
+        "generation_p95_ms": 419.5210920297541,
+        "embedding_p95_ms": 27.501141012180597,
+        "decision_p95_ms": 19.404178019613028,
+        "generation_tok_s": 348.22546892323896
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 6.0,
+        "submitted_s": 6.000133075984195,
+        "completed_s": 6.019404178019613,
+        "queue_ms": 10.545154,
+        "first_dispatch_us": 19624357,
+        "dispatch_ms": 3.633,
+        "elapsed_ms": 14.192059,
+        "queue_overlap_ms": {
+          "generation/prefill_layers": 10.352153999999166
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "final-a": {
+      "metrics": {
+        "asr_p95_ms": 31.399480008985847,
+        "generation_p95_ms": 366.62355303997174,
+        "embedding_p95_ms": 13.48202204098925,
+        "decision_p95_ms": 9.082109027076513,
+        "generation_tok_s": 361.21353089011274
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 10.0,
+        "submitted_s": 10.000267136027105,
+        "completed_s": 10.009082109027077,
+        "queue_ms": 4.736737000000001,
+        "first_dispatch_us": 23994317,
+        "dispatch_ms": 1.555,
+        "elapsed_ms": 6.299238000000001,
+        "queue_overlap_ms": {
+          "embedding/embedding": 4.628736999999732
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "control-c": {
+      "metrics": {
+        "asr_p95_ms": 37.56583301583305,
+        "generation_p95_ms": 371.7033650027588,
+        "embedding_p95_ms": 15.112201042938977,
+        "decision_p95_ms": 10.86202502483502,
+        "generation_tok_s": 363.0196566649991
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 8.0,
+        "submitted_s": 8.000181044044439,
+        "completed_s": 8.010862025024835,
+        "queue_ms": 7.361444,
+        "first_dispatch_us": 21769616,
+        "dispatch_ms": 1.048,
+        "elapsed_ms": 8.413687,
+        "queue_overlap_ms": {
+          "asr/asr_encoder_input": 7.316443999998271
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "control-d": {
+      "metrics": {
+        "asr_p95_ms": 33.30651001306251,
+        "generation_p95_ms": 368.9502319903113,
+        "embedding_p95_ms": 10.72946103522554,
+        "decision_p95_ms": 10.601507034152746,
+        "generation_tok_s": 362.14940134320284
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 4.0,
+        "submitted_s": 4.001711231016088,
+        "completed_s": 4.010601507034153,
+        "queue_ms": 5.916419,
+        "first_dispatch_us": 17142568,
+        "dispatch_ms": 1.155,
+        "elapsed_ms": 7.074894,
+        "queue_overlap_ms": {
+          "embedding/embedding": 5.823418999999761
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "final-b": {
+      "metrics": {
+        "asr_p95_ms": 40.88503197999671,
+        "generation_p95_ms": 374.5299620204605,
+        "embedding_p95_ms": 14.114333025645465,
+        "decision_p95_ms": 9.828558017034084,
+        "generation_tok_s": 361.69732312549013
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 8.0,
+        "submitted_s": 8.001409368996974,
+        "completed_s": 8.009828558017034,
+        "queue_ms": 5.486873,
+        "first_dispatch_us": 22766143,
+        "dispatch_ms": 1.035,
+        "elapsed_ms": 6.528281000000001,
+        "queue_overlap_ms": {
+          "embedding/embedding": 5.315872999999672
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "prepared-a": {
+      "metrics": {
+        "asr_p95_ms": 31.143050000537187,
+        "generation_p95_ms": 370.3000660170801,
+        "embedding_p95_ms": 9.205367998220026,
+        "decision_p95_ms": 8.58805701136589,
+        "generation_tok_s": 362.70812005379594
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 8.0,
+        "submitted_s": 8.000092973001301,
+        "completed_s": 8.008588057011366,
+        "queue_ms": 5.569167,
+        "first_dispatch_us": 21145352,
+        "dispatch_ms": 1.3,
+        "elapsed_ms": 6.875428,
+        "queue_overlap_ms": {
+          "embedding/embedding": 5.445166999999434
+        }
+      },
+      "speech_deadline_misses": 0
+    },
+    "prepared-b": {
+      "metrics": {
+        "asr_p95_ms": 32.18569798627868,
+        "generation_p95_ms": 368.2004460133612,
+        "embedding_p95_ms": 13.156956993043423,
+        "decision_p95_ms": 13.347925967536867,
+        "generation_tok_s": 360.7847462839993
+      },
+      "met": {
+        "asr_p95_ms": false,
+        "generation_p95_ms": false,
+        "embedding_p95_ms": false,
+        "decision_p95_ms": false,
+        "generation_tok_s": false
+      },
+      "decision_tail": {
+        "role": "decision",
+        "due_s": 6.0,
+        "submitted_s": 6.000208129989915,
+        "completed_s": 6.013347925967537,
+        "queue_ms": 8.795394,
+        "first_dispatch_us": 20316441,
+        "dispatch_ms": 1.429,
+        "elapsed_ms": 10.230464999999999,
+        "queue_overlap_ms": {
+          "embedding/embedding": 5.806,
+          "asr/asr_listen": 2.839394000001252
+        }
+      },
+      "speech_deadline_misses": 0
+    }
+  }
+}

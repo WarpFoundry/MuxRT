@@ -42,7 +42,7 @@ def load_decoder(package):
     return decoder, selection, spec
 
 
-def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False):
+def replay(package, reference, *, urgent=False, entry_handoff=False, setup_handoff=False, attention_handoff=False):
     decoder, selection, spec = load_decoder(package)
     with gzip.open(reference, "rt") as stream:
         first = json.loads(next(stream))
@@ -80,7 +80,15 @@ def replay(package, reference, *, urgent=False, entry_handoff=False, setup_hando
             assert reply["phase"] == "prefill_entry" and reply["next_phase"] == "prefill_layers"
             assert reply["work"] == dict(unit="layers", count=0)
             assert not state.generated and not hasattr(state, "prefill_cursor")
-    if setup_handoff:
+    if attention_handoff:
+        lengths = spec["options"]["prefill_graph_tokens"]
+        eligible = [key for key, data in cases.items() if len(data["input_ids"][0]) in lengths]
+        for state in [released, *(states[key] for key in eligible)]:
+            reply = decoder.step_with_budget(state, 60000)
+            assert reply["phase"] == "prefill_attention" and reply["next_phase"] == "prefill_layers"
+            assert reply["work"] == dict(unit="attention_blocks", count=1)
+            assert state.prefill_cursor.layer == 0 and not state.generated
+    elif setup_handoff:
         for state in [released, *states.values()]:
             reply = decoder.step_with_budget(state, 60000)
             assert reply["phase"] == "prefill_setup" and reply["next_phase"] == "prefill_layers"
@@ -127,15 +135,19 @@ if __name__ == "__main__":
                         help="require a single yield before setup when an urgent peer is waiting")
     parser.add_argument("--setup-handoff", action="store_true",
                         help="require one yield after setup and before the first layer")
+    parser.add_argument("--attention-handoff", action="store_true",
+                        help="pause matched graphs between the first attention and feed-forward operations")
     args = parser.parse_args()
-    if args.urgent_layer_handoff or args.entry_handoff or args.setup_handoff:
+    if args.urgent_layer_handoff or args.entry_handoff or args.setup_handoff or args.attention_handoff:
         with NamedTemporaryFile() as page:
             page.write(bytes([1]))
             page.flush()
             os.environ["MUXRT_WORKER_YIELD_PAGE"] = page.name
             cooperation.attach()
             result = replay(args.package.resolve(), args.reference, urgent=True, entry_handoff=args.entry_handoff,
-                            setup_handoff=args.setup_handoff)
+                            setup_handoff=args.setup_handoff, attention_handoff=args.attention_handoff)
+            if args.attention_handoff:
+                result["attention_handoff"] = True
             if args.setup_handoff:
                 result["setup_handoff"] = True
             if args.entry_handoff:

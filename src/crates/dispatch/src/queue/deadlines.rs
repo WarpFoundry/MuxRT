@@ -330,11 +330,7 @@ impl Dispatcher {
             return None;
         }
         let stage = e.next_stage();
-        self.catalog
-            .plans
-            .iter()
-            .enumerate()
-            .filter(|(i, p)| self.candidate(e, *i, p))
+        self.candidate_routes(e)
             .map(|(i, p)| {
                 let busy_ms = self.busy_ms(p, now_us);
                 let (point_ms, horizon_ms) = if e.in_step {
@@ -479,9 +475,10 @@ impl Dispatcher {
         let mut shortest: Option<f64> = None;
         let mut longest: Option<f64> = None;
         let mut unknown = false;
-        for (i, _) in self.catalog.plans.iter().enumerate().filter(|(i, p)| {
-            self.candidate(e, *i, p) && self.has_session_slot(e, *i)
-        }) {
+        for (i, _) in self
+            .candidate_routes(e)
+            .filter(|(i, _)| self.has_session_slot(e, *i))
+        {
             if let Some((turn, finish)) = self.costs(e, i, &stage) {
                 shortest = Some(shortest.map_or(finish, |ms| ms.min(finish)));
                 longest = Some(longest.map_or(turn, |ms| ms.max(turn)));
@@ -511,13 +508,7 @@ impl Dispatcher {
         let stage = e.next_stage();
         let mut queue = None;
         let mut ms = f64::INFINITY;
-        for (i, p) in self
-            .catalog
-            .plans
-            .iter()
-            .enumerate()
-            .filter(|(i, p)| self.candidate(e, *i, p))
-        {
+        for (i, p) in self.candidate_routes(e) {
             let [device] = p.compute.as_slice() else {
                 return None;
             };
@@ -713,9 +704,8 @@ impl Dispatcher {
                     || e.input_wait
                     || e.cancelled
                     || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
-                    || !self.catalog.plans.iter().enumerate().any(|(i, p)| {
-                        self.candidate(e, i, p)
-                            && self.has_session_slot(e, i)
+                    || !self.candidate_routes(e).any(|(i, p)| {
+                        self.has_session_slot(e, i)
                             && p.compute.iter().any(|d| plan.compute.contains(d))
                     })
                 {
@@ -809,12 +799,7 @@ impl Dispatcher {
                 bound
             } else {
                 // With an alternative route the waiting job does not depend on this donor.
-                let mut routes = self
-                    .catalog
-                    .plans
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, p)| self.candidate(e, *i, p));
+                let mut routes = self.candidate_routes(e);
                 let Some((only, _)) = routes.next() else {
                     continue;
                 };
@@ -902,9 +887,9 @@ impl Dispatcher {
             if turn.is_some_and(|ms| {
                 shared.iter().any(|m| {
                     ms > m.slack_ms.max(0.)
-                        && self.catalog.plans.iter().enumerate().any(|(i, p)| {
-                            p.compute.iter().any(|d| d == m.queue) && self.candidate(e, i, p)
-                        })
+                        && self
+                            .candidate_routes(e)
+                            .any(|(_, p)| p.compute.iter().any(|d| d == m.queue))
                 })
             }) {
                 *turn = None;

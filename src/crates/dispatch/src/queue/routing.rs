@@ -31,11 +31,14 @@ impl PlanIds {
         plans: &'a [Plan],
         job: &Request,
     ) -> impl Iterator<Item = (usize, &'a Plan)> {
-        let indices = match &job.plan {
+        self.indices(plans, job).map(move |i| (i, &plans[i]))
+    }
+
+    fn indices(&self, plans: &[Plan], job: &Request) -> std::ops::Range<usize> {
+        match &job.plan {
             Some(id) => self.find(plans, id).map_or(0..0, |i| i..i + 1),
             None => 0..plans.len(),
-        };
-        indices.map(move |i| (i, &plans[i]))
+        }
     }
 }
 
@@ -261,30 +264,37 @@ impl Dispatcher {
         (ranked, has_deadlines)
     }
 
+    /// Routing and deadline forecasts use the same owner or user-selected plan.
+    /// An unconstrained open must still consider all compatible deployments.
+    fn route_indices(&self, e: &Entry) -> std::ops::Range<usize> {
+        match e.bound.or_else(|| e.parked.as_ref().map(|h| h.plan)) {
+            Some(i) => i..i + 1,
+            None => self.plan_ids.indices(&self.catalog.plans, &e.job),
+        }
+    }
+
+    pub(super) fn candidate_routes<'a, 'e>(
+        &'a self,
+        e: &'e Entry,
+    ) -> impl Iterator<Item = (usize, &'a Plan)> + use<'a, 'e> {
+        self.route_indices(e).filter_map(move |i| {
+            let p = &self.catalog.plans[i];
+            self.candidate(e, i, p).then_some((i, p))
+        })
+    }
+
     pub(super) fn ranked_plans(
         &self,
         e: &Entry,
         stage: &Stage,
         now: Instant,
     ) -> Vec<(usize, &Plan)> {
-        // Continuations and parked images already have an owner. Keep all route
-        // eligibility checks on that plan, including live device availability.
-        if let Some(owner) = e
-            .bound
-            .or_else(|| e.parked.as_ref().map(|image| image.plan))
-        {
-            let plan = &self.catalog.plans[owner];
-            return if self.candidate(e, owner, plan) {
-                vec![(owner, plan)]
-            } else {
-                Vec::new()
-            };
-        }
-        let mut candidates: Vec<_> = self
-            .plan_ids
-            .candidates(&self.catalog.plans, &e.job)
-            .filter(|(i, p)| self.candidate(e, *i, p))
-            .collect();
+        let mut routes = self.candidate_routes(e);
+        let Some(first) = routes.next() else {
+            return Vec::new();
+        };
+        let mut candidates = vec![first];
+        candidates.extend(routes);
         candidates.sort_by_key(|(i, p)| {
             let warm = self.residents.contains_key(i);
             let fetch = self.fetch_cost(*i, now);

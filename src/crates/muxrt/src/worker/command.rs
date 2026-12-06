@@ -240,6 +240,9 @@ impl Instance {
         if p.step_budget {
             if let Some(budget) = budget {
                 command["budget_ms"] = json!(budget.remaining_ms());
+                if p.tick_deadline && budget.has_competitor() {
+                    command["deadline_monotonic_ns"] = json!(clock::cutoff_ns(budget));
+                }
             }
         }
         let mut meta = ReplyMetadata::default();

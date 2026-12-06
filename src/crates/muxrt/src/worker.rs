@@ -81,6 +81,7 @@ pub(crate) struct Peer {
     start_mode: RequestStart,
     open_tick: bool,
     timed_turns: bool,
+    tick_deadline: bool,
     input_tick: bool,
     bounded_staging: bool,
     step_budget: bool,
@@ -124,6 +125,7 @@ impl Peer {
             start_mode: RequestStart::Open,
             open_tick: false,
             timed_turns: false,
+            tick_deadline: false,
             input_tick: false,
             bounded_staging: false,
             step_budget: false,
@@ -145,6 +147,7 @@ impl Peer {
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.timed_turns = peer.step_budget
             && hello["monotonic_clock"].as_str().is_some_and(clock::shared_domain);
+        peer.tick_deadline = peer.timed_turns && hello["tick_deadline"].as_bool() == Some(true);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)
     }

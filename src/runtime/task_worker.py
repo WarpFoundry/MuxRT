@@ -148,6 +148,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 clock = monotonic_domain()
                 if clock is not None:
                     result["monotonic_clock"] = clock
+                    result["tick_deadline"] = True
             elif op == "prepare_fixed_pool":
                 domain = req["domain"]
                 fixed_pool = memory_provider(domain).prepare_fixed_pool(

@@ -133,6 +133,23 @@ def trial(root):
                compute_probes={}, memory_probes={})
     (a,) = cat["plans"]
     a.update(compute=[domain], requires={}, resident_mib={domain: 1})
+    # Pause after the host sends the continuation budget and before the model consumes it.
+    # A process may be descheduled at exactly this boundary on a shared machine.
+    shim = root / "delay_tick.py"
+    shim.write_text("""
+import json, pathlib, runpy, sys, time
+def delayed(lines):
+    for line in lines:
+        frame = json.loads(line)
+        if frame["op"] == "tick" and frame["id"] == "holder":
+            time.sleep(.08)
+        yield line
+sys.stdin = delayed(sys.stdin)
+sys.argv = sys.argv[1:]
+sys.path[0] = str(pathlib.Path(sys.argv[0]).parent)
+runpy.run_path(sys.argv[0], run_name="__main__")
+""")
+    cat["plugins"][a["plugin"]]["args"].insert(0, str(shim))
     b = dict(a, id="peer", model="peer", step_ms=120, max_sessions=2)
     cat["plans"].append(b)
     background = dict(
@@ -182,6 +199,11 @@ def trial(root):
     def commands_for(request):
         return [r["fields"]["op"] for r in records if r["event"] == "worker_command"
                 and r["fields"].get("request_id") == request]
+
+    sent, = [r["fields"]["budget_ms"] for r in records if r["event"] == "worker_command"
+             and r["fields"].get("op") == "tick" and r["fields"].get("request_id") == "holder"]
+    consumed = second["resources"]["grant_ms"]
+    assert sent - consumed >= 75, (sent, consumed)
 
     assert commands_for("urgent") == ["open_tick"], commands_for("urgent")
     assert commands_for("later") == ["open_tick"], commands_for("later")

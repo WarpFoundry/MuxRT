@@ -94,15 +94,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     cooperation.attach()
     measure_steps = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
     sessions = {}
-    backend = None
+    active = None
     fixed_pool = None
-    device_receipt = None
-    plugin_warmups = {}
-    loaded_plan = None
-    checkpoint = None
-    read_pools = None
-    resident_demand = None
-    next_work = None
 
     def release(ident):
         session = sessions.pop(ident, None)
@@ -113,12 +106,12 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         ident = job["id"]
         if ident in sessions:
             raise ValueError("duplicate session")
-        sessions[ident] = ActiveSession(job["task"], backend.open(job["task"], job["input"]))
+        sessions[ident] = ActiveSession(job["task"], active.runner.open(job["task"], job["input"]))
         return ident
 
     def report_session(ident, result, *, restored=False):
-        bound = getattr(checkpoint, "staging_bound", None)
-        if bound is None and next_work is None:
+        bound = getattr(active.checkpoint, "staging_bound", None)
+        if bound is None and active.next_work is None:
             return
         session = sessions[ident]
         updates = {}
@@ -133,10 +126,10 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         report = result if restored else result.get("telemetry")
         if report is not None and not isinstance(report, dict):
             return
-        if next_work is not None and session.boundary is None and "next_work_mib" not in (report or {}):
+        if active.next_work is not None and session.boundary is None and "next_work_mib" not in (report or {}):
             # Optional estimates must not invalidate a completed step or restore.
             try:
-                work = next_work(session.state)
+                work = active.next_work(session.state)
             except Exception:
                 work = None
             if isinstance(work, dict) and all(
@@ -150,10 +143,10 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 report.update(updates)
 
     def pool_report():
-        return {"resident_pool_bytes": read_pools()}
+        return {"resident_pool_bytes": active.read_pools()}
 
     def respond(line):
-        nonlocal fixed_pool, device_receipt, plugin_warmups, loaded_plan, backend, checkpoint, read_pools, resident_demand, next_work
+        nonlocal fixed_pool, active
         req = None
         op = None
         try:
@@ -179,13 +172,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 fixed_pool = FixedPool(req["domain"], req["peak_mib"], req["outside_pool_mib"])
                 result = {"prepared": True}
             elif op == "fixed_ready":
-                verify = getattr(backend, "fixed_warmup", None)
-                if fixed_pool is not None and not (verify or loaded_plan.get("memory_profile") or loaded_plan.get("warmup") is not None):
+                verify = getattr(active.runner, "fixed_warmup", None)
+                if fixed_pool is not None and not (verify or active.plan.get("memory_profile") or active.plan.get("warmup") is not None):
                     raise ValueError("fixed CUDA plan needs boundary inputs in memory_profile, warmup, or a model fixed_warmup hook")
-                boundary = verify(deepcopy(loaded_plan)) if verify else None
-                result = fixed_pool.receipt() if fixed_pool is not None else device_receipt
+                boundary = verify(deepcopy(active.plan)) if verify else None
+                result = fixed_pool.receipt() if fixed_pool is not None else active.device_receipt
                 if result is None:
-                    report = getattr(backend, "fixed_memory_receipt", None)
+                    report = getattr(active.runner, "fixed_memory_receipt", None)
                     if report is None:
                         raise ValueError("backend does not confirm a fixed device allocation")
                     result = report()
@@ -194,38 +187,40 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             elif op == "profile_memory":
                 from plugins.devices.cuda.profile_memory import snapshot
                 result = snapshot(req["domain"], req["reset"])
-                if not req["reset"] and read_pools:
-                    result["resident_pool"] = read_pools().get(req["domain"])
+                if not req["reset"] and active is not None and active.read_pools:
+                    result["resident_pool"] = active.read_pools().get(req["domain"])
             elif op == "load":
                 if sessions:
                     raise ValueError("cannot replace a runner with open sessions")
                 plan = req["plan"]
-                backend, checkpoint, result, device_receipt, plugin_warmups = activate(plan, load, prepare_runner, checkpoint_factory)
-                loaded_plan = plan
-                next_work = getattr(backend, "next_work_mib", None)
-                read_pools = getattr(backend, "resident_pool_bytes", None)
-                resident_demand = getattr(backend, "resident_demand", None)
+                candidate, reply = activate(plan, load, prepare_runner, checkpoint_factory)
+                try:
+                    wire = json.dumps(reply, ensure_ascii=False, allow_nan=False)
+                except (TypeError, ValueError, RecursionError) as exc:
+                    raise ModelOutputError(f"worker result cannot be encoded as JSON: {exc}") from exc
+                active = candidate
+                return op, wire
             elif op == "trim_memory":
-                result = backend.trim_memory(req["domain"], req["mib"], keep_page_quota=req.get("keep_page_quota", False))
+                result = active.runner.trim_memory(req["domain"], req["mib"], keep_page_quota=req.get("keep_page_quota", False))
             elif op == "renew_resident":
-                accepted = backend.renew_resident(req["domain"], req["object"], req["mib"])
+                accepted = active.runner.renew_resident(req["domain"], req["object"], req["mib"])
                 result = {"object": req["object"], "granted_mib": 0 if accepted is False else req["mib"]}
             elif op == "revoke_pool":
-                result = {"revoked_mib": backend.revoke_pool(req["domain"], req["mib"])}
+                result = {"revoked_mib": active.runner.revoke_pool(req["domain"], req["mib"])}
             elif op == "grow_cache":
-                backend.grow_cache(req["domain"], req["mib"])
+                active.runner.grow_cache(req["domain"], req["mib"])
                 result = {"granted_mib": req["mib"]}
             elif op == "warmup_plugin":
-                result = plugin_warmups[req["plugin"]](req["config"])
+                result = active.warmups[req["plugin"]](req["config"])
             elif op == "warmup":
-                result = backend.warmup(req["config"])
+                result = active.runner.warmup(req["config"])
             elif op == "infer":
-                if type(backend) is not SingleForward:
+                if type(active.runner) is not SingleForward:
                     raise ValueError("activated runner requires open and tick")
                 job = req["request"]
                 if job["id"] in sessions:
                     raise ValueError("duplicate session")
-                result = forward_result(backend.predict(job["task"], job["input"]))
+                result = forward_result(active.runner.predict(job["task"], job["input"]))
             elif op == "open":
                 open_session(req["request"])
             elif op == "input":
@@ -233,7 +228,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             elif op == "tick":
                 ident = req["id"]
                 try:
-                    result = sessions[ident].step(backend, req.get("budget_ms"))
+                    result = sessions[ident].step(active.runner, req.get("budget_ms"))
                     if result.get("output") is not None:
                         release(ident)
                     else:
@@ -243,7 +238,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                     raise
             elif op == "batch":
                 jobs = req["requests"]
-                rows = backend.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
+                rows = active.runner.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
                 result = []
                 for job, row in zip(jobs, rows, strict=True):
                     row = batch_row(row)
@@ -260,7 +255,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 states = [sessions[i] for i in ids]
                 if any(s.boundary is not None for s in states):
                     raise ValueError("batched session is waiting for input")
-                rows = backend.step_batch([s.state for s in states])
+                rows = active.runner.step_batch([s.state for s in states])
                 result = []
                 for ident, state, row in zip(ids, states, rows, strict=True):
                     row = batch_row(row, step=True)
@@ -271,20 +266,20 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                         report_session(ident, row["ok"])
                     result.append(dict(row, id=ident))
             elif op in ("export", "restore"):
-                if checkpoint is None:
+                if active is None or active.checkpoint is None:
                     raise ValueError("model has no checkpoint codec")
                 ident = req["id"]
                 options = {}
                 if "expected_boundary" in req:
-                    if not getattr(checkpoint, "verified_input_snapshot", False):
+                    if not getattr(active.checkpoint, "verified_input_snapshot", False):
                         raise ValueError("checkpoint codec cannot verify committed input")
                     options["expected_boundary"] = req["expected_boundary"]
                 if op == "export":
-                    result = checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"), **options)
+                    result = active.checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"), **options)
                 else:
                     if ident in sessions:
                         raise ValueError("duplicate session")
-                    task, state, sequence, boundary, result = checkpoint.restore(ident, req["directory"], req.get("staging_bytes"), **options)
+                    task, state, sequence, boundary, result = active.checkpoint.restore(ident, req["directory"], req.get("staging_bytes"), **options)
                     sessions[ident] = ActiveSession(task, state, sequence, boundary)
                     if isinstance(result, dict):
                         report_session(ident, result, restored=True)
@@ -293,7 +288,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             elif op == "unload":
                 for ident in list(sessions):
                     release(ident)
-                backend = None
+                active = None
             else:
                 raise ValueError(f"unknown worker operation {op}")
             if started is not None:
@@ -306,25 +301,20 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                         row["telemetry"] = {}
                     if isinstance(row["telemetry"], dict):
                         row["telemetry"][field] = elapsed_us
-            if op in ("load", "warmup", "restore", "cancel", "revoke_pool", "grow_cache",
-                      "trim_memory", "renew_resident") and read_pools is not None:
-                result = dict(result or {}, resident_pool_bytes=read_pools())
-            elif op in ("tick", "infer", "batch", "tick_batch") and (read_pools or resident_demand):
-                feedback = dict(resident_demand() or {}) if resident_demand else {}
-                if read_pools:
-                    feedback["resident_pool_bytes"] = read_pools()
+            if op in ("warmup", "restore", "cancel", "revoke_pool", "grow_cache",
+                      "trim_memory", "renew_resident") and active is not None and active.read_pools is not None:
+                result = dict(result or {}, resident_pool_bytes=active.read_pools())
+            elif op in ("tick", "infer", "batch", "tick_batch") and (active.read_pools or active.resident_demand):
+                feedback = dict(active.resident_demand() or {}) if active.resident_demand else {}
+                if active.read_pools:
+                    feedback["resident_pool_bytes"] = active.read_pools()
                 rows = [result] if op in ("infer", "tick") else [row["ok"] for row in result if "ok" in row]
                 for row in rows:
                     row.setdefault("telemetry", {}).update(feedback)
             reply = {"ok": result}
-            if op == "load":
-                if type(backend) is SingleForward:
-                    reply["stateless_infer"] = True
-                if getattr(backend, "input_tick", False) is True:
-                    reply["input_tick"] = True
-            if op in ("batch", "tick_batch") and read_pools:
+            if op in ("batch", "tick_batch") and active.read_pools:
                 reply["batch_report"] = {"resident_pool_bytes": feedback["resident_pool_bytes"]}
-            wire = encode_reply(op, req, reply, release, pool_report if read_pools else None)
+            wire = encode_reply(op, req, reply, release, pool_report if active is not None and active.read_pools else None)
         except Exception as exc:
             if op == "tick" and req["op"] in ("open_tick", "input_tick"):
                 release(req["id"])

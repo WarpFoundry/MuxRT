@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from runtime.forward import SingleForward
+
 
 class LoadedPackage:
     def __init__(self, model, receipt, warmups=None, *, adapters=(), context=None):
@@ -63,6 +65,30 @@ def bind_runner(target, selected, expected, adapters, context):
     return target
 
 
+class WorkerActivation:
+    """Handles owned by one loaded runner. Sessions and physical grants live outside it."""
+
+    def __init__(self, plan, runner, checkpoint, device_receipt, warmups):
+        self.plan = plan
+        self.runner = runner
+        self.checkpoint = checkpoint
+        self.device_receipt = device_receipt
+        self.warmups = warmups
+        self.next_work = getattr(runner, "next_work_mib", None)
+        self.read_pools = getattr(runner, "resident_pool_bytes", None)
+        self.resident_demand = getattr(runner, "resident_demand", None)
+
+    def load_reply(self, report):
+        if self.read_pools is not None:
+            report = dict(report or {}, resident_pool_bytes=self.read_pools())
+        reply = {"ok": report}
+        if type(self.runner) is SingleForward:
+            reply["stateless_infer"] = True
+        if getattr(self.runner, "input_tick", False) is True:
+            reply["input_tick"] = True
+        return reply
+
+
 def activate(plan, load, prepare_runner, checkpoint_factory):
     expected = plan.get("stage_bindings")
     # Release code can consume or normalize its own configuration during LOAD.
@@ -97,4 +123,5 @@ def activate(plan, load, prepare_runner, checkpoint_factory):
     probes = (package.warmups.resolve_warmups(plan, backend) if package is not None and package.warmups is not None
               else getattr(backend, "plugin_warmups", {}))
     receipt = package.receipt if package is not None else None
-    return backend, checkpoint, report, receipt, probes
+    activation = WorkerActivation(plan, backend, checkpoint, receipt, probes)
+    return activation, activation.load_reply(report)

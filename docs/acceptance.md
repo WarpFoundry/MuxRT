@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## Stage-local memory providers and placement
+
+A split ASR release bound an installed buffer provider through the regular package, plan and worker interfaces. An incompatible forward was rejected during placement. SDK and service reproduced the transcription. Interleaved sessions and cancellation preserved device state. The isolated handoff saved 6 microseconds at the median. Under four-model contention, speech P95 changed from 37.69 to 35.57 ms and generation P95 from 370.79 to 371.12 ms. Both arms met every speech deadline. Retention stays opt-in. Six unchanged language panels reproduced all 388 outputs and fell short of their twelve historical rate records. [Bindings, measurements and reproducible commands](../tests/evidence/stage-composition/plugin-boundaries/deferred-snapshots/README.md)
+
+The local planner now rejects mistyped device lists, non-boolean optional slots, unknown stage declaration fields and empty bound identifiers before publishing the plan. Other valid profiles of the same release remain selectable. A regression exercises both automatic selection and a request for the invalid profile. [Catalog regression](../tests/plugins/local_stage_placement.py)
+
 ## Machine-wide hard-deadline wakeups
 
 With 512 queued requests and one hard deadline, the scheduler's wake and expiry poll fell from 2.26 µs to 0.096 µs. A 256-request CPU service drain with one hard deadline took 21.55 and 21.59 ms. On the four-model GPU crossover, pooled decision P95 went from 14.00 to 12.18 ms and active generation throughput went from 361.89 to 361.20 tok/s. All 388 frozen generation sequences matched. The candidate reached zero of twelve language records and its final mixed run reached zero of five records. [Measurements, timer ownership and hardware receipts](../tests/evidence/stage-composition/owner-routing/deadline-wake/README.md)

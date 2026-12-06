@@ -1,0 +1,21 @@
+{
+  "utterances": 73,
+  "excluded": [],
+  "matched_historical_starts": 68,
+  "historical_best": {
+    "median_ms": 19.825558,
+    "source": "stage-composition/owner-routing/stream-allowance/corpus.json.gz",
+    "plan": "whisper-tiny@ffb3af28c2006d3681a8a74d40b65414657deff6971e6a41a21e763b6e0f193b@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
+  },
+  "median_ms": {
+    "control": [
+      20.673428,
+      21.734689
+    ],
+    "graph": [
+      19.827766,
+      20.26845
+    ]
+  },
+  "meets_record": false
+}

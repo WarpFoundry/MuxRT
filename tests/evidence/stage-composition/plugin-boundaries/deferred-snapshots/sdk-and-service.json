@@ -1,0 +1,307 @@
+{
+  "control": {
+    "decision": 1,
+    "speech": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "turns": [
+      [
+        3071005,
+        3076101,
+        "asr_encoder_input"
+      ],
+      [
+        3076113,
+        3076806,
+        "forward"
+      ],
+      [
+        3076815,
+        3082923,
+        "asr_encode"
+      ],
+      [
+        3082935,
+        3086619,
+        "asr_decode"
+      ],
+      [
+        3086637,
+        3089349,
+        "asr_decode"
+      ],
+      [
+        3089366,
+        3092182,
+        "asr_decode"
+      ],
+      [
+        3092200,
+        3094753,
+        "asr_decode"
+      ],
+      [
+        3094770,
+        3097665,
+        "asr_decode"
+      ],
+      [
+        3097682,
+        3100712,
+        "asr_decode"
+      ]
+    ],
+    "decision_wait_ms": 1.605027,
+    "sdk": {
+      "binary_sha256": "0e81c8ea310574ec7aa1f94dee8d689ba485b8f78e4d51ca350942192b263e7d",
+      "plan": "whisper-tiny@82c38576b80467b8a05613e6e2db058571acbe93c40125f678bf1884fa158888@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "resolved_bindings": {
+        "encode": {
+          "forward": "whisper.waveform.split-graph"
+        },
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "turn": "whisper.decoder.turn-report",
+          "tokens": "whisper.decoder.session-graph"
+        }
+      },
+      "phases": [
+        "asr_encoder_input",
+        "asr_encoder_layers",
+        "asr_encode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode"
+      ],
+      "output": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    }
+  },
+  "split": {
+    "decision": 1,
+    "speech": {
+      "finish_reason": "eos",
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "token_ids": [
+        400,
+        370,
+        452,
+        7177,
+        6280,
+        1029,
+        406,
+        437,
+        428,
+        1941,
+        393,
+        360,
+        337,
+        291,
+        1029,
+        437,
+        291,
+        393,
+        360,
+        337,
+        428,
+        1941,
+        13
+      ]
+    },
+    "turns": [
+      [
+        3112851,
+        3117995,
+        "asr_encoder_input"
+      ],
+      [
+        3118006,
+        3118252,
+        "forward"
+      ],
+      [
+        3118261,
+        3124300,
+        "asr_encode"
+      ],
+      [
+        3124315,
+        3127985,
+        "asr_decode"
+      ],
+      [
+        3127999,
+        3130856,
+        "asr_decode"
+      ],
+      [
+        3130871,
+        3133663,
+        "asr_decode"
+      ],
+      [
+        3133678,
+        3136356,
+        "asr_decode"
+      ],
+      [
+        3136363,
+        3138817,
+        "asr_decode"
+      ],
+      [
+        3138819,
+        3141484,
+        "asr_decode"
+      ]
+    ],
+    "decision_wait_ms": 1.0600360000000002,
+    "sdk": {
+      "binary_sha256": "0e81c8ea310574ec7aa1f94dee8d689ba485b8f78e4d51ca350942192b263e7d",
+      "plan": "whisper-tiny@7fe05061e06937305e216a951cdff349841848375beab6cd9658cc5a8ef2a6c5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+      "resolved_bindings": {
+        "encode": {
+          "forward": "whisper.waveform.split-graph",
+          "snapshot": "muxrt.deferred-snapshot"
+        },
+        "decode": {
+          "selection": "whisper.greedy.cuda",
+          "turn": "whisper.decoder.turn-report",
+          "tokens": "whisper.decoder.session-graph"
+        }
+      },
+      "phases": [
+        "asr_encoder_input",
+        "asr_encoder_layers",
+        "asr_encode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode",
+        "asr_decode"
+      ],
+      "output": {
+        "finish_reason": "eos",
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "token_ids": [
+          400,
+          370,
+          452,
+          7177,
+          6280,
+          1029,
+          406,
+          437,
+          428,
+          1941,
+          393,
+          360,
+          337,
+          291,
+          1029,
+          437,
+          291,
+          393,
+          360,
+          337,
+          428,
+          1941,
+          13
+        ]
+      }
+    }
+  }
+}

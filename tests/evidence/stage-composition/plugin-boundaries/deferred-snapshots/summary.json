@@ -1,0 +1,26 @@
+{
+  "controller_sha256": "455bef22574215417a00c4430591c163c4f4be269dec7f38ba13335f215191aa",
+  "medians_us": {
+    "control": {
+      "to_boundary_us": 345.73699999999997,
+      "resume_us": 5697.858
+    },
+    "retained": {
+      "to_boundary_us": 339.70349999999996,
+      "resume_us": 5692.71
+    }
+  },
+  "stage_placement": {
+    "control": "accepted",
+    "retained": "accepted",
+    "incompatible_encoder": "encode.snapshot: provider muxrt.deferred-snapshot requires bound slot encode.forward with contract {'name': 'whisper.audio', 'version': 1, 'attributes': {'input': 'waveform', 'output': 'cross-kv', 'snapshot': 'before-write'}}"
+  },
+  "rust_tests": {
+    "workspace": 210,
+    "sdk": 22
+  },
+  "sdk_allocator_warnings": 20,
+  "language_exact_requests": 388,
+  "language_records": 0,
+  "diffusion_allocator_warnings": 4
+}

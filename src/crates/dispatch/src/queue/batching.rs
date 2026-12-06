@@ -24,11 +24,12 @@ impl Dispatcher {
             }
             p.step_batch_limit(&first.job.task)
         } else {
-            p.batch
-                .get(&first.job.task)
-                .copied()
-                .unwrap_or(1)
-                .min(self.free_session_slots(*plan).saturating_add(1))
+            let declared = p.batch.get(&first.job.task).copied().unwrap_or(1);
+            if declared > 1 {
+                declared.min(self.free_session_slots(*plan).saturating_add(1))
+            } else {
+                declared
+            }
         };
         if limit < 2 && (resume || p.execution_tiers.is_empty()) {
             return action;

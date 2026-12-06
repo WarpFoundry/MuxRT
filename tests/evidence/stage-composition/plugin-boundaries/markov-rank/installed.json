@@ -1,0 +1,14 @@
+{
+  "long": {
+    "installed": true,
+    "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-long",
+    "deployment": "qwen3-8b-dspark-associative-rank-long.json",
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark"
+  },
+  "short": {
+    "installed": true,
+    "package": "Qwen3-8B-FP8-DSpark-Associative-Rank-short",
+    "deployment": "qwen3-8b-dspark-associative-rank-short.json",
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark"
+  }
+}

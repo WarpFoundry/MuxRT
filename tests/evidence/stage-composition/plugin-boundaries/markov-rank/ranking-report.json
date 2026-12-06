@@ -1,0 +1,168 @@
+{
+  "long": {
+    "control": {
+      "starts": [
+        {
+          "name": "long-control-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.2175666674503,
+            "request_tok_s": 105.34710061980407
+          }
+        },
+        {
+          "name": "long-control-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@58d4c6c0bf528b5f5c3961049fd7092155b17556b797bfab57b8005eaf33d69f@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.22436245415562,
+            "request_tok_s": 105.36566615414495
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 112.22096445791952,
+        "request_tok_s": 105.35638256908608
+      },
+      "requests": 128,
+      "verification_steps": 5320,
+      "accepted": 12608
+    },
+    "assoc": {
+      "starts": [
+        {
+          "name": "long-assoc-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@fc597d1840e136d601c60f3765cb02a0102866b2a6c28d4deedb1bc37d76d5a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.45067321822168,
+            "request_tok_s": 105.56201008823925
+          }
+        },
+        {
+          "name": "long-assoc-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@fc597d1840e136d601c60f3765cb02a0102866b2a6c28d4deedb1bc37d76d5a5@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.4653615005013,
+            "request_tok_s": 105.59415601785629
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 112.45801687974775,
+        "request_tok_s": 105.57808060613654
+      },
+      "requests": 128,
+      "verification_steps": 5320,
+      "accepted": 12608
+    },
+    "qualified": {
+      "starts": [
+        {
+          "name": "long-qualified-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.45251910740306,
+            "request_tok_s": 105.56893089514146
+          }
+        },
+        {
+          "name": "long-qualified-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 112.4366897904148,
+            "request_tok_s": 105.55950863332905
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 112.44460389181845,
+        "request_tok_s": 105.56421955398642
+      },
+      "requests": 128,
+      "verification_steps": 5320,
+      "accepted": 12608
+    }
+  },
+  "short": {
+    "control": {
+      "starts": [
+        {
+          "name": "short-control-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@5c837ec7e6dcfd72ab1f829fe743c41fb4fa71107a91d6b586a602894aa799ad@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 217.7030666185551,
+            "request_tok_s": 188.38476496200556
+          }
+        },
+        {
+          "name": "short-control-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@5c837ec7e6dcfd72ab1f829fe743c41fb4fa71107a91d6b586a602894aa799ad@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 217.70542917491053,
+            "request_tok_s": 188.40996841883324
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 217.70424789032313,
+        "request_tok_s": 188.39736584750125
+      },
+      "requests": 84,
+      "verification_steps": 786,
+      "accepted": 4578
+    },
+    "assoc": {
+      "starts": [
+        {
+          "name": "short-assoc-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@ec5c372b82bdd3dca7cb44f8cb2a0924b2b10d3880d282c38a9bc1be779e13c9@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 218.2023316119658,
+            "request_tok_s": 188.7252742254237
+          }
+        },
+        {
+          "name": "short-assoc-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@ec5c372b82bdd3dca7cb44f8cb2a0924b2b10d3880d282c38a9bc1be779e13c9@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 218.2418479617754,
+            "request_tok_s": 188.70639200037485
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 218.22208799793404,
+        "request_tok_s": 188.71583264057747
+      },
+      "requests": 84,
+      "verification_steps": 786,
+      "accepted": 4578
+    },
+    "qualified": {
+      "starts": [
+        {
+          "name": "short-qualified-1",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 218.23423643485827,
+            "request_tok_s": 188.7910594462957
+          }
+        },
+        {
+          "name": "short-qualified-2",
+          "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@4e4cc0f851c9e4ae6732843f0e5e87671414daad34ac16bf086425889c557a0e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+          "rates": {
+            "decode_tok_s": 218.18664563444153,
+            "request_tok_s": 188.69789761138043
+          }
+        }
+      ],
+      "pooled": {
+        "decode_tok_s": 218.2104384398104,
+        "request_tok_s": 188.74446703296869
+      },
+      "requests": 84,
+      "verification_steps": 786,
+      "accepted": 4578
+    }
+  }
+}

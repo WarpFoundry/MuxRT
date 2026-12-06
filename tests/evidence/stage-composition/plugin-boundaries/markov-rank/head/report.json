@@ -1,0 +1,32 @@
+{
+  "4b-short": {
+    "rates": {
+      "decode_tok_s": 249.98304494249092,
+      "request_tok_s": 219.19901092513436
+    },
+    "primary": {
+      "decode_tok_s": 250.1723584966138,
+      "request_tok_s": 219.42544820734693
+    }
+  },
+  "4b-long": {
+    "rates": {
+      "decode_tok_s": 124.68785939574835,
+      "request_tok_s": 119.58731792391237
+    },
+    "primary": {
+      "decode_tok_s": 124.68149598511692,
+      "request_tok_s": 119.58459847684415
+    }
+  },
+  "8b-short": {
+    "rates": {
+      "decode_tok_s": 218.27924986754866,
+      "request_tok_s": 188.766581388709
+    },
+    "primary": {
+      "decode_tok_s": 218.23423643485827,
+      "request_tok_s": 188.7910594462957
+    }
+  }
+}

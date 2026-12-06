@@ -1,0 +1,76 @@
+{
+  "dspark": {
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
+    "outputs": [
+      [
+        1654,
+        525,
+        2661,
+        1447,
+        14085,
+        198,
+        59,
+        4659
+      ],
+      [
+        1654,
+        525,
+        2661,
+        1447,
+        12,
+        400,
+        282,
+        2075
+      ],
+      [
+        1249,
+        11625,
+        419,
+        3491,
+        11,
+        582,
+        1184,
+        311
+      ]
+    ]
+  },
+  "incompatible": {
+    "rejected_before_socket": true,
+    "error": "Error: incompatible contract at propose.rank for associative-markov"
+  },
+  "ar": {
+    "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree@5af303fe0d65a900cf526348bbd8679b9e0091daeec53a9fe4e2710707fff605@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=ar",
+    "outputs": [
+      [
+        1654,
+        525,
+        2661,
+        1447,
+        14085,
+        198,
+        59,
+        4659
+      ],
+      [
+        1654,
+        525,
+        2661,
+        1447,
+        12,
+        400,
+        282,
+        2075
+      ],
+      [
+        1249,
+        11625,
+        419,
+        3491,
+        11,
+        582,
+        1184,
+        311
+      ]
+    ]
+  }
+}

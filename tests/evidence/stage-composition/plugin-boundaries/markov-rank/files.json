@@ -1,0 +1,19 @@
+{
+  "long": {
+    "shared_files": 54,
+    "added_files": [
+      "associative_markov.py"
+    ],
+    "source": "Qwen3-8B-FP8-DSpark-Wide-Rank-long",
+    "selector_sha256": "893b11a5a458cf47bacd8303a0fc109d10ef4f2957453c389d7890fa1c30008a"
+  },
+  "short": {
+    "shared_files": 55,
+    "added_files": [
+      "associative_markov.py",
+      "rank_target.py"
+    ],
+    "source": "Qwen3-8B-FP8-DSpark-Tile128-Warmup-short",
+    "selector_sha256": "893b11a5a458cf47bacd8303a0fc109d10ef4f2957453c389d7890fa1c30008a"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "exact": 388,
+  "highs": 5,
+  "mixed_highs": 0,
+  "tests": {
+    "workspace": 185,
+    "sdk": 20
+  },
+  "controller_sha256": "30f2db474d515bb1af9439cb296d5006f5e0241eaae01fb1ee73acc1451a6cdb"
+}

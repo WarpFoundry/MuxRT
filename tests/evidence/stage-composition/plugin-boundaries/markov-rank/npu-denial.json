@@ -1,0 +1,35 @@
+{
+  "controller_sha256": "30f2db474d515bb1af9439cb296d5006f5e0241eaae01fb1ee73acc1451a6cdb",
+  "rejected": {
+    "elapsed_ms": 0.21337799999999998,
+    "error": "artifact digest mismatch",
+    "status": "failed"
+  },
+  "reply": {
+    "available_mib": 100,
+    "domain": "cpu:0",
+    "error": "insufficient unreserved memory for fixed instance",
+    "error_kind": "launch_capacity_denied",
+    "id": "try-alternatives",
+    "needed_mib": 145,
+    "plan": "fixed-fallback",
+    "shortfall_mib": 45
+  },
+  "peer": {
+    "device": "npu:0000:00:0b.0",
+    "hidden_channels": 2,
+    "latent": [
+      0.86590576171875,
+      -0.27581787109375
+    ]
+  },
+  "owners": [
+    {
+      "kind": "resident",
+      "plan": "latent-denoiser@c5d8d35e7510e7b7e40f39cb2938e85ce03eebd9832443e113337c0982107c9c@npu:0000:00:0b.0",
+      "reserved_mib": {
+        "cpu:0": 145
+      }
+    }
+  ]
+}

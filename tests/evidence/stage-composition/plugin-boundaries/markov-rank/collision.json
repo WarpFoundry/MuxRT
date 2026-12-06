@@ -1,0 +1,189 @@
+{
+  "replays": [
+    {
+      "previous": 0,
+      "hit": false,
+      "tags": [
+        0,
+        -1,
+        -1,
+        -1
+      ],
+      "choices": [
+        33,
+        2
+      ]
+    },
+    {
+      "previous": 4,
+      "hit": false,
+      "tags": [
+        0,
+        -1,
+        4,
+        -1
+      ],
+      "choices": [
+        76,
+        37
+      ]
+    },
+    {
+      "previous": 0,
+      "hit": true,
+      "tags": [
+        0,
+        -1,
+        4,
+        -1
+      ],
+      "choices": [
+        33,
+        2
+      ]
+    },
+    {
+      "previous": 8,
+      "hit": false,
+      "tags": [
+        0,
+        -1,
+        8,
+        -1
+      ],
+      "choices": [
+        103,
+        95
+      ]
+    },
+    {
+      "previous": 0,
+      "hit": true,
+      "tags": [
+        0,
+        -1,
+        8,
+        -1
+      ],
+      "choices": [
+        33,
+        2
+      ]
+    },
+    {
+      "previous": 4,
+      "hit": false,
+      "tags": [
+        0,
+        -1,
+        4,
+        -1
+      ],
+      "choices": [
+        76,
+        37
+      ]
+    },
+    {
+      "previous": 1,
+      "hit": false,
+      "tags": [
+        0,
+        1,
+        4,
+        -1
+      ],
+      "choices": [
+        83,
+        103
+      ]
+    },
+    {
+      "previous": 5,
+      "hit": false,
+      "tags": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "choices": [
+        128,
+        74
+      ]
+    },
+    {
+      "previous": 3,
+      "hit": false,
+      "tags": [
+        0,
+        3,
+        4,
+        5
+      ],
+      "choices": [
+        103,
+        41
+      ]
+    },
+    {
+      "previous": 5,
+      "hit": true,
+      "tags": [
+        0,
+        3,
+        4,
+        5
+      ],
+      "choices": [
+        128,
+        74
+      ]
+    },
+    {
+      "previous": 3,
+      "hit": true,
+      "tags": [
+        0,
+        3,
+        4,
+        5
+      ],
+      "choices": [
+        103,
+        41
+      ]
+    },
+    {
+      "previous": 7,
+      "hit": false,
+      "tags": [
+        0,
+        3,
+        4,
+        7
+      ],
+      "choices": [
+        76,
+        38
+      ]
+    },
+    {
+      "previous": 1,
+      "hit": false,
+      "tags": [
+        0,
+        1,
+        4,
+        7
+      ],
+      "choices": [
+        83,
+        103
+      ]
+    }
+  ],
+  "hits": 4,
+  "misses": 9,
+  "allocator": "cudaMallocAsync"
+}

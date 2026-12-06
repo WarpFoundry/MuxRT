@@ -1,0 +1,209 @@
+{
+  "plan": "omni-thinker@53e4c6e9f1b63fd4e9128069d074b6863011d6fb31236e34f7d5b891a657eaa0@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "bindings": {
+    "audio": {
+      "forward": "thinker.audio"
+    },
+    "text": {
+      "forward": "thinker.causal",
+      "turn": "thinker.greedy-four"
+    },
+    "vision": {
+      "forward": "thinker.vision"
+    }
+  },
+  "requests": [
+    {
+      "input": "image",
+      "output": {
+        "text": "The dominant color in the image is red.",
+        "token_ids": [
+          785,
+          24456,
+          1894,
+          304,
+          279,
+          2168,
+          374,
+          2518,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 202.265233,
+      "reference_elapsed_ms": 267.716129
+    },
+    {
+      "input": "audio",
+      "output": {
+        "text": "The original content of this audio is: 'And so my fellow Americans, ask.'",
+        "token_ids": [
+          785,
+          4024,
+          2213,
+          315,
+          419,
+          7699,
+          374,
+          25,
+          364,
+          3036,
+          773,
+          847,
+          12357,
+          8877,
+          11,
+          2548,
+          3159,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "elapsed_ms": 419.724543,
+      "reference_elapsed_ms": 430.488892
+    },
+    {
+      "input": "both",
+      "output": {
+        "text": "The image is red and I hear a speech.",
+        "token_ids": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8806,
+          13,
+          151645
+        ]
+      },
+      "phases": [
+        "audio",
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "decode_turn_tokens": [
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "elapsed_ms": 313.77635100000003,
+      "reference_elapsed_ms": 314.138828
+    }
+  ],
+  "interleaved_image_audio_match": true,
+  "overlap_us": 436611,
+  "ready_ms": 38502.155453,
+  "step_slice_ms": 42,
+  "worker_pid": 744667,
+  "fixed_mib": {
+    "cpu:0": 10000,
+    "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b": 11968
+  },
+  "controller_sha256": "55838067ebc4b6b3c68aaae58615d7a17aefd58691ee69de623d2411a1252fe8",
+  "paired": [
+    {
+      "input": "image",
+      "repeat": 0,
+      "order": [
+        "respond",
+        "reference"
+      ],
+      "samples": {
+        "respond": {
+          "service_ms": 200.738156,
+          "client_ms": 201.536527
+        },
+        "reference": {
+          "service_ms": 201.210219,
+          "client_ms": 201.9045
+        }
+      }
+    },
+    {
+      "input": "audio",
+      "repeat": 0,
+      "order": [
+        "reference",
+        "respond"
+      ],
+      "samples": {
+        "reference": {
+          "service_ms": 421.37059500000004,
+          "client_ms": 422.187902
+        },
+        "respond": {
+          "service_ms": 418.99027700000005,
+          "client_ms": 419.934376
+        }
+      }
+    },
+    {
+      "input": "both",
+      "repeat": 0,
+      "order": [
+        "respond",
+        "reference"
+      ],
+      "samples": {
+        "respond": {
+          "service_ms": 311.32273399999997,
+          "client_ms": 312.471923
+        },
+        "reference": {
+          "service_ms": 318.515408,
+          "client_ms": 319.300922
+        }
+      }
+    }
+  ]
+}

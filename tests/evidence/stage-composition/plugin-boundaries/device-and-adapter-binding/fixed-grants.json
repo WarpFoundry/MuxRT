@@ -1,0 +1,91 @@
+{
+  "controllers": {
+    "control": "b764984f16cdb585e84841be83fad0d690100822eecb54e3fac9128289de7089",
+    "proposal": "55838067ebc4b6b3c68aaae58615d7a17aefd58691ee69de623d2411a1252fe8"
+  },
+  "benchmark_sha256": {
+    "before": "ff2f3f27c9f7c03664440fc65b84482a8d9c9097a650b5fc4cbe85fff8c7c626",
+    "after": "f20b783f94dbc3828ac18e9cdc18079a065a8a5e783c3e5cfd27b947513b69f8"
+  },
+  "cpu": 12,
+  "order": [
+    "before",
+    "after",
+    "after",
+    "before",
+    "before",
+    "after",
+    "after",
+    "before"
+  ],
+  "trials": {
+    "before": [
+      {
+        "bound_denials_ns": 8.54132,
+        "bound_poll_ns": 33.86928,
+        "idle_hint_ns": 33.47928,
+        "idle_poll_ns": 3.4779,
+        "ready_denials_ns": 132.38915,
+        "warm_request_ns": 2072.6788
+      },
+      {
+        "bound_denials_ns": 8.51669,
+        "bound_poll_ns": 36.91682,
+        "idle_hint_ns": 33.13046,
+        "idle_poll_ns": 3.49141,
+        "ready_denials_ns": 130.18203,
+        "warm_request_ns": 2026.79007
+      },
+      {
+        "bound_denials_ns": 8.53895,
+        "bound_poll_ns": 36.859,
+        "idle_hint_ns": 33.08568,
+        "idle_poll_ns": 3.50831,
+        "ready_denials_ns": 129.13512,
+        "warm_request_ns": 2054.77604
+      },
+      {
+        "bound_denials_ns": 8.5709,
+        "bound_poll_ns": 33.82805,
+        "idle_hint_ns": 32.88982,
+        "idle_poll_ns": 3.47771,
+        "ready_denials_ns": 129.11713,
+        "warm_request_ns": 1945.36661
+      }
+    ],
+    "after": [
+      {
+        "bound_denials_ns": 8.54269,
+        "bound_poll_ns": 33.72741,
+        "idle_hint_ns": 33.11738,
+        "idle_poll_ns": 5.50982,
+        "ready_denials_ns": 129.88822,
+        "warm_request_ns": 1721.05332
+      },
+      {
+        "bound_denials_ns": 8.53518,
+        "bound_poll_ns": 35.31889,
+        "idle_hint_ns": 33.16377,
+        "idle_poll_ns": 3.47761,
+        "ready_denials_ns": 129.05806,
+        "warm_request_ns": 1724.91011
+      },
+      {
+        "bound_denials_ns": 8.60847,
+        "bound_poll_ns": 34.34652,
+        "idle_hint_ns": 32.86394,
+        "idle_poll_ns": 3.49635,
+        "ready_denials_ns": 129.47667,
+        "warm_request_ns": 1719.41198
+      },
+      {
+        "bound_denials_ns": 8.71145,
+        "bound_poll_ns": 33.86743,
+        "idle_hint_ns": 33.19059,
+        "idle_poll_ns": 3.48925,
+        "ready_denials_ns": 129.45111,
+        "warm_request_ns": 1702.38784
+      }
+    ]
+  }
+}

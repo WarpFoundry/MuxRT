@@ -1,0 +1,28 @@
+{
+  "recovered": {
+    "raw_mib_before": 159,
+    "next_raw_mib": 161,
+    "device_reserve_mib": 128,
+    "required_mib": 33,
+    "allocator_returned_bytes": 23068672,
+    "deadline_ms": 250,
+    "completed": true,
+    "elapsed_ms": 15.491906,
+    "first_dispatch_ms": 10.551668,
+    "work_ms": 3.9977790000000004,
+    "recovered_outputs_equal": true
+  },
+  "still_low": {
+    "raw_mib_before": 159,
+    "next_raw_mib": 159,
+    "device_reserve_mib": 128,
+    "required_mib": 33,
+    "allocator_returned_bytes": 23068672,
+    "deadline_ms": 250,
+    "completed": false,
+    "elapsed_ms": 250.19316899999998,
+    "first_dispatch_ms": null,
+    "work_ms": 0.0,
+    "recovered_outputs_equal": true
+  }
+}

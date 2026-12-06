@@ -16,9 +16,14 @@ def run(package, repeats):
     torch = backend.torch
     width, length = options["graph_shape"]
     texts = json.loads((EVIDENCE / "reference.json").read_bytes())["embedding"]["text"]
+    shapes = [options["graph_shape"], *options.get("extra_graph_shapes", [])]
     cases = [texts, [texts[-1]], list(reversed(texts))]
+    for rows, tokens in options.get("extra_graph_shapes", []):
+        cases.append(["中" * (tokens - 2)] * rows)
     inputs = [model.prepare_inputs(row) for row in cases]
-    assert all(ids.shape[0] <= width and ids.shape[1] <= length for ids, _, _ in inputs)
+    # Derive the expected transfer size from each input independently of the release.
+    captures = [min((s for s in shapes if s[0] >= ids.shape[0] and s[1] >= ids.shape[1]),
+                    key=lambda s: (s[0] * s[1], *s)) for ids, _, _ in inputs]
     records = [[] for _ in cases]
     destination = None
     max_error = 0
@@ -45,21 +50,26 @@ def run(package, repeats):
                 max_error = max(error, max_error)
         delta = Counter(model.transfers.report()["bytes_by_role"]) - before
         replays = (repeats + 8) * len(inputs)
-        assert delta["encoded_input"] == replays * width * length * 3 * inputs[0][0].element_size()
-        output_bytes = width * result.shape[1] * result.element_size()
-        assert delta["encoded_output"] == (replays * output_bytes if destination == "cpu" else 0)
-        # An oversized, single row must use the original model forward.
-        fallback = model.prepare_inputs(["中" * length])
-        assert fallback[0].shape[1] > length
-        before = Counter(model.transfers.report()["bytes_by_role"])
-        result = model.encode_inputs(*fallback)
-        torch.cuda.synchronize()
-        eager = model.encode_tensors(*(t.to("cuda") for t in fallback))
-        assert torch.equal(result, eager) and result.device.type == "cuda"
-        fallback_delta = Counter(model.transfers.report()["bytes_by_role"]) - before
-        assert fallback_delta["encoded_output"] == 0
+        expected_input = sum(r * n for r, n in captures) * 3 * inputs[0][0].element_size()
+        assert delta["encoded_input"] == (repeats + 8) * expected_input
+        expected_output = sum(s[0] for s in captures) * result.shape[1] * result.element_size()
+        assert delta["encoded_output"] == ((repeats + 8) * expected_output if destination == "cpu" else 0)
+        # Find an uncovered legal input. A graph may cover the complete single-request envelope.
+        longest = max(s[1] for s in shapes)
+        fallback_texts = (["中" * (longest - 1)] if longest < model.limit
+                          else ["中" * (model.limit - 2)] * 8)
+        fallback = model.prepare_inputs(fallback_texts)
+        fallback_delta = None
+        if not any(fallback[0].shape[0] <= r and fallback[0].shape[1] <= n for r, n in shapes):
+            before = Counter(model.transfers.report()["bytes_by_role"])
+            result = model.encode_inputs(*fallback)
+            torch.cuda.synchronize()
+            eager = model.encode_tensors(*(t.to("cuda") for t in fallback))
+            assert torch.equal(result, eager) and result.device.type == "cuda"
+            fallback_delta = Counter(model.transfers.report()["bytes_by_role"]) - before
+            assert fallback_delta["encoded_output"] == 0
     return dict(bindings=slots, destination=destination, max_abs_error=max_error, replays=replays,
-                graph_shape=[width, length], completed_transfer_bytes=delta, fallback_bytes=fallback_delta,
+                graph_shape=[width, length], selected_shapes=captures, completed_transfer_bytes=delta, fallback_bytes=fallback_delta,
                 rows=[len(x) for x in cases], host_ready_us=records)
 
 

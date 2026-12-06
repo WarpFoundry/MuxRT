@@ -41,17 +41,10 @@ def _load_staged(plan, exports):
                 return encode_tensors(ids, types, mask, cls_only=ids.numel() >= minimum)
 
             model.encode_tensors = encode_pooled
-        if not 1 <= width <= 8 * plan["max_sessions"] or not 1 <= length <= model.limit:
-            raise ValueError("capture shape exceeds the embedding input envelope")
-        short = graph_factory(backend, width, length, model.encode_tensors)
-
-        def forward(ids, types, mask):
-            rows, tokens = ids.shape
-            if rows <= width and tokens <= length:
-                return short(ids, types, mask)
-            return eager(ids, types, mask)
-
-        model.encode_inputs = forward
+        from embedding_shape_graphs import bind as bind_graphs
+        shapes = [(width, length), *plan["options"].get("extra_graph_shapes", [])]
+        model.encode_inputs = bind_graphs(backend, shapes, graph_factory, model.encode_tensors, eager,
+                                          8 * plan["max_sessions"], model.limit)
         prepare = None
         if input_factory is not None:
             if not callable(getattr(model, "prepare_inputs", None)):

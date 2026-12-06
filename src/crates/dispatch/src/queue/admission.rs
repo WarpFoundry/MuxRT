@@ -26,7 +26,7 @@ impl Dispatcher {
         let mut refreshes = std::mem::take(&mut self.memory_refreshes);
         let now = Instant::now();
         let (ranked, has_deadlines) = self.ranked_entries(now);
-        let busy = self.busy_queues();
+        let busy = LazyCell::new(|| self.busy_queues());
         // Busy queues can rule out every route before memory admission. Build each
         // view on first use and reuse it for the rest of this scheduling decision.
         let ledger = LazyCell::new(|| self.ledger());

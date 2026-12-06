@@ -212,7 +212,9 @@ impl Dispatcher {
         let order: Vec<_> = self
             .entries
             .values()
-            .filter(|e| e.cancelled || (!e.input_wait && !e.awaiting_capture()))
+            // A dispatched turn belongs to its worker until the completion receipt.
+            // Its deadline remains live, but cannot rank work on another queue.
+            .filter(|e| !e.in_step && (e.cancelled || (!e.input_wait && !e.awaiting_capture())))
             .collect();
         let mut runnable = BTreeMap::new();
         for entry in &order {

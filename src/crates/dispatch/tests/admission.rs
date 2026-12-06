@@ -5150,6 +5150,39 @@ fn short_turns_share_a_slice_and_a_waiting_peer_still_gets_the_device() {
 }
 
 #[test]
+fn an_active_deadline_on_another_queue_preserves_stream_response_ordering() {
+    let mut cat = catalog();
+    cat.plans[0].max_sessions = std::num::NonZeroUsize::new(2);
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for id in ["background-stream", "audio"] {
+        d.add(job(id, "large", 0)).unwrap();
+        let open = step(&mut d, id);
+        let wait = serde_json::from_value(json!({"phase":"listen","input_boundary":{}})).unwrap();
+        d.complete(&open, wait, 1.);
+    }
+    let mut hard = job("running", "small", 0);
+    hard.deadline_ms = Some(60000);
+    d.add(hard).unwrap();
+    let running = step(&mut d, "running");
+
+    let chunk = || serde_json::from_value(json!({"sequence":0,"data":{}})).unwrap();
+    d.append_input("background-stream", chunk()).unwrap();
+    d.append_input_with_target("audio", chunk(), std::num::NonZeroU64::new(1))
+        .unwrap();
+    for expected in ["audio", "background-stream"] {
+        let next = d.next_action().unwrap();
+        assert!(
+            matches!(&next, Action::Input { id, .. } if id == expected),
+            "expected {expected}, got {next:?}"
+        );
+        done(&mut d, &next, true);
+    }
+    assert!(d.next_action().is_none());
+    done(&mut d, &running, true);
+    assert!(d.idle());
+}
+
+#[test]
 fn a_soft_input_target_preserves_an_urgent_hard_deadline_in_the_same_cohort() {
     let mut cat = catalog();
     cat.plans[1].resident_mib.insert("gpu".into(), 1);

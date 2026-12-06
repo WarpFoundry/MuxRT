@@ -135,7 +135,7 @@ impl Dispatcher {
 
     /// Prewarming is best effort. Preserve resident work if the list exceeds the machine budget.
     pub(super) fn next_prewarm(&mut self, yielding: Option<usize>) -> Option<Action> {
-        if self.residents.values().any(|r| r.prewarming) {
+        if self.pending_warm.is_empty() || self.residents.values().any(|r| r.prewarming) {
             return None;
         }
         // Keep blocked plans in submission order while checking independent queues.

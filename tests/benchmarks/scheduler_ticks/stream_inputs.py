@@ -1,9 +1,11 @@
 """Compare ordered input delivery through the public socket and an ABI 1 worker."""
 
+from contextlib import contextmanager, nullcontext
 import argparse
 import base64
 import json
 import os
+import socket
 from pathlib import Path
 import sys
 import subprocess
@@ -44,7 +46,22 @@ class Receiver:
         return {"phase": "receive", "input_boundary": {"update": receipt}}
 
 
-def replay(binary, repeats, client=None, *, separate=False):
+@contextmanager
+def waiting_peer(sock, ident):
+    with socket.socket(socket.AF_UNIX) as pending:
+        pending.settimeout(60)
+        pending.connect(str(sock))
+        job = dict(model="peer", task="receive", input={}, id=ident, priority=5, deadline_ms=60_000)
+        pending.sendall((json.dumps(dict(submit=job)) + "\n").encode())
+        with pending.makefile() as replies:
+            assert json.loads(replies.readline())["accepted"]
+            yield
+            assert json.loads(replies.readline())["await_input"]
+    result = call(sock, dict(append_input=ident, chunk=dict(sequence=0, data=[1], end=True)))
+    assert result["ok"] == {"checksum": 1}, result
+
+
+def replay(binary, repeats, client=None, *, separate=False, contested=False):
     cases = {"pcm_64k": base64.b64encode(bytes(range(256)) * 250).decode(),
              "array_16": list(range(16)), "array_8192": list(range(8192)),
              "array_65536": list(range(65536))}
@@ -55,7 +72,14 @@ def replay(binary, repeats, client=None, *, separate=False):
         args.append("--separate")
     config = dict(version=1, devices={"cpu:0": 16384}, plans=[plan], plugins={"receiver": dict(
         program=sys.executable, args=args)})
-    with TemporaryDirectory() as temp, serve(Path(temp), config, dict(os.environ), binary=binary) as sock:
+    env = dict(os.environ)
+    if contested:
+        domain = "contested-memory"
+        plan.update(compute=[domain], resident_mib={domain: 1})
+        config.update(devices={domain: 1}, step_slice_ms=42, live_probe=False,
+                      plans=[plan, dict(plan, id="peer", model="peer", step_ms=30)])
+        env["MUXRT_POLICY"] = "interactive"
+    with TemporaryDirectory() as temp, serve(Path(temp), config, env, binary=binary) as sock:
         result = {}
         for case, data in cases.items():
             if client is not None:
@@ -66,16 +90,17 @@ def replay(binary, repeats, client=None, *, separate=False):
             assert opened.get("await_input"), opened
             expected = checksum(data)
             rows = []
-            for seq in range(8 + repeats):
-                end = seq == 7 + repeats
-                command = dict(append_input=case, chunk=dict(sequence=seq, end=end, data=data))
-                begin = perf_counter_ns()
-                answer = call(sock, command)
-                elapsed_us = (perf_counter_ns() - begin) / 1000
-                assert answer.get("ok" if end else "partial") == {"checksum": expected}, answer
-                assert end or answer["next_sequence"] == seq + 1
-                if seq >= 8:
-                    rows.append(elapsed_us)
+            with waiting_peer(sock, case + "-peer") if contested else nullcontext():
+                for seq in range(8 + repeats):
+                    end = seq == 7 + repeats
+                    command = dict(append_input=case, chunk=dict(sequence=seq, end=end, data=data))
+                    begin = perf_counter_ns()
+                    answer = call(sock, command)
+                    elapsed_us = (perf_counter_ns() - begin) / 1000
+                    assert answer.get("ok" if end else "partial") == {"checksum": expected}, answer
+                    assert end or answer["next_sequence"] == seq + 1
+                    if seq >= 8:
+                        rows.append(elapsed_us)
             result[case] = rows
     return result
 
@@ -93,16 +118,19 @@ if __name__ == "__main__":
             parser.add_argument(key, type=Path)
         parser.add_argument("--repeats", type=int, default=40)
         parser.add_argument("--clients", nargs=2, type=Path, metavar=("CONTROL", "CANDIDATE"))
+        parser.add_argument("--contested", action="store_true", help="queue a timed peer throughout each public-socket stream")
         parser.add_argument("--control-separate", action="store_true",
                             help="use a runner that opts out of combined input on the control arm")
         parser.add_argument("--candidate-first", action="store_true",
                             help="reverse the four treatment assignments")
         args = parser.parse_args()
+        if args.contested and args.clients:
+            parser.error("--contested requires the public socket client")
         records = []
         first, second = ("candidate", "control") if args.candidate_first else ("control", "candidate")
         for arm in (first, second, second, first):
             client = args.clients[arm == "candidate"].resolve() if args.clients else None
             samples = replay(getattr(args, arm).resolve(), args.repeats, client,
-                             separate=args.control_separate and arm == "control")
+                             separate=args.control_separate and arm == "control", contested=args.contested)
             records.append(dict(arm=arm, samples_us=samples))
         args.output.write_text(json.dumps(records) + "\n")

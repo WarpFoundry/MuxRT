@@ -17,6 +17,7 @@ from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 from runtime.forward import ModelOutputError, SingleForward, forward_result
 from runtime.worker_frames import encode_frame, encode_reply
+from runtime.worker_sessions import ActiveSession as ActiveSession, WorkerSessions, batch_row
 
 
 def monotonic_domain():
@@ -27,87 +28,15 @@ def monotonic_domain():
         return None
 
 
-def batch_row(row, *, step=False):
-    if isinstance(row, dict):
-        if "error" in row and "ok" not in row:
-            return row
-        if "error" not in row and "ok" in row and (not step or isinstance(row["ok"], dict)):
-            return row
-    return {"error": "model returned an invalid batch result row", "error_kind": "model_output_error"}
-
-
-class ActiveSession:
-    def __init__(self, task, state, sequence=0, boundary=None):
-        self.state = state
-        self.task = task
-        self.sequence = sequence
-        self.boundary = boundary
-
-    def release(self):
-        state, self.state = self.state, None
-        close = getattr(state, "close", None)
-        if callable(close):
-            close()
-
-    def append(self, chunk):
-        if self.boundary is None or chunk["sequence"] != self.sequence:
-            raise ValueError(f"expected input sequence {self.sequence} at an input boundary")
-        self.state.append(chunk)
-        self.sequence += 1
-        self.boundary = None
-
-    def step(self, backend, budget_ms=None):
-        if self.boundary is not None:
-            return dict(phase="input_wait", input_boundary=self.boundary)
-        limited = getattr(backend, "step_with_budget", None) if budget_ms is not None else None
-        result = limited(self.state, budget_ms) if callable(limited) else backend.step(self.state)
-        self.boundary = result.get("input_boundary")
-        return result
-
-
-def step_session_batch(active, sessions, ids, release):
-    states = [sessions[ident] for ident in ids]
-    if any(state.boundary is not None for state in states):
-        raise ValueError("batched session is waiting for input")
-    rows = active.runner.step_batch([state.state for state in states])
-    result = []
-    for ident, state, row in zip(ids, states, rows, strict=True):
-        row = batch_row(row, step=True)
-        if "error" in row or row["ok"].get("output") is not None:
-            release(ident)
-        else:
-            state.boundary = row["ok"].get("input_boundary")
-        result.append(dict(row, id=ident))
-
-    # Package estimates may consult shared pools. All sibling closes must be visible.
-    if active.staging_bound is not None or active.next_work is not None:
-        for row in result:
-            ident = row["id"]
-            if ident in sessions:
-                active.report_session(ident, sessions[ident], row["ok"])
-    return result
-
-
 def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     from runtime import cooperation
     cooperation.attach()
     measure_steps = os.environ.get("MUXRT_MEASURE_WORKER_STEPS") == "1"
-    sessions = {}
+    sessions = WorkerSessions()
+    release = sessions.release
     active = None
     fixed_pool = None
     memory_provider = bind_worker_memory()
-
-    def release(ident):
-        session = sessions.pop(ident, None)
-        if session is not None:
-            session.release()
-
-    def open_session(job):
-        ident = job["id"]
-        if ident in sessions:
-            raise ValueError("duplicate session")
-        sessions[ident] = ActiveSession(job["task"], active.runner.open(job["task"], job["input"]))
-        return ident
 
     def pool_report():
         return {"resident_pool_bytes": active.read_pools()}
@@ -123,13 +52,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             if op == "open_tick":
                 # The host already granted the first turn. Only open may decline the route.
                 op = "open"
-                ident = open_session(req["request"])
+                ident = sessions.open(active.runner, req["request"])
                 op = "tick"
                 req["id"] = ident
             elif op == "input_tick":
                 # A rejected append keeps its boundary. Once accepted, a tick error is terminal.
                 op = "input"
-                sessions[req["id"]].append(req["chunk"])
+                sessions.by_id[req["id"]].append(req["chunk"])
                 op = "tick"
             started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
@@ -152,7 +81,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 if not req["reset"] and active is not None and active.read_pools:
                     result["resident_pool"] = active.read_pools().get(req["domain"])
             elif op == "load":
-                if sessions:
+                if sessions.by_id:
                     raise ValueError("cannot replace a runner with open sessions")
                 plan = req["plan"]
                 candidate, reply = activate(plan, load, prepare_runner, checkpoint_factory)
@@ -177,29 +106,20 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 if type(active.runner) is not SingleForward:
                     raise ValueError("activated runner requires open and tick")
                 job = req["request"]
-                if job["id"] in sessions:
+                if job["id"] in sessions.by_id:
                     raise ValueError("duplicate session")
                 result = forward_result(active.runner.predict(job["task"], job["input"]))
             elif op == "open":
-                open_session(req["request"])
+                sessions.open(active.runner, req["request"])
             elif op == "input":
-                sessions[req["id"]].append(req["chunk"])
+                sessions.by_id[req["id"]].append(req["chunk"])
             elif op == "tick":
                 ident = req["id"]
-                try:
-                    budget = req.get("budget_ms")
-                    cutoff = req.get("deadline_monotonic_ns")
-                    if cutoff is not None:
-                        budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
-                    session = sessions[ident]
-                    result = session.step(active.runner, budget)
-                    if result.get("output") is not None:
-                        release(ident)
-                    else:
-                        active.report_session(ident, session, result)
-                except Exception:
-                    release(ident)
-                    raise
+                budget = req.get("budget_ms")
+                cutoff = req.get("deadline_monotonic_ns")
+                if cutoff is not None:
+                    budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
+                result = sessions.tick(active, ident, budget)
             elif op == "batch":
                 jobs = req["requests"]
                 rows = active.runner.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
@@ -215,7 +135,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                             item = {"error": str(exc), "error_kind": "model_output_error"}
                         result.append(dict(item, id=job["id"]))
             elif op == "tick_batch":
-                result = step_session_batch(active, sessions, req["ids"], release)
+                result = sessions.step_batch(active, req["ids"])
             elif op in ("export", "restore"):
                 if active is None or active.checkpoint is None:
                     raise ValueError("model has no checkpoint codec")
@@ -226,19 +146,13 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                         raise ValueError("checkpoint codec cannot verify committed input")
                     options["expected_boundary"] = req["expected_boundary"]
                 if op == "export":
-                    result = active.checkpoint.export(ident, sessions[ident], req["directory"], req.get("staging_bytes"), **options)
+                    result = active.checkpoint.export(ident, sessions.by_id[ident], req["directory"], req.get("staging_bytes"), **options)
                 else:
-                    if ident in sessions:
-                        raise ValueError("duplicate session")
-                    task, state, sequence, boundary, result = active.checkpoint.restore(ident, req["directory"], req.get("staging_bytes"), **options)
-                    session = sessions[ident] = ActiveSession(task, state, sequence, boundary)
-                    if isinstance(result, dict):
-                        active.report_session(ident, session, result, restored=True)
+                    result = sessions.restore(active, ident, req["directory"], req.get("staging_bytes"), **options)
             elif op == "cancel":
                 release(req["id"])
             elif op == "unload":
-                for ident in list(sessions):
-                    release(ident)
+                sessions.close_all()
                 active = None
             else:
                 raise ValueError(f"unknown worker operation {op}")
@@ -271,7 +185,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             wire = encode_reply(op, req, reply, release, pool_report if active is not None and active.read_pools else None,
                                 encoder=active.result_encoder if active is not None else encode_frame)
         except Exception as exc:
-            if op == "tick" and req["op"] in ("open_tick", "input_tick"):
+            if op == "tick" and "id" in req:
                 release(req["id"])
             reply = {"error": str(exc)}
             if op == "input" and req["op"] == "input_tick":
@@ -280,8 +194,8 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 reply["error_kind"] = "model_output_error"
             elif op == "open" and isinstance(exc, PlanInputMismatch):
                 reply["error_kind"] = "plan_input_mismatch"
-            elif isinstance(exc, SessionBusy) and (op == "open" or (op == "restore" and req["id"] not in sessions)):
-                owner = exc.owner or next(iter(sessions), None)
+            elif isinstance(exc, SessionBusy) and (op == "open" or (op == "restore" and req["id"] not in sessions.by_id)):
+                owner = exc.owner or next(iter(sessions.by_id), None)
                 if owner is not None:
                     reply.update(error_kind="session_busy", owner=owner)
             if fixed_pool is not None:

@@ -26,6 +26,19 @@ class ProfileNamespace(unittest.TestCase):
         self.assertEqual(result["python_modules"]["runtime.plugin_contract"][-1][:2],
                          [str(contract), sha256(contract.read_bytes()).hexdigest()])
 
+    def test_session_driver_identifies_the_execution_modules_in_older_catalogs(self):
+        import json
+        import os
+        import subprocess
+
+        script = Path(__file__).resolve().parents[2] / "src/runtime/python_identity.py"
+        env = dict(os.environ, MUXRT_PROFILE_MODULES='["runtime.task_worker"]', MUXRT_PROFILE_ADAPTERS="[]")
+        result = json.loads(subprocess.check_output([sys.executable, str(script), "--abi-worker"], env=env))
+        for name in ("worker_sessions", "forward"):
+            source = script.with_name(name + ".py")
+            self.assertEqual(result["python_modules"]["runtime." + name][-1][:2],
+                             [str(source), sha256(source.read_bytes()).hexdigest()])
+
     def test_search_only_the_namespace_selected_by_the_parent(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

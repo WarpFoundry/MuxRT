@@ -83,7 +83,7 @@ def measure(runtime, controller, repeats, result_encoder=None):
                     assert reply.get("ok") == expected, (name, reply.get("error"))
                     if i >= 0:
                         service[name].append([elapsed, reply["work_ms"] * 1000])
-        sources = [runtime / name for name in ("activation.py", "task_worker.py", "worker_frames.py")]
+        sources = [runtime / name for name in ("activation.py", "task_worker.py", "worker_frames.py", "worker_sessions.py")]
         return dict(result_encoder=result_encoder, controller_sha256=digest, cpu_affinity=sorted(os.sched_getaffinity(0)),
                     sources={p.name: sha256(p.read_bytes()).hexdigest() for p in sources if p.exists()},
                     payload_sha256=sha256(data.read_bytes()).hexdigest(), encoder=timing, service_us=service)

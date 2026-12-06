@@ -70,6 +70,10 @@ def identity():
     # parser became a separate module. Identify the code they execute today.
     if "runtime.extension" in dependencies or "runtime.release_modules" in dependencies:
         dependencies.append("runtime.plugin_contract")
+    # Session ownership and the callable adapter participate in measured worker turns.
+    # Static catalogs from before the split may identify only the session driver.
+    if "runtime.task_worker" in dependencies or "runtime.task_worker" in modules:
+        dependencies.extend(("runtime.worker_sessions", "runtime.forward"))
     if modules or dependencies:
         if "__file__" not in globals():
             return None

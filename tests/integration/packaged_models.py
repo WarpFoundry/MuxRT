@@ -147,12 +147,14 @@ def load_model(context):
             "model_package.py",
             "extension.py",
             "package_worker.py",
+            "plugin_contract.py",
             "release_modules.py",
             "python_identity.py",
             "session_checkpoint.py",
             "task_worker.py",
             "worker_frames.py",
             "worker_memory.py",
+            "worker_sessions.py",
         ]:
             shutil.copy2(ROOT / "src/runtime" / name, runtime)
         shutil.copytree(ROOT / "src/runtime/planning", runtime / "planning",

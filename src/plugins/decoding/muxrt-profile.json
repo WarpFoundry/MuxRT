@@ -1,0 +1,8 @@
+{
+  "assisted": ["plugins.decoding.linear"],
+  "dflash_block": ["plugins.decoding.draft_cache", "plugins.decoding.tree_rows", "plugins.decoding.verification", "runtime.extension", "runtime.cooperation"],
+  "dspark": ["plugins.decoding.continuations", "plugins.decoding.verification", "plugins.decoding.tree_rows", "runtime.extension"],
+  "linear": ["plugins.decoding.verification"],
+  "prompt_lookup": ["plugins.decoding.continuations", "plugins.decoding.linear"],
+  "verification": ["runtime.cooperation"]
+}

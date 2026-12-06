@@ -1,0 +1,4 @@
+{
+  "device_plugin": ["plugins.devices.cuda.fixed_pool", "plugins.devices.cuda.profile_memory"],
+  "weight_context": ["runtime.checkpoint_weights"]
+}

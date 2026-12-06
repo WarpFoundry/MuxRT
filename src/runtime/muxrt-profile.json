@@ -1,0 +1,15 @@
+{
+  "activation": ["runtime.forward", "runtime.worker_frames"],
+  "buffer_prefix": ["runtime.prefix_cache"],
+  "checkpoint_weights": ["runtime.weight_renewal", "runtime.placement"],
+  "continuations": ["plugins.decoding.continuations"],
+  "extension": ["runtime.plugin_contract"],
+  "kv_pages": ["plugins.devices.cuda.kv_pages"],
+  "linear_speculation": ["plugins.decoding.linear", "plugins.decoding.verification"],
+  "package_worker": ["runtime.activation", "runtime.forward", "runtime.extension", "runtime.release_modules", "runtime.session_checkpoint"],
+  "release_modules": ["runtime.extension", "runtime.plugin_contract"],
+  "session_checkpoint": ["runtime.checkpoint_contract"],
+  "speculation": ["plugins.decoding.verification", "runtime.cooperation"],
+  "task_worker": ["runtime.activation", "runtime.worker_memory", "runtime.extension", "runtime.forward", "runtime.worker_frames", "runtime.worker_sessions", "runtime.cooperation"],
+  "worker_frames": ["runtime.forward", "runtime.worker_memory", "runtime.release_modules"]
+}

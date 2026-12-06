@@ -31,7 +31,7 @@ def cached_helper(path, iteration, python):
         cached.unlink()
 
 
-def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_probe=False,
+def trial(root, python, binary, *, helper=False, provider_helper=False, cached_bytecode=False, opaque_probe=False,
           change_launcher=False, change_script=False, change_context=False, change_loader=False, change_verifier=False, builtin_stage=False, change_sampler=False, site_memory=False, stage_export=False, prime_with=None):
     package = root / "package"
     package.mkdir()
@@ -63,7 +63,10 @@ def trial(root, python, binary, *, helper=False, cached_bytecode=False, opaque_p
             "    predict.bind_stages = bind\n"
             "    return predict\n"
         )
-    if helper:
+    if provider_helper:
+        (module / "muxrt-profile.json").write_text(json.dumps({"runner": ["installed_projection.storage"]}))
+        helper = True
+    elif helper:
         target["memory_profile"]["python_modules"] = ["installed_projection.storage"]
     if change_verifier:
         target["memory_profile"]["python_modules"] = ["runtime.speculation"]
@@ -255,6 +258,7 @@ if __name__ == "__main__":
     mode.add_argument("--stage-export", action="store_true", help="change a selected installed stage while an unselected export is absent")
     mode.add_argument("--archived-stage", dest="stage_export", action="store_const", const="archive",
                       help="load the selected stage from an independently installed zip archive")
+    mode.add_argument("--provider-helper", action="store_true", help="discover the helper through the installed plugin declaration")
     mode.add_argument("--helper", action="store_true", help="change only an installed dependency of the entry module")
     mode.add_argument("--cached-bytecode", action="store_true", help="remove timestamp-valid old helper bytecode with the source unchanged")
     mode.add_argument("--opaque-probe", action="store_true", help="report runtime version without adapter fingerprints")
@@ -270,7 +274,7 @@ if __name__ == "__main__":
     args = cli.parse_args()
     with TemporaryDirectory() as tmp:
         rows = trial(Path(tmp), args.python.absolute(), args.binary.resolve(),
-                     helper=args.helper or args.cached_bytecode, cached_bytecode=args.cached_bytecode,
+                     helper=args.helper or args.cached_bytecode, provider_helper=args.provider_helper, cached_bytecode=args.cached_bytecode,
                      opaque_probe=args.opaque_probe, change_launcher=bool(args.change_launcher or args.prime_cache_with),
                      change_script=args.change_script, change_context=args.change_context, change_loader=args.change_loader or args.builtin_stage,
                      change_verifier=args.change_verifier, builtin_stage=args.builtin_stage, change_sampler=args.change_sampler, site_memory=args.site_memory,

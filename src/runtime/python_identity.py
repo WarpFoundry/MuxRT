@@ -1,6 +1,7 @@
 """Identify the worker environment and selected installed adapters without loading models."""
 
 import hashlib
+from functools import cache
 from importlib import metadata
 from importlib.machinery import PathFinder, SourceFileLoader
 import json
@@ -8,33 +9,31 @@ import marshal
 import os
 from pathlib import Path
 import sys
+from zipfile import BadZipFile, ZipFile
 from zipimport import zipimporter
 
 
-# Earlier catalogs can declare an ABI entry module whose implementation is now
-# split across installed files. Follow these SDK dependencies without importing
-# model or device code. Package-specific helpers belong in the release profile.
-_ABI_DEPENDENCIES = {
-    "runtime.extension": ("runtime.plugin_contract",),
-    "runtime.release_modules": ("runtime.extension", "runtime.plugin_contract"),
-    "runtime.activation": ("runtime.forward", "runtime.worker_frames"),
-    "runtime.worker_frames": ("runtime.forward", "runtime.worker_memory"),
-    "runtime.task_worker": ("runtime.activation", "runtime.worker_memory", "runtime.extension",
-                            "runtime.forward", "runtime.worker_frames", "runtime.worker_sessions",
-                            "runtime.cooperation"),
-    "runtime.continuations": ("plugins.decoding.continuations",),
-    "plugins.decoding.prompt_lookup": ("plugins.decoding.continuations", "plugins.decoding.linear"),
-    "plugins.decoding.dspark": ("plugins.decoding.continuations", "plugins.decoding.verification",
-                               "plugins.decoding.tree_rows", "runtime.extension"),
-    "runtime.kv_pages": ("plugins.devices.cuda.kv_pages",),
-    "runtime.speculation": ("plugins.decoding.verification",),
-    "runtime.linear_speculation": ("plugins.decoding.linear", "plugins.decoding.verification"),
-    "plugins.decoding.linear": ("plugins.decoding.verification",),
-    "plugins.decoding.verification": ("runtime.cooperation",),
-}
+def profile_manifest(directory, archive):
+    """Read optional profiling dependencies beside the selected implementation."""
+    path = directory / "muxrt-profile.json"
+    if archive is None:
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            return {}
+    else:
+        with ZipFile(archive) as bundle:
+            try:
+                raw = bundle.read(path.relative_to(archive).as_posix())
+            except KeyError:
+                return {}
+    manifest = json.loads(raw)
+    if not isinstance(manifest, dict):
+        raise ValueError("expected a mapping of module names to profiling dependencies")
+    return manifest
 
 
-def adapter_sources(module):
+def adapter_sources(module, *, helpers=None, manifest=profile_manifest):
     # Walk the import path without executing parent package initializers.
     search = sys.path
     parts = module.split(".")
@@ -61,8 +60,20 @@ def adapter_sources(module):
                     # source replacement. Identify the code actually selected at launch.
                     code = spec.loader.get_code(spec.name)
                     entry.append(hashlib.sha256(marshal.dumps(code)).hexdigest())
+                if helpers is not None:
+                    path = Path(spec.origin)
+                    archive = spec.loader.archive if isinstance(spec.loader, zipimporter) else None
+                    declarations = manifest(path.parent, archive)
+                    key = "__init__" if spec.submodule_search_locations is not None else part
+                    names = declarations.get(key, [])
+                    if not isinstance(names, list) or not all(
+                        isinstance(name, str) and all(p.isidentifier() for p in name.split("."))
+                        for name in names
+                    ):
+                        return None
+                    helpers.extend(names)
                 files.append(entry)
-            except (OSError, ImportError, EOFError, ValueError, SyntaxError):
+            except (OSError, ImportError, EOFError, ValueError, SyntaxError, BadZipFile):
                 return None
         search = spec.submodule_search_locations
         if length < len(parts) and search is None:
@@ -84,29 +95,29 @@ def identity():
     if sys.argv[1:] != ["--abi-worker"]:
         # The managed worker drives calibration and reads CUDA peaks through its
         # installed sampler. A release digest covers neither implementation.
-        dependencies.extend(("runtime.activation", "runtime.release_modules", "runtime.extension",
-                             "runtime.task_worker", "runtime.worker_frames", "runtime.worker_memory"))
+        dependencies.extend(("runtime.package_worker", "runtime.task_worker"))
         if os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER", "plugins.devices.cuda.device_plugin") == "plugins.devices.cuda.device_plugin":
-            dependencies.extend(("plugins.devices.cuda.device_plugin", "plugins.devices.cuda.profile_memory",
-                                 "plugins.devices.cuda.fixed_pool"))
-    pending = [*modules, *dependencies]
-    known = set(pending)
-    while pending:
-        for helper in _ABI_DEPENDENCIES.get(pending.pop(), ()):
-            if helper not in known:
-                known.add(helper)
-                dependencies.append(helper)
-                pending.append(helper)
+            dependencies.append("plugins.devices.cuda.device_plugin")
     if modules or dependencies:
         if "__file__" not in globals():
             return None
         src = Path(__file__).resolve().parents[1]
         sys.path.insert(0, str(src))
         sys.path.append(str(src / "compat/plugin-paths"))
-        sources = {module: adapter_sources(module) for module in dict.fromkeys([*modules, *dependencies])}
-        if any(files is None for files in sources.values()):
-            return None
-        if dependencies:
+        sources = {}
+        pending = [*modules, *dependencies]
+        manifest = cache(profile_manifest)
+        while pending:
+            module = pending.pop()
+            if module in sources:
+                continue
+            helpers = []
+            files = adapter_sources(module, helpers=helpers, manifest=manifest)
+            if files is None:
+                return None
+            sources[module] = files
+            pending.extend(helpers)
+        if dependencies or sources.keys() - set(modules):
             return {"runtime": result, "python_modules": sources}
         result.append(sources)
     return result

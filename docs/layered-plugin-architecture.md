@@ -121,7 +121,7 @@ plugins/            真实目录，去掉 compat 符号链接
 
 | 阶段 | 内容 | 验收 |
 | --- | --- | --- |
-| 1 | 新增 `Activation` 与 `epoch`，worker 回执、租约携带它；不改声明格式 | 现有 Rust 测试全绿；新增旧 `epoch` 回执被拒的测试；四模型同卡回放吞吐和输出无回退 |
+| 1 | 新建 `plugin-core` crate，落地 `Activation { id, pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
 | 2 | 新建 `plugin-core`：`Input / Plan / Export / Import / Cardinality`，`stage_composition` 并入；旧字段走翻译层 | 旧模型包原样运行；同一计划由新旧两条路径解析结果逐项相同 |
 | 3 | 把 `runtime/planning/*` 的校验迁入 Rust，移除 `bind_target.py` 子进程 | 目录规划结果与 Python 版逐项一致；冷启动耗时不增加 |
 | 4 | 插件目录按模型类型重排，去掉 `src/compat` | 全部测试通过；388 条生成序列逐 token 一致 |
@@ -134,7 +134,7 @@ plugins/            真实目录，去掉 compat 符号链接
 - 向后兼容：翻译层必须覆盖 `docs/model-packages.md` 的 ABI 1 声明。
 - 性能回归：每阶段重跑 8B 解码和四模型同卡基线，不得低于现有记录。
 - 测试迁移：涉及声明字段的 Python 测试量大（如 `speculative_decoding` 在测试中约 995 处引用），多为机械替换。
-- 阶段 1 的 `epoch` 若与 `dispatch/src/queue.rs` 的 `AllocationGeneration` 语义重叠，需要先厘清命名。
+- 原设计的阶段 1 是给 worker 协议加 `epoch` 并拒绝过期回执，核查后撤销：每个 worker 独立管道，超时后通道被销毁（`worker.rs` `terminate`），租约以 `pid` + 进程启动时间识别身份（`launch_leases.rs`），"崩溃 worker 的迟到回复不能推进替代者"已在 `docs/acceptance.md` 验收过，不存在可复现的失败场景。`dispatch` 的 `AllocationGeneration` 是显存池后备代际，与激活身份无关，不复用也不改名。
 - tvm-ffi 的 C ABI 在 `0.X.Y` 阶段不稳定、Rust 绑定为实验性，需固定版本并随发布分发 `libtvm_ffi.so`。
 - GPU 张量经 DLPack 的互通、大张量和多线程下的开销未测，阶段 5 要先补测。
 

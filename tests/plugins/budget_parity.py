@@ -1,6 +1,6 @@
-"""The Python planner must keep agreeing with the shared MiB budget cases.
+"""The Python planner must keep agreeing with the shared budget and envelope cases.
 
-The same JSON file drives the test in `src/crates/muxrt/src/deployment/binding.rs`.
+The same JSON files drive the tests in `src/crates/muxrt/src/deployment/binding.rs`.
 """
 import json
 from pathlib import Path
@@ -9,9 +9,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from runtime.planning.resources import budget
+from runtime.planning.resources import budget, resource_envelope
 
 CASES = ROOT / "src/crates/muxrt/tests/budget_cases.json"
+ENVELOPES = ROOT / "src/crates/muxrt/tests/envelope_cases.json"
 
 
 class BudgetParity(unittest.TestCase):
@@ -24,6 +25,19 @@ class BudgetParity(unittest.TestCase):
                     budget(case["declared"], case["device"], case["domains"])
                     accepted = True
                 except ValueError:
+                    accepted = False
+                self.assertEqual(accepted, case["accept"])
+
+    def test_python_envelope_matches_shared_cases(self):
+        cases = json.loads(ENVELOPES.read_text())
+        self.assertGreaterEqual(len(cases), 60)
+        for case in cases:
+            with self.subTest(case["name"]):
+                try:
+                    resource_envelope(case["target"], model="m", tasks=["run"], device="cuda:0",
+                                      memory_domains=["cuda:0", "host"], batch_resident=None)
+                    accepted = True
+                except (ValueError, KeyError, TypeError):
                     accepted = False
                 self.assertEqual(accepted, case["accept"])
 

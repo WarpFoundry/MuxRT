@@ -1,0 +1,998 @@
+[
+ {
+  "accept": true,
+  "name": "minimal",
+  "target": {
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "context_ok",
+  "target": {
+   "context": 4,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "context_zero",
+  "target": {
+   "context": 0,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "context_neg",
+  "target": {
+   "context": -1,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "context_float",
+  "target": {
+   "context": 1.5,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "context_bool",
+  "target": {
+   "context": true,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "chunk_ok",
+  "target": {
+   "chunk": 4,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "chunk_zero",
+  "target": {
+   "chunk": 0,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "chunk_neg",
+  "target": {
+   "chunk": -1,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "chunk_float",
+  "target": {
+   "chunk": 1.5,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "chunk_bool",
+  "target": {
+   "chunk": true,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "decode_batch_ok",
+  "target": {
+   "decode_batch": 4,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "decode_batch_zero",
+  "target": {
+   "decode_batch": 0,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "decode_batch_neg",
+  "target": {
+   "decode_batch": -1,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "decode_batch_float",
+  "target": {
+   "decode_batch": 1.5,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "decode_batch_bool",
+  "target": {
+   "decode_batch": true,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "max_sessions_ok",
+  "target": {
+   "max_sessions": 4,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_sessions_zero",
+  "target": {
+   "max_sessions": 0,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_sessions_neg",
+  "target": {
+   "max_sessions": -1,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_sessions_float",
+  "target": {
+   "max_sessions": 1.5,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_sessions_bool",
+  "target": {
+   "max_sessions": true,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "outside_zero",
+  "target": {
+   "outside_pool_mib": 0,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "outside_neg",
+  "target": {
+   "outside_pool_mib": -1,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "outside_u64max",
+  "target": {
+   "outside_pool_mib": 18446744073709551615,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "outside_over",
+  "target": {
+   "outside_pool_mib": 18446744073709551616,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "outside_float",
+  "target": {
+   "outside_pool_mib": 1.5,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "outside_bool",
+  "target": {
+   "outside_pool_mib": true,
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "lazy_ok",
+  "target": {
+   "lazy_session_domains": [
+    "host"
+   ],
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {
+    "host": 1
+   },
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "lazy_dup",
+  "target": {
+   "lazy_session_domains": [
+    "host",
+    "host"
+   ],
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {
+    "host": 1
+   },
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "lazy_unknown",
+  "target": {
+   "lazy_session_domains": [
+    "host"
+   ],
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "lazy_device_alias",
+  "target": {
+   "lazy_session_domains": [
+    "$device"
+   ],
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {
+    "cuda:0": 1
+   },
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "max_items_ok",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/rows": 4
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_items_unknown_task",
+  "target": {
+   "input_max_items": {
+    "other": {
+     "/rows": 4
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_items_bad_pointer",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "rows": 4
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_items_neg",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/rows": -1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "max_items_over",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/rows": 18446744073709551616
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "max_items_root_pointer",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "": 4
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "batch_ok",
+  "target": {
+   "batch": {
+    "run": 2
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "batch_unknown_task",
+  "target": {
+   "batch": {
+    "other": 2
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "batch_zero",
+  "target": {
+   "batch": {
+    "run": 0
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "step_batch_ok",
+  "target": {
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "step_batch": {
+    "run": 2
+   },
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "step_batch_zero",
+  "target": {
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "step_batch": {
+    "run": 0
+   },
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_0_''",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_1_'/'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_2_'//'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "//": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_3_'/a'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_4_'/a/b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a/b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_5_'/a~0b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a~0b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_6_'/a~1b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a~1b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_7_'/a~2b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a~2b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_8_'/a~'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a~": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_9_'~'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "~": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_10_'~0'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "~0": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_11_'a'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "a": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_12_'/~'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/~": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_13_'/~0~1'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/~0~1": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_14_'/a/~'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a/~": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "pointer_15_'/a~/b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a~/b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_16_'/\u00e9'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/\u00e9": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_17_'/a b'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/a b": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_18_'/~00'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/~00": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "pointer_19_'/~01/'",
+  "target": {
+   "input_max_items": {
+    "run": {
+     "/~01/": 1
+    }
+   },
+   "resident_mib": {
+    "host": 1
+   },
+   "session_mib": {},
+   "work_mib": {
+    "host": 1
+   }
+  }
+ }
+]

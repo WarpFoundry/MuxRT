@@ -124,7 +124,7 @@ src/plugins/        按能力分类，保持不变
 | --- | --- | --- |
 | 1 | 新建 `plugin-core` crate，落地 `Activation { id, pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
 | 2 | `plugin-core` 增加 `Contract / Import / Export / Input / Plan`，`stage_composition` 的解析并入（**已完成**，`6dfc218`） | 原有 6 个 `stage_composition` 测试不改而通过；新增 4 个单元测试 |
-| 3 | **部分完成。** 3a：Python 与 Rust 两套放置校验用同一份 24 个用例对拍（`326a9ea`）；故意把契约比较改松后对拍报 3 处分歧，证明用例有效。3b、3c **未做**：`bind_target.py` 子进程、`worker_launch`、`device_binding`、`release` 保留 | 3a：两边对 24 个用例的接受/拒绝一致 |
+| 3 | **部分完成。** 已做：（a）放置校验，Python 与 Rust 用同一份 24 个用例对拍（`326a9ea`）；（b）资源预算与限值，两边共用 14 个预算用例和 62 个包络用例对拍。对拍发现并修复两处分歧：Python 接受超过 u64 的预算，Rust 拒绝（改 Python，`9c4efee`）；Rust 原生路径少了 8 项限值校验（`decode_batch` 为 0、`lazy_session_domains` 重复或未知、`input_max_items` 的未知任务与非法指针、`batch` 与 `step_batch` 的未知任务或宽度为 0），原生包可以带着这些非法声明通过，已补到 Rust（`5020c49`）。**不做**：`bind_target.py` 子进程、`worker_launch`、`device_binding`、`release` 保留，因为它们与 Python worker 和第三方 Python 设备绑定器的回调交织，既没有 `torch` 环境可端到端验证，也没有可靠的对拍依据 | 两边对 76 个用例的接受/拒绝一致 |
 | 4 | 去掉 `src/compat` 与根 `plugins` 符号链接（**已完成**）；不做按模型类型重排，见 3.5 | 全部可运行测试通过，Python 与 Rust 基线不变 |
 | 5 | `stage_entrypoints` 增加 `source: tvm_ffi`，worker 内用 `tvm_ffi.load_module` 加载发布目录里的 `.so`（**已完成**，`31dc2e3`）。C++ 与 Rust 各一个算子，由 Python 路径调用。未做：从 `__tvm_ffi__metadata_*` 读契约 | 6 个测试通过：C++ 与 Rust 共享内存计算正确；路径逃逸被拒；异常变成 Python 错误；段错误只终止 worker 进程 |
 | 6 | 逐步把 `swiglu`、分页注意力等算子迁成原生插件 | 每个算子各自的吞吐不低于现有 Python/Triton 实现 |

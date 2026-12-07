@@ -108,7 +108,6 @@ def identity():
             return None
         src = Path(__file__).resolve().parents[1]
         sys.path.insert(0, str(src))
-        sys.path.append(str(src / "compat/plugin-paths"))
         sources = {}
         pending = [*modules, *dependencies]
         manifest = cache(profile_manifest)

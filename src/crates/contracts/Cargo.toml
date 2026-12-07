@@ -8,3 +8,4 @@ workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+plugin-core = { path = "../plugin-core" }

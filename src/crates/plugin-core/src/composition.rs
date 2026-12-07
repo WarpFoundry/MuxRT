@@ -1,0 +1,198 @@
+//! Declared composition (`Input`) and the bindings derived from it (`Plan`).
+use crate::contract::{Cardinality, Contract};
+use anyhow::{ensure, Context, Result};
+use std::collections::BTreeMap;
+
+/// A consumer slot inside a node.
+#[derive(Clone, Debug)]
+pub struct Import {
+    pub requires: Contract,
+    pub provider: Option<String>,
+    pub cardinality: Cardinality,
+}
+
+/// A provider that can be bound to compatible slots.
+#[derive(Clone, Debug)]
+pub struct Export {
+    pub offers: Contract,
+    /// Exact devices (`cuda:0`) or device families (`cuda`).
+    pub devices: Vec<String>,
+    /// Slots of other nodes that must be bound with exactly this contract.
+    pub requires_slots: BTreeMap<String, BTreeMap<String, Contract>>,
+}
+
+/// The composition a release declares. Provider IDs select implementations explicitly.
+#[derive(Clone, Debug, Default)]
+pub struct Input {
+    pub nodes: BTreeMap<String, BTreeMap<String, Import>>,
+    pub exports: BTreeMap<String, Export>,
+}
+
+/// `node -> slot -> provider id` for every slot that ended up bound.
+pub type Bindings = BTreeMap<String, BTreeMap<String, String>>;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    pub bindings: Bindings,
+}
+
+impl Plan {
+    /// Distinct providers bound at least once. A provider shared by several slots appears once.
+    pub fn providers(&self) -> impl Iterator<Item = &String> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.bindings
+            .values()
+            .flat_map(|slots| slots.values())
+            .filter(move |id| seen.insert(*id))
+    }
+}
+
+fn supports(export: &Export, device: &str) -> bool {
+    let family = device.split(':').next().unwrap_or(device);
+    export.devices.iter().any(|d| d == device || d == family)
+}
+
+impl Input {
+    /// Check every selected provider against its slot and the devices, then bind them.
+    pub fn plan(&self, compute: &[String]) -> Result<Plan> {
+        let mut bindings = Bindings::new();
+        for (node, slots) in &self.nodes {
+            for (slot, import) in slots {
+                ensure!(
+                    !node.is_empty() && !slot.is_empty() && !import.requires.name.is_empty(),
+                    "empty stage, slot or contract name"
+                );
+                let Some(id) = &import.provider else {
+                    ensure!(
+                        import.cardinality == Cardinality::ZeroOrOne,
+                        "missing provider for {node}.{slot}"
+                    );
+                    continue;
+                };
+                let export = self
+                    .exports
+                    .get(id)
+                    .with_context(|| format!("unknown provider {id} for {node}.{slot}"))?;
+                ensure!(
+                    !id.is_empty() && import.requires.accepts(&export.offers),
+                    "incompatible contract at {node}.{slot} for {id}"
+                );
+                ensure!(
+                    !compute.is_empty() && compute.iter().all(|d| supports(export, d)),
+                    "provider {id} does not support {compute:?} at {node}.{slot}"
+                );
+                for (peer_node, peer_slots) in &export.requires_slots {
+                    for (peer_slot, required) in peer_slots {
+                        let peer = self.nodes.get(peer_node).and_then(|s| s.get(peer_slot));
+                        ensure!(
+                            peer.is_some_and(|s| s.provider.is_some() && &s.requires == required),
+                            "provider {id} at {node}.{slot} requires bound slot {peer_node}.{peer_slot} with contract {required:?}"
+                        );
+                    }
+                }
+                bindings
+                    .entry(node.clone())
+                    .or_default()
+                    .insert(slot.clone(), id.clone());
+            }
+        }
+        Ok(Plan { bindings })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contract(layout: &str) -> Contract {
+        Contract {
+            name: "rows".into(),
+            version: 1.try_into().unwrap(),
+            attributes: BTreeMap::from([("layout".into(), layout.into())]),
+        }
+    }
+
+    fn export(layout: &str, devices: &[&str]) -> Export {
+        Export {
+            offers: contract(layout),
+            devices: devices.iter().map(|d| d.to_string()).collect(),
+            requires_slots: BTreeMap::new(),
+        }
+    }
+
+    fn import(layout: &str, provider: Option<&str>, cardinality: Cardinality) -> Import {
+        Import {
+            requires: contract(layout),
+            provider: provider.map(str::to_owned),
+            cardinality,
+        }
+    }
+
+    fn input(slots: Vec<(&str, &str, Import)>, exports: Vec<(&str, Export)>) -> Input {
+        let mut input = Input::default();
+        for (node, slot, import) in slots {
+            input
+                .nodes
+                .entry(node.into())
+                .or_default()
+                .insert(slot.into(), import);
+        }
+        input.exports = exports
+            .into_iter()
+            .map(|(id, e)| (id.to_owned(), e))
+            .collect();
+        input
+    }
+
+    #[test]
+    fn unbound_optional_slot_is_skipped_but_required_slot_fails() {
+        let exports = vec![("p", export("padded", &["cuda"]))];
+        let optional = input(
+            vec![("a", "x", import("padded", None, Cardinality::ZeroOrOne))],
+            exports.clone(),
+        );
+        assert!(optional
+            .plan(&["cuda:0".into()])
+            .unwrap()
+            .bindings
+            .is_empty());
+        let required = input(
+            vec![("a", "x", import("padded", None, Cardinality::One))],
+            exports,
+        );
+        assert!(required.plan(&["cuda:0".into()]).is_err());
+    }
+
+    #[test]
+    fn provider_shared_by_two_slots_is_reported_once() {
+        let imports = vec![
+            ("a", "x", import("padded", Some("p"), Cardinality::One)),
+            ("b", "y", import("padded", Some("p"), Cardinality::One)),
+        ];
+        let plan = input(imports, vec![("p", export("padded", &["cuda"]))])
+            .plan(&["cuda:0".into()])
+            .unwrap();
+        assert_eq!(plan.bindings.len(), 2);
+        assert_eq!(plan.providers().collect::<Vec<_>>(), ["p"]);
+    }
+
+    #[test]
+    fn every_compute_device_must_be_supported() {
+        let i = input(
+            vec![("a", "x", import("padded", Some("p"), Cardinality::One))],
+            vec![("p", export("padded", &["cuda"]))],
+        );
+        assert!(i.plan(&["cuda:0".into(), "cuda:1".into()]).is_ok());
+        assert!(i.plan(&["cuda:0".into(), "cpu:0".into()]).is_err());
+        assert!(i.plan(&[]).is_err());
+    }
+
+    #[test]
+    fn layout_mismatch_is_rejected() {
+        let i = input(
+            vec![("a", "x", import("padded", Some("p"), Cardinality::One))],
+            vec![("p", export("packed", &["cuda"]))],
+        );
+        assert!(i.plan(&["cuda:0".into()]).is_err());
+    }
+}

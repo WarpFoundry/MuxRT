@@ -1,18 +1,15 @@
 //! Resolve package-defined stage slots before a worker accepts inference.
 use crate::MemoryBacking;
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
+use plugin_core::{
+    composition::{Export, Import, Input},
+    contract::Cardinality,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{collections::BTreeMap, num::NonZeroU32};
+use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct StageContract {
-    name: String,
-    version: NonZeroU32,
-    #[serde(default)]
-    attributes: BTreeMap<String, String>,
-}
+pub use plugin_core::contract::Contract as StageContract;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -107,51 +104,44 @@ impl StageComposition {
         Ok((bindings, warmups))
     }
 
+    /// Translate the declared wire format into the shared composition input.
+    pub fn to_input(&self) -> Input {
+        let nodes = self
+            .stages
+            .iter()
+            .map(|(stage, slots)| {
+                let slots = slots
+                    .iter()
+                    .map(|(name, slot)| {
+                        let import = Import {
+                            requires: slot.requires.clone(),
+                            provider: slot.provider.clone(),
+                            cardinality: Cardinality::from_optional(slot.optional),
+                        };
+                        (name.clone(), import)
+                    })
+                    .collect();
+                (stage.clone(), slots)
+            })
+            .collect();
+        let exports = self
+            .providers
+            .iter()
+            .map(|(id, p)| {
+                let export = Export {
+                    offers: p.offers.clone(),
+                    devices: p.devices.clone(),
+                    requires_slots: p.requires_slots.clone(),
+                };
+                (id.clone(), export)
+            })
+            .collect();
+        Input { nodes, exports }
+    }
+
     /// Provider IDs select implementations in this immutable model release.
     pub fn resolve(&self, compute: &[String]) -> Result<StageBindings> {
-        let mut result = StageBindings::new();
-        for (stage, slots) in &self.stages {
-            for (slot, import) in slots {
-                ensure!(
-                    !stage.is_empty() && !slot.is_empty() && !import.requires.name.is_empty(),
-                    "empty stage, slot or contract name"
-                );
-                let Some(id) = &import.provider else {
-                    ensure!(import.optional, "missing provider for {stage}.{slot}");
-                    continue;
-                };
-                let provider = self
-                    .providers
-                    .get(id)
-                    .with_context(|| format!("unknown provider {id} for {stage}.{slot}"))?;
-                ensure!(
-                    !id.is_empty() && provider.offers == import.requires,
-                    "incompatible contract at {stage}.{slot} for {id}"
-                );
-                ensure!(
-                    !compute.is_empty()
-                        && compute.iter().all(|device| {
-                            let family = device.split(':').next().unwrap_or(device);
-                            provider.devices.iter().any(|d| d == device || d == family)
-                        }),
-                    "provider {id} does not support {compute:?} at {stage}.{slot}"
-                );
-                for (peer_stage, slots) in &provider.requires_slots {
-                    for (peer_slot, required) in slots {
-                        let peer = self.stages.get(peer_stage).and_then(|s| s.get(peer_slot));
-                        ensure!(
-                            peer.is_some_and(|s| s.provider.is_some() && &s.requires == required),
-                            "provider {id} at {stage}.{slot} requires bound slot {peer_stage}.{peer_slot} with contract {required:?}"
-                        );
-                    }
-                }
-                result
-                    .entry(stage.clone())
-                    .or_default()
-                    .insert(slot.clone(), id.clone());
-            }
-        }
-        Ok(result)
+        Ok(self.to_input().plan(compute)?.bindings)
     }
 }
 

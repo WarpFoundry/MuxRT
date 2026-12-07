@@ -34,6 +34,7 @@ name = "contracts"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "plugin-core",
  "serde",
  "serde_json",
 ]
@@ -175,6 +176,7 @@ name = "plugin-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "serde",
 ]
 
 [[package]]

@@ -525,8 +525,8 @@ impl Plan {
 
     fn matches_target(&self, r: &Request) -> bool {
         r.revision
-                .as_deref()
-                .is_none_or(|id| self.revision() == Some(id))
+            .as_deref()
+            .is_none_or(|id| self.revision() == Some(id))
             && r.plan.as_ref().is_none_or(|id| id == &self.id)
             && (r.devices.is_empty() || self.compute.iter().all(|id| r.devices.contains(id)))
             && r.quality.as_ref().is_none_or(|min| {

@@ -2,7 +2,9 @@
 use super::Peer;
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::Plan;
+use plugin_core::load::{Expectation, Pending};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 impl Peer {
     pub(super) fn activate(
@@ -95,29 +97,26 @@ impl Peer {
         } else {
             (None, std::borrow::Cow::Borrowed(&plan.plugin_warmups))
         };
-        self.load_report = self.checked(command)?;
+        let mut pending = Pending::new(plan.id.clone());
         if let Some(encoder) = &plan.result_encoder {
-            ensure!(
-                self.load_report["result_encoder"].as_str() == Some(encoder.as_str()),
-                "worker did not confirm the selected result encoder for {}",
-                plan.id
-            );
+            pending
+                .expectations
+                .push(Expectation::ResultEncoder(encoder.clone()));
         }
         if let Some(selected) = bindings {
-            ensure!(
-                self.load_report.get("stage_bindings") == Some(&selected),
-                "worker did not confirm the selected stage bindings for {}",
-                plan.id
-            );
+            pending
+                .expectations
+                .push(Expectation::StageBindings(selected));
         }
+        pending.probes = warmups
+            .iter()
+            .map(|(plugin, config)| (plugin.clone(), config.clone()))
+            .collect();
+        self.load_report = self.checked(command)?;
+        pending.confirm_load(&self.load_report)?;
         if let Some(report) = self.load_report.as_object_mut() {
             // Publish host-owned evidence only after this activation completes its checks.
-            if plan.stage_composition.is_none() {
-                report.remove("stage_bindings");
-            }
-            if plan.result_encoder.is_none() {
-                report.remove("result_encoder");
-            }
+            pending.scrub(report);
             report.remove("plugin_warmups");
             report.remove("plugin_warmup_cases");
             report.remove("fixed_memory");
@@ -134,7 +133,7 @@ impl Peer {
                 .map_err(|error| anyhow!("warmup failed: {error}"))?;
         }
         if !warmups.is_empty() {
-            let mut receipts = serde_json::Map::new();
+            let mut receipts = BTreeMap::new();
             let mut case_receipts = serde_json::Map::new();
             for (plugin, config) in warmups.iter() {
                 receipts.insert(plugin.clone(), self.probe_plugin(plugin, config, &plan.id)?);
@@ -148,10 +147,14 @@ impl Peer {
                     case_receipts.insert(plugin.clone(), Value::Array(results));
                 }
             }
+            let active = pending.publish(receipts)?;
             if !case_receipts.is_empty() {
                 self.record_load_evidence("plugin_warmup_cases", Value::Object(case_receipts));
             }
-            self.record_load_evidence("plugin_warmups", Value::Object(receipts));
+            self.record_load_evidence(
+                "plugin_warmups",
+                Value::Object(active.probe_receipts.into_iter().collect()),
+            );
         }
         Ok(())
     }

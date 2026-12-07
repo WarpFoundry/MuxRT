@@ -4,10 +4,11 @@
 //! `stage_entrypoints` as separate fields. Existing model packages keep working because
 //! this module only reads them: each field is the export of one contract. Nothing here
 //! writes a declaration back, and nothing runs per call.
-use crate::contract::Contract;
+use crate::composition::{Export, Import, Input};
+use crate::contract::{Cardinality, Contract};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
-use std::num::NonZeroU32;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 /// Where an exported implementation is loaded from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,15 +140,48 @@ pub fn exports(options: &Value, result_encoder: Option<&str>) -> Result<Vec<Decl
     Ok(out)
 }
 
-/// Roles whose declaration needs a startup probe that the plan does not register.
+/// Express the whole-worker roles a target declares as an [`Input`], so one planner judges them.
 ///
-/// `probes` are the plugin IDs with a registered probe. Each role is probed under its own
-/// field name, matching how packages register them today.
-pub fn missing_probe<'a>(options: &Value, probes: impl Fn(&str) -> bool) -> Option<&'a str> {
-    ROLES
-        .iter()
-        .find(|r| r.needs_probe && options.get(r.field).is_some() && !probes(r.field))
-        .map(|r| r.field)
+/// Each declared role is a node slot that requires the role's contract and is bound to the
+/// export the same declaration provides. The role needs a startup probe when the table says so,
+/// and the export carries the probe the plan registered for it. `stage_entrypoints` is not
+/// here: its providers are bound by the stage composition.
+pub fn input(
+    options: &Value,
+    result_encoder: Option<&str>,
+    probes: &BTreeMap<String, Value>,
+    compute: &[String],
+) -> Input {
+    let mut input = Input::default();
+    for role in ROLES.iter().filter(|r| r.field != "stage_entrypoints") {
+        let declared = if role.field == "result_encoder" {
+            result_encoder.is_some()
+        } else {
+            options.get(role.field).is_some()
+        };
+        if !declared {
+            continue;
+        }
+        input.nodes.entry("worker".into()).or_default().insert(
+            role.field.into(),
+            Import {
+                requires: contract(role.contract),
+                provider: Some(role.field.into()),
+                cardinality: Cardinality::One,
+                needs_warmup: role.needs_probe,
+            },
+        );
+        input.exports.insert(
+            role.field.into(),
+            Export {
+                offers: contract(role.contract),
+                devices: compute.to_vec(),
+                requires_slots: BTreeMap::new(),
+                warmup: probes.get(role.field).cloned(),
+            },
+        );
+    }
+    input
 }
 
 fn contract_of(field: &str) -> &'static str {
@@ -205,19 +239,41 @@ mod tests {
     }
 
     #[test]
-    fn a_role_that_needs_a_probe_is_reported_when_none_is_registered() {
+    fn the_planner_rejects_a_role_that_needs_a_probe_when_none_is_registered() {
+        let compute = vec!["cpu:0".to_string()];
         let options = json!({"speculative_decoding": {"entrypoint": "s:a"}, "task_runner": {"entrypoint": "t:a"}});
-        assert_eq!(
-            missing_probe(&options, |_| false),
-            Some("speculative_decoding")
-        );
-        assert_eq!(
-            missing_probe(&options, |id| id == "speculative_decoding"),
-            None
-        );
+        let none = BTreeMap::new();
+        let error = input(&options, None, &none, &compute)
+            .plan(&compute)
+            .unwrap_err();
+        assert!(format!("{error:#}")
+            .contains("speculative_decoding requires a registered startup probe"));
+        let probed = BTreeMap::from([("speculative_decoding".to_string(), json!({}))]);
+        let plan = input(&options, None, &probed, &compute)
+            .plan(&compute)
+            .unwrap();
+        assert_eq!(plan.providers().count(), 2);
         let runner_only = json!({"task_runner": {"entrypoint": "t:a"}});
-        assert_eq!(missing_probe(&runner_only, |_| false), None);
-        assert_eq!(missing_probe(&Value::Null, |_| false), None);
+        assert!(input(&runner_only, None, &none, &compute)
+            .plan(&compute)
+            .is_ok());
+        assert!(input(&Value::Null, None, &none, &compute)
+            .plan(&compute)
+            .is_ok());
+    }
+
+    #[test]
+    fn a_declared_result_encoder_binds_without_a_probe() {
+        let compute = vec!["cpu:0".to_string()];
+        let plan = input(
+            &Value::Null,
+            Some("pkg.enc:encode"),
+            &BTreeMap::new(),
+            &compute,
+        )
+        .plan(&compute)
+        .unwrap();
+        assert_eq!(plan.bindings["worker"]["result_encoder"], "result_encoder");
     }
 
     #[test]

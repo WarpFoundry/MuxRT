@@ -19,11 +19,13 @@ impl Plan {
 
     /// Check the selected providers and their startup probes for a known backing protocol.
     pub fn validate_stage_backing(&self, backing: MemoryBacking) -> Result<()> {
-        if let Some(role) =
-            plugin_core::legacy::missing_probe(&self.options, |id| self.plugin_warmups.contains_key(id))
-        {
-            anyhow::bail!("{role} requires a registered startup probe");
-        }
+        plugin_core::legacy::input(
+            &self.options,
+            self.result_encoder.as_deref(),
+            &self.plugin_warmups,
+            &self.compute,
+        )
+        .plan(&self.compute)?;
         crate::validate_probe_cases(
             &self.plugin_warmup_cases,
             &self.plugin_warmups,

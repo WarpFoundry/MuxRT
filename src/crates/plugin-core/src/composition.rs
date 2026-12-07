@@ -79,7 +79,7 @@ impl Input {
                     .with_context(|| format!("unknown provider {id} for {node}.{slot}"))?;
                 ensure!(
                     !import.needs_warmup || export.warmup.is_some(),
-                    "{node}.{slot} requires a registered startup probe for {id}"
+                    "{slot} requires a registered startup probe for {id}"
                 );
                 ensure!(
                     !id.is_empty() && import.requires.accepts(&export.offers),

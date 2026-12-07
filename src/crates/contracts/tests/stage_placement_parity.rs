@@ -13,12 +13,14 @@ fn backing(name: Option<&str>) -> MemoryBacking {
 
 #[test]
 fn rust_placement_matches_the_python_planner_on_every_case() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("stage_placement_cases.json")).unwrap();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("stage_placement_cases.json")).unwrap();
     assert!(cases.len() >= 24);
     let mut mismatches = Vec::new();
     for case in &cases {
         let name = case["name"].as_str().unwrap();
-        let accepted = match serde_json::from_value::<StageComposition>(case["composition"].clone()) {
+        let accepted = match serde_json::from_value::<StageComposition>(case["composition"].clone())
+        {
             // The native plan reader rejects malformed declarations before placement runs.
             Err(_) => false,
             Ok(composition) => {

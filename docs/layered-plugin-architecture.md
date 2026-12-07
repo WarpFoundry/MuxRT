@@ -20,7 +20,7 @@
 2. 插件机制有 5 套互不统一：`task_runner` / `speculative_decoding`（`RUNNER_ADAPTER_ROLES` 写死）、`stage_entrypoints` + `stage_composition`、`plugin_warmups`、`result_encoder`、设备插件。每加一种都要在 `configure_plugins` 加分支。
 3. 契约太弱。`StageContract` 只有 `name / version / attributes`，兼容判断是字符串逐项相等；一个 slot 只能绑一个 provider；没有接口形状。
 4. 没有 `Activation` 类型。`epoch` 只出现在显存池 `AllocationGeneration`，旧回执不误释放新实例靠租约与通道隔离，不是类型保证。
-5. 目录有迁移遗留：根目录 `plugins` 符号链接到 `src/compat/plugin-paths`，再指回 `src/plugins`、`src/runtime`。
+5. 目录有迁移遗留：根目录 `plugins` 符号链接与 `src/compat/plugin-paths` 的 7 个符号链接（阶段 4 已删除；其中 `drafts/devices/memory/operators` 无任何引用，`http` 只与标准库同名，`runtime/plugins` 与 `src` 重复）。
 
 ## 三、目标设计
 
@@ -67,14 +67,15 @@
 ```
 src/crates/
   contracts/        协议类型（已有）
-  plugin-core/      新增：Contract / Input / Plan / Activation / Runtime
+  plugin-core/      新增：Contract / Input / Plan / Activation
   host-state/       已有
   dispatch/         调度器（不动）
   muxrt/            执行与接入
-plugins/            真实目录，去掉 compat 符号链接
-  models/{llm,asr,embedding,diffusion,decision}/
-  decoding/  kv/  operators/  devices/  http/
+src/plugins/        按能力分类，保持不变
+  decoding/  devices/  memory/  operators/  tasks/  transport/  http/
 ```
+
+**不按模型类型重排。** 原设计曾写 `plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；`src/` 中也没有按模型类型归属的代码（仅 `decoding/dspark.py` 出现模型名，属于解码能力）。现有的按能力分类已经符合"平台层 / 插件层"的划分，不再移动。
 
 ### 3.6 多语言插件互通（Rust / C++ / Python）
 
@@ -124,7 +125,7 @@ plugins/            真实目录，去掉 compat 符号链接
 | 1 | 新建 `plugin-core` crate，落地 `Activation { id, pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
 | 2 | 新建 `plugin-core`：`Input / Plan / Export / Import / Cardinality`，`stage_composition` 并入；旧字段走翻译层 | 旧模型包原样运行；同一计划由新旧两条路径解析结果逐项相同 |
 | 3 | 把 `runtime/planning/*` 的校验迁入 Rust，移除 `bind_target.py` 子进程 | 目录规划结果与 Python 版逐项一致；冷启动耗时不增加 |
-| 4 | 插件目录按模型类型重排，去掉 `src/compat` | 全部测试通过；388 条生成序列逐 token 一致 |
+| 4 | 去掉 `src/compat` 与根 `plugins` 符号链接（**已完成**）；不做按模型类型重排，见 3.5 | 全部可运行测试通过，Python 与 Rust 基线不变 |
 | 5 | 接入 tvm-ffi：worker 内加载 `.so` 插件；先落一个 C++ 算子插件和一个 Rust 算子插件，由 Python 模型包调用；契约从 `__tvm_ffi__metadata_*` 读取 | 三语言互通测试；同一算子的 Python 与原生实现输出逐元素一致；段错误由平台恢复的测试 |
 | 6 | 逐步把 `swiglu`、分页注意力等算子迁成原生插件 | 每个算子各自的吞吐不低于现有 Python/Triton 实现 |
 | 7（可选） | 接口形状与子类型兼容、`Many` 基数的实际使用（多个草稿或算子提供者） | 新增契约演进测试 |

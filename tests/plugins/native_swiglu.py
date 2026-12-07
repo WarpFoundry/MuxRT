@@ -140,6 +140,48 @@ class NativeSwiglu(unittest.TestCase):
                 # 10% headroom absorbs timer noise on a shared GPU; the measured gain is larger.
                 self.assertLessEqual(native_us, framework_us * 1.10, f"{native_us:.1f}us vs {framework_us:.1f}us")
 
+    def test_a_declared_signature_is_checked_against_the_library_at_load(self):
+        pair_entry = ENTRIES["swiglu-pair"]
+        slots = {"mlp": {"act": "swiglu-pair"}}
+        tensors = ["DLTensor*", "DLTensor*", "DLTensor*"]
+        good = dict(pair_entry, signature={"params": tensors, "returns": ["None"]})
+        ReleaseModules(self.release).stage_providers(slots, {"swiglu-pair": good})
+        bad = dict(pair_entry, signature={"params": tensors[:2], "returns": ["None"]})
+        with self.assertRaisesRegex(ValueError, "signature mismatch"):
+            ReleaseModules(self.release).stage_providers(slots, {"swiglu-pair": bad})
+        wrong_return = dict(pair_entry, signature={"params": tensors, "returns": ["int"]})
+        with self.assertRaisesRegex(ValueError, "signature mismatch"):
+            ReleaseModules(self.release).stage_providers(slots, {"swiglu-pair": wrong_return})
+
+    def test_a_library_without_metadata_cannot_satisfy_a_declared_signature(self):
+        build_native_plugin.build(SOURCE, self.release / "native/plain.so", metadata=False)
+        entry = {"source": "tvm_ffi", "entrypoint": "native/plain.so:swiglu_pair",
+                 "signature": {"params": ["DLTensor*"] * 3, "returns": ["None"]}}
+        with self.assertRaisesRegex(ValueError, "exports no metadata"):
+            ReleaseModules(self.release).stage_providers({"mlp": {"act": "p"}}, {"p": entry})
+        plain = {"source": "tvm_ffi", "entrypoint": "native/plain.so:swiglu_pair"}
+        ReleaseModules(self.release).stage_providers({"mlp": {"act": "p"}}, {"p": plain})
+
+    def test_planning_rejects_a_malformed_or_misplaced_signature(self):
+        composition = {
+            "stages": {"mlp": {"act": {"requires": {"name": "swiglu", "version": 1}, "provider": "p"}}},
+            "providers": {"p": {"offers": {"name": "swiglu", "version": 1}, "devices": ["cuda"]}},
+        }
+        release = {"native/swiglu_act.so": {}, "pkg/ops.py": {}}
+        base = {"source": "tvm_ffi", "entrypoint": "native/swiglu_act.so:swiglu_pair"}
+        for name, entry in {
+            "not an object": dict(base, signature="x"),
+            "extra key": dict(base, signature={"params": [], "returns": [], "x": 1}),
+            "non-string type": dict(base, signature={"params": [1], "returns": []}),
+            "missing returns": dict(base, signature={"params": []}),
+            "installed source": {"source": "installed", "entrypoint": "ext.mod:f", "signature": {"params": [], "returns": []}},
+        }.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                configure_plugins({"options": {}}, {"stage_composition": composition,
+                                                    "stage_entrypoints": {"p": entry}}, release)
+        ok = dict(base, signature={"params": ["DLTensor*"] * 3, "returns": ["None"]})
+        configure_plugins({"options": {}}, {"stage_composition": composition, "stage_entrypoints": {"p": ok}}, release)
+
     def test_the_drop_in_layer_equals_swiglu_py_with_and_without_the_plugin(self):
         import importlib.util
         import os

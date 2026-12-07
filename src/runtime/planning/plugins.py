@@ -1,7 +1,8 @@
 """Compile package plugin declarations into plan data before any model code is imported."""
 
 from runtime.plugin_contract import (
-    RUNNER_ADAPTER_ROLES, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export,
+    RUNNER_ADAPTER_ROLES, keys_ok, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export,
+    stage_signature,
 )
 
 # Compatibility for earlier callers of the catalog planner.
@@ -61,6 +62,9 @@ def _stage_entrypoints(plan, target, release):
     selected = {slot["provider"] for slots in composition.get("stages", {}).values()
                 for slot in slots.values() if slot.get("provider") is not None}
     for provider, entrypoint in entries.items():
+        declared = stage_signature(entrypoint)
+        if declared is not None and not keys_ok(declared):
+            raise ValueError(f"stage provider {provider} signature must be an object with params and returns lists of type names")
         source, entrypoint = stage_export(entrypoint)
         if source == "tvm_ffi":
             library, _ = parse_native_entrypoint(entrypoint)

@@ -4,7 +4,8 @@
 
 Needs the `tvm_ffi` Python package for headers and `libtvm_ffi.so`, plus g++ for `.cc` or nvcc
 for `.cu`. nvcc comes from CUDA_HOME or PATH. The result links CUDA's static runtime, so it
-coexists with whatever CUDA runtime the framework loaded. Exit status 2 means the toolchain is
+coexists with whatever CUDA runtime the framework loaded. Exports carry their type schema
+(TVM_FFI_DLL_EXPORT_INCLUDE_METADATA) so a release can declare and verify each signature. Exit status 2 means the toolchain is
 absent; any other failure carries the compiler's output.
 """
 
@@ -32,8 +33,10 @@ def find_nvcc():
     return Path(nvcc) if nvcc and Path(nvcc).is_file() else None
 
 
-def build(source, output):
+def build(source, output, metadata=True):
+    """Build one library. With `metadata`, exports carry their tvm-ffi type schema."""
     source, output = Path(source), Path(output)
+    define = ["-DTVM_FFI_DLL_EXPORT_INCLUDE_METADATA=1"] if metadata else []
     output.parent.mkdir(parents=True, exist_ok=True)
     try:
         flags, library = _tvm_flags()
@@ -46,13 +49,13 @@ def build(source, output):
         root = nvcc.parent.parent
         include = [f for f in flags if f.startswith("-I")]
         link = [f for f in flags if f.startswith("-l") or f.startswith("-L")]
-        command = [str(nvcc), "-shared", "-Xcompiler", "-fPIC", "-O2", "-std=c++20", "-arch=native",
+        command = [str(nvcc), "-shared", "-Xcompiler", "-fPIC", "-O2", "-std=c++20", "-arch=native", *define,
                    f"-I{root}/targets/x86_64-linux/include", *include, str(source), "-o", str(output),
                    *link, f"-L{root}/targets/x86_64-linux/lib", "-lcudart_static", f"-Xlinker=-rpath={library}"]
     else:
         if shutil.which("g++") is None:
             raise ToolchainMissing("g++ was not found")
-        command = ["g++", "-shared", "-fPIC", "-O2", str(source), "-o", str(output), *flags,
+        command = ["g++", "-shared", "-fPIC", "-O2", *define, str(source), "-o", str(output), *flags,
                    f"-Wl,-rpath,{library}"]
     run = subprocess.run(command, capture_output=True, text=True)
     if run.returncode:

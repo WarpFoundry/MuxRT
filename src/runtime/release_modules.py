@@ -9,7 +9,10 @@ import sys
 from types import ModuleType
 
 from runtime.extension import load_module
-from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export
+from runtime.plugin_contract import (
+    RUNNER_ADAPTER_ROLES, check_native_signature, native_signature, parse_entrypoint, parse_native_entrypoint,
+    runner_adapter, stage_export, stage_signature,
+)
 
 
 def exported_callable(module, symbol, entrypoint, role):
@@ -58,8 +61,12 @@ class ReleaseModules:
             return self.namespace
         return importlib.import_module(f"{self.namespace.__name__}.{name}")
 
-    def native_callable(self, entrypoint, role):
-        """Load a release library through tvm-ffi inside this worker process only."""
+    def native_callable(self, entrypoint, role, signature=None):
+        """Load a release library through tvm-ffi inside this worker process only.
+
+        A declared signature is checked against the library's own metadata before the
+        function is returned, so a mismatched build is rejected at load time, not at a call.
+        """
         library, symbol = parse_native_entrypoint(entrypoint)
         path = (self.directory / library).resolve()
         if not path.is_relative_to(self.directory) or not path.is_file():
@@ -68,11 +75,14 @@ class ReleaseModules:
             import tvm_ffi
         except ImportError as error:
             raise ImportError(f"{role} needs the tvm_ffi package in the worker interpreter") from error
-        return exported_callable(tvm_ffi.load_module(str(path)), symbol, entrypoint, role)
+        module = tvm_ffi.load_module(str(path))
+        if signature is not None:
+            check_native_signature(signature, native_signature(module.get_function_metadata(symbol)), role)
+        return exported_callable(module, symbol, entrypoint, role)
 
-    def resolve_callable(self, source, entrypoint, role):
+    def resolve_callable(self, source, entrypoint, role, signature=None):
         if source == "tvm_ffi":
-            return self.native_callable(entrypoint, role)
+            return self.native_callable(entrypoint, role, signature)
         if source == "installed":
             return installed_callable(entrypoint, role, self.directory)
         name, symbol = parse_entrypoint(entrypoint)
@@ -89,7 +99,8 @@ class ReleaseModules:
                 if provider not in handles:
                     source, entry = stage_export(entrypoints[provider])
                     handles[provider] = self.resolve_callable(
-                        source, entry, f"stage provider {provider} at {stage}.{slot}"
+                        source, entry, f"stage provider {provider} at {stage}.{slot}",
+                        stage_signature(entrypoints[provider]),
                     )
                 result.setdefault(stage, {})[slot] = handles[provider]
         return result

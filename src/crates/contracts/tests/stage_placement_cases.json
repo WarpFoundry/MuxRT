@@ -1,0 +1,1356 @@
+[
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "bound_and_optional_unbound",
+  "warmups": {}
+ },
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda:0"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "exact_device_match",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "npu:0",
+  "name": "device_family_mismatch",
+  "reason": "decode.verify: provider packed cannot execute on npu:0",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda:1"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "exact_device_mismatch",
+  "reason": "decode.verify: provider packed cannot execute on cuda:0",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": false,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "required_slot_unbound",
+  "reason": "decode.draft: missing required provider",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "provider": "ghost",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "unknown_provider",
+  "reason": "decode.draft: unknown provider ghost",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "other",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "attribute_dtype_differs",
+  "reason": "decode.verify: incompatible contract for packed",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "other"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "attribute_kv_differs",
+  "reason": "decode.verify: incompatible contract for packed",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 2
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "version_differs",
+  "reason": "decode.verify: incompatible contract for packed",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "other",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "name_differs",
+  "reason": "decode.verify: incompatible contract for packed",
+  "warmups": {}
+ },
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "attributes_equal_reordered",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "requires_slots": {
+      "prepare": {
+       "rows": {
+        "attributes": {
+         "layout": "padded"
+        },
+        "name": "rows",
+        "version": 1
+       }
+      }
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "peer_slot_missing",
+  "reason": "decode.verify: provider packed requires bound slot prepare.rows with contract {'name': 'rows', 'version': 1, 'attributes': {'layout': 'padded'}}",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "requires_slots": {
+      "prepare": {
+       "rows": {
+        "attributes": {
+         "layout": "padded"
+        },
+        "name": "rows",
+        "version": 1
+       }
+      }
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    },
+    "prepare": {
+     "rows": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "layout": "padded"
+       },
+       "name": "rows",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "peer_slot_unbound",
+  "reason": "decode.verify: provider packed requires bound slot prepare.rows with contract {'name': 'rows', 'version': 1, 'attributes': {'layout': 'padded'}}",
+  "warmups": {}
+ },
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "requires_slots": {
+      "prepare": {
+       "rows": {
+        "attributes": {
+         "layout": "padded"
+        },
+        "name": "rows",
+        "version": 1
+       }
+      }
+     }
+    },
+    "rowp": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "layout": "padded"
+      },
+      "name": "rows",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    },
+    "prepare": {
+     "rows": {
+      "optional": true,
+      "provider": "rowp",
+      "requires": {
+       "attributes": {
+        "layout": "padded"
+       },
+       "name": "rows",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "peer_slot_bound",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "requires_slots": {
+      "prepare": {
+       "rows": {
+        "attributes": {
+         "layout": "packed"
+        },
+        "name": "rows",
+        "version": 1
+       }
+      }
+     }
+    },
+    "rowp": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "layout": "padded"
+      },
+      "name": "rows",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    },
+    "prepare": {
+     "rows": {
+      "optional": true,
+      "provider": "rowp",
+      "requires": {
+       "attributes": {
+        "layout": "padded"
+       },
+       "name": "rows",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "peer_contract_differs",
+  "reason": "decode.verify: provider packed requires bound slot prepare.rows with contract {'name': 'rows', 'version': 1, 'attributes': {'layout': 'packed'}}",
+  "warmups": {}
+ },
+ {
+  "accept": true,
+  "backing": "unmanaged",
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "memory_backings": [
+      "unmanaged"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "backing_allowed",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": "worker-fixed",
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "memory_backings": [
+      "unmanaged"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "backing_rejected",
+  "reason": "decode.verify: provider packed does not support memory backing worker-fixed",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "warmup": {
+      "w": 4
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "warmup_conflict",
+  "reason": "decode.verify: conflicting startup probe configuration for provider packed",
+  "warmups": {
+   "packed": {
+    "w": 9
+   }
+  }
+ },
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     },
+     "warmup": {
+      "w": 4
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "warmup_same",
+  "warmups": {
+   "packed": {
+    "w": 4
+   }
+  }
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "empty_provider_id",
+  "reason": "decode.verify: provider must be a nonempty ID",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "empty_stage_name",
+  "reason": ".verify: empty stage, slot or contract name",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "empty_contract_name",
+  "reason": "decode.verify: empty stage, slot or contract name",
+  "warmups": {}
+ },
+ {
+  "accept": true,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [
+      "cuda"
+     ],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    },
+    "spare": {
+     "devices": [
+      "tpu"
+     ],
+     "offers": {
+      "attributes": {
+       "layout": "padded"
+      },
+      "name": "rows",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "unselected_provider_ignored",
+  "warmups": {}
+ },
+ {
+  "accept": false,
+  "backing": null,
+  "composition": {
+   "providers": {
+    "packed": {
+     "devices": [],
+     "offers": {
+      "attributes": {
+       "dtype": "int4",
+       "kv": "paged-f16"
+      },
+      "name": "verify",
+      "version": 1
+     }
+    }
+   },
+   "stages": {
+    "decode": {
+     "draft": {
+      "optional": true,
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     },
+     "verify": {
+      "provider": "packed",
+      "requires": {
+       "attributes": {
+        "dtype": "int4",
+        "kv": "paged-f16"
+       },
+       "name": "verify",
+       "version": 1
+      }
+     }
+    }
+   }
+  },
+  "device": "cuda:0",
+  "name": "no_devices",
+  "reason": "decode.verify: provider packed cannot execute on cuda:0",
+  "warmups": {}
+ }
+]

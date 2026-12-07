@@ -140,6 +140,40 @@ class NativeSwiglu(unittest.TestCase):
                 # 10% headroom absorbs timer noise on a shared GPU; the measured gain is larger.
                 self.assertLessEqual(native_us, framework_us * 1.10, f"{native_us:.1f}us vs {framework_us:.1f}us")
 
+    def test_the_drop_in_layer_equals_swiglu_py_with_and_without_the_plugin(self):
+        import importlib.util
+        import os
+
+        def load(path, name):
+            spec = importlib.util.spec_from_file_location(name, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        operators = ROOT / "src/plugins/operators"
+        reference = load(operators / "swiglu.py", "swiglu_reference")
+        torch.manual_seed(3)
+        hidden, inter = 192, 512
+        for dtype in (torch.bfloat16, torch.float32):
+            fused = {"mlp.gate_up_proj.weight": torch.randn(2 * inter, hidden, device="cuda", dtype=dtype) * 0.05,
+                     "mlp.down_proj.weight": torch.randn(hidden, inter, device="cuda", dtype=dtype) * 0.05}
+            split = {"mlp.gate_proj.weight": torch.randn(inter, hidden, device="cuda", dtype=dtype) * 0.05,
+                     "mlp.up_proj.weight": torch.randn(inter, hidden, device="cuda", dtype=dtype) * 0.05,
+                     "mlp.down_proj.weight": fused["mlp.down_proj.weight"]}
+            for mode in ("plugin", "fallback"):
+                library = str(self.release / "native/swiglu_act.so") if mode == "plugin" else "/nonexistent.so"
+                os.environ["MUXRT_SWIGLU_NATIVE_LIBRARY"] = library
+                try:
+                    native = load(operators / "swiglu_native.py", f"swiglu_native_{mode}_{dtype}")
+                    for rows in (1, 5, 130):
+                        x = torch.randn(rows, hidden, device="cuda", dtype=dtype)
+                        for weights in (fused, split):
+                            with self.subTest(mode=mode, dtype=str(dtype), rows=rows, layout=len(weights)):
+                                self.assertTrue(torch.equal(native.forward(x, weights), reference.forward(x, weights)))
+                    self.assertEqual(native._plugin is not None, mode == "plugin")
+                finally:
+                    del os.environ["MUXRT_SWIGLU_NATIVE_LIBRARY"]
+
 
 if __name__ == "__main__":
     unittest.main()

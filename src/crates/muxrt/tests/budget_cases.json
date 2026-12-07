@@ -1,0 +1,183 @@
+[
+ {
+  "accept": true,
+  "declared": {
+   "cuda:0": 100,
+   "host": 4
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "plain",
+  "result": {
+   "cuda:0": 100,
+   "host": 4
+  }
+ },
+ {
+  "accept": true,
+  "declared": {
+   "$device": 100
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "device_alias",
+  "result": {
+   "cuda:0": 100
+  }
+ },
+ {
+  "accept": false,
+  "declared": {
+   "$device": 1,
+   "cuda:0": 2
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "device_alias_and_explicit"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "npu:0": 1
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "unknown_domain"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": -1
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "negative"
+ },
+ {
+  "accept": true,
+  "declared": {
+   "host": 0
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "zero",
+  "result": {
+   "host": 0
+  }
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": 1.0
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "float"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": "1"
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "string"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": true
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "bool"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": null
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "null"
+ },
+ {
+  "accept": true,
+  "declared": {},
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "empty",
+  "result": {}
+ },
+ {
+  "accept": true,
+  "declared": {
+   "host": 18446744073709551615
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "huge_u64",
+  "result": {
+   "host": 18446744073709551615
+  }
+ },
+ {
+  "accept": false,
+  "declared": {
+   "host": 18446744073709551616
+  },
+  "device": "cuda:0",
+  "domains": [
+   "cuda:0",
+   "host"
+  ],
+  "name": "over_u64"
+ },
+ {
+  "accept": false,
+  "declared": {
+   "$device": 1
+  },
+  "device": "cuda:0",
+  "domains": [
+   "host"
+  ],
+  "name": "device_not_in_domains"
+ }
+]

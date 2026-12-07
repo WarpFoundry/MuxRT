@@ -255,3 +255,33 @@ pub fn bind(
         json!({"program":program,"env":queue.get("worker_env").cloned().unwrap_or(json!({}))});
     Ok(Some((command, plan)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Python planner (`runtime.planning.resources.budget`) generated these cases.
+    /// Both planners must accept and reject the same declarations.
+    #[test]
+    fn budget_matches_the_python_planner_on_every_case() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../tests/budget_cases.json")).unwrap();
+        let mut mismatches = Vec::new();
+        for case in &cases {
+            let mut declared = case["declared"].clone();
+            let accepted = budget(
+                &mut declared,
+                case["device"].as_str().unwrap(),
+                &case["domains"],
+            )
+            .is_ok();
+            if accepted != case["accept"].as_bool().unwrap() {
+                mismatches.push(format!(
+                    "{}: python={} rust={accepted}",
+                    case["name"], case["accept"]
+                ));
+            }
+        }
+        assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+}

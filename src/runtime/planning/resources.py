@@ -11,7 +11,7 @@ def budget(declared, device, domains):
             domain not in domains
             or domain in amounts
             or type(mib) is not int
-            or mib < 0
+            or not 0 <= mib < 1 << 64
         ):
             raise ValueError(f"invalid MiB budget for {domain} on {device}")
         amounts[domain] = mib

@@ -138,13 +138,16 @@ pub(super) fn cache_file(
     // A site-selected worker allocator or sampler can change independently of the model.
     let memory_provider = plugin.env.get("MUXRT_WORKER_MEMORY_PROVIDER").cloned()
         .or_else(|| env::var("MUXRT_WORKER_MEMORY_PROVIDER").ok());
-    let mut modules: Vec<_> = ["task_runner", "speculative_decoding"]
+    // Modules the worker imports from its own interpreter, read through the typed exports.
+    let exported = plugin_core::legacy::exports(&plan.options, plan.result_encoder.as_deref())?;
+    let mut modules: Vec<_> = exported
         .iter()
-        .map(|role| &plan.options[*role])
-        .filter(|adapter| adapter["source"] == "installed")
-        .filter_map(|adapter| adapter["entrypoint"].as_str()?.split_once(':'))
-        .map(|(module, _)| module)
-        .chain(plan.result_encoder.as_deref().and_then(|entry| entry.split_once(':')).map(|(module, _)| module))
+        .filter(|d| {
+            d.provider.is_none()
+                && (d.source == plugin_core::legacy::Source::Installed
+                    || d.contract.name == "result.encoder")
+        })
+        .filter_map(|d| d.module())
         .chain(memory_provider.as_deref())
         .collect();
     if let (Some(entries), Some(stages)) = (

@@ -248,16 +248,12 @@ pub fn bind(
         "result_encoder requires a Python worker"
     );
     ensure!(
-        [
-            "python_worker",
-            "entrypoint",
-            "worker_options",
-            "task_runner",
-            "speculative_decoding",
-            "stage_entrypoints"
-        ]
-        .iter()
-        .all(|k| !target.contains_key(*k)),
+        ["python_worker", "entrypoint", "worker_options"]
+            .iter()
+            .all(|k| !target.contains_key(*k))
+            && !plugin_core::legacy::ROLES
+                .iter()
+                .any(|r| r.field != "result_encoder" && target.contains_key(r.field)),
         "conflicting worker declarations"
     );
     let mut release = serde_json::to_value(&entry.objects)?;

@@ -7,7 +7,7 @@ use std::fs;
 
 /// One launch of a worker process. Two activations are equal only when both the
 /// pid and the kernel start time match.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Activation {
     pub pid: u32,
     pub birth: u64,

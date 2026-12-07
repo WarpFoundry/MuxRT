@@ -308,6 +308,11 @@ impl Instance {
         self.peer.child.id()
     }
 
+    /// The pid together with its kernel start time. `None` once the process has exited.
+    pub fn activation(&self) -> Result<Option<plugin_core::activation::Activation>> {
+        plugin_core::activation::Activation::of_live(self.worker_pid())
+    }
+
     pub(crate) fn terminate(&mut self) {
         self.peer.terminate();
     }
@@ -386,7 +391,10 @@ impl Instance {
         };
         let mut worker = Self::launch(plugin, plan, root, journal, false, pool)?;
         if plan.fixed_memory.is_some() {
-            worker.grants = crate::launch_leases::publish(&plan.fixed_peak(), worker.worker_pid())?;
+            let owner = worker
+                .activation()?
+                .context("worker exited before fixed grant publication")?;
+            worker.grants = crate::launch_leases::publish(&plan.fixed_peak(), owner)?;
         }
         Ok(worker)
     }

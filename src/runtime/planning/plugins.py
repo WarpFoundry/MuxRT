@@ -16,12 +16,15 @@ def release_entrypoint(value, release, role):
     return module, symbol
 
 
-def configure_plugins(plan, target, release):
+def _plugin_warmups(plan, target, release):
     if "plugin_warmups" in target:
         probes = target["plugin_warmups"]
         if not isinstance(probes, dict) or any(not name.strip() for name in probes):
             raise ValueError("plugin_warmups requires an object keyed by plugin ID")
         plan["plugin_warmups"] = probes
+
+
+def _plugin_warmup_cases(plan, target, release):
     if "plugin_warmup_cases" in target:
         cases = target["plugin_warmup_cases"]
         declared = set(plan.get("plugin_warmups", {}))
@@ -32,6 +35,9 @@ def configure_plugins(plan, target, release):
         if any(not isinstance(inputs, list) or not inputs for inputs in cases.values()):
             raise ValueError("plugin_warmup_cases requires nonempty lists of probe inputs")
         plan["plugin_warmup_cases"] = cases
+
+
+def _runner_adapters(plan, target, release):
     for role in RUNNER_ADAPTER_ROLES:
         if role not in target:
             continue
@@ -42,32 +48,45 @@ def configure_plugins(plan, target, release):
         if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
             raise ValueError("speculative_decoding requires a registered startup probe")
         plan["options"][role] = plugin
-    if "stage_entrypoints" in target:
-        entries = target["stage_entrypoints"]
-        composition = target.get("stage_composition", {})
-        providers = composition.get("providers", {})
-        if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
-            raise ValueError("stage_entrypoints must map declared stage provider IDs to entrypoints")
-        selected = {slot["provider"] for slots in composition.get("stages", {}).values()
-                    for slot in slots.values() if slot.get("provider") is not None}
-        for provider, entrypoint in entries.items():
-            source, entrypoint = stage_export(entrypoint)
-            if source == "tvm_ffi":
-                library, _ = parse_native_entrypoint(entrypoint)
-                if provider in selected and library not in release:
-                    raise ValueError(f"stage provider {provider} library {library} is missing from target files")
-            elif source == "installed" or provider not in selected:
-                parse_entrypoint(entrypoint)
-            else:
-                release_entrypoint(entrypoint, release, f"stage provider {provider}")
-        plan["options"]["stage_entrypoints"] = entries
+
+
+def _stage_entrypoints(plan, target, release):
+    if "stage_entrypoints" not in target:
+        return
+    entries = target["stage_entrypoints"]
+    composition = target.get("stage_composition", {})
+    providers = composition.get("providers", {})
+    if not isinstance(entries, dict) or not entries.keys() <= providers.keys():
+        raise ValueError("stage_entrypoints must map declared stage provider IDs to entrypoints")
+    selected = {slot["provider"] for slots in composition.get("stages", {}).values()
+                for slot in slots.values() if slot.get("provider") is not None}
+    for provider, entrypoint in entries.items():
+        source, entrypoint = stage_export(entrypoint)
+        if source == "tvm_ffi":
+            library, _ = parse_native_entrypoint(entrypoint)
+            if provider in selected and library not in release:
+                raise ValueError(f"stage provider {provider} library {library} is missing from target files")
+        elif source == "installed" or provider not in selected:
+            parse_entrypoint(entrypoint)
+        else:
+            release_entrypoint(entrypoint, release, f"stage provider {provider}")
+    plan["options"]["stage_entrypoints"] = entries
+
+
+def _result_encoder(plan, target, release):
     if "result_encoder" in target:
         plan["result_encoder"] = target["result_encoder"]
+
+
+def _stage_composition(plan, target, release):
     if "stage_composition" in target:
         plan["stage_composition"] = target["stage_composition"]
+
+
+def _worker_sdk_modules(plan, target, release):
+    """The worker SDK helps build the resident model, so its imports join the memory profile."""
     if "memory_profile" in plan and any(key in target for key in (*RUNNER_ADAPTER_ROLES, "stage_entrypoints", "result_encoder")):
-        # The worker SDK also participates in constructing the resident model. Its
-        # imports are outside the hashed model release and the launcher script.
+        # Its imports are outside the hashed model release and the launcher script.
         profile = plan["memory_profile"]
         modules = profile.get("python_modules", [])
         if not isinstance(modules, list) or not all(isinstance(name, str) for name in modules):
@@ -78,3 +97,21 @@ def configure_plugins(plan, target, release):
         plan["memory_profile"] = dict(profile, python_modules=list(dict.fromkeys([
             *modules, "runtime.activation", "runtime.release_modules", "runtime.extension", "runtime.plugin_contract",
         ])))
+
+
+# Each plugin mechanism compiles its own declaration. Order matters where one reads another's
+# output: cases read warmups, the speculative runner needs its probe, and the profile sees them all.
+MECHANISMS = (
+    _plugin_warmups,
+    _plugin_warmup_cases,
+    _runner_adapters,
+    _stage_entrypoints,
+    _result_encoder,
+    _stage_composition,
+    _worker_sdk_modules,
+)
+
+
+def configure_plugins(plan, target, release):
+    for mechanism in MECHANISMS:
+        mechanism(plan, target, release)

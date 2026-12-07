@@ -4,6 +4,15 @@
 # ABI 1 whole-runner adapters attach from the model outward.
 RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
 
+# Every legacy declaration field and the contract it exports. The Rust twin is
+# `plugin_core::legacy::ROLES`; tests/plugins/legacy_roles_parity.py keeps them equal.
+LEGACY_ROLES = {
+    "task_runner": "task.runner",
+    "speculative_decoding": "decode.verify",
+    "result_encoder": "result.encoder",
+    "stage_entrypoints": "stage.entrypoint",
+}
+
 
 STAGE_EXPORT_SOURCES = ("installed", "tvm_ffi")
 

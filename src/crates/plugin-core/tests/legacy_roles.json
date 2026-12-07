@@ -1,0 +1,6 @@
+{
+  "result_encoder": "result.encoder",
+  "speculative_decoding": "decode.verify",
+  "stage_entrypoints": "stage.entrypoint",
+  "task_runner": "task.runner"
+}

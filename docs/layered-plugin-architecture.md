@@ -127,6 +127,7 @@ src/plugins/        按能力分类，保持不变
 | 3 | **部分完成。** 已做：（a）放置校验，Python 与 Rust 用同一份 24 个用例对拍（`326a9ea`）；（b）资源预算与限值，两边共用 14 个预算用例和 62 个包络用例对拍。对拍发现并修复两处分歧：Python 接受超过 u64 的预算，Rust 拒绝（改 Python，`9c4efee`）；Rust 原生路径少了 8 项限值校验（`decode_batch` 为 0、`lazy_session_domains` 重复或未知、`input_max_items` 的未知任务与非法指针、`batch` 与 `step_batch` 的未知任务或宽度为 0），原生包可以带着这些非法声明通过，已补到 Rust（`5020c49`）。**不做**：`bind_target.py` 子进程、`worker_launch`、`device_binding`、`release` 保留，因为它们与 Python worker 和第三方 Python 设备绑定器的回调交织，既没有 `torch` 环境可端到端验证，也没有可靠的对拍依据 | 两边对 76 个用例的接受/拒绝一致 |
 | 4 | 去掉 `src/compat` 与根 `plugins` 符号链接（**已完成**）；不做按模型类型重排，见 3.5 | 全部可运行测试通过，Python 与 Rust 基线不变 |
 | 5 | `stage_entrypoints` 增加 `source: tvm_ffi`，worker 内用 `tvm_ffi.load_module` 加载发布目录里的 `.so`（**已完成**，`31dc2e3`）。C++ 与 Rust 各一个算子，由 Python 路径调用。未做：从 `__tvm_ffi__metadata_*` 读契约 | 6 个测试通过：C++ 与 Rust 共享内存计算正确；路径逃逸被拒；异常变成 Python 错误；段错误只终止 worker 进程 |
+| 5b | 统一插件机制（**部分完成**）。已做：（a）加载期发布：`plugin-core::load::{Pending, Active}`，把"LOAD 回执中的结果编码器与阶段绑定、每个启动探针 ready"收成一次校验，任一不过整批拒绝；`worker/activation.rs` 改为经它发布，报错文案不变（`33d8b39`）；（b）`configure_plugins` 由 7 个顺序固定的机制函数组成的注册表替代，36 个用例（含 19 个拒绝）的输出与重构前逐项相同，新增机制只需加入 `MECHANISMS`（`050281e`）；（c）`Activation` 成为启动租约的类型化属主，租约文件格式不变并有测试钉住（`db2338f`）；（d）`Cardinality::Many{min,max}` 类型与校验落地，未接入规划（`bf37cb6`）。**未做**：`task_runner`、`speculative_decoding`、`result_encoder`、设备插件仍是各自的声明字段，没有并入 `Export/Import`，所以"旧声明到新 `Input` 的只读翻译层"不存在；`Retiring` 与依赖闭包退役没有实现，因为当前没有 provider 依赖 provider 之外的真实退役场景可复现；`Many` 没有声明用到它 | Rust 226 通过；`result_encoder`、`speculative_package`、`task_runner`、`stage_entrypoints`、`tvm_ffi_stage`（9 个，无跳过）通过 |
 | 6 | 逐步把 `swiglu`、分页注意力等算子迁成原生插件 | 每个算子各自的吞吐不低于现有 Python/Triton 实现 |
 | 7（可选） | 接口形状与子类型兼容、`Many` 基数的实际使用（多个草稿或算子提供者） | 新增契约演进测试 |
 
@@ -178,4 +179,4 @@ src/plugins/        按能力分类，保持不变
 - **契约读取。** `__tvm_ffi__metadata_*` 没有接入，`source: tvm_ffi` 的契约目前仍由 `stage_composition` 声明提供
 - **多 GPU 与跨设备**：只在单卡上测
 - **真实算子**：夹具是 `y = x * k`，没有迁移 `swiglu` 或分页注意力（阶段 6）
-- **阶段 7** 未开始
+- **阶段 7**：`Many` 只有类型，没有声明使用它；接口形状与子类型兼容未开始

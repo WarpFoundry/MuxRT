@@ -1,0 +1,85 @@
+[
+ {
+  "accept": true,
+  "name": "spec_with_probe",
+  "target": {
+   "plugin_warmups": {
+    "speculative_decoding": {}
+   },
+   "speculative_decoding": {
+    "entrypoint": "d:attach"
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "spec_without_probe",
+  "target": {
+   "speculative_decoding": {
+    "entrypoint": "d:attach"
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "spec_with_other_probe",
+  "target": {
+   "plugin_warmups": {
+    "other": {}
+   },
+   "speculative_decoding": {
+    "entrypoint": "d:attach"
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "runner_without_probe",
+  "target": {
+   "task_runner": {
+    "entrypoint": "d:attach"
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "nothing",
+  "target": {}
+ },
+ {
+  "accept": true,
+  "name": "probe_only",
+  "target": {
+   "plugin_warmups": {
+    "speculative_decoding": {}
+   }
+  }
+ },
+ {
+  "accept": true,
+  "name": "spec_and_runner_probe_for_spec",
+  "target": {
+   "plugin_warmups": {
+    "speculative_decoding": {}
+   },
+   "speculative_decoding": {
+    "entrypoint": "d:attach"
+   },
+   "task_runner": {
+    "entrypoint": "d:attach"
+   }
+  }
+ },
+ {
+  "accept": false,
+  "name": "spec_and_runner_no_probe",
+  "target": {
+   "speculative_decoding": {
+    "entrypoint": "d:attach"
+   },
+   "task_runner": {
+    "entrypoint": "d:attach"
+   }
+  }
+ }
+]

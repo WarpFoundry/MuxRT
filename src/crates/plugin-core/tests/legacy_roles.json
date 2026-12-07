@@ -1,6 +1,18 @@
 {
-  "result_encoder": "result.encoder",
-  "speculative_decoding": "decode.verify",
-  "stage_entrypoints": "stage.entrypoint",
-  "task_runner": "task.runner"
+  "result_encoder": {
+    "contract": "result.encoder",
+    "needs_probe": false
+  },
+  "speculative_decoding": {
+    "contract": "decode.verify",
+    "needs_probe": true
+  },
+  "stage_entrypoints": {
+    "contract": "stage.entrypoint",
+    "needs_probe": false
+  },
+  "task_runner": {
+    "contract": "task.runner",
+    "needs_probe": false
+  }
 }

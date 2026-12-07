@@ -7,10 +7,10 @@ RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
 # Every legacy declaration field and the contract it exports. The Rust twin is
 # `plugin_core::legacy::ROLES`; tests/plugins/legacy_roles_parity.py keeps them equal.
 LEGACY_ROLES = {
-    "task_runner": "task.runner",
-    "speculative_decoding": "decode.verify",
-    "result_encoder": "result.encoder",
-    "stage_entrypoints": "stage.entrypoint",
+    "task_runner": {"contract": "task.runner", "needs_probe": False},
+    "speculative_decoding": {"contract": "decode.verify", "needs_probe": True},
+    "result_encoder": {"contract": "result.encoder", "needs_probe": False},
+    "stage_entrypoints": {"contract": "stage.entrypoint", "needs_probe": False},
 }
 
 

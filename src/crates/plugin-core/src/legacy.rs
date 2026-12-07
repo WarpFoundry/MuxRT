@@ -25,6 +25,8 @@ pub enum Source {
 pub struct Role {
     pub field: &'static str,
     pub contract: &'static str,
+    /// The role only works once a startup probe is registered for it.
+    pub needs_probe: bool,
 }
 
 /// Every legacy field that declares an implementation, in the order they are read.
@@ -32,18 +34,22 @@ pub const ROLES: [Role; 4] = [
     Role {
         field: "task_runner",
         contract: "task.runner",
+        needs_probe: false,
     },
     Role {
         field: "speculative_decoding",
         contract: "decode.verify",
+        needs_probe: true,
     },
     Role {
         field: "result_encoder",
         contract: "result.encoder",
+        needs_probe: false,
     },
     Role {
         field: "stage_entrypoints",
         contract: "stage.entrypoint",
+        needs_probe: false,
     },
 ];
 
@@ -133,6 +139,17 @@ pub fn exports(options: &Value, result_encoder: Option<&str>) -> Result<Vec<Decl
     Ok(out)
 }
 
+/// Roles whose declaration needs a startup probe that the plan does not register.
+///
+/// `probes` are the plugin IDs with a registered probe. Each role is probed under its own
+/// field name, matching how packages register them today.
+pub fn missing_probe<'a>(options: &Value, probes: impl Fn(&str) -> bool) -> Option<&'a str> {
+    ROLES
+        .iter()
+        .find(|r| r.needs_probe && options.get(r.field).is_some() && !probes(r.field))
+        .map(|r| r.field)
+}
+
 fn contract_of(field: &str) -> &'static str {
     ROLES
         .iter()
@@ -185,6 +202,22 @@ mod tests {
         assert!(exports(&bad_source, None).is_err());
         let no_entry = json!({"task_runner": {"source": "installed"}});
         assert!(exports(&no_entry, None).is_err());
+    }
+
+    #[test]
+    fn a_role_that_needs_a_probe_is_reported_when_none_is_registered() {
+        let options = json!({"speculative_decoding": {"entrypoint": "s:a"}, "task_runner": {"entrypoint": "t:a"}});
+        assert_eq!(
+            missing_probe(&options, |_| false),
+            Some("speculative_decoding")
+        );
+        assert_eq!(
+            missing_probe(&options, |id| id == "speculative_decoding"),
+            None
+        );
+        let runner_only = json!({"task_runner": {"entrypoint": "t:a"}});
+        assert_eq!(missing_probe(&runner_only, |_| false), None);
+        assert_eq!(missing_probe(&Value::Null, |_| false), None);
     }
 
     #[test]

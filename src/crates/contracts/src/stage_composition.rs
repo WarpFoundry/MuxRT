@@ -117,6 +117,7 @@ impl StageComposition {
                             requires: slot.requires.clone(),
                             provider: slot.provider.clone(),
                             cardinality: Cardinality::from_optional(slot.optional),
+                            needs_warmup: false,
                         };
                         (name.clone(), import)
                     })
@@ -132,6 +133,7 @@ impl StageComposition {
                     offers: p.offers.clone(),
                     devices: p.devices.clone(),
                     requires_slots: p.requires_slots.clone(),
+                    warmup: p.warmup.clone(),
                 };
                 (id.clone(), export)
             })

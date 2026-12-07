@@ -9,6 +9,8 @@ pub struct Import {
     pub requires: Contract,
     pub provider: Option<String>,
     pub cardinality: Cardinality,
+    /// The consumer only works with a provider that registered a startup probe.
+    pub needs_warmup: bool,
 }
 
 /// A provider that can be bound to compatible slots.
@@ -19,6 +21,8 @@ pub struct Export {
     pub devices: Vec<String>,
     /// Slots of other nodes that must be bound with exactly this contract.
     pub requires_slots: BTreeMap<String, BTreeMap<String, Contract>>,
+    /// The startup probe this provider registered, if any.
+    pub warmup: Option<serde_json::Value>,
 }
 
 /// The composition a release declares. Provider IDs select implementations explicitly.
@@ -74,6 +78,10 @@ impl Input {
                     .get(id)
                     .with_context(|| format!("unknown provider {id} for {node}.{slot}"))?;
                 ensure!(
+                    !import.needs_warmup || export.warmup.is_some(),
+                    "{node}.{slot} requires a registered startup probe for {id}"
+                );
+                ensure!(
                     !id.is_empty() && import.requires.accepts(&export.offers),
                     "incompatible contract at {node}.{slot} for {id}"
                 );
@@ -117,6 +125,7 @@ mod tests {
             offers: contract(layout),
             devices: devices.iter().map(|d| d.to_string()).collect(),
             requires_slots: BTreeMap::new(),
+            warmup: None,
         }
     }
 
@@ -125,6 +134,7 @@ mod tests {
             requires: contract(layout),
             provider: provider.map(str::to_owned),
             cardinality,
+            needs_warmup: false,
         }
     }
 
@@ -185,6 +195,19 @@ mod tests {
         assert!(i.plan(&["cuda:0".into(), "cuda:1".into()]).is_ok());
         assert!(i.plan(&["cuda:0".into(), "cpu:0".into()]).is_err());
         assert!(i.plan(&[]).is_err());
+    }
+
+    #[test]
+    fn an_import_that_needs_a_probe_rejects_a_provider_without_one() {
+        let mut needy = import("padded", Some("p"), Cardinality::One);
+        needy.needs_warmup = true;
+        let mut probed = export("padded", &["cuda"]);
+        let unprobed = probed.clone();
+        probed.warmup = Some(serde_json::json!({"prompt": [1]}));
+        let with = |e: Export| input(vec![("a", "x", needy.clone())], vec![("p", e)]);
+        assert!(with(probed).plan(&["cuda:0".into()]).is_ok());
+        let error = with(unprobed).plan(&["cuda:0".into()]).unwrap_err();
+        assert!(format!("{error:#}").contains("requires a registered startup probe"));
     }
 
     #[test]

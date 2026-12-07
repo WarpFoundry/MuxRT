@@ -1,7 +1,7 @@
 """Compile package plugin declarations into plan data before any model code is imported."""
 
 from runtime.plugin_contract import (
-    RUNNER_ADAPTER_ROLES, keys_ok, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export,
+    LEGACY_ROLES, RUNNER_ADAPTER_ROLES, keys_ok, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export,
     stage_signature,
 )
 
@@ -46,8 +46,8 @@ def _runner_adapters(plan, target, release):
         source, entrypoint, _ = runner_adapter(role, plugin)
         if source == "package":
             release_entrypoint(entrypoint, release, role)
-        if role == "speculative_decoding" and role not in plan.get("plugin_warmups", {}):
-            raise ValueError("speculative_decoding requires a registered startup probe")
+        if LEGACY_ROLES[role]["needs_probe"] and role not in plan.get("plugin_warmups", {}):
+            raise ValueError(f"{role} requires a registered startup probe")
         plan["options"][role] = plugin
 
 

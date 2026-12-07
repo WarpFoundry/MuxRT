@@ -123,10 +123,10 @@ src/plugins/        按能力分类，保持不变
 | 阶段 | 内容 | 验收 |
 | --- | --- | --- |
 | 1 | 新建 `plugin-core` crate，落地 `Activation { id, pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
-| 2 | 新建 `plugin-core`：`Input / Plan / Export / Import / Cardinality`，`stage_composition` 并入；旧字段走翻译层 | 旧模型包原样运行；同一计划由新旧两条路径解析结果逐项相同 |
-| 3 | 把 `runtime/planning/*` 的校验迁入 Rust，移除 `bind_target.py` 子进程 | 目录规划结果与 Python 版逐项一致；冷启动耗时不增加 |
+| 2 | `plugin-core` 增加 `Contract / Import / Export / Input / Plan`，`stage_composition` 的解析并入（**已完成**，`6dfc218`） | 原有 6 个 `stage_composition` 测试不改而通过；新增 4 个单元测试 |
+| 3 | **部分完成。** 3a：Python 与 Rust 两套放置校验用同一份 24 个用例对拍（`326a9ea`）；故意把契约比较改松后对拍报 3 处分歧，证明用例有效。3b、3c **未做**：`bind_target.py` 子进程、`worker_launch`、`device_binding`、`release` 保留 | 3a：两边对 24 个用例的接受/拒绝一致 |
 | 4 | 去掉 `src/compat` 与根 `plugins` 符号链接（**已完成**）；不做按模型类型重排，见 3.5 | 全部可运行测试通过，Python 与 Rust 基线不变 |
-| 5 | 接入 tvm-ffi：worker 内加载 `.so` 插件；先落一个 C++ 算子插件和一个 Rust 算子插件，由 Python 模型包调用；契约从 `__tvm_ffi__metadata_*` 读取 | 三语言互通测试；同一算子的 Python 与原生实现输出逐元素一致；段错误由平台恢复的测试 |
+| 5 | `stage_entrypoints` 增加 `source: tvm_ffi`，worker 内用 `tvm_ffi.load_module` 加载发布目录里的 `.so`（**已完成**，`31dc2e3`）。C++ 与 Rust 各一个算子，由 Python 路径调用。未做：从 `__tvm_ffi__metadata_*` 读契约 | 6 个测试通过：C++ 与 Rust 共享内存计算正确；路径逃逸被拒；异常变成 Python 错误；段错误只终止 worker 进程 |
 | 6 | 逐步把 `swiglu`、分页注意力等算子迁成原生插件 | 每个算子各自的吞吐不低于现有 Python/Triton 实现 |
 | 7（可选） | 接口形状与子类型兼容、`Many` 基数的实际使用（多个草稿或算子提供者） | 新增契约演进测试 |
 
@@ -145,3 +145,22 @@ src/plugins/        按能力分类，保持不变
 2. 旧声明是否保留翻译层（本设计假设保留，阶段 4 后评估移除）。
 3. 阶段 1 是否作为第一个动手项。
 4. 本文确认后，是否同步写入需求基线 `docs/requirements.md`。
+
+
+## 八、阶段 5 实测与未验证项
+
+环境：本机 CPU 张量，Python 3.12，`apache-tvm-ffi` 0.1.16，g++ 12.3.0，Rust 1.95.0。
+
+| 项目 | 结果 |
+|---|---|
+| 零拷贝 | 空核函数，张量从 4 B 到 537 MB，单次调用恒为 0.23 到 0.37 µs。没有随大小增长的拷贝 |
+| 大张量总开销 | 同一 `scale` 运算，插件比 `numpy.multiply` 慢 2.7 到 3.3 倍（16M 元素：22.3 ms 对 6.8 ms）。原因是我写的朴素标量循环，不是调用开销；真实算子应由 SIMD 或 GPU 核函数承担 |
+| 多线程 | **发现问题。** 调用 tvm-ffi 函数时多线程吞吐不升反降：1 线程 3.12 M 次/秒，2 线程 1.83，4 线程 0.97，8 线程 0.67。同样的 Python 空函数则恒为约 42 M 次/秒。吞吐随线程数下降，说明存在竞争，我没有查出根因（候选：GIL 与 FFI 层的往返切换，或绑定内部的锁）。目前 worker 单线程执行推理，这不影响现状，但在 worker 内用多线程并发调用插件之前必须先查清 |
+| 段错误 | 终止 worker 进程，退出码为 `-SIGSEGV`，宿主进程不受影响。这验证了"只在 worker 内加载"的决定 |
+
+**未验证：**
+
+- **GPU 张量。** 本机没有 torch 与 nvcc，尝试下载 torch 轮子超时。DLPack 的 GPU 路径、流同步和设备指针生命周期都没有测。这是阶段 6 迁移 `swiglu`、分页注意力之前的硬前提
+- **平台层恢复。** 测试只证明"worker 进程死亡、宿主不受影响"。"平台把崩溃的 worker 重新拉起并继续服务"依赖现有恢复路径，没有针对插件崩溃单独测
+- **契约读取。** `__tvm_ffi__metadata_*` 没有接入，`source: tvm_ffi` 的契约目前仍由 `stage_composition` 声明提供
+- **阶段 6、7** 未开始

@@ -5,14 +5,32 @@
 RUNNER_ADAPTER_ROLES = ("task_runner", "speculative_decoding")
 
 
+STAGE_EXPORT_SOURCES = ("installed", "tvm_ffi")
+
+
 def stage_export(entry):
-    """Return the source and module:function for one stage export."""
+    """Return the source and entrypoint for one stage export.
+
+    A bare string is a release module:function. `installed` names a module in
+    the worker interpreter. `tvm_ffi` names a native library in the release and
+    one function it exports through the tvm-ffi C ABI, as `path/lib.so:function`.
+    """
     if isinstance(entry, str):
         return "package", entry
     if (isinstance(entry, dict) and entry.keys() == {"source", "entrypoint"}
-            and entry["source"] == "installed" and isinstance(entry["entrypoint"], str)):
-        return "installed", entry["entrypoint"]
-    raise ValueError("stage export requires a release module:function or an installed entrypoint")
+            and entry["source"] in STAGE_EXPORT_SOURCES and isinstance(entry["entrypoint"], str)):
+        return entry["source"], entry["entrypoint"]
+    raise ValueError("stage export requires a release module:function, an installed entrypoint "
+                     "or a tvm_ffi library:function")
+
+
+def parse_native_entrypoint(entry):
+    library, sep, symbol = entry.rpartition(":") if isinstance(entry, str) else ("", "", "")
+    parts = library.split("/")
+    if (not sep or not symbol.isidentifier() or not library.endswith(".so")
+            or library.startswith("/") or "" in parts or ".." in parts):
+        raise ValueError("tvm_ffi entrypoint must name a release-relative .so file and function as path/lib.so:function")
+    return library, symbol
 
 
 class IncompatibleTarget(ValueError):

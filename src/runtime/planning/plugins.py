@@ -1,7 +1,7 @@
 """Compile package plugin declarations into plan data before any model code is imported."""
 
 from runtime.plugin_contract import (
-    RUNNER_ADAPTER_ROLES, parse_entrypoint, runner_adapter, stage_export,
+    RUNNER_ADAPTER_ROLES, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export,
 )
 
 # Compatibility for earlier callers of the catalog planner.
@@ -52,7 +52,11 @@ def configure_plugins(plan, target, release):
                     for slot in slots.values() if slot.get("provider") is not None}
         for provider, entrypoint in entries.items():
             source, entrypoint = stage_export(entrypoint)
-            if source == "installed" or provider not in selected:
+            if source == "tvm_ffi":
+                library, _ = parse_native_entrypoint(entrypoint)
+                if provider in selected and library not in release:
+                    raise ValueError(f"stage provider {provider} library {library} is missing from target files")
+            elif source == "installed" or provider not in selected:
                 parse_entrypoint(entrypoint)
             else:
                 release_entrypoint(entrypoint, release, f"stage provider {provider}")

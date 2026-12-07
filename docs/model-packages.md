@@ -606,6 +606,14 @@ To share a separately installed Python operator across releases, declare its imp
 }
 ```
 
+A provider can also be a native library loaded through the [tvm-ffi](https://github.com/apache/tvm-ffi) C ABI. Write it in C++ or Rust, ship the `.so` in the target files and declare it as a release-relative path and exported function:
+
+```json
+"stage_entrypoints": {"packed-verifier": {"source": "tvm_ffi", "entrypoint": "native/verify.so:prepare"}}
+```
+
+The worker loads the library with `tvm_ffi.load_module` and delivers the function through the same stage slot. Tensors cross by DLPack without a copy. Loading happens only in the worker process. A plugin exception arrives as a Python error. A plugin crash ends that worker and the platform recovers it like any other worker exit. Catalog construction rejects an absolute path, a `..` segment and a library missing from the target files. The worker interpreter needs the `tvm_ffi` package, and the plugin must build against the same tvm-ffi version. [Regression](../tests/plugins/tvm_ffi_stage.py)
+
 Install the module in the selected **worker interpreter**. Catalog discovery validates the declaration without importing it. The worker resolves only selected provider IDs at startup. A release module shadowing the installed import fails activation. Both forms deliver a callable through the same stage slot. The model decides when to invoke it and owns any borrowed buffers across a yield. An installed stage adds no per-request lookup or process hop. A memory profile fingerprints the selected installed module and its Python package initializers, including source and bytecode supplied by Python’s ZIP importer. The worker interpreter must already expose the archive on its import path. Declare separately changing implementation helpers in `memory_profile.python_modules`. Fused releases can keep their existing native or package-local entrypoints. [Service and SDK tests](../tests/plugins/stage_entrypoints.py)
 
 During a LOAD, slots selecting the same exported provider ID receive the same callable. This also applies when the module constructs a handle on attribute access. A later activation resolves its own set of exports. The package controls any state captured by its callables.

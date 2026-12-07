@@ -9,7 +9,7 @@ import sys
 from types import ModuleType
 
 from runtime.extension import load_module
-from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, parse_entrypoint, runner_adapter, stage_export
+from runtime.plugin_contract import RUNNER_ADAPTER_ROLES, parse_entrypoint, parse_native_entrypoint, runner_adapter, stage_export
 
 
 def exported_callable(module, symbol, entrypoint, role):
@@ -58,7 +58,21 @@ class ReleaseModules:
             return self.namespace
         return importlib.import_module(f"{self.namespace.__name__}.{name}")
 
+    def native_callable(self, entrypoint, role):
+        """Load a release library through tvm-ffi inside this worker process only."""
+        library, symbol = parse_native_entrypoint(entrypoint)
+        path = (self.directory / library).resolve()
+        if not path.is_relative_to(self.directory) or not path.is_file():
+            raise FileNotFoundError(f"{role} library {library} is not in the release")
+        try:
+            import tvm_ffi
+        except ImportError as error:
+            raise ImportError(f"{role} needs the tvm_ffi package in the worker interpreter") from error
+        return exported_callable(tvm_ffi.load_module(str(path)), symbol, entrypoint, role)
+
     def resolve_callable(self, source, entrypoint, role):
+        if source == "tvm_ffi":
+            return self.native_callable(entrypoint, role)
         if source == "installed":
             return installed_callable(entrypoint, role, self.directory)
         name, symbol = parse_entrypoint(entrypoint)

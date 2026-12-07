@@ -1,0 +1,14 @@
+[package]
+name = "rust_add"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.95"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Plugins build with a separate, newer toolchain from the platform workspace (1.88.0).
+tvm-ffi = { path = "@TVM_FFI_RUST@" }
+
+[workspace]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["src/crates/host-state", "src/crates/contracts", "src/crates/dispatch", "src/crates/muxrt"]
+members = ["src/crates/host-state", "src/crates/plugin-core", "src/crates/contracts", "src/crates/dispatch", "src/crates/muxrt"]
 
 [workspace.package]
 version = "0.1.0"

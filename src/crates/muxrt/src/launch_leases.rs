@@ -2,6 +2,7 @@
 //! Hold the launch-domain locks while inspecting or publishing these records.
 use anyhow::{Context, Result};
 use contracts::Memory;
+use plugin_core::activation::live_birth;
 use rustix::fs::{flock, FlockOperation};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, process::Command};
@@ -12,28 +13,6 @@ struct Record {
     pid: u32,
     amount: u64,
     birth: u64,
-}
-
-fn live_birth(pid: u32) -> Result<Option<u64>> {
-    let stat = match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.into()),
-    };
-    let mut fields = stat
-        .rsplit_once(')')
-        .context("invalid worker process stat")?
-        .1
-        .split_whitespace();
-    if matches!(fields.next(), Some("Z" | "X")) {
-        return Ok(None);
-    }
-    Ok(Some(
-        fields
-            .nth(18)
-            .context("missing worker birth time")?
-            .parse()?,
-    ))
 }
 
 fn dir(domain: &str) -> Result<PathBuf> {

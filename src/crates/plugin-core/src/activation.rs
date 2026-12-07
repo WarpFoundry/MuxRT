@@ -76,9 +76,14 @@ mod tests {
 
     #[test]
     fn exited_process_has_no_activation() {
-        let mut child = std::process::Command::new("true").spawn().unwrap();
+        // `cat` blocks on stdin, so the child is alive until the pipe closes.
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
         let pid = child.id();
         let live = Activation::of_live(pid).unwrap().unwrap();
+        drop(child.stdin.take());
         child.wait().unwrap();
         assert!(!live.is_live().unwrap());
         assert!(Activation::of_live(pid).unwrap().is_none());

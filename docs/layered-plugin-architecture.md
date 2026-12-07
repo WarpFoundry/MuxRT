@@ -76,11 +76,44 @@ plugins/            真实目录，去掉 compat 符号链接
   decoding/  kv/  operators/  devices/  http/
 ```
 
+### 3.6 多语言插件互通（Rust / C++ / Python）
+
+**两条边界，两种机制，互不替代：**
+
+| 边界 | 机制 | 原因 |
+| --- | --- | --- |
+| 平台 ↔ worker | 进程边界，保持现有 ABI 1 帧协议 | 崩溃隔离、显存独占额度、独立崩溃域是现有承诺，不能放弃 |
+| worker 内 插件 ↔ 插件 | 同进程，采用 `apache/tvm-ffi` 的稳定 C ABI | Rust、C++、Python 插件互相调用，张量用 DLPack 零拷贝 |
+
+不让 Rust 平台进程直接 `dlopen` 插件：插件崩溃会拖垮调度器，GPU 上下文也会混进同一进程。
+
+**导出约定。** 插件编译成共享库，用 `__tvm_ffi_<name>` 导出函数，用 `__tvm_ffi__metadata_<name>` 导出契约。C++ 用 `TVM_FFI_DLL_EXPORT_TYPED_FUNC`，Rust 用 `tvm_ffi_dll_export_typed_func!`，Python 侧用 `tvm_ffi.load_module(绝对路径)` 加载。契约（`Export`/`Import`）由加载期读取，运行期只做函数调用。
+
+**原型实测（`~/Desktop/infra/ref/tvm-proto`，tvm-ffi 0.1.16 / 源码 `05e3a7c`，本机 RTX 5060 Ti 同机，仅 CPU 张量）：**
+
+| 调用方 → 被调方 | 结果 | 每次调用 |
+| --- | --- | ---: |
+| Python → C++ | 输出写入 numpy 缓冲，正确 | 0.22 µs |
+| Python → Rust（cdylib） | 输出写入 numpy 缓冲，正确 | 0.25 µs |
+| Rust → C++ | 输出正确 | 0.012 µs |
+| 插件抛异常 | 异常带类型和消息传到调用方，宿主存活 | — |
+| 插件段错误 | **宿主进程被杀，退出码 139** | — |
+
+测量的是小张量（1 个元素）的纯调用开销，不含计算；Python 空函数调用基线 0.03 µs。未测 GPU 张量、大张量与多线程。
+
+**结论与约束：**
+1. 三语言互通可行，调用开销低于 worker 内一次 Python 函数调用的量级，不构成热路径负担。
+2. 段错误会杀死宿主。这证实了不能在平台进程里加载插件；同进程互通只发生在 worker 内，worker 崩溃由平台按现有机制恢复。
+3. 异常能安全跨语言，插件应用异常报告可恢复错误，不要靠崩溃。
+4. Rust 绑定要求 Rust 1.95、edition 2024，而 MuxRT 现用 1.88.0。**插件**可以用独立工具链构建成 `.so`（原型即如此，用 1.95.0 并存安装），**平台工作区不升级**。
+5. 依赖风险：tvm-ffi 处于 `0.X.Y` 阶段，X 变动即 C ABI 破坏；Rust 绑定标注 Experimental。必须固定版本，并把 `libtvm_ffi.so` 随发布一起分发。Python 包 `apache-tvm-ffi` 最新 0.1.16，与克隆的源码 0.1.17 相差一个版本。
+
 ## 四、不做什么
 
 - 不改 `dispatch`（调度器）和 worker 热路径。
 - 不引入逐调用的 Host 准入、两阶段日志、JSON Schema 校验；这些属于 Maka 的 Agent 场景，不适合逐 token 路径。
-- 首版插件实现仍是 Python，只迁移声明、校验、绑定。
+- 阶段 1 到 4 插件实现仍是 Python，只迁移声明、校验、绑定；原生插件从阶段 5 起接入。
+- 不在平台进程内加载插件，不升级平台工作区的 Rust 版本。
 
 ## 五、分阶段计划
 
@@ -92,18 +125,22 @@ plugins/            真实目录，去掉 compat 符号链接
 | 2 | 新建 `plugin-core`：`Input / Plan / Export / Import / Cardinality`，`stage_composition` 并入；旧字段走翻译层 | 旧模型包原样运行；同一计划由新旧两条路径解析结果逐项相同 |
 | 3 | 把 `runtime/planning/*` 的校验迁入 Rust，移除 `bind_target.py` 子进程 | 目录规划结果与 Python 版逐项一致；冷启动耗时不增加 |
 | 4 | 插件目录按模型类型重排，去掉 `src/compat` | 全部测试通过；388 条生成序列逐 token 一致 |
-| 5（可选） | 接口形状与子类型兼容、`Many` 基数的实际使用（多个草稿或算子提供者） | 新增契约演进测试 |
+| 5 | 接入 tvm-ffi：worker 内加载 `.so` 插件；先落一个 C++ 算子插件和一个 Rust 算子插件，由 Python 模型包调用；契约从 `__tvm_ffi__metadata_*` 读取 | 三语言互通测试；同一算子的 Python 与原生实现输出逐元素一致；段错误由平台恢复的测试 |
+| 6 | 逐步把 `swiglu`、分页注意力等算子迁成原生插件 | 每个算子各自的吞吐不低于现有 Python/Triton 实现 |
+| 7（可选） | 接口形状与子类型兼容、`Many` 基数的实际使用（多个草稿或算子提供者） | 新增契约演进测试 |
 
 ## 六、风险
 
 - 向后兼容：翻译层必须覆盖 `docs/model-packages.md` 的 ABI 1 声明。
 - 性能回归：每阶段重跑 8B 解码和四模型同卡基线，不得低于现有记录。
 - 测试迁移：涉及声明字段的 Python 测试量大（如 `speculative_decoding` 在测试中约 995 处引用），多为机械替换。
-- 阶段 1 的 `epoch` 若与 `AllocationGeneration` 语义重叠，需要先厘清命名。
+- 阶段 1 的 `epoch` 若与 `dispatch/src/queue.rs` 的 `AllocationGeneration` 语义重叠，需要先厘清命名。
+- tvm-ffi 的 C ABI 在 `0.X.Y` 阶段不稳定、Rust 绑定为实验性，需固定版本并随发布分发 `libtvm_ffi.so`。
+- GPU 张量经 DLPack 的互通、大张量和多线程下的开销未测，阶段 5 要先补测。
 
 ## 七、待确认
 
-1. 插件实现是否继续以 Python 为主（本设计假设是）。
+1. 阶段 1 到 4 插件实现以 Python 为主，阶段 5 起接入多语言原生插件（已按此执行）。
 2. 旧声明是否保留翻译层（本设计假设保留，阶段 4 后评估移除）。
 3. 阶段 1 是否作为第一个动手项。
 4. 本文确认后，是否同步写入需求基线 `docs/requirements.md`。

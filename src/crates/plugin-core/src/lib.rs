@@ -4,9 +4,11 @@
 //! * [`composition::Plan`] is derived from an `Input` for a set of devices.
 //! * [`activation::Activation`] names one launch of a worker.
 //! * [`legacy`] reads the old per-mechanism declarations as typed exports.
+//! * [`retire::Registry`] retires a failed or replaced provider together with what depends on it.
 //! * [`load::Pending`] is what a launch must confirm before it is published as [`load::Active`].
 pub mod activation;
 pub mod composition;
 pub mod contract;
 pub mod legacy;
 pub mod load;
+pub mod retire;

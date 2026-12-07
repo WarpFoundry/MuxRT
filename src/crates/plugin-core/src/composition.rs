@@ -57,6 +57,51 @@ fn supports(export: &Export, device: &str) -> bool {
 }
 
 impl Input {
+    /// For each bound provider, the providers bound in the slots it requires.
+    ///
+    /// A provider that declares `requires_slots` consumes what another bound provider supplies,
+    /// so it cannot outlive that provider. Order the result by dependency: a provider always
+    /// appears after everything it depends on.
+    pub fn dependencies(&self, plan: &Plan) -> Result<Vec<(String, Vec<String>)>> {
+        let mut deps: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+        for (node, slots) in &plan.bindings {
+            for (slot, id) in slots {
+                let required = &self.exports[id].requires_slots;
+                let entry = deps.entry(id.clone()).or_default();
+                for (peer_node, peer_slots) in required {
+                    for peer_slot in peer_slots.keys() {
+                        let bound = plan
+                            .bindings
+                            .get(peer_node)
+                            .and_then(|s| s.get(peer_slot))
+                            .with_context(|| {
+                                format!("{id} at {node}.{slot} requires unbound {peer_node}.{peer_slot}")
+                            })?;
+                        if bound != id {
+                            entry.insert(bound.clone());
+                        }
+                    }
+                }
+            }
+        }
+        let mut ordered: Vec<(String, Vec<String>)> = Vec::new();
+        let mut placed = std::collections::BTreeSet::new();
+        while ordered.len() < deps.len() {
+            let before = ordered.len();
+            for (id, needs) in &deps {
+                if !placed.contains(id) && needs.iter().all(|n| placed.contains(n)) {
+                    placed.insert(id.clone());
+                    ordered.push((id.clone(), needs.iter().cloned().collect()));
+                }
+            }
+            ensure!(
+                ordered.len() > before,
+                "providers depend on each other in a cycle"
+            );
+        }
+        Ok(ordered)
+    }
+
     /// Check every selected provider against its slot and the devices, then bind them.
     pub fn plan(&self, compute: &[String]) -> Result<Plan> {
         let mut bindings = Bindings::new();
@@ -208,6 +253,58 @@ mod tests {
         assert!(with(probed).plan(&["cuda:0".into()]).is_ok());
         let error = with(unprobed).plan(&["cuda:0".into()]).unwrap_err();
         assert!(format!("{error:#}").contains("requires a registered startup probe"));
+    }
+
+    #[test]
+    fn dependencies_follow_requires_slots_and_come_out_in_dependency_order() {
+        let mut consumer = export("rows", &["cuda"]);
+        consumer.requires_slots = BTreeMap::from([(
+            "enc".into(),
+            BTreeMap::from([("turn".into(), contract("rows"))]),
+        )]);
+        let i = input(
+            vec![
+                ("in", "prep", import("rows", Some("prep"), Cardinality::One)),
+                (
+                    "enc",
+                    "turn",
+                    import("rows", Some("encoder"), Cardinality::One),
+                ),
+            ],
+            vec![("prep", consumer), ("encoder", export("rows", &["cuda"]))],
+        );
+        let plan = i.plan(&["cuda:0".into()]).unwrap();
+        let deps = i.dependencies(&plan).unwrap();
+        assert_eq!(
+            deps,
+            [
+                ("encoder".to_string(), vec![]),
+                ("prep".to_string(), vec!["encoder".to_string()])
+            ]
+        );
+    }
+
+    #[test]
+    fn providers_that_need_each_other_are_a_cycle() {
+        let need = |node: &str, slot: &str| {
+            BTreeMap::from([(
+                node.to_string(),
+                BTreeMap::from([(slot.to_string(), contract("rows"))]),
+            )])
+        };
+        let mut a = export("rows", &["cuda"]);
+        a.requires_slots = need("b", "y");
+        let mut b = export("rows", &["cuda"]);
+        b.requires_slots = need("a", "x");
+        let i = input(
+            vec![
+                ("a", "x", import("rows", Some("pa"), Cardinality::One)),
+                ("b", "y", import("rows", Some("pb"), Cardinality::One)),
+            ],
+            vec![("pa", a), ("pb", b)],
+        );
+        let plan = i.plan(&["cuda:0".into()]).unwrap();
+        assert!(format!("{:#}", i.dependencies(&plan).unwrap_err()).contains("cycle"));
     }
 
     #[test]

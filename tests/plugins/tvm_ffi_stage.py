@@ -34,31 +34,20 @@ from runtime.release_modules import ReleaseModules
 SELECTED = {"decode": {"scale": "cxx-scale", "add": "rust-add"}}
 
 
+sys.path.insert(0, str(ROOT / "tools"))
+import build_native_plugin
+
+
 def cxx_build(source, output):
-    flags = subprocess.check_output([sys.executable, "-m", "tvm_ffi.config", "--cxxflags", "--ldflags", "--libs"],
-                                    text=True).split()
-    library = next(f[2:] for f in flags if f.startswith("-L"))
-    subprocess.run(["g++", "-shared", "-fPIC", "-O2", str(source), "-o", str(output), *flags,
-                    f"-Wl,-rpath,{library}"], check=True, capture_output=True)
+    build_native_plugin.build(source, output)
 
 
 def cuda_build(source, output):
-    """Build with nvcc from CUDA_HOME (or the repo's baseline toolkit); None when unavailable."""
-    toolkit = os.environ.get("CUDA_HOME")
-    nvcc = Path(toolkit) / "bin/nvcc" if toolkit else shutil.which("nvcc")
-    if not nvcc or not Path(nvcc).is_file():
+    """Build with nvcc from CUDA_HOME or PATH; None when it is unavailable."""
+    try:
+        return build_native_plugin.build(source, output)
+    except build_native_plugin.ToolchainMissing:
         return None
-    root = Path(nvcc).parent.parent
-    flags = subprocess.check_output([sys.executable, "-m", "tvm_ffi.config", "--cxxflags", "--ldflags", "--libs"],
-                                    text=True).split()
-    library = next(f[2:] for f in flags if f.startswith("-L"))
-    cxx = [f for f in flags if f.startswith("-I")]
-    link = [f for f in flags if f.startswith("-l") or f.startswith("-L")]
-    run = subprocess.run([str(nvcc), "-shared", "-Xcompiler", "-fPIC", "-O2", "-std=c++20", "-arch=native",
-                          f"-I{root}/targets/x86_64-linux/include", *cxx, str(source), "-o", str(output),
-                          *link, f"-L{root}/targets/x86_64-linux/lib", "-lcudart_static",
-                          f"-Xlinker=-rpath={library}"], capture_output=True, text=True)
-    return output if run.returncode == 0 else None
 
 
 def rust_build(work):

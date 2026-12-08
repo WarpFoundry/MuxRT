@@ -1,7 +1,7 @@
 """Greedy proposal verification for decoders with host-visible token IDs."""
 
 
-from runtime.cooperation import run_slice
+from plugin_sdk.cooperation import run_slice
 
 
 def greedy_commit(proposed, target_tokens, remaining, stop_ids=()):

@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from runtime.cooperation import yield_requested
+from plugin_sdk.cooperation import yield_requested
 from plugins.decoding.draft_cache import DenseDraftCache
-from runtime.extension import PlanInputMismatch
+from plugin_sdk.extension import PlanInputMismatch
 from time import perf_counter, perf_counter_ns
 
 

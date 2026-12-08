@@ -80,7 +80,7 @@ class DSpark:
     def open_decode(self, payload, format_output=None):
         if (self.draft_context_limit is not None and
                 len(payload["input_ids"]) + payload["max_new_tokens"] > self.draft_context_limit):
-            from runtime.extension import PlanInputMismatch
+            from plugin_sdk.extension import PlanInputMismatch
             raise PlanInputMismatch("request exceeds the profiled DSpark draft cache context")
         return DecodeSession(self.rounds(payload), format_output)
 

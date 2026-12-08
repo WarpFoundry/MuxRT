@@ -67,7 +67,7 @@ def calibrate(plan, deployment_worker, native, margin):
     options = plan["options"]
     program = str(deployment_worker["program"])
     if "blob" in options and program.startswith("@release/"):
-        from runtime.controller import native_request
+        from plugin_sdk.controller import native_request
 
         # Run the release executable alongside its own libraries and graph files.
         # Local catalog sources are absolute. A configured shared cache is also honored.

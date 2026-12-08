@@ -4,7 +4,7 @@ import base64
 import wave
 
 from aiohttp import web
-from runtime.http_access import APIError, fields, name
+from plugin_sdk.http import APIError, fields, name
 
 
 def pcm_input(file):

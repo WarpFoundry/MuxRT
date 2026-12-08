@@ -1,5 +1,5 @@
 """Translate the text-only, non-streaming subset of Anthropic Messages."""
-from runtime.http_access import APIError, chat_input, fields, name, positive_int, text_content
+from plugin_sdk.http import APIError, chat_input, fields, name, positive_int, text_content
 
 PLUGIN_ID = "anthropic"
 HTTP_ABI = 1

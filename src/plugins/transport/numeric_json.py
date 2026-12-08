@@ -5,7 +5,7 @@ from operator import is_
 
 from pydantic_core import to_json
 
-from runtime.worker_frames import encode_frame
+from plugin_sdk.frames import encode_frame
 
 
 def _plain_json(value):

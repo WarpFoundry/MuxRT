@@ -1,5 +1,5 @@
 """Native model tasks, incremental input and explicit cancellation using the engine request schema."""
-from runtime.http_access import APIError, checked, fields, name
+from plugin_sdk.http import APIError, checked, fields, name
 
 PLUGIN_ID = "native"
 HTTP_ABI = 1

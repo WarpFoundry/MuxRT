@@ -5,7 +5,7 @@ import struct
 import time
 
 from .audio import read_audio_form, transcribe
-from runtime.http_access import APIError, chat_input, checked, fields, name, positive_int, text_content
+from plugin_sdk.http import APIError, chat_input, checked, fields, name, positive_int, text_content
 
 PLUGIN_ID = "openai"
 HTTP_ABI = 1

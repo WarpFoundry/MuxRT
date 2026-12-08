@@ -86,6 +86,16 @@ def python_violations():
             top = module.split(".")[0]
             if top in REPO_TOP and top not in PLUGIN_ALLOWED:
                 found.add(f"py-plugin-imports-host {rel(path)} {module}")
+    # Profiling manifests name the modules a module depends on, so they follow the same rules.
+    for path in files(PLATFORM_PY, "muxrt-profile.json"):
+        for module in sum(json.loads(path.read_text()).values(), []):
+            if module.split(".")[0] == "plugins":
+                found.add(f"py-platform-profiles-plugin {rel(path)} {module}")
+    for path in files(PLUGIN_PY, "muxrt-profile.json"):
+        for module in sum(json.loads(path.read_text()).values(), []):
+            top = module.split(".")[0]
+            if top in REPO_TOP and top not in PLUGIN_ALLOWED:
+                found.add(f"py-plugin-profiles-host {rel(path)} {module}")
     return found
 
 

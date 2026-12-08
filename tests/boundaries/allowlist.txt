@@ -8,6 +8,10 @@ py-platform-imports-plugin src/runtime/worker_memory.py plugins.devices.cuda.dev
 py-platform-names-plugin src/runtime/device_plugins.py
 py-platform-names-plugin src/runtime/python_identity.py
 py-platform-names-plugin src/runtime/worker_memory.py
+py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.continuations
+py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.linear
+py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.verification
+py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.devices.cuda.kv_pages
 py-platform-vendor src/runtime/checkpoint_weights.py
 py-platform-vendor src/runtime/device_plugins.py
 py-platform-vendor src/runtime/kv_pages.py
@@ -16,20 +20,6 @@ py-platform-vendor src/runtime/planning/stage_placement.py
 py-platform-vendor src/runtime/python_identity.py
 py-platform-vendor src/runtime/weight_renewal.py
 py-platform-vendor src/runtime/worker_memory.py
-py-plugin-imports-host src/plugins/decoding/dflash_block.py runtime.cooperation
-py-plugin-imports-host src/plugins/decoding/dflash_block.py runtime.extension
-py-plugin-imports-host src/plugins/decoding/dspark.py runtime.extension
-py-plugin-imports-host src/plugins/decoding/verification.py runtime.cooperation
-py-plugin-imports-host src/plugins/devices/cuda/device_plugin.py runtime.checkpoint_weights
-py-plugin-imports-host src/plugins/devices/cuda/weight_context.py runtime.checkpoint_weights
-py-plugin-imports-host src/plugins/devices/intel_npu/device_plugin.py runtime.extension
-py-plugin-imports-host src/plugins/devices/intel_npu/profiling.py runtime.controller
-py-plugin-imports-host src/plugins/http/anthropic/adapter.py runtime.http_access
-py-plugin-imports-host src/plugins/http/native/adapter.py runtime.http_access
-py-plugin-imports-host src/plugins/http/openai/adapter.py runtime.http_access
-py-plugin-imports-host src/plugins/http/openai/audio.py runtime.http_access
-py-plugin-imports-host src/plugins/tasks/one_shot.py runtime.forward
-py-plugin-imports-host src/plugins/transport/numeric_json.py runtime.worker_frames
 rust-host-vendor src/crates/muxrt/src/deployment.rs
 rust-host-vendor src/crates/muxrt/src/deployment/selection.rs
 rust-host-vendor src/crates/muxrt/src/install.rs

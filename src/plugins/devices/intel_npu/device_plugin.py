@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from runtime.extension import IncompatibleTarget
+from plugin_sdk.extension import IncompatibleTarget
 from .inventory import inventory
 from .port_types import resident_storage
 

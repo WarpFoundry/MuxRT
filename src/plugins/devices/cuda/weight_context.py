@@ -1,6 +1,6 @@
 """Supply one budgeted weight store to an opted-in CUDA model package."""
 
-from runtime.checkpoint_weights import CheckpointWeights
+from plugin_sdk.weights import CheckpointWeights
 
 
 def load_context(plan):

@@ -57,6 +57,26 @@ fn supports(export: &Export, device: &str) -> bool {
 }
 
 impl Input {
+    /// Combine two declarations into one that a single `plan` judges. Node names and provider
+    /// IDs must not collide: a silent overwrite would let one declaration change the other.
+    pub fn merge(mut self, other: Input) -> Result<Input> {
+        for (node, slots) in other.nodes {
+            ensure!(
+                !self.nodes.contains_key(&node),
+                "node {node} is declared twice"
+            );
+            self.nodes.insert(node, slots);
+        }
+        for (id, export) in other.exports {
+            ensure!(
+                !self.exports.contains_key(&id),
+                "provider {id} is declared twice"
+            );
+            self.exports.insert(id, export);
+        }
+        Ok(self)
+    }
+
     /// For each bound provider, the providers bound in the slots it requires.
     ///
     /// A provider that declares `requires_slots` consumes what another bound provider supplies,
@@ -253,6 +273,27 @@ mod tests {
         assert!(with(probed).plan(&["cuda:0".into()]).is_ok());
         let error = with(unprobed).plan(&["cuda:0".into()]).unwrap_err();
         assert!(format!("{error:#}").contains("requires a registered startup probe"));
+    }
+
+    #[test]
+    fn merging_refuses_a_name_declared_twice_and_plans_both_halves_at_once() {
+        let one = input(
+            vec![("a", "x", import("rows", Some("p"), Cardinality::One))],
+            vec![("p", export("rows", &["cuda"]))],
+        );
+        let two = input(
+            vec![("b", "y", import("rows", Some("q"), Cardinality::One))],
+            vec![("q", export("rows", &["cuda"]))],
+        );
+        let merged = one.clone().merge(two.clone()).unwrap();
+        let plan = merged.plan(&["cuda:0".into()]).unwrap();
+        assert_eq!(plan.bindings.len(), 2);
+        assert!(format!("{:#}", one.clone().merge(one).unwrap_err()).contains("declared twice"));
+        let clash = input(vec![], vec![("p", export("rows", &["cuda"]))]);
+        assert!(two.merge(clash.clone()).is_ok());
+        assert!(input(vec![], vec![("p", export("rows", &["cuda"]))])
+            .merge(clash)
+            .is_err());
     }
 
     #[test]

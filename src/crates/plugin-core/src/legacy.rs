@@ -140,6 +140,33 @@ pub fn exports(options: &Value, result_encoder: Option<&str>) -> Result<Vec<Decl
     Ok(out)
 }
 
+/// Node that holds the whole-worker roles. The `@` keeps it apart from any stage a package names.
+pub const WORKER_NODE: &str = "@worker";
+
+/// Provider ID of a whole-worker role inside a combined [`Input`].
+pub fn role_provider(field: &str) -> String {
+    format!("{WORKER_NODE}.{field}")
+}
+
+/// Every `stage_entrypoints` key must name a provider the release declares. An entry for an
+/// unknown provider could never be bound and is almost always a typo.
+pub fn check_entrypoint_owners<'a>(
+    options: &Value,
+    providers: impl IntoIterator<Item = &'a str>,
+) -> Result<()> {
+    let Some(entries) = options.get("stage_entrypoints") else {
+        return Ok(());
+    };
+    let entries = entries
+        .as_object()
+        .context("stage_entrypoints must map declared stage provider IDs to entrypoints")?;
+    let known: std::collections::BTreeSet<&str> = providers.into_iter().collect();
+    if let Some(unknown) = entries.keys().find(|k| !known.contains(k.as_str())) {
+        bail!("stage_entrypoints must map declared stage provider IDs to entrypoints: {unknown} is not declared");
+    }
+    Ok(())
+}
+
 /// Express the whole-worker roles a target declares as an [`Input`], so one planner judges them.
 ///
 /// Each declared role is a node slot that requires the role's contract and is bound to the
@@ -162,17 +189,17 @@ pub fn input(
         if !declared {
             continue;
         }
-        input.nodes.entry("worker".into()).or_default().insert(
+        input.nodes.entry(WORKER_NODE.into()).or_default().insert(
             role.field.into(),
             Import {
                 requires: contract(role.contract),
-                provider: Some(role.field.into()),
+                provider: Some(role_provider(role.field)),
                 cardinality: Cardinality::One,
                 needs_warmup: role.needs_probe,
             },
         );
         input.exports.insert(
-            role.field.into(),
+            role_provider(role.field),
             Export {
                 offers: contract(role.contract),
                 devices: compute.to_vec(),
@@ -273,7 +300,37 @@ mod tests {
         )
         .plan(&compute)
         .unwrap();
-        assert_eq!(plan.bindings["worker"]["result_encoder"], "result_encoder");
+        assert_eq!(
+            plan.bindings[WORKER_NODE]["result_encoder"],
+            "@worker.result_encoder"
+        );
+    }
+
+    #[test]
+    fn a_stage_entrypoint_must_belong_to_a_declared_provider() {
+        let options = json!({"stage_entrypoints": {"known": "a:f", "typo": "b:g"}});
+        assert!(check_entrypoint_owners(&options, ["known", "typo", "more"]).is_ok());
+        let error = check_entrypoint_owners(&options, ["known"]).unwrap_err();
+        assert!(format!("{error:#}").contains("typo is not declared"));
+        assert!(check_entrypoint_owners(&Value::Null, []).is_ok());
+        assert!(check_entrypoint_owners(&json!({"stage_entrypoints": []}), []).is_err());
+    }
+
+    #[test]
+    fn a_package_naming_the_worker_node_is_refused_instead_of_overwriting_a_role() {
+        let compute = vec!["cpu:0".to_string()];
+        let role = input(
+            &json!({"task_runner": {"entrypoint": "t:a"}}),
+            None,
+            &BTreeMap::new(),
+            &compute,
+        );
+        assert!(role.clone().merge(Input::default()).is_ok());
+        let mut squatter = Input::default();
+        squatter.nodes.insert(WORKER_NODE.into(), BTreeMap::new());
+        let error = role.clone().merge(squatter).unwrap_err();
+        assert!(format!("{error:#}").contains("declared twice"));
+        assert!(role.clone().merge(role).is_err());
     }
 
     #[test]

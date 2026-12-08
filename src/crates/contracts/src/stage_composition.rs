@@ -62,6 +62,10 @@ pub fn validate_probe_cases(
 }
 
 impl StageComposition {
+    pub fn provider_ids(&self) -> impl Iterator<Item = &str> {
+        self.providers.keys().map(String::as_str)
+    }
+
     /// Only bound slots constrain the host protocol used for this instance.
     pub fn placement(
         &self,
@@ -70,7 +74,13 @@ impl StageComposition {
         backing: MemoryBacking,
     ) -> Result<StageBindings> {
         let (bindings, _) = self.activation(compute, unconditional)?;
-        for (stage, slots) in &bindings {
+        self.check_backing(&bindings, backing)?;
+        Ok(bindings)
+    }
+
+    /// Every bound provider must support the memory backing the host will use.
+    pub fn check_backing(&self, bindings: &StageBindings, backing: MemoryBacking) -> Result<()> {
+        for (stage, slots) in bindings {
             for (slot, id) in slots {
                 let provider = &self.providers[id];
                 if let Some(allowed) = &provider.memory_backings {
@@ -82,7 +92,7 @@ impl StageComposition {
                 }
             }
         }
-        Ok(bindings)
+        Ok(())
     }
 
     /// Reused providers are prepared once per worker, even if several slots bind them.

@@ -19,20 +19,33 @@ impl Plan {
 
     /// Check the selected providers and their startup probes for a known backing protocol.
     pub fn validate_stage_backing(&self, backing: MemoryBacking) -> Result<()> {
-        plugin_core::legacy::input(
+        // The whole-worker roles and the release's stage composition are one declaration, so a
+        // single planner binds, checks contracts and devices, and rejects a role that lacks its probe.
+        plugin_core::legacy::check_entrypoint_owners(
+            &self.options,
+            self.stage_composition
+                .iter()
+                .flat_map(|composition| composition.provider_ids()),
+        )?;
+        let mut input = plugin_core::legacy::input(
             &self.options,
             self.result_encoder.as_deref(),
             &self.plugin_warmups,
             &self.compute,
-        )
-        .plan(&self.compute)?;
+        );
+        if let Some(composition) = &self.stage_composition {
+            input = input.merge(composition.to_input())?;
+        }
+        let plan = input.plan(&self.compute)?;
         crate::validate_probe_cases(
             &self.plugin_warmup_cases,
             &self.plugin_warmups,
             self.stage_composition.as_ref(),
         )?;
         if let Some(composition) = &self.stage_composition {
-            composition.placement(&self.compute, &self.plugin_warmups, backing)?;
+            let mut stages = plan.bindings;
+            stages.remove(plugin_core::legacy::WORKER_NODE);
+            composition.check_backing(&stages, backing)?;
         }
         Ok(())
     }

@@ -1,0 +1,5 @@
+{
+  "unmarked_catalog_worker_memory": {
+    "cuda": "plugins.devices.cuda.device_plugin"
+  }
+}

@@ -101,8 +101,14 @@ def identity():
         # The managed worker drives calibration and reads CUDA peaks through its
         # installed sampler. A release digest covers neither implementation.
         dependencies.extend(("runtime.package_worker", "runtime.task_worker"))
-        if os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER", "plugins.devices.cuda.device_plugin") == "plugins.devices.cuda.device_plugin":
-            dependencies.append("plugins.devices.cuda.device_plugin")
+        # An unmarked catalog implies the frozen ABI 1 allocator. Inline (-c) probes have no
+        # file to read it from and already forfeit identity because dependencies are set.
+        if "__file__" in globals():
+            selected = os.environ.get("MUXRT_WORKER_MEMORY_PROVIDER")
+            legacy = json.loads(Path(__file__).with_name("abi1_legacy.json").read_text())
+            for provider in legacy["unmarked_catalog_worker_memory"].values():
+                if selected in (None, provider):
+                    dependencies.append(provider)
     if modules or dependencies:
         if "__file__" not in globals():
             return None

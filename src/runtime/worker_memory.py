@@ -1,6 +1,19 @@
 """Bind worker-local memory operations to the configured device implementation."""
 from importlib import import_module
+import json
 import os
+from pathlib import Path
+
+# Frozen ABI 1 table: which provider an unmarked catalog used for each pool family.
+ABI1_LEGACY = Path(__file__).with_name("abi1_legacy.json")
+
+
+def unmarked_provider(domain):
+    """The provider an ABI 1 catalog without a memory selection implied for this domain."""
+    family, colon, _ = domain.partition(":")
+    if not colon:
+        return None
+    return json.loads(ABI1_LEGACY.read_text())["unmarked_catalog_worker_memory"].get(family)
 
 
 def bind_worker_memory():
@@ -10,9 +23,9 @@ def bind_worker_memory():
     def provider(domain):
         if selected is not None:
             return import_module(selected)
-        # Original ABI 1 catalogs do not identify their CUDA allocator explicitly.
-        if domain.startswith("cuda:"):
-            return import_module("plugins.devices.cuda.device_plugin")
+        # Original ABI 1 catalogs do not identify their allocator explicitly.
+        if (legacy := unmarked_provider(domain)) is not None:
+            return import_module(legacy)
         raise ValueError(f"no worker memory provider selected for {domain}")
 
     return provider

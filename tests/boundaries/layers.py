@@ -34,7 +34,12 @@ PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-r
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
-ABI1_COMPAT = {"src/runtime/abi1.py", "src/crates/contracts/src/abi1.rs"}
+ABI1_COMPAT = {"src/runtime/abi1.py", "src/runtime/abi1_legacy.json", "src/crates/contracts/src/abi1.rs"}
+# The ABI 1 defaults table as shipped. Catalogs written before providers were declared rely on
+# it, so an entry may be removed once no such catalog is supported but never added or changed.
+ABI1_LEGACY_FROZEN = {
+    "unmarked_catalog_worker_memory": {"cuda": "plugins.devices.cuda.device_plugin"},
+}
 # Frozen ABI 1 module paths that external model packages import. Each one only re-exports a
 # plugin implementation under its old ``runtime.*`` name, so it may name the plugin, and platform
 # code must never import it: the shims exist for packages outside this repository alone.
@@ -105,6 +110,12 @@ def python_violations():
                 found.add(f"py-plugin-imports-host {rel(path)} {module}")
             elif module in SHIM_MODULES:
                 found.add(f"py-plugin-imports-abi1-shim {rel(path)} {module}")
+    # Data files are configuration the platform reads; only the frozen ABI 1 table may name a
+    # plugin, so platform code still learns plugin names from composition, never from itself.
+    for path in files(PLATFORM_PY, ".json"):
+        if path.name != "muxrt-profile.json" and rel(path) not in ABI1_COMPAT:
+            if PLUGIN_PATH.search(path.read_text()):
+                found.add(f"py-platform-names-plugin {rel(path)}")
     # Profiling manifests name the modules a module depends on, so they follow the same rules.
     for path in files(PLATFORM_PY, "muxrt-profile.json"):
         for key, modules in json.loads(path.read_text()).items():
@@ -172,6 +183,15 @@ class Boundaries(unittest.TestCase):
         found, listed = violations(), allowed()
         self.assertEqual(sorted(found - listed), [], "new layer violations")
         self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
+
+    def test_abi1_legacy_table_only_shrinks_and_names_existing_plugins(self):
+        table = json.loads((ROOT / "src/runtime/abi1_legacy.json").read_text())
+        for section, entries in table.items():
+            frozen = ABI1_LEGACY_FROZEN.get(section, {})
+            for key, module in entries.items():
+                self.assertEqual(frozen.get(key), module, f"{section}.{key} is not frozen ABI 1")
+                path = ROOT / "src" / (module.replace(".", "/") + ".py")
+                self.assertTrue(path.is_file(), f"{module} does not exist")
 
     def test_plugin_crates_never_depend_on_each_other_through_the_host(self):
         by_name = {p["name"]: p for p in cargo_metadata()}

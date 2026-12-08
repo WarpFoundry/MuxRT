@@ -1,9 +1,4 @@
 # Known layer violations. Each fix must delete its line; new lines are not accepted.
-py-platform-imports-plugin src/runtime/worker_memory.py plugins.devices.cuda.device_plugin
-py-platform-names-plugin src/runtime/python_identity.py
-py-platform-names-plugin src/runtime/worker_memory.py
-py-platform-vendor src/runtime/python_identity.py
-py-platform-vendor src/runtime/worker_memory.py
 rust-host-vendor src/crates/muxrt/src/deployment.rs
 rust-host-vendor src/crates/muxrt/src/deployment/selection.rs
 rust-host-vendor src/crates/muxrt/src/install.rs

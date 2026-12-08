@@ -2,7 +2,7 @@
 //! Device availability and the free memory at dispatch time are checked by their owners.
 use crate::{Catalog, MemoryBacking, Plan};
 use anyhow::{ensure, Context, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
@@ -14,13 +14,29 @@ impl Plan {
         } else {
             MemoryBacking::Unmanaged
         };
-        self.validate_stage_backing(backing)
+        let queues = self
+            .compute
+            .iter()
+            .filter_map(|q| Some((q.clone(), catalog.compute_devices.get(q)?.provider.clone())))
+            .collect();
+        self.plan_composition(backing, &queues).map(drop)
     }
 
     /// Check the selected providers and their startup probes for a known backing protocol.
     pub fn validate_stage_backing(&self, backing: MemoryBacking) -> Result<()> {
-        // The whole-worker roles and the release's stage composition are one declaration, so a
-        // single planner binds, checks contracts and devices, and rejects a role that lacks its probe.
+        self.plan_composition(backing, &BTreeMap::new()).map(drop)
+    }
+
+    /// Plan the worker's whole composition: its roles, the release's stages and the device
+    /// provider serving each compute queue (`queue -> provider`, where the catalog names one).
+    ///
+    /// The three are one declaration, so a single planner binds them, checks contracts and
+    /// devices, and rejects a role that lacks its probe.
+    pub fn plan_composition(
+        &self,
+        backing: MemoryBacking,
+        queues: &BTreeMap<String, String>,
+    ) -> Result<plugin_core::composition::Plan> {
         plugin_core::legacy::check_entrypoint_owners(
             &self.options,
             self.stage_composition
@@ -36,6 +52,7 @@ impl Plan {
         if let Some(composition) = &self.stage_composition {
             input = input.merge(composition.to_input())?;
         }
+        plugin_core::devices::bind(&mut input, queues, &self.compute)?;
         let plan = input.plan(&self.compute)?;
         crate::validate_probe_cases(
             &self.plugin_warmup_cases,
@@ -43,11 +60,12 @@ impl Plan {
             self.stage_composition.as_ref(),
         )?;
         if let Some(composition) = &self.stage_composition {
-            let mut stages = plan.bindings;
+            let mut stages = plan.bindings.clone();
             stages.remove(plugin_core::legacy::WORKER_NODE);
+            stages.remove(plugin_core::devices::NODE);
             composition.check_bound(&stages, &self.plugin_warmups, backing)?;
         }
-        Ok(())
+        Ok(plan)
     }
 
     pub fn validate_resources(&self, catalog: &Catalog) -> Result<()> {

@@ -5,5 +5,5 @@
   "forward": ["runtime.forward"],
   "frames": ["runtime.worker_frames"],
   "http": ["runtime.http_access"],
-  "weights": ["runtime.checkpoint_weights"]
+  "weights": ["runtime.renewal", "runtime.residency"]
 }

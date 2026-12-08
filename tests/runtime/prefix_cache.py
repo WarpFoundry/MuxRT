@@ -7,7 +7,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from runtime.kv_pages import KVPagePool, PageTable
 from runtime.prefix_cache import PrefixCache
-from runtime.placement import SessionStorage, storages
+from runtime.residency import SessionStorage, storages
 
 
 def test_radix():

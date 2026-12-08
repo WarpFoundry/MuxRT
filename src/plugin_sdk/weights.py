@@ -1,5 +1,6 @@
-"""Checkpoint weights and their memory budgets."""
+"""Device-neutral weight residency primitives for device plugins."""
 
-from runtime.checkpoint_weights import CheckpointWeights, check_weight_budgets
+from runtime.renewal import MIB, WeightLoan, WeightRenewal
+from runtime.residency import SessionStorage, WeightResidency, storages
 
-__all__ = ["CheckpointWeights", "check_weight_budgets"]
+__all__ = ["MIB", "SessionStorage", "WeightLoan", "WeightRenewal", "WeightResidency", "storages"]

@@ -35,6 +35,15 @@ VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
 ABI1_COMPAT = {"src/runtime/abi1.py", "src/crates/contracts/src/abi1.rs"}
+# Frozen ABI 1 module paths that external model packages import. Each one only re-exports a
+# plugin implementation under its old ``runtime.*`` name, so it may name the plugin, and platform
+# code must never import it: the shims exist for packages outside this repository alone.
+ABI1_SHIMS = {
+    f"src/runtime/{name}.py"
+    for name in ("checkpoint_weights", "continuations", "kv_pages", "linear_speculation",
+                 "placement", "speculation", "weight_renewal")
+}
+SHIM_MODULES = {path[4:-3].replace("/", ".") for path in ABI1_SHIMS}
 PLUGIN_PATH = re.compile(r"(src/plugins|plugins/devices|\bplugins\.[a-z_]+)")
 
 
@@ -70,9 +79,14 @@ def python_violations():
     found = set()
     for path in files(PLATFORM_PY, ".py"):
         tree = ast.parse(path.read_text(), str(path))
+        shim = rel(path) in ABI1_SHIMS
         for module in imported(tree):
             top = strip_src(module).split(".")[0]
-            if top == "plugins":
+            if strip_src(module) in SHIM_MODULES:
+                found.add(f"py-platform-imports-abi1-shim {rel(path)} {strip_src(module)}")
+            elif top == "plugins" and shim:
+                continue
+            elif top == "plugins":
                 found.add(f"py-platform-imports-plugin {rel(path)} {strip_src(module)}")
             elif top in ("tools", "examples", "products"):
                 found.add(f"py-platform-imports-product {rel(path)} {strip_src(module)}")
@@ -80,7 +94,7 @@ def python_violations():
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if PLUGIN_PATH.search(node.value):
                     found.add(f"py-platform-names-plugin {rel(path)}")
-                if VENDOR.search(node.value) and rel(path) not in ABI1_COMPAT:
+                if VENDOR.search(node.value) and rel(path) not in ABI1_COMPAT | ABI1_SHIMS:
                     found.add(f"py-platform-vendor {rel(path)}")
     for path in files(PLUGIN_PY, ".py"):
         tree = ast.parse(path.read_text(), str(path))
@@ -89,11 +103,17 @@ def python_violations():
             top = module.split(".")[0]
             if top in REPO_TOP and top not in PLUGIN_ALLOWED:
                 found.add(f"py-plugin-imports-host {rel(path)} {module}")
+            elif module in SHIM_MODULES:
+                found.add(f"py-plugin-imports-abi1-shim {rel(path)} {module}")
     # Profiling manifests name the modules a module depends on, so they follow the same rules.
     for path in files(PLATFORM_PY, "muxrt-profile.json"):
-        for module in sum(json.loads(path.read_text()).values(), []):
-            if module.split(".")[0] == "plugins":
-                found.add(f"py-platform-profiles-plugin {rel(path)} {module}")
+        for key, modules in json.loads(path.read_text()).items():
+            # A shim's entry names the plugin it re-exports, so its identity follows that code.
+            if f"{rel(path.parent)}/{key}.py" in ABI1_SHIMS:
+                continue
+            for module in modules:
+                if module.split(".")[0] == "plugins":
+                    found.add(f"py-platform-profiles-plugin {rel(path)} {module}")
     for path in files(PLUGIN_PY, "muxrt-profile.json"):
         for module in sum(json.loads(path.read_text()).values(), []):
             top = module.split(".")[0]

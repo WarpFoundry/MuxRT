@@ -5,7 +5,7 @@ import sys
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
-from runtime.placement import WeightResidency, storages
+from runtime.residency import WeightResidency, storages
 
 
 def test_shared_views():
@@ -38,7 +38,7 @@ def test_release_matches_requested_size():
 
 
 def test_fractional_weight_loan():
-    from runtime.weight_renewal import MIB, WeightRenewal
+    from runtime.renewal import MIB, WeightRenewal
 
     sizes = {"left": MIB * 3 // 4, "right": MIB // 2}
     storage = WeightResidency({"cpu": sum(sizes.values())})
@@ -80,7 +80,7 @@ def test_fractional_weight_loan():
 
 def fragmented_cuda_weights(with_spare_segment):
     from runtime.kv_pages import KVPagePool
-    from runtime.placement import trim_cuda_memory
+    from plugins.devices.cuda.allocator_trim import trim_cuda_memory
 
     unit = 1048576
     storage = WeightResidency({"cuda": 4 * unit})

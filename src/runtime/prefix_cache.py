@@ -114,7 +114,7 @@ class PrefixCache:
         return node
 
     def remember(self, tokens, state, tensors, *, pooled=()):
-        from runtime.placement import storages
+        from runtime.residency import storages
 
         return self.remember_allocations(tokens, state, storages(tensors), storages(pooled))
 

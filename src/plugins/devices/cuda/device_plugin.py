@@ -70,7 +70,7 @@ def bind_package(queue, target, release):
     if set(policy) != {"cache_mib", "stream_mib"}:
         raise ValueError("checkpoint_weights requires cache_mib and stream_mib")
     cache, window = policy["cache_mib"], policy["stream_mib"]
-    from plugin_sdk.weights import check_weight_budgets
+    from plugins.devices.cuda.checkpoint_weights import check_weight_budgets
     check_weight_budgets(target, queue["id"], cache, window)
     return None, None, dict(package_context=str(Path(__file__).with_name("weight_context.py")),
                             weight_cache_mib=cache, weight_stream_mib=window)

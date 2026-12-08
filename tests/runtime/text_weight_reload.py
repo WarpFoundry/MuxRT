@@ -10,7 +10,8 @@ import torch
 load_qwen_sources()
 from weights import Weights
 from runtime.kv_pages import KVPagePool
-from runtime.placement import storages, trim_cuda_memory
+from plugins.devices.cuda.allocator_trim import trim_cuda_memory
+from runtime.residency import storages
 
 
 def trial(root, variant):

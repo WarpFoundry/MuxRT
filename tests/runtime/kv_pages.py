@@ -37,7 +37,7 @@ def run(kv_format):
         observed = attend(query[:, 13:], child, pool)
     torch.cuda.current_stream().wait_stream(stream)
     if quantized:
-        from runtime.placement import Transfers
+        from runtime.residency import Transfers
         archive = pool.export(child,Transfers())
         for plane,t in enumerate([x,value]):
             # Derive the reference per-position using the whole contiguous source.
@@ -81,7 +81,7 @@ def run(kv_format):
 
 
 def restore_retired_inference_page(layout):
-    from runtime.placement import Transfers
+    from runtime.residency import Transfers
     x = torch.arange(16, device="cuda", dtype=torch.float32).reshape(1, 4, 4)
     pool = KVPagePool(8, 512, layout)
     with torch.inference_mode():
@@ -100,7 +100,7 @@ def restore_retired_inference_page(layout):
 
 @torch.inference_mode()
 def private_partial_tail(layout):
-    from runtime.placement import Transfers
+    from runtime.residency import Transfers
 
     torch.manual_seed(7)
     key = torch.randn(1, 12, 16, dtype=torch.bfloat16, device="cuda")

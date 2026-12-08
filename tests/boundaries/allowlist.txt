@@ -1,21 +1,8 @@
 # Known layer violations. Each fix must delete its line; new lines are not accepted.
-py-platform-imports-plugin src/runtime/continuations.py plugins.decoding.continuations
-py-platform-imports-plugin src/runtime/kv_pages.py plugins.devices.cuda.kv_pages
-py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.linear
-py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.verification
-py-platform-imports-plugin src/runtime/speculation.py plugins.decoding.verification
 py-platform-imports-plugin src/runtime/worker_memory.py plugins.devices.cuda.device_plugin
 py-platform-names-plugin src/runtime/python_identity.py
 py-platform-names-plugin src/runtime/worker_memory.py
-py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.continuations
-py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.linear
-py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.verification
-py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.devices.cuda.kv_pages
-py-platform-vendor src/runtime/checkpoint_weights.py
-py-platform-vendor src/runtime/kv_pages.py
-py-platform-vendor src/runtime/placement.py
 py-platform-vendor src/runtime/python_identity.py
-py-platform-vendor src/runtime/weight_renewal.py
 py-platform-vendor src/runtime/worker_memory.py
 rust-host-vendor src/crates/muxrt/src/deployment.rs
 rust-host-vendor src/crates/muxrt/src/deployment/selection.rs

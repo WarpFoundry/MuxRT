@@ -2,6 +2,9 @@
   "id": "operators",
   "abi": 1,
   "package": "plugins.operators",
+  "model_types": [
+    "llm"
+  ],
   "exports": [
     "swiglu",
     "swiglu_native"

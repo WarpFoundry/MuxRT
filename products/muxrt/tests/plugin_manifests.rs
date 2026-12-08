@@ -1,5 +1,5 @@
 //! Every plugin unit the product ships declares a valid manifest, and the set is consistent.
-use plugin_core::manifest::{check_set, Manifest, FILE_NAME};
+use plugin_core::manifest::{check_set, Manifest, ANY_MODEL_TYPE, FILE_NAME};
 use std::path::{Path, PathBuf};
 
 fn plugins_root() -> PathBuf {
@@ -87,4 +87,30 @@ fn the_composition_ships_every_plugin_unit_once_by_manifest_id() {
     assert_eq!(shipped.len(), declared, "a plugin is shipped twice");
     ids.sort();
     assert_eq!(shipped, ids, "the composition and the plugin tree disagree");
+}
+
+#[test]
+fn every_plugin_unit_serves_model_types_from_the_product_vocabulary() {
+    let declaration = Path::new(env!("CARGO_MANIFEST_DIR")).join("composition.json");
+    let composition: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(declaration).unwrap()).unwrap();
+    let vocabulary: Vec<&str> = composition["model_types"]
+        .as_array()
+        .expect("composition declares its model-type vocabulary")
+        .iter()
+        .map(|t| t.as_str().unwrap())
+        .collect();
+    assert!(!vocabulary.contains(&ANY_MODEL_TYPE));
+    let mut paths = Vec::new();
+    find(&plugins_root(), &mut paths);
+    for path in &paths {
+        let manifest = Manifest::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for t in &manifest.model_types {
+            assert!(
+                t == ANY_MODEL_TYPE || vocabulary.contains(&t.as_str()),
+                "{}: model type {t} is not in the product vocabulary",
+                path.display()
+            );
+        }
+    }
 }

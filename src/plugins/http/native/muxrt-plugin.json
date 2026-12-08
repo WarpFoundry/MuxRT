@@ -2,6 +2,9 @@
   "id": "http.native",
   "abi": 1,
   "package": "plugins.http.native",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "adapter"
   ],

@@ -1,5 +1,12 @@
 {
   "abi": 1,
+  "model_types": [
+    "llm",
+    "asr",
+    "embedding",
+    "diffusion",
+    "omni"
+  ],
   "plugins": [
     "devices.cuda",
     "devices.host",

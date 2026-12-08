@@ -2,6 +2,9 @@
   "id": "transport",
   "abi": 1,
   "package": "plugins.transport",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "numeric_json"
   ],

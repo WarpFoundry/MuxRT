@@ -2,6 +2,9 @@
   "id": "devices.intel-npu",
   "abi": 1,
   "package": "plugins.devices.intel_npu",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "device_plugin",
     "inventory"

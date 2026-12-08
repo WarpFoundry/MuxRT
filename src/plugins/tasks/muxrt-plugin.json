@@ -2,6 +2,9 @@
   "id": "tasks",
   "abi": 1,
   "package": "plugins.tasks",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "one_shot"
   ],

@@ -2,6 +2,9 @@
   "id": "http.anthropic",
   "abi": 1,
   "package": "plugins.http.anthropic",
+  "model_types": [
+    "llm"
+  ],
   "exports": [
     "adapter"
   ],

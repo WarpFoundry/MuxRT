@@ -2,6 +2,11 @@
   "id": "http.openai",
   "abi": 1,
   "package": "plugins.http.openai",
+  "model_types": [
+    "llm",
+    "embedding",
+    "asr"
+  ],
   "exports": [
     "adapter",
     "audio"

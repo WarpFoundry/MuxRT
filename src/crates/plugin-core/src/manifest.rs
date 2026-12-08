@@ -18,6 +18,8 @@ pub const SUPPORTED_ABI: u32 = 1;
 pub const SDK_PACKAGE: &str = "plugin_sdk";
 /// The package every plugin implementation lives under.
 pub const PLUGIN_PACKAGE: &str = "plugins";
+/// The model type a unit declares when it serves every model type.
+pub const ANY_MODEL_TYPE: &str = "*";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +29,9 @@ pub struct Manifest {
     pub abi: u32,
     /// The Python package the unit owns, under `plugins`.
     pub package: String,
+    /// The model types the unit serves, from the product's vocabulary, or `["*"]` for every
+    /// type. The platform never interprets them; they let a product compose by model type.
+    pub model_types: Vec<String>,
     /// Modules of `package` that other code may import. Anything else is private.
     pub exports: Vec<String>,
     /// Fully qualified modules outside `package` that the unit imports.
@@ -107,6 +112,22 @@ impl Manifest {
         ensure!(
             self.package != PLUGIN_PACKAGE,
             "plugin {id} cannot own the whole {PLUGIN_PACKAGE} package"
+        );
+        ensure!(
+            !self.model_types.is_empty(),
+            "plugin {id} serves no model type"
+        );
+        let mut types = BTreeSet::new();
+        for t in &self.model_types {
+            ensure!(
+                t == ANY_MODEL_TYPE || is_identifier(t),
+                "plugin {id} model type {t:?} is not a lowercase name"
+            );
+            ensure!(types.insert(t), "plugin {id} serves model type {t} twice");
+        }
+        ensure!(
+            !types.contains(&ANY_MODEL_TYPE.to_owned()) || types.len() == 1,
+            "plugin {id} serves every model type; {ANY_MODEL_TYPE:?} must stand alone"
         );
         ensure!(!self.exports.is_empty(), "plugin {id} exports nothing");
         let mut exports = BTreeSet::new();
@@ -246,6 +267,7 @@ mod tests {
             id: id.into(),
             abi: 1,
             package: package.into(),
+            model_types: vec!["*".into()],
             exports: exports.iter().map(|s| s.to_string()).collect(),
             imports: imports.iter().map(|s| s.to_string()).collect(),
             native: vec![],
@@ -260,11 +282,12 @@ mod tests {
     #[test]
     fn a_manifest_parses_and_rejects_unknown_fields() {
         let text = r#"{"id": "devices.npu", "abi": 1, "package": "plugins.devices.npu",
-            "exports": ["device_plugin"], "imports": ["plugin_sdk.extension"],
+            "model_types": ["*"], "exports": ["device_plugin"], "imports": ["plugin_sdk.extension"],
             "native": ["native/Cargo.toml"], "device": {"provider": "npu", "entry": "device_plugin"}}"#;
         let parsed = Manifest::parse(text).unwrap();
         assert_eq!(parsed.device.unwrap().provider, "npu");
         assert!(Manifest::parse(&text.replace("\"abi\"", "\"extra\": 0, \"abi\"")).is_err());
+        assert!(Manifest::parse(&text.replace("\"model_types\": [\"*\"],", "")).is_err());
         assert!(
             error(Manifest::parse(&text.replace("\"abi\": 1", "\"abi\": 2"))).contains("ABI 2")
         );
@@ -298,6 +321,16 @@ mod tests {
             manifest("a", "plugins.a", &["m"], &["plugins.a.m"]),
             "its own module",
         );
+        let typed = |types: &[&str]| {
+            let mut m = ok.clone();
+            m.model_types = types.iter().map(|s| s.to_string()).collect();
+            m
+        };
+        typed(&["llm", "asr"]).validate().unwrap();
+        bad(typed(&[]), "no model type");
+        bad(typed(&["LLM"]), "lowercase name");
+        bad(typed(&["llm", "llm"]), "twice");
+        bad(typed(&["*", "llm"]), "stand alone");
         let mut escaped = ok.clone();
         escaped.native = vec!["../other/Cargo.toml".into()];
         bad(escaped, "inside the plugin");

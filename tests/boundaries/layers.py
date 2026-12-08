@@ -36,6 +36,9 @@ PLATFORM_NATIVE = "src/native"
 NATIVE_SDK = "src/native/include"
 PRODUCT_TOOLS = ["tools"]
 COMPOSITION_RESOLVER = "tools/composition.py"
+COMPOSITION = "products/muxrt/composition.json"
+# A unit serving every model type declares exactly this.
+ANY_MODEL_TYPE = "*"
 # Modules a plugin may import from inside the repository.
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
 REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "src", "tests"}
@@ -166,6 +169,8 @@ def manifest_violations():
     found = set()
     units = manifests()
     plugins_root = ROOT / PLUGIN_PY[0]
+    # Model types are product vocabulary: the platform never interprets them.
+    vocabulary = set(json.loads((ROOT / COMPOSITION).read_text()).get("model_types", ()))
 
     def owner_of_path(path):
         for parent in path.parents:
@@ -193,6 +198,13 @@ def manifest_violations():
         where = rel(directory / MANIFEST)
         if unit["package"] != strip_src(rel(directory).replace("/", ".")):
             found.add(f"py-plugin-manifest-package {where}")
+        types = unit.get("model_types")
+        if not isinstance(types, list) or not types or len(set(types)) != len(types) or (
+                ANY_MODEL_TYPE in types and types != [ANY_MODEL_TYPE]):
+            found.add(f"py-plugin-model-types {where}")
+        else:
+            for t in sorted(set(types) - vocabulary - {ANY_MODEL_TYPE}):
+                found.add(f"py-plugin-unknown-model-type {where} {t}")
         for export in unit["exports"]:
             if not ((directory / f"{export}.py").is_file() or (directory / export).is_dir()):
                 found.add(f"py-plugin-missing-export {where} {export}")
@@ -339,6 +351,20 @@ class Boundaries(unittest.TestCase):
             if name in by_name:
                 deps = {d["name"] for d in by_name[name]["dependencies"] if d.get("path")}
                 self.assertFalse(deps & PRODUCT_CRATES, f"{name} depends on a product or device plugin")
+
+
+    def test_every_model_type_composes_a_device_and_a_protocol(self):
+        # The plugin layer is sliced by model type: for each type the product names, the
+        # composition must ship at least one device provider and one HTTP protocol serving it.
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import composition
+        self.assertTrue(composition.model_types(), "the composition declares no model types")
+        for model_type in composition.model_types():
+            units = composition.for_model_type(model_type)
+            self.assertTrue(any("device" in m for m in units), f"{model_type}: no device")
+            self.assertTrue(any(m["package"].startswith("plugins.http.") for m in units),
+                            f"{model_type}: no HTTP protocol")
 
 
 if __name__ == "__main__":

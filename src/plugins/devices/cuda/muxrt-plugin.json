@@ -2,6 +2,9 @@
   "id": "devices.cuda",
   "abi": 1,
   "package": "plugins.devices.cuda",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "allocator_trim",
     "checkpoint_weights",

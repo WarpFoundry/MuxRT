@@ -2,6 +2,9 @@
   "id": "memory",
   "abi": 1,
   "package": "plugins.memory",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "deferred_snapshot",
     "engram"

@@ -2,6 +2,9 @@
   "id": "devices.shared",
   "abi": 1,
   "package": "plugins.devices",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "cuda_graph",
     "paged_attention"

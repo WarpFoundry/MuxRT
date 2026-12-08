@@ -2,6 +2,9 @@
   "id": "decoding",
   "abi": 1,
   "package": "plugins.decoding",
+  "model_types": [
+    "llm"
+  ],
   "exports": [
     "assisted",
     "continuations",

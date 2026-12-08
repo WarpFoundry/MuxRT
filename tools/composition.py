@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DECLARATION = Path("products/muxrt/composition.json")
 PLUGINS = Path("src/plugins")
 MANIFEST = "muxrt-plugin.json"
+ANY_MODEL_TYPE = "*"
 
 
 def read(root=ROOT):
@@ -42,6 +43,35 @@ def shipped(root=ROOT):
     if missing:
         raise ValueError(f"composition names plugins without a manifest: {', '.join(missing)}")
     return tuple(available[i] for i in read(root)["plugins"])
+
+
+def model_types(root=ROOT):
+    """The model types this product composes plugins for, in declaration order."""
+    return tuple(read(root).get("model_types", ()))
+
+
+def model_type_errors(manifest, vocabulary):
+    """Why a manifest's `model_types` does not fit the product vocabulary; empty when it does."""
+    types = manifest.get("model_types")
+    if not isinstance(types, list) or not types:
+        return ["declares no model types"]
+    if ANY_MODEL_TYPE in types:
+        return [] if types == [ANY_MODEL_TYPE] else [f"{ANY_MODEL_TYPE!r} must stand alone"]
+    return [f"unknown model type {t!r}" for t in types if t not in vocabulary]
+
+
+def for_model_type(model_type, root=ROOT):
+    """The shipped plugin units serving `model_type`, in declaration order."""
+    vocabulary = model_types(root)
+    if model_type not in vocabulary:
+        raise ValueError(f"the composition does not know model type {model_type}")
+    units = shipped(root)
+    for m in units:
+        errors = model_type_errors(m, vocabulary)
+        if errors:
+            raise ValueError(f"plugin {m['id']}: {'; '.join(errors)}")
+    return tuple(m for m in units if model_type in m["model_types"]
+                 or m["model_types"] == [ANY_MODEL_TYPE])
 
 
 def _module(manifest, export):

@@ -2,6 +2,9 @@
   "id": "devices.host",
   "abi": 1,
   "package": "plugins.devices.host",
+  "model_types": [
+    "*"
+  ],
   "exports": [
     "device_plugin"
   ],

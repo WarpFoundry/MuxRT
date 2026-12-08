@@ -145,6 +145,10 @@ impl Actor {
                             demand_warmup: (!matches!(a, Action::Prewarm { .. })
                                 && !worker.warmup_report().is_null())
                             .then(|| worker.warmup_report().clone()),
+                            providers: worker.activation().ok().flatten().and_then(|activation| {
+                                let order = plan.provider_order(&cat).ok()?;
+                                Some(super::providers::Admission { activation, order })
+                            }),
                         };
                         if let Some(handle) = HostCpu::open(worker.worker_pid()) {
                             let _ = counters.set(handle);

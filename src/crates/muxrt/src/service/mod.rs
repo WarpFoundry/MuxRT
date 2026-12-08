@@ -3,6 +3,7 @@ mod actor;
 mod events;
 mod host_cpu;
 mod model_directory;
+mod providers;
 mod relocation;
 mod startup;
 #[cfg(test)]
@@ -41,6 +42,8 @@ struct Startup {
     elapsed_ms: f64,
     load: Value,
     demand_warmup: Option<Value>,
+    /// The provider activations the worker serves; `None` when the process already exited.
+    providers: Option<providers::Admission>,
 }
 enum Event {
     Models(Reply),
@@ -96,6 +99,7 @@ fn drive(
     } = prepared;
     let (mut actors, mut clients) = (BTreeMap::new(), BTreeMap::new());
     let mut pending = BTreeMap::new();
+    let mut providers = providers::Providers::default();
     let mut drain = false;
     let journal = Journal::from_env();
     let mut memory_samplers = Vec::new();
@@ -163,7 +167,18 @@ fn drive(
                 Err(e) => return Err(e.into()),
             }
         };
-        for ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
+        for mut ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
+            if let Event::Loaded(index, startup) = &mut ev {
+                if let Some(admission) = startup.providers.take() {
+                    if let Err(error) = providers.admit(*index, admission) {
+                        journal.record(
+                            Level::Debug,
+                            "provider_admission_failed",
+                            || json!({"plan":cat.plans[*index].id,"error":format!("{error:#}")}),
+                        );
+                    }
+                }
+            }
             match &ev {
                 Event::Submit(job, ..) => {
                     let pinned;
@@ -205,6 +220,8 @@ fn drive(
             });
             last_probe = Instant::now();
         }
+        // A worker the service stopped tracking took its providers with it.
+        providers.reconcile(|plan| actors.contains_key(&plan));
         if drain {
             core.close_input_on_eof();
         }

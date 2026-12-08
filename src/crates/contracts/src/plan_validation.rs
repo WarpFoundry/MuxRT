@@ -7,6 +7,23 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        self.placed_composition(catalog).map(drop)
+    }
+
+    /// The providers this plan binds on its catalog placement, each with the providers it
+    /// depends on, in dependency order: a provider comes after everything it needs.
+    pub fn provider_order(&self, catalog: &Catalog) -> Result<Vec<(String, Vec<String>)>> {
+        let (input, plan) = self.placed_composition(catalog)?;
+        input.dependencies(&plan)
+    }
+
+    fn placed_composition(
+        &self,
+        catalog: &Catalog,
+    ) -> Result<(
+        plugin_core::composition::Input,
+        plugin_core::composition::Plan,
+    )> {
         let backing = if self.stage_composition.is_some() && self.fixed_memory.is_some() {
             MemoryBacking::fixed(
                 catalog.pool_domain(self.compute.first().context("missing compute queue")?)?,
@@ -19,7 +36,7 @@ impl Plan {
             .iter()
             .filter_map(|q| Some((q.clone(), catalog.compute_devices.get(q)?.provider.clone())))
             .collect();
-        self.plan_composition(backing, &queues).map(drop)
+        self.compose(backing, &queues)
     }
 
     /// Check the selected providers and their startup probes for a known backing protocol.
@@ -37,6 +54,17 @@ impl Plan {
         backing: MemoryBacking,
         queues: &BTreeMap<String, String>,
     ) -> Result<plugin_core::composition::Plan> {
+        self.compose(backing, queues).map(|(_, plan)| plan)
+    }
+
+    fn compose(
+        &self,
+        backing: MemoryBacking,
+        queues: &BTreeMap<String, String>,
+    ) -> Result<(
+        plugin_core::composition::Input,
+        plugin_core::composition::Plan,
+    )> {
         plugin_core::legacy::check_entrypoint_owners(
             &self.options,
             self.stage_composition
@@ -65,7 +93,7 @@ impl Plan {
             stages.remove(plugin_core::devices::NODE);
             composition.check_bound(&stages, &self.plugin_warmups, backing)?;
         }
-        Ok(plan)
+        Ok((input, plan))
     }
 
     pub fn validate_resources(&self, catalog: &Catalog) -> Result<()> {

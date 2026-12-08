@@ -14,7 +14,7 @@ from tests.harness.service import ROOT, chat
 def independent_buckets():
     import torch
 
-    sys.path.insert(0, str(ROOT / "plugins/devices"))
+    sys.path.insert(0, str(ROOT / "src/plugins/devices"))
     from cuda_graph import ProjectionGraphs
     from torch.nn.functional import linear
 

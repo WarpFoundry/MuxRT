@@ -15,7 +15,7 @@ from tests.harness.service import ROOT, call
 def catalog(args, variant, fmt):
     command = [
         sys.executable,
-        ROOT / "products/muxrt/tools/catalog.py",
+        ROOT / "src/products/muxrt/tools/catalog.py",
         args.base,
         "--python",
         args.python,

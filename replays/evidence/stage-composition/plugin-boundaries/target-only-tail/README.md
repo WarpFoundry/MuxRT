@@ -24,7 +24,7 @@ Each control proposed 22 tokens on the second case, with room for only one furth
 
 For the catalog comparison, use the same local deployment with two rows selecting the same package path and its `ar` and `dspark` profiles. Run `tools/catalog.py --deployment "$DEPLOYMENT"` from each checkout with a fixed inventory through `MUXRT_DEVICE_INVENTORY`. Time process startup through successful output, keep all returned plans and compare normalized catalogs.
 
-For the device comparison, use the original associative-rank short and long 8B packages. Materialize a separate release for each arm using the [release fixture](../../../../benchmarks/stage_composition/release_files.py) to replace just `dspark.py` with the corresponding version of [the decoder](../../../../../plugins/llm/decoding/dspark.py). Retain all other release files. Set `TMPDIR` to a local filesystem with adequate space for the model. Pin both workers to CPUs 0–7.
+For the device comparison, use the original associative-rank short and long 8B packages. Materialize a separate release for each arm using the [release fixture](../../../../benchmarks/stage_composition/release_files.py) to replace just `dspark.py` with the corresponding version of [the decoder](../../../../../src/plugins/llm/decoding/dspark.py). Retain all other release files. Set `TMPDIR` to a local filesystem with adequate space for the model. Pin both workers to CPUs 0–7.
 
 ```sh
 python3 -m replays.benchmarks.stage_composition.dflash_terminal target/release/muxrt \

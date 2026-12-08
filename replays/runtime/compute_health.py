@@ -28,7 +28,7 @@ def wait_for(read, predicate, *, timeout=8):
 def trial(root, package, python, binary, old):
     cat = json.loads(
         subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--python", python]
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--python", python]
         )
     )
     plans = {p["compute"][0].split(":")[0]: p for p in cat["plans"]}

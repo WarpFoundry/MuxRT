@@ -13,7 +13,7 @@ import openvino as ov
 from openvino import opset13 as op
 
 HERE = Path(__file__).resolve().parent
-GPU = HERE.parents[2] / "products/muxrt/examples/latent_denoiser"
+GPU = HERE.parents[2] / "src/products/muxrt/examples/latent_denoiser"
 
 
 def build(directory, compiler):

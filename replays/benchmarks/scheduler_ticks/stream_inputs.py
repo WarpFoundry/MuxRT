@@ -107,7 +107,7 @@ def replay(binary, repeats, client=None, *, separate=False, contested=False):
 
 if __name__ == "__main__":
     if sys.argv[1:] in (["--worker"], ["--worker", "--separate"]):
-        sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+        sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
         from runtime.task_worker import serve as worker
         receiver = Receiver()
         receiver.input_tick = "--separate" not in sys.argv[2:]

@@ -136,7 +136,7 @@ def main():
         env = dict(
             os.environ,
             MUXRT_MODEL_PYTHON=str(args.worker.absolute()),
-            MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
+            MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"),
             MUXRT_CACHE=str(folder / "cache"),
             OMP_NUM_THREADS="4",
             HF_HUB_OFFLINE="1",
@@ -144,13 +144,13 @@ def main():
         deployment = dict(
             models=[
                 dict(path=str(p.resolve()), prewarm=False)
-                for p in (args.asr, ROOT / "products/muxrt/examples/latent_denoiser")
+                for p in (args.asr, ROOT / "src/products/muxrt/examples/latent_denoiser")
             ]
         )
         p = folder / "deployment.json"
         p.write_text(json.dumps(deployment))
         catalog = subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", p,
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", p,
              *(["--step-slice-ms", str(args.step_slice_ms)] if args.step_slice_ms is not None else [])], env=env
         )
         for staged in (False, True, True, False):

@@ -29,7 +29,7 @@ def replay(deployment, binary):
         folder = Path(directory)
         env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"))
         config = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment], env=env))
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", deployment], env=env))
         plan, = config["plans"]
         outputs = {}
         with serve(folder, config, env, binary=binary) as sock:

@@ -1,6 +1,6 @@
 # Worker plugins and physical allocator domains
 
-The machine controller grants capacity in physical memory domains. The device provider resolves the CUDA domain for a compute queue. The instance uses that domain for its allocator environment, calibration and fixed pool. For a provider-owned allocation the worker supplies its physical backing receipt at startup. [Provider resolution](../../../../../plugins/devices/cuda/native/src/lib.rs) · [SDK contract tests](../../../../../products/muxrt/tests/sdk_plan_contract.rs)
+The machine controller grants capacity in physical memory domains. The device provider resolves the CUDA domain for a compute queue. The instance uses that domain for its allocator environment, calibration and fixed pool. For a provider-owned allocation the worker supplies its physical backing receipt at startup. [Provider resolution](../../../../../src/plugins/devices/cuda/native/src/lib.rs) · [SDK contract tests](../../../../../src/products/muxrt/tests/sdk_plan_contract.rs)
 
 ## Device and family checks
 

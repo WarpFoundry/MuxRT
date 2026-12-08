@@ -14,7 +14,7 @@ def load_qwen_sources():
     root = Path(checkout).resolve()
     sys.path[:0] = [
         str(root / "qwen"),
-        str(Path(__file__).resolve().parents[2] / "platform/python"),
+        str(Path(__file__).resolve().parents[2] / "src/platform/python"),
         str(Path(__file__).resolve().parents[2]),
     ]
     return root

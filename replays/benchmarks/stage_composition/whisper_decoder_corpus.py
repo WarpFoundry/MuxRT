@@ -44,7 +44,7 @@ def replay(package, worker, binary, cases, outside_pool_mib):
         if outside_pool_mib is not None:
             model["outside_pool_mib"] = outside_pool_mib
         deployment.write_text(json.dumps(dict(models=[model])))
-        cmd = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"]
+        cmd = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"]
         config = json.loads(subprocess.check_output(cmd, env=env))
         (plan,) = config["plans"]
         with measured_service(root, config, env, binary=binary) as (sock, controller_digest):

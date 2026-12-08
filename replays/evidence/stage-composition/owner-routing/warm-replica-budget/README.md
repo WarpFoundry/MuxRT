@@ -1,6 +1,6 @@
 # Warm replica scheduling and embedded package activation
 
-The dispatch regression submits a 60 ms request while a GPU turn holds an 80 ms slice. A CPU stream retains one seat at an input boundary. With a second seat and enough opening memory the GPU keeps 80 ms and the dispatcher opens the peer on the CPU. With a full session table or only 60 MiB of CPU capacity the GPU receives the competitor limit. A second runnable request also preserves the limit until admission assigns the seat. [Public dispatcher test](../../../../../platform/crates/dispatch/tests/admission.rs)
+The dispatch regression submits a 60 ms request while a GPU turn holds an 80 ms slice. A CPU stream retains one seat at an input boundary. With a second seat and enough opening memory the GPU keeps 80 ms and the dispatcher opens the peer on the CPU. With a full session table or only 60 MiB of CPU capacity the GPU receives the competitor limit. A second runnable request also preserves the limit until admission assigns the seat. [Public dispatcher test](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 The embedded Python package regression activates an empty binding and an installed operator in two fresh workers. Both produced the expected outputs without importing the release initializer. Existing tests exercise shared Python type identity under a release-local runner adapter. [Stage activation](../../../../../tests/plugins/stage_entrypoints.py) · [Runner adapters](../../../../../tests/plugins/task_runner.py)
 

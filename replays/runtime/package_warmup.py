@@ -48,7 +48,7 @@ def replay(python, previous=None, previous_engine=None):
                 subprocess.check_output(
                     [
                         sys.executable,
-                        next(p for p in (tree / "products/muxrt/tools/catalog.py", tree / "tools/catalog.py") if p.is_file()),
+                        next(p for p in (tree / "src/products/muxrt/tools/catalog.py", tree / "tools/catalog.py") if p.is_file()),
                         root,
                         "--gpu-only",
                         "--python",

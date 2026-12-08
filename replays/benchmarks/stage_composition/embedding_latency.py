@@ -28,7 +28,7 @@ def measure(package, worker, binary, repeats, *, extended_shapes=False, sdk=None
     with TemporaryDirectory() as folder:
         env = dict(
             os.environ,
-            MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
+            MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"),
             MUXRT_CACHE=folder + "/cache",
             MUXRT_MODEL_PYTHON=str(worker.resolve()),
             OMP_NUM_THREADS="4",

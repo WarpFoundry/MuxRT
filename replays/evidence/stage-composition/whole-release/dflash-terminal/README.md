@@ -2,7 +2,7 @@
 
 The original frozen Qwen3 4B short workload took 12.265 seconds across 42 service requests. The sum of 48 model-step intervals was 12.190 seconds. These measurements locate the work inside the model worker and include GPU waits. [Worker intervals](frozen-worker-steps.jsonl.gz) · [Totals](worker-time.json)
 
-The decoding plugin now prepares draft KV and target features according to the remaining output budget. The target still commits the accepted KV before yielding its final prediction. A package can supply `prefill_token` to produce the same prompt KV and greedy token without exporting intermediate hidden states. The package owns this optional callable. The scheduler and worker wire protocol receive the usual progress and output. [Implementation](../../../../../plugins/llm/decoding/dflash_block.py) · [Package contract](../../../../../docs/model-packages.md#target-only-dflash-prefill)
+The decoding plugin now prepares draft KV and target features according to the remaining output budget. The target still commits the accepted KV before yielding its final prediction. A package can supply `prefill_token` to produce the same prompt KV and greedy token without exporting intermediate hidden states. The package owns this optional callable. The scheduler and worker wire protocol receive the usual progress and output. [Implementation](../../../../../src/plugins/llm/decoding/dflash_block.py) · [Package contract](../../../../../docs/model-packages.md#target-only-dflash-prefill)
 
 ## Frozen 4B releases on the RTX 5060 Ti
 

@@ -57,7 +57,7 @@ def replay(root, python, binary):
     (package / "muxrt_model.json").write_text(json.dumps(manifest))
     deployment = dict(models=[dict(path=str(package), prewarm=False, max_sessions=1, outside_pool_mib=192)])
     env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CACHE=str(root / "cache"),
-               MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
+               MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
     records = []
     for source in ("measured", "cache"):
         with measured_service(root, deployment, env, binary=binary) as (sock, digest):

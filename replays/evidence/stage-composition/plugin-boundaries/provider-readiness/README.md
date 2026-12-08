@@ -1,6 +1,6 @@
 # Provider readiness and interactive scheduling
 
-The model release selects its stage implementations and startup probes. The resolver checks the combination against the device before worker activation. An incompatible target can be skipped in favor of a compatible one. The worker acknowledges the selected bindings and runs each selected provider's probe once, including providers shared by multiple slots. A single opaque forward still uses the original package interface. The service and offline SDK use the same contract. [Architecture and ownership](../../../../../docs/multi-model-execution.md) · [Stage contract](../../../../../platform/crates/contracts/src/stage_composition.rs) · [Service and SDK fixture](../../../../../tests/plugins/stage_entrypoints.py)
+The model release selects its stage implementations and startup probes. The resolver checks the combination against the device before worker activation. An incompatible target can be skipped in favor of a compatible one. The worker acknowledges the selected bindings and runs each selected provider's probe once, including providers shared by multiple slots. A single opaque forward still uses the original package interface. The service and offline SDK use the same contract. [Architecture and ownership](../../../../../docs/multi-model-execution.md) · [Stage contract](../../../../../src/platform/crates/contracts/src/stage_composition.rs) · [Service and SDK fixture](../../../../../tests/plugins/stage_entrypoints.py)
 
 ## Frozen generation workloads
 

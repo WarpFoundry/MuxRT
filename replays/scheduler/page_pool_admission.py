@@ -16,7 +16,7 @@ def replay(model, python, root):
     def catalog(mib, *flags, ok=True):
         command = [
             sys.executable,
-            ROOT / "products/muxrt/tools/catalog.py",
+            ROOT / "src/products/muxrt/tools/catalog.py",
             model,
             "--python",
             python,

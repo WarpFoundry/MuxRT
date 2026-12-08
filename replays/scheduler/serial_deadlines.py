@@ -48,14 +48,14 @@ def load_model(context):
 
 def setup(root, python):
     package = root / "sampler"
-    shutil.copytree(ROOT / "products/muxrt/examples/latent_denoiser", package)
+    shutil.copytree(ROOT / "src/products/muxrt/examples/latent_denoiser", package)
     with (package / "muxrt_model.py").open("a") as f:
         f.write(MODEL)
     config = json.loads(
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 package,
                 "--gpu-only",
                 "--python",

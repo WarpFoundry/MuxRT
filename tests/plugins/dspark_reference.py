@@ -1,7 +1,9 @@
 """Run with the optional DeepSpec source and Transformers version in the benchmark guide."""
 
 import copy
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import torch
@@ -9,6 +11,7 @@ from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator
 from deepspec.modeling.dspark.qwen3 import Qwen3DSparkModel
 from transformers import Qwen3Config, Qwen3ForCausalLM
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from plugins.llm.decoding.dspark import DSpark
 
 

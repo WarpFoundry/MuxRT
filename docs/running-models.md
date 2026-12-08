@@ -57,11 +57,11 @@ export MUXRT_TEST_MODEL_PACKAGES="$MODEL_PACKAGES"
 export MODEL=/absolute/path/to/Qwen3.5-4B
 mkdir -p runs
 python "$MODEL_PACKAGES/tools/build_native.py"
-python products/muxrt/tools/catalog.py "$MODEL" --context 2048 --chunk 32 > runs/catalog.json
+python src/products/muxrt/tools/catalog.py "$MODEL" --context 2048 --chunk 32 > runs/catalog.json
 echo '{"id":"q1","model":"Qwen3.5-4B","task":"chat","priority":5,"trace":true,"input":{"messages":[{"role":"user","content":"六乘七是多少？只写数字。"}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8}}' | target/release/muxrt run runs/catalog.json
 ```
 
-`products/muxrt/tools/catalog.py` 接受多个目录。传 `--decode-batch N` 可让多个就绪的贪心会话一起解码，在保持各自状态的同时共享 MLP 和词表矩阵计算。传 `--gpu-layers N` 可以额外生成最后 N 层在 GPU 的计划。指定 `request.plan` 可复现一份计划，省略 `model` 可按任务能力路由。服务支持相对时限 `deadline_ms`、物理设备列表 `devices` 以及 `quality={"suite":"面板指纹","score":最低分}`。每次只在可暂停边界重新派发，清单中的常驻、会话和工作峰值均以 MiB 计。部署其他上下文长度或批量时，需要相应校准资源预算。
+`src/products/muxrt/tools/catalog.py` 接受多个目录。传 `--decode-batch N` 可让多个就绪的贪心会话一起解码，在保持各自状态的同时共享 MLP 和词表矩阵计算。传 `--gpu-layers N` 可以额外生成最后 N 层在 GPU 的计划。指定 `request.plan` 可复现一份计划，省略 `model` 可按任务能力路由。服务支持相对时限 `deadline_ms`、物理设备列表 `devices` 以及 `quality={"suite":"面板指纹","score":最低分}`。每次只在可暂停边界重新派发，清单中的常驻、会话和工作峰值均以 MiB 计。部署其他上下文长度或批量时，需要相应校准资源预算。
 
 Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训练时的 Base。运行 `python "$MODEL_PACKAGES/tools/adapter_base.py" /path/to/kev-4b /path/to/bases` 可按决策头指定修订下载并核对分片。随后向 catalog 命令传入适配器目录及 `--bases /path/to/bases`。分类请求的 `input` 使用 `state`、`question`、`options`，应答给出从零起算的 `option_index` 和概率。
 
@@ -73,7 +73,7 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 
 ```bash
 python "$MODEL_PACKAGES/tools/build_native.py"
-python products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
+python src/products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
 python -m replays.plugins.paged_model runs/paged.json runs/paged-result.json
 ```
 
@@ -95,12 +95,12 @@ python -m replays.plugins.paged_model runs/paged.json runs/paged-result.json
 单 GPU 部署可用 `--kv-initial-mib` 单独设置启动时授予的 KV 额度。`--kv-pool-mib` 是该实例可申请的上限。例如下例允许从 0 开始，按下一步的实际层形状、数据类型和尾页占用申请容量。省略初始额度时沿用原先的整池预留行为。
 
 ```bash
-python products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 12 \
+python src/products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 12 \
     --kv-page-tokens 8 --kv-pool-mib 512 --kv-initial-mib 0 > runs/elastic.json
 python -m replays.runtime.cache_start runs/elastic.json runs/elastic-result.json
 ```
 
-共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../products/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../replays/evidence/small-gpu/elastic-cache.json)
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../src/products/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../replays/evidence/small-gpu/elastic-cache.json)
 
 ## 在同一 GPU 运行中文嵌入与语音转写
 
@@ -108,7 +108,7 @@ python -m replays.runtime.cache_start runs/elastic.json runs/elastic-result.json
 
 ```bash
 mkdir -p runs
-python products/muxrt/tools/catalog.py ~/models/bge-small-zh-v1.5 ~/models/whisper-tiny --gpu-only > runs/tasks.json
+python src/products/muxrt/tools/catalog.py ~/models/bge-small-zh-v1.5 ~/models/whisper-tiny --gpu-only > runs/tasks.json
 echo '{"id":"e1","model":"bge-small-zh-v1.5","task":"embedding","input":{"texts":["如何查询快递？","可以通过运单号查询物流。"]}}' | target/release/muxrt run runs/tasks.json
 ```
 
@@ -151,7 +151,7 @@ PYASR
 
 **显存压力解除后的权重恢复。** Qwen 与 Kev 通过运行时的 `WeightRenewal` 登记实际归还的权重额度。两个不同执行步都重读了同一对象时，插件在安全点报告恢复需求。共享调度器先为会话和工作区留出空间，逻辑预算与设备采样均有足够余量时才授额。压力持续时，请求沿原有流式路径完成。授额步从制品重建权重，后续访问可以直接命中 GPU 驻留集。在线请求可通过 `last_resident_grant` 查看对象和额度，离线 SDK 宿主可调用 `Executor::renew_resident`。
 
-模型提供重建单个命名张量的回调。运行时跟踪归还额、重复访问以及已恢复的存储。对非整数 MiB 的权重，账本保留上次释放后仍由实例承担的字节；同批需要合并结算的参数可组成一个对象。逐项重建、核对布局大小并完成设备同步后整组发布。[通用权重恢复模块](../platform/python/runtime/weight_renewal.py) · [同卡循环回放与量化制品验收](acceptance.md#压力解除后恢复热权重)
+模型提供重建单个命名张量的回调。运行时跟踪归还额、重复访问以及已恢复的存储。对非整数 MiB 的权重，账本保留上次释放后仍由实例承担的字节；同批需要合并结算的参数可组成一个对象。逐项重建、核对布局大小并完成设备同步后整组发布。[通用权重恢复模块](../src/platform/python/runtime/weight_renewal.py) · [同卡循环回放与量化制品验收](acceptance.md#压力解除后恢复热权重)
 
 ### 多实例共同出借内存
 

@@ -17,7 +17,7 @@ def load_backend(package):
     options["stage_entrypoints"] = target.get("stage_entrypoints", {})
     plan = dict(tasks=meta["tasks"], compute=[device], resident_mib={device: target["resident_mib"]["$device"]},
                 max_sessions=target["max_sessions"], options=options)
-    sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "platform/python"),
+    sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "src/platform/python"),
                     str(Path(__file__).resolve().parents[3])]
     from embedding_stage_worker import load_staged
 

@@ -11,7 +11,7 @@ import tempfile
 from threading import Thread
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "products/muxrt/tools"))
+sys.path.insert(0, str(root / "src/products/muxrt/tools"))
 from publish import publish
 
 with tempfile.TemporaryDirectory() as tmp:

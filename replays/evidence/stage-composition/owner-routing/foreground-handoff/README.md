@@ -1,6 +1,6 @@
 # Foreground handoff under a queued backlog
 
-The dispatcher already records the request that owns a single running turn. It now consults that owner directly when a higher-priority request competes for the device. An arrival still has to outrank every in-flight row of a batch. The running package continues to choose its safe boundary. [Selection](../../../../../platform/crates/dispatch/src/queue/deadlines.rs) · [Deadline and batch regression](../../../../../platform/crates/dispatch/tests/admission.rs)
+The dispatcher already records the request that owns a single running turn. It now consults that owner directly when a higher-priority request competes for the device. An arrival still has to outrank every in-flight row of a batch. The running package continues to choose its safe boundary. [Selection](../../../../../src/platform/crates/dispatch/src/queue/deadlines.rs) · [Deadline and batch regression](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 ## Dispatcher cost
 

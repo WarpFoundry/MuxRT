@@ -28,7 +28,7 @@ def inputs(fixture):
 
         catalog = json.loads(
             subprocess.check_output(
-                [sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture]
+                [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", fixture]
             )
         )
         (plan,) = catalog["plans"]

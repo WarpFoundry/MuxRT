@@ -12,7 +12,7 @@ The live model sat at the last index. Each fresh service warmed up 12 times and 
 | 128 | 22.42 / 20.42 | 21.25 / 19.13 | 72.8 / 65.3 | 72.0 / 64.7 |
 | 1,024 | 32.92 / 35.80 | 19.26 / 20.38 | 79.1 / 86.4 | 65.6 / 69.5 |
 
-The clearest effect was on explicit ID lookups with many unrelated plans. Catalog edits by a standalone dispatcher user still resolve the current ID. A regression reordered and renamed plans and verified that the wrong task was rejected. The Rust workspace passed 174 tests. The scheduler-free SDK configuration passed 20. [Samples and binary digests](routes.json.gz) · [Per-start medians](route-medians.json) · [Routing regression](../../../../../platform/crates/dispatch/tests/admission.rs)
+The clearest effect was on explicit ID lookups with many unrelated plans. Catalog edits by a standalone dispatcher user still resolve the current ID. A regression reordered and renamed plans and verified that the wrong task was rejected. The Rust workspace passed 174 tests. The scheduler-free SDK configuration passed 20. [Samples and binary digests](routes.json.gz) · [Per-start medians](route-medians.json) · [Routing regression](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 ## Four tasks sharing one GPU
 

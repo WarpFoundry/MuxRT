@@ -2,19 +2,19 @@
 
 The repository has three layers:
 
-* platform -- generic host code (``platform/python/runtime`` and the platform Rust crates). It must not
+* platform -- generic host code (``src/platform/python/runtime`` and the platform Rust crates). It must not
   import a plugin, glob a plugin directory, or hardcode a vendor such as CUDA.
-* plugins -- implementations (``plugins`` and the device plugin crates). They reach the host
+* plugins -- implementations (``src/plugins`` and the device plugin crates). They reach the host
   only through ``plugin_sdk``. Each plugin unit declares a ``muxrt-plugin.json`` manifest; a unit
   imports only what its manifest declares, and another unit only through that unit's exports.
-* product -- the MuxRT distribution (``products/muxrt``: its crate, ``tools`` and
+* product -- the MuxRT distribution (``src/products/muxrt``: its crate, ``tools`` and
   ``examples``). It composes the other two and may import both. Its tools find plugins only
-  through the composition (``products/muxrt/composition.json``), resolved against the manifests
-  by ``products/muxrt/tools/composition.py``. The platform never names the product tree: the
+  through the composition (``src/products/muxrt/composition.json``), resolved against the manifests
+  by ``src/products/muxrt/tools/composition.py``. The platform never names the product tree: the
   product installs its adapter tool directory into the host at startup.
 
 Every workspace crate is assigned to exactly one layer and lives in that layer's directory.
-Native code follows the same split: ``platform/native/include`` is the vendor-neutral C++ SDK, and
+Native code follows the same split: ``src/platform/native/include`` is the vendor-neutral C++ SDK, and
 device-specific sources and headers live in their plugin unit's ``native`` directory.
 
 Known violations live in ``allowlist.txt``. The test fails on a violation that is not listed
@@ -29,16 +29,18 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# The three layers live under src/, which is also the import root for ``plugins.*``.
+SRC = ROOT / "src"
 ALLOWLIST = Path(__file__).with_name("allowlist.txt")
 
-PLATFORM_PY = ["platform/python/runtime", "platform/python/plugin_sdk"]
-PLUGIN_PY = ["plugins"]
-PLATFORM_NATIVE = "platform/native"
-NATIVE_SDK = "platform/native/include"
+PLATFORM_PY = ["src/platform/python/runtime", "src/platform/python/plugin_sdk"]
+PLUGIN_PY = ["src/plugins"]
+PLATFORM_NATIVE = "src/platform/native"
+NATIVE_SDK = "src/platform/native/include"
 PRODUCT = "products"
-PRODUCT_TOOLS = ["products/muxrt/tools"]
-COMPOSITION_RESOLVER = "products/muxrt/tools/composition.py"
-COMPOSITION = "products/muxrt/composition.json"
+PRODUCT_TOOLS = ["src/products/muxrt/tools"]
+COMPOSITION_RESOLVER = "src/products/muxrt/tools/composition.py"
+COMPOSITION = "src/products/muxrt/composition.json"
 # A unit serving every model type declares exactly this.
 ANY_MODEL_TYPE = "*"
 # Modules a plugin may import from inside the repository.
@@ -56,16 +58,16 @@ HOST_CRATE = "muxrt-host"
 PLUGIN_CRATES = {"muxrt-device-cuda", "muxrt-device-intel-npu"}
 PRODUCT_CRATES = {"muxrt"} | PLUGIN_CRATES
 # Every workspace crate belongs to exactly one layer, and lives in that layer's directory.
-CRATE_HOMES = {"platform/crates": set(PLATFORM_CRATES) | {HOST_CRATE}, "plugins": PLUGIN_CRATES,
-               "products": {"muxrt"}}
+CRATE_HOMES = {"src/platform/crates": set(PLATFORM_CRATES) | {HOST_CRATE}, "src/plugins": PLUGIN_CRATES,
+               "src/products": {"muxrt"}}
 MANIFEST = "muxrt-plugin.json"
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
 ABI1_COMPAT = {
-    "platform/python/runtime/abi1.py",
-    "platform/python/runtime/abi1_legacy.json",
-    "platform/crates/contracts/src/abi1.rs",
+    "src/platform/python/runtime/abi1.py",
+    "src/platform/python/runtime/abi1_legacy.json",
+    "src/platform/crates/contracts/src/abi1.rs",
 }
 # The ABI 1 defaults table as shipped. Catalogs written before providers were declared rely on
 # it, so an entry may be removed once no such catalog is supported but never added or changed.
@@ -76,11 +78,11 @@ ABI1_LEGACY_FROZEN = {
 # plugin implementation under its old ``runtime.*`` name, so it may name the plugin, and platform
 # code must never import it: the shims exist for packages outside this repository alone.
 ABI1_SHIMS = {
-    f"platform/python/runtime/{name}.py"
+    f"src/platform/python/runtime/{name}.py"
     for name in ("checkpoint_weights", "continuations", "kv_pages", "linear_speculation",
                  "placement", "speculation", "weight_renewal")
 }
-SHIM_MODULES = {path.removeprefix("platform/python/")[:-3].replace("/", ".") for path in ABI1_SHIMS}
+SHIM_MODULES = {path.removeprefix("src/platform/python/")[:-3].replace("/", ".") for path in ABI1_SHIMS}
 PLUGIN_PATH = re.compile(r"(\bplugins/|\bplugins\.[a-z_]+)")
 
 
@@ -208,7 +210,7 @@ def manifest_violations():
 
     for directory, unit in units.items():
         where = rel(directory / MANIFEST)
-        if unit["package"] != rel(directory).replace("/", "."):
+        if unit["package"] != directory.relative_to(SRC).as_posix().replace("/", "."):
             found.add(f"py-plugin-manifest-package {where}")
         types = unit.get("model_types")
         if not isinstance(types, list) or not types or len(set(types)) != len(types) or (
@@ -355,12 +357,12 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
 
     def test_abi1_legacy_table_only_shrinks_and_names_existing_plugins(self):
-        table = json.loads((ROOT / "platform/python/runtime/abi1_legacy.json").read_text())
+        table = json.loads((ROOT / "src/platform/python/runtime/abi1_legacy.json").read_text())
         for section, entries in table.items():
             frozen = ABI1_LEGACY_FROZEN.get(section, {})
             for key, module in entries.items():
                 self.assertEqual(frozen.get(key), module, f"{section}.{key} is not frozen ABI 1")
-                path = ROOT / (module.replace(".", "/") + ".py")
+                path = SRC / (module.replace(".", "/") + ".py")
                 self.assertTrue(path.is_file(), f"{module} does not exist")
 
     def test_plugin_crates_never_depend_on_each_other_through_the_host(self):
@@ -375,7 +377,7 @@ class Boundaries(unittest.TestCase):
         # The plugin layer is sliced by model type: for each type the product names, the
         # composition must ship at least one device provider and one HTTP protocol serving it.
         import sys
-        sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
+        sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
         import composition
         self.assertTrue(composition.model_types(), "the composition declares no model types")
         for model_type in composition.model_types():

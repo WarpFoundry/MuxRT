@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-SCRIPT = Path(__file__).resolve().parents[2] / "platform/python/runtime/python_identity.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/python_identity.py"
 
 
 def probe(root, module):

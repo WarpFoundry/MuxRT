@@ -151,7 +151,7 @@ def trial():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
-        sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+        sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
         from runtime import task_worker
         mode = os.environ.get("TEST_WORKER_CLOCK")
         if mode in ("missing", "other"):

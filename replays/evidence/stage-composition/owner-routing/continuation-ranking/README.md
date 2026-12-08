@@ -1,6 +1,6 @@
 # Admission polling for opens and bound turns
 
-An active session has an owner. When only continuations are waiting, their order can be computed without counting ready widths for new opens. Admission reuses one candidate vector during a pass and fills it independently for every request. Replicas compete by the existing policy. Model code, stage bindings and worker commands are outside this change. [Implementation](../../../../../platform/crates/dispatch/src/queue/routing.rs) · [Admission regressions](../../../../../platform/crates/dispatch/tests/admission.rs)
+An active session has an owner. When only continuations are waiting, their order can be computed without counting ready widths for new opens. Admission reuses one candidate vector during a pass and fills it independently for every request. Replicas compete by the existing policy. Model code, stage bindings and worker commands are outside this change. [Implementation](../../../../../src/platform/crates/dispatch/src/queue/routing.rs) · [Admission regressions](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 ## Host cost with the device occupied
 

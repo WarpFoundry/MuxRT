@@ -33,7 +33,7 @@ def trial(binary, previous):
         ]
         for index in range(2):
             folder = originals / str(index)
-            shutil.copytree(ROOT / "products/muxrt/examples/native_projection", folder)
+            shutil.copytree(ROOT / "src/products/muxrt/examples/native_projection", folder)
             (folder / "bin").mkdir()
             shutil.copyfile(
                 binary, folder / "bin/project"
@@ -55,7 +55,7 @@ def trial(binary, previous):
             return subprocess.run(
                 [
                     sys.executable,
-                    next(p for p in (tree / "products/muxrt/tools/catalog.py", tree / "tools/catalog.py") if p.is_file()),
+                    next(p for p in (tree / "src/products/muxrt/tools/catalog.py", tree / "tools/catalog.py") if p.is_file()),
                     *folders,
                     "--gpu-only",
                     "--python",

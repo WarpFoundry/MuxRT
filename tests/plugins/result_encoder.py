@@ -37,9 +37,9 @@ class ResultEncoder(unittest.TestCase):
             manifest = dict(abi=1, model="echo", tasks=["echo"], files=["model.py"],
                             entrypoint="model:load", targets={"linux-host": profiles})
             (work / "muxrt_model.json").write_text(json.dumps(manifest))
-            env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(work), str(ROOT / "platform/python"), str(ROOT)]),
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(work), str(ROOT / "src/platform/python"), str(ROOT / "src")]),
                        MUXRT_CACHE=str(work / "cache"))
-            command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", work, "--device", "cpu:0",
+            command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", work, "--device", "cpu:0",
                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
             config = json.loads(subprocess.check_output(command, env=env))
             plans = {p["id"].split("@profile=")[1]: p for p in config["plans"]}
@@ -94,7 +94,7 @@ class ResultEncoder(unittest.TestCase):
             self.assertIn("site_encoder", modules)
             self.assertIn("runtime.worker_memory", modules)
             probe_env = dict(env, MUXRT_PROFILE_MODULES=json.dumps(modules))
-            probe = [sys.executable, ROOT / "platform/python/runtime/python_identity.py", "--abi-worker"]
+            probe = [sys.executable, ROOT / "src/platform/python/runtime/python_identity.py", "--abi-worker"]
             digests = []
             for revision in ("first", "second"):
                 (work / "site_encoder.py").write_text(f"raise RuntimeError('{revision}')\n")
@@ -124,7 +124,7 @@ class ResultEncoder(unittest.TestCase):
             files = ["worker/main.py"]
             manifest = dict(abi=1, model="echo", tasks=["echo"], files=files, targets={"linux-host": target})
             env = dict(os.environ, PYTHONPATH=str(site), MUXRT_CACHE=str(root / "cache"))
-            command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
+            command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
 
             def run():

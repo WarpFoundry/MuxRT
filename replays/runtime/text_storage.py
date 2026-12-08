@@ -261,7 +261,7 @@ def deployment_cases(models, bases):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "products/muxrt/tools/catalog.py",
+                    ROOT / "src/products/muxrt/tools/catalog.py",
                     *folders,
                     "--bases",
                     bases,

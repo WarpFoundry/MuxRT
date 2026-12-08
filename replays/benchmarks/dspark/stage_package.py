@@ -25,8 +25,8 @@ def stage(source, destination, *, attention=None, buffer_draft=False):
         replacements["masked_query_groups.py"] = attention
     if buffer_draft:
         engine = Path(__file__).resolve().parents[3]
-        replacements.update({"draft_cache.py": engine / "plugins/llm/decoding/draft_cache.py",
-                             "dspark.py": engine / "plugins/llm/decoding/dspark.py"})
+        replacements.update({"draft_cache.py": engine / "src/plugins/llm/decoding/draft_cache.py",
+                             "dspark.py": engine / "src/plugins/llm/decoding/dspark.py"})
         if "draft_cache.py" not in manifest["files"]:
             manifest["files"].append("draft_cache.py")
         bindings += (("propose", "kv_cache", "bounded-draft", "draft_cache:DensePrefixCache",

@@ -90,8 +90,8 @@ if __name__ == "__main__":
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
-                ROOT / "products/muxrt/examples/latent_denoiser",
+                ROOT / "src/products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/examples/latent_denoiser",
                 "--gpu-only",
                 "--python",
                 args.python.resolve(),

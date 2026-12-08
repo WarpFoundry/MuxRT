@@ -88,7 +88,7 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
                 files=["model.py"], targets={"cuda": target})
     (package / "muxrt_model.json").write_text(json.dumps(spec))
     deployment = {"models": [dict(path=str(package), outside_pool_mib=192, prewarm=False)]}
-    env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
+    env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"),
                MUXRT_CACHE=str(root / "cache"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONPATH=os.pathsep.join([str(installed), os.environ.get("PYTHONPATH", "")]))
     if stage_export == "archive":
@@ -114,25 +114,25 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment_file], env=env
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
     if change_loader or change_verifier or change_sampler:
-        runtime = root / "platform/python/runtime"
-        shutil.copytree(ROOT / "platform/python/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
+        runtime = root / "src/platform/python/runtime"
+        shutil.copytree(ROOT / "src/platform/python/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
         if change_sampler or change_verifier:
-            shutil.copytree(ROOT / "plugins", runtime.parent / "plugins", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "src/plugins", runtime.parent / "plugins", ignore=shutil.ignore_patterns("__pycache__"))
         else:
-            (runtime.parent / "plugins").symlink_to(ROOT / "plugins", target_is_directory=True)
+            (runtime.parent / "plugins").symlink_to(ROOT / "src/plugins", target_is_directory=True)
         worker = deployment["plugins"][plan["plugin"]]
         worker["args"][0] = str(runtime / "package_worker.py")
         worker["profile_identity_args"] = [str(runtime / "python_identity.py")]
         loader = runtime / "release_modules.py"
         if change_verifier:
-            loader = runtime.parent / "plugins/llm/decoding/verification.py"
+            loader = runtime.parent / "src/plugins/llm/decoding/verification.py"
         original = loader.read_text()
         if change_sampler:
-            sampler = runtime.parent / "plugins/devices/cuda/profile_memory.py"
+            sampler = runtime.parent / "src/plugins/devices/cuda/profile_memory.py"
             sample_source = sampler.read_text()
     if site_memory:
         worker = deployment["plugins"][plan["plugin"]]

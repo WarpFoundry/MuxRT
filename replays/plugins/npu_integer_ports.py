@@ -31,7 +31,7 @@ CASES = {
 
 def run(package):
     cat = json.loads(
-        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", package])
+        subprocess.check_output([sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package])
     )
     plans = {plan["profile"]: plan for plan in cat["plans"]}
     assert plans.keys() == CASES.keys() | {

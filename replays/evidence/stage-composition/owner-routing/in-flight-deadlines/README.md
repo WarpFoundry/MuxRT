@@ -6,8 +6,8 @@ Machine control now ranks only turns that can be dispatched. The executing
 instance retains its grant, deadline tracking and cancellation boundary.
 The dispatcher builds the occupied queue set only if ranking produces a
 candidate. The prewarm path checks its pending list before inspecting resident
-instances. [Scheduling change](../../../../../platform/crates/dispatch/src/queue/routing.rs) ·
-[Regression tests](../../../../../platform/crates/dispatch/tests/admission.rs)
+instances. [Scheduling change](../../../../../src/platform/crates/dispatch/src/queue/routing.rs) ·
+[Regression tests](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 ## Real Whisper streams on one GPU
 

@@ -102,7 +102,7 @@ def run(binary, python, slots, *, cpu_capacity=4096):
 
 if __name__ == "__main__":
     _REPO = Path(__file__).resolve().parents[2]
-    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+    sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
     if sys.argv[1:] == ["--worker"]:
         worker()
     else:

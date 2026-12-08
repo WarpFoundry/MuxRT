@@ -8,7 +8,7 @@ import unittest
 
 _REPO = Path(__file__).resolve().parents[2]
 
-sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
 from plugins.devices.intel_npu.device_plugin import bind_package
 
 

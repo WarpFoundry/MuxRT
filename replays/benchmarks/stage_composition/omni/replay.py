@@ -117,7 +117,7 @@ def main():
         stage(pkg, args.checkpoint, args.group_text, args.text_attention, installed_turn=args.installed_turn)
         env = dict(
             os.environ,
-            MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
+            MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"),
             MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
             MUXRT_CACHE=str(root / "cache"),
             HF_HUB_OFFLINE="1",
@@ -137,7 +137,7 @@ def main():
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "products/muxrt/tools/catalog.py",
+                    ROOT / "src/products/muxrt/tools/catalog.py",
                     "--deployment",
                     declaration,
                     *(["--step-slice-ms", str(args.step_slice_ms)] if args.step_slice_ms else []),

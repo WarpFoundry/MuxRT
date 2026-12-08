@@ -1,6 +1,6 @@
 # Batch session ownership
 
-The machine scheduler reserves a turn for a batch. The instance runs the selected model implementation and returns one receipt. A terminal or rejected member frees its slot. An input boundary leaves the session live. Reversing the order of a terminal member and a waiting member used to change their next dispatch and the workspace reported by a model hook. The scheduler now applies all rows before publishing capacity. The Python worker closes finished states before sampling the survivors. The package continues to own its state representation, batching rules and forward code. [Scheduler regression](../../../../../platform/crates/dispatch/tests/admission.rs) · [Package regression](../../../../../tests/runtime/session_workspace_protocol.py)
+The machine scheduler reserves a turn for a batch. The instance runs the selected model implementation and returns one receipt. A terminal or rejected member frees its slot. An input boundary leaves the session live. Reversing the order of a terminal member and a waiting member used to change their next dispatch and the workspace reported by a model hook. The scheduler now applies all rows before publishing capacity. The Python worker closes finished states before sampling the survivors. The package continues to own its state representation, batching rules and forward code. [Scheduler regression](../../../../../src/platform/crates/dispatch/tests/admission.rs) · [Package regression](../../../../../tests/runtime/session_workspace_protocol.py)
 
 ## Scheduler cost
 

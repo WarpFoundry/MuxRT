@@ -20,7 +20,7 @@ def trial(include):
                 "-Wextra",
                 "-Werror",
                 "-I",
-                ROOT / "platform/native/include",
+                ROOT / "src/platform/native/include",
                 "-I",
                 include,
                 ROOT / "tests/fixtures/native_batch/counter.cpp",

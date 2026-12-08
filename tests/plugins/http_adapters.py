@@ -8,7 +8,7 @@ import tempfile
 from aiohttp.test_utils import TestClient, TestServer
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT / "products/muxrt/tools"))
+sys.path.insert(0,str(ROOT / "src/products/muxrt/tools"))
 from http_api import application
 
 

@@ -1,6 +1,6 @@
 # Catalog size, routing costs and model execution
 
-The service builds its release-probe index once for the deployment. The dispatcher rejects unrelated model selectors and session owners before checking device conditions. Each surviving plan still goes through its request, device, memory and recovery checks. The SDK and worker ABI use their existing request and activation protocols. [Architecture](../../../../../docs/multi-model-execution.md) · [Service index](../../../../../platform/crates/host/src/service/startup.rs) · [Dispatcher eligibility](../../../../../platform/crates/dispatch/src/queue/routing.rs)
+The service builds its release-probe index once for the deployment. The dispatcher rejects unrelated model selectors and session owners before checking device conditions. Each surviving plan still goes through its request, device, memory and recovery checks. The SDK and worker ABI use their existing request and activation protocols. [Architecture](../../../../../docs/multi-model-execution.md) · [Service index](../../../../../src/platform/crates/host/src/service/startup.rs) · [Dispatcher eligibility](../../../../../src/platform/crates/dispatch/src/queue/routing.rs)
 
 ## Service latency versus catalog size
 

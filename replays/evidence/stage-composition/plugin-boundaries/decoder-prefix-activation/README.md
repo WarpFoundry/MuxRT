@@ -2,7 +2,7 @@
 
 The Whisper release can capture greedy decoder initialization for a declared prompt width during startup. The decoder uses fresh language tokens and current encoder output on each replay. It retains the existing token graph and its exclusive cache lease. A different prompt width uses eager initialization. A second live utterance still uses private decoding state. The selected prefix provider was built from reference-model package commit `15da78c`. Graphs are instance-local. The dispatcher receives the same scheduling boundaries as before.
 
-The common Python worker now snapshots legacy readiness callbacks at load. Otherwise a callback could replace itself in the runner's dictionary and send a second startup case to a different implementation. The protocol regression exercises both a plain runner and a runner with a device backing receipt. [Activation](../../../../../platform/python/runtime/activation.py) · [Regression](../../../../../tests/runtime/activation_reload.py)
+The common Python worker now snapshots legacy readiness callbacks at load. Otherwise a callback could replace itself in the runner's dictionary and send a second startup case to a different implementation. The protocol regression exercises both a plain runner and a runner with a device backing receipt. [Activation](../../../../../src/platform/python/runtime/activation.py) · [Regression](../../../../../tests/runtime/activation_reload.py)
 
 ## Decoder initialization
 

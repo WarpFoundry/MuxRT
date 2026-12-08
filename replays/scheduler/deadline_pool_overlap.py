@@ -191,7 +191,7 @@ if __name__ == "__main__":
             f.write(GATE)
         cfg = catalog(
             donor,
-            ROOT / "products/muxrt/examples/latent_denoiser",
+            ROOT / "src/products/muxrt/examples/latent_denoiser",
             "--gpu-only",
             "--python",
             args.python.resolve(),

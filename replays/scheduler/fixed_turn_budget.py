@@ -106,7 +106,7 @@ def replay(binary, python, gpu):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
         repo = Path(__file__).resolve().parents[2]
-        sys.path[:0] = [str(repo / "platform/python"), str(repo)]
+        sys.path[:0] = [str(repo / "src/platform/python"), str(repo / "src")]
         worker()
     else:
         cli = argparse.ArgumentParser(description=__doc__)

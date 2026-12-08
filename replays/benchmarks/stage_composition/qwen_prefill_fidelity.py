@@ -13,7 +13,7 @@ import torch
 
 _REPO = Path(__file__).resolve().parents[3]
 
-sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
 from runtime.extension import load_module
 
 

@@ -13,12 +13,12 @@ import tempfile
 from tests.harness.package_checkpoints import job
 from tests.harness.service import ROOT
 
-sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
 from runtime.model_package import definition
 
 
 def replay(python):
-    source = ROOT / "products/muxrt/examples/latent_denoiser"
+    source = ROOT / "src/products/muxrt/examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         package = folder / "package"
@@ -49,7 +49,7 @@ def load_model(context):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "products/muxrt/tools/catalog.py",
+                    ROOT / "src/products/muxrt/tools/catalog.py",
                     package,
                     "--gpu-only",
                     "--python",

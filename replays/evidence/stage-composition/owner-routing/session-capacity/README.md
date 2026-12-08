@@ -1,6 +1,6 @@
 # Session limits during foreground admission
 
-The dispatcher charges a new session to its resident at dispatch and holds an incoming relocation slot at the destination. A cold plan can calculate its available slots from its limit and incoming transfers. For a resident plan, the scan stops when every available slot is occupied. After admission a task whose declared opening width is one can proceed directly to its existing tier selection or single-row execution. These decisions belong to the dispatcher. Package activation and worker execution use the existing protocol. [Session capacity](../../../../../platform/crates/dispatch/src/queue.rs) · [Batch selection](../../../../../platform/crates/dispatch/src/queue/batching.rs)
+The dispatcher charges a new session to its resident at dispatch and holds an incoming relocation slot at the destination. A cold plan can calculate its available slots from its limit and incoming transfers. For a resident plan, the scan stops when every available slot is occupied. After admission a task whose declared opening width is one can proceed directly to its existing tier selection or single-row execution. These decisions belong to the dispatcher. Package activation and worker execution use the existing protocol. [Session capacity](../../../../../src/platform/crates/dispatch/src/queue.rs) · [Batch selection](../../../../../src/platform/crates/dispatch/src/queue/batching.rs)
 
 ## Scheduling cost
 

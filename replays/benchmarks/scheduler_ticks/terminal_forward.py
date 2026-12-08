@@ -18,7 +18,7 @@ def cpu_catalog(root):
     entry = root / "model.py"
     entry.write_text("def load_model(context):\n    return lambda task, xs: [len(xs), sum(xs)]\n")
     return dict(version=1, devices={"cpu:0": 64},
-                plugins={"package": dict(program=sys.executable, args=[str(ROOT / "platform/python/runtime/package_worker.py")])},
+                plugins={"package": dict(program=sys.executable, args=[str(ROOT / "src/platform/python/runtime/package_worker.py")])},
                 plans=[dict(id="test", model="probe", tasks=["sum"], compute=["cpu:0"], plugin="package",
                             resident_mib={"cpu:0": 1}, work_mib={}, session_mib={},
                             options=dict(entry=str(entry), revision="probe"))])
@@ -35,7 +35,7 @@ def measure(binary, worker):
             config = cpu_catalog(root)
             task, model = "sum", "probe"
             cases = [(list(range(n)), [n, sum(range(n))]) for n in (1, 64, 4096)]
-        env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
+        env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
         with measured_service(root, config, env, binary=binary) as (sock, digest):
             (plan,) = call(sock, {"models": True})["plans"]
             rows = []

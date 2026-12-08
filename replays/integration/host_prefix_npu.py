@@ -21,7 +21,7 @@ def run(folder, qwen, speech, fixture):
     config = pressure_catalog(qwen, speech, "all")
     gpu, asr = config["plans"]
     catalog = json.loads(
-        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture])
+        subprocess.check_output([sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", fixture])
     )
     (peer,) = catalog["plans"]
     (queue,) = peer["compute"]

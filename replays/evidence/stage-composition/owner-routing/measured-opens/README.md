@@ -1,6 +1,6 @@
 # Ordering concurrent opens from measured turns
 
-An optional interactive service policy orders fresh requests by observed opening cost when they have equal rank and arrived between the same scheduler advancements. Each queue keeps its ticket positions. A queue can use its measurements while another queue has a cold instance. An ambiguous placement preserves the cohort order. Timed groups continue through deadline scheduling. Dispatch still checks instance and memory admission. No model name or task-specific cost is part of the policy. [Usage](../../../../../docs/running-models.md#measured-ordering-for-concurrent-interactive-requests) · [Ordering tests](../../../../../platform/crates/dispatch/tests/admission/measured_order.rs)
+An optional interactive service policy orders fresh requests by observed opening cost when they have equal rank and arrived between the same scheduler advancements. Each queue keeps its ticket positions. A queue can use its measurements while another queue has a cold instance. An ambiguous placement preserves the cohort order. Timed groups continue through deadline scheduling. Dispatch still checks instance and memory admission. No model name or task-specific cost is part of the policy. [Usage](../../../../../docs/running-models.md#measured-ordering-for-concurrent-interactive-requests) · [Ordering tests](../../../../../src/platform/crates/dispatch/tests/admission/measured_order.rs)
 
 ## Gated GPU and CPU arrivals
 

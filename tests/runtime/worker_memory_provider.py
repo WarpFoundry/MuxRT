@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
-WORKER = Path(__file__).resolve().parents[2] / "platform/python/runtime/package_worker.py"
+WORKER = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/package_worker.py"
 
 
 class WorkerMemoryProvider(unittest.TestCase):

@@ -132,9 +132,9 @@ if __name__ == "__main__":
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 ROOT / "tests/fixtures/cuda_queue",
-                ROOT / "products/muxrt/examples/latent_denoiser",
+                ROOT / "src/products/muxrt/examples/latent_denoiser",
                 args.fixture.resolve(),
                 "--python",
                 args.model_python.resolve(),

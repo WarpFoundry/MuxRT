@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from tests.harness.service import ROOT, call
 from tests.harness.package_checkpoints import measured_service
 
-sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
 from runtime.model_package import definition
 
 REGISTRATION = """
@@ -62,7 +62,7 @@ def trial(package, binary, sdk=None):
         (root / "context.py").write_text(CONTEXT)
         dep = root / "deployment.json"
         env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
-        command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", dep,
+        command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", dep,
                    "--disable-device-plugin", "cuda"]
         data = {"noise": [0.5, -0.25]}
         records = []

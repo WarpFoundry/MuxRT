@@ -1,6 +1,6 @@
 # Deadline routing and model-owned prefill boundaries
 
-An admitted session retains its worker. Deadline forecasts and turn budgets now narrow the search to that worker, a parked session's owner, or the explicitly requested plan. An unconstrained open still considers every eligible deployment. All paths apply the same eligibility check. A separate admission regression covers a failed release followed by a fixed alternative that cannot fit. [Route selection](../../../../../platform/crates/dispatch/src/queue/routing.rs) · [Budget calculation](../../../../../platform/crates/dispatch/src/queue/deadlines.rs)
+An admitted session retains its worker. Deadline forecasts and turn budgets now narrow the search to that worker, a parked session's owner, or the explicitly requested plan. An unconstrained open still considers every eligible deployment. All paths apply the same eligibility check. A separate admission regression covers a failed release followed by a fixed alternative that cannot fit. [Route selection](../../../../../src/platform/crates/dispatch/src/queue/routing.rs) · [Budget calculation](../../../../../src/platform/crates/dispatch/src/queue/deadlines.rs)
 
 ## Host timing
 
@@ -79,7 +79,7 @@ The final executable reproduced all 388 token sequences. The 8B short and 4B lon
 
 ## Fixed admission and NPU
 
-In a real service call, the first release failed its digest check. A healthy diffusion worker already held 145 MiB on the NPU's host-memory domain. The remaining candidate needed 145 MiB with only 100 MiB available. The scheduler excluded the failed artifact from this request and returned a 45 MiB shortfall. The healthy worker retained its grant and returned the reference latent. The Rust regression first failed because the dispatcher produced zero denials, then passed after the correction. [Service result](npu-denial.json) · [Separate plugin activation failure](npu-isolation.json) · [Regression](../../../../../platform/crates/dispatch/tests/admission.rs)
+In a real service call, the first release failed its digest check. A healthy diffusion worker already held 145 MiB on the NPU's host-memory domain. The remaining candidate needed 145 MiB with only 100 MiB available. The scheduler excluded the failed artifact from this request and returned a 45 MiB shortfall. The healthy worker retained its grant and returned the reference latent. The Rust regression first failed because the dispatcher produced zero denials, then passed after the correction. [Service result](npu-denial.json) · [Separate plugin activation failure](npu-isolation.json) · [Regression](../../../../../src/platform/crates/dispatch/tests/admission.rs)
 
 The healthy NPU release also reproduced guided output through the service and offline SDK. [Activation and fixed backing](npu-ready.json)
 

@@ -23,8 +23,8 @@ def trial(root, python, binary, old):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
-                ROOT / "products/muxrt/examples/latent_denoiser",
+                ROOT / "src/products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/examples/latent_denoiser",
                 "--gpu-only",
                 # This queue-wakeup scenario requires elastic admission. Fixed grants fail fast.
                 "--legacy-elastic",

@@ -12,7 +12,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
 
-sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
+sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
 from http_api import application
 
 MODEL = """MUXRT_MODEL = {"abi":1,"model":"interactive","tasks":["chat"],"files":[],
@@ -38,7 +38,7 @@ async def trial():
         folder = Path(tmp)
         (folder / "muxrt_model.py").write_text(MODEL)
         config = json.loads(subprocess.check_output([
-            sys.executable, ROOT / "products/muxrt/tools/catalog.py", folder, "--python", sys.executable, "--device", "cpu:0"
+            sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", folder, "--python", sys.executable, "--device", "cpu:0"
         ]))
         body = {"model": "interactive", "messages": [{"role":"user", "content":"start"}], "max_tokens": 1}
         binary = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / "release/muxrt"

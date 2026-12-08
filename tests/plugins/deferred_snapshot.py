@@ -1,7 +1,10 @@
 """Verify private reservation, write ordering and cancellation for retained buffers."""
 
+import sys
 import unittest
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from plugins.common.memory.deferred_snapshot import DeferredSnapshot
 
 

@@ -11,7 +11,7 @@ from tests.harness.service import ROOT
 
 
 def check_registration_update(root):
-    sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+    sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
     from runtime.device_plugins import registered
 
     entry = root / "registration.py"
@@ -32,7 +32,7 @@ def check_selected_binding(root):
     from runtime.device_plugins import package_binders
 
     marker = root / "unexpected-import"
-    builtin = root / "plugins/devices/unrelated/device_plugin.py"
+    builtin = root / "src/plugins/devices/unrelated/device_plugin.py"
     builtin.parent.mkdir(parents=True)
     builtin.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nPLUGIN_ID='other'\nDEVICE_ABI=1\n")
     site = root / "site.py"
@@ -80,7 +80,7 @@ def bind_package(queue, target, release):
                 targets={"site-accelerators": dict(provider_options={}, resident_mib={"cpu:0": 8},
                                                     session_mib={}, work_mib={})})
     (package / "muxrt_model.json").write_text(json.dumps(spec))
-    command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--gpu-only", "--device-plugin",
+    command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--gpu-only", "--device-plugin",
                registration, "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
     catalog = json.loads(subprocess.check_output(command))
     assert bound.read_text().splitlines() == ["tile:0"]
@@ -130,7 +130,7 @@ def check_profile_placement(root):
         path = root / (flag + ".json")
         path.write_text(json.dumps({"projector": value}))
         overrides.extend([flag, path])
-    command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "graphics-slot",
+    command = [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--device", "graphics-slot",
                "--device", "cuda:host-backed", *registrations, *overrides]
     plans = {p["compute"][0]: p for p in json.loads(subprocess.check_output(command))["plans"]}
     assert plans["graphics-slot"]["memory_profile"] == profile
@@ -140,7 +140,7 @@ def check_profile_placement(root):
 
 
 def trial():
-    model=ROOT / "products/muxrt/examples/recurrent_sensor"
+    model=ROOT / "src/products/muxrt/examples/recurrent_sensor"
     with tempfile.TemporaryDirectory() as tmp:
         folder=Path(tmp)
         check_registration_update(folder)
@@ -164,7 +164,7 @@ def plans(folder,options,queues,root):
 ''')
         broken=folder/"broken.py"
         broken.write_text('PLUGIN_ID="broken"\nDEVICE_ABI=1\ndef probe(): raise OSError("test probe unavailable")\n')
-        args=[sys.executable,ROOT / "products/muxrt/tools/catalog.py",model,"--legacy-elastic","--catalog-adapter",model/"adapter.py",
+        args=[sys.executable,ROOT / "src/products/muxrt/tools/catalog.py",model,"--legacy-elastic","--catalog-adapter",model/"adapter.py",
               "--device-plugin",plugin,"--device-plugin",broken]
         manifest=folder/"catalog.json"
         manifest.write_bytes(subprocess.check_output(args))

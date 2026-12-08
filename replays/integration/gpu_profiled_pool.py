@@ -59,7 +59,7 @@ load_model = Pool
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 pkg,
                 "--gpu-only",
                 "--python",

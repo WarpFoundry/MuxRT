@@ -25,7 +25,7 @@ Every speech request met the 120 ms response target. Neither final start reached
 
 ## Instance-level qualification
 
-The Python protocol tests exercise checkpoint and workspace estimates, replacement activations, frozen plugin entrypoints and memory receipts on single and batched results with null model telemetry. The workspace passed 194 Rust tests, the SDK-only configuration passed 22 and the selected Python suites passed 24. [Activation](../../../../../platform/python/runtime/activation.py) · [Protocol regression](../../../../../tests/runtime/session_workspace_protocol.py)
+The Python protocol tests exercise checkpoint and workspace estimates, replacement activations, frozen plugin entrypoints and memory receipts on single and batched results with null model telemetry. The workspace passed 194 Rust tests, the SDK-only configuration passed 22 and the selected Python suites passed 24. [Activation](../../../../../src/platform/python/runtime/activation.py) · [Protocol regression](../../../../../tests/runtime/session_workspace_protocol.py)
 
 Across four fresh CUDA starts, a three-step DDIM package completed 48 denoising jobs per start alongside Whisper. The stage-selected and whole-package paths matched the archived latents and transcript. Between 27 and 54 denoising turns ran during each audio stream. A physical Intel NPU granted the wider graph once for 12 dispatches, returned its 1 MiB grant and granted it once more for 11 dispatches. A failed wide graph left the 2 MiB base instance usable. [Diffusion and speech](diffusion.json.gz) · [NPU graph receipts](npu.json)
 

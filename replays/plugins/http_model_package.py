@@ -15,7 +15,7 @@ from tests.harness.package_checkpoints import serve
 from replays.integration.packaged_models import reference
 from tests.harness.service import ROOT, call
 
-sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
+sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
 from http_api import application
 
 
@@ -32,7 +32,7 @@ async def request(client, endpoint, body=None, status=200):
 async def trial(package, python):
     catalog = json.loads(
         subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--python", python]
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--python", python]
         )
     )
     plans = {p["compute"][0].split(":")[0]: p for p in catalog["plans"]}

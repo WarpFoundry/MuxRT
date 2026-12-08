@@ -1,6 +1,6 @@
 # Sharing a turn provider across model stages
 
-A model release selects the installed provider in its manifest and binds its own completed-step function at worker startup. The CUDA image package binds it to denoising. The Omni package binds it only to text decode. A compiled Intel NPU package binds it to denoising while retaining the resource reports required by its graphs. The stage name and maximum width belong to each package. The host continues to own fixed grants, deadlines and dispatch. [Package interface](../../../../../docs/model-packages.md#repeating-work-inside-one-dispatch) · [Provider implementation](../../../../../platform/python/runtime/cooperation.py)
+A model release selects the installed provider in its manifest and binds its own completed-step function at worker startup. The CUDA image package binds it to denoising. The Omni package binds it only to text decode. A compiled Intel NPU package binds it to denoising while retaining the resource reports required by its graphs. The stage name and maximum width belong to each package. The host continues to own fixed grants, deadlines and dispatch. [Package interface](../../../../../docs/model-packages.md#repeating-work-inside-one-dispatch) · [Provider implementation](../../../../../src/platform/python/runtime/cooperation.py)
 
 ## CUDA image generation
 

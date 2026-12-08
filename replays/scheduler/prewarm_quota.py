@@ -127,7 +127,7 @@ def quota_catalog(qwen_catalog, fixture):
     config = json.loads(qwen_catalog.read_text())
     npu_cfg = json.loads(
         subprocess.check_output(
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture.resolve()]
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", fixture.resolve()]
         )
     )
     (npu,) = npu_cfg["plans"]

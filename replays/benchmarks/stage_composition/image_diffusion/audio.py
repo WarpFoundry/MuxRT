@@ -39,13 +39,13 @@ def main():
             pkg = root / "release"
             stage(pkg, args.checkpoint.resolve(), provider, bounded_turn=args.bounded_turn and index in (1, 2))
             env = dict(os.environ, MUXRT_MODEL_PYTHON=str(args.worker.resolve()), MUXRT_COOPERATIVE_YIELD="1",
-                       MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4",
+                       MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4",
                        MUXRT_CACHE=str(root / "cache"), HF_HUB_OFFLINE="1")
             deployment = root / "deployment.json"
             deployment.write_text(json.dumps(dict(models=[
                 dict(path=str(pkg), outside_pool_mib=384, max_sessions=2),
                 dict(path=str(args.asr.resolve()))])))
-            cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py",
+            cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "src/products/muxrt/tools/catalog.py",
                 "--deployment", deployment, "--step-slice-ms", "42"], env=env))
             run = trial(root, cfg, env, args.binary.resolve(), speech, pcm, True, denoising=job)
             assert run["latent"] == {"image_sha256": baseline["image_sha256"]}

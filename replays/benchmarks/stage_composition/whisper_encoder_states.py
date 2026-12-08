@@ -51,7 +51,7 @@ def audit(package, wav, waveform_handoff=False, detached=False, timed_repeats=0)
     options = meta["targets"]["cuda"]["worker_options"]
     sys.path.insert(0, str(package / "worker"))
     _REPO = Path(__file__).resolve().parents[3]
-    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+    sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
     from worker import load
     from whisper_stage_worker import waveform_frontend
     from runtime.release_modules import ReleaseModules

@@ -89,11 +89,11 @@ def trial(binary, valid_release):
             release = {"weights": {"source": f"http://127.0.0.1:{registry.server_port}/weights",
                                    "sha256": sha256(data if valid_release else b"another release").hexdigest()}}
             cat = {"version": 1, "devices": {"processor": 64},
-                   "plugins": {"w": {"program": sys.executable, "args": [str(ROOT / "platform/python/runtime/task_worker.py"), str(worker)]}},
+                   "plugins": {"w": {"program": sys.executable, "args": [str(ROOT / "src/platform/python/runtime/task_worker.py"), str(worker)]}},
                    "plans": [dict(plan, model="hot", id="hot", options={}),
                              dict(plan, model="cold", id="cold", release=release, options={"weights": "@release/weights"})]}
             env = dict(os.environ, MUXRT_COOPERATIVE_YIELD="1", MUXRT_CACHE=str(root / "cache"),
-                       PYTHONPATH=os.pathsep.join([str(ROOT / "platform/python"), str(ROOT), os.environ.get("PYTHONPATH", "")]))
+                       PYTHONPATH=os.pathsep.join([str(ROOT / "src/platform/python"), str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]))
             with measured_service(root, cat, env, binary=binary) as (sock, digest), ThreadPoolExecutor(2) as clients:
                 subprocess.run([binary, "start", sock, "hot"], check=True, stdout=subprocess.DEVNULL)
                 active = clients.submit(call, sock, dict(id="background", plan="hot", task="infer", trace=True))

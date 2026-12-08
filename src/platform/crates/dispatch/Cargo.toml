@@ -1,0 +1,54 @@
+[package]
+name = "dispatch"
+version.workspace = true
+edition.workspace = true
+[lints]
+workspace = true
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+contracts = { path = "../contracts" }
+host-state = { path = "../host-state" }
+[dev-dependencies]
+tempfile = "3"
+
+[[bench]]
+name = "fixed_grants"
+path = "../../../../replays/benchmarks/scheduler_ticks/fixed_grants.rs"
+harness = false
+
+[[bench]]
+name = "deadline_routes"
+path = "../../../../replays/benchmarks/scheduler_ticks/deadline_routes.rs"
+harness = false
+
+[[bench]]
+name = "busy_admission"
+path = "../../../../replays/benchmarks/scheduler_ticks/busy_admission.rs"
+harness = false
+
+[[bench]]
+name = "timing_history"
+path = "../../../../replays/benchmarks/scheduler_ticks/timing_history.rs"
+harness = false
+
+[[bench]]
+name = "batch_receipts"
+path = "../../../../replays/benchmarks/scheduler_ticks/batch_receipts.rs"
+harness = false
+
+[[bench]]
+name = "continuation_ranking"
+path = "../../../../replays/benchmarks/scheduler_ticks/continuation_ranking.rs"
+harness = false
+
+[[bench]]
+name = "batch_forecast"
+path = "../../../../replays/benchmarks/scheduler_ticks/batch_forecast.rs"
+harness = false
+
+[[bench]]
+name = "route_profiles"
+path = "../../../../replays/benchmarks/scheduler_ticks/route_profiles.rs"
+harness = false

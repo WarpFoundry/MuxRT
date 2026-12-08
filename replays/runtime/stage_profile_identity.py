@@ -64,7 +64,7 @@ def trial(root, python, binary):
     env = dict(
         os.environ,
         MUXRT_MODEL_PYTHON=str(python),
-        MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
+        MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"),
         MUXRT_CACHE=str(root / "cache"),
     )
     rows = []

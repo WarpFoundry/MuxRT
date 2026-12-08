@@ -1,6 +1,6 @@
 # Package-defined startup cases and instance activation
 
-An optimized package can keep its fused runner intact or open individual stages. The deployment resolver checks the declared probe IDs, the instance activator sends the selected plugins their base and additional inputs under the instance grant, and the package executes them in its worker. The scheduler can route work once activation succeeds. The change adds one startup command per extra case and zero commands to a running inference step. The ordered results belong to that instance. [Layer ownership](../../../../../docs/repository-layout.md#execution-layers) · [Package contract](../../../../../docs/model-packages.md) · [Host activation](../../../../../platform/crates/host/src/worker/activation.rs)
+An optimized package can keep its fused runner intact or open individual stages. The deployment resolver checks the declared probe IDs, the instance activator sends the selected plugins their base and additional inputs under the instance grant, and the package executes them in its worker. The scheduler can route work once activation succeeds. The change adds one startup command per extra case and zero commands to a running inference step. The ordered results belong to that instance. [Layer ownership](../../../../../docs/repository-layout.md#execution-layers) · [Package contract](../../../../../docs/model-packages.md) · [Host activation](../../../../../src/platform/crates/host/src/worker/activation.rs)
 
 ## Six language panels on one GPU
 

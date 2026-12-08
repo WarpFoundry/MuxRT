@@ -48,7 +48,7 @@ def trial(package, wav, worker, binary):
                          resident_mib={}, work_mib={}, session_mib={})})
         (remote / "muxrt_model.json").write_text(json.dumps(stub))
         index = root / "index"
-        subprocess.run([sys.executable, ROOT / "products/muxrt/tools/publish_index.py", index, remote], check=True)
+        subprocess.run([sys.executable, ROOT / "src/products/muxrt/tools/publish_index.py", index, remote], check=True)
         paths = []
 
         class Handler(SimpleHTTPRequestHandler):
@@ -60,7 +60,7 @@ def trial(package, wav, worker, binary):
                 pass
 
         env = dict(os.environ, MUXRT_BIN=str(binary), MUXRT_MODEL_PYTHON=str(worker),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), MUXRT_CACHE=str(root / "cache"))
+                   MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"), MUXRT_CACHE=str(root / "cache"))
         rows = {}
         with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=index)) as server:
             thread = Thread(target=server.serve_forever, daemon=True)

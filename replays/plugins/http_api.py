@@ -45,7 +45,7 @@ def trial(catalog, wav):
             assert status == 200, reply
             return reply
         engine = subprocess.Popen([ROOT/"target/release/muxrt","serve",catalog,path],start_new_session=True)
-        gateway = subprocess.Popen([sys.executable,ROOT / "products/muxrt/tools/http_api.py",path,"--port",str(port)],
+        gateway = subprocess.Popen([sys.executable,ROOT / "src/products/muxrt/tools/http_api.py",path,"--port",str(port)],
                                    start_new_session=True,stdout=subprocess.DEVNULL)
         try:
             for _ in range(500):

@@ -107,7 +107,7 @@ def replay(args):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "products/muxrt/tools/catalog.py",
+                    ROOT / "src/products/muxrt/tools/catalog.py",
                     package,
                     "--python",
                     args.python,

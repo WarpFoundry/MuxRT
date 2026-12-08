@@ -85,7 +85,7 @@ def main():
             subprocess.check_output(
                 [
                     sys.executable,
-                    str(root / "products/muxrt/tools/catalog.py"),
+                    str(root / "src/products/muxrt/tools/catalog.py"),
                     "--deployment",
                     str(dep),
                     "--python",

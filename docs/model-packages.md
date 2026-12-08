@@ -2,7 +2,7 @@
 
 ## External model packages
 
-Pass a package directory containing `muxrt_model.json` directly to `products/muxrt/tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK.
+Pass a package directory containing `muxrt_model.json` directly to `src/products/muxrt/tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK.
 
 To regenerate an older catalog from raw checkpoints, register its trusted external descriptor with `--catalog-adapter /path/to/adapter.py` or set `MUXRT_CATALOG_ADAPTERS` to a colon-separated list on Linux. These environment defaults apply only to raw checkpoints. Prepared packages can be deployed without a descriptor checkout. The optional reference source distribution is called `muxrt-model-packages`.
 
@@ -65,11 +65,11 @@ namespace. They can exchange a state class imported from a sibling module
 with normal Python type identity. Separate release directories can use the
 same module names. An adapter marked `source: installed` uses the worker
 interpreter's installed module. The worker resolves these entrypoints at load
-time. [Release imports](../platform/python/runtime/release_modules.py) · [Factory and adapter regression](../tests/plugins/task_runner.py)
+time. [Release imports](../src/platform/python/runtime/release_modules.py) · [Factory and adapter regression](../tests/plugins/task_runner.py)
 
 ## 接入设备插件
 
-可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `products/muxrt/tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
+可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `src/products/muxrt/tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
 
 ```python
 {"domains": {}, "compute": {"demo:0": {
@@ -104,7 +104,7 @@ time. [Release imports](../platform/python/runtime/release_modules.py) · [Facto
 
 ### 部署 Intel NPU 插件
 
-Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 products/muxrt/tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
+Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 src/products/muxrt/tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
 
 模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状的连续张量，端口类型支持 `fp32`、`int8`、`uint8`、`int16`、`uint16`、`int32` 与 `uint32`，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape`、`dtype` 和按该布局展平的 `values`。原有 FP32 输入允许省略 `dtype`。整数请求须声明类型，元素须为该类型范围内的 JSON 整数。返回的整数张量带有 `dtype`，可直接用作同类型图的输入。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](../replays/evidence/intel-npu/intel-npu.json)
 
@@ -112,9 +112,9 @@ Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel
 
 ```bash
 fixture="$(realpath ../../work/npu-sdk)"
-python3 products/muxrt/tools/build_intel_npu.py --sysroot "$fixture/sysroot"
+python3 src/products/muxrt/tools/build_intel_npu.py --sysroot "$fixture/sysroot"
 export MUXRT_INTEL_NPU_LIBRARY_PATH="$fixture/sysroot/usr/lib/x86_64-linux-gnu"
-python3 products/muxrt/tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
+python3 src/products/muxrt/tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
   --python "$(realpath ../../work/new-engine)/python" > "$fixture/dual.json"
 PYTHONPATH="$fixture/test-python" python3 -m replays.plugins.intel_npu "$fixture/dual.json" "$fixture/mnist-12"
 PYTHONPATH="$fixture/test-python" python3 -m replays.integration.intel_npu_admission "$fixture/dual.json" "$fixture/mnist-12"
@@ -147,7 +147,7 @@ result = head({"hidden": hidden}, outputs={"scores": scores})["scores"]
 
 ```bash
 mkdir -p runs
-python products/muxrt/tools/catalog.py --legacy-elastic products/muxrt/examples/recurrent_sensor --catalog-adapter products/muxrt/examples/recurrent_sensor/adapter.py > runs/sensor.json
+python src/products/muxrt/tools/catalog.py --legacy-elastic src/products/muxrt/examples/recurrent_sensor --catalog-adapter src/products/muxrt/examples/recurrent_sensor/adapter.py > runs/sensor.json
 cargo build --release --example stream_input --locked
 target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JSONL'
 {"id":"monitor","task":"filter","input":{"initial":0.2}}
@@ -156,7 +156,7 @@ target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JS
 JSONL
 ```
 
-`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../products/muxrt/examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../replays/integration/external_architecture.py)
+`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../src/products/muxrt/examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../replays/integration/external_architecture.py)
 
 支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。兼容层将旧回执映射到独立的无键组，模型包可自由选择任何字符串作为兼容键。
 
@@ -193,16 +193,16 @@ JSONL
 
 | 入口 | 接口和状态 |
 |---|---|
-| `platform/crates/contracts`、`platform/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
-| `platform/crates/host` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
+| `src/platform/crates/contracts`、`src/platform/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
+| `src/platform/crates/host` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
 | External Qwen model package and native block | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
-| `plugins/llm/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
-| `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
-| `plugins/common/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
+| `src/plugins/llm/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
+| `src/plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
+| `src/plugins/common/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
-`products/muxrt/tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `MUXRT_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
+`src/products/muxrt/tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `MUXRT_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
 
 多个 SDK 进程和共享服务可使用同一个本地 `MUXRT_CACHE`。冷启动按 SHA-256 和可执行权限合并重复下载，其他内容可同时安装。首次获取者边写入边校验，只有校验通过的文件才进入对象缓存。首次获取失败后，等待方可用自己清单里的来源重试。同一对象下次安装时会清理进程意外退出留下的半成品。
 
@@ -220,7 +220,7 @@ Qwen 的词表投影支持按行数捕获。部署方可以在计划的 `options
 
 ## 接收外部制品
 
-部署清单引用已经产出的模型权重、算子及执行计划。引擎校验制品、选择兼容后端、调度资源并运行推理。质量约束使用制品发布方提供的测量记录。加载 Qwen 本地变体时可向 `products/muxrt/tools/catalog.py` 传入 `--variant 制品目录`。同一份外部制品可以反复加载和比较运行时性能。
+部署清单引用已经产出的模型权重、算子及执行计划。引擎校验制品、选择兼容后端、调度资源并运行推理。质量约束使用制品发布方提供的测量记录。加载 Qwen 本地变体时可向 `src/products/muxrt/tools/catalog.py` 传入 `--variant 制品目录`。同一份外部制品可以反复加载和比较运行时性能。
 
 Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪后的投影权重，通过 `layer_shapes` 更新对应层的维度。规则分组的注意力只需声明头数。若剪枝或重排改变了分组，在该层声明 `q_to_kv`，按实际 Q 投影的行顺序给出每个 Q 头对应的 KV 头下标，从 0 开始。例如 7 个 Q 头可使用 `[0, 1, 0, 1, 0, 1, 0]` 访问 2 个 KV 头。Q 投影中的门控行和输出投影中的列须与该顺序一致。其他层继承基础配置。内置 Qwen 插件在装载时校验映射与各投影形状，页池按实际 KV 头数、精度和页宽分配。此能力属于模型与算子插件，外部模型仍可自行解释任意权重布局。[真机对照](../replays/evidence/small-gpu/kv-head-variant.json)
 
@@ -231,7 +231,7 @@ Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪�
 
 Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socket 接受同一控制请求，例如 `{"relocate":"session-7","target":"text-b","staging_mib":64}`。目标计划须已加载、满足请求原有约束，两个执行插件均须支持有界状态快照。服务在计算安全点预留目标会话、两端工作区和主机暂存额度。目标确认恢复后释放源副本，后续输入和取消沿用原会话 ID。预算拒绝或插件拒绝快照时，健康的源实例继续服务。调用方可以指定目标实例。
 
-有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../products/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../replays/evidence/small-gpu/snapshot-directory-budget.json)
+有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../src/products/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../replays/evidence/small-gpu/snapshot-directory-budget.json)
 
 
 共享调度服务也能在资源不足时自动合并常驻实例。执行插件通过装载报告的 `snapshot_group` 声明可交换的状态格式和制品身份，并在握手时声明支持有界快照。调度器优先选择直接执行、回收空闲对象或卸载空闲实例。如果高优先级请求仍无法准入，调度器会检查整个源实例上的会话能否转到同一兼容目标，逐次预留搬运峰值，复核源实例卸载后各内存域能否满足等待请求。每次恢复后重新评估队列，正常卸载确认后才归还原实例额度。会话轨迹中的 `relocate.resources.waiting_request` 记录触发该决策的请求。清单顶层设置 `"pressure_migration": false` 可以关闭自动合并，保留显式迁移入口。
@@ -272,9 +272,9 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的状态快照等操作。 |
 | 依赖设备插件派生执行条件 | 同时提供 `native_worker` 和 `provider_options`。设备插件仍校验制品，提供输入约束、计划选项及启动所需的参数和环境。随包程序需能消费该绑定结果。 |
 
-工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../platform/native/include/muxrt/forward_worker.hpp) · [会话接口](../platform/native/include/muxrt/model_worker.hpp)
+工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../src/platform/native/include/muxrt/forward_worker.hpp) · [会话接口](../src/platform/native/include/muxrt/model_worker.hpp)
 
-`platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [plugins/devices/cuda/native/include](../plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
+`src/platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
 
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../replays/evidence/small-gpu/native-batching.json)
 
@@ -283,15 +283,15 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 ```sh
 pkg=$(mktemp -d)
 mkdir -p "$pkg/bin"
-cp products/muxrt/examples/native_projection/muxrt_model.json products/muxrt/examples/native_projection/weights.json "$pkg/"
-c++ -std=c++17 -O2 -Iplatform/native/include -Iplugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
-    products/muxrt/examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
+cp src/products/muxrt/examples/native_projection/muxrt_model.json src/products/muxrt/examples/native_projection/weights.json "$pkg/"
+c++ -std=c++17 -O2 -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
+    src/products/muxrt/examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
-python3 products/muxrt/tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
+python3 src/products/muxrt/tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
 echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/muxrt run "$pkg/catalog.json"
 ```
 
-示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](../products/muxrt/examples/native_projection/model.cpp) · [GPU 回放](../replays/evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](../replays/evidence/intel-npu/packaged-native-worker.json)
+示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](../src/products/muxrt/examples/native_projection/model.cpp) · [GPU 回放](../replays/evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](../replays/evidence/intel-npu/packaged-native-worker.json)
 
 ### 模型包插件的启动验证
 
@@ -342,7 +342,7 @@ The optional Python DFlash adapter uses the target for both the first token and 
 
 这个回执只适用于首次打开会话。普通输入错误直接返回给调用方，已开始的前向、批次和续算沿用各自的错误处理。整次调用只有一个 `predict` 入口的模型包可以用清单约束，或提供 `open/step` 在计算前做额外检查。[外部包回放](../tests/scheduler/package_open_routing.py)
 
-当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../products/muxrt/tests/sdk_session_busy.rs)
+当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../src/products/muxrt/tests/sdk_session_busy.rs)
 
 Qwen 分页插件在接纳第二个及以后的会话时，用各分页层的实际字节数估算所有会话可能同时保留的页，按前缀共享和草稿验证能力预留可能需要的复制空间。已经共同持有的完整前缀页按物理对象去重。这里使用页池上限做准入估算，设备按实际工作步申请和使用额度。生成很早结束时，这种估算可能让原本能并行的请求等待。直接访问单个实例的应用可据此区分临时占用与固定的输入限制。[1 MiB 页池回放](../replays/scheduler/page_pool_peers.py)
 
@@ -380,7 +380,7 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 可出借的池在同一条域记录中增加 `revocable_mib`，填写模型允许收回的整 MiB 数。调度器同时按 `floor((quota − allocated) / 1048576)` 限制这个值。出现竞争时，在实例安全点调用 `revoke_pool(domain, mib) -> int`。模型原子降低上限并返回实际撤回量，已分配的缓存、权重、图和活动会话继续保留。执行器随回执提供更新后的绝对额度及底层字节数，调度器据此减少常驻承诺；设备观测余量沿用采样器读数。部分确认可以继续处理剩余缺额，拒绝或不一致的回执保留原账，随后沿用既有回收与卸载路径。
 
-多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../replays/evidence/package-pool-lending.json) · [SDK 示例](../products/muxrt/examples/cache_budget.rs)
+多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../replays/evidence/package-pool-lending.json) · [SDK 示例](../src/products/muxrt/examples/cache_budget.rs)
 
 如果扩容只影响后续状态的复用效率，插件可随一次正常步进返回 `telemetry.optional_cache_growth`，例如 `{"domain":"cpu:0","debt_target_mib":0}`。调度器先为下一步检查工作区，再检查该域能否同时容纳整笔增量。可以满足时一次派发包含还款和步进，余量不足时照常推进。插件可在后续安全点根据当时的需求重新报告。相同协议可用于模型包自定义的状态池。
 
@@ -460,7 +460,7 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 
 确认原模型子进程退出后，保留原 `Executor`，创建目标执行器，调用 `source.recover_input_boundary(id, &mut target, next_sequence, &partial)`。成功回执表明目标已经接管，应用可以从该序号追加尚未确认的输入。恢复核对模型版本、输入约束、快照协议、兼容组和输入边界。它只恢复模型进程内的推理状态。应用负责保留待确认的输入和输出位置，宿主进程退出会释放这份内存快照。
 
-通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../products/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
+通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../src/products/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
 
 **工作进程命令超时。** 模型包可在各设备目标设置 `worker_timeout_ms`（正整数），目录生成器将它写入对应计划的 `options.worker_timeout_ms`。默认值为 300000 毫秒。每次命令从开始写入请求到收到一行完整回复共用一次计时，适用于模型装载、预热、推理和快照传输命令。超时后执行器结束并回收该工作进程，共享服务结算该实例的请求与资源，直连 SDK 调用方可重新装载实例。模型通过协议主动返回输入错误时，工作进程可以继续服务。业务请求的端到端时限另由调度器管理。[同一 NPU 队列上的故障回放](../replays/evidence/intel-npu/worker-timeout.json)
 
@@ -469,11 +469,11 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 下例在已安装本项目 release 二进制及 CUDA 版 PyTorch 的 Python 环境中运行双文件去噪器。SDK 示例可用同一份清单和清单内的计划 ID 运行。
 
 ```sh
-python products/muxrt/tools/catalog.py products/muxrt/examples/latent_denoiser --gpu-only > /tmp/muxrt-denoiser.json
+python src/products/muxrt/tools/catalog.py src/products/muxrt/examples/latent_denoiser --gpu-only > /tmp/muxrt-denoiser.json
 echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":true}' | target/release/muxrt run /tmp/muxrt-denoiser.json
 ```
 
-示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](../products/muxrt/examples/latent_denoiser/muxrt_model.py) · [GPU 验收数据](../replays/evidence/small-gpu/model-packages.json)
+示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](../src/products/muxrt/examples/latent_denoiser/muxrt_model.py) · [GPU 验收数据](../replays/evidence/small-gpu/model-packages.json)
 
 ### 外部模型包的可选常驻对象
 
@@ -486,7 +486,7 @@ echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":tr
 | `renew_resident(domain, object_id, mib)` | 检查对象和完整额度后接纳，成功可以返回 `None`。若要保留普通计算路径，可以保持原状态并返回 `False`。服务收到明确拒绝后撤回本次预留。 |
 | `resident_pool_bytes()` | 按域报告包括所有可选对象在内的总额度和实际物理存储。没有池报告时，调度器把已授予且尚未确认归还的对象额度保守地视为未兑现承诺。 |
 
-实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../products/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../replays/scheduler/package_resident_grant.py)。
+实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../src/products/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../replays/scheduler/package_resident_grant.py)。
 
 ### Stage bindings
 
@@ -531,7 +531,7 @@ A stage provider can declare the instance memory protocols it supports, for exam
 
 The release selects the stage implementations. The resolver checks their declarations against the effective deployment, including a fixed grant supplied by deployment defaults. It can choose another compatible release or profile before starting a worker. Pinning an incompatible combination returns the affected stage, provider and backing. Physical domains and their device provider determine the protocol, including for custom queue names.
 
-The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../platform/crates/host/src/worker.rs) · [Contract regressions](../products/muxrt/tests/sdk_plan_contract.rs)
+The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../src/platform/crates/host/src/worker.rs) · [Contract regressions](../src/products/muxrt/tests/sdk_plan_contract.rs)
 
 A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder.
 
@@ -559,7 +559,7 @@ An independently installed plugin can ship `muxrt-profile.json` beside its Pytho
 
 Keys are local module names. Use `__init__` for the package initializer. Values are absolute import names of helpers whose implementation affects the measurement. The probe follows declarations from selected modules and their initializers recursively, once per module, without executing plugin code. A missing helper or an unreadable selected declaration disables persistent reuse for that launch. A model author can still name deployment-specific helpers in `memory_profile.python_modules`. The probe reads this metadata during startup profiling. It adds no work to a model step.
 
-ABI 1 packages that import the host-visible verification helpers through `runtime.speculation` or `runtime.linear_speculation` can declare that public name in `memory_profile.python_modules`. The built-in Python probe fingerprints the implementation behind the declared import and the cooperative turn code it uses. A change to those files invalidates the grant measurement even when the package files and public import path stay the same. Declare additional site-specific helper modules in the same profile. [Worker environment probe](../platform/python/runtime/python_identity.py)
+ABI 1 packages that import the host-visible verification helpers through `runtime.speculation` or `runtime.linear_speculation` can declare that public name in `memory_profile.python_modules`. The built-in Python probe fingerprints the implementation behind the declared import and the cooperative turn code it uses. A change to those files invalidates the grant measurement even when the package files and public import path stay the same. Declare additional site-specific helper modules in the same profile. [Worker environment probe](../src/platform/python/runtime/python_identity.py)
 
 For a source-backed installed adapter or declared helper, the built-in probe identifies both the source bytes and the code selected by the worker interpreter. Timestamp-valid bytecode can survive a same-size source update. Removing that bytecode can change the allocation made by the same deployment. A CUDA fixture that removed only the old bytecode measured a new 64 MiB allocation and reused it on the following launch. [Four activation receipts](../replays/evidence/stage-composition/plugin-boundaries/graph-prediction/installed-code-profile.json)
 
@@ -620,15 +620,15 @@ Install the module in the selected **worker interpreter**. Catalog discovery val
 
 During a LOAD, slots selecting the same exported provider ID receive the same callable. This also applies when the module constructs a handle on attribute access. A later activation resolves its own set of exports. The package controls any state captured by its callables.
 
-Packages with an embedded `load_model` entry keep their original factory import when their stage exports are dormant or supplied entirely by installed modules. Selecting a release-local stage or runner adapter loads its factory in the same package namespace, so both see the same Python types. An explicit manifest module always uses the declared namespace. [Activation loader](../platform/python/runtime/release_modules.py) · [Worker regression](../tests/plugins/stage_entrypoints.py)
+Packages with an embedded `load_model` entry keep their original factory import when their stage exports are dormant or supplied entirely by installed modules. Selecting a release-local stage or runner adapter loads its factory in the same package namespace, so both see the same Python types. An explicit manifest module always uses the declared namespace. [Activation loader](../src/platform/python/runtime/release_modules.py) · [Worker regression](../tests/plugins/stage_entrypoints.py)
 
 For a package-owned Python worker, use `serve(stage_loader(load))` from `runtime.task_worker` and `runtime.release_modules`. The catalog supplies the installed release directory independently of the worker script's location. The SDK resolves selected exports once and calls `load(plan, stage_providers)`, where providers are indexed by stage and slot. The package constructs its model, installs the callables and confirms the selected provider IDs through `bind_stages`. When targeting older catalogs, pass the release directory as the second argument to `stage_loader`. Existing ABI workers can continue using `serve(load)` and owning the full binding operation. [Nested worker through service and SDK](../tests/plugins/stage_entrypoints.py) · [Speech worker](../replays/benchmarks/stage_composition/whisper_stage_worker.py)
 
-The generic Python package worker resolves callable exports for the model, selected stage providers and both whole-runner adapters before invoking the model factory. For a task or speculative decoding adapter with `source: installed`, the worker validates the module and its parents against the materialized release directory. A name collision fails activation before the model factory runs. Activation attaches adapters in plan order. It asks the current runner to confirm its stage bindings before the first adapter marked `requires_bound_target`, or after the last adapter if none needs a bound target. The worker checks the final runner's advertised operations and startup probes before serving requests. [Activation](../platform/python/runtime/activation.py) · [Adapter ordering and failure tests](../tests/plugins/task_runner.py) When a target with Python plugin entrypoints requests memory profiling, the generated plan includes the engine's activation, release-loader and extension modules alongside package-declared Python dependencies. Changing one of those modules invalidates reuse of that profile. Regenerate an older static catalog to include these dependencies. A Python worker with open sessions rejects another `load` before calling the new factory. After the last session finishes or is cancelled, the worker can activate another plan.
+The generic Python package worker resolves callable exports for the model, selected stage providers and both whole-runner adapters before invoking the model factory. For a task or speculative decoding adapter with `source: installed`, the worker validates the module and its parents against the materialized release directory. A name collision fails activation before the model factory runs. Activation attaches adapters in plan order. It asks the current runner to confirm its stage bindings before the first adapter marked `requires_bound_target`, or after the last adapter if none needs a bound target. The worker checks the final runner's advertised operations and startup probes before serving requests. [Activation](../src/platform/python/runtime/activation.py) · [Adapter ordering and failure tests](../tests/plugins/task_runner.py) When a target with Python plugin entrypoints requests memory profiling, the generated plan includes the engine's activation, release-loader and extension modules alongside package-declared Python dependencies. Changing one of those modules invalidates reuse of that profile. Regenerate an older static catalog to include these dependencies. A Python worker with open sessions rejects another `load` before calling the new factory. After the last session finishes or is cancelled, the worker can activate another plan.
 
 A worker can reuse graph-owned output buffers within a synchronous turn. The package consumes borrowed tensors before their producer replays. A resumable session must own or pin every tensor it will need after returning to the scheduler, including views such as the pending token anchor. Direct single-round entry points have the same lifetime boundary. For example, an MTP package consumes verified hidden states in the next draft round and copies only the last live prefix before yielding. Both the captured graph and its persistent input buffers belong to the worker instance. [Interleaved MTP validation](../replays/evidence/stage-composition/whole-release/mtp-turn-ownership/README.md)
 
-A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../plugins/llm/decoding/dspark.py) · [Draft storage](../plugins/llm/decoding/draft_cache.py)
+A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../src/plugins/llm/decoding/dspark.py) · [Draft storage](../src/plugins/llm/decoding/draft_cache.py)
 
 A dense tree verifier can keep a device pointer table for its resident KV columns. The configured graph owns the table and the tensors it addresses. On an accepted sibling path, the model package copies the selected columns before publishing the committed prefix. The dispatcher sees the same verified progress and fixed grant. The DSpark release prepares the position-independent CUDA operator during startup. [Short and long timing](../replays/evidence/stage-composition/whole-release/tree-column-storage/long/README.md) · [Session ownership and admission](../replays/evidence/stage-composition/whole-release/tree-column-storage/sessions.md)
 
@@ -661,7 +661,7 @@ consume(buffer)
 
 The package serializes all writers and orders device work on the same stream or by equivalent fences. Every write to an alias must obey the same handle. `hold()` reserves independent scratch within the fixed grant immediately. The yielded reservation reports capacity. Read the result from the original buffer after resumption. Closing the suspended generator drops its reservation and leaves the current writer's value intact. Profile both a spill and a restore during warmup. A package with independent session buffers can keep its existing ownership scheme.
 
-The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../replays/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../plugins/common/memory/deferred_snapshot.py)
+The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../replays/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../src/plugins/common/memory/deferred_snapshot.py)
 
 #### Configuration and live handles during activation
 
@@ -671,7 +671,7 @@ The split speech example requires an encoder that declares `snapshot="before-wri
 | Model factory `load_model(context)` | The package's configuration, the live device handles and any resolved stage callables. | The resident model and its task state. |
 | Runner `bind_stages(selected)` | A fresh copy of the selected stage and provider IDs. | The IDs actually installed. Activation checks this acknowledgement before the host can dispatch a request. |
 
-Pass device objects through the provider context. Return binding IDs from the runner. An update to the device's private configuration reaches neither the factory nor the host's selection. Graphs, tensors and other live handles stay inside their worker. [Package worker](../platform/python/runtime/package_worker.py) · [Activation](../platform/python/runtime/activation.py) · [Binding regression](../tests/plugins/task_runner.py)
+Pass device objects through the provider context. Return binding IDs from the runner. An update to the device's private configuration reaches neither the factory nor the host's selection. Graphs, tensors and other live handles stay inside their worker. [Package worker](../src/platform/python/runtime/package_worker.py) · [Activation](../src/platform/python/runtime/activation.py) · [Binding regression](../tests/plugins/task_runner.py)
 
 #### Choosing a stage boundary
 

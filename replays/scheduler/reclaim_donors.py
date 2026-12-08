@@ -16,7 +16,7 @@ from tests.harness.service import ROOT, call
 
 
 def packages(root, python, *, larger_packed=False):
-    sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+    sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
     from runtime.model_package import definition
 
     packed = root / "packed"
@@ -59,10 +59,10 @@ def load(context):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 packed,
                 dense,
-                ROOT / "products/muxrt/examples/latent_denoiser",
+                ROOT / "src/products/muxrt/examples/latent_denoiser",
                 "--gpu-only",
                 "--legacy-elastic",
                 "--python",

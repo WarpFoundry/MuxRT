@@ -24,15 +24,16 @@ quotas](docs/deployment.md), [use the SDK and HTTP API](docs/interfaces.md).
 
 ## Layout
 
-The top level is split by layer, and dependencies point one way: product → plugins → platform.
+All core code lives under `src/`, split by layer. Dependencies point one way: product → plugins → platform.
 
 ```
-platform/   the engine: Rust crates, Python runtime and plugin SDK, native SDK headers
-plugins/    plugin units: devices/, llm/, common/, protocols/
-products/   muxrt/: the shipped composition, crate, binaries, tools and examples
-tests/      automated tests, shared harness and fixtures
-replays/    hardware and model replays, benchmarks, recorded evidence
-docs/       guides, architecture and records
+src/
+  platform/   the engine: Rust crates, Python runtime and plugin SDK, native SDK headers
+  plugins/    plugin units: devices/, llm/, common/, protocols/
+  products/   muxrt/: the shipped composition, crate, binaries, tools and examples
+tests/        automated tests, shared harness and fixtures
+replays/      hardware and model replays, benchmarks, recorded evidence
+docs/         guides, architecture and records
 ```
 
 [docs/repository-layout.md](docs/repository-layout.md) says what belongs in each layer and

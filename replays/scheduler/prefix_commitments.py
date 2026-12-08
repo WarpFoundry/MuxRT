@@ -18,7 +18,7 @@ MIB = 1 << 20
 def replay(models, bases, python, diffusion=False):
     config = catalog(
         models / "Qwen3.5-0.8B",
-        ROOT / "products/muxrt/examples/latent_denoiser" if diffusion else models / "kev-0.8b",
+        ROOT / "src/products/muxrt/examples/latent_denoiser" if diffusion else models / "kev-0.8b",
         "--bases",
         bases,
         "--gpu-only",

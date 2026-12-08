@@ -27,7 +27,7 @@ def replay(deployment, reference, binary, tokens, task="spec-generate"):
         spec = root / "deployment.json"
         spec.write_text(json.dumps(config))
         catalog = json.loads(subprocess.check_output([
-            sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", spec, "--step-slice-ms", "25"
+            sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", "--deployment", spec, "--step-slice-ms", "25"
         ]))
         (plan,) = catalog["plans"]
         decoder = plan["options"]["speculative_decoding"]

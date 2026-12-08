@@ -1,6 +1,6 @@
 # MuxRT 分层插件化重构设计
 
-状态：阶段 1 至 5 已完成，5b 部分完成，阶段 6、7 未开始。三层目录与边界测试已生效，现行结构以 [仓库布局](repository-layout.md) 为准；本文保留设计理由与阶段记录。参考 Apache Maka `6f6a7f2` 的 `platform/plugin-core`（契约、组合计划、激活）。
+状态：阶段 1 至 5 已完成，5b 部分完成，阶段 6、7 未开始。三层目录与边界测试已生效，现行结构以 [仓库布局](repository-layout.md) 为准；本文保留设计理由与阶段记录。参考 Apache Maka `6f6a7f2` 的 `src/platform/plugin-core`（契约、组合计划、激活）。
 
 ## 一、目标
 
@@ -16,7 +16,7 @@
 
 ## 二、现状的结构问题（已核实）
 
-1. 平台层不认识插件。`deployment/bridge.rs` 启动 `python3 products/muxrt/tools/bind_target.py`，目标声明的解析和校验在 Python（`runtime/planning/*`，约 1100 行），Rust 只取回 JSON。
+1. 平台层不认识插件。`deployment/bridge.rs` 启动 `python3 src/products/muxrt/tools/bind_target.py`，目标声明的解析和校验在 Python（`runtime/planning/*`，约 1100 行），Rust 只取回 JSON。
 2. 插件机制有 5 套互不统一：`task_runner` / `speculative_decoding`（`RUNNER_ADAPTER_ROLES` 写死）、`stage_entrypoints` + `stage_composition`、`plugin_warmups`、`result_encoder`、设备插件。每加一种都要在 `configure_plugins` 加分支。
 3. 契约太弱。`StageContract` 只有 `name / version / attributes`，兼容判断是字符串逐项相等；一个 slot 只能绑一个 provider；没有接口形状。
 4. 没有 `Activation` 类型。`epoch` 只出现在显存池 `AllocationGeneration`，旧回执不误释放新实例靠租约与通道隔离，不是类型保证。
@@ -65,24 +65,25 @@
 ### 3.5 目标目录
 
 ```
-platform/
-  crates/           contracts/ plugin-core/ host-state/ dispatch/ device-api/ host/
-  python/           runtime/ plugin_sdk/
-  native/include/   中立的 C++ SDK 头文件
-plugins/            按服务范围分组，组名只供阅读，归属由 model_types 决定
-  devices/          cuda/ host/ intel_npu/ ...
-  llm/              decoding/ operators/
-  common/           memory/ tasks/ transport/
-  protocols/        native/ openai/ anthropic/
-products/muxrt/     composition.json Cargo.toml src/ tools/ examples/ tests/
+src/                  三层核心代码，同时是 Python `plugins.*` 的导入根
+  platform/
+    crates/           contracts/ plugin-core/ host-state/ dispatch/ device-api/ host/
+    python/           runtime/ plugin_sdk/
+    native/include/   中立的 C++ SDK 头文件
+  plugins/            按服务范围分组，组名只供阅读，归属由 model_types 决定
+    devices/          cuda/ host/ intel_npu/ ...
+    llm/              decoding/ operators/
+    common/           memory/ tasks/ transport/
+    protocols/        native/ openai/ anthropic/
+  products/muxrt/     composition.json Cargo.toml src/ tools/ examples/ tests/
 tests/              自动化测试：boundaries/ plugins/ runtime/ scheduler/、共享驱动 harness/、fixtures/（含 linear）
 replays/            需要真机、模型或已构建二进制的回放与基准，evidence/ 存已归档结果
 docs/               文档，过期的计划在 docs/archive/
 ```
 
-**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `llm.decoding` 为 `["llm"]`，`protocols.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`protocols.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `products/muxrt/tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
+**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `llm.decoding` 为 `["llm"]`，`protocols.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`protocols.native`）。词表属于装配层，写在 `src/products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `src/products/muxrt/tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
 
-**不按模型类型移动目录。** 原设计曾写 `plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；引擎仓库中也没有按模型类型归属的代码（仅 `llm/decoding/dspark.py` 出现模型名，属于解码能力）。插件按服务范围分为 `devices`、`llm`、`common`、`protocols` 四组，便于阅读；模型类型维度仍由上面的 `model_types` 声明承担。
+**不按模型类型移动目录。** 原设计曾写 `src/plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；引擎仓库中也没有按模型类型归属的代码（仅 `llm/decoding/dspark.py` 出现模型名，属于解码能力）。插件按服务范围分为 `devices`、`llm`、`common`、`protocols` 四组，便于阅读；模型类型维度仍由上面的 `model_types` 声明承担。
 
 ### 3.6 多语言插件互通（Rust / C++ / Python）
 
@@ -152,7 +153,7 @@ docs/               文档，过期的计划在 docs/archive/
 1. 阶段 1 到 4 的插件实现以 Python 为主，阶段 5 起接入多语言原生插件。已按此执行。
 2. 旧声明保留翻译层：`plugin-core::legacy` 把四个 ABI 1 字段只读翻译为类型化导出，ABI 1 包无需改动。是否移除留待有新 ABI 时再定。
 3. 阶段 1 是第一个动手项，已完成。
-4. 本文没有写入需求基线 `docs/requirements.md`。三层边界的现行规则在 [仓库布局](repository-layout.md#three-layers)，由 `tests/boundaries/layers.py` 和 `products/muxrt/tests/plugin_manifests.rs` 强制。
+4. 本文没有写入需求基线 `docs/requirements.md`。三层边界的现行规则在 [仓库布局](repository-layout.md#three-layers)，由 `tests/boundaries/layers.py` 和 `src/products/muxrt/tests/plugin_manifests.rs` 强制。
 
 ## 八、阶段 5 实测与未验证项
 

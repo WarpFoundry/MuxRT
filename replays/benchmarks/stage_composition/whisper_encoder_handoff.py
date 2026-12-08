@@ -39,8 +39,8 @@ def trial(source, wav, worker, binary):
             dict(path=str(package), outside_pool_mib=spec["targets"]["cuda"].get("outside_pool_mib", 224)), dict(path=str(stage_decision(root)), outside_pool_mib=768)])))
         env = dict(os.environ, MUXRT_TEST_ENCODER_GATE=str(root), MUXRT_COOPERATIVE_YIELD="1",
                    MUXRT_POLICY="interactive", MUXRT_MODEL_PYTHON=str(worker), MUXRT_CACHE=str(root / "cache"),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
-        catalog = json.loads(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py",
+                   MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
+        catalog = json.loads(subprocess.check_output([sys.executable, ROOT / "src/products/muxrt/tools/catalog.py",
             "--deployment", dep, "--step-slice-ms", "42"], env=env))
         with serve(root, catalog, env, binary=binary) as sock, ThreadPoolExecutor(1) as pool:
             reference = call(sock, dict(audio, id="warm-asr"))["ok"]
@@ -75,9 +75,9 @@ def sdk_replay(source, wav, worker, sdk, reference):
         hint = root / "yield"
         hint.write_bytes(b"\1")
         env = dict(os.environ, MUXRT_MODEL_PYTHON=str(worker.absolute()), MUXRT_CACHE=str(root / "cache"),
-                   MUXRT_WORKER_YIELD_PAGE=str(hint), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
+                   MUXRT_WORKER_YIELD_PAGE=str(hint), MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
         catalog = root / "catalog.json"
-        catalog.write_bytes(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py",
+        catalog.write_bytes(subprocess.check_output([sys.executable, ROOT / "src/products/muxrt/tools/catalog.py",
                             "--deployment", deployment, "--step-slice-ms", "42"], env=env))
         plan, = json.loads(catalog.read_bytes())["plans"]
         job = dict(audio, id="sdk", plan=plan["id"], trace=True)

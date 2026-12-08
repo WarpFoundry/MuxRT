@@ -26,7 +26,7 @@ def trial(root, mode, python, binary):
     log = root / "commands.jsonl"
     env = dict(os.environ, PROFILE_TEST_MODE=mode, PROFILE_TEST_COMMANDS=str(log),
                MUXRT_MODEL_PYTHON=str(python), MUXRT_CACHE=str(root / "cache"),
-               MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
+               MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
     with measured_service(root, deployment, env, binary=binary) as (socket, digest):
         plan, = call(socket, {"models": True})["plans"]
         reply = call(socket, dict(plan=plan, id="actual", task="scale", input=[4, -2], deadline_ms=45000))

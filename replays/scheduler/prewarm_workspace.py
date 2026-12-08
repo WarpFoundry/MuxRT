@@ -107,7 +107,7 @@ if __name__ == "__main__":
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 ROOT / "tests/fixtures/cuda_queue",
                 args.fixture.resolve(),
                 "--python",

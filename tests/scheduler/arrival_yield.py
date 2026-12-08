@@ -96,7 +96,7 @@ def trial(binary):
                 "worker": dict(
                     program=sys.executable,
                     args=[str(script)],
-                    env={"PYTHONPATH": os.pathsep.join([str(ROOT / "platform/python"), str(ROOT)])},
+                    env={"PYTHONPATH": os.pathsep.join([str(ROOT / "src/platform/python"), str(ROOT / "src")])},
                 )
             },
         )

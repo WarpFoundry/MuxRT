@@ -18,7 +18,7 @@ from tests.harness.service import ROOT
 
 
 async def replay(python, folder, *, numeric_encoder=False):
-    package = ROOT / "products/muxrt/examples/latent_denoiser"
+    package = ROOT / "src/products/muxrt/examples/latent_denoiser"
     if numeric_encoder:
         from runtime.planning.release import definition
 

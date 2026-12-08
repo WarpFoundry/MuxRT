@@ -15,7 +15,7 @@ To run two profiles of one release at the same time, give each profile its own d
 
 For an indexed release, replace each `path` with the same `model` and `release_index`. Each row resolves to a distinct plan, with independent worker startup, fixed grants and session limits. Use the plan ID returned by `models` to address a specific profile. A repeated model, device selector and profile is a configuration error. Two selectors that resolve to the same plan ID are also rejected.
 
-Set `step_slice_ms` at the top level of a deployment to give each cooperative worker turn a soft budget in milliseconds. For example, `{"step_slice_ms": 42, "models": [{"path": "models/speech"}]}` works with both the service and the offline SDK. Local, indexed and fallback releases share the setting. The scheduler may shorten a turn for a waiting peer. Each package defines its safe yield points. Omitting the field leaves the deployment without a configured per-turn limit. An explicit `products/muxrt/tools/catalog.py --step-slice-ms` overrides the file when generating a catalog.
+Set `step_slice_ms` at the top level of a deployment to give each cooperative worker turn a soft budget in milliseconds. For example, `{"step_slice_ms": 42, "models": [{"path": "models/speech"}]}` works with both the service and the offline SDK. Local, indexed and fallback releases share the setting. The scheduler may shorten a turn for a waiting peer. Each package defines its safe yield points. Omitting the field leaves the deployment without a configured per-turn limit. An explicit `src/products/muxrt/tools/catalog.py --step-slice-ms` overrides the file when generating a catalog.
 
 For hardware-specific cloud packages and the optional Transformers fallback, see [Deploying optimized releases](cloud-releases.md).
 
@@ -37,7 +37,7 @@ Model directories below refer to prepared packages. For raw reference checkpoint
 ```
 
 ```bash
-python3 products/muxrt/tools/catalog.py --deployment deployment.json --python "$MODEL_PYTHON" > catalog.json
+python3 src/products/muxrt/tools/catalog.py --deployment deployment.json --python "$MODEL_PYTHON" > catalog.json
 target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
@@ -72,9 +72,9 @@ Omitting `worker_python` preserves the catalog's default interpreter. Native wor
 同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
 
 ```bash
-python3 products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 products/muxrt/examples/latent_denoiser \
+python3 src/products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 src/products/muxrt/examples/latent_denoiser \
     --python "$MODEL_PYTHON" --gpu-only --gpu-reserve-mib 128 \
-    --memory-profiles products/muxrt/examples/profiling/two-gpu-models.json > catalog.json
+    --memory-profiles src/products/muxrt/examples/profiling/two-gpu-models.json > catalog.json
 target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
@@ -89,7 +89,7 @@ PLAN_ID=$(python3 -c 'import json; print(next(p["id"] for p in json.load(open("c
 target/release/muxrt start /tmp/muxrt.sock "$PLAN_ID"
 ```
 
-Catalog overrides for CUDA memory profiles and execution tiers follow the physical CUDA pool reported for each queue. A provider may expose that pool through a site-specific queue name. Each matching single-queue plan receives the override. [Device inventory](../platform/python/runtime/device_plugins.py) · [Placement regression](../tests/plugins/device_plugins.py)
+Catalog overrides for CUDA memory profiles and execution tiers follow the physical CUDA pool reported for each queue. A provider may expose that pool through a site-specific queue name. Each matching single-queue plan receives the override. [Device inventory](../src/platform/python/runtime/device_plugins.py) · [Placement regression](../tests/plugins/device_plugins.py)
 
 **模型作者提供代表性输入，设备后端测显存，调度器做准入。** 包作者可在 CUDA target 中直接声明 `memory_profile`。部署者可用 `--memory-profiles` 按计划 ID 或模型名覆盖。每个 case 的 `task` 和 `inputs` 使用该模型平时的输入协议。多个输入表示一个终结型 batch，单输入可用 `steps` 覆盖多个解码或去噪步骤。选取实际支持的长度、宽度和运行阶段。流式用例目前测到第一次等待追加输入为止。缺少代表用例的模型沿用清单预算。
 
@@ -117,9 +117,9 @@ Catalog overrides for CUDA memory profiles and execution tiers follow the physic
 共享调度服务支持为单卡 CUDA 的终结型前向配置 `execution_tiers`。模型包可以在 target 中声明，也可以生成清单时按模型或计划 ID 指定。每档包含任务、批量、每一行需要匹配的输入维度，以及工作区安全下限。下面的模型示例把一个请求中的文本数和第一个文本的 UTF-8 字节数作为维度，配置 batch 1 和 4。
 
 ```bash
-python3 products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 /home/deepin/models/whisper-tiny \
+python3 src/products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 /home/deepin/models/whisper-tiny \
     --python "$MODEL_PYTHON" --gpu-only \
-    --execution-tiers products/muxrt/examples/profiling/embedding-tiers.json > catalog.json
+    --execution-tiers src/products/muxrt/examples/profiling/embedding-tiers.json > catalog.json
 target/release/muxrt serve catalog.json /tmp/muxrt.sock
 ```
 
@@ -140,7 +140,7 @@ Intel NPU 的静态图适配器可为一个模型声明多个固定批量图。�
 在部署机器上生成清单时可以让设备插件在隔离子进程内逐个装载静态图，用全零输入完成一次真实前向。此选项支持本项目的原生图执行器及通过 `provider.graphs` 使用图的模型包。设备需要支持 Level Zero 图扩展 1.5 或以上的上下文内存查询。
 
 ```bash
-python3 products/muxrt/tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
+python3 src/products/muxrt/tools/catalog.py /path/to/package --device npu:0000:00:0b.0 \
   --profile-device intel-npu --device-profile-margin-percent 15 > catalog.json
 ```
 

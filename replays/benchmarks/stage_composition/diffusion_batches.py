@@ -14,8 +14,8 @@ from tests.harness.package_checkpoints import measured_service
 
 def trial(root, binary, worker):
     env = dict(os.environ, MUXRT_CACHE=str(root / "cache"),
-               MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
-    model = dict(path=str(ROOT / "products/muxrt/examples/latent_denoiser"), device="gpu",
+               MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
+    model = dict(path=str(ROOT / "src/products/muxrt/examples/latent_denoiser"), device="gpu",
                  max_sessions=4, prewarm=False, worker_python=str(worker))
     deployment = {"models": [model]}
     with measured_service(root, deployment, env, binary=binary) as (sock, digest):

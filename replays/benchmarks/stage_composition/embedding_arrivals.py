@@ -27,7 +27,7 @@ def run(args, package, reference):
                              dict(path=str(stage_decision(root)), outside_pool_mib=768)]}
         env = dict(os.environ, MUXRT_POLICY="interactive", MUXRT_COOPERATIVE_YIELD="1",
                    MUXRT_MODEL_PYTHON=str(args.worker.resolve()), MUXRT_CACHE=str(root/"cache"),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
+                   MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
         with measured_service(root, config, env, binary=args.binary.resolve()) as (sock, digest):
             body = json.loads(args.input.read_text())
             embed = dict(model="bge-small-zh-v1.5", task="embedding", input=body, trace=True)

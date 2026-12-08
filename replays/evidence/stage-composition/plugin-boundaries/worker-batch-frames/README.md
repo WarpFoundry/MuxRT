@@ -1,6 +1,6 @@
 # Worker command frames for cooperative turns and input batches
 
-The instance executor serializes the tick ID and negotiated timing fields directly into its private pipe. A new batch borrows the admitted requests through serialization. Profiling uses the same batch command with borrowed inputs from each dummy case. The journal receives row IDs when enabled. Model sessions, grants, and the number of worker commands follow the existing ABI. [Worker commands](../../../../../platform/crates/host/src/worker/command.rs) · [Profiling](../../../../../platform/crates/host/src/profile.rs) · [Recorded journal fields](journal-batches.json)
+The instance executor serializes the tick ID and negotiated timing fields directly into its private pipe. A new batch borrows the admitted requests through serialization. Profiling uses the same batch command with borrowed inputs from each dummy case. The journal receives row IDs when enabled. Model sessions, grants, and the number of worker commands follow the existing ABI. [Worker commands](../../../../../src/platform/crates/host/src/worker/command.rs) · [Profiling](../../../../../src/platform/crates/host/src/profile.rs) · [Recorded journal fields](journal-batches.json)
 
 ## Batch input costs
 

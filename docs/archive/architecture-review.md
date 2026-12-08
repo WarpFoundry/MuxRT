@@ -6,32 +6,32 @@
 
 | 问题及可见后果 | 修改后的所有者与验证 |
 |---|---|
-| 离线 SDK 为一次普通推理构造带 `plan: 0` 的全局调度动作，编译 SDK 也会带入整机队列。 | 实例执行器接受本实例的会话和内存命令。共享服务适配层将整机动作转换成这些命令，处理合批、整组换出与恢复。SDK 可用 `cargo build -p muxrt --release --no-default-features --lib` 独立构建。已核对普通依赖树，并单独运行 SDK 测试。[实例命令](../../platform/crates/host/src/worker/command.rs) · [调度动作适配](../../platform/crates/host/src/worker/scheduled.rs) |
-| 相同的计划在共享服务会被拒绝，直连 SDK 却能拉起 worker。复现计划声明单步工作区 1 MiB、其中一阶段 10 MiB。 | 共享契约负责部署资源的结构校验；设备在线状态和此刻可用容量分别由设备与准入模块处理。两种入口均在启动模型前返回相同的阶段预算错误。[计划契约](../../platform/crates/contracts/src/plan_validation.rs) · [双入口回归](../../products/muxrt/tests/sdk_plan_contract.rs) |
-| 一轮调度同时完成就绪排序、选设备、额度检查和会话绑定，难以判断哪些步骤改变了状态。 | 路由只读，并返回候选次序。准入根据当前账本和在途回执选择动作；派发预约模块在命令发出前绑定会话并记账。三者沿用同一份整机状态和同一可替换策略。[路由](../../platform/crates/dispatch/src/queue/routing.rs) · [准入](../../platform/crates/dispatch/src/queue/admission.rs) · [预约](../../platform/crates/dispatch/src/queue/reservation.rs) |
-| 服务要等事件队列取空才调度。在已排队的推理后加入 256 条观测查询，旧服务处理到最后一次资源查询时仍未派发模型。 | 每轮最多处理 64 个到达事件，随后检查时限、处理释放并派发，下一轮按原顺序继续消费。回归核对全部查询均应答，尾部资源查询已能看到推理预约。这是事件条数上限，单个慢事件仍可占用控制线程。[服务回归](../../platform/crates/host/src/service/tests.rs) |
+| 离线 SDK 为一次普通推理构造带 `plan: 0` 的全局调度动作，编译 SDK 也会带入整机队列。 | 实例执行器接受本实例的会话和内存命令。共享服务适配层将整机动作转换成这些命令，处理合批、整组换出与恢复。SDK 可用 `cargo build -p muxrt --release --no-default-features --lib` 独立构建。已核对普通依赖树，并单独运行 SDK 测试。[实例命令](../../src/platform/crates/host/src/worker/command.rs) · [调度动作适配](../../src/platform/crates/host/src/worker/scheduled.rs) |
+| 相同的计划在共享服务会被拒绝，直连 SDK 却能拉起 worker。复现计划声明单步工作区 1 MiB、其中一阶段 10 MiB。 | 共享契约负责部署资源的结构校验；设备在线状态和此刻可用容量分别由设备与准入模块处理。两种入口均在启动模型前返回相同的阶段预算错误。[计划契约](../../src/platform/crates/contracts/src/plan_validation.rs) · [双入口回归](../../src/products/muxrt/tests/sdk_plan_contract.rs) |
+| 一轮调度同时完成就绪排序、选设备、额度检查和会话绑定，难以判断哪些步骤改变了状态。 | 路由只读，并返回候选次序。准入根据当前账本和在途回执选择动作；派发预约模块在命令发出前绑定会话并记账。三者沿用同一份整机状态和同一可替换策略。[路由](../../src/platform/crates/dispatch/src/queue/routing.rs) · [准入](../../src/platform/crates/dispatch/src/queue/admission.rs) · [预约](../../src/platform/crates/dispatch/src/queue/reservation.rs) |
+| 服务要等事件队列取空才调度。在已排队的推理后加入 256 条观测查询，旧服务处理到最后一次资源查询时仍未派发模型。 | 每轮最多处理 64 个到达事件，随后检查时限、处理释放并派发，下一轮按原顺序继续消费。回归核对全部查询均应答，尾部资源查询已能看到推理预约。这是事件条数上限，单个慢事件仍可占用控制线程。[服务回归](../../src/platform/crates/host/src/service/tests.rs) |
 | 调度器组批时能看到形状档位的实测时间，给单请求预测时限和排序时仍用任务阶段的平均值。密集短请求因此掩盖同模型长输入的耗时。 | 热实例新请求优先使用匹配形状的单请求测量，续算沿用自己的阶段估计。受控 CUDA 回放在模型代码中加入固定等待以区分两种输入。旧版 180 ms 过期，新版复验约 121 ms 完成，长请求也正常完成。[前后顺序及实测档位](../../replays/evidence/small-gpu/deadline-tiers/review-shape-order.json) |
 | 调度回放在结束时对部署路径算摘要，期间重新构建会把结果归到另一份二进制。 | 回放改为对已启动进程的可执行文件算摘要。核对了替换磁盘路径后进程摘要仍对应原文件。有一次中途重建的回放已从版本对照剔除。[回放入口](../../replays/integration/live_mixture.py) |
-| 连续组批在计算是否推迟开新会话时自行筛选计划，漏掉单会话容量约束。仅给目录增加一个无法装入设备的备选，就能改变另一个设备上的派发顺序。 | 路由模块统一持有候选资格、单会话容量可行性和就绪排序；截止时间模块消费候选，重启模块提供退避状态。复现用例先观察到失败，修复后已凑满的批次先推进，限时请求仍能优先派发。[路由](../../platform/crates/dispatch/src/queue/routing.rs) · [回归用例](../../platform/crates/dispatch/tests/admission.rs) |
-| 物理余量观测同时负责找出借出方、执行回收策略和确认额度。它在比较成本之前就排除了所有不能单独填满缺口的实例。 | 独立回收模块负责挑选借出方和处理额度回执，物理余量模块跟踪采样及在途承诺。普通请求可使用多个单价更低且合计足额的实例，每次收到回执后重算。限时请求在有足额单实例时优先减少串行回执。缺少成本、回收不足和轮转策略均有回归覆盖。[回收](../../platform/crates/dispatch/src/queue/reclaim.rs) · [物理余量](../../platform/crates/dispatch/src/queue/headroom.rs) |
-| SDK 启动时可能跳过旧目录中未登记的内存域；启动前的物理检查又归在 GPU 模型标定文件里，也被 NPU 的普通装载调用。 | 计划契约在选路及装载前核对物理域，旧目录仍可使用已登记的独立共享内存域。启动模块持有跨进程锁和当前余量检查，标定模块负责测量和生成预算。SDK 和服务共享启动入口，旧 SDK 导入路径仍可用。[计划兼容性](../../platform/crates/contracts/src/lib.rs) · [启动准入](../../platform/crates/host/src/launch.rs) · [双入口测试](../../products/muxrt/tests/sdk_plan_contract.rs) |
+| 连续组批在计算是否推迟开新会话时自行筛选计划，漏掉单会话容量约束。仅给目录增加一个无法装入设备的备选，就能改变另一个设备上的派发顺序。 | 路由模块统一持有候选资格、单会话容量可行性和就绪排序；截止时间模块消费候选，重启模块提供退避状态。复现用例先观察到失败，修复后已凑满的批次先推进，限时请求仍能优先派发。[路由](../../src/platform/crates/dispatch/src/queue/routing.rs) · [回归用例](../../src/platform/crates/dispatch/tests/admission.rs) |
+| 物理余量观测同时负责找出借出方、执行回收策略和确认额度。它在比较成本之前就排除了所有不能单独填满缺口的实例。 | 独立回收模块负责挑选借出方和处理额度回执，物理余量模块跟踪采样及在途承诺。普通请求可使用多个单价更低且合计足额的实例，每次收到回执后重算。限时请求在有足额单实例时优先减少串行回执。缺少成本、回收不足和轮转策略均有回归覆盖。[回收](../../src/platform/crates/dispatch/src/queue/reclaim.rs) · [物理余量](../../src/platform/crates/dispatch/src/queue/headroom.rs) |
+| SDK 启动时可能跳过旧目录中未登记的内存域；启动前的物理检查又归在 GPU 模型标定文件里，也被 NPU 的普通装载调用。 | 计划契约在选路及装载前核对物理域，旧目录仍可使用已登记的独立共享内存域。启动模块持有跨进程锁和当前余量检查，标定模块负责测量和生成预算。SDK 和服务共享启动入口，旧 SDK 导入路径仍可用。[计划兼容性](../../src/platform/crates/contracts/src/lib.rs) · [启动准入](../../src/platform/crates/host/src/launch.rs) · [双入口测试](../../src/products/muxrt/tests/sdk_plan_contract.rs) |
 
 ## 十项职责的审查结论
 
 | 模块 | 当前边界与判断 |
 |---|---|
 | 全局调度核心 | 拥有队列、绑定、额度与派发时点。路由和预约已分开，准入内的回收、等待、换出仍有较强的顺序依赖。后续调整应同时回放普通、限时和资源不足的候选。 |
-| 调度策略 | 调度核心通过策略接口取得排序、驻留和借用偏好；物理容量、设备完成和归还回执由核心强制执行。时间预测由调度器结合实测提供。[策略接口](../../platform/crates/dispatch/src/policy.rs) |
+| 调度策略 | 调度核心通过策略接口取得排序、驻留和借用偏好；物理容量、设备完成和归还回执由核心强制执行。时间预测由调度器结合实测提供。[策略接口](../../src/platform/crates/dispatch/src/policy.rs) |
 | 推理执行器 | SDK 和共享服务共用实例前向，调用方可以独立编译并直接使用 SDK。批次和迁移仍由服务适配层组织。 |
-| 模型与任务插件 | 权重格式、任务输入、前向和可暂停边界归模型包。当前调度改动按任务、形状、时间和物理域工作。回归使用多种模型，调度核心未引入模型名称判断。[模型包](../../platform/python/runtime/model_package.py) |
-| 会话管理 | 共享服务拥有全局绑定，执行器和模型持有私有状态。流式输入通过序号、边界和快照确认续算位置。复验了 HTTP 追加输入、到期处理、SDK 会话恢复和故障隔离。[调度端输入](../../platform/crates/dispatch/src/queue/inputs.rs) · [SDK 恢复](../../platform/crates/host/src/recovery.rs) |
-| 放置与传输 | 运行时跟踪张量存储与引用；调度侧按实际物理域预留迁移空间并结算。NPU 共享主存与 GPU 竞争的步间用例再次通过。[实例放置](../../platform/python/runtime/placement.py) · [迁移](../../platform/crates/dispatch/src/queue/relocation.rs) |
-| 运行时缓存管理 | 逻辑前缀、物理 KV 页与主存快照有独立所有者。调度器只消费额度、占用和可归还量。主存缓冲区前缀测试通过。[前缀索引](../../platform/python/runtime/prefix_cache.py) · [物理页](../../platform/python/runtime/kv_pages.py) |
-| 设备后端与算子 | 图、设备命令、完成事件归具体后端。各设备队列可以共享物理域；内置余量探测与 CUDA 保留量仍有设备命名约定，接入具有新内存域的设备时需要复核。[设备插件](../../plugins/devices) · [余量计算](../../platform/crates/dispatch/src/queue/headroom.rs) |
-| 可选解码与模型扩展 | 草稿提议与目标验证存在独立边界。此次审查沿用现有插件结果，工作量集中于调度。[草稿插件](../../plugins/llm/decoding) |
-| 设备发现、制品与实例管理 | 插件负责发现，制品准备和实例生命周期有独立入口。单实例故障与其他实例的行为需通过服务路径核对，单个模型前向成功只能证明模型可执行。[制品处理](../../platform/crates/host/src/install.rs) · [实例管理](../../platform/crates/host/src/service/actor.rs) |
+| 模型与任务插件 | 权重格式、任务输入、前向和可暂停边界归模型包。当前调度改动按任务、形状、时间和物理域工作。回归使用多种模型，调度核心未引入模型名称判断。[模型包](../../src/platform/python/runtime/model_package.py) |
+| 会话管理 | 共享服务拥有全局绑定，执行器和模型持有私有状态。流式输入通过序号、边界和快照确认续算位置。复验了 HTTP 追加输入、到期处理、SDK 会话恢复和故障隔离。[调度端输入](../../src/platform/crates/dispatch/src/queue/inputs.rs) · [SDK 恢复](../../src/platform/crates/host/src/recovery.rs) |
+| 放置与传输 | 运行时跟踪张量存储与引用；调度侧按实际物理域预留迁移空间并结算。NPU 共享主存与 GPU 竞争的步间用例再次通过。[实例放置](../../src/platform/python/runtime/placement.py) · [迁移](../../src/platform/crates/dispatch/src/queue/relocation.rs) |
+| 运行时缓存管理 | 逻辑前缀、物理 KV 页与主存快照有独立所有者。调度器只消费额度、占用和可归还量。主存缓冲区前缀测试通过。[前缀索引](../../src/platform/python/runtime/prefix_cache.py) · [物理页](../../src/platform/python/runtime/kv_pages.py) |
+| 设备后端与算子 | 图、设备命令、完成事件归具体后端。各设备队列可以共享物理域；内置余量探测与 CUDA 保留量仍有设备命名约定，接入具有新内存域的设备时需要复核。[设备插件](../../src/plugins/devices) · [余量计算](../../src/platform/crates/dispatch/src/queue/headroom.rs) |
+| 可选解码与模型扩展 | 草稿提议与目标验证存在独立边界。此次审查沿用现有插件结果，工作量集中于调度。[草稿插件](../../src/plugins/llm/decoding) |
+| 设备发现、制品与实例管理 | 插件负责发现，制品准备和实例生命周期有独立入口。单实例故障与其他实例的行为需通过服务路径核对，单个模型前向成功只能证明模型可执行。[制品处理](../../src/platform/crates/host/src/install.rs) · [实例管理](../../src/platform/crates/host/src/service/actor.rs) |
 
-接入层的 HTTP、Unix socket 和 SDK 分别承担协议适配、服务传输和应用调用。日志模块记录各状态所有者发布的事件。此次复验了外部 HTTP 适配器替换、SDK 日志和查询流量下的实际派发。[HTTP 接入](../../platform/python/runtime/http_access.py) · [服务传输](../../platform/crates/host/src/service/transport.rs) · [日志](../../platform/crates/host/src/journal.rs)
+接入层的 HTTP、Unix socket 和 SDK 分别承担协议适配、服务传输和应用调用。日志模块记录各状态所有者发布的事件。此次复验了外部 HTTP 适配器替换、SDK 日志和查询流量下的实际派发。[HTTP 接入](../../src/platform/python/runtime/http_access.py) · [服务传输](../../src/platform/crates/host/src/service/transport.rs) · [日志](../../src/platform/crates/host/src/journal.rs)
 
 ## 真实负载与尚待解决的问题
 

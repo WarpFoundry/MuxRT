@@ -55,9 +55,9 @@ def build(root, blob, python, *, chain=False, model_file="workspace_model.py"):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "products/muxrt/tools/catalog.py",
+                ROOT / "src/products/muxrt/tools/catalog.py",
                 package,
-                ROOT / "products/muxrt/examples/latent_denoiser",
+                ROOT / "src/products/muxrt/examples/latent_denoiser",
                 "--python",
                 python,
             ]

@@ -34,7 +34,7 @@ def reference(rows, latent):
 
 
 def trial(python):
-    template = ROOT / "products/muxrt/examples/latent_denoiser"
+    template = ROOT / "src/products/muxrt/examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         packed = root / "packed"
@@ -83,7 +83,7 @@ def load_model(context):
             raw = subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "products/muxrt/tools/catalog.py",
+                    ROOT / "src/products/muxrt/tools/catalog.py",
                     *folders,
                     "--legacy-elastic",  # this reference catalog also contains a CPU-only model
                     "--python",
@@ -132,10 +132,10 @@ def load_model(context):
         }
         # Simulate a runtime distribution with no built-in architecture descriptors or models.
         install = root / "minimal-engine"
-        (install / "products/muxrt/tools").mkdir(parents=True)
+        (install / "src/products/muxrt/tools").mkdir(parents=True)
         for name in ("catalog.py", "composition.py", "deployment.py"):
-            shutil.copy2(ROOT / "products/muxrt/tools" / name, install / "products/muxrt/tools")
-        runtime = install / "platform/python/runtime"
+            shutil.copy2(ROOT / "src/products/muxrt/tools" / name, install / "src/products/muxrt/tools")
+        runtime = install / "src/platform/python/runtime"
         runtime.mkdir(parents=True)
         for name in [
             "__init__.py",
@@ -156,17 +156,17 @@ def load_model(context):
             "worker_memory.py",
             "worker_sessions.py",
         ]:
-            shutil.copy2(ROOT / "platform/python/runtime" / name, runtime)
-        shutil.copytree(ROOT / "platform/python/runtime/planning", runtime / "planning",
+            shutil.copy2(ROOT / "src/platform/python/runtime" / name, runtime)
+        shutil.copytree(ROOT / "src/platform/python/runtime/planning", runtime / "planning",
                         ignore=shutil.ignore_patterns("__pycache__"))
         providers = ["cuda", "host"]
         for provider in providers:
             shutil.copytree(
-                ROOT / "plugins/devices" / provider,
-                install / "plugins/devices" / provider,
+                ROOT / "src/plugins/devices" / provider,
+                install / "src/plugins/devices" / provider,
             )
         # The distribution declares exactly the plugins it ships.
-        composition = install / "products/muxrt/composition.json"
+        composition = install / "src/products/muxrt/composition.json"
         composition.parent.mkdir(parents=True)
         composition.write_text(json.dumps({"abi": 1, "plugins": [f"devices.{provider}" for provider in providers]}))
         binary = install / "muxrt"
@@ -176,7 +176,7 @@ def load_model(context):
             subprocess.check_output(
                 [
                     sys.executable,
-                    install / "products/muxrt/tools/catalog.py",
+                    install / "src/products/muxrt/tools/catalog.py",
                     packed,
                     "--python",
                     python,

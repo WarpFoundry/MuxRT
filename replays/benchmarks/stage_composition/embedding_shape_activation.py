@@ -25,7 +25,7 @@ def trial(package, worker, binary):
         dep.write_text(json.dumps(dict(models=[dict(path=str(p), prewarm=False, outside_pool_mib=192)
                                              for p in (package, invalid)])))
         env = dict(os.environ, MUXRT_MODEL_PYTHON=str(worker), MUXRT_CACHE=str(root / "cache"),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
+                   MUXRT_CATALOG_TOOL=str(ROOT / "src/products/muxrt/tools/catalog.py"))
         catalog = json.loads(subprocess.check_output([binary, "resolve", dep], env=env))
         assert len(catalog["plans"]) == 2
         good, bad = sorted(catalog["plans"], key=lambda p: bad_shape in p["options"]["extra_graph_shapes"])

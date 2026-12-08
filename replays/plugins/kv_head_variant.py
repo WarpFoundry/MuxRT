@@ -117,7 +117,7 @@ def verify_layout(base, folder):
 def catalog(base, variant=None, fmt=None):
     command = [
         sys.executable,
-        ROOT / "products/muxrt/tools/catalog.py",
+        ROOT / "src/products/muxrt/tools/catalog.py",
         base,
         "--gpu-only",
         "--python",
@@ -189,7 +189,7 @@ def verify_batch(sock, plan):
 
 def forced_decode(plan):
     """Observe each native batch row while replaying identical tokens on its private state."""
-    sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+    sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
     load_qwen_sources()
     from runner import Instance
 

@@ -20,7 +20,7 @@ def run(package, python, *, check_workspace=False):
     config = json.loads(
         subprocess.check_output(
             # This relocation regression measures per-step workspace reservations on both queues.
-            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--python", python, "--legacy-elastic"]
+            [sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", package, "--python", python, "--legacy-elastic"]
         )
     )
     plans = {p["compute"][0].split(":")[0]: p for p in config["plans"]}

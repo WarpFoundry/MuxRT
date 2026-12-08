@@ -55,7 +55,7 @@ def audit(package, wav, timed_starts=0):
     paths = package / "worker"
     sys.path.insert(0, str(paths))
     _REPO = Path(__file__).resolve().parents[3]
-    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+    sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
     import numpy as np
     import torch
     from runtime.release_modules import ReleaseModules

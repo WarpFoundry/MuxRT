@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from tests.harness.service import ROOT
 
-sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
+sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
 import catalog
 
 

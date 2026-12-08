@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
 from runtime.python_identity import adapter_sources
 
 
@@ -50,7 +50,7 @@ class ProfileNamespace(unittest.TestCase):
         import os
         import subprocess
 
-        script = Path(__file__).resolve().parents[2] / "platform/python/runtime/python_identity.py"
+        script = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/python_identity.py"
         env = dict(os.environ, MUXRT_PROFILE_MODULES='["runtime.release_modules"]', MUXRT_PROFILE_ADAPTERS="[]")
         result = json.loads(subprocess.check_output([sys.executable, str(script), "--abi-worker"], env=env))
         contract = script.with_name("plugin_contract.py")
@@ -62,7 +62,7 @@ class ProfileNamespace(unittest.TestCase):
         import os
         import subprocess
 
-        script = Path(__file__).resolve().parents[2] / "platform/python/runtime/python_identity.py"
+        script = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/python_identity.py"
         for facade in ("runtime.speculation", "runtime.linear_speculation"):
             env = dict(os.environ, MUXRT_PROFILE_MODULES=json.dumps([facade]), MUXRT_PROFILE_ADAPTERS="[]")
             result = json.loads(subprocess.check_output([sys.executable, script, "--abi-worker"], env=env))
@@ -76,7 +76,7 @@ class ProfileNamespace(unittest.TestCase):
         import os
         import subprocess
 
-        script = Path(__file__).resolve().parents[2] / "platform/python/runtime/python_identity.py"
+        script = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/python_identity.py"
         modules = ["runtime.kv_pages", "runtime.continuations", "plugins.llm.decoding.prompt_lookup"]
         env = dict(os.environ, MUXRT_PROFILE_MODULES=json.dumps(modules), MUXRT_PROFILE_ADAPTERS="[]")
         result = json.loads(subprocess.check_output([sys.executable, script, "--abi-worker"], env=env))
@@ -88,7 +88,7 @@ class ProfileNamespace(unittest.TestCase):
         import os
         import subprocess
 
-        script = Path(__file__).resolve().parents[2] / "platform/python/runtime/python_identity.py"
+        script = Path(__file__).resolve().parents[2] / "src/platform/python/runtime/python_identity.py"
         env = dict(os.environ, MUXRT_PROFILE_MODULES='["runtime.task_worker"]', MUXRT_PROFILE_ADAPTERS="[]")
         result = json.loads(subprocess.check_output([sys.executable, str(script), "--abi-worker"], env=env))
         for name in ("worker_sessions", "forward", "cooperation", "activation", "worker_memory", "worker_frames", "plugin_contract"):

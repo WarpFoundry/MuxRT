@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
 FIXTURE = ROOT / "tests/fixtures/tvm_ffi_stage"
 
 try:
@@ -34,7 +34,7 @@ from runtime.release_modules import ReleaseModules
 SELECTED = {"decode": {"scale": "cxx-scale", "add": "rust-add"}}
 
 
-sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
+sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
 import build_native_plugin
 
 
@@ -197,7 +197,7 @@ class TvmFfiStage(unittest.TestCase):
             "p['s']['x'](1)\n"
             "print('survived')\n"
         )
-        run = subprocess.run([sys.executable, "-c", program, f"{ROOT / 'platform/python'}|{ROOT}", str(self.release)],
+        run = subprocess.run([sys.executable, "-c", program, f"{ROOT / 'src/platform/python'}|{ROOT}", str(self.release)],
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, -signal.SIGSEGV)
         self.assertIn("loaded", run.stdout)

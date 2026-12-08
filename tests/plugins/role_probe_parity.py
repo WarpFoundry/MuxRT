@@ -6,10 +6,10 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
 from runtime.planning.plugins import configure_plugins
 
-CASES = json.loads((ROOT / "platform/crates/contracts/tests/role_probe_cases.json").read_text())
+CASES = json.loads((ROOT / "src/platform/crates/contracts/tests/role_probe_cases.json").read_text())
 RELEASE = {"d.py": {}, "r.py": {}}
 
 

@@ -12,6 +12,9 @@ The repository has three layers:
   (``products/muxrt/composition.json``), resolved against the manifests by
   ``tools/composition.py``.
 
+Native code follows the same split: ``src/native/include`` is the vendor-neutral C++ SDK, and
+device-specific sources and headers live in their plugin unit's ``native`` directory.
+
 Known violations live in ``allowlist.txt``. The test fails on a violation that is not listed
 and on a listed entry that no longer occurs, so the list can only shrink.
 """
@@ -28,6 +31,8 @@ ALLOWLIST = Path(__file__).with_name("allowlist.txt")
 
 PLATFORM_PY = ["src/runtime", "src/plugin_sdk"]
 PLUGIN_PY = ["src/plugins"]
+PLATFORM_NATIVE = "src/native"
+NATIVE_SDK = "src/native/include"
 PRODUCT_TOOLS = ["tools"]
 COMPOSITION_RESOLVER = "tools/composition.py"
 # Modules a plugin may import from inside the repository.
@@ -265,13 +270,38 @@ def rust_violations(packages):
     return found
 
 
+def native_violations():
+    """The platform native tree holds only the vendor-neutral C++ SDK headers.
+
+    Device-specific native code lives in its plugin unit. A vendor-named header may remain at its
+    old include path only as a forwarding shim into a plugin unit.
+    """
+    found = set()
+    for path in sorted((ROOT / PLATFORM_NATIVE).rglob("*")):
+        if not path.is_file():
+            continue
+        if not rel(path).startswith(NATIVE_SDK + "/") or path.suffix not in (".hpp", ".h"):
+            found.add(f"native-platform-source {rel(path)}")
+            continue
+        text = path.read_text()
+        if not VENDOR.search(text):
+            continue
+        code = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("//")]
+        shim = code and code[0] == "#pragma once" and all(
+            line.startswith("#include") and "/plugins/" in line for line in code[1:])
+        if not shim:
+            found.add(f"native-platform-vendor {rel(path)}")
+    return found
+
+
 def allowed():
     lines = ALLOWLIST.read_text().splitlines() if ALLOWLIST.exists() else []
     return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
 def violations():
-    return python_violations() | manifest_violations() | rust_violations(cargo_metadata())
+    return (python_violations() | manifest_violations() | native_violations()
+            | rust_violations(cargo_metadata()))
 
 
 class Boundaries(unittest.TestCase):

@@ -6,7 +6,7 @@
 | [src/runtime](../src/runtime) | Shared Python worker protocol, model package loading, session state, and cache management. |
 | [src/runtime/planning](../src/runtime/planning) | The local catalog reads the release, checks plugin declarations and constructs device plans here. The worker imports the selected code and owns the live runner in [activation.py](../src/runtime/activation.py). |
 | [src/plugins](../src/plugins) | Implementations for [devices](../src/plugins/devices), [task runners](../src/plugins/tasks), [speculative decoding](../src/plugins/decoding), [operators](../src/plugins/operators), [memory extensions](../src/plugins/memory), [result encoding](../src/plugins/transport) and [HTTP protocols](../src/plugins/http). |
-| [src/native](../src/native) | The Intel NPU graph interface, and public headers. |
+| [src/native/include](../src/native/include) | The vendor-neutral C++ SDK headers for native model workers. Device-specific native code lives in its plugin unit, such as the [Intel NPU graph worker](../src/plugins/devices/intel_npu/native/intel_npu.cpp) and the [CUDA fixed-pool adapter](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp). |
 | [tools](../tools) | Build utilities, catalog generation, artifact publication, and the HTTP gateway. |
 | [examples](../examples) | Runnable examples and sample model packages. |
 | [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures) and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
@@ -98,6 +98,6 @@ A new model family supplies its stage sequence through the model package. An exi
 
 Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.
 
-The root `plugins` symlink supports legacy paths for shared runtime and device plugins. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`.
+The root `plugins` symlink supports legacy paths for shared runtime and device plugins. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`, plus a device plugin's `native/include` when they use its adapter. `src/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
 
 The instance worker resolves its device memory hooks on the first pool or profiling command. The host owns admission and fixed leases. The selected device module owns the process allocator, measurements and backing receipt. Model stages keep their existing direct calls inside the worker. [Worker binding](../src/runtime/worker_memory.py) · [CUDA implementation](../src/plugins/devices/cuda/device_plugin.py) · [Provider contract](interfaces.md#worker-local-memory-providers)

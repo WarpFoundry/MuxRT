@@ -12,7 +12,8 @@
     "plugins.devices.host.device_plugin"
   ],
   "native": [
-    "native/Cargo.toml"
+    "native/Cargo.toml",
+    "native/intel_npu.cpp"
   ],
   "device": {
     "provider": "intel-npu",

@@ -63,3 +63,14 @@ def http_adapters(root=ROOT):
     """`protocol -> adapter entry file` for shipped HTTP protocol units, sorted by protocol."""
     return dict(sorted((m["root"].name, _module(m, "adapter")) for m in shipped(root)
                        if m["package"].startswith("plugins.http.") and "adapter" in m["exports"]))
+
+
+def device_native(provider, suffix, root=ROOT):
+    """The one native source with `suffix` that the shipped unit of device `provider` declares."""
+    units = [m for m in shipped(root) if m.get("device", {}).get("provider") == provider]
+    if len(units) != 1:
+        raise ValueError(f"the composition does not ship device provider {provider}")
+    sources = [units[0]["root"] / n for n in units[0].get("native", []) if n.endswith(suffix)]
+    if len(sources) != 1:
+        raise ValueError(f"device provider {provider} declares {len(sources)} native {suffix} sources")
+    return sources[0]

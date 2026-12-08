@@ -274,6 +274,8 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 
 工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../src/native/include/muxrt/forward_worker.hpp) · [会话接口](../src/native/include/muxrt/model_worker.hpp)
 
+`src/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
+
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../tests/evidence/small-gpu/native-batching.json)
 
 在仓库根目录执行下列命令可生成示例包。假设本机有带 cuBLAS 开发库的 CUDA Toolkit，`CUDA_HOME` 指向其安装目录，并且编译器可找到 nlohmann/json 头文件。
@@ -282,7 +284,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 pkg=$(mktemp -d)
 mkdir -p "$pkg/bin"
 cp examples/native_projection/muxrt_model.json examples/native_projection/weights.json "$pkg/"
-c++ -std=c++17 -O2 -Isrc/native/include -I"$CUDA_HOME/include" \
+c++ -std=c++17 -O2 -Isrc/native/include -Isrc/plugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
     examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
 python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"

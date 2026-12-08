@@ -15,7 +15,8 @@
     "plugin_sdk.weights"
   ],
   "native": [
-    "native/Cargo.toml"
+    "native/Cargo.toml",
+    "native/include/muxrt/cuda_fixed_pool.hpp"
   ],
   "device": {
     "provider": "cuda",

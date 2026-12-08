@@ -1,36 +1,57 @@
 # MuxRT
 
-MuxRT is a modular inference runtime for Linux PCs that need to run several models on the same hardware. Its Rust scheduler decides when each model can run and reserves memory for it on the GPU or NPU. Each model runs in its own worker process.
+MuxRT is a modular inference runtime for Linux PCs that run several models on the same
+hardware. A Rust scheduler decides when each model may run and reserves its memory on the
+GPU or NPU; each model runs in its own worker process.
 
-Model implementations are distributed separately. A model package supplies the code, weights, operators, and device requirements. Applications can drive a model through the Rust SDK or share a scheduler through a local service with native, OpenAI-compatible, and Anthropic-compatible HTTP routes.
+Model implementations ship separately. A model package supplies code, weights, operators
+and device requirements. Applications drive a model through the Rust SDK, or share one
+scheduler through a local service with native, OpenAI-compatible and Anthropic-compatible
+HTTP routes.
 
 ## Quick start
 
-With Rust, Cargo, and Python 3 installed, run the included CPU example from the repository root. It projects two vectors and returns the normalized result `[[1, 0], [0, 1]]`.
+With Rust, Cargo and Python 3 installed, run the bundled CPU example from the repository
+root. It projects two vectors and prints the normalized result `[[1, 0], [0, 1]]`.
 
 ```sh
 cargo build --release --locked --bin muxrt
 target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 ```
 
+Next steps: [run real models](docs/running-models.md), [deploy and set memory
+quotas](docs/deployment.md), [use the SDK and HTTP API](docs/interfaces.md).
+
 ## Layout
+
+The top level is split by layer, and dependencies point one way: product → plugins → platform.
 
 ```
 platform/   the engine: Rust crates, Python runtime and plugin SDK, native SDK headers
 plugins/    plugin units: devices/, llm/, common/, protocols/
 products/   muxrt/: the shipped composition, crate, binaries, tools and examples
-tests/      shared tests, fixtures and archived measurements
-docs/       guides and records
+tests/      automated tests, shared harness and fixtures
+replays/    hardware and model replays, benchmarks, recorded evidence
+docs/       guides, architecture and records
 ```
 
-Dependencies point one way: product → plugins → platform. See [repository layout](docs/repository-layout.md).
+[docs/repository-layout.md](docs/repository-layout.md) says what belongs in each layer and
+how the boundaries are enforced.
+
+## Testing
+
+```sh
+cargo test --workspace --locked          # Rust unit and integration tests
+cargo build && python3 -m tests -j 8     # every automated Python module
+python3 -m unittest tests.boundaries.layers   # layer boundary check alone
+```
+
+`python3 -m tests` runs each module in its own interpreter and reports modules that need an
+absent optional dependency (torch, onnxruntime, a system header) as skipped; pass
+`--strict` to fail on skips, or substrings to filter. Trials that need a GPU, NPU or
+downloaded checkpoints live in [replays/](replays/README.md) and run by hand.
 
 ## Documentation
 
-- [Deploy models and configure device memory](docs/deployment.md)
-- [Use the SDK, HTTP API, and logs](docs/interfaces.md)
-- [Run models and configure caching](docs/running-models.md)
-- [Package models, operators, and device plugins](docs/model-packages.md)
-- [Engine layers and scheduling](docs/multi-model-execution.md), [source tree](docs/repository-layout.md), and [requirements](docs/requirements.md)
-- [Platform, plugin and product boundaries](docs/repository-layout.md#three-layers)
-- [Validation on real hardware](docs/acceptance.md) and [benchmark results](docs/results.md)
+[docs/README.md](docs/README.md) indexes every document: guides, architecture, the
+requirements baseline and the measurement records.

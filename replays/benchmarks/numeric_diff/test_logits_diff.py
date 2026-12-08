@@ -83,6 +83,22 @@ class LogitsDiffTest(unittest.TestCase):
             receipts.write_text('{"graph_hits": 1}\n\n{"graph_misses": 1}\n')
             read = run("metrics", receipts)
             self.assertEqual(json.loads(read.stdout)["graph"]["hit_rate"], 0.5)
+            entry = {"contract": "swiglu@1", "implementation": "swiglu", "provider": "llm.operators",
+                     "digest": "sha256:a", "fallback_reason": None}
+            locked, fresh = Path(tmp, "lock.json"), Path(tmp, "fresh.json")
+            locked.write_text(json.dumps({"version": 1, "operators": {"swiglu@1": entry}}))
+            fresh.write_text(json.dumps({"version": 1, "operators": {
+                "swiglu@1": {**entry, "digest": "sha256:b"},
+                "rope@1": {**entry, "contract": "rope@1", "implementation": "rope_reference",
+                           "provider": None, "fallback_reason": "no provider offers it"}}}))
+            shown = run("operators", locked)
+            self.assertEqual(shown.returncode, 0, shown.stderr)
+            self.assertEqual(json.loads(shown.stdout)["operators"], [entry])
+            checked = run("operators", locked, "--fresh", fresh)
+            self.assertEqual(checked.returncode, 1)
+            self.assertEqual(json.loads(checked.stdout)["changes"],
+                             [{"contract": "swiglu@1", "reason": "swiglu digest changed"},
+                              {"contract": "rope@1", "reason": "not in the lock"}])
 
     def test_tool_needs_no_device_library(self):
         code = ("import sys; sys.modules['torch'] = None; sys.modules['numpy'] = None\n"

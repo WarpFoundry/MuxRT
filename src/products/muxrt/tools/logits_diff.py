@@ -10,6 +10,8 @@ device library.
         --max-kl 1e-3 --min-top-k 0.99
 
 ``metrics`` sums pool, prefix, graph and speculation figures from receipt JSON lines.
+``operators`` prints an artifact's operator lock as receipt rows and, with ``--fresh``,
+the contracts a fresh resolution no longer matches (exit 1 when any differ).
 """
 
 import argparse
@@ -135,6 +137,40 @@ def read_receipts(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+OPERATOR_FIELDS = ("contract", "implementation", "provider", "digest", "fallback_reason")
+
+
+def operator_rows(lock):
+    """Receipt rows of an operator lock (``runtime.operator_registry`` format)."""
+    ops = lock.get("operators") if isinstance(lock, dict) else None
+    if not isinstance(ops, dict):
+        raise ValueError("operator lock needs an operators object")
+    return [{f: ops[k].get(f) for f in OPERATOR_FIELDS} for k in sorted(ops)]
+
+
+def operator_changes(locked, fresh):
+    """Contracts where ``fresh`` differs from ``locked``; the reasons match ``Lock.check``."""
+    want = {r["contract"]: r for r in operator_rows(locked)}
+    got = {r["contract"]: r for r in operator_rows(fresh)}
+    out = []
+    for key, w in want.items():
+        g = got.get(key)
+        if g is None:
+            out.append({"contract": key, "reason": "no longer required"})
+        elif (g["implementation"], g["provider"]) != (w["implementation"], w["provider"]):
+            out.append({"contract": key, "reason": f"locked {w['implementation']}, resolves to "
+                                                  f"{g['implementation']}"})
+        elif g["digest"] != w["digest"]:
+            out.append({"contract": key, "reason": f"{w['implementation']} digest changed"})
+    out.extend({"contract": key, "reason": "not in the lock"} for key in sorted(got) if key not in want)
+    return out
+
+
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command")
@@ -148,11 +184,19 @@ def main(argv=None):
     diff.add_argument("--rows", action="store_true", help="include per-position rows")
     read = sub.add_parser("metrics", help="sum execution-model receipts (JSON lines)")
     read.add_argument("receipts")
-    args = parser.parse_args(argv if argv is None or argv[:1] in (["diff"], ["metrics"])
+    ops = sub.add_parser("operators", help="show an operator lock, optionally against a fresh one")
+    ops.add_argument("lock")
+    ops.add_argument("--fresh", help="a freshly resolved lock to check against")
+    args = parser.parse_args(argv if argv is None or argv[:1] in (["diff"], ["metrics"], ["operators"])
                              else ["diff", *argv])
     if args.command == "metrics":
         print(json.dumps(metrics(read_receipts(args.receipts)), indent=2))
         return 0
+    if args.command == "operators":
+        locked = read_json(args.lock)
+        changes = operator_changes(locked, read_json(args.fresh)) if args.fresh else []
+        print(json.dumps({"operators": operator_rows(locked), "changes": changes}, indent=2))
+        return 1 if changes else 0
     report = compare(read_rows(args.base), read_rows(args.new), args.top_k)
     failures = gate(report, args.max_kl, args.min_top_k, args.min_top1)
     if not args.rows:

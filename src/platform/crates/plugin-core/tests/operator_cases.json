@@ -1,0 +1,77 @@
+[
+  {
+    "name": "the first capable provider wins",
+    "requirements": [{"contract": "paged_attn@1", "dtype": "bfloat16", "layout": "paged", "tokens": 512}],
+    "capabilities": [
+      {"contract": "paged_attn@1", "implementation": "flash_paged", "provider": "cuda", "digest": "sha256:aa",
+       "dtypes": ["bfloat16"], "layouts": ["paged"], "max_tokens": 256},
+      {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "torch", "digest": "sha256:bb",
+       "dtypes": ["bfloat16", "float16"], "layouts": ["paged"]}
+    ],
+    "lock": {
+      "paged_attn@1": {"contract": "paged_attn@1", "implementation": "sdpa_paged", "provider": "torch",
+                       "digest": "sha256:bb", "fallback_reason": null}
+    }
+  },
+  {
+    "name": "requirements on one contract share an implementation",
+    "requirements": [
+      {"contract": "swiglu@1", "dtype": "bfloat16", "layout": "dense"},
+      {"contract": "swiglu@1", "dtype": "float32", "layout": "dense"}
+    ],
+    "capabilities": [
+      {"contract": "swiglu@1", "implementation": "fused", "provider": "cuda", "digest": "sha256:cc",
+       "dtypes": ["bfloat16"], "layouts": ["dense"]},
+      {"contract": "swiglu@1", "implementation": "eager", "provider": "torch", "digest": "sha256:dd",
+       "dtypes": ["bfloat16", "float32"], "layouts": ["dense"]}
+    ],
+    "lock": {
+      "swiglu@1": {"contract": "swiglu@1", "implementation": "eager", "provider": "torch",
+                   "digest": "sha256:dd", "fallback_reason": null}
+    }
+  },
+  {
+    "name": "an unserved contract falls back with the reasons",
+    "requirements": [{"contract": "paged_attn@1", "dtype": "float32", "layout": "paged_int8",
+                      "fallback": {"implementation": "reference", "digest": "sha256:ref"}}],
+    "capabilities": [
+      {"contract": "paged_attn@2", "implementation": "next", "provider": "cuda", "digest": "sha256:ee",
+       "dtypes": ["float32"], "layouts": ["paged_int8"]},
+      {"contract": "paged_attn@1", "implementation": "flash_paged", "provider": "cuda", "digest": "sha256:aa",
+       "dtypes": ["float32"], "layouts": ["paged"]}
+    ],
+    "lock": {
+      "paged_attn@1": {"contract": "paged_attn@1", "implementation": "reference", "provider": null,
+                       "digest": "sha256:ref",
+                       "fallback_reason": "cuda/flash_paged: layout paged_int8 not in [\"paged\"]; cuda: offers paged_attn@2"}
+    }
+  },
+  {
+    "name": "an unserved contract without a fallback is rejected",
+    "requirements": [{"contract": "rope@1", "dtype": "bfloat16", "layout": "dense", "tokens": 64}],
+    "capabilities": [
+      {"contract": "rope@1", "implementation": "fused", "provider": "cuda", "digest": "sha256:ff",
+       "dtypes": ["float16"], "layouts": ["dense"]}
+    ],
+    "rejections": [{"contract": "rope@1", "reason": "cuda/fused: dtype bfloat16 not in [\"float16\"]"}]
+  },
+  {
+    "name": "bad declarations are rejected",
+    "requirements": [
+      {"contract": "rope", "dtype": "bfloat16", "layout": "dense"},
+      {"contract": "swiglu@1", "dtype": "bfloat16", "layout": "dense",
+       "fallback": {"implementation": "eager", "digest": "sha256:1"}},
+      {"contract": "swiglu@1", "dtype": "float16", "layout": "dense",
+       "fallback": {"implementation": "eager", "digest": "sha256:2"}}
+    ],
+    "capabilities": [
+      {"contract": "rope@1", "implementation": "fused", "provider": "cuda", "digest": "sha256:ff",
+       "dtypes": [], "layouts": ["dense"]}
+    ],
+    "rejections": [
+      {"contract": "rope", "reason": "operator contract \"rope\" is not name@version"},
+      {"contract": "rope@1", "reason": "rope@1: cuda declares no dtypes or no layouts"},
+      {"contract": "swiglu@1", "reason": "requirements name different fallbacks"}
+    ]
+  }
+]

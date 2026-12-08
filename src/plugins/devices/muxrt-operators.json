@@ -1,0 +1,6 @@
+{
+  "operators": [
+    {"contract": "paged_attn@1", "implementation": "paged_attention", "source": "paged_attention.py",
+     "dtypes": ["float16", "bfloat16"], "layouts": ["paged", "paged_int8"]}
+  ]
+}

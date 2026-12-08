@@ -12,6 +12,7 @@ The repository has three layers:
   (``products/muxrt/composition.json``), resolved against the manifests by
   ``tools/composition.py``.
 
+Every workspace crate is assigned to exactly one layer and lives in that layer's directory.
 Native code follows the same split: ``src/native/include`` is the vendor-neutral C++ SDK, and
 device-specific sources and headers live in their plugin unit's ``native`` directory.
 
@@ -41,11 +42,14 @@ REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products",
 # Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
 # hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
 # ``muxrt`` product links them.
-PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime", "device-api"]
+PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "device-api"]
 HOST_CRATE = "muxrt-host"
 # Device plugin crates link only platform crates: never the host, the product or each other.
 PLUGIN_CRATES = {"muxrt-device-cuda", "muxrt-device-intel-npu"}
 PRODUCT_CRATES = {"muxrt"} | PLUGIN_CRATES
+# Every workspace crate belongs to exactly one layer, and lives in that layer's directory.
+CRATE_HOMES = {"src/crates": set(PLATFORM_CRATES) | {HOST_CRATE}, "src/plugins": PLUGIN_CRATES,
+               "products": {"muxrt"}}
 MANIFEST = "muxrt-plugin.json"
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
@@ -234,6 +238,16 @@ def cargo_metadata():
 def rust_violations(packages):
     found = set()
     by_name = {p["name"]: p for p in packages}
+    for name, package in by_name.items():
+        homes = [home for home, crates in CRATE_HOMES.items() if name in crates]
+        path = rel(Path(package["manifest_path"]))
+        if len(homes) != 1:
+            found.add(f"rust-crate-unclassified {name}")
+        elif not path.startswith(homes[0] + "/"):
+            found.add(f"rust-crate-misplaced {name} {path}")
+    for crates in CRATE_HOMES.values():
+        for name in sorted(crates - by_name.keys()):
+            found.add(f"rust-crate-missing {name}")
     platform = [n for n in PLATFORM_CRATES if n in by_name]
     for name in platform:
         for dep in by_name[name]["dependencies"]:

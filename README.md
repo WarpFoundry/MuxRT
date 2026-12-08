@@ -20,4 +20,5 @@ target/release/muxrt run examples/linear/catalog.json < examples/linear/requests
 - [Run models and configure caching](docs/running-models.md)
 - [Package models, operators, and device plugins](docs/model-packages.md)
 - [Engine layers and scheduling](docs/multi-model-execution.md), [source tree](docs/repository-layout.md), and [requirements](docs/requirements.md)
+- [Platform, plugin and product boundaries](docs/repository-layout.md#three-layers)
 - [Validation on real hardware](docs/acceptance.md) and [benchmark results](docs/results.md)

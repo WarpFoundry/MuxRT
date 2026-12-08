@@ -7,10 +7,30 @@
 | [src/runtime/planning](../src/runtime/planning) | The local catalog reads the release, checks plugin declarations and constructs device plans here. The worker imports the selected code and owns the live runner in [activation.py](../src/runtime/activation.py). |
 | [src/plugins](../src/plugins) | Implementations for [devices](../src/plugins/devices), [task runners](../src/plugins/tasks), [speculative decoding](../src/plugins/decoding), [operators](../src/plugins/operators), [memory extensions](../src/plugins/memory), [result encoding](../src/plugins/transport) and [HTTP protocols](../src/plugins/http). |
 | [src/native/include](../src/native/include) | The vendor-neutral C++ SDK headers for native model workers. Device-specific native code lives in its plugin unit, such as the [Intel NPU graph worker](../src/plugins/devices/intel_npu/native/intel_npu.cpp) and the [CUDA fixed-pool adapter](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp). |
+| [products](../products) | The MuxRT distribution: the plugin composition, the `muxrt` crate that installs the built-in devices, the binaries and the SDK integration tests. |
 | [tools](../tools) | Build utilities, catalog generation, artifact publication, and the HTTP gateway. |
 | [examples](../examples) | Runnable examples and sample model packages. |
 | [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures) and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
 | [docs](.) | Deployment guides, architecture, and verification records. |
+
+## Three layers
+
+The repository is split into a platform, the plugins that run on it and the product that ships them. Dependencies point one way only: the product may use plugins and the platform, plugins may use only the platform's plugin interface, and the platform names no plugin and no vendor.
+
+| Layer | Contents | May depend on | Must not |
+| --- | --- | --- | --- |
+| Platform | Rust crates [plugin-core](../src/crates/plugin-core), [contracts](../src/crates/contracts), [host-state](../src/crates/host-state), [dispatch](../src/crates/dispatch), [device-api](../src/crates/device-api) and the host runtime [muxrt-host](../src/crates/muxrt). Python [runtime](../src/runtime) and [plugin_sdk](../src/plugin_sdk). Native SDK headers in [src/native/include](../src/native/include). | Other platform crates and modules. | Import or link a plugin, scan the plugin tree, or name a device vendor. The frozen ABI 1 compatibility tables and `runtime.*` re-export modules are the only listed exceptions. |
+| Plugins | Every unit under [src/plugins](../src/plugins) that has a `muxrt-plugin.json` manifest, including its `native` directory and device crates such as [muxrt-device-cuda](../src/plugins/devices/cuda/native) and [muxrt-device-intel-npu](../src/plugins/devices/intel_npu/native). | `plugin_sdk`, the exports of other plugin units that the manifest declares, and platform crates other than `muxrt-host` (today `device-api` and `contracts`). | Import platform internals such as `runtime.*`, link `muxrt-host` or the product, or reach into another unit's private modules. |
+| Product | [products/muxrt](../products/muxrt): the [composition](../products/muxrt/composition.json) that lists the shipped plugin units, the `muxrt` crate with `install_builtin_devices()`, and the binaries. The product [tools](../tools) and [examples](../examples). | Platform and plugins. | Find plugins by walking directories. Tools resolve the composition through the manifests with [composition.py](../tools/composition.py). |
+
+The platform never chooses a device. An embedder of the Rust SDK depends on the `muxrt` product crate and calls `muxrt::install_builtin_devices()` once before loading a catalog. A different distribution can install another set of providers through `device_api::install`.
+
+Two test suites enforce these rules:
+
+- [tests/boundaries/layers.py](../tests/boundaries/layers.py) checks Python imports, Rust crate dependencies and layer membership, vendor names in platform code, native file placement and product tool lookups. It has an empty [allowlist](../tests/boundaries/allowlist.txt) that may only shrink. Run it with `python3 -m unittest tests.boundaries.layers`.
+- [products/muxrt/tests/plugin_manifests.rs](../products/muxrt/tests/plugin_manifests.rs) validates every manifest, the declared imports and exports, the native paths and the composition.
+
+The layout keeps `src/` as the Python root and `src/crates/muxrt` as the host crate path, because external model packages import `runtime.*` and `plugins.*` and downstream Rust path dependencies point there. Layer membership is defined by these lists and tests, not by moving directories.
 
 ## Execution layers
 
@@ -98,6 +118,6 @@ A new model family supplies its stage sequence through the model package. An exi
 
 Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.
 
-The root `plugins` symlink supports legacy paths for shared runtime and device plugins. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`, plus a device plugin's `native/include` when they use its adapter. `src/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
+Python code imports plugins as `plugins.*` from `src/`; the old root `plugins` symlink has been removed. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `src/crates/muxrt`; native builds should use `-Isrc/native/include`, plus a device plugin's `native/include` when they use its adapter. `src/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
 
 The instance worker resolves its device memory hooks on the first pool or profiling command. The host owns admission and fixed leases. The selected device module owns the process allocator, measurements and backing receipt. Model stages keep their existing direct calls inside the worker. [Worker binding](../src/runtime/worker_memory.py) · [CUDA implementation](../src/plugins/devices/cuda/device_plugin.py) · [Provider contract](interfaces.md#worker-local-memory-providers)

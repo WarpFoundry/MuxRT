@@ -1,10 +1,2 @@
 # Known layer violations. Each fix must delete its line; new lines are not accepted.
-rust-host-vendor src/crates/muxrt/src/deployment.rs
-rust-host-vendor src/crates/muxrt/src/deployment/selection.rs
-rust-host-vendor src/crates/muxrt/src/install.rs
-rust-host-vendor src/crates/muxrt/src/launch.rs
-rust-host-vendor src/crates/muxrt/src/launch_leases.rs
-rust-host-vendor src/crates/muxrt/src/probe.rs
-rust-host-vendor src/crates/muxrt/src/profile.rs
-rust-host-vendor src/crates/muxrt/src/profile/identity.rs
-rust-host-vendor src/crates/muxrt/src/worker/activation.rs
+

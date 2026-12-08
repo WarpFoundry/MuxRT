@@ -216,7 +216,10 @@ pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
 /// Install a release and resolve the command and options used by a package profiler.
 pub fn prepare_worker(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
     prepare_release(plan, root)?;
-    let domain = plan.compute.first().filter(|id| id.starts_with("cuda:"));
+    let domain = plan
+        .compute
+        .first()
+        .filter(|id| crate::deployment::has_fixed_pool(id));
     materialize(plugin, plan, root, domain.map(String::as_str))
 }
 
@@ -224,12 +227,12 @@ pub(super) fn materialize(
     plugin: &Plugin,
     plan: &Plan,
     root: &Path,
-    cuda_pool: Option<&str>,
+    pool: Option<&str>,
 ) -> Result<(Plugin, Plan)> {
     let mut plugin = plugin.clone();
-    // Identity probes, calibration and inference must see the same fixed CUDA placement.
-    if let Some(domain) = cuda_pool.filter(|_| plan.fixed_memory.is_some()) {
-        crate::deployment::configure_cuda_pool(&mut plugin, domain)?;
+    // Identity probes, calibration and inference must see the same fixed placement.
+    if let Some(domain) = pool.filter(|_| plan.fixed_memory.is_some()) {
+        crate::deployment::configure_fixed_pool(&mut plugin, domain)?;
     }
     let mut plan = plan.clone();
     if plan.release.is_empty() {

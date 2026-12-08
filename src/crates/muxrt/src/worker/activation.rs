@@ -31,7 +31,7 @@ impl Peer {
         if let Some(pool) = pool_domain {
             let mib = peak
                 .get(pool)
-                .context("fixed CUDA plan requires a peak budget for its physical pool")?;
+                .context("fixed-pool plan requires a peak budget for its physical pool")?;
             self.checked(
                 json!({"op":"prepare_fixed_pool", "domain":pool, "peak_mib":mib,
                 "outside_pool_mib":fixed.outside_pool_mib}),

@@ -28,8 +28,8 @@ struct Sample {
     reserved_bytes: u64,
     peak_reserved_bytes: u64,
     peak_tensor_bytes: u64,
-    torch_version: String,
-    cuda_version: String,
+    #[serde(flatten)]
+    versions: contracts::abi1::RuntimeVersions,
 }
 impl Sample {
     fn pending_pool_mib(&self) -> Result<u64> {
@@ -77,21 +77,21 @@ impl Report {
 
 fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
     let [queue] = plan.compute.as_slice() else {
-        anyhow::bail!("memory profile requires a single CUDA GPU");
+        anyhow::bail!("memory profile requires a single physical accelerator");
     };
     let domain = cat.pool_domain(queue)?
-        .filter(|domain| domain.starts_with("cuda:GPU-"))
-        .context("memory profile requires a single CUDA GPU")?;
+        .filter(|domain| contracts::abi1::is_accelerator_domain(domain))
+        .context("memory profile requires a single physical accelerator")?;
     plan.validate_stage_placement(cat)?;
     Ok(domain)
 }
 
-/// Compatibility entry for callers that only have a plan with a physical CUDA queue ID.
+/// Compatibility entry for callers that only have a plan with a physical accelerator queue ID.
 pub fn bootstrap(plan: &Plan) -> Result<Plan> {
     if plan.memory_profile.is_some() {
         ensure!(
-            matches!(plan.compute.as_slice(), [device] if device.starts_with("cuda:GPU-")),
-            "memory profile requires a single CUDA GPU"
+            matches!(plan.compute.as_slice(), [device] if contracts::abi1::is_accelerator_domain(device)),
+            "memory profile requires a single physical accelerator"
         );
     }
     bootstrap_budgets(plan)

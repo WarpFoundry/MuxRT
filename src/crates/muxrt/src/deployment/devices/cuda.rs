@@ -1,7 +1,10 @@
 use anyhow::{ensure, Context, Result};
-use contracts::Plugin;
+use contracts::{Memory, Plugin};
 use serde_json::{json, Value};
-use std::process::Command;
+use std::{collections::BTreeMap, fs, process::Command};
+
+pub(super) const ID: &str = "cuda";
+pub(super) const FAMILY: &str = "cuda";
 
 pub fn discover(inventory: &mut Value) -> Result<()> {
     let out = Command::new("timeout")
@@ -40,7 +43,7 @@ printf '%s\n' "$rows" | awk 'BEGIN{printf "{"} /^GPU-[a-zA-Z0-9-]+$/{printf "%s\
     Ok(())
 }
 
-pub(crate) fn configure_cuda_pool(command: &mut Plugin, domain: &str) -> Result<()> {
+pub fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
     let uuid = domain
         .strip_prefix("cuda:")
         .context("invalid CUDA pool domain")?;
@@ -53,4 +56,54 @@ pub(crate) fn configure_cuda_pool(command: &mut Plugin, domain: &str) -> Result<
         .env
         .insert("CUDA_VISIBLE_DEVICES".into(), uuid.into());
     Ok(())
+}
+
+pub fn free_memory(devices: &Memory, result: &mut Memory) {
+    let Ok(out) = Command::new("timeout")
+        .args(["--kill-after=0.2s", "--", "2s", "nvidia-smi"])
+        .args([
+            "--query-gpu=uuid,memory.free",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()
+    else {
+        return;
+    };
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if let Some((id, mib)) = line.split_once(',') {
+            let name = format!("cuda:{}", id.trim());
+            if let Ok(value) = mib.trim().parse() {
+                if devices.contains_key(&name) {
+                    result.insert(name, value);
+                }
+            }
+        }
+    }
+}
+
+pub fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
+    let uuid = domain
+        .strip_prefix("cuda:")
+        .context("invalid CUDA domain")?;
+    let out = Command::new("nvidia-smi")
+        .args([
+            "-i",
+            uuid,
+            "--query-compute-apps=pid,used_gpu_memory",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()?;
+    ensure!(out.status.success(), "unable to read GPU process usage");
+    Ok(String::from_utf8(out.stdout)?
+        .lines()
+        .filter_map(|line| {
+            let (pid, used) = line.split_once(',')?;
+            Some((pid.trim().parse().ok()?, used.trim().parse().ok()?))
+        })
+        .collect())
+}
+
+/// A static deployment catalog can outlive a driver upgrade.
+pub fn driver_identity() -> Result<Vec<u8>> {
+    fs::read("/proc/driver/nvidia/version").context("reading the active CUDA driver version")
 }

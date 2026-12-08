@@ -42,7 +42,7 @@ pub(crate) fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memor
         .map(|(d, n)| (d.clone(), *n))
         .collect();
     for d in plan.compute.iter().filter(|d| {
-        d.starts_with("cuda:GPU-") && cat.devices.contains_key(*d) && cat.uses_domain(d, d)
+        contracts::abi1::is_accelerator_domain(d) && cat.devices.contains_key(*d) && cat.uses_domain(d, d)
     }) {
         domains.entry(d.clone()).or_default();
     }
@@ -116,7 +116,7 @@ pub(crate) fn check_free(cat: &Catalog, plan: &Plan, root: &Path, domains: &Memo
     }
     available.extend(probe::available(&fallback));
     for (d, &n) in domains {
-        let gpu = d.starts_with("cuda:GPU-");
+        let gpu = contracts::abi1::is_accelerator_domain(d);
         let budget = cat.devices.get(d).copied().unwrap_or(0);
         let kind = if gpu { "GPU" } else { "memory" };
         let reserve = if gpu { cat.gpu_reserve_mib } else { 0 };

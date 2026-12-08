@@ -200,10 +200,7 @@ pub(super) fn cache_file(
         }
     }
     // A static deployment catalog can outlive a driver upgrade.
-    hash.update(
-        fs::read("/proc/driver/nvidia/version")
-            .context("reading the active CUDA driver version")?,
-    );
+    hash.update(crate::deployment::driver_identity()?);
     let key = format!("{:x}", hash.finalize());
     let dir = crate::settings::cache_dir(root);
     Ok((

@@ -87,10 +87,8 @@ fn latency(plan: &Value) -> u128 {
 }
 
 fn accelerator_class<'a>(id: &str, queue: &'a Value) -> Option<&'a str> {
-    if id.starts_with("cuda:") {
-        Some("gpu")
-    } else if id.starts_with("npu:") {
-        Some("npu")
+    if let Some(class) = super::devices::accelerator_class(id) {
+        Some(class)
     } else {
         queue["device_class"].as_str()
     }

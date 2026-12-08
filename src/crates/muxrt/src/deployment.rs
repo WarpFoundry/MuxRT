@@ -4,7 +4,9 @@ mod bridge;
 mod checkpoint;
 mod devices;
 mod fallback;
-pub(crate) use devices::configure_cuda_pool;
+pub(crate) use devices::{
+    configure_fixed_pool, driver_identity, free_memory, has_fixed_pool, process_usage,
+};
 mod index;
 mod local;
 mod selection;

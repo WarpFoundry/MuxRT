@@ -6,6 +6,7 @@ use std::{
     process::Command,
 };
 pub(super) const ID: &str = "intel-npu";
+pub(super) const FAMILY: &str = "npu";
 
 fn worker() -> PathBuf {
     crate::settings::text("INTEL_NPU_WORKER")

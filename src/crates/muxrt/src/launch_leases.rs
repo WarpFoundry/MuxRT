@@ -5,7 +5,7 @@ use contracts::Memory;
 use plugin_core::activation::Activation;
 use rustix::fs::{flock, FlockOperation};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, process::Command};
+use std::{fs, io::Write, path::PathBuf};
 use tempfile::NamedTempFile;
 
 /// One lease file. `Activation` is flattened so the stored `pid` and `birth` keys are unchanged.
@@ -32,25 +32,6 @@ pub(super) fn publish(amounts: &Memory, owner: Activation) -> Result<Vec<NamedTe
         held.push(file);
     }
     Ok(held)
-}
-
-fn gpu_usage(uuid: &str) -> Result<BTreeMap<u32, u64>> {
-    let out = Command::new("nvidia-smi")
-        .args([
-            "-i",
-            uuid,
-            "--query-compute-apps=pid,used_gpu_memory",
-            "--format=csv,noheader,nounits",
-        ])
-        .output()?;
-    anyhow::ensure!(out.status.success(), "unable to read GPU process usage");
-    Ok(String::from_utf8(out.stdout)?
-        .lines()
-        .filter_map(|line| {
-            let (pid, used) = line.split_once(',')?;
-            Some((pid.trim().parse().ok()?, used.trim().parse().ok()?))
-        })
-        .collect())
 }
 
 fn private_ram(pid: u32) -> u64 {
@@ -105,7 +86,7 @@ pub(super) fn outstanding(domain: &str) -> Result<(u64, u64)> {
     if held.is_empty() {
         return Ok((0, 0));
     }
-    let gpu = domain.strip_prefix("cuda:").map(gpu_usage).transpose()?;
+    let gpu = crate::deployment::process_usage(domain).transpose()?;
     let mut sum = 0u64;
     let mut pending = 0u64;
     for row in held {
@@ -128,7 +109,7 @@ pub(super) fn outstanding(domain: &str) -> Result<(u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Stdio;
+    use std::process::{Command, Stdio};
 
     #[test]
     fn delayed_cleanup_after_child_exit_preserves_replacement_grant() -> Result<()> {

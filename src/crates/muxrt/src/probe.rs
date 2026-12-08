@@ -14,27 +14,7 @@ pub fn available(devices: &Memory) -> Memory {
             result.insert("cpu:0".into(), mib);
         }
     }
-    if devices.keys().any(|d| d.starts_with("cuda:")) {
-        if let Ok(out) = Command::new("timeout")
-            .args(["--kill-after=0.2s", "--", "2s", "nvidia-smi"])
-            .args([
-                "--query-gpu=uuid,memory.free",
-                "--format=csv,noheader,nounits",
-            ])
-            .output()
-        {
-            for line in String::from_utf8_lossy(&out.stdout).lines() {
-                if let Some((id, mib)) = line.split_once(',') {
-                    let name = format!("cuda:{}", id.trim());
-                    if let Ok(value) = mib.trim().parse() {
-                        if devices.contains_key(&name) {
-                            result.insert(name, value);
-                        }
-                    }
-                }
-            }
-        }
-    }
+    crate::deployment::free_memory(devices, &mut result);
     result
 }
 

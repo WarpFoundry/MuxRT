@@ -9,6 +9,7 @@
 pub mod activation;
 pub mod composition;
 pub mod contract;
+pub mod declare;
 pub mod legacy;
 pub mod load;
 pub mod retire;

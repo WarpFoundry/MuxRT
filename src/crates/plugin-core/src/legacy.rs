@@ -77,11 +77,7 @@ impl Declared {
 }
 
 fn contract(name: &str) -> Contract {
-    Contract {
-        name: name.into(),
-        version: NonZeroU32::MIN,
-        attributes: Default::default(),
-    }
+    Contract::named(name, NonZeroU32::MIN)
 }
 
 fn source_of(value: Option<&str>, field: &str) -> Result<Source> {
@@ -193,7 +189,7 @@ pub fn input(
             role.field.into(),
             Import {
                 requires: contract(role.contract),
-                provider: Some(role_provider(role.field)),
+                providers: vec![role_provider(role.field)],
                 cardinality: Cardinality::One,
                 needs_warmup: role.needs_probe,
             },

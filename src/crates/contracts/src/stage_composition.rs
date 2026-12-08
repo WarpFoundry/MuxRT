@@ -1,10 +1,7 @@
 //! Resolve package-defined stage slots before a worker accepts inference.
 use crate::MemoryBacking;
 use anyhow::{ensure, Context, Result};
-use plugin_core::{
-    composition::{Export, Import, Input},
-    contract::Cardinality,
-};
+use plugin_core::composition::{Export, Import, Input};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -151,12 +148,11 @@ impl StageComposition {
                 let slots = slots
                     .iter()
                     .map(|(name, slot)| {
-                        let import = Import {
-                            requires: slot.requires.clone(),
-                            provider: slot.provider.clone(),
-                            cardinality: Cardinality::from_optional(slot.optional),
-                            needs_warmup: false,
-                        };
+                        let import = Import::single(
+                            slot.requires.clone(),
+                            slot.provider.clone(),
+                            slot.optional,
+                        );
                         (name.clone(), import)
                     })
                     .collect();

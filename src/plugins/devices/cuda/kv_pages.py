@@ -1,7 +1,12 @@
-"""Instance-local CUDA KV pages. Immutable page tables share sealed pages across snapshots."""
+"""CUDA storage for KV pages. Page tables, reuse and budget live in runtime cache management
+(``plugin_sdk.cache``); this module supplies the allocator, stream events and the copies."""
 from dataclasses import dataclass
 
 import torch
+
+from plugin_sdk.cache import Page, PagePool, PageTable
+
+__all__ = ["CudaPageAllocator", "KVPagePool", "Page", "PageBuffer", "PageSpec", "PageTable"]
 
 
 @dataclass
@@ -14,74 +19,63 @@ class PageBuffer:
         return self.data.untyped_storage().nbytes()
 
 
-class Page:
-    def __init__(self, pool, buffer):
-        self.pool = pool
-        self.buffer = buffer
-        self.last_write = None
-        self.readers = {}
-        self.written = 0
-        self.partial_views = 0
-
-    @property
-    def tensor(self):
-        return self.buffer.data
-
-    def uses(self):
-        if self.last_write is not None:
-            yield self.last_write
-        yield from self.readers.values()
-
-    def __del__(self):
-        self.pool.retired.append((self.buffer, tuple(self.uses())))
-
-
 @dataclass(frozen=True)
-class PageTable:
-    pages: tuple
-    length: int
-
-    @property
-    def partial_tail(self):
-        if self.pages and self.length % self.pages[-1].pool.width:
-            return self.pages[-1]
-        return None
-
-    def __post_init__(self):
-        if tail := self.partial_tail:
-            tail.partial_views += 1
-
-    def __del__(self):
-        if tail := self.partial_tail:
-            tail.partial_views -= 1
-
-    def fork(self):
-        """Give another logical owner an independent view of the same physical pages."""
-        return PageTable(self.pages, self.length) if self.partial_tail else self
-
-    def __copy__(self):
-        return self.fork()
-
-    def can_extend_tail(self):
-        tail = self.partial_tail
-        return tail is not None and tail.partial_views == 1 and tail.written == self.length % tail.pool.width
+class PageSpec:
+    shape: tuple
+    device: torch.device
+    dtype: torch.dtype
+    size: int
+    quantized: bool
 
 
-class KVPagePool:
+class CudaPageAllocator:
+    """``DeviceAllocator`` over the torch caching allocator and CUDA stream events."""
+
+    @staticmethod
+    def alloc(spec):
+        if spec.quantized:
+            _, heads, width, dim = spec.shape
+            rows = 2 * heads * width
+            storage = torch.empty(spec.size, device=spec.device, dtype=torch.int8)
+            data = storage[:rows*dim].view(spec.shape)
+            scales = storage[rows*dim:].view(torch.float32).view(2, heads, width)
+            return PageBuffer(data, scales)
+        return PageBuffer(torch.empty(spec.shape, device=spec.device, dtype=spec.dtype), None)
+
+    @staticmethod
+    def free(buffer):
+        # Dropping the last reference returns the storage to the caching allocator.
+        pass
+
+    @staticmethod
+    def nbytes(buffer):
+        return buffer.size
+
+    @staticmethod
+    def fits(buffer, spec):
+        tensor = buffer.data
+        return tensor.shape == spec.shape and tensor.device == spec.device and tensor.dtype == spec.dtype
+
+    @staticmethod
+    def event_wait(events, buffer):
+        stream = torch.cuda.current_stream(buffer.data.device)
+        for event in events:
+            stream.wait_event(event)
+        return stream.record_event()
+
+    @staticmethod
+    def event_done(event):
+        return event.query()
+
+
+class KVPagePool(PagePool):
     def __init__(self, width, budget_bytes, kv_format="native"):
-        if width not in (8, 16, 32, 64) or budget_bytes <= 0:
-            raise ValueError("KV pool requires a positive budget and page width 8, 16, 32 or 64")
+        super().__init__(width, budget_bytes, CudaPageAllocator(), layout=kv_format)
         if kv_format not in ("native","int8-token-head"):
             raise ValueError(f"unsupported KV page format {kv_format}")
         self.quantized = kv_format == "int8-token-head"
-        self.width = width
-        self.maximum = self.budget = budget_bytes
-        self.allocated = 0
-        self.retired = []
-        self.reuses = 0
         self.tail_copies = 0
         self.tail_extensions = 0
-        self.evict_prefix = None
 
     def acquire(self, template, device=None):
         heads, _, dim = template.shape
@@ -90,94 +84,7 @@ class KVPagePool:
         rows = 2 * heads * self.width
         dtype = torch.int8 if self.quantized else template.dtype
         size = rows * (dim + 4 if self.quantized else dim * template.element_size())
-        while True:
-            for i in range(len(self.retired) - 1, -1, -1):
-                buffer, events = self.retired[i]
-                tensor = buffer.data
-                if tensor.shape == shape and tensor.device == device and tensor.dtype == dtype:
-                    self.retired.pop(i)
-                    page = Page(self, buffer)
-                    if events:
-                        stream = torch.cuda.current_stream(tensor.device)
-                        for event in events:
-                            stream.wait_event(event)
-                        # Preserve the dependency even if the new owner abandons the page before writing.
-                        page.last_write = stream.record_event()
-                    self.reuses += 1
-                    return page
-                del tensor, buffer
-            if self.allocated + size > self.budget:
-                self.trim()
-            if self.allocated + size <= self.budget:
-                break
-            if self.evict_prefix is None or not self.evict_prefix():
-                raise MemoryError("KV page pool exhausted")
-        if self.quantized:
-            storage = torch.empty(size,device=device,dtype=torch.int8)
-            data = storage[:rows*dim].view(shape)
-            scales = storage[rows*dim:].view(torch.float32).view(2, heads, self.width)
-            buffer = PageBuffer(data,scales)
-        else:
-            buffer = PageBuffer(template.new_empty(shape, device=device),None)
-        self.allocated += size
-        return Page(self, buffer)
-
-    @staticmethod
-    def _complete(events, seen):
-        for event in events:
-            if event not in seen:
-                seen[event] = event.query()
-            if not seen[event]:
-                return False
-        return True
-
-    def releasable_bytes(self):
-        seen = {}
-        return sum(buffer.size for buffer, events in self.retired if self._complete(events, seen))
-
-    def trim(self):
-        retained = []
-        seen = {}
-        for buffer, events in self.retired:
-            if not self._complete(events, seen):
-                retained.append((buffer, events))
-            else:
-                self.allocated -= buffer.size
-        self.retired = retained
-
-    def required_bytes(self, append_bytes):
-        return self.allocated - self.idle_bytes() + append_bytes
-
-    def append_capacity(self, length, page_group_bytes, reusable_tail_bytes=0):
-        """Positions writable under the current grant, including exclusively held tail storage."""
-        free = self.budget - self.required_bytes(0)
-        groups = (free + reusable_tail_bytes) // page_group_bytes
-        return max(0, groups * self.width - length % self.width)
-
-    def growth_mib(self, append_bytes):
-        if self.budget == self.maximum:
-            return 0
-        needed = min(self.maximum, self.required_bytes(append_bytes)) - self.budget
-        return max(0, (needed + 1048575) // 1048576)
-
-    def revocable_mib(self):
-        return (self.budget - self.allocated) // 1048576
-
-    def revoke(self, requested_mib):
-        if requested_mib <= 0:
-            raise ValueError("pool revocation must be positive")
-        revoked = min(requested_mib, self.revocable_mib())
-        self.budget -= revoked * 1048576
-        return revoked
-
-    def grow(self, mib):
-        new = self.budget + mib * 1048576
-        if mib <= 0 or new > self.maximum:
-            raise ValueError("KV grant exceeds the plan ceiling")
-        self.budget = new
-
-    def idle_bytes(self):
-        return sum(buffer.size for buffer, _ in self.retired)
+        return self.take(PageSpec(torch.Size(shape), device, dtype, size, self.quantized), size)
 
     @staticmethod
     def wait(pages, stream, *, read_only=False):
@@ -300,9 +207,4 @@ class KVPagePool:
         return result
 
     def metrics(self):
-        idle = self.idle_bytes()
-        ready = self.releasable_bytes()
-        return dict(allocated_bytes=self.allocated, unreferenced_bytes=idle,
-                    releasable_bytes=ready, pending_device_bytes=idle-ready,
-                    live_bytes=self.allocated-idle, budget_bytes=self.budget,
-                    page_reuses=self.reuses, tail_copies=self.tail_copies, tail_extensions=self.tail_extensions)
+        return dict(super().metrics(), tail_copies=self.tail_copies, tail_extensions=self.tail_extensions)

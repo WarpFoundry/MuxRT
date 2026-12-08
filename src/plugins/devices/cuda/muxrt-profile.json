@@ -1,5 +1,6 @@
 {
   "checkpoint_weights": ["plugin_sdk.weights", "plugins.devices.cuda.allocator_trim"],
   "device_plugin": ["plugins.devices.cuda.fixed_pool", "plugins.devices.cuda.profile_memory", "plugins.devices.cuda.checkpoint_weights"],
+  "kv_pages": ["plugin_sdk.cache"],
   "weight_context": ["plugins.devices.cuda.checkpoint_weights"]
 }

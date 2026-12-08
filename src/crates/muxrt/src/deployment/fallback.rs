@@ -59,11 +59,10 @@ pub(super) fn describe(
     {
         return Ok(None);
     }
-    let root = super::worker_launch::root().unwrap_or_default();
     let python = super::worker_launch::interpreter(row.fallback_python.as_deref(), extension);
     let launch = binding::Launch {
         entry: &entry,
-        root: &root,
+        root: None,
         python,
         python_pinned: false,
     };

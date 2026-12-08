@@ -263,11 +263,10 @@ pub fn bind(
             Some((result["command"].clone(), result["plan"].clone()))
         });
     }
-    let root = worker_launch::root().unwrap_or_default();
     bind_in(
         &Launch {
             entry,
-            root: &root,
+            root: None,
             python: worker_launch::interpreter(worker_python, extension),
             python_pinned: worker_python.is_some(),
         },
@@ -282,9 +281,20 @@ pub fn bind(
 
 pub(super) struct Launch<'a> {
     pub entry: &'a Entry,
-    pub root: &'a std::path::Path,
+    /// The MuxRT checkout holding the Python worker scripts. `None` locates it on first use, so
+    /// native targets never depend on it and Python targets fail with the lookup error.
+    pub root: Option<&'a std::path::Path>,
     pub python: std::path::PathBuf,
     pub python_pinned: bool,
+}
+
+impl Launch<'_> {
+    fn runtime_root(&self) -> Result<std::path::PathBuf> {
+        match self.root {
+            Some(root) => Ok(root.to_path_buf()),
+            None => worker_launch::root().context("locate the Python worker scripts"),
+        }
+    }
 }
 
 /// Plan one package target without starting any other process.
@@ -360,7 +370,7 @@ pub(super) fn bind_in(
             &kind,
             target,
             &ctx.python,
-            ctx.root,
+            &ctx.runtime_root()?,
             queue.get("worker_env").cloned().unwrap_or(json!({})),
             &entry.revision,
             &candidate,
@@ -510,7 +520,7 @@ mod tests {
         let root = std::path::PathBuf::from(recorded["root"].as_str().unwrap());
         let launch = Launch {
             entry: &entry,
-            root: &root,
+            root: Some(&root),
             python: recorded["python"].as_str().unwrap().into(),
             python_pinned: false,
         };
@@ -590,7 +600,7 @@ mod tests {
         let plugin = |python: &str, pinned: bool| {
             let launch = Launch {
                 entry: &entry,
-                root: std::path::Path::new("/r"),
+                root: Some(std::path::Path::new("/r")),
                 python: python.into(),
                 python_pinned: pinned,
             };
@@ -604,5 +614,29 @@ mod tests {
             plugin("/opt/py 3/bin/python", true),
             "muxrt-model-v1@cpu:0@python=%2Fopt%2Fpy%203%2Fbin%2Fpython"
         );
+    }
+
+    #[test]
+    fn an_unset_root_resolves_to_the_checkout_instead_of_a_relative_path() {
+        let mut objects: BTreeMap<String, super::super::index::Artifact> = BTreeMap::new();
+        for name in [DECLARATION, "p.py"] {
+            objects.insert(
+                name.into(),
+                serde_json::from_value(json!({"source":"/s","sha256":"h","size":1})).unwrap(),
+            );
+        }
+        let spec: super::super::Manifest = serde_json::from_value(json!({
+            "abi": 1, "model": "m", "tasks": ["a"], "files": [], "targets": {}, "entrypoint": "p:f"
+        }))
+        .unwrap();
+        let entry = Entry { spec, objects, revision: "r".into(), cached_only: false };
+        let launch = Launch { entry: &entry, root: None, python: "/py".into(), python_pinned: false };
+        let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
+        let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
+        let (command, _) = bind_in(&launch, "cpu:0", &queue, None, &target, None, &Default::default())
+            .unwrap()
+            .unwrap();
+        let script = std::path::PathBuf::from(command["args"][0].as_str().unwrap());
+        assert!(script.is_absolute() && script.is_file(), "{}", script.display());
     }
 }

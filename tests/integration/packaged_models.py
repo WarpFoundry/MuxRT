@@ -168,8 +168,7 @@ def load_model(context):
         # The distribution declares exactly the plugins it ships.
         composition = install / "products/muxrt/composition.json"
         composition.parent.mkdir(parents=True)
-        composition.write_text(json.dumps({"abi": 1, "device_plugins": [
-            f"src/plugins/devices/{provider}/device_plugin.py" for provider in providers]}))
+        composition.write_text(json.dumps({"abi": 1, "plugins": [f"devices.{provider}" for provider in providers]}))
         binary = install / "muxrt"
         shutil.copy2(ROOT / "target/release/muxrt", binary)
         minimal_catalog = install / "catalog.json"

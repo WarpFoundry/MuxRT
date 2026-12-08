@@ -58,3 +58,33 @@ fn shipped_plugin_manifests_are_valid_and_point_at_real_files() {
     }
     check_set(&manifests).unwrap();
 }
+
+#[test]
+fn the_composition_ships_every_plugin_unit_once_by_manifest_id() {
+    let mut paths = Vec::new();
+    find(&plugins_root(), &mut paths);
+    let mut ids: Vec<String> = paths
+        .iter()
+        .map(|p| {
+            Manifest::parse(&std::fs::read_to_string(p).unwrap())
+                .unwrap()
+                .id
+        })
+        .collect();
+    let declaration = Path::new(env!("CARGO_MANIFEST_DIR")).join("composition.json");
+    let composition: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(declaration).unwrap()).unwrap();
+    assert_eq!(composition["abi"], 1);
+    let mut shipped: Vec<String> = composition["plugins"]
+        .as_array()
+        .expect("composition lists plugins by manifest ID")
+        .iter()
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect();
+    let declared = shipped.len();
+    shipped.sort();
+    shipped.dedup();
+    assert_eq!(shipped.len(), declared, "a plugin is shipped twice");
+    ids.sort();
+    assert_eq!(shipped, ids, "the composition and the plugin tree disagree");
+}

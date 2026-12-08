@@ -8,6 +8,7 @@ from aiohttp import web
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from composition import http_adapters
 from runtime.extension import load_module
 from runtime.http_access import APIError, Service
 
@@ -48,7 +49,7 @@ def route(service, handle, error_response, read_body):
 def application(socket, external=(), enabled=None):
     app = web.Application(client_max_size=16 * 1024 * 1024)
     service = Service(socket)
-    entries = {p.parent.name: p for p in sorted((ROOT/"src/plugins/http").glob("*/adapter.py"))}
+    entries = http_adapters(ROOT)
     replacements = {}
     for entry in external:
         plugin = load_module(entry)

@@ -8,7 +8,9 @@ The repository has three layers:
   only through ``plugin_sdk``. Each plugin unit declares a ``muxrt-plugin.json`` manifest; a unit
   imports only what its manifest declares, and another unit only through that unit's exports.
 * product -- the MuxRT distribution (``products``, ``tools``, ``examples``). It composes the
-  other two and may import both.
+  other two and may import both. Its tools find plugins only through the composition
+  (``products/muxrt/composition.json``), resolved against the manifests by
+  ``tools/composition.py``.
 
 Known violations live in ``allowlist.txt``. The test fails on a violation that is not listed
 and on a listed entry that no longer occurs, so the list can only shrink.
@@ -26,6 +28,8 @@ ALLOWLIST = Path(__file__).with_name("allowlist.txt")
 
 PLATFORM_PY = ["src/runtime", "src/plugin_sdk"]
 PLUGIN_PY = ["src/plugins"]
+PRODUCT_TOOLS = ["tools"]
+COMPOSITION_RESOLVER = "tools/composition.py"
 # Modules a plugin may import from inside the repository.
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
 REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "src", "tests"}
@@ -248,6 +252,16 @@ def rust_violations(packages):
         for dep in by_name[name]["dependencies"]:
             if dep.get("path") and dep["name"] not in platform:
                 found.add(f"rust-plugin-depends-on {name} {dep['name']}")
+    # Product tools learn which plugins exist from the composition, resolved through manifests.
+    # Only the resolver itself may name the plugin tree.
+    for path in files(PRODUCT_TOOLS, ".py"):
+        if rel(path) == COMPOSITION_RESOLVER:
+            continue
+        tree = ast.parse(path.read_text(), str(path))
+        if any(strip_src(m).split(".")[0] == "plugins" for m in imported(tree)) or any(
+                isinstance(n, ast.Constant) and isinstance(n.value, str) and PLUGIN_PATH.search(n.value)
+                for n in ast.walk(tree)):
+            found.add(f"py-product-tool-names-plugin {rel(path)}")
     return found
 
 

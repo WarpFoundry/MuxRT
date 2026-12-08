@@ -1,8 +1,17 @@
 {
   "abi": 1,
-  "device_plugins": [
-    "src/plugins/devices/cuda/device_plugin.py",
-    "src/plugins/devices/host/device_plugin.py",
-    "src/plugins/devices/intel_npu/device_plugin.py"
+  "plugins": [
+    "devices.cuda",
+    "devices.host",
+    "devices.intel-npu",
+    "devices.shared",
+    "decoding",
+    "memory",
+    "operators",
+    "tasks",
+    "transport",
+    "http.anthropic",
+    "http.native",
+    "http.openai"
   ]
 }

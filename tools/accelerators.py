@@ -1,13 +1,19 @@
-"""Print OS-level Linux accelerator diagnostics."""
+"""Print OS-level Linux accelerator diagnostics from the shipped device inventories."""
 import json
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from composition import device_inventories
 from runtime.extension import load_module
 
-inventory = load_module(ROOT / "src/plugins/devices/intel_npu/inventory.py").inventory
+
+def inventory():
+    """One shipped inventory reports as itself; several are keyed by device provider."""
+    reports = {provider: load_module(path).inventory() for provider, path in device_inventories(ROOT).items()}
+    return next(iter(reports.values())) if len(reports) == 1 else reports
+
 
 if __name__ == "__main__":
     print(json.dumps(inventory(), indent=2))

@@ -4,9 +4,20 @@ use serde_json::Value;
 use std::{
     env,
     io::Write,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Stdio},
 };
+static TOOLS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Register the directory holding the product's Python adapter tools (`catalog.py`,
+/// `bind_target.py`, ...). The platform never knows where a product keeps them; the product
+/// installs the directory once, next to its device plugins. The first registration wins.
+pub fn install_adapter_tools(dir: PathBuf) {
+    let _ = TOOLS.set(dir);
+}
+
+/// Locate one adapter tool: `MUXRT_CATALOG_TOOL` (or its sibling) first, then the directory
+/// the product installed with [`install_adapter_tools`].
 pub fn tool(name: &str) -> Result<PathBuf> {
     let explicit = env::var_os("MUXRT_CATALOG_TOOL").map(PathBuf::from);
     if let Some(path) = explicit {
@@ -16,11 +27,9 @@ pub fn tool(name: &str) -> Result<PathBuf> {
             path.with_file_name(name)
         });
     }
-    env::current_exe()?
-        .ancestors()
-        .find(|d| d.ends_with("target"))
-        .and_then(Path::parent)
-        .map(|p| p.join("tools").join(name))
+    TOOLS
+        .get()
+        .map(|dir| dir.join(name))
         .filter(|p| p.is_file())
         .context("install the optional Python package adapter or set MUXRT_CATALOG_TOOL")
 }

@@ -34,7 +34,7 @@ from runtime.release_modules import ReleaseModules
 SELECTED = {"decode": {"scale": "cxx-scale", "add": "rust-add"}}
 
 
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 import build_native_plugin
 
 

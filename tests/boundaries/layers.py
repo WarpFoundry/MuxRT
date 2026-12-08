@@ -7,10 +7,11 @@ The repository has three layers:
 * plugins -- implementations (``plugins`` and the device plugin crates). They reach the host
   only through ``plugin_sdk``. Each plugin unit declares a ``muxrt-plugin.json`` manifest; a unit
   imports only what its manifest declares, and another unit only through that unit's exports.
-* product -- the MuxRT distribution (``products``, ``tools``, ``examples``). It composes the
-  other two and may import both. Its tools find plugins only through the composition
-  (``products/muxrt/composition.json``), resolved against the manifests by
-  ``tools/composition.py``.
+* product -- the MuxRT distribution (``products/muxrt``: its crate, ``tools`` and
+  ``examples``). It composes the other two and may import both. Its tools find plugins only
+  through the composition (``products/muxrt/composition.json``), resolved against the manifests
+  by ``products/muxrt/tools/composition.py``. The platform never names the product tree: the
+  product installs its adapter tool directory into the host at startup.
 
 Every workspace crate is assigned to exactly one layer and lives in that layer's directory.
 Native code follows the same split: ``platform/native/include`` is the vendor-neutral C++ SDK, and
@@ -34,14 +35,18 @@ PLATFORM_PY = ["platform/python/runtime", "platform/python/plugin_sdk"]
 PLUGIN_PY = ["plugins"]
 PLATFORM_NATIVE = "platform/native"
 NATIVE_SDK = "platform/native/include"
-PRODUCT_TOOLS = ["tools"]
-COMPOSITION_RESOLVER = "tools/composition.py"
+PRODUCT = "products"
+PRODUCT_TOOLS = ["products/muxrt/tools"]
+COMPOSITION_RESOLVER = "products/muxrt/tools/composition.py"
 COMPOSITION = "products/muxrt/composition.json"
 # A unit serving every model type declares exactly this.
 ANY_MODEL_TYPE = "*"
 # Modules a plugin may import from inside the repository.
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
-REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "tests"}
+# Product tool scripts import each other by bare module name (``composition``, ``catalog``).
+PRODUCT_TOOL_MODULES = {p.stem for d in PRODUCT_TOOLS for p in (ROOT / d).glob("*.py")}
+REPO_TOP = {"runtime", "plugins", "plugin_sdk", "products", "tests"} | PRODUCT_TOOL_MODULES
+PRODUCT_PATH = re.compile(r"\bproducts/")
 # Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
 # hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
 # ``muxrt`` product links them.
@@ -116,12 +121,14 @@ def python_violations():
                 continue
             elif top == "plugins":
                 found.add(f"py-platform-imports-plugin {rel(path)} {module}")
-            elif top in ("tools", "examples", "products"):
+            elif top == PRODUCT or top in PRODUCT_TOOL_MODULES:
                 found.add(f"py-platform-imports-product {rel(path)} {module}")
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if PLUGIN_PATH.search(node.value):
                     found.add(f"py-platform-names-plugin {rel(path)}")
+                if PRODUCT_PATH.search(node.value):
+                    found.add(f"py-platform-names-product {rel(path)}")
                 if VENDOR.search(node.value) and rel(path) not in ABI1_COMPAT | ABI1_SHIMS:
                     found.add(f"py-platform-vendor {rel(path)}")
     for path in files(PLUGIN_PY, ".py"):
@@ -278,6 +285,12 @@ def rust_violations(packages):
         for path in sorted(src.rglob("*.rs")):
             if VENDOR.search(production_source(path)):
                 found.add(f"rust-host-vendor {rel(path)}")
+    # No platform crate knows where the product keeps its files.
+    for name in platform + [HOST_CRATE] * (HOST_CRATE in by_name):
+        src = Path(by_name[name]["manifest_path"]).parent / "src"
+        for path in sorted(src.rglob("*.rs")):
+            if PRODUCT_PATH.search(production_source(path)):
+                found.add(f"rust-platform-names-product {rel(path)}")
     for name in sorted(PLUGIN_CRATES & by_name.keys()):
         for dep in by_name[name]["dependencies"]:
             if dep.get("path") and dep["name"] not in platform:
@@ -356,7 +369,7 @@ class Boundaries(unittest.TestCase):
         # The plugin layer is sliced by model type: for each type the product names, the
         # composition must ship at least one device provider and one HTTP protocol serving it.
         import sys
-        sys.path.insert(0, str(ROOT / "tools"))
+        sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
         import composition
         self.assertTrue(composition.model_types(), "the composition declares no model types")
         for model_type in composition.model_types():

@@ -35,7 +35,7 @@ def measure(binary, worker):
             config = cpu_catalog(root)
             task, model = "sum", "probe"
             cases = [(list(range(n)), [n, sum(range(n))]) for n in (1, 64, 4096)]
-        env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+        env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
         with measured_service(root, config, env, binary=binary) as (sock, digest):
             (plan,) = call(sock, {"models": True})["plans"]
             rows = []

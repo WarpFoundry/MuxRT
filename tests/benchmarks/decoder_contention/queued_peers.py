@@ -101,7 +101,7 @@ if __name__ == "__main__":
         deployment.write_text(json.dumps(dict(models=[
             dict(path=str(p.resolve()), prewarm=False, outside_pool_mib=mib, worker_cpus=list(range(8)))
             for p, mib in ((args.embedding, 192), (probe, 768))])))
-        cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment], env=env))
+        cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment], env=env))
         queue, = cfg["plans"][0]["compute"]
         assert cfg["plans"][1]["compute"] == [queue]
         cfg["plugins"]["holder"] = dict(program=str(args.worker.absolute()),

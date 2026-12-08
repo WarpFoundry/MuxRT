@@ -1,6 +1,7 @@
 //! Resolve user deployment policy once, before scheduling or loading any model.
 mod binding;
 mod bridge;
+pub use bridge::install_adapter_tools;
 mod checkpoint;
 mod device_binder;
 mod devices;

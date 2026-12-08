@@ -15,7 +15,7 @@ def verify():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         model = root / "custom-checkpoint"
-        shutil.copytree(ROOT/"examples/recurrent_sensor", model)
+        shutil.copytree(ROOT / "products/muxrt/examples/recurrent_sensor", model)
         entry = model / "entry.py"
         entry.write_text("""from pathlib import Path
 from . import adapter
@@ -28,7 +28,7 @@ def describe(*args):
     return workers, plans
 """)
         catalog = root / "catalog.json"
-        catalog.write_bytes(subprocess.check_output([sys.executable, ROOT/"tools/catalog.py", model,
+        catalog.write_bytes(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", model,
                                                     "--device", "cpu:0", "--catalog-adapter", entry]))
         manifest = json.loads(catalog.read_text())
         plan, = manifest["plans"]

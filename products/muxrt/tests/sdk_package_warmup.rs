@@ -37,7 +37,7 @@ def load_model(context):
     return run
 "#,
     )?;
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/catalog.py");
+    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/catalog.py");
     let run = Command::new("python3")
         .arg(tool)
         .arg(root)

@@ -19,7 +19,7 @@ from tests.runtime.package_checkpoints import measured_service
 
 def qualify(args, root):
     registry = root / "registry"
-    subprocess.run([sys.executable, ROOT / "tools/publish_index.py", registry,
+    subprocess.run([sys.executable, ROOT / "products/muxrt/tools/publish_index.py", registry,
                     args.guarded, args.suffix], check=True)
     candidates = {}
     for label, row in zip(("guarded", "suffix"), json.loads((registry / "index.json").read_bytes())["releases"],
@@ -40,7 +40,7 @@ def qualify(args, root):
                        outside_pool_mib=1280, prewarm=False)
             dep = root / "deployment.json"
             env = dict(os.environ, MUXRT_CACHE=str(root / "cache"), MUXRT_BIN=str(args.binary.resolve()),
-                       MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                       MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
             dep.write_text(json.dumps(dict(models=[dict(row, revision=candidates["guarded"]["revision"])])))
             failed = subprocess.run([env["MUXRT_BIN"], "resolve", dep], env=env, capture_output=True, text=True)
             assert failed.returncode and "cuda-async-pool" in failed.stderr and "prefill.forward" in failed.stderr

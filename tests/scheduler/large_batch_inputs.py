@@ -42,7 +42,7 @@ def load_model(context):
 
 
 def package(folder):
-    source = ROOT / "examples/latent_denoiser"
+    source = ROOT / "products/muxrt/examples/latent_denoiser"
     folder.mkdir()
     shutil.copyfile(source / "muxrt_model.py", folder / "sampler.py")
     shutil.copyfile(source / "weights.bin", folder / "weights.bin")

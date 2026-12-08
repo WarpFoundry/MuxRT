@@ -103,7 +103,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
                         targets={"linux-host": target})
             (package / "muxrt_model.json").write_text(json.dumps(spec))
             env = dict(os.environ, MUXRT_CACHE=str(work / "cache"))
-            command = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+            command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
             catalog = subprocess.check_output(command, env=env)
             path = work / "catalog.json"
@@ -193,7 +193,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
             path = package / "muxrt_model.json"
             path.write_text(json.dumps(manifest))
             env = dict(os.environ, MUXRT_CACHE=str(work / "cache"), PYTHONPATH=str(site))
-            cmd = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+            cmd = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
                    "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
             def catalog():
                 return json.loads(subprocess.check_output(cmd, env=env))
@@ -266,7 +266,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
             manifest = dict(abi=1, model="sensor", tasks=["measure"], files=["model.py", "ops.py", "unused.py"],
                             entrypoint="model:load", targets={"linux-host": target})
             path = package / "muxrt_model.json"
-            command = [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+            command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
             env = dict(os.environ, MUXRT_CACHE=str(work / "cache"))
             path.write_text(json.dumps(manifest))

@@ -175,7 +175,7 @@ def run(args):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     package,
                     "--python",
                     args.python,

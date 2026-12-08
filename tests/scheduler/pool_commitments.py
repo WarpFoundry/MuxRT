@@ -28,7 +28,7 @@ def trial(model, python, binary, observed, revoke):
         "--chunk",
         "32",
         model,
-        ROOT / "examples/latent_denoiser",
+        ROOT / "products/muxrt/examples/latent_denoiser",
     )
     llm, sampler = cat["plans"]
     (gpu,) = llm["compute"]

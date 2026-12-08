@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parents[2]
-model = root / "examples/linear"
+model = root / "tests/fixtures/linear"
 job = json.loads((model / "requests.jsonl").read_text())
 jobs = [dict(job, id=str(i)) for i in range(24)]
 jobs[7]["input"] = {"vectors": [[1, 2]]}

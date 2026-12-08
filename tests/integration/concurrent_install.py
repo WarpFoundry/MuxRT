@@ -18,7 +18,7 @@ import time
 from tests.runtime.package_checkpoints import serve
 from tests.integration.service import ROOT, call, comparison_env
 
-LINEAR = ROOT / "examples/linear"
+LINEAR = ROOT / "tests/fixtures/linear"
 CURRENT = ROOT / "target/release"
 
 
@@ -28,7 +28,7 @@ def inputs(fixture):
 
         catalog = json.loads(
             subprocess.check_output(
-                [sys.executable, ROOT / "tools/catalog.py", fixture]
+                [sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture]
             )
         )
         (plan,) = catalog["plans"]

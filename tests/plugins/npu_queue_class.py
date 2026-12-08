@@ -62,7 +62,7 @@ def trial(package, binary, sdk=None):
         (root / "context.py").write_text(CONTEXT)
         dep = root / "deployment.json"
         env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
-        command = [sys.executable, ROOT / "tools/catalog.py", "--deployment", dep,
+        command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", dep,
                    "--disable-device-plugin", "cuda"]
         data = {"noise": [0.5, -0.25]}
         records = []

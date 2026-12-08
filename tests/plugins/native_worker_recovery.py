@@ -18,7 +18,7 @@ import unittest
 from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import serve
 
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 import build_native_plugin
 
 FIXTURES = ROOT / "tests/fixtures"
@@ -61,7 +61,7 @@ class NativeWorkerRecovery(unittest.TestCase):
         (package / "muxrt_model.json").write_text(json.dumps(spec))
         cls.env = dict(os.environ, MUXRT_CACHE=str(work / "cache"),
                        PATH=f"{Path(PYTHON).parent}:{os.environ['PATH']}")
-        raw = subprocess.check_output([PYTHON, ROOT / "tools/catalog.py", package, "--device", "cpu:0",
+        raw = subprocess.check_output([PYTHON, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0",
                                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu",
                                        "--python", PYTHON], env=cls.env)
         cls.catalog = json.loads(raw)

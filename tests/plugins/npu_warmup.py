@@ -69,7 +69,7 @@ def trial(fixture, native_worker=None, binary=ROOT / "target/release/muxrt", req
         if worker_cpus:
             model["worker_cpus"] = worker_cpus
         deployment.write_text(json.dumps(dict(models=[model])))
-        command = [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment]
+        command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment]
         if profile_package:
             if native_worker is None:
                 raise ValueError("package profiling requires a native worker")

@@ -116,7 +116,7 @@ if __name__ == "__main__":
     parser.add_argument("--baseline-engine", type=Path)
     args = parser.parse_args()
     cfg = catalog(
-        ROOT / "examples/latent_denoiser",
+        ROOT / "products/muxrt/examples/latent_denoiser",
         "--gpu-only",
         "--python",
         args.python.resolve(),

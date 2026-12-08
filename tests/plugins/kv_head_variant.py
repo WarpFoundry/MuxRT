@@ -117,7 +117,7 @@ def verify_layout(base, folder):
 def catalog(base, variant=None, fmt=None):
     command = [
         sys.executable,
-        ROOT / "tools/catalog.py",
+        ROOT / "products/muxrt/tools/catalog.py",
         base,
         "--gpu-only",
         "--python",

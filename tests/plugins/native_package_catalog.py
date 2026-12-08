@@ -50,7 +50,7 @@ def trial():
                 subprocess.check_output(
                     [
                         sys.executable,
-                        ROOT / "tools/catalog.py",
+                        ROOT / "products/muxrt/tools/catalog.py",
                         root,
                         "--device",
                         "cpu:0",

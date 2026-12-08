@@ -17,7 +17,7 @@ def trial():
         source = root / "arbitrary-name"
         source.mkdir()
         for name in ["worker.py", "weights.json"]:
-            shutil.copyfile(ROOT / "examples/linear" / name, source / name)
+            shutil.copyfile(ROOT / "tests/fixtures/linear" / name, source / name)
         target = {
             "python_worker": "worker.py",
             "worker_options": {"weights": "@release/weights.json"},
@@ -39,7 +39,7 @@ def trial():
             return subprocess.run(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     source,
                     "--device",
                     "cpu:0",

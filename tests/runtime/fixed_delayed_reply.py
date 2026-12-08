@@ -31,7 +31,7 @@ def replay(binary, python):
         (package / "muxrt_model.json").write_text(json.dumps(dict(
             abi=1, model="projection", tasks=["pending", "score"], files=[worker], targets={"cuda": target})))
         env = dict(os.environ, MUXRT_TEST_CONTROL=str(root), MUXRT_CACHE=str(root / "cache"),
-                   MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                   MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
         config = dict(models=[dict(path=str(package), outside_pool_mib=192, prewarm=False)])
         with serve(root, config, env, binary=binary) as sock:
             plan, = call(sock, {"instances": True})["instances"]

@@ -14,7 +14,7 @@ from tests.integration.service import ROOT, call
 def replay(catalog, case):
     cfg = json.loads(catalog.read_text())
     (target,) = cfg["plans"]
-    linear = ROOT / "examples/linear"
+    linear = ROOT / "tests/fixtures/linear"
     fixture = json.loads((linear / "catalog.json").read_text())
     (peer,) = fixture["plans"]
     peer["options"]["weights"] = str(linear / "weights.json")

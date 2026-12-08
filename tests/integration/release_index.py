@@ -121,7 +121,7 @@ def probe():
         (python_only / "muxrt_model.json").write_text(json.dumps(python_spec))
         cmd = [
             sys.executable,
-            ROOT / "tools/publish_index.py",
+            ROOT / "products/muxrt/tools/publish_index.py",
             root,
             wrong,
             slow,
@@ -143,7 +143,7 @@ def probe():
             proc = subprocess.run(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     "--deployment",
                     dep,
                     "--device-plugin",
@@ -339,7 +339,7 @@ def bind_package(queue, target, release):
             reported["provider_overrides"]["other"] = str(root / "unused-entry.py")
             provider.write_text(f"#!{sys.executable}\nprint({json.dumps(reported)!r})\n")
             host_env = dict(os.environ, MUXRT_DEVICE_INVENTORY=str(provider), MUXRT_CACHE=str(root / "cache"),
-                            MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), MUXRT_BIN=str(binary))
+                            MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), MUXRT_BIN=str(binary))
             result = json.loads(subprocess.check_output([binary, "resolve", mixed], env=host_env))
             assert result["step_slice_ms"] == 19
             assert result["compute_devices"] == reported["compute_devices"]

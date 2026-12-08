@@ -38,7 +38,7 @@ def package(root, fixture, pair, *, batch_resident_mib=None):
     spec["targets"]["intel-npu"] = single
     manifest.write_text("MUXRT_MODEL = " + pprint.pformat(spec) + "\n")
     return json.loads(
-        subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", "--legacy-elastic", root])
+        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--legacy-elastic", root])
     )
 
 

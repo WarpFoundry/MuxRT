@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 SOURCE = ROOT / "plugins/llm/operators/native/swiglu_act.cu"
 
 try:

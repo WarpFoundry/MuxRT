@@ -8,7 +8,7 @@ import tempfile
 from aiohttp.test_utils import TestClient, TestServer
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT / "products/muxrt/tools"))
 from http_api import application
 
 
@@ -26,7 +26,7 @@ async def inventory(service, body):
 def error_response(error): return {"error":str(error)}
 routes = [("GET","/custom/models",inventory)]
 ''')
-        engine = subprocess.Popen([ROOT/"target/release/muxrt","serve",ROOT/"examples/linear/catalog.json",sock])
+        engine = subprocess.Popen([ROOT/"target/release/muxrt","serve",ROOT / "tests/fixtures/linear/catalog.json",sock])
         try:
             for _ in range(200):
                 if sock.exists():break

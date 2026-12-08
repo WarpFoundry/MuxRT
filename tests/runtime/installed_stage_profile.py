@@ -88,7 +88,7 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
                 files=["model.py"], targets={"cuda": target})
     (package / "muxrt_model.json").write_text(json.dumps(spec))
     deployment = {"models": [dict(path=str(package), outside_pool_mib=192, prewarm=False)]}
-    env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
+    env = dict(os.environ, MUXRT_MODEL_PYTHON=str(python), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
                MUXRT_CACHE=str(root / "cache"), PYTHONDONTWRITEBYTECODE="1",
                PYTHONPATH=os.pathsep.join([str(installed), os.environ.get("PYTHONPATH", "")]))
     if stage_export == "archive":
@@ -114,7 +114,7 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
         deployment_file = root / "deployment.json"
         deployment_file.write_text(json.dumps(deployment))
         deployment = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment_file], env=env
+            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment_file], env=env
         ))
         plan, = deployment["plans"]
     if change_loader or change_verifier or change_sampler:

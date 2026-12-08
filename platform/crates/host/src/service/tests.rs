@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empties() -> Result<()>
 {
-    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/linear");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/linear");
     let fixture = tempfile::tempdir()?;
     let catalog_path = fixture.path().join("catalog.json");
     fs::write(&catalog_path, linear::catalog(&example)?)?;
@@ -51,7 +51,7 @@ fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empt
 
 #[test]
 fn invalid_stage_provider_leaves_the_socket_path_available_for_retry() -> Result<()> {
-    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/linear");
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/linear");
     let fixture = tempfile::tempdir()?;
     let catalog_path = fixture.path().join("catalog.json");
     let socket = fixture.path().join("muxrt.sock");

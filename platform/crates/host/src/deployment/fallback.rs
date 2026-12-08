@@ -108,7 +108,7 @@ mod tests {
         .unwrap()
     }
 
-    /// The adapter (`tools/bind_target.py`, fallback mode) described these packages. The native
+    /// The adapter (`bind_target.py`, fallback mode) described these packages. The native
     /// description must list the same plans, workers and rejection reasons.
     #[test]
     fn a_fallback_package_is_described_as_the_python_adapter_did() {

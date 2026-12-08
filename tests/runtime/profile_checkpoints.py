@@ -18,7 +18,7 @@ from runtime.model_package import definition
 
 
 def replay(python):
-    source = ROOT / "examples/latent_denoiser"
+    source = ROOT / "products/muxrt/examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         package = folder / "package"
@@ -49,7 +49,7 @@ def load_model(context):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     package,
                     "--gpu-only",
                     "--python",

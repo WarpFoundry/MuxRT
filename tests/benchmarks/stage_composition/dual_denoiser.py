@@ -20,7 +20,7 @@ def declaration(source):
 
 
 def stage(compiled, destination, *, bounded_turn=False):
-    example = ROOT / "examples/latent_denoiser"
+    example = ROOT / "products/muxrt/examples/latent_denoiser"
     source = example / "muxrt_model.py"
     target = declaration(source.read_text())
     original = next(

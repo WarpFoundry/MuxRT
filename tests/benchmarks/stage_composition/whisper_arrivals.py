@@ -26,7 +26,7 @@ def run(package, args):
                                                 dict(path=str(stage_decision(root)), outside_pool_mib=768)])))
         env = dict(os.environ, MUXRT_COOPERATIVE_YIELD="1", MUXRT_POLICY="interactive", OMP_NUM_THREADS="4",
                    MUXRT_MODEL_PYTHON=str(args.worker.absolute()), HF_HUB_OFFLINE="1", MUXRT_CACHE=str(root / "cache"))
-        cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", "--deployment", dep,
+        cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", dep,
                                                   "--step-slice-ms", "42"], env=env))
         with serve(root, cfg, env, binary=args.binary.resolve()) as sock:
             audio = call(sock, dict(speech, id="warm"))["ok"]

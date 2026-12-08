@@ -34,11 +34,11 @@ def replay(packages, wav, binary, worker, outside_pool_mib=192):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             env = dict(os.environ, MUXRT_MODEL_PYTHON=str(worker), MUXRT_CACHE=str(root / "cache"),
-                       MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                       MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
             deployment = root / "deployment.json"
             deployment.write_text(json.dumps(dict(models=[dict(path=str(package), outside_pool_mib=outside_pool_mib, prewarm=False)])))
             cfg = json.loads(subprocess.check_output(
-                [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"],
+                [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment, "--step-slice-ms", "42"],
                 env=env))
             outputs, widths = {}, {}
             with serve(root, cfg, env, binary=binary) as sock:

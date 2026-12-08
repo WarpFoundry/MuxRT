@@ -105,7 +105,7 @@ def profile_entries(root, manifest, spec, sampler_target, command, job, env, exp
 
 
 def trial(python, whole_call=False):
-    example = ROOT / "examples/latent_denoiser"
+    example = ROOT / "products/muxrt/examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         model = root / "model"
@@ -148,7 +148,7 @@ def trial(python, whole_call=False):
         manifest.write_text(json.dumps(spec))
         command = [
             sys.executable,
-            ROOT / "tools/catalog.py",
+            ROOT / "products/muxrt/tools/catalog.py",
             model,
             "--gpu-only",
             "--python",

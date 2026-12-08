@@ -113,7 +113,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         model = root / "model"
-        shutil.copytree(ROOT / "examples/latent_denoiser", model)
+        shutil.copytree(ROOT / "products/muxrt/examples/latent_denoiser", model)
         with (model / "muxrt_model.py").open("a") as f:
             f.write(GATED_MODEL)
         cfg = catalog(model, "--python", args.python.resolve(), "--gpu-only")

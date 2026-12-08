@@ -65,7 +65,7 @@ def trial(root):
     for args, expected in [([], [7]), (["--step-slice-ms", "2"], [2, 2, 2, 1])]:
         cat = json.loads(
             subprocess.check_output(
-                [sys.executable, ROOT / "tools/catalog.py", package, "--device", "cpu:0", "--legacy-elastic", *args]
+                [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package, "--device", "cpu:0", "--legacy-elastic", *args]
             )
         )
         (plan,) = cat["plans"]

@@ -47,7 +47,7 @@ class SpeculativePackage(unittest.TestCase):
             manifest = dict(abi=1, model="counter", tasks=["generate", "score"], files=["model.py", "decoder.py"],
                             entrypoint="model:load", targets={"linux-host": profiles})
             (folder / "muxrt_model.json").write_text(json.dumps(manifest))
-            catalog = subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", folder,
+            catalog = subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", folder,
                                               "--device", "cpu:0", "--disable-device-plugin", "cuda",
                                               "--disable-device-plugin", "intel-npu"])
             plans = {p["profile"]: p for p in json.loads(catalog)["plans"]}

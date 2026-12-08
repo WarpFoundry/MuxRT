@@ -20,7 +20,7 @@ def main():
     with TemporaryDirectory() as temp:
         root = Path(temp)
         env = dict(os.environ, MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
-                   MUXRT_CACHE=str(root/"cache"), MUXRT_CATALOG_TOOL=str(ROOT/"tools/catalog.py"),
+                   MUXRT_CACHE=str(root/"cache"), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
                    OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
         deployment = root/"deployment.json"
         deployment.write_text(json.dumps(dict(models=[dict(path=str(args.package.resolve()), outside_pool_mib=192)])))

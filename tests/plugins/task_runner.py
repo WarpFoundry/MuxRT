@@ -398,7 +398,7 @@ def load_model(context):
             path = package / "muxrt_model.json"
             catalog = [
                 sys.executable,
-                str(ROOT / "tools/catalog.py"),
+                str(ROOT / "products/muxrt/tools/catalog.py"),
                 str(package),
                 "--device",
                 "cpu:0",

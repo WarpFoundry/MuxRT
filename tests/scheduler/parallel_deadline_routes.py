@@ -178,7 +178,7 @@ def main(args):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     package,
                     "--legacy-elastic",
                     "--python",

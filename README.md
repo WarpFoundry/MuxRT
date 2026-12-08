@@ -10,7 +10,7 @@ With Rust, Cargo, and Python 3 installed, run the included CPU example from the 
 
 ```sh
 cargo build --release --locked --bin muxrt
-target/release/muxrt run examples/linear/catalog.json < examples/linear/requests.jsonl
+target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 ```
 
 ## Documentation

@@ -34,7 +34,7 @@ def reference(rows, latent):
 
 
 def trial(python):
-    template = ROOT / "examples/latent_denoiser"
+    template = ROOT / "products/muxrt/examples/latent_denoiser"
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         packed = root / "packed"
@@ -83,7 +83,7 @@ def load_model(context):
             raw = subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     *folders,
                     "--legacy-elastic",  # this reference catalog also contains a CPU-only model
                     "--python",
@@ -132,9 +132,9 @@ def load_model(context):
         }
         # Simulate a runtime distribution with no built-in architecture descriptors or models.
         install = root / "minimal-engine"
-        (install / "tools").mkdir(parents=True)
+        (install / "products/muxrt/tools").mkdir(parents=True)
         for name in ("catalog.py", "composition.py", "deployment.py"):
-            shutil.copy2(ROOT / "tools" / name, install / "tools")
+            shutil.copy2(ROOT / "products/muxrt/tools" / name, install / "products/muxrt/tools")
         runtime = install / "platform/python/runtime"
         runtime.mkdir(parents=True)
         for name in [
@@ -176,7 +176,7 @@ def load_model(context):
             subprocess.check_output(
                 [
                     sys.executable,
-                    install / "tools/catalog.py",
+                    install / "products/muxrt/tools/catalog.py",
                     packed,
                     "--python",
                     python,

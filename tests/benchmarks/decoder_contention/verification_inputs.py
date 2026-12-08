@@ -23,7 +23,7 @@ def capture(deployment, reference, binary, count, cap, stops, graph_timing):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         config = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment], env=env))
+            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment], env=env))
         (plan,) = config["plans"]
         command = config["plugins"][plan["plugin"]]
         script, = command["args"]

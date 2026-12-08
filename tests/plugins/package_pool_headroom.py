@@ -32,10 +32,10 @@ def trial(binary):
                         entrypoint="model:load", targets={"dual-queue": targets})
         (pkg / "muxrt_model.json").write_text(json.dumps(manifest))
         directory = root / "index"
-        subprocess.run([sys.executable, ROOT / "tools/publish_index.py", directory, pkg], check=True)
+        subprocess.run([sys.executable, ROOT / "products/muxrt/tools/publish_index.py", directory, pkg], check=True)
         (directory / "empty.json").write_text(json.dumps(dict(version=1, releases=[])))
         env = dict(os.environ, MUXRT_BIN=str(binary), MUXRT_CACHE=str(root / "cache"),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
         class Handler(SimpleHTTPRequestHandler):
             def log_message(self, *args):
                 pass
@@ -57,7 +57,7 @@ def trial(binary):
                             model["outside_pool_mib"] = override
                         dep = root / "deployment.json"
                         dep.write_text(json.dumps(dict(models=[model])))
-                        cmd = [sys.executable, ROOT / "tools/catalog.py", "--deployment", dep, "--device-plugin", device,
+                        cmd = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", dep, "--device-plugin", device,
                                "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
                         catalog = json.loads(subprocess.check_output(cmd, env=env))
                         plan, = catalog["plans"]

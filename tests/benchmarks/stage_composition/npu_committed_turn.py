@@ -20,7 +20,7 @@ def trial(compiled, directory):
     deployment = directory / "deployment.json"
     deployment.write_text(json.dumps({"models": [dict(path=str(package), device="npu", prewarm=False)]}))
     cfg = json.loads(subprocess.check_output([
-        sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment, "--disable-device-plugin", "cuda",
+        sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment, "--disable-device-plugin", "cuda",
     ]))
     plan, = cfg["plans"]
     device, = plan["compute"]

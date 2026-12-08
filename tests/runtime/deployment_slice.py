@@ -57,11 +57,11 @@ class DeploymentSlice(unittest.TestCase):
             inventory.write_text(f"#!{sys.executable}\nprint({json.dumps(report)!r})\n")
             inventory.chmod(0o755)
             env = dict(os.environ, MUXRT_DEVICE_INVENTORY=str(inventory),
-                       MUXRT_CACHE=str(root / "cache"), MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                       MUXRT_CACHE=str(root / "cache"), MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
             row = dict(path=str(package), device="cpu:0", prewarm=False)
             dep = root / "deployment.json"
             job = dict(id="request", model="slice-probe", task="observe", input={})
-            command = [sys.executable, ROOT / "tools/catalog.py", "--deployment", dep]
+            command = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", dep]
             for fields, expected in [({}, None), ({"step_slice_ms": 42}, 42)]:
                 config = dict(models=[row], **fields)
                 dep.write_text(json.dumps(config))

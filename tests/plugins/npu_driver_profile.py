@@ -17,7 +17,7 @@ from tests.integration.service import ROOT, call
 
 
 def catalog(folder, profile):
-    args = [sys.executable, ROOT / "tools/catalog.py", folder]
+    args = [sys.executable, ROOT / "products/muxrt/tools/catalog.py", folder]
     if profile:
         args += ["--profile-device", "intel-npu"]
     return json.loads(subprocess.check_output(args))

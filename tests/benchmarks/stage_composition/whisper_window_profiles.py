@@ -50,7 +50,7 @@ def replay(padded, compact, worker, binary, wav, indexed, sdk=None):
         source = {"path": str(package)}
         if indexed:
             index = root / "index"
-            subprocess.run([sys.executable, ROOT / "tools/publish_index.py", index, package], check=True)
+            subprocess.run([sys.executable, ROOT / "products/muxrt/tools/publish_index.py", index, package], check=True)
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0),
                                          partial(SimpleHTTPRequestHandler, directory=str(index))))
             thread = Thread(target=server.serve_forever)
@@ -61,7 +61,7 @@ def replay(padded, compact, worker, binary, wav, indexed, sdk=None):
         deployment = dict(models=[dict(source, profile=name, max_sessions=limit, prewarm=False)
                                   for name, limit in (("padded", 1), ("compact", 2))])
         env = dict(os.environ, MUXRT_CACHE=str(root / "cache"), MUXRT_MODEL_PYTHON=str(worker),
-                   MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"))
+                   MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"))
         # Keep the Unix socket path independent of the package directory length.
         with TemporaryDirectory() as ipc, measured_service(Path(ipc), deployment, env, binary=binary) as (sock, digest):
             plans = call(sock, {"models": True})["plans"]

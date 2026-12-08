@@ -65,7 +65,7 @@ def service_job(folder, binary, env, plans=1, *, expected_sha256=None, pin_plan=
     manifest = {"abi": 1, "model": "tick-cost", "tasks": ["rsi-generate"], "files": ["fixture.py"],
                 "entrypoint": "fixture:load", "targets": {"linux-host": target}}
     (folder / "muxrt_model.json").write_text(json.dumps(manifest))
-    catalog = subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", folder,
+    catalog = subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", folder,
                                       "--device", "cpu:0", "--disable-device-plugin", "cuda",
                                       "--disable-device-plugin", "intel-npu"], env=env)
     path, ipc = folder / "catalog.json", folder / "service.sock"

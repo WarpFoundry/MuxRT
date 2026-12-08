@@ -73,7 +73,7 @@ def rejected_batch_pool(sock, plan, device, vector):
 
 
 def run(folder, binary, previous, previous_service, service, staged):
-    shutil.copytree(ROOT / "examples/native_projection", folder / "model")
+    shutil.copytree(ROOT / "products/muxrt/examples/native_projection", folder / "model")
     program = folder / "model/bin/project"
     program.parent.mkdir()
     shutil.copyfile(binary, program)
@@ -94,7 +94,7 @@ def run(folder, binary, previous, previous_service, service, staged):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     folder / "model",
                     "--gpu-only",
                     "--legacy-elastic",

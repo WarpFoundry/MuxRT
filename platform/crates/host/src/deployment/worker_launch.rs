@@ -170,12 +170,26 @@ pub(super) fn python_worker(
     }
 }
 
-/// Root of the MuxRT checkout that holds `platform/python/runtime` and `tools`.
+/// Root of the MuxRT tree that holds the platform's Python runtime (`platform/python/runtime`):
+/// the nearest ancestor of the installed adapter tools that carries it, else the nearest
+/// ancestor of this executable (a development checkout's `target` directory).
 pub(super) fn root() -> Result<PathBuf> {
-    let catalog = bridge::tool("catalog.py")?;
-    catalog
-        .parent()
-        .and_then(Path::parent)
-        .map(Path::to_path_buf)
-        .context("locate the MuxRT root")
+    let has_runtime = |dir: &Path| dir.join("platform/python/runtime").is_dir();
+    let from_tools = bridge::tool("catalog.py").ok().and_then(|tool| {
+        tool.ancestors()
+            .skip(1)
+            .find(|d| has_runtime(d))
+            .map(Path::to_path_buf)
+    });
+    let from_exe = || {
+        std::env::current_exe()
+            .ok()?
+            .ancestors()
+            .skip(1)
+            .find(|d| has_runtime(d))
+            .map(Path::to_path_buf)
+    };
+    from_tools
+        .or_else(from_exe)
+        .context("install the optional Python package adapter or set MUXRT_CATALOG_TOOL")
 }

@@ -36,7 +36,7 @@ def run(args, root):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "tools/catalog.py",
+                ROOT / "products/muxrt/tools/catalog.py",
                 "--deployment",
                 config,
                 "--python",

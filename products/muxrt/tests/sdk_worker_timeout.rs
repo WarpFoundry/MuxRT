@@ -9,7 +9,7 @@ fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let linear = repo.join("examples/linear");
+    let linear = repo.join("tests/fixtures/linear");
     let temp = tempfile::tempdir()?;
     let mut cat: Value = serde_json::from_str(&fixture::catalog(&linear)?)?;
     cat["plugins"]["projector"]["args"] = json!([

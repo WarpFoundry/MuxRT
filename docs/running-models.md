@@ -7,7 +7,7 @@
 ```bash
 cargo build --release --locked
 cargo test --workspace --locked
-target/release/muxrt run examples/linear/catalog.json < examples/linear/requests.jsonl
+target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 python3 -m tests.integration.batch
 python3 -m tests.plugins.registry
 ```

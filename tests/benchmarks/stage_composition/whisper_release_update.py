@@ -34,14 +34,14 @@ def replay(args):
                                            prewarm=False)])
                 deployment = root / "deployment.json"
                 deployment.write_text(json.dumps(config))
-                env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), MUXRT_CACHE=str(root / "cache"),
+                env = dict(os.environ, MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), MUXRT_CACHE=str(root / "cache"),
                            MUXRT_MODEL_PYTHON=str(args.worker.absolute()), MUXRT_BIN=str(args.binary.resolve()),
                            HF_HUB_OFFLINE="1", OMP_NUM_THREADS="4")
                 rows = []
                 for package in (args.whole, args.split):
                     declaration = json.loads((package / "muxrt_model.json").read_text())
                     expected = declaration["targets"]["cuda"].get("outside_pool_mib", 192)
-                    subprocess.run([sys.executable, ROOT / "tools/publish_index.py", index, package.resolve()], check=True)
+                    subprocess.run([sys.executable, ROOT / "products/muxrt/tools/publish_index.py", index, package.resolve()], check=True)
                     retained = None
                     if rows:
                         # The selector prefers a complete cached release when neither publishes a cost.

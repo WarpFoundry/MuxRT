@@ -44,7 +44,7 @@ def trial():
         (root / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(package))
         command = [
             sys.executable,
-            ROOT / "tools/catalog.py",
+            ROOT / "products/muxrt/tools/catalog.py",
             root,
             "--device-plugin",
             provider,

@@ -284,7 +284,7 @@ def load_model(context):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "tools/catalog.py",
+                ROOT / "products/muxrt/tools/catalog.py",
                 package,
                 "--gpu-only",
                 "--python",

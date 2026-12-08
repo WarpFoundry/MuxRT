@@ -50,7 +50,7 @@ def package(folder, targets):
 
 def catalog(*args):
     return json.loads(
-        subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", "--legacy-elastic", *args])
+        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--legacy-elastic", *args])
     )
 
 
@@ -273,7 +273,7 @@ def continuation_trial(folder, cat, gpu, device, env, request, reference, python
 def gpu_trial(folder, python):
     costs = {"resident_mib": {CPU: 32}, "session_mib": {}, "work_mib": {CPU: 1}}
     cpu = package(folder, {"linux-host": costs})
-    args = (cpu, ROOT / "examples/latent_denoiser", "--python", python)
+    args = (cpu, ROOT / "products/muxrt/examples/latent_denoiser", "--python", python)
     idle = catalog(*args)
     device, = next(p["compute"] for p in idle["plans"] if p["model"] == "latent-denoiser")
     probe = idle["memory_probes"]["cuda"]["command"]

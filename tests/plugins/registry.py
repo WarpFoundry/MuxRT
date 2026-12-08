@@ -11,13 +11,13 @@ import tempfile
 from threading import Thread
 
 root = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(root / "tools"))
+sys.path.insert(0, str(root / "products/muxrt/tools"))
 from publish import publish
 
 with tempfile.TemporaryDirectory() as tmp:
     staging = Path(tmp)
     objects = staging / "objects"
-    model = root / "examples/linear"
+    model = root / "tests/fixtures/linear"
     http = ThreadingHTTPServer(
         ("127.0.0.1", 0),
         functools.partial(SimpleHTTPRequestHandler, directory=str(objects)),

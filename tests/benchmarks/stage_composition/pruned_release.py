@@ -24,7 +24,7 @@ def main():
     deployment = dict(models=[dict(path=str(args.package.resolve()), prewarm=False)])
     env = dict(
         os.environ,
-        MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
+        MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
         MUXRT_MODEL_PYTHON=str(args.worker.resolve()),
     )
     rows = []

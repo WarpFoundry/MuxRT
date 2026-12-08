@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.extension import load_module
 from runtime.device_plugins import discover, host_hooks, host_inventory, pool_domain

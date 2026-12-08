@@ -115,7 +115,7 @@ def main():
         deployment = work / "deployment.json"
         deployment.write_text(json.dumps(dict(models=[dict(path=str(args.speech.resolve()), prewarm=False)])))
         config = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "tools/catalog.py", "--deployment", deployment], env=env))
+            [sys.executable, ROOT / "products/muxrt/tools/catalog.py", "--deployment", deployment], env=env))
         plan, = config["plans"]
         config["plans"].append(dict(plan, id=plan["id"] + "-replica"))
         gates(config, args.worker.absolute(), plan["compute"][0])

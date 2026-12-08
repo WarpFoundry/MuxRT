@@ -181,14 +181,14 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         model = root / "model"
-        shutil.copytree(ROOT / "examples/latent_denoiser", model)
+        shutil.copytree(ROOT / "products/muxrt/examples/latent_denoiser", model)
         with (model / "muxrt_model.py").open("a") as dst:
             dst.write(BARRIER)
         catalog = json.loads(
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     model,
                     "--gpu-only",
                     "--python",

@@ -65,7 +65,7 @@ def trial(root, args, provider, reference, env, *, bounded_turn=False):
     stage(pkg, args.checkpoint, provider, bounded_turn=bounded_turn)
     deployment = root / "deployment.json"
     deployment.write_text(json.dumps(dict(models=[dict(path=str(pkg), outside_pool_mib=384, max_sessions=2)])))
-    cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "tools/catalog.py",
+    cfg = json.loads(subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py",
                                               "--deployment", deployment], env=env))
     with measured_service(root, cfg, env, binary=args.binary) as (sock, controller_digest):
         def sample(case, job_id, trace_steps=True):
@@ -136,7 +136,7 @@ def main():
     args.binary = args.binary.resolve()
     args.checkpoint = args.checkpoint.resolve()
     env = dict(os.environ, MUXRT_MODEL_PYTHON=str(args.worker.resolve()), MUXRT_POLICY="round-robin",
-               MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
+               MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"), OMP_NUM_THREADS="4", HF_HUB_OFFLINE="1")
     cases = [(7, 12), (19, 8), (83, 1), (223, 50), (193, 12), (309, 12)]
     if args.short_panel:
         cases.extend((1009 + 31 * i, 1) for i in range(32))

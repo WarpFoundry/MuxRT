@@ -6,7 +6,7 @@ import sysconfig
 
 from composition import device_native
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--sysroot", type=Path, default=Path("/"))
 parser.add_argument("--cxx", default="c++")

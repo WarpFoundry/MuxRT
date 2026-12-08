@@ -20,7 +20,7 @@ from tests.integration.service import ROOT, call
 
 def trial(root, fixture):
     config = json.loads(
-        subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", fixture])
+        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture])
     )
     (plan,) = config["plans"]
     peer = dict(plan, id=plan["id"] + "-peer", model="peer")

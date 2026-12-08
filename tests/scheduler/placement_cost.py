@@ -145,14 +145,14 @@ def trial(args):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         package = root / "model"
-        shutil.copytree(ROOT / "examples/latent_denoiser", package)
+        shutil.copytree(ROOT / "products/muxrt/examples/latent_denoiser", package)
         with (package / "muxrt_model.py").open("a") as stream:
             stream.write(TARGET_DELAY)
         cat = json.loads(
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     package,
                     "--gpu-only",
                     "--python",

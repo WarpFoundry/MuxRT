@@ -9,7 +9,7 @@ import time
 from tests.integration.service import call as control
 
 root = Path(__file__).resolve().parents[2]
-example = root / "examples/linear"
+example = root / "tests/fixtures/linear"
 job = json.loads((example / "requests.jsonl").read_text())
 
 

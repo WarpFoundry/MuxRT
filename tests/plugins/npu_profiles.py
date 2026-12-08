@@ -86,7 +86,7 @@ def trial(fixture, pair):
         model_package(package, fixture, pair)
         catalog = json.loads(
             subprocess.check_output(
-                [sys.executable, ROOT / "tools/catalog.py", package]
+                [sys.executable, ROOT / "products/muxrt/tools/catalog.py", package]
             )
         )
         plans = {p["profile"]: p for p in catalog["plans"]}

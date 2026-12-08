@@ -58,7 +58,7 @@ def trial():
         deployment.write_text(json.dumps(dict(models=[dict(path=".")])))
         cmd = [
             sys.executable,
-            ROOT / "tools/catalog.py",
+            ROOT / "products/muxrt/tools/catalog.py",
             "--deployment",
             deployment,
             "--device-plugin",
@@ -95,7 +95,7 @@ def trial():
         # A new build must still observe an updated file on disk.
         from types import SimpleNamespace
         from unittest.mock import patch
-        sys.path.insert(0, str(ROOT / "tools"))
+        sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
         import catalog
         from runtime.planning import release
         args = SimpleNamespace(models=[], deployment=deployment, device_plugin=[device], python=sys.executable)
@@ -188,7 +188,7 @@ def trial():
         ]
         spec.write_text(json.dumps(manifest))
         legacy = json.loads(subprocess.check_output([
-            sys.executable, ROOT / "tools/catalog.py", root, "--device-plugin", device,
+            sys.executable, ROOT / "products/muxrt/tools/catalog.py", root, "--device-plugin", device,
             "--device", "cuda:a", "--legacy-elastic",
         ]))
         fixed = {p["profile"]: p.get("fixed_memory") for p in legacy["plans"]}
@@ -239,7 +239,7 @@ def bind_package(queue, target, release):
     return queue["id"], {"program": "/bin/true"}, {"axis": axis, "domain": domain, "digest": digest}
 """)
         catalog = json.loads(subprocess.check_output([
-            sys.executable, ROOT / "tools/catalog.py", root, "--device-plugin", device,
+            sys.executable, ROOT / "products/muxrt/tools/catalog.py", root, "--device-plugin", device,
             "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu",
             "--device", "cuda:a", "--device", "cuda:b",
         ]))
@@ -272,7 +272,7 @@ def check_fallback_binds_only_eligible_providers():
                   for name in targets}
         request = dict(fallback=str(root), queues=queues, extension=dict(provider_overrides=overrides))
         result = json.loads(subprocess.check_output(
-            [sys.executable, ROOT / "tools/bind_target.py"], input=json.dumps(request), text=True))
+            [sys.executable, ROOT / "products/muxrt/tools/bind_target.py"], input=json.dumps(request), text=True))
         assert [plan["compute"] for plan in result["plans"]] == [["cpu:0"]], result
         assert len(result["rejected"]) == 1 and "provider unavailable" in result["rejected"][0], result
         assert [path.stem for path in root.glob("*.loaded")] == ["broken"]

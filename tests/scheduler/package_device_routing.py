@@ -149,11 +149,11 @@ def replay(folder, python):
         )
         args = [
             sys.executable,
-            ROOT / "tools/catalog.py",
+            ROOT / "products/muxrt/tools/catalog.py",
             "--python",
             python,
             package,
-            ROOT / "examples/latent_denoiser",
+            ROOT / "products/muxrt/examples/latent_denoiser",
         ]
         catalog = json.loads(subprocess.check_output(args, env=env))
         plans = [p for p in catalog["plans"] if p["model"] == "mnist-12"]

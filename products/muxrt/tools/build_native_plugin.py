@@ -1,6 +1,6 @@
 """Build a tvm-ffi plugin library from C++ or CUDA source into a release directory.
 
-    python tools/build_native_plugin.py SOURCE OUTPUT.so
+    python products/muxrt/tools/build_native_plugin.py SOURCE OUTPUT.so
 
 Needs the `tvm_ffi` Python package for headers and `libtvm_ffi.so`, plus g++ for `.cc` or nvcc
 for `.cu`. nvcc comes from CUDA_HOME or PATH. The result links CUDA's static runtime, so it

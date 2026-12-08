@@ -15,7 +15,7 @@ from tests.integration.service import ROOT, call
 def catalog(args, variant, fmt):
     command = [
         sys.executable,
-        ROOT / "tools/catalog.py",
+        ROOT / "products/muxrt/tools/catalog.py",
         args.base,
         "--python",
         args.python,

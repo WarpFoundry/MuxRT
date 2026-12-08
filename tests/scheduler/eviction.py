@@ -6,7 +6,7 @@ import tempfile
 import subprocess
 
 root = Path(__file__).resolve().parents[2]
-model = root / "examples/linear"
+model = root / "tests/fixtures/linear"
 with tempfile.TemporaryDirectory() as temp:
     cat = json.loads((model / "catalog.json").read_text())
     cat["devices"]["cpu:0"] = 30

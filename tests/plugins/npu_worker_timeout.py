@@ -19,11 +19,11 @@ from tests.integration.service import ROOT, call
 
 def trial(root, fixture, binary, baseline):
     catalog = json.loads(
-        subprocess.check_output([sys.executable, ROOT / "tools/catalog.py", fixture])
+        subprocess.check_output([sys.executable, ROOT / "products/muxrt/tools/catalog.py", fixture])
     )
     (classifier,) = catalog["plans"]
     (device,) = classifier["compute"]
-    model = ROOT / "examples/linear"
+    model = ROOT / "tests/fixtures/linear"
     # The fault fixture occupies a scheduling turn but does no NPU arithmetic.
     pid_path = root / "fault.pid"
     read_marker = root / "read"

@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
-example = root / "examples/linear"
+example = root / "tests/fixtures/linear"
 with tempfile.TemporaryDirectory() as temp:
     d = Path(temp)
     catalog = json.loads((example / "catalog.json").read_text())

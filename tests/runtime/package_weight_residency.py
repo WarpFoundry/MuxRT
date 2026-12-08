@@ -25,7 +25,7 @@ def replay(python):
             return subprocess.run(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     package,
                     "--gpu-only",
                     "--python",

@@ -59,10 +59,10 @@ def load(context):
         subprocess.check_output(
             [
                 sys.executable,
-                ROOT / "tools/catalog.py",
+                ROOT / "products/muxrt/tools/catalog.py",
                 packed,
                 dense,
-                ROOT / "examples/latent_denoiser",
+                ROOT / "products/muxrt/examples/latent_denoiser",
                 "--gpu-only",
                 "--legacy-elastic",
                 "--python",

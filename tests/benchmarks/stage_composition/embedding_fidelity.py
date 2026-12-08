@@ -22,7 +22,7 @@ def check(legacy, staged, worker, binary):
         )
         env = dict(
             os.environ,
-            MUXRT_CATALOG_TOOL=str(ROOT / "tools/catalog.py"),
+            MUXRT_CATALOG_TOOL=str(ROOT / "products/muxrt/tools/catalog.py"),
             MUXRT_CACHE=str(root / "cache"),
             MUXRT_MODEL_PYTHON=str(worker.resolve()),
             OMP_NUM_THREADS="4",

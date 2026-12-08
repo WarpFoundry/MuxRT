@@ -89,7 +89,7 @@ def to_second_boundary(sock, request):
 def replay(python):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        source = ROOT / "examples/latent_denoiser"
+        source = ROOT / "products/muxrt/examples/latent_denoiser"
         variant = folder / "variant"
         shutil.copytree(source, variant)
         weights = variant / "weights.bin"
@@ -100,7 +100,7 @@ def replay(python):
             subprocess.check_output(
                 [
                     sys.executable,
-                    ROOT / "tools/catalog.py",
+                    ROOT / "products/muxrt/tools/catalog.py",
                     source,
                     variant,
                     "--gpu-only",

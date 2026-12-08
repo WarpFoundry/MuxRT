@@ -1,10 +1,10 @@
 //! Host side of a Python device provider's `bind_package` hook.
 //!
 //! A device provider that is not built into the host may still own a target's
-//! `provider_options`. The host keeps the planning: it asks the provider, through the product's
-//! `tools/device_binder.py` adapter, to translate the target into a worker launch and the input
-//! constraints its graph imposes, then merges those constraints into the target itself. This is
-//! the Rust twin of `runtime.planning.device_binding.bind_device`; the messages are the same.
+//! `provider_options`. The host keeps the planning: it asks the provider, through the
+//! `device_binder.py` adapter the product installs, to translate the target into a worker
+//! launch and the input constraints its graph imposes, then merges those constraints into the
+//! target itself. This is the Rust twin of `runtime.planning.device_binding.bind_device`; the messages are the same.
 use super::bridge;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Map, Value};

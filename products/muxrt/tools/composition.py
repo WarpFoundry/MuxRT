@@ -8,7 +8,7 @@ platform explicit entry files, so removing a plugin means removing its ID here.
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 DECLARATION = Path("products/muxrt/composition.json")
 PLUGINS = Path("plugins")
 MANIFEST = "muxrt-plugin.json"

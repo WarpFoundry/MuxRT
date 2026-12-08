@@ -14,6 +14,7 @@ fn run(exec: &mut Executor, job: Request) -> Result<serde_json::Value> {
     }
 }
 fn main() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     let args = env::args().collect::<Vec<_>>();
     ensure!(
         args.len() == 5 || (args.len() == 6 && matches!(args[5].as_str(), "--check-staging" | "--check-input-refusal" | "--check-snapshot-refusal")),

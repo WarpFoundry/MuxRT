@@ -1,118 +1,91 @@
-//! Device providers own inventory, health commands and native target formats.
+//! The host side of device plugins: inventory assembly and per-domain dispatch.
 //!
-//! The rest of the host reaches device families only through the helpers below, which look a
-//! domain's family up in [`PROVIDERS`]. Vendor tools and environment names stay in the
-//! provider modules.
-mod cuda;
-mod intel_npu;
+//! The host never names a device family. Products install their providers through
+//! [`device_api::install`]; every helper here finds a domain's family among the installed
+//! providers, and each `*_in` variant takes the provider list explicitly so it can be tested.
 use anyhow::{ensure, Context, Result};
 use contracts::{Memory, Plugin};
+pub(super) use device_api::NativeTarget;
+use device_api::{installed, DeviceProvider};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-/// The deployment planner consumes a provider's worker contract for a supported target.
-pub(super) struct NativeTarget {
-    pub plugin: &'static str,
-    pub worker: fn() -> std::path::PathBuf,
-    pub bind: fn(&Value, &Value, &Value, &mut Value) -> Result<Option<Value>>,
-}
+type Providers = [Box<dyn DeviceProvider>];
 
-struct Provider {
-    id: &'static str,
-    /// Domain family (`<family>:<device>`) of the queues this provider reports.
-    family: &'static str,
-    /// Placement class a row may request instead of an exact queue.
-    class: &'static str,
-    discover: fn(&mut Value) -> Result<()>,
-    native_target: Option<fn(&Value) -> Option<NativeTarget>>,
-    /// Pins a worker to one physical pool when its plan uses fixed memory.
-    fixed_pool: Option<fn(&mut Plugin, &str) -> Result<()>>,
-    /// Adds free MiB for the requested domains of this family.
-    free_memory: Option<fn(&Memory, &mut Memory)>,
-    /// Device memory each process holds in one domain, keyed by PID.
-    process_usage: Option<fn(&str) -> Result<BTreeMap<u32, u64>>>,
-    /// Bytes that change when the active driver changes.
-    driver_identity: Option<fn() -> Result<Vec<u8>>>,
-}
-
-const PROVIDERS: &[Provider] = &[
-    Provider {
-        id: cuda::ID,
-        family: cuda::FAMILY,
-        class: "gpu",
-        discover: cuda::discover,
-        native_target: None,
-        fixed_pool: Some(cuda::configure_pool),
-        free_memory: Some(cuda::free_memory),
-        process_usage: Some(cuda::process_usage),
-        driver_identity: Some(cuda::driver_identity),
-    },
-    Provider {
-        id: intel_npu::ID,
-        family: intel_npu::FAMILY,
-        class: "npu",
-        discover: intel_npu::discover,
-        native_target: Some(intel_npu::native_target),
-        fixed_pool: None,
-        free_memory: None,
-        process_usage: None,
-        driver_identity: None,
-    },
-];
-
-fn family_of(domain: &str) -> Option<&'static Provider> {
+fn family_of<'a>(providers: &'a Providers, domain: &str) -> Option<&'a dyn DeviceProvider> {
     let (family, _) = domain.split_once(':')?;
-    PROVIDERS.iter().find(|p| p.family == family)
+    providers
+        .iter()
+        .find(|p| p.family() == family)
+        .map(|p| p.as_ref())
 }
 
-/// The placement class of a built-in family's queue.
+/// The placement class of an installed family's queue.
 pub(crate) fn accelerator_class(domain: &str) -> Option<&'static str> {
-    family_of(domain).map(|p| p.class)
+    family_of(installed(), domain).map(|p| p.class())
 }
 
 /// Whether the domain's family pins fixed-memory workers to a physical pool.
 pub(crate) fn has_fixed_pool(domain: &str) -> bool {
-    family_of(domain).is_some_and(|p| p.fixed_pool.is_some())
+    family_of(installed(), domain).is_some_and(|p| p.has_fixed_pool())
 }
 
 /// Identity probes, calibration and inference must see the same fixed placement.
 pub(crate) fn configure_fixed_pool(command: &mut Plugin, domain: &str) -> Result<()> {
-    let configure = family_of(domain)
-        .and_then(|p| p.fixed_pool)
+    configure_fixed_pool_in(installed(), command, domain)
+}
+
+fn configure_fixed_pool_in(
+    providers: &Providers,
+    command: &mut Plugin,
+    domain: &str,
+) -> Result<()> {
+    let provider = family_of(providers, domain)
+        .filter(|p| p.has_fixed_pool())
         .with_context(|| format!("invalid fixed pool domain {domain}"))?;
-    configure(command, domain)
+    provider.configure_fixed_pool(command, domain)
 }
 
 /// Free MiB of the requested device domains whose family can report it.
 pub(crate) fn free_memory(devices: &Memory, result: &mut Memory) {
-    for provider in PROVIDERS {
-        if let Some(sample) = provider.free_memory {
-            if devices
-                .keys()
-                .any(|d| family_of(d).is_some_and(|p| p.id == provider.id))
-            {
-                sample(devices, result);
-            }
+    free_memory_in(installed(), devices, result)
+}
+
+fn free_memory_in(providers: &Providers, devices: &Memory, result: &mut Memory) {
+    for provider in providers {
+        if devices
+            .keys()
+            .any(|d| family_of(providers, d).is_some_and(|p| p.id() == provider.id()))
+        {
+            provider.free_memory(devices, result);
         }
     }
 }
 
 /// Per-process device memory in a domain, or `None` when its family cannot attribute it.
 pub(crate) fn process_usage(domain: &str) -> Option<Result<BTreeMap<u32, u64>>> {
-    let usage = family_of(domain)?.process_usage?;
-    Some(usage(domain))
+    family_of(installed(), domain)?.process_usage(domain)
 }
 
-/// Driver identity of every built-in family, in registry order.
+/// Driver identity of every installed family, in registration order.
 pub(crate) fn driver_identity() -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    for identity in PROVIDERS.iter().filter_map(|p| p.driver_identity) {
-        bytes.extend(identity()?);
+    for provider in installed() {
+        bytes.extend(provider.driver_identity()?);
     }
     Ok(bytes)
 }
 
 pub(super) fn native_target(
+    queue: &Value,
+    target: &Value,
+    extension: &Value,
+) -> Option<NativeTarget> {
+    native_target_in(installed(), queue, target, extension)
+}
+
+fn native_target_in(
+    providers: &Providers,
     queue: &Value,
     target: &Value,
     extension: &Value,
@@ -126,8 +99,10 @@ pub(super) fn native_target(
     if legacy_overrides || extension["provider_overrides"].get(id).is_some() {
         return None;
     }
-    let provider = PROVIDERS.iter().find(|p| id == p.id)?;
-    (provider.native_target?)(target)
+    providers
+        .iter()
+        .find(|p| id == p.id())?
+        .native_target(target)
 }
 
 pub(super) fn discover() -> Result<(Value, Value)> {
@@ -136,7 +111,7 @@ pub(super) fn discover() -> Result<(Value, Value)> {
         "version":1, "live_probe":true, "gpu_reserve_mib":128, "devices":{"cpu:0":host_mib}, "features":{},
         "compute_devices":{}, "compute_probes":{}, "plugins":{}, "plans":[], "prewarm":[]
     });
-    if let Some(plugin) = crate::settings::text("DEVICE_INVENTORY") {
+    if let Some(plugin) = device_api::settings::text("DEVICE_INVENTORY") {
         let output = std::process::Command::new("timeout")
             .args(["10s", &plugin])
             .output()
@@ -182,9 +157,9 @@ pub(super) fn discover() -> Result<(Value, Value)> {
         }
         return Ok((inventory, extension));
     }
-    for provider in PROVIDERS {
-        if let Err(err) = (provider.discover)(&mut inventory) {
-            inventory["device_probe_errors"][provider.id] = json!(err.to_string())
+    for provider in installed() {
+        if let Err(err) = provider.discover(&mut inventory) {
+            inventory["device_probe_errors"][provider.id()] = json!(err.to_string())
         }
     }
     Ok((inventory, Value::Null))
@@ -193,40 +168,111 @@ pub(super) fn discover() -> Result<(Value, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static SAMPLED: AtomicUsize = AtomicUsize::new(0);
+
+    /// A pooled family that also binds one native target format.
+    struct Pooled;
+    impl DeviceProvider for Pooled {
+        fn id(&self) -> &'static str {
+            "pooled"
+        }
+        fn family(&self) -> &'static str {
+            "pool"
+        }
+        fn class(&self) -> &'static str {
+            "gpu"
+        }
+        fn discover(&self, _: &mut Value) -> Result<()> {
+            Ok(())
+        }
+        fn native_target(&self, target: &Value) -> Option<NativeTarget> {
+            target["native"].as_bool()?.then_some(NativeTarget {
+                plugin: "pooled",
+                worker: || "w".into(),
+                bind: |_, _, _, _| Ok(None),
+            })
+        }
+        fn has_fixed_pool(&self) -> bool {
+            true
+        }
+        fn configure_fixed_pool(&self, command: &mut Plugin, domain: &str) -> Result<()> {
+            command.env.insert("POOL".into(), domain.into());
+            Ok(())
+        }
+        fn free_memory(&self, _: &Memory, _: &mut Memory) {
+            SAMPLED.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    struct Plain;
+    impl DeviceProvider for Plain {
+        fn id(&self) -> &'static str {
+            "plain"
+        }
+        fn family(&self) -> &'static str {
+            "acc"
+        }
+        fn class(&self) -> &'static str {
+            "npu"
+        }
+        fn discover(&self, _: &mut Value) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn providers() -> Vec<Box<dyn DeviceProvider>> {
+        vec![Box::new(Pooled), Box::new(Plain)]
+    }
 
     #[test]
     fn families_are_found_by_domain_prefix_only() {
-        assert_eq!(accelerator_class("cuda:GPU-1"), Some("gpu"));
-        assert_eq!(accelerator_class("npu:0000:00:0b.0"), Some("npu"));
-        assert_eq!(accelerator_class("cpu:0"), None);
-        assert_eq!(accelerator_class("cuda"), None);
-        assert!(has_fixed_pool("cuda:GPU-1") && !has_fixed_pool("npu:0"));
+        let all = providers();
+        let class = |d| family_of(&all, d).map(|p| p.class());
+        assert_eq!(class("pool:GPU-1"), Some("gpu"));
+        assert_eq!(class("acc:0000:00:0b.0"), Some("npu"));
+        assert_eq!(class("cpu:0"), None);
+        assert_eq!(class("pool"), None);
         let mut plugin: Plugin = serde_json::from_value(json!({"program": "w"})).unwrap();
-        assert!(configure_fixed_pool(&mut plugin, "npu:0").is_err());
-        configure_fixed_pool(&mut plugin, "cuda:GPU-1").unwrap();
-        assert_eq!(plugin.env["CUDA_VISIBLE_DEVICES"], "GPU-1");
-        assert!(process_usage("cpu:0").is_none());
+        assert!(configure_fixed_pool_in(&all, &mut plugin, "acc:0").is_err());
+        assert!(configure_fixed_pool_in(&all, &mut plugin, "cpu:0").is_err());
+        configure_fixed_pool_in(&all, &mut plugin, "pool:GPU-1").unwrap();
+        assert_eq!(plugin.env["POOL"], "pool:GPU-1");
+        assert!(family_of(&all, "acc:0")
+            .unwrap()
+            .process_usage("acc:0")
+            .is_none());
+    }
+
+    #[test]
+    fn free_memory_samples_only_families_that_were_requested() {
+        let all = providers();
+        let mut result = Memory::new();
+        free_memory_in(&all, &Memory::from([("acc:0".into(), 1)]), &mut result);
+        assert_eq!(SAMPLED.load(Ordering::SeqCst), 0);
+        free_memory_in(&all, &Memory::from([("pool:0".into(), 1)]), &mut result);
+        assert_eq!(SAMPLED.load(Ordering::SeqCst), 1);
     }
 
     #[test]
     fn native_bindings_require_both_the_provider_and_its_target_format() {
-        let queue = json!({"provider": "intel-npu"});
-        let graph = json!({"provider_options": {"blob": "compiled"}});
-        assert_eq!(
-            native_target(&queue, &graph, &Value::Null).unwrap().plugin,
-            "intel-npu"
-        );
-        for other in ["cuda", "external"] {
-            assert!(native_target(&json!({"provider": other}), &graph, &Value::Null).is_none());
+        let all = providers();
+        let bind = |queue: &Value, target: &Value, extension: &Value| {
+            native_target_in(&all, queue, target, extension)
+        };
+        let queue = json!({"provider": "pooled"});
+        let graph = json!({"native": true});
+        assert_eq!(bind(&queue, &graph, &Value::Null).unwrap().plugin, "pooled");
+        for other in ["plain", "external"] {
+            assert!(bind(&json!({"provider": other}), &graph, &Value::Null).is_none());
         }
-        let replaced = json!({"provider_overrides": {"intel-npu": "/devices/alternative.py"}});
-        assert!(native_target(&queue, &graph, &replaced).is_none());
+        let replaced = json!({"provider_overrides": {"pooled": "/devices/alternative.py"}});
+        assert!(bind(&queue, &graph, &replaced).is_none());
         let unrelated = json!({"provider_overrides": {"external": "/devices/other.py"}});
-        assert!(native_target(&queue, &graph, &unrelated).is_some());
+        assert!(bind(&queue, &graph, &unrelated).is_some());
         let legacy = json!({"device_plugins": ["/devices/alternative.py"]});
-        assert!(native_target(&queue, &graph, &legacy).is_none());
-        let batched = json!({"provider_options": {"blob":"compiled", "batch_graphs":{}}});
-        assert!(native_target(&queue, &batched, &Value::Null).is_none());
-        assert!(native_target(&queue, &json!({"native_worker":"program"}), &Value::Null).is_none());
+        assert!(bind(&queue, &graph, &legacy).is_none());
+        assert!(bind(&queue, &json!({"native": false}), &Value::Null).is_none());
     }
 }

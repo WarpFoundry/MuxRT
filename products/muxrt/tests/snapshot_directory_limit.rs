@@ -20,13 +20,14 @@ impl Drop for Service {
 
 #[test]
 fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     const MIB: u64 = 1 << 20;
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     let config = root.join("length");
     let imports = config.with_extension("imports");
     let worker =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/directory_snapshot.py");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/directory_snapshot.py");
     let domain = format!("test:snapshot-{}", std::process::id());
     let plan = |id, step| {
         json!({"id":id, "model":"counter","tasks":["count"],"plugin":"fixture",

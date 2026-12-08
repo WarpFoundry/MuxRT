@@ -1,5 +1,5 @@
 //! An embedded caller can retain its Executor after a failed command.
-#[path = "support/linear.rs"]
+#[path = "../../../tests/support/linear.rs"]
 mod fixture;
 use muxrt::{Catalog, Executor, Request};
 use serde_json::{json, Value};
@@ -7,7 +7,7 @@ use std::{fs, path::Path};
 
 fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../..")
+        .join("../..")
         .canonicalize()?;
     let linear = repo.join("examples/linear");
     let temp = tempfile::tempdir()?;
@@ -41,16 +41,19 @@ fn replay(before_read_ms: u32, before_reply_ms: u32, received: bool) -> anyhow::
 
 #[test]
 fn full_pipe_cannot_hold_executor_past_command_timeout() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     replay(2000, 0, false)
 }
 
 #[test]
 fn receiving_a_reply_uses_the_budget_left_after_writing() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     replay(300, 550, true)
 }
 
 #[test]
 fn partial_reply_chunks_share_one_deadline_and_preserve_utf8() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let folder = tempfile::tempdir()?;
     fs::write(
         folder.path().join("worker.py"),

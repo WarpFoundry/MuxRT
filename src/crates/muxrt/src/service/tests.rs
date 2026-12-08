@@ -1,4 +1,4 @@
-#[path = "../../tests/support/linear.rs"]
+#[path = "../../../../../tests/support/linear.rs"]
 mod linear;
 use std::fs;
 use super::*;

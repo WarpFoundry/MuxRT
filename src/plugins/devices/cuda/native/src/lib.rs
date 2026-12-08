@@ -1,12 +1,46 @@
+//! Native half of the CUDA device plugin: inventory, fixed pools and memory attribution.
 use anyhow::{ensure, Context, Result};
 use contracts::{Memory, Plugin};
+use device_api::DeviceProvider;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, process::Command};
 
-pub(super) const ID: &str = "cuda";
-pub(super) const FAMILY: &str = "cuda";
+pub const ID: &str = "cuda";
+pub const FAMILY: &str = "cuda";
 
-pub fn discover(inventory: &mut Value) -> Result<()> {
+/// The CUDA device provider.
+pub struct Cuda;
+
+impl DeviceProvider for Cuda {
+    fn id(&self) -> &'static str {
+        ID
+    }
+    fn family(&self) -> &'static str {
+        FAMILY
+    }
+    fn class(&self) -> &'static str {
+        "gpu"
+    }
+    fn discover(&self, inventory: &mut Value) -> Result<()> {
+        discover(inventory)
+    }
+    fn has_fixed_pool(&self) -> bool {
+        true
+    }
+    fn configure_fixed_pool(&self, command: &mut Plugin, domain: &str) -> Result<()> {
+        configure_pool(command, domain)
+    }
+    fn free_memory(&self, devices: &Memory, result: &mut Memory) {
+        free_memory(devices, result)
+    }
+    fn process_usage(&self, domain: &str) -> Option<Result<BTreeMap<u32, u64>>> {
+        Some(process_usage(domain))
+    }
+    fn driver_identity(&self) -> Result<Vec<u8>> {
+        driver_identity()
+    }
+}
+fn discover(inventory: &mut Value) -> Result<()> {
     let out = Command::new("timeout")
         .args([
             "3s",
@@ -43,7 +77,7 @@ printf '%s\n' "$rows" | awk 'BEGIN{printf "{"} /^GPU-[a-zA-Z0-9-]+$/{printf "%s\
     Ok(())
 }
 
-pub fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
+fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
     let uuid = domain
         .strip_prefix("cuda:")
         .context("invalid CUDA pool domain")?;
@@ -58,7 +92,7 @@ pub fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn free_memory(devices: &Memory, result: &mut Memory) {
+fn free_memory(devices: &Memory, result: &mut Memory) {
     let Ok(out) = Command::new("timeout")
         .args(["--kill-after=0.2s", "--", "2s", "nvidia-smi"])
         .args([
@@ -81,7 +115,7 @@ pub fn free_memory(devices: &Memory, result: &mut Memory) {
     }
 }
 
-pub fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
+fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
     let uuid = domain
         .strip_prefix("cuda:")
         .context("invalid CUDA domain")?;
@@ -104,6 +138,21 @@ pub fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
 }
 
 /// A static deployment catalog can outlive a driver upgrade.
-pub fn driver_identity() -> Result<Vec<u8>> {
+fn driver_identity() -> Result<Vec<u8>> {
     fs::read("/proc/driver/nvidia/version").context("reading the active CUDA driver version")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fixed_pool_pins_the_worker_to_one_gpu() {
+        let mut plugin: Plugin = serde_json::from_value(json!({"program": "w"})).unwrap();
+        assert!(Cuda.configure_fixed_pool(&mut plugin, "npu:0").is_err());
+        Cuda.configure_fixed_pool(&mut plugin, "cuda:GPU-1")
+            .unwrap();
+        assert_eq!(plugin.env["CUDA_VISIBLE_DEVICES"], "GPU-1");
+        assert_eq!(plugin.env["PYTORCH_ALLOC_CONF"], "backend:cudaMallocAsync");
+    }
 }

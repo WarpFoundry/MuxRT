@@ -1,15 +1,38 @@
+//! Native half of the Intel NPU device plugin: inventory and the compiled-graph binder.
 use anyhow::{ensure, Context, Result};
+use device_api::{settings, DeviceProvider, NativeTarget};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
 };
-pub(super) const ID: &str = "intel-npu";
-pub(super) const FAMILY: &str = "npu";
+pub const ID: &str = "intel-npu";
+pub const FAMILY: &str = "npu";
+
+/// The Intel NPU device provider.
+pub struct IntelNpu;
+
+impl DeviceProvider for IntelNpu {
+    fn id(&self) -> &'static str {
+        ID
+    }
+    fn family(&self) -> &'static str {
+        FAMILY
+    }
+    fn class(&self) -> &'static str {
+        "npu"
+    }
+    fn discover(&self, inventory: &mut Value) -> Result<()> {
+        discover(inventory)
+    }
+    fn native_target(&self, target: &Value) -> Option<NativeTarget> {
+        native_target(target)
+    }
+}
 
 fn worker() -> PathBuf {
-    crate::settings::text("INTEL_NPU_WORKER")
+    settings::text("INTEL_NPU_WORKER")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             std::env::current_exe()
@@ -24,14 +47,14 @@ fn worker() -> PathBuf {
                 .unwrap_or_else(|| "muxrt_npu".into())
         })
 }
-pub fn discover(inv: &mut Value) -> Result<()> {
+fn discover(inv: &mut Value) -> Result<()> {
     let sys = Path::new("/sys/class/accel");
     if !sys.exists() {
         return Ok(());
     }
     let worker = worker();
     let mut env = std::collections::BTreeMap::new();
-    if let Some(libs) = crate::settings::text("INTEL_NPU_LIBRARY_PATH") {
+    if let Some(libs) = settings::text("INTEL_NPU_LIBRARY_PATH") {
         env.insert("LD_LIBRARY_PATH", libs);
     }
     let mut queues = Vec::new();
@@ -102,11 +125,11 @@ printf '}'"#;
 }
 
 /// Single compiled graphs use the native binder. Other provider formats use their installed adapter.
-pub(super) fn native_target(target: &Value) -> Option<super::NativeTarget> {
+fn native_target(target: &Value) -> Option<NativeTarget> {
     (target["provider_options"]["blob"].is_string()
         && target["provider_options"].get("batch_graphs").is_none()
         && target.get("batch_resident_mib").is_none())
-    .then_some(super::NativeTarget {
+    .then_some(NativeTarget {
         plugin: ID,
         worker,
         bind: graph,
@@ -240,5 +263,18 @@ mod tests {
         assert_eq!(plan["input_optional"], json!(["/tensors/a~1b/dtype"]));
         plan["resident_mib"]["cpu:0"] = json!(0);
         assert!(graph(&target, &queue, &release, &mut plan).is_err());
+    }
+
+    #[test]
+    fn only_single_compiled_graphs_bind_natively() {
+        let graph = json!({"provider_options": {"blob": "compiled"}});
+        assert_eq!(IntelNpu.native_target(&graph).unwrap().plugin, ID);
+        let batched = json!({"provider_options": {"blob":"compiled", "batch_graphs":{}}});
+        assert!(IntelNpu.native_target(&batched).is_none());
+        let resident = json!({"provider_options": {"blob":"compiled"}, "batch_resident_mib": 1});
+        assert!(IntelNpu.native_target(&resident).is_none());
+        assert!(IntelNpu
+            .native_target(&json!({"native_worker":"program"}))
+            .is_none());
     }
 }

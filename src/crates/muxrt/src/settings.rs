@@ -6,7 +6,7 @@ use std::{
 };
 
 fn value(suffix: &str) -> Option<OsString> {
-    env::var_os(format!("MUXRT_{suffix}")).or_else(|| env::var_os(format!("EDGE_{suffix}")))
+    device_api::settings::value(suffix)
 }
 
 pub(crate) fn text(suffix: &str) -> Option<String> {

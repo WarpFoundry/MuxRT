@@ -7,14 +7,14 @@
 | 问题及可见后果 | 修改后的所有者与验证 |
 |---|---|
 | 离线 SDK 为一次普通推理构造带 `plan: 0` 的全局调度动作，编译 SDK 也会带入整机队列。 | 实例执行器接受本实例的会话和内存命令。共享服务适配层将整机动作转换成这些命令，处理合批、整组换出与恢复。SDK 可用 `cargo build -p muxrt --release --no-default-features --lib` 独立构建。已核对普通依赖树，并单独运行 SDK 测试。[实例命令](../src/crates/muxrt/src/worker/command.rs) · [调度动作适配](../src/crates/muxrt/src/worker/scheduled.rs) |
-| 相同的计划在共享服务会被拒绝，直连 SDK 却能拉起 worker。复现计划声明单步工作区 1 MiB、其中一阶段 10 MiB。 | 共享契约负责部署资源的结构校验；设备在线状态和此刻可用容量分别由设备与准入模块处理。两种入口均在启动模型前返回相同的阶段预算错误。[计划契约](../src/crates/contracts/src/plan_validation.rs) · [双入口回归](../src/crates/muxrt/tests/sdk_plan_contract.rs) |
+| 相同的计划在共享服务会被拒绝，直连 SDK 却能拉起 worker。复现计划声明单步工作区 1 MiB、其中一阶段 10 MiB。 | 共享契约负责部署资源的结构校验；设备在线状态和此刻可用容量分别由设备与准入模块处理。两种入口均在启动模型前返回相同的阶段预算错误。[计划契约](../src/crates/contracts/src/plan_validation.rs) · [双入口回归](../products/muxrt/tests/sdk_plan_contract.rs) |
 | 一轮调度同时完成就绪排序、选设备、额度检查和会话绑定，难以判断哪些步骤改变了状态。 | 路由只读，并返回候选次序。准入根据当前账本和在途回执选择动作；派发预约模块在命令发出前绑定会话并记账。三者沿用同一份整机状态和同一可替换策略。[路由](../src/crates/dispatch/src/queue/routing.rs) · [准入](../src/crates/dispatch/src/queue/admission.rs) · [预约](../src/crates/dispatch/src/queue/reservation.rs) |
 | 服务要等事件队列取空才调度。在已排队的推理后加入 256 条观测查询，旧服务处理到最后一次资源查询时仍未派发模型。 | 每轮最多处理 64 个到达事件，随后检查时限、处理释放并派发，下一轮按原顺序继续消费。回归核对全部查询均应答，尾部资源查询已能看到推理预约。这是事件条数上限，单个慢事件仍可占用控制线程。[服务回归](../src/crates/muxrt/src/service/tests.rs) |
 | 调度器组批时能看到形状档位的实测时间，给单请求预测时限和排序时仍用任务阶段的平均值。密集短请求因此掩盖同模型长输入的耗时。 | 热实例新请求优先使用匹配形状的单请求测量，续算沿用自己的阶段估计。受控 CUDA 回放在模型代码中加入固定等待以区分两种输入。旧版 180 ms 过期，新版复验约 121 ms 完成，长请求也正常完成。[前后顺序及实测档位](../tests/evidence/small-gpu/deadline-tiers/review-shape-order.json) |
 | 调度回放在结束时对部署路径算摘要，期间重新构建会把结果归到另一份二进制。 | 回放改为对已启动进程的可执行文件算摘要。核对了替换磁盘路径后进程摘要仍对应原文件。有一次中途重建的回放已从版本对照剔除。[回放入口](../tests/integration/live_mixture.py) |
 | 连续组批在计算是否推迟开新会话时自行筛选计划，漏掉单会话容量约束。仅给目录增加一个无法装入设备的备选，就能改变另一个设备上的派发顺序。 | 路由模块统一持有候选资格、单会话容量可行性和就绪排序；截止时间模块消费候选，重启模块提供退避状态。复现用例先观察到失败，修复后已凑满的批次先推进，限时请求仍能优先派发。[路由](../src/crates/dispatch/src/queue/routing.rs) · [回归用例](../src/crates/dispatch/tests/admission.rs) |
 | 物理余量观测同时负责找出借出方、执行回收策略和确认额度。它在比较成本之前就排除了所有不能单独填满缺口的实例。 | 独立回收模块负责挑选借出方和处理额度回执，物理余量模块跟踪采样及在途承诺。普通请求可使用多个单价更低且合计足额的实例，每次收到回执后重算。限时请求在有足额单实例时优先减少串行回执。缺少成本、回收不足和轮转策略均有回归覆盖。[回收](../src/crates/dispatch/src/queue/reclaim.rs) · [物理余量](../src/crates/dispatch/src/queue/headroom.rs) |
-| SDK 启动时可能跳过旧目录中未登记的内存域；启动前的物理检查又归在 GPU 模型标定文件里，也被 NPU 的普通装载调用。 | 计划契约在选路及装载前核对物理域，旧目录仍可使用已登记的独立共享内存域。启动模块持有跨进程锁和当前余量检查，标定模块负责测量和生成预算。SDK 和服务共享启动入口，旧 SDK 导入路径仍可用。[计划兼容性](../src/crates/contracts/src/lib.rs) · [启动准入](../src/crates/muxrt/src/launch.rs) · [双入口测试](../src/crates/muxrt/tests/sdk_plan_contract.rs) |
+| SDK 启动时可能跳过旧目录中未登记的内存域；启动前的物理检查又归在 GPU 模型标定文件里，也被 NPU 的普通装载调用。 | 计划契约在选路及装载前核对物理域，旧目录仍可使用已登记的独立共享内存域。启动模块持有跨进程锁和当前余量检查，标定模块负责测量和生成预算。SDK 和服务共享启动入口，旧 SDK 导入路径仍可用。[计划兼容性](../src/crates/contracts/src/lib.rs) · [启动准入](../src/crates/muxrt/src/launch.rs) · [双入口测试](../products/muxrt/tests/sdk_plan_contract.rs) |
 
 ## 十项职责的审查结论
 

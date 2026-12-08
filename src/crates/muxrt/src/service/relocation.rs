@@ -1,7 +1,7 @@
 use super::{actor::Actor, Event, Reply};
 use anyhow::{anyhow, Context, Result};
 use dispatch::queue::{Action, Dispatcher};
-use muxrt::worker::{Instance, Outcome};
+use crate::worker::{Instance, Outcome};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::mpsc::Sender, thread, time::Instant};
 

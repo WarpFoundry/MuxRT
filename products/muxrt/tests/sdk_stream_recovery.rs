@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 
 #[test]
 fn recovery_rejects_stale_outputs_and_keeps_other_sessions() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     check_recovery(false)?;
     check_recovery(true)
 }
@@ -35,8 +36,7 @@ def load_model(context):
     return model
 "#,
     )?;
-    let driver =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/package_worker.py");
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/runtime/package_worker.py");
     let plan = |id| {
         json!({"id":id,"model":"counter","tasks":["count"],"compute":["cpu"],"plugin":"worker",
         "resident_mib":{},"work_mib":{},"session_mib":{},"options":{"entry":entry,"revision":"one",

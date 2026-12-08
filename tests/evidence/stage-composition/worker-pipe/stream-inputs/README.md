@@ -28,7 +28,7 @@ The slowest candidate audio response spent 7.86 ms queued before first dispatch 
 
 ## Reproduction
 
-From the project root, run the CPU socket trial with two service executables. For Rust, compile the same benchmark client against each revision. The example can be built in a disposable checkout by placing the client source at `src/crates/muxrt/examples/stream_client.rs` and running `cargo build --release -p muxrt --example stream_client`. The executable uses only the public client API. Pass both client executables to the same harness.
+From the project root, run the CPU socket trial with two service executables. For Rust, compile the same benchmark client against each revision. The example can be built in a disposable checkout by placing the client source at `products/muxrt/examples/stream_client.rs` and running `cargo build --release -p muxrt --example stream_client`. The executable uses only the public client API. Pass both client executables to the same harness.
 
 ```sh
 taskset -c 0-7 python3 -m tests.benchmarks.scheduler_ticks.stream_inputs \

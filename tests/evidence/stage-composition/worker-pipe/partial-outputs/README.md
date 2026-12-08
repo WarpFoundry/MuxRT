@@ -16,7 +16,7 @@ The plain comparison isolates commit `c7f71cf` against its predecessor. The chec
 
 ## Physical NPU recovery
 
-Two independently addressable instances of the same staged diffusion package ran on the Intel NPU. The service retained two input boundaries, rejected a one-byte checkpoint allowance, reaped the failed worker and completed both an in-flight and a waiting request. The healthy peer continued to produce its isolated output. No request owners remained after completion. The direct SDK recovered at sequence 1 using a 353-byte checkpoint with a ten-byte model payload. Both service and SDK runs advanced the NPU driver busy counter. [Device evidence](npu-recovery.json) · [Service failure fixture](../../../../integration/service_stream_checkpoints.py) · [SDK recovery example](../../../../../src/crates/muxrt/examples/recover_input.rs)
+Two independently addressable instances of the same staged diffusion package ran on the Intel NPU. The service retained two input boundaries, rejected a one-byte checkpoint allowance, reaped the failed worker and completed both an in-flight and a waiting request. The healthy peer continued to produce its isolated output. No request owners remained after completion. The direct SDK recovered at sequence 1 using a 353-byte checkpoint with a ten-byte model payload. Both service and SDK runs advanced the NPU driver busy counter. [Device evidence](npu-recovery.json) · [Service failure fixture](../../../../integration/service_stream_checkpoints.py) · [SDK recovery example](../../../../../products/muxrt/examples/recover_input.rs)
 
 ## Simultaneous GPU requests
 

@@ -5,6 +5,7 @@ use serde_json::json;
 use std::{env, fs, io, path::Path};
 
 fn main() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     let args = env::args().collect::<Vec<_>>();
     ensure!(
         args.len() == 4,

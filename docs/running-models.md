@@ -100,7 +100,7 @@ python tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 1
 python -m tests.runtime.cache_start runs/elastic.json runs/elastic-result.json
 ```
 
-共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../src/crates/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../tests/evidence/small-gpu/elastic-cache.json)
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../products/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../tests/evidence/small-gpu/elastic-cache.json)
 
 ## 在同一 GPU 运行中文嵌入与语音转写
 

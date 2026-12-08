@@ -231,7 +231,7 @@ Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪�
 
 Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socket 接受同一控制请求，例如 `{"relocate":"session-7","target":"text-b","staging_mib":64}`。目标计划须已加载、满足请求原有约束，两个执行插件均须支持有界状态快照。服务在计算安全点预留目标会话、两端工作区和主机暂存额度。目标确认恢复后释放源副本，后续输入和取消沿用原会话 ID。预算拒绝或插件拒绝快照时，健康的源实例继续服务。调用方可以指定目标实例。
 
-有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../src/crates/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../tests/evidence/small-gpu/snapshot-directory-budget.json)
+有界迁移按导出目录内所有普通文件的长度之和核算，包括嵌套文件、格式头和会话元数据。SDK 的 `relocate_with_staging_limit` 接受字节，服务的 `staging_mib` 以 MiB 计。模型插件在导出时遵守额度，执行器在导出回执之后、调用目标恢复之前独立核对目录。超额时可在源实例继续或增加额度重试。有界迁移成功后，顶层 `serialized_bytes` 是执行器核对的值，`snapshot` 和 `destination` 保留插件回执。服务的迁移轨迹与完成日志带有相同的字节数。这个数描述序列化文件长度，不能直接换算为设备总线流量。[边界回归](../products/muxrt/tests/snapshot_directory_limit.rs) · [真机结果](../tests/evidence/small-gpu/snapshot-directory-budget.json)
 
 
 共享调度服务也能在资源不足时自动合并常驻实例。执行插件通过装载报告的 `snapshot_group` 声明可交换的状态格式和制品身份，并在握手时声明支持有界快照。调度器优先选择直接执行、回收空闲对象或卸载空闲实例。如果高优先级请求仍无法准入，调度器会检查整个源实例上的会话能否转到同一兼容目标，逐次预留搬运峰值，复核源实例卸载后各内存域能否满足等待请求。每次恢复后重新评估队列，正常卸载确认后才归还原实例额度。会话轨迹中的 `relocate.resources.waiting_request` 记录触发该决策的请求。清单顶层设置 `"pressure_migration": false` 可以关闭自动合并，保留显式迁移入口。
@@ -340,7 +340,7 @@ The optional Python DFlash adapter uses the target for both the first token and 
 
 这个回执只适用于首次打开会话。普通输入错误直接返回给调用方，已开始的前向、批次和续算沿用各自的错误处理。整次调用只有一个 `predict` 入口的模型包可以用清单约束，或提供 `open/step` 在计算前做额外检查。[外部包回放](../tests/scheduler/package_open_routing.py)
 
-当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../src/crates/muxrt/tests/sdk_session_busy.rs)
+当输入本身适合当前计划，但另一个活动会话正在占用必要资源，协作模型包可在创建会话前抛出 `runtime.extension.SessionBusy("具体原因")`。驱动从本实例的已打开会话中填入占用者 ID，知道具体持有者的插件也可显式传入 `owner=id`。原生工作进程使用 `{"error":"具体原因","error_kind":"session_busy","owner":"活动会话 ID"}` 回执。共享服务释放这次尝试的会话和工作区额度，保留原请求的排队顺序和截止时间。其他兼容实例可立即接手。若需要等待，原实例在有会话完成、取消、迁出或实例退出后重新参与选择。追踪中可查看 `open_wait` 和占用者。直连 Rust SDK 的 `Executor::start` 返回可向下转换的 `muxrt::SessionBusy`，调用方可以推进或取消持有者，然后用原请求 ID 重试。主存快照在调度器发起的恢复遇到相同占用时保留，追踪记为 `restore_wait`。[SDK 回归](../products/muxrt/tests/sdk_session_busy.rs)
 
 Qwen 分页插件在接纳第二个及以后的会话时，用各分页层的实际字节数估算所有会话可能同时保留的页，按前缀共享和草稿验证能力预留可能需要的复制空间。已经共同持有的完整前缀页按物理对象去重。这里使用页池上限做准入估算，设备按实际工作步申请和使用额度。生成很早结束时，这种估算可能让原本能并行的请求等待。直接访问单个实例的应用可据此区分临时占用与固定的输入限制。[1 MiB 页池回放](../tests/scheduler/page_pool_peers.py)
 
@@ -378,7 +378,7 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 可出借的池在同一条域记录中增加 `revocable_mib`，填写模型允许收回的整 MiB 数。调度器同时按 `floor((quota − allocated) / 1048576)` 限制这个值。出现竞争时，在实例安全点调用 `revoke_pool(domain, mib) -> int`。模型原子降低上限并返回实际撤回量，已分配的缓存、权重、图和活动会话继续保留。执行器随回执提供更新后的绝对额度及底层字节数，调度器据此减少常驻承诺；设备观测余量沿用采样器读数。部分确认可以继续处理剩余缺额，拒绝或不一致的回执保留原账，随后沿用既有回收与卸载路径。
 
-多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../tests/evidence/package-pool-lending.json) · [SDK 示例](../src/crates/muxrt/examples/cache_budget.rs)
+多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../tests/evidence/package-pool-lending.json) · [SDK 示例](../products/muxrt/examples/cache_budget.rs)
 
 如果扩容只影响后续状态的复用效率，插件可随一次正常步进返回 `telemetry.optional_cache_growth`，例如 `{"domain":"cpu:0","debt_target_mib":0}`。调度器先为下一步检查工作区，再检查该域能否同时容纳整笔增量。可以满足时一次派发包含还款和步进，余量不足时照常推进。插件可在后续安全点根据当时的需求重新报告。相同协议可用于模型包自定义的状态池。
 
@@ -458,7 +458,7 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 
 确认原模型子进程退出后，保留原 `Executor`，创建目标执行器，调用 `source.recover_input_boundary(id, &mut target, next_sequence, &partial)`。成功回执表明目标已经接管，应用可以从该序号追加尚未确认的输入。恢复核对模型版本、输入约束、快照协议、兼容组和输入边界。它只恢复模型进程内的推理状态。应用负责保留待确认的输入和输出位置，宿主进程退出会释放这份内存快照。
 
-通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../src/crates/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
+通用 Python 模型驱动为实现快照编解码的模型提供此能力。独立工作进程可在装载报告中声明 `verified_input_snapshot: true` 及兼容的快照协议与分组，并支持有额度的导出和导入。在 `export` 与 `restore` 命令收到 `expected_boundary` 时，应核对 `next_sequence` 和 `partial` 的 JSON 类型与值，恢复不匹配时在发布会话前拒绝。多设备续算的数值精度由兼容计划决定。[离线调用示例](../products/muxrt/examples/recover_input.rs) · [真机故障回放](acceptance.md#模型进程退出后的流式输入边界)
 
 **工作进程命令超时。** 模型包可在各设备目标设置 `worker_timeout_ms`（正整数），目录生成器将它写入对应计划的 `options.worker_timeout_ms`。默认值为 300000 毫秒。每次命令从开始写入请求到收到一行完整回复共用一次计时，适用于模型装载、预热、推理和快照传输命令。超时后执行器结束并回收该工作进程，共享服务结算该实例的请求与资源，直连 SDK 调用方可重新装载实例。模型通过协议主动返回输入错误时，工作进程可以继续服务。业务请求的端到端时限另由调度器管理。[同一 NPU 队列上的故障回放](../tests/evidence/intel-npu/worker-timeout.json)
 
@@ -484,7 +484,7 @@ echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":tr
 | `renew_resident(domain, object_id, mib)` | 检查对象和完整额度后接纳，成功可以返回 `None`。若要保留普通计算路径，可以保持原状态并返回 `False`。服务收到明确拒绝后撤回本次预留。 |
 | `resident_pool_bytes()` | 按域报告包括所有可选对象在内的总额度和实际物理存储。没有池报告时，调度器把已授予且尚未确认归还的对象额度保守地视为未兑现承诺。 |
 
-实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../src/crates/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../tests/scheduler/package_resident_grant.py)。
+实时服务按步处理恢复，单次前向还可给同实例的下一个同任务请求留下需求。存在相关时限时，调度器结合重建估时和已有执行成本判断能否准入。直连 SDK 由宿主预留容量后调用 `Executor::renew_resident`。见[离线调用示例](../products/muxrt/examples/renew_resident.rs)和[外部单次前向包示例](../tests/scheduler/package_resident_grant.py)。
 
 ### Stage bindings
 
@@ -529,7 +529,7 @@ A stage provider can declare the instance memory protocols it supports, for exam
 
 The release selects the stage implementations. The resolver checks their declarations against the effective deployment, including a fixed grant supplied by deployment defaults. It can choose another compatible release or profile before starting a worker. Pinning an incompatible combination returns the affected stage, provider and backing. Physical domains and their device provider determine the protocol, including for custom queue names.
 
-The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../src/crates/muxrt/src/worker.rs) · [Contract regressions](../src/crates/muxrt/tests/sdk_plan_contract.rs)
+The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../src/crates/muxrt/src/worker.rs) · [Contract regressions](../products/muxrt/tests/sdk_plan_contract.rs)
 
 A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder.
 

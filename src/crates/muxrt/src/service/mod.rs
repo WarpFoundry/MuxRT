@@ -17,7 +17,7 @@ use dispatch::{
     policy::Policy,
     queue::{Action, BoundaryCapture, BoundaryWork, SavedBoundary},
 };
-use muxrt::{
+use crate::{
     journal::{Journal, Level},
     probe,
     worker::Outcome,
@@ -46,7 +46,7 @@ enum Event {
     Models(Reply),
     StartModel(String, Reply),
     StopModel(String, Reply),
-    Profiled(usize, contracts::Plan, muxrt::profile::Report),
+    Profiled(usize, contracts::Plan, crate::profile::Report),
     TierMeasured(usize, String, Result<contracts::TierObservation, String>),
     Instances(Reply),
     Resources(Reply),
@@ -67,7 +67,7 @@ enum Event {
         Result<BTreeMap<String, contracts::QueueHealth>, String>,
     ),
     DeviceRetired(usize, String, f64),
-    LaunchDenied(usize, muxrt::launch::LaunchDenied, f64),
+    LaunchDenied(usize, crate::launch::LaunchDenied, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
 }
 
@@ -249,7 +249,7 @@ fn drive(
                 let (catalog, root, events) = (cat.clone(), root.clone(), tx.clone());
                 thread::spawn(move || {
                     let start = Instant::now();
-                    let result = muxrt::prepare_release(&catalog.plans[plan], &root)
+                    let result = crate::prepare_release(&catalog.plans[plan], &root)
                         .map_err(|e| format!("{e:#}"));
                     let _ = events.send(Event::Prepared(
                         plan,

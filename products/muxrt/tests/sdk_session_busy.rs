@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 
 #[test]
 fn refused_start_can_be_retried_after_its_owner_releases() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     let entry = dir.path().join("model.py");
     fs::write(
@@ -31,7 +32,7 @@ class Model:
 load = Model
 "#,
     )?;
-    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/task_worker.py");
+    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/runtime/task_worker.py");
     let catalog: Catalog = serde_json::from_value(json!({
         "version":1,"devices":{"cpu":64},"plugins":{"model":{"program":"python3","args":[worker,entry]}},
         "plans":[{"id":"test","model":"test","tasks":["run"],"compute":["cpu"],"plugin":"model",

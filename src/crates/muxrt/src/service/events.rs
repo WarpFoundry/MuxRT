@@ -1,7 +1,7 @@
 //! Applies service events to the scheduler and delivers results to waiting clients.
 use super::{actor::Actor, relocation, Event, Reply};
 use dispatch::queue::{Action, Dispatcher};
-use muxrt::{
+use crate::{
     journal::{Journal, Level},
     worker::Outcome,
 };

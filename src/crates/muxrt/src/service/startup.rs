@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 use contracts::{Catalog, Request};
 use dispatch::{policy::Policy, queue::Dispatcher};
-use muxrt::ReleaseProbes;
+use crate::ReleaseProbes;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -53,24 +53,24 @@ pub(super) struct PreparedService {
 pub(super) fn prepare(catalog_path: &Path, policy: Box<dyn Policy>) -> Result<PreparedService> {
     let path = catalog_path.canonicalize()?;
     let root = path.parent().context("catalog parent")?.to_owned();
-    let cat = Arc::new(muxrt::load_catalog(&path)?);
+    let cat = Arc::new(crate::load_catalog(&path)?);
     let mut accounting = (*cat).clone();
     let mut receipts = Vec::new();
     for (i, (p, raw)) in accounting.plans.iter_mut().zip(&cat.plans).enumerate() {
         if raw.memory_profile.is_some() {
             raw.validate_stage_placement(&cat)?;
-            *p = match muxrt::profile::cached(&cat, raw, &root) {
+            *p = match crate::profile::cached(&cat, raw, &root) {
                 Ok(Some(report)) => {
                     receipts.push((i, report.receipt()));
-                    muxrt::profile::apply(raw, &report)
+                    crate::profile::apply(raw, &report)
                 }
-                Ok(None) => muxrt::profile::bootstrap_for_catalog(&cat, raw)?,
+                Ok(None) => crate::profile::bootstrap_for_catalog(&cat, raw)?,
                 Err(error) => {
                     receipts.push((
                         i,
                         json!({"source":"unavailable","error":format!("{error:#}")}),
                     ));
-                    muxrt::profile::bootstrap_for_catalog(&cat, raw)?
+                    crate::profile::bootstrap_for_catalog(&cat, raw)?
                 }
             };
         }

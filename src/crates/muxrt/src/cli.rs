@@ -1,5 +1,4 @@
-mod service;
-
+//! The command-line front end. Products choose the binary name and install devices first.
 use anyhow::{bail, ensure, Context, Result};
 use dispatch::policy::{Interactive, MeasuredInteractive, Policy, RoundRobin};
 use std::{
@@ -9,9 +8,9 @@ use std::{
     time::Duration,
 };
 
-fn main() -> Result<()> {
+/// Run the CLI as `name`. Device providers must already be installed.
+pub fn run(name: &str) -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    let name = env!("CARGO_BIN_NAME");
     let usage = format!("{name} resolve DEPLOYMENT | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
@@ -28,11 +27,11 @@ fn main() -> Result<()> {
         #[derive(serde::Deserialize)]
         struct Input {
             worker: contracts::Plugin,
-            plan: muxrt::Plan,
+            plan: crate::Plan,
             root: PathBuf,
         }
         let input: Input = serde_json::from_reader(std::io::stdin().lock())?;
-        let (worker, plan) = muxrt::prepare_worker(&input.worker, &input.plan, &input.root)?;
+        let (worker, plan) = crate::prepare_worker(&input.worker, &input.plan, &input.root)?;
         println!(
             "{}",
             serde_json::json!({"worker": worker, "options": plan.options})
@@ -41,7 +40,7 @@ fn main() -> Result<()> {
     }
     if args.get(1).is_some_and(|arg| arg == "resolve-cloud") {
         let request: serde_json::Value = serde_json::from_reader(std::io::stdin().lock())?;
-        let catalog = muxrt::resolve_cloud(
+        let catalog = crate::resolve_cloud(
             request["deployment"].clone(),
             request["inventory"].clone(),
             Path::new(
@@ -58,12 +57,12 @@ fn main() -> Result<()> {
     if args[1] == "resolve" {
         println!(
             "{}",
-            serde_json::to_string_pretty(&muxrt::load_catalog(Path::new(&args[2]))?)?
+            serde_json::to_string_pretty(&crate::load_catalog(Path::new(&args[2]))?)?
         );
         return Ok(());
     }
     if args[1] == "stop" {
-        let client = muxrt::Client(PathBuf::from(&args[2]));
+        let client = crate::Client(PathBuf::from(&args[2]));
         println!(
             "{}",
             client.stop_model(
@@ -74,7 +73,7 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if args[1] == "start" {
-        let client = muxrt::Client(PathBuf::from(&args[2]));
+        let client = crate::Client(PathBuf::from(&args[2]));
         let plan = args
             .get(3)
             .with_context(|| format!("{name} start SOCKET PLAN"))?;
@@ -106,5 +105,5 @@ fn main() -> Result<()> {
         "serve" => Some(Path::new(args.get(3).context("missing Unix socket path")?)),
         _ => bail!("expected run or serve"),
     };
-    service::run(Path::new(&args[2]), socket, policy)
+    crate::service::run(Path::new(&args[2]), socket, policy)
 }

@@ -5,6 +5,7 @@ use serde_json::json;
 use std::{env, fs, path::Path};
 
 fn main() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     let args = env::args().collect::<Vec<_>>();
     ensure!(args.len() == 2, "cache_budget SINGLE_PAGED_QWEN_CATALOG");
     let path = Path::new(&args[1]).canonicalize()?;

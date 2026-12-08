@@ -3,7 +3,7 @@ use super::{host_cpu::HostCpu, yield_hint::YieldHint, Event, Startup};
 use anyhow::{Context, Result};
 use contracts::Catalog;
 use dispatch::queue::{Action, BoundaryCapture};
-use muxrt::{
+use crate::{
     journal::Journal,
     worker::{Instance, Outcome},
 };
@@ -54,7 +54,7 @@ impl Actor {
         let mut plugin = cat.plugins[&plan.plugin].clone();
         let yield_hint = YieldHint::attach(&mut plugin).unwrap_or_else(|err| {
             journal.record(
-                muxrt::journal::Level::Info,
+                crate::journal::Level::Info,
                 "yield_hint_unavailable",
                 || serde_json::json!({"plan": plan.id, "error": err.to_string()}),
             );
@@ -98,7 +98,7 @@ impl Actor {
                     }
                 };
                 if plan.needs_memory_profile() {
-                    let result = muxrt::profile::calibrate(
+                    let result = crate::profile::calibrate(
                         &cat,
                         &cat.plans[index],
                         &root,
@@ -108,10 +108,10 @@ impl Actor {
                     let event = match result {
                         Ok(report) => Event::Profiled(
                             index,
-                            muxrt::profile::apply(&cat.plans[index], &report),
+                            crate::profile::apply(&cat.plans[index], &report),
                             report,
                         ),
-                        Err(error) if error.is::<muxrt::launch::LaunchDenied>() => {
+                        Err(error) if error.is::<crate::launch::LaunchDenied>() => {
                             Event::LaunchDenied(
                                 index,
                                 error.downcast().unwrap(),
@@ -162,7 +162,7 @@ impl Actor {
                             .find(|t| t.id == id)
                             .context("missing execution tier")?;
                         let (out, observed) =
-                            muxrt::profile::measure_dispatch(instance, &plan, tier, &a, budget)?;
+                            crate::profile::measure_dispatch(instance, &plan, tier, &a, budget)?;
                         if let Some(sample) = observed {
                             let _ = events.send(Event::TierMeasured(index, id, sample));
                         }
@@ -172,7 +172,7 @@ impl Actor {
                     }
                 })();
                 if let Err(error) = &result {
-                    if let Some(denial) = error.downcast_ref::<muxrt::launch::LaunchDenied>() {
+                    if let Some(denial) = error.downcast_ref::<crate::launch::LaunchDenied>() {
                         let _ = events.send(Event::LaunchDenied(
                             index,
                             denial.clone(),

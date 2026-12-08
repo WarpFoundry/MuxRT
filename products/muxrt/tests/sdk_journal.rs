@@ -1,5 +1,5 @@
 //! Replace the journal sink while exercising the public direct SDK.
-#[path = "support/linear.rs"]
+#[path = "../../../tests/support/linear.rs"]
 mod fixture;
 use muxrt::{
     journal::{Journal, Level},
@@ -14,7 +14,8 @@ use std::{
 
 #[test]
 fn embedded_host_receives_metadata_through_its_own_sink() -> anyhow::Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples/linear");
+    muxrt::install_builtin_devices()?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/linear");
     let catalog: Catalog = serde_json::from_str(&fixture::catalog(&root)?)?;
     let request: Request = serde_json::from_slice(&fs::read(root.join("requests.jsonl"))?)?;
     let records = Arc::new(Mutex::new(Vec::new()));

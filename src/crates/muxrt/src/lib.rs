@@ -1,5 +1,9 @@
 //! Native SDK for single-application execution and a machine-wide scheduler service.
 mod settings;
+#[cfg(feature = "scheduler")]
+pub mod cli;
+#[cfg(feature = "scheduler")]
+mod service;
 mod install;
 mod deployment;
 pub use deployment::{load_catalog, resolve_cloud};

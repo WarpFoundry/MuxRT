@@ -9,6 +9,7 @@ use std::{
 };
 
 fn main() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     let args: Vec<_> = env::args().collect();
     ensure!(
         args.len() == 5,

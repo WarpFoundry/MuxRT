@@ -1,6 +1,6 @@
 # Framing numeric output from an isolated worker
 
-The instance executor finds the first newline in each buffered worker reply with `memchr`. This crate was already in the locked dependency tree through the JSON parser. The parser still reads the original bytes, preserves following frames, and applies the command deadline when a partial reply stalls. Stage binding, worker messages, scheduler policy and model grants are the same in both binaries. [Worker pipe](../../../../../src/crates/muxrt/src/worker_pipe.rs) · [Read and write timeout tests](../../../../../src/crates/muxrt/tests/sdk_worker_timeout.rs)
+The instance executor finds the first newline in each buffered worker reply with `memchr`. This crate was already in the locked dependency tree through the JSON parser. The parser still reads the original bytes, preserves following frames, and applies the command deadline when a partial reply stalls. Stage binding, worker messages, scheduler policy and model grants are the same in both binaries. [Worker pipe](../../../../../src/crates/muxrt/src/worker_pipe.rs) · [Read and write timeout tests](../../../../../products/muxrt/tests/sdk_worker_timeout.rs)
 
 ## Fixed CPU worker through the service
 

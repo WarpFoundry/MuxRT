@@ -28,9 +28,12 @@ PLUGIN_PY = ["src/plugins"]
 # Modules a plugin may import from inside the repository.
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
 REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "src", "tests"}
-# Platform Rust crates. ``muxrt`` is the host runtime plus product wiring and is checked
-# separately for its device code.
-PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime"]
+# Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
+# hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
+# ``muxrt`` product links them.
+PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime", "device-api"]
+HOST_CRATE = "muxrt-host"
+PRODUCT_CRATES = {"muxrt", "muxrt-device-cuda", "muxrt-device-intel-npu"}
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
@@ -158,12 +161,14 @@ def rust_violations(packages):
         for path in sorted(src.rglob("*.rs")):
             if rel(path) not in ABI1_COMPAT and VENDOR.search(production_source(path)):
                 found.add(f"rust-platform-vendor {rel(path)}")
-    # The host runtime part of ``muxrt``: everything outside the device plugin modules.
-    if "muxrt" in by_name:
-        src = Path(by_name["muxrt"]["manifest_path"]).parent / "src"
+    # The host runtime names no device family anywhere, and links no product or device plugin.
+    if HOST_CRATE in by_name:
+        host = by_name[HOST_CRATE]
+        for dep in host["dependencies"]:
+            if dep.get("path") and dep["name"] in PRODUCT_CRATES:
+                found.add(f"rust-host-depends-on {dep['name']}")
+        src = Path(host["manifest_path"]).parent / "src"
         for path in sorted(src.rglob("*.rs")):
-            if "devices" in path.relative_to(src).parts:
-                continue
             if VENDOR.search(production_source(path)):
                 found.add(f"rust-host-vendor {rel(path)}")
     return found
@@ -198,7 +203,7 @@ class Boundaries(unittest.TestCase):
         for name in PLATFORM_CRATES:
             if name in by_name:
                 deps = {d["name"] for d in by_name[name]["dependencies"] if d.get("path")}
-                self.assertNotIn("muxrt", deps, f"{name} depends on the product crate")
+                self.assertFalse(deps & PRODUCT_CRATES, f"{name} depends on a product or device plugin")
 
 
 if __name__ == "__main__":

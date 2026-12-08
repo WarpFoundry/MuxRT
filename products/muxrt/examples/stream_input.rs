@@ -8,6 +8,7 @@ use std::{
 };
 
 fn main() -> Result<()> {
+    muxrt::install_builtin_devices()?;
     let args = env::args().collect::<Vec<_>>();
     let reuse = args.len() == 4 && args[3] == "--reuse";
     ensure!(

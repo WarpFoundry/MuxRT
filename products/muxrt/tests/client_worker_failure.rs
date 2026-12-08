@@ -1,5 +1,6 @@
 #[test]
 fn service_client_retains_failure_boundary() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     use muxrt::InputChunk;
     use serde_json::json;
     use std::io::{BufRead, BufReader, Write};

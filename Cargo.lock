@@ -59,6 +59,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "device-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contracts",
+ "serde_json",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -154,6 +163,42 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "contracts",
+ "device-api",
+ "dispatch",
+ "muxrt-device-cuda",
+ "muxrt-device-intel-npu",
+ "muxrt-host",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "muxrt-device-cuda"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contracts",
+ "device-api",
+ "serde_json",
+]
+
+[[package]]
+name = "muxrt-device-intel-npu"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contracts",
+ "device-api",
+ "serde_json",
+]
+
+[[package]]
+name = "muxrt-host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "contracts",
+ "device-api",
  "dispatch",
  "host-state",
  "memchr",

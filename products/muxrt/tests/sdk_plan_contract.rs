@@ -5,6 +5,7 @@ use serde_json::json;
 
 #[test]
 fn both_entry_points_reject_a_phase_above_its_plan_workspace() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     let manifest = json!({"version":1,"devices":{"cpu:0":64},
         "plugins":{"p":{"program":"sh","args":["-c","touch invoked"]}},
@@ -29,6 +30,7 @@ fn both_entry_points_reject_a_phase_above_its_plan_workspace() -> anyhow::Result
 
 #[test]
 fn pinned_plans_check_the_selected_stage_against_the_launch_protocol() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     let contract = json!({"name":"project","version":1});
     for (queue, provider, domain, expected) in [
@@ -71,6 +73,7 @@ fn pinned_plans_check_the_selected_stage_against_the_launch_protocol() -> anyhow
 
 #[test]
 fn legacy_plan_can_only_charge_domains_present_in_the_catalog() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     let base = json!({"version":1,"devices":{"queue":64,"shared":32},
         "plugins":{"p":{"program":"sh","args":["-c","touch invoked"]}},
@@ -101,6 +104,7 @@ fn legacy_plan_can_only_charge_domains_present_in_the_catalog() -> anyhow::Resul
 
 #[test]
 fn staged_package_must_confirm_selected_providers_before_any_warmup() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     // This ABI worker implements the protocol directly, without the Python package loader.
     std::fs::write(
@@ -158,6 +162,7 @@ for line in sys.stdin:
 
 #[test]
 fn fixed_backing_follows_the_physical_pool_of_the_provider() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let dir = tempfile::tempdir()?;
     std::fs::write(
         dir.path().join("worker.py"),
@@ -218,6 +223,7 @@ for line in sys.stdin:
 
 #[test]
 fn raw_instance_loaders_check_stage_backing_and_probe_cases_before_launch() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     use muxrt::{journal::Journal, worker::Instance};
 
     let dir = tempfile::tempdir()?;
@@ -249,6 +255,7 @@ fn raw_instance_loaders_check_stage_backing_and_probe_cases_before_launch() -> a
 
 #[test]
 fn profiling_rejects_an_incompatible_stage_before_cache_or_device_probes() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     use muxrt::{journal::Journal, profile};
 
     let dir = tempfile::tempdir()?;

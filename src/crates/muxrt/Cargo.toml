@@ -1,6 +1,5 @@
 [package]
-name = "muxrt"
-default-run = "muxrt"
+name = "muxrt-host"
 version.workspace = true
 edition.workspace = true
 [lints]
@@ -8,25 +7,6 @@ workspace = true
 [features]
 default = ["scheduler"]
 scheduler = ["dep:dispatch"]
-
-[[bin]]
-name = "muxrt"
-path = "src/main.rs"
-required-features = ["scheduler"]
-
-[[bin]]
-name = "edge"
-path = "src/bin/edge.rs"
-test = false
-required-features = ["scheduler"]
-
-[[test]]
-name = "sdk_plan_contract"
-required-features = ["scheduler"]
-
-[[test]]
-name = "snapshot_directory_limit"
-required-features = ["scheduler"]
 
 [dependencies]
 anyhow.workspace = true
@@ -40,9 +20,4 @@ tempfile = "3"
 rustix = { version = "1", features = ["fs", "event", "time"] }
 host-state = { path = "../host-state" }
 plugin-core = { path = "../plugin-core" }
-
-[[bench]]
-name = "resumed_batch_pipe"
-path = "../../../tests/benchmarks/scheduler_ticks/resumed_batch_pipe.rs"
-required-features = ["scheduler"]
-harness = false
+device-api = { path = "../device-api" }

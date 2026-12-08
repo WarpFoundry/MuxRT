@@ -5,6 +5,7 @@ use std::{fs, path::Path, process::Command};
 
 #[test]
 fn external_callable_prepares_once_before_the_first_request() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
     let folder = tempfile::tempdir()?;
     let root = folder.path();
     let entry = root.join("muxrt_model.py");
@@ -36,7 +37,7 @@ def load_model(context):
     return run
 "#,
     )?;
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/catalog.py");
+    let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/catalog.py");
     let run = Command::new("python3")
         .arg(tool)
         .arg(root)

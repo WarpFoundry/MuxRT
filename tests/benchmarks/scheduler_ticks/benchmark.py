@@ -30,7 +30,7 @@ def local_job(job):
 
 @contextmanager
 def worker_job(folder, env):
-    proc = subprocess.Popen([sys.executable, ROOT / "src/runtime/task_worker.py", folder / "fixture.py"],
+    proc = subprocess.Popen([sys.executable, ROOT / "platform/python/runtime/task_worker.py", folder / "fixture.py"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
 
     def call(message):

@@ -8,7 +8,9 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+_REPO = Path(__file__).resolve().parents[2]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from runtime.task_worker import serve
 
 

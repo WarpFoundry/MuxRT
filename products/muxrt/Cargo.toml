@@ -31,17 +31,17 @@ required-features = ["scheduler"]
 
 [dependencies]
 anyhow.workspace = true
-muxrt-host = { path = "../../src/crates/muxrt", default-features = false }
-device-api = { path = "../../src/crates/device-api" }
-muxrt-device-cuda = { path = "../../src/plugins/devices/cuda/native" }
-muxrt-device-intel-npu = { path = "../../src/plugins/devices/intel_npu/native" }
+muxrt-host = { path = "../../platform/crates/host", default-features = false }
+device-api = { path = "../../platform/crates/device-api" }
+muxrt-device-cuda = { path = "../../plugins/devices/cuda/native" }
+muxrt-device-intel-npu = { path = "../../plugins/devices/intel_npu/native" }
 
 [dev-dependencies]
 serde_json.workspace = true
 tempfile = "3"
-contracts = { path = "../../src/crates/contracts" }
-dispatch = { path = "../../src/crates/dispatch" }
-plugin-core = { path = "../../src/crates/plugin-core" }
+contracts = { path = "../../platform/crates/contracts" }
+dispatch = { path = "../../platform/crates/dispatch" }
+plugin-core = { path = "../../platform/crates/plugin-core" }
 
 [[bench]]
 name = "resumed_batch_pipe"

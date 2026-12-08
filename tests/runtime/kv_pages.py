@@ -7,7 +7,9 @@ from pathlib import Path
 import torch
 from torch.nn.functional import scaled_dot_product_attention
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+_REPO = Path(__file__).resolve().parents[2]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from plugins.devices.paged_attention import attend
 from plugins.devices.cuda.kv_pages import KVPagePool, PageTable
 from runtime import kv_pages as abi_pages

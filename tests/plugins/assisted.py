@@ -4,7 +4,9 @@ import sys
 from types import SimpleNamespace
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+_REPO = Path(__file__).resolve().parents[2]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from plugins.decoding.assisted import AssistedDecoder, DraftSession
 
 

@@ -7,7 +7,9 @@ import struct
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+_REPO = Path(__file__).resolve().parents[2]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from runtime.forward import ModelOutputError
 from runtime.worker_frames import encode_frame, encode_reply
 

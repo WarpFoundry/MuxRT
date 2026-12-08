@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from tests.integration.service import ROOT, call
 from tests.runtime.package_checkpoints import measured_service
 
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.model_package import definition
 
 REGISTRATION = """

@@ -57,7 +57,7 @@ def trial(binary, cold, *, previous=False, keep_loading=False, both_loading=Fals
             plugins[name] = dict(
                 program=sys.executable,
                 args=[str(script)],
-                env=dict(PYTHONPATH=str(ROOT / "src")),
+                env=dict(PYTHONPATH=os.pathsep.join([str(ROOT / "platform/python"), str(ROOT)])),
             )
         load, forward, segment = (
             root / name for name in ("load", "forward", "segment")

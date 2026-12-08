@@ -1,6 +1,6 @@
 """The Python catalog planner must keep agreeing with the shared stage placement cases.
 
-The same JSON file drives `src/crates/contracts/tests/stage_placement_parity.rs`.
+The same JSON file drives `platform/crates/contracts/tests/stage_placement_parity.rs`.
 """
 import json
 from pathlib import Path
@@ -8,11 +8,11 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.plugin_contract import IncompatibleTarget
 from runtime.planning.stage_placement import check_stage_placement
 
-CASES = ROOT / "src/crates/contracts/tests/stage_placement_cases.json"
+CASES = ROOT / "platform/crates/contracts/tests/stage_placement_cases.json"
 
 
 class StagePlacementParity(unittest.TestCase):

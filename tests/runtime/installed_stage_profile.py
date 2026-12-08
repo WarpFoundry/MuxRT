@@ -118,12 +118,12 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
         ))
         plan, = deployment["plans"]
     if change_loader or change_verifier or change_sampler:
-        runtime = root / "src/runtime"
-        shutil.copytree(ROOT / "src/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
+        runtime = root / "platform/python/runtime"
+        shutil.copytree(ROOT / "platform/python/runtime", runtime, ignore=shutil.ignore_patterns("__pycache__"))
         if change_sampler or change_verifier:
-            shutil.copytree(ROOT / "src/plugins", runtime.parent / "plugins", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "plugins", runtime.parent / "plugins", ignore=shutil.ignore_patterns("__pycache__"))
         else:
-            (runtime.parent / "plugins").symlink_to(ROOT / "src/plugins", target_is_directory=True)
+            (runtime.parent / "plugins").symlink_to(ROOT / "plugins", target_is_directory=True)
         worker = deployment["plugins"][plan["plugin"]]
         worker["args"][0] = str(runtime / "package_worker.py")
         worker["profile_identity_args"] = [str(runtime / "python_identity.py")]

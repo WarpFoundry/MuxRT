@@ -12,7 +12,7 @@ from time import perf_counter_ns
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-INSTALLED = ROOT / "src/runtime/python_identity.py"
+INSTALLED = ROOT / "platform/python/runtime/python_identity.py"
 
 
 def load(path):

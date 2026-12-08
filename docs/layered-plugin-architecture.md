@@ -65,13 +65,13 @@
 ### 3.5 目标目录
 
 ```
-src/crates/
+platform/crates/
   contracts/        协议类型（已有）
   plugin-core/      新增：Contract / Input / Plan / Activation
   host-state/       已有
   dispatch/         调度器（不动）
   muxrt/            执行与接入
-src/plugins/        按能力分类，保持不变
+plugins/        按能力分类，保持不变
   decoding/  devices/  memory/  operators/  tasks/  transport/  http/
 ```
 

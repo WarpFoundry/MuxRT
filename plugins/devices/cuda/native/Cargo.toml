@@ -1,0 +1,11 @@
+[package]
+name = "muxrt-device-cuda"
+version.workspace = true
+edition.workspace = true
+[lints]
+workspace = true
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+contracts = { path = "../../../../platform/crates/contracts" }
+device-api = { path = "../../../../platform/crates/device-api" }

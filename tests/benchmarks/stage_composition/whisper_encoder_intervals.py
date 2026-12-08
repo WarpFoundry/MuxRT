@@ -11,7 +11,8 @@ import wave
 
 def measure(package, wav, split, repeats, quiet_repeats, quiet_seconds):
     sys.path.insert(0, str(package / "worker"))
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+    _REPO = Path(__file__).resolve().parents[3]
+    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
     import numpy as np
     import torch
     from worker import load

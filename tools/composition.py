@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DECLARATION = Path("products/muxrt/composition.json")
-PLUGINS = Path("src/plugins")
+PLUGINS = Path("plugins")
 MANIFEST = "muxrt-plugin.json"
 ANY_MODEL_TYPE = "*"
 

@@ -11,7 +11,7 @@ import unittest
 
 from tests.integration.service import ROOT
 
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.speculation import greedy_commit
 
 

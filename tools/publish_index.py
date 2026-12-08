@@ -4,7 +4,9 @@ import argparse
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+_REPO = Path(__file__).resolve().parents[1]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from release_index import publish_index
 
 

@@ -2,9 +2,9 @@
 
 The repository has three layers:
 
-* platform -- generic host code (``src/runtime`` and the platform Rust crates). It must not
+* platform -- generic host code (``platform/python/runtime`` and the platform Rust crates). It must not
   import a plugin, glob a plugin directory, or hardcode a vendor such as CUDA.
-* plugins -- implementations (``src/plugins`` and the device plugin crates). They reach the host
+* plugins -- implementations (``plugins`` and the device plugin crates). They reach the host
   only through ``plugin_sdk``. Each plugin unit declares a ``muxrt-plugin.json`` manifest; a unit
   imports only what its manifest declares, and another unit only through that unit's exports.
 * product -- the MuxRT distribution (``products``, ``tools``, ``examples``). It composes the
@@ -13,7 +13,7 @@ The repository has three layers:
   ``tools/composition.py``.
 
 Every workspace crate is assigned to exactly one layer and lives in that layer's directory.
-Native code follows the same split: ``src/native/include`` is the vendor-neutral C++ SDK, and
+Native code follows the same split: ``platform/native/include`` is the vendor-neutral C++ SDK, and
 device-specific sources and headers live in their plugin unit's ``native`` directory.
 
 Known violations live in ``allowlist.txt``. The test fails on a violation that is not listed
@@ -30,10 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST = Path(__file__).with_name("allowlist.txt")
 
-PLATFORM_PY = ["src/runtime", "src/plugin_sdk"]
-PLUGIN_PY = ["src/plugins"]
-PLATFORM_NATIVE = "src/native"
-NATIVE_SDK = "src/native/include"
+PLATFORM_PY = ["platform/python/runtime", "platform/python/plugin_sdk"]
+PLUGIN_PY = ["plugins"]
+PLATFORM_NATIVE = "platform/native"
+NATIVE_SDK = "platform/native/include"
 PRODUCT_TOOLS = ["tools"]
 COMPOSITION_RESOLVER = "tools/composition.py"
 COMPOSITION = "products/muxrt/composition.json"
@@ -41,7 +41,7 @@ COMPOSITION = "products/muxrt/composition.json"
 ANY_MODEL_TYPE = "*"
 # Modules a plugin may import from inside the repository.
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
-REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "src", "tests"}
+REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "tests"}
 # Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
 # hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
 # ``muxrt`` product links them.
@@ -51,13 +51,17 @@ HOST_CRATE = "muxrt-host"
 PLUGIN_CRATES = {"muxrt-device-cuda", "muxrt-device-intel-npu"}
 PRODUCT_CRATES = {"muxrt"} | PLUGIN_CRATES
 # Every workspace crate belongs to exactly one layer, and lives in that layer's directory.
-CRATE_HOMES = {"src/crates": set(PLATFORM_CRATES) | {HOST_CRATE}, "src/plugins": PLUGIN_CRATES,
+CRATE_HOMES = {"platform/crates": set(PLATFORM_CRATES) | {HOST_CRATE}, "plugins": PLUGIN_CRATES,
                "products": {"muxrt"}}
 MANIFEST = "muxrt-plugin.json"
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
-ABI1_COMPAT = {"src/runtime/abi1.py", "src/runtime/abi1_legacy.json", "src/crates/contracts/src/abi1.rs"}
+ABI1_COMPAT = {
+    "platform/python/runtime/abi1.py",
+    "platform/python/runtime/abi1_legacy.json",
+    "platform/crates/contracts/src/abi1.rs",
+}
 # The ABI 1 defaults table as shipped. Catalogs written before providers were declared rely on
 # it, so an entry may be removed once no such catalog is supported but never added or changed.
 ABI1_LEGACY_FROZEN = {
@@ -67,12 +71,12 @@ ABI1_LEGACY_FROZEN = {
 # plugin implementation under its old ``runtime.*`` name, so it may name the plugin, and platform
 # code must never import it: the shims exist for packages outside this repository alone.
 ABI1_SHIMS = {
-    f"src/runtime/{name}.py"
+    f"platform/python/runtime/{name}.py"
     for name in ("checkpoint_weights", "continuations", "kv_pages", "linear_speculation",
                  "placement", "speculation", "weight_renewal")
 }
-SHIM_MODULES = {path[4:-3].replace("/", ".") for path in ABI1_SHIMS}
-PLUGIN_PATH = re.compile(r"(src/plugins|plugins/devices|\bplugins\.[a-z_]+)")
+SHIM_MODULES = {path.removeprefix("platform/python/")[:-3].replace("/", ".") for path in ABI1_SHIMS}
+PLUGIN_PATH = re.compile(r"(\bplugins/|\bplugins\.[a-z_]+)")
 
 
 def files(dirs, suffix):
@@ -99,25 +103,21 @@ def imported(tree):
             yield node.args[0].value
 
 
-def strip_src(module):
-    return module[4:] if module.startswith("src.") else module
-
-
 def python_violations():
     found = set()
     for path in files(PLATFORM_PY, ".py"):
         tree = ast.parse(path.read_text(), str(path))
         shim = rel(path) in ABI1_SHIMS
         for module in imported(tree):
-            top = strip_src(module).split(".")[0]
-            if strip_src(module) in SHIM_MODULES:
-                found.add(f"py-platform-imports-abi1-shim {rel(path)} {strip_src(module)}")
+            top = module.split(".")[0]
+            if module in SHIM_MODULES:
+                found.add(f"py-platform-imports-abi1-shim {rel(path)} {module}")
             elif top == "plugins" and shim:
                 continue
             elif top == "plugins":
-                found.add(f"py-platform-imports-plugin {rel(path)} {strip_src(module)}")
+                found.add(f"py-platform-imports-plugin {rel(path)} {module}")
             elif top in ("tools", "examples", "products"):
-                found.add(f"py-platform-imports-product {rel(path)} {strip_src(module)}")
+                found.add(f"py-platform-imports-product {rel(path)} {module}")
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if PLUGIN_PATH.search(node.value):
@@ -127,7 +127,6 @@ def python_violations():
     for path in files(PLUGIN_PY, ".py"):
         tree = ast.parse(path.read_text(), str(path))
         for module in imported(tree):
-            module = strip_src(module)
             top = module.split(".")[0]
             if top in REPO_TOP and top not in PLUGIN_ALLOWED:
                 found.add(f"py-plugin-imports-host {rel(path)} {module}")
@@ -196,7 +195,7 @@ def manifest_violations():
 
     for directory, unit in units.items():
         where = rel(directory / MANIFEST)
-        if unit["package"] != strip_src(rel(directory).replace("/", ".")):
+        if unit["package"] != rel(directory).replace("/", "."):
             found.add(f"py-plugin-manifest-package {where}")
         types = unit.get("model_types")
         if not isinstance(types, list) or not types or len(set(types)) != len(types) or (
@@ -222,7 +221,7 @@ def manifest_violations():
             found.add(f"py-plugin-without-manifest {rel(path)}")
             continue
         for module in imported(ast.parse(path.read_text(), str(path))):
-            check(rel(path), unit, strip_src(module), used[id(unit)])
+            check(rel(path), unit, module, used[id(unit)])
     for path in files(PLUGIN_PY, "muxrt-profile.json"):
         unit = owner_of_path(path)
         for module in sum(json.loads(path.read_text()).values(), []):
@@ -289,7 +288,7 @@ def rust_violations(packages):
         if rel(path) == COMPOSITION_RESOLVER:
             continue
         tree = ast.parse(path.read_text(), str(path))
-        if any(strip_src(m).split(".")[0] == "plugins" for m in imported(tree)) or any(
+        if any(m.split(".")[0] == "plugins" for m in imported(tree)) or any(
                 isinstance(n, ast.Constant) and isinstance(n.value, str) and PLUGIN_PATH.search(n.value)
                 for n in ast.walk(tree)):
             found.add(f"py-product-tool-names-plugin {rel(path)}")
@@ -337,12 +336,12 @@ class Boundaries(unittest.TestCase):
         self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
 
     def test_abi1_legacy_table_only_shrinks_and_names_existing_plugins(self):
-        table = json.loads((ROOT / "src/runtime/abi1_legacy.json").read_text())
+        table = json.loads((ROOT / "platform/python/runtime/abi1_legacy.json").read_text())
         for section, entries in table.items():
             frozen = ABI1_LEGACY_FROZEN.get(section, {})
             for key, module in entries.items():
                 self.assertEqual(frozen.get(key), module, f"{section}.{key} is not frozen ABI 1")
-                path = ROOT / "src" / (module.replace(".", "/") + ".py")
+                path = ROOT / (module.replace(".", "/") + ".py")
                 self.assertTrue(path.is_file(), f"{module} does not exist")
 
     def test_plugin_crates_never_depend_on_each_other_through_the_host(self):

@@ -30,7 +30,7 @@ assert loader(plan) == 6
 plan["stage_bindings"] = {"score": {"op": "internal"}}
 assert stage_loader(lambda plan, slots: slots)(plan) == {}
 """
-            env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "platform/python"), str(ROOT)]))
             env.pop("MUXRT_RELEASE_ROOT", None)
             subprocess.run([sys.executable, "-c", program, directory], env=env, check=True)
 
@@ -57,7 +57,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
                                                         stage_bindings=selected)),
                               dict(op="infer", request=dict(id="one", task="score", input=3))]
                     wire = subprocess.check_output(
-                        [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                        [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                         input="".join(json.dumps(row) + "\n" for row in frames), text=True)
                     loaded, output = map(json.loads, wire.splitlines())
                     self.assertIn("ok", loaded)
@@ -149,7 +149,7 @@ plan = {"options": {"stage_entrypoints": {"p": {"source": "installed", "entrypoi
 assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
 """
             env = dict(os.environ, MUXRT_RELEASE_ROOT=str(package),
-                       PYTHONPATH=os.pathsep.join(map(str, [package, site, ROOT / "src"])))
+                       PYTHONPATH=os.pathsep.join(map(str, [package, site, ROOT / "platform/python", ROOT])))
             run = [sys.executable, "-c", program]
             subprocess.run(run, env=env, check=True)
             (package / "scale.py").write_text("raise AssertionError('unexpected shadow import')\n")

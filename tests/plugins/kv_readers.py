@@ -7,7 +7,9 @@ from pathlib import Path
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+_REPO = Path(__file__).resolve().parents[2]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from plugins.devices.paged_attention import attend
 from runtime.kv_pages import KVPagePool, PageTable
 from runtime.prefix_cache import PrefixCache

@@ -37,7 +37,7 @@ class ResultEncoder(unittest.TestCase):
             manifest = dict(abi=1, model="echo", tasks=["echo"], files=["model.py"],
                             entrypoint="model:load", targets={"linux-host": profiles})
             (work / "muxrt_model.json").write_text(json.dumps(manifest))
-            env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(work), str(ROOT / "src")]),
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(work), str(ROOT / "platform/python"), str(ROOT)]),
                        MUXRT_CACHE=str(work / "cache"))
             command = [sys.executable, ROOT / "tools/catalog.py", work, "--device", "cpu:0",
                        "--disable-device-plugin", "cuda", "--disable-device-plugin", "intel-npu"]
@@ -94,7 +94,7 @@ class ResultEncoder(unittest.TestCase):
             self.assertIn("site_encoder", modules)
             self.assertIn("runtime.worker_memory", modules)
             probe_env = dict(env, MUXRT_PROFILE_MODULES=json.dumps(modules))
-            probe = [sys.executable, ROOT / "src/runtime/python_identity.py", "--abi-worker"]
+            probe = [sys.executable, ROOT / "platform/python/runtime/python_identity.py", "--abi-worker"]
             digests = []
             for revision in ("first", "second"):
                 (work / "site_encoder.py").write_text(f"raise RuntimeError('{revision}')\n")

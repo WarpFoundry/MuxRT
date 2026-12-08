@@ -186,7 +186,7 @@ def probe():
             native = json.loads(direct.stdout)["plans"][0]
             assert native["id"] == plan["id"] and native["fixed_memory"] == plan["fixed_memory"]
             # Compare with the independent catalog contract, including ASCII encoding of Unicode.
-            sys.path.insert(0, str(ROOT / "src"))
+            sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
             from runtime.checkpoint_contract import checkpoint_codec
             assert native["options"]["input_snapshot_codec"] == checkpoint_codec(
                 native, "cache-\U0001f310"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["src/crates/host-state", "src/crates/plugin-core", "src/crates/contracts", "src/crates/dispatch", "src/crates/muxrt", "src/crates/device-api", "src/plugins/devices/cuda/native", "src/plugins/devices/intel_npu/native", "products/muxrt"]
+members = ["platform/crates/host-state", "platform/crates/plugin-core", "platform/crates/contracts", "platform/crates/dispatch", "platform/crates/host", "platform/crates/device-api", "plugins/devices/cuda/native", "plugins/devices/intel_npu/native", "products/muxrt"]
 
 [workspace.package]
 version = "0.1.0"

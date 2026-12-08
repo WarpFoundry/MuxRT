@@ -18,11 +18,11 @@ The [multi-model execution and scheduling plan](multi-model-execution.md) define
 
 ### 共享服务的实现边界
 
-CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在 [transport.rs](../src/crates/muxrt/src/service/transport.rs)。[服务主循环](../src/crates/muxrt/src/service/mod.rs)组装采样器、调度器和工作进程，并派发调度器选出的动作。[事件处理](../src/crates/muxrt/src/service/events.rs)将执行结果、故障和设备观测交还给相应所有者，并回复客户端。[实例命令执行](../src/crates/muxrt/src/service/actor.rs)负责单个计划的装载、运行和进程退出确认；[跨实例迁移](../src/crates/muxrt/src/service/relocation.rs)在调度器授额后协调源与目标。调度核心位于独立的 `dispatch` crate，直连 SDK 直接使用 `muxrt` 库中的实例运行时。调整本机传输协议只需验证接入映射与现有事件的兼容性。
+CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在 [transport.rs](../platform/crates/host/src/service/transport.rs)。[服务主循环](../platform/crates/host/src/service/mod.rs)组装采样器、调度器和工作进程，并派发调度器选出的动作。[事件处理](../platform/crates/host/src/service/events.rs)将执行结果、故障和设备观测交还给相应所有者，并回复客户端。[实例命令执行](../platform/crates/host/src/service/actor.rs)负责单个计划的装载、运行和进程退出确认；[跨实例迁移](../platform/crates/host/src/service/relocation.rs)在调度器授额后协调源与目标。调度核心位于独立的 `dispatch` crate，直连 SDK 直接使用 `muxrt` 库中的实例运行时。调整本机传输协议只需验证接入映射与现有事件的兼容性。
 
 ### 调度核心与执行模块的协作
 
-[连续组批](../src/crates/dispatch/src/queue/batching.rs)属于调度层。它根据会话兼容性、时限和可用工作区选择批宽，为整批保留额度，并逐项结算成功或失败。策略提供优先级，模型插件声明可合批的工作步并执行批次；整机资源账本和请求队列仍由同一个调度器持有。
+[连续组批](../platform/crates/dispatch/src/queue/batching.rs)属于调度层。它根据会话兼容性、时限和可用工作区选择批宽，为整批保留额度，并逐项结算成功或失败。策略提供优先级，模型插件声明可合批的工作步并执行批次；整机资源账本和请求队列仍由同一个调度器持有。
 
 | 责任方 | 拥有的决定和状态 | 对外承诺 |
 |---|---|---|
@@ -153,7 +153,7 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 
 ## 第一项实现与交付证据
 
-从 `src/crates/contracts` 的计划与进度类型、`src/crates/dispatch` 的物理设备账本、`src/crates/muxrt` 的直接及服务入口切入。首个贯穿流程选择 Qwen 0.8B 生成与同 GPU 的 Kev 0.8B 决策请求，固定输入，先记录现有路径；然后让同一请求依次经过资源估算、额度授予、对象就绪、一步执行和释放确认。重复相同负载，核对输出、调度顺序以及主存与显存的峰值。用现有混合放置和快照恢复用例验证迁移时的第二份分配。第一项交付包含协议变更、可重放用例、原始记录和验收结论。
+从 `platform/crates/contracts` 的计划与进度类型、`platform/crates/dispatch` 的物理设备账本、`platform/crates/host` 的直接及服务入口切入。首个贯穿流程选择 Qwen 0.8B 生成与同 GPU 的 Kev 0.8B 决策请求，固定输入，先记录现有路径；然后让同一请求依次经过资源估算、额度授予、对象就绪、一步执行和释放确认。重复相同负载，核对输出、调度顺序以及主存与显存的峰值。用现有混合放置和快照恢复用例验证迁移时的第二份分配。第一项交付包含协议变更、可重放用例、原始记录和验收结论。
 
 **首轮同设备争用回放。** 在上述单卡基准之后，让两个实例共享同一 GPU。先单独测量每个实例的驻留和单步峰值，再选取可分别运行、同时申请峰值会竞争的预算。固定后台生成、前台短请求和取消后台请求的到达位置，记录授额、等待、设备完成、实际归还和后续准入的时间线。静态分额和动态授额各跑同一条轨迹。逐项核对前台输出、取消前已提交的位置、前台等待和后台完成步数。若轨迹没有产生实际竞争，调整预算或工作项后重放。
 

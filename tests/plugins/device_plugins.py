@@ -11,7 +11,7 @@ from tests.integration.service import ROOT
 
 
 def check_registration_update(root):
-    sys.path.insert(0, str(ROOT / "src"))
+    sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
     from runtime.device_plugins import registered
 
     entry = root / "registration.py"
@@ -32,7 +32,7 @@ def check_selected_binding(root):
     from runtime.device_plugins import package_binders
 
     marker = root / "unexpected-import"
-    builtin = root / "src/plugins/devices/unrelated/device_plugin.py"
+    builtin = root / "plugins/devices/unrelated/device_plugin.py"
     builtin.parent.mkdir(parents=True)
     builtin.write_text(f"from pathlib import Path\nPath({str(marker)!r}).touch()\nPLUGIN_ID='other'\nDEVICE_ABI=1\n")
     site = root / "site.py"

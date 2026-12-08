@@ -89,7 +89,7 @@ PLAN_ID=$(python3 -c 'import json; print(next(p["id"] for p in json.load(open("c
 target/release/muxrt start /tmp/muxrt.sock "$PLAN_ID"
 ```
 
-Catalog overrides for CUDA memory profiles and execution tiers follow the physical CUDA pool reported for each queue. A provider may expose that pool through a site-specific queue name. Each matching single-queue plan receives the override. [Device inventory](../src/runtime/device_plugins.py) · [Placement regression](../tests/plugins/device_plugins.py)
+Catalog overrides for CUDA memory profiles and execution tiers follow the physical CUDA pool reported for each queue. A provider may expose that pool through a site-specific queue name. Each matching single-queue plan receives the override. [Device inventory](../platform/python/runtime/device_plugins.py) · [Placement regression](../tests/plugins/device_plugins.py)
 
 **模型作者提供代表性输入，设备后端测显存，调度器做准入。** 包作者可在 CUDA target 中直接声明 `memory_profile`。部署者可用 `--memory-profiles` 按计划 ID 或模型名覆盖。每个 case 的 `task` 和 `inputs` 使用该模型平时的输入协议。多个输入表示一个终结型 batch，单输入可用 `steps` 覆盖多个解码或去噪步骤。选取实际支持的长度、宽度和运行阶段。流式用例目前测到第一次等待追加输入为止。缺少代表用例的模型沿用清单预算。
 

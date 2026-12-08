@@ -1,11 +1,15 @@
 """Check request-local output errors on the worker's actual UTF-8 stream."""
 
+import sys
+from pathlib import Path
 import io
 import json
 import unittest
 from unittest.mock import patch
 
-from src.runtime import task_worker
+_REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+from runtime import task_worker
 
 
 class TextResults(unittest.TestCase):

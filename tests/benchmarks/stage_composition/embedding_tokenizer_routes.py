@@ -14,7 +14,8 @@ def check(package):
     options["stage_entrypoints"] = target["stage_entrypoints"]
     plan = dict(compute=[device], tasks=["embedding"], resident_mib={device: target["resident_mib"]["$device"]},
                 max_sessions=target["max_sessions"], options=options)
-    sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "src")]
+    sys.path[:0] = [str(package / "worker"), str(Path(__file__).resolve().parents[3] / "platform/python"),
+                    str(Path(__file__).resolve().parents[3])]
     from embedding_stage_worker import load_staged
 
     selection = {stage: {slot: v["provider"] for slot, v in slots.items()}

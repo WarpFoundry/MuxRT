@@ -7,7 +7,7 @@ import sys
 from aiohttp import web
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from composition import http_adapters
 from runtime.extension import load_module
 from runtime.http_access import APIError, Service

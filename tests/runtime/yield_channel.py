@@ -1,12 +1,15 @@
 """An activation can distinguish a quiet live dispatcher from an unattached worker."""
 
+import sys
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from src.runtime import cooperation
+_REPO = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
+from runtime import cooperation
 
 
 class YieldChannel(unittest.TestCase):

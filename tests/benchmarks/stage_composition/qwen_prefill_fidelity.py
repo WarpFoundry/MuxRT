@@ -11,7 +11,9 @@ from unittest.mock import patch
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+_REPO = Path(__file__).resolve().parents[3]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from runtime.extension import load_module
 
 

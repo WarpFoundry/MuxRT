@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 sys.path.insert(0, str(ROOT / "tools"))
-SOURCE = ROOT / "src/plugins/operators/native/swiglu_act.cu"
+SOURCE = ROOT / "plugins/operators/native/swiglu_act.cu"
 
 try:
     import torch
@@ -192,7 +192,7 @@ class NativeSwiglu(unittest.TestCase):
             spec.loader.exec_module(module)
             return module
 
-        operators = ROOT / "src/plugins/operators"
+        operators = ROOT / "plugins/operators"
         reference = load(operators / "swiglu.py", "swiglu_reference")
         torch.manual_seed(3)
         hidden, inter = 192, 512

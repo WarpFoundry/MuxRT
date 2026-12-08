@@ -21,7 +21,7 @@ SCORE = {"task": "score", "model": "probe-test", "input": {"x": 21}}
 
 def check_host_domain():
     from unittest.mock import patch
-    from src.plugins.devices.host.device_plugin import available_memory, probe
+    from plugins.devices.host.device_plugin import available_memory, probe
 
     for available in (8192, 4096):
         meminfo = f"MemTotal: 16384 kB\nMemAvailable: {available} kB\n"

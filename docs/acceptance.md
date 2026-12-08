@@ -396,7 +396,7 @@ SDK 的 `relocate_with_staging_limit` 可为快照张量指定主机暂存字节
 
 Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时服务中正在生成的 Qwen 子进程发送 SIGKILL。生成请求收到执行步通信中断的错误。释放进程后，指定该计划的立即重试报告剩余退避时间。原 Whisper 会话接收剩余样本，176,000 个样本的最终输出与整段独立转写逐 token 相符；同卡 BGE 输出与故障前完全一致。两者均未重新加载。退避结束后，新的 Qwen 请求生成 48 个 token，与独立运行一致。此次使用 1500 ms 的测试退避窗口。整卡驱动重置和在其他实例上恢复已崩溃会话的已提交状态仍待验证。[各实例结果、耗时及返回错误](../tests/evidence/small-gpu/instance-lifecycle.json)
 
-运行 `python -m tests.integration.gpu_instance_isolation FOUR_MODEL_CATALOG jfk.wav RESULT` 可复现。脚本使用自己的临时服务。单元回归另覆盖按清单顺序预热、启动期间主存竞争、复用已加载实例、连续失败后延长退避、保留已排队请求并选用同模型其他健康计划。旧清单和外部插件默认按需装载。[单卡回放程序](../tests/integration/gpu_instance_isolation.py) · [准入与路由测试](../src/crates/dispatch/tests/admission.rs)
+运行 `python -m tests.integration.gpu_instance_isolation FOUR_MODEL_CATALOG jfk.wav RESULT` 可复现。脚本使用自己的临时服务。单元回归另覆盖按清单顺序预热、启动期间主存竞争、复用已加载实例、连续失败后延长退避、保留已排队请求并选用同模型其他健康计划。旧清单和外部插件默认按需装载。[单卡回放程序](../tests/integration/gpu_instance_isolation.py) · [准入与路由测试](../platform/crates/dispatch/tests/admission.rs)
 
 ### 共享调度服务的显式会话迁移
 
@@ -516,7 +516,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 配置 850 MiB 显存预算，同版本两个独立注册实例 | 调度器迁移可移动会话，固定计划的会话留在目标实例。释放源实例后前台获准执行；两个会话的最终坐标均与常驻对照相同 |
 | SDK 暂存预算为零，或服务指定另一权重版本 | SDK 在模型写入前拒绝导出，增加额度后同一会话完成迁移。服务在复制前拒绝跨版本迁移，原会话可完成推理 |
 
-显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 -m tests.runtime.package_checkpoint_codec` 可单测额度、长短写和损坏的快照标识；运行 `python3 -m tests.runtime.package_checkpoints PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../tests/evidence/small-gpu/package-checkpoints.json) · [回放脚本](../tests/runtime/package_checkpoints.py) · [状态封装](../src/runtime/session_checkpoint.py)
+显存预算来自调度配置。此次跨实例回放使用同一物理 GPU；GPU 与 NPU 互迁以及完整图像生成管线仍需各自的兼容模型包和设备回放。运行 `python3 -m tests.runtime.package_checkpoint_codec` 可单测额度、长短写和损坏的快照标识；运行 `python3 -m tests.runtime.package_checkpoints PYTHON_WITH_CUDA_TORCH RESULT_JSON` 可重现实机结果。[实机数据](../tests/evidence/small-gpu/package-checkpoints.json) · [回放脚本](../tests/runtime/package_checkpoints.py) · [状态封装](../platform/python/runtime/session_checkpoint.py)
 
 ### 同一模型版本在 GPU 和 NPU 间路由
 
@@ -542,7 +542,7 @@ Whisper 接收前 64,000 个样本并等待下一块时，测试向本次临时�
 | 仓库外提供方故障 | 使用可控制输出的协议样例。采样器挂起后在 2 秒超时，主存域继续完成请求。恢复的样本漏报一个测试域时，兄弟域可执行；补齐后原排队请求完成。提供方返回的其他提供方域名不影响该域记录 |
 | 分域授额 | Rust 回归在装载前后交错两个提供方的样本。显存采样不能提前解除主存的在途承诺。另覆盖缓存增长准入，既有常驻字节和已确认的增长分别计账 |
 
-此处两个整卡读数的差额包含独立进程的 CUDA 上下文等设备开销。运行 `python3 -m tests.scheduler.device_headroom CUDA_PYTHON RESULT_JSON` 可复现两轮外部占用。多个提供方从命令启动时分别计时，`resources` 的域级采样年龄可用于观察采样延迟。设备占用在相邻样本间仍可变化。[数值和逐域资源记录](../tests/evidence/small-gpu/device-headroom.json) · [工作区及在途承诺实现](../src/crates/dispatch/src/queue/headroom.rs)
+此处两个整卡读数的差额包含独立进程的 CUDA 上下文等设备开销。运行 `python3 -m tests.scheduler.device_headroom CUDA_PYTHON RESULT_JSON` 可复现两轮外部占用。多个提供方从命令启动时分别计时，`resources` 的域级采样年龄可用于观察采样延迟。设备占用在相邻样本间仍可变化。[数值和逐域资源记录](../tests/evidence/small-gpu/device-headroom.json) · [工作区及在途承诺实现](../platform/crates/dispatch/src/queue/headroom.rs)
 
 使用目录工具为 Whisper Tiny、BGE、Kev 0.8B 和 Qwen3.5-0.8B 重新生成清单，启用物理域插件采样和 `--decode-batch 4`，运行 `tests/integration/live_mixture.py CATALOG JFK_WAV RESULT_JSON --clips 4`。44 秒到达窗口中执行了 4 段流式转写、30 个生成、63 个决策和 40 个嵌入请求；积压排空后，所有结果均与独立执行相符。实测决策、嵌入和生成请求的端到端 P95 分别为 132 ms、102 ms 和 6.07 秒，窗口内生成 1323 个后台 token。另行用 nvidia-smi 每 100 ms 取样，共 483 次，整卡峰值为 3687 MiB。这是一次固定到达顺序回归，未施加额外显存负载。[混合回放原始记录](../tests/evidence/small-gpu/provider-live-mixture.json)
 
@@ -681,7 +681,7 @@ RTX 5060 Ti 上先让 Qwen3.5-0.8B 处理 53 个 token。前缀树和页池共�
 
 两次撤回都保留了全部已分配字节；服务没有卸载模型或要求分配器物理回收。重复原请求均命中 48 个 token，输出与第一次一致。释放压力后，151 个 token 的输入触发前缀扩容，剩余额度欠款归零，随后重放命中 144 个 token。[跨模型执行记录](../tests/evidence/small-gpu/cross-architecture-cache.json)
 
-将模型恢复到初始页额度为零的实例时，目标能把已授予前缀池的 1 MiB 空闲额度转给页池，整域额度不变。两个池都缺少额度时，同一快照在复制张量前被拒绝。Rust 调度测试另行验证了可选还款 10 MiB、下一步工作区 5 MiB 的场景：观测余量为 5 或 14 MiB 时直接步进，为 15 MiB 时还款与步进同时派发。[恢复回归](../tests/runtime/text_storage.py) · [准入回归](../src/crates/dispatch/tests/admission.rs)
+将模型恢复到初始页额度为零的实例时，目标能把已授予前缀池的 1 MiB 空闲额度转给页池，整域额度不变。两个池都缺少额度时，同一快照在复制张量前被拒绝。Rust 调度测试另行验证了可选还款 10 MiB、下一步工作区 5 MiB 的场景：观测余量为 5 或 14 MiB 时直接步进，为 15 MiB 时还款与步进同时派发。[恢复回归](../tests/runtime/text_storage.py) · [准入回归](../platform/crates/dispatch/tests/admission.rs)
 
 扩散回放命令如下，省略 `--diffusion` 可运行 Kev 场景。
 
@@ -918,7 +918,7 @@ Intel NPU 以同一原生制品入口安装 MNIST-12 的 C++ 工作进程与编�
 
 批量算子由示例模型调用 cuBLAS SGEMM。核对每次调度的预算、参与行的算子调用序号与有效行数。另通过共享服务在一个 640 步请求执行期间加入 5 步请求，短请求后四步与长请求共享四次矩阵乘，短请求先结束。两项输出均正确，结束时请求所持额度归零。上述计数用于验证真实合批与准入，吞吐增益还需按实际模型和输入长度测量。[真机记录](../tests/evidence/small-gpu/native-batching.json) · [测试脚本](../tests/integration/native_batch_gpu.py)
 
-旧调度器在同一批内先处理错误行或先处理成功行，可能分别保留 1 MiB 或零字节的已确认池存储。新版遇到失败行后统一撤回行内确认，再接受工作进程在完成整批后的独立回执。GPU 回放将两个无效请求排进同一批，旧服务在批后可确认的缓冲为零，新服务正确记录模型仍然保留的 16 字节输入与输出缓冲。该数字只计两块张量存储。协议测试另核对部分行拒绝、整个回调抛异常、结果数不匹配、等待输入会话的保护，以及局部故障后其他会话续算。[C++ 协议回归](../tests/plugins/native_batch_protocol.py) · [Rust 资源准入回归](../src/crates/dispatch/tests/admission.rs)
+旧调度器在同一批内先处理错误行或先处理成功行，可能分别保留 1 MiB 或零字节的已确认池存储。新版遇到失败行后统一撤回行内确认，再接受工作进程在完成整批后的独立回执。GPU 回放将两个无效请求排进同一批，旧服务在批后可确认的缓冲为零，新服务正确记录模型仍然保留的 16 字节输入与输出缓冲。该数字只计两块张量存储。协议测试另核对部分行拒绝、整个回调抛异常、结果数不匹配、等待输入会话的保护，以及局部故障后其他会话续算。[C++ 协议回归](../tests/plugins/native_batch_protocol.py) · [Rust 资源准入回归](../platform/crates/dispatch/tests/admission.rs)
 
 ## Intel NPU 按预算合并独立模型请求
 
@@ -975,7 +975,7 @@ python3 -m tests.integration.concurrent_install /tmp/npu-install.json --mnist "$
 
 两个预算下，允许自动选路的请求在下载期间都由热实例完成。113 MiB 时另行取消冷请求并复用请求 ID，一项 80 ms 时限的冷请求在首次派发前到期。允许 HTTP 传输完成后查到冷计划已安装、实例尚未加载，再次调用才启动该实例。每组回放均只有一次 GET。[真机记录](../tests/evidence/intel-npu/staged-activation.json) · [复现脚本](../tests/integration/staged_activation.py)
 
-调度器回归还验证了一个工作步已经占用设备时开始安装、安装成功后按当时的额度重新准入，以及安装失败后固定计划返回错误、自动路由改选兼容计划。可用的备选计划全部失败时，零退避设置下的单次请求也会结束。预热安装失败有独立回执，预热队列可继续推进。[调度器回归](../src/crates/dispatch/tests/admission.rs)
+调度器回归还验证了一个工作步已经占用设备时开始安装、安装成功后按当时的额度重新准入，以及安装失败后固定计划返回错误、自动路由改选兼容计划。可用的备选计划全部失败时，零退避设置下的单次请求也会结束。预热安装失败有独立回执，预热队列可继续推进。[调度器回归](../platform/crates/dispatch/tests/admission.rs)
 
 ## 扩散采样作为普通前向或可调度步骤
 
@@ -1134,7 +1134,7 @@ RTX 5060 Ti 上同时驻留两个执行相同查表任务的仓库外模型包�
 
 三次回放的扩散结果均与独立运行一致。两张表恢复后继续得到参考分值 −2。表中的耗时为各自单次重建时间，具体数值随运行负载变化。[CUDA 实测记录](../tests/evidence/small-gpu/reclaim-donors.json) · [回放脚本](../tests/scheduler/reclaim_donors.py)
 
-同一算法另在调度测试中同时限制主存和显存。前台请求需要补足 5 MiB 主存和 10 MiB 显存。调度器先确认主存归还，随后向一个实例申请 6 MiB 显存，实际仅归还 5 MiB，再向另一实例申请剩余的 5 MiB。旧的设备采样期间没有追加多余的回收，更新采样后前台才开始。供给总量不足的对照场景走已有的实例卸载策略。[多域准入测试](../src/crates/dispatch/tests/admission.rs)
+同一算法另在调度测试中同时限制主存和显存。前台请求需要补足 5 MiB 主存和 10 MiB 显存。调度器先确认主存归还，随后向一个实例申请 6 MiB 显存，实际仅归还 5 MiB，再向另一实例申请剩余的 5 MiB。旧的设备采样期间没有追加多余的回收，更新采样后前台才开始。供给总量不足的对照场景走已有的实例卸载策略。[多域准入测试](../platform/crates/dispatch/tests/admission.rs)
 
 ### Whisper、BGE 和扩散会话的同卡对照
 
@@ -1171,7 +1171,7 @@ python3 -m tests.scheduler.stream_deadline "$OUT/encoders.json" "$JFK_WAV" "$OUT
 
 ### 同一模型可用副本的启动峰值
 
-用 100 MiB 物理域测试同一模型的两个计划。快副本占 70 MiB 常驻、30 MiB 启动工作区、5 MiB 会话额度。随首个请求冷启动需要 105 MiB。此前时限预测仍选择它，漏报唯一可运行的慢副本所面临的超时风险。现版使用与准入相同的容量计算，预测和派发均选择慢副本并报告风险。若先单独预热快副本，预热恰好占 100 MiB，之后推理只需 80 MiB，预测与派发都能选回快副本。此项为调度器确定性预算测试。[测试实现](../src/crates/dispatch/tests/admission.rs)
+用 100 MiB 物理域测试同一模型的两个计划。快副本占 70 MiB 常驻、30 MiB 启动工作区、5 MiB 会话额度。随首个请求冷启动需要 105 MiB。此前时限预测仍选择它，漏报唯一可运行的慢副本所面临的超时风险。现版使用与准入相同的容量计算，预测和派发均选择慢副本并报告风险。若先单独预热快副本，预热恰好占 100 MiB，之后推理只需 80 MiB，预测与派发都能选回快副本。此项为调度器确定性预算测试。[测试实现](../platform/crates/dispatch/tests/admission.rs)
 
 ### 物理剪枝变体的逐头映射与状态隔离
 
@@ -1353,7 +1353,7 @@ Kev 评分现在在模型侧采用计划中的预填充分块，整块所需的�
 
 ### 模型包自定义合批键与旧式工作进程
 
-在同一计划中提交三个会话。两个会话上报显式字符串 `legacy_decode`，第三个仅上报旧式布尔就绪标记。在修改前，调度器将三个会话合在一起；修改后只把两个显式键相同的会话合批。交换两类会话后，同样只对两个旧式就绪会话合批。调度器和耗时估算都使用协议转换后的组标识，包作者可以自由定义阶段名与键。[调度器回归](../src/crates/dispatch/tests/admission.rs)
+在同一计划中提交三个会话。两个会话上报显式字符串 `legacy_decode`，第三个仅上报旧式布尔就绪标记。在修改前，调度器将三个会话合在一起；修改后只把两个显式键相同的会话合批。交换两类会话后，同样只对两个旧式就绪会话合批。调度器和耗时估算都使用协议转换后的组标识，包作者可以自由定义阶段名与键。[调度器回归](../platform/crates/dispatch/tests/admission.rs)
 
 在 RTX 5060 Ti 上复测同一份两通道三位权重的三步 DDIM 采样。整次调用及逐步调用分别经 SDK 和服务运行，四次得到相同的 latent，最大绝对误差为 9.14 × 10⁻⁸ 以内。同一引擎另运行三个 Qwen3.5-0.8B 请求，旧式文本插件成功按 2 行和 3 行合批，每个请求的 24 个输出 token 与各自独立运行相同。[扩散包结果](../tests/evidence/small-gpu/manifest-model.json) · [文本合批结果](../tests/evidence/small-gpu/legacy-batch-groups.json)
 
@@ -1395,7 +1395,7 @@ RTX 5060 Ti 上的三步 DDIM 模型在第二个去噪步后等候外部输入�
 
 9 MiB 请求等待时，服务资源查询显示其下一步需要 9 MiB，两个实例的已授额度合计仍是 768 MiB，工作区在派发时才计账。原版取自 `f7171a3`，两组使用相同模型包和逻辑设备额度。共享服务与直接 SDK 的样本数均匹配，末元素与独立公式 `2 × 3 + 1 = 7` 相符。此用例测量张量的已分配字节和调度账本，进程整体显存包含 CUDA 上下文和分配器保留空间。[真机回放](../tests/scheduler/session_workspace.py) · [原始数据](../tests/evidence/small-gpu/session-workspace.json)
 
-调度回归另覆盖两个物理域、缺少域或无效上报、恢复到新副本后的额度替换，以及合批后的逐行反馈。单个会话的较小上界只用于单行派发，合批前按计划的整批工作区重新准入。追加输入后原预测失效，追加动作沿用阶段或单行部署额度。[调度回归](../src/crates/dispatch/tests/admission.rs)
+调度回归另覆盖两个物理域、缺少域或无效上报、恢复到新副本后的额度替换，以及合批后的逐行反馈。单个会话的较小上界只用于单行派发，合批前按计划的整批工作区重新准入。追加输入后原预测失效，追加动作沿用阶段或单行部署额度。[调度回归](../platform/crates/dispatch/tests/admission.rs)
 
 同一版服务另回放了 22 秒的同卡四模型到达轨迹。两段 Whisper Tiny 流式转写、32 个 Kev 决策、20 个 BGE 嵌入和 15 个 Qwen 生成请求均与各自独立执行对照。到达窗口内后台生成 601 个 token，设备显存采样峰值为 3,679 MiB。此轮使用原模型插件的既有工作区声明，用于检查兼容性。[混合回放记录](../tests/evidence/small-gpu/session-workspace-four-models.json)
 
@@ -1479,7 +1479,7 @@ SDK 回归还覆盖较小额度替换失败后保留原快照、布尔与数字�
 | RTX 5060 Ti → Intel NPU | 0.000183 以内 | 0.001435 以内 |
 | Intel NPU → RTX 5060 Ti | 0.000334 以内 | 0.000919 以内 |
 
-调度回归另测了保存期间取消、时限到期、主存不足、追加输入后经过私有计算步骤再退出以及重放时再次退出。保存失败可以继续按原序号提交，重复故障结束该请求并释放快照。[调度回归](../src/crates/dispatch/tests/admission.rs) · [双设备回放](../tests/integration/service_stream_checkpoints.py) · [完整真机结果](../tests/evidence/intel-npu/service-stream-checkpoints.json)
+调度回归另测了保存期间取消、时限到期、主存不足、追加输入后经过私有计算步骤再退出以及重放时再次退出。保存失败可以继续按原序号提交，重复故障结束该请求并释放快照。[调度回归](../platform/crates/dispatch/tests/admission.rs) · [双设备回放](../tests/integration/service_stream_checkpoints.py) · [完整真机结果](../tests/evidence/intel-npu/service-stream-checkpoints.json)
 
 ### 源设备离线后按需启动兼容设备
 

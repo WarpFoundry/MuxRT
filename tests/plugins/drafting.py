@@ -29,7 +29,7 @@ worker = SimpleNamespace(
     graph=Graph(),
     stop_ids={15},
 )
-v = Verifier({"path": str(root / "src/plugins/decoding/ngram.py")})
+v = Verifier({"path": str(root / "plugins/decoding/ngram.py")})
 v.draft.propose = lambda *args: [4, 9, 8]
 s = {"ids": [1, 2], "out": [3], "limit": 10, "state": [1, 2]}
 accepted, verified = v.advance(worker, s, 3)

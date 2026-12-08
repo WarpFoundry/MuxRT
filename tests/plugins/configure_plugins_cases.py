@@ -9,7 +9,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.planning.plugins import MECHANISMS, configure_plugins
 
 CASES = json.loads((ROOT / "tests/fixtures/configure_plugins_cases.json").read_text())

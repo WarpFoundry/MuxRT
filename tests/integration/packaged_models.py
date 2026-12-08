@@ -135,7 +135,7 @@ def load_model(context):
         (install / "tools").mkdir(parents=True)
         for name in ("catalog.py", "composition.py", "deployment.py"):
             shutil.copy2(ROOT / "tools" / name, install / "tools")
-        runtime = install / "src/runtime"
+        runtime = install / "platform/python/runtime"
         runtime.mkdir(parents=True)
         for name in [
             "__init__.py",
@@ -156,14 +156,14 @@ def load_model(context):
             "worker_memory.py",
             "worker_sessions.py",
         ]:
-            shutil.copy2(ROOT / "src/runtime" / name, runtime)
-        shutil.copytree(ROOT / "src/runtime/planning", runtime / "planning",
+            shutil.copy2(ROOT / "platform/python/runtime" / name, runtime)
+        shutil.copytree(ROOT / "platform/python/runtime/planning", runtime / "planning",
                         ignore=shutil.ignore_patterns("__pycache__"))
         providers = ["cuda", "host"]
         for provider in providers:
             shutil.copytree(
-                ROOT / "src/plugins/devices" / provider,
-                install / "src/plugins/devices" / provider,
+                ROOT / "plugins/devices" / provider,
+                install / "plugins/devices" / provider,
             )
         # The distribution declares exactly the plugins it ships.
         composition = install / "products/muxrt/composition.json"

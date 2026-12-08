@@ -50,7 +50,8 @@ def audit(package, wav, waveform_handoff=False, detached=False, timed_repeats=0)
     meta = json.loads((package / "muxrt_model.json").read_text())
     options = meta["targets"]["cuda"]["worker_options"]
     sys.path.insert(0, str(package / "worker"))
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+    _REPO = Path(__file__).resolve().parents[3]
+    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
     from worker import load
     from whisper_stage_worker import waveform_frontend
     from runtime.release_modules import ReleaseModules

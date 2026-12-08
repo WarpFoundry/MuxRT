@@ -1,6 +1,6 @@
 """The Python planner must keep agreeing with the shared budget and envelope cases.
 
-The same JSON files drive the tests in `src/crates/muxrt/src/deployment/binding.rs`.
+The same JSON files drive the tests in `platform/crates/host/src/deployment/binding.rs`.
 """
 import json
 from pathlib import Path
@@ -8,11 +8,11 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.planning.resources import budget, resource_envelope
 
-CASES = ROOT / "src/crates/muxrt/tests/budget_cases.json"
-ENVELOPES = ROOT / "src/crates/muxrt/tests/envelope_cases.json"
+CASES = ROOT / "platform/crates/host/tests/budget_cases.json"
+ENVELOPES = ROOT / "platform/crates/host/tests/envelope_cases.json"
 
 
 class BudgetParity(unittest.TestCase):

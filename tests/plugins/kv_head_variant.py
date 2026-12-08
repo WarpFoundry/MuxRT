@@ -189,7 +189,7 @@ def verify_batch(sock, plan):
 
 def forced_decode(plan):
     """Observe each native batch row while replaying identical tokens on its private state."""
-    sys.path.insert(0, str(ROOT / "src"))
+    sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
     load_qwen_sources()
     from runner import Instance
 

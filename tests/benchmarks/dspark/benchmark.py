@@ -56,7 +56,7 @@ def stage(args):
             os.link(source.resolve(), dest / source.name)
             file_sets[key].append(f"{key}/{source.name}")
     shutil.copyfile(HERE / "target.py", root / "target.py")
-    shutil.copyfile(HERE.parents[2] / "src/plugins/decoding/dspark.py", root / "dspark.py")
+    shutil.copyfile(HERE.parents[2] / "plugins/decoding/dspark.py", root / "dspark.py")
     optional_files = []
     if args.graph_runtime:
         args.verifier_graph = True

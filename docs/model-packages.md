@@ -65,11 +65,11 @@ namespace. They can exchange a state class imported from a sibling module
 with normal Python type identity. Separate release directories can use the
 same module names. An adapter marked `source: installed` uses the worker
 interpreter's installed module. The worker resolves these entrypoints at load
-time. [Release imports](../src/runtime/release_modules.py) · [Factory and adapter regression](../tests/plugins/task_runner.py)
+time. [Release imports](../platform/python/runtime/release_modules.py) · [Factory and adapter regression](../tests/plugins/task_runner.py)
 
 ## 接入设备插件
 
-可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `src/plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
+可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
 
 ```python
 {"domains": {}, "compute": {"demo:0": {
@@ -193,12 +193,12 @@ JSONL
 
 | 入口 | 接口和状态 |
 |---|---|
-| `src/crates/contracts`、`src/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
-| `src/crates/muxrt` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
+| `platform/crates/contracts`、`platform/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
+| `platform/crates/host` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
 | External Qwen model package and native block | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
-| `src/plugins/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
-| `src/plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
-| `src/plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
+| `plugins/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
+| `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
+| `plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
@@ -272,9 +272,9 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 | 自有 ABI 1 工作进程 | 直接交付程序。可以使用其他语言，也可实现已有协议的状态快照等操作。 |
 | 依赖设备插件派生执行条件 | 同时提供 `native_worker` 和 `provider_options`。设备插件仍校验制品，提供输入约束、计划选项及启动所需的参数和环境。随包程序需能消费该绑定结果。 |
 
-工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../src/native/include/muxrt/forward_worker.hpp) · [会话接口](../src/native/include/muxrt/model_worker.hpp)
+工厂接收已安装的包根目录和计划，`plan.compute` 给出实际设备。模型可提供 `warmup(config)` 和 `load_report()`。每步的设备操作须在交回安全点前完成。C++ 公共头文件使用 C++17 与 nlohmann/json，均在编译模型时使用。[单次前向接口](../platform/native/include/muxrt/forward_worker.hpp) · [会话接口](../platform/native/include/muxrt/model_worker.hpp)
 
-`src/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [src/plugins/devices/cuda/native/include](../src/plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
+`platform/native/include` 只含与厂商无关的 SDK 头文件。CUDA 固定内存池适配器属于 CUDA 设备插件，位于 [plugins/devices/cuda/native/include](../plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp)，编译时另加该目录。旧的 `<muxrt/cuda_fixed_pool.hpp>` 路径仍可通过转发头文件使用。
 
 批量回调返回 `muxrt::BatchRows`。成功行填写 JSON 进度，失败行填写 `std::string` 错误原因。模型可将有效行压紧后一次提交设备，并将结果映射回原位置。回调抛异常或返回数量错误时，本次参与的请求都收到错误，其他会话可继续运行。宽度为一时仍调用普通前向或 `Session::step()`。示例的 `project-window` 接受多次读数，在相邻读数之间允许其他请求加入或离开同一批。[GPU 批宽与连续合批实测](../tests/evidence/small-gpu/native-batching.json)
 
@@ -284,7 +284,7 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 pkg=$(mktemp -d)
 mkdir -p "$pkg/bin"
 cp examples/native_projection/muxrt_model.json examples/native_projection/weights.json "$pkg/"
-c++ -std=c++17 -O2 -Isrc/native/include -Isrc/plugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
+c++ -std=c++17 -O2 -Iplatform/native/include -Iplugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
     examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
 python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
@@ -531,7 +531,7 @@ A stage provider can declare the instance memory protocols it supports, for exam
 
 The release selects the stage implementations. The resolver checks their declarations against the effective deployment, including a fixed grant supplied by deployment defaults. It can choose another compatible release or profile before starting a worker. Pinning an incompatible combination returns the affected stage, provider and backing. Physical domains and their device provider determine the protocol, including for custom queue names.
 
-The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../src/crates/muxrt/src/worker.rs) · [Contract regressions](../products/muxrt/tests/sdk_plan_contract.rs)
+The low-level Rust loaders `Instance::load` and `load_prepared` use the unmanaged protocol. `load_admitted` derives the protocol from the catalog and the plan. All three check the selected stage and its startup cases before invoking the worker. The profiling API checks the same constraints before consulting its cache or probing the device. A preinstalled release follows the same rules. [Instance loading](../platform/crates/host/src/worker.rs) · [Contract regressions](../products/muxrt/tests/sdk_plan_contract.rs)
 
 A selected provider may declare `requires_slots` when it consumes a capability from another named slot in the same release. For example, an input preparation provider for independent encoder rows can require the row-turn contract on the encoder.
 
@@ -559,7 +559,7 @@ An independently installed plugin can ship `muxrt-profile.json` beside its Pytho
 
 Keys are local module names. Use `__init__` for the package initializer. Values are absolute import names of helpers whose implementation affects the measurement. The probe follows declarations from selected modules and their initializers recursively, once per module, without executing plugin code. A missing helper or an unreadable selected declaration disables persistent reuse for that launch. A model author can still name deployment-specific helpers in `memory_profile.python_modules`. The probe reads this metadata during startup profiling. It adds no work to a model step.
 
-ABI 1 packages that import the host-visible verification helpers through `runtime.speculation` or `runtime.linear_speculation` can declare that public name in `memory_profile.python_modules`. The built-in Python probe fingerprints the implementation behind the declared import and the cooperative turn code it uses. A change to those files invalidates the grant measurement even when the package files and public import path stay the same. Declare additional site-specific helper modules in the same profile. [Worker environment probe](../src/runtime/python_identity.py)
+ABI 1 packages that import the host-visible verification helpers through `runtime.speculation` or `runtime.linear_speculation` can declare that public name in `memory_profile.python_modules`. The built-in Python probe fingerprints the implementation behind the declared import and the cooperative turn code it uses. A change to those files invalidates the grant measurement even when the package files and public import path stay the same. Declare additional site-specific helper modules in the same profile. [Worker environment probe](../platform/python/runtime/python_identity.py)
 
 For a source-backed installed adapter or declared helper, the built-in probe identifies both the source bytes and the code selected by the worker interpreter. Timestamp-valid bytecode can survive a same-size source update. Removing that bytecode can change the allocation made by the same deployment. A CUDA fixture that removed only the old bytecode measured a new 64 MiB allocation and reused it on the following launch. [Four activation receipts](../tests/evidence/stage-composition/plugin-boundaries/graph-prediction/installed-code-profile.json)
 
@@ -620,15 +620,15 @@ Install the module in the selected **worker interpreter**. Catalog discovery val
 
 During a LOAD, slots selecting the same exported provider ID receive the same callable. This also applies when the module constructs a handle on attribute access. A later activation resolves its own set of exports. The package controls any state captured by its callables.
 
-Packages with an embedded `load_model` entry keep their original factory import when their stage exports are dormant or supplied entirely by installed modules. Selecting a release-local stage or runner adapter loads its factory in the same package namespace, so both see the same Python types. An explicit manifest module always uses the declared namespace. [Activation loader](../src/runtime/release_modules.py) · [Worker regression](../tests/plugins/stage_entrypoints.py)
+Packages with an embedded `load_model` entry keep their original factory import when their stage exports are dormant or supplied entirely by installed modules. Selecting a release-local stage or runner adapter loads its factory in the same package namespace, so both see the same Python types. An explicit manifest module always uses the declared namespace. [Activation loader](../platform/python/runtime/release_modules.py) · [Worker regression](../tests/plugins/stage_entrypoints.py)
 
 For a package-owned Python worker, use `serve(stage_loader(load))` from `runtime.task_worker` and `runtime.release_modules`. The catalog supplies the installed release directory independently of the worker script's location. The SDK resolves selected exports once and calls `load(plan, stage_providers)`, where providers are indexed by stage and slot. The package constructs its model, installs the callables and confirms the selected provider IDs through `bind_stages`. When targeting older catalogs, pass the release directory as the second argument to `stage_loader`. Existing ABI workers can continue using `serve(load)` and owning the full binding operation. [Nested worker through service and SDK](../tests/plugins/stage_entrypoints.py) · [Speech worker](../tests/benchmarks/stage_composition/whisper_stage_worker.py)
 
-The generic Python package worker resolves callable exports for the model, selected stage providers and both whole-runner adapters before invoking the model factory. For a task or speculative decoding adapter with `source: installed`, the worker validates the module and its parents against the materialized release directory. A name collision fails activation before the model factory runs. Activation attaches adapters in plan order. It asks the current runner to confirm its stage bindings before the first adapter marked `requires_bound_target`, or after the last adapter if none needs a bound target. The worker checks the final runner's advertised operations and startup probes before serving requests. [Activation](../src/runtime/activation.py) · [Adapter ordering and failure tests](../tests/plugins/task_runner.py) When a target with Python plugin entrypoints requests memory profiling, the generated plan includes the engine's activation, release-loader and extension modules alongside package-declared Python dependencies. Changing one of those modules invalidates reuse of that profile. Regenerate an older static catalog to include these dependencies. A Python worker with open sessions rejects another `load` before calling the new factory. After the last session finishes or is cancelled, the worker can activate another plan.
+The generic Python package worker resolves callable exports for the model, selected stage providers and both whole-runner adapters before invoking the model factory. For a task or speculative decoding adapter with `source: installed`, the worker validates the module and its parents against the materialized release directory. A name collision fails activation before the model factory runs. Activation attaches adapters in plan order. It asks the current runner to confirm its stage bindings before the first adapter marked `requires_bound_target`, or after the last adapter if none needs a bound target. The worker checks the final runner's advertised operations and startup probes before serving requests. [Activation](../platform/python/runtime/activation.py) · [Adapter ordering and failure tests](../tests/plugins/task_runner.py) When a target with Python plugin entrypoints requests memory profiling, the generated plan includes the engine's activation, release-loader and extension modules alongside package-declared Python dependencies. Changing one of those modules invalidates reuse of that profile. Regenerate an older static catalog to include these dependencies. A Python worker with open sessions rejects another `load` before calling the new factory. After the last session finishes or is cancelled, the worker can activate another plan.
 
 A worker can reuse graph-owned output buffers within a synchronous turn. The package consumes borrowed tensors before their producer replays. A resumable session must own or pin every tensor it will need after returning to the scheduler, including views such as the pending token anchor. Direct single-round entry points have the same lifetime boundary. For example, an MTP package consumes verified hidden states in the next draft round and copies only the last live prefix before yielding. Both the captured graph and its persistent input buffers belong to the worker instance. [Interleaved MTP validation](../tests/evidence/stage-composition/whole-release/mtp-turn-ownership/README.md)
 
-A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../src/plugins/decoding/dspark.py) · [Draft storage](../src/plugins/decoding/draft_cache.py)
+A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../plugins/decoding/dspark.py) · [Draft storage](../plugins/decoding/draft_cache.py)
 
 A dense tree verifier can keep a device pointer table for its resident KV columns. The configured graph owns the table and the tensors it addresses. On an accepted sibling path, the model package copies the selected columns before publishing the committed prefix. The dispatcher sees the same verified progress and fixed grant. The DSpark release prepares the position-independent CUDA operator during startup. [Short and long timing](../tests/evidence/stage-composition/whole-release/tree-column-storage/long/README.md) · [Session ownership and admission](../tests/evidence/stage-composition/whole-release/tree-column-storage/sessions.md)
 
@@ -661,7 +661,7 @@ consume(buffer)
 
 The package serializes all writers and orders device work on the same stream or by equivalent fences. Every write to an alias must obey the same handle. `hold()` reserves independent scratch within the fixed grant immediately. The yielded reservation reports capacity. Read the result from the original buffer after resumption. Closing the suspended generator drops its reservation and leaves the current writer's value intact. Profile both a spill and a restore during warmup. A package with independent session buffers can keep its existing ownership scheme.
 
-The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../tests/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../src/plugins/memory/deferred_snapshot.py)
+The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../tests/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../plugins/memory/deferred_snapshot.py)
 
 #### Configuration and live handles during activation
 
@@ -671,7 +671,7 @@ The split speech example requires an encoder that declares `snapshot="before-wri
 | Model factory `load_model(context)` | The package's configuration, the live device handles and any resolved stage callables. | The resident model and its task state. |
 | Runner `bind_stages(selected)` | A fresh copy of the selected stage and provider IDs. | The IDs actually installed. Activation checks this acknowledgement before the host can dispatch a request. |
 
-Pass device objects through the provider context. Return binding IDs from the runner. An update to the device's private configuration reaches neither the factory nor the host's selection. Graphs, tensors and other live handles stay inside their worker. [Package worker](../src/runtime/package_worker.py) · [Activation](../src/runtime/activation.py) · [Binding regression](../tests/plugins/task_runner.py)
+Pass device objects through the provider context. Return binding IDs from the runner. An update to the device's private configuration reaches neither the factory nor the host's selection. Graphs, tensors and other live handles stay inside their worker. [Package worker](../platform/python/runtime/package_worker.py) · [Activation](../platform/python/runtime/activation.py) · [Binding regression](../tests/plugins/task_runner.py)
 
 #### Choosing a stage boundary
 

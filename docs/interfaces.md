@@ -4,7 +4,7 @@
 
 Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/forward_worker.hpp>` 和 `muxrt::` 命名空间。模型包使用 `muxrt_model.json`，或在 `muxrt_model.py` 中声明 `MUXRT_MODEL`。原生 HTTP 接口以 `/muxrt/v1/` 开头。运行时配置使用 `MUXRT_*` 环境变量。CUDA 算子通过 `torch.ops.muxrt_native` 调用，Intel NPU 图接口使用 `muxrt_graph_*`。
 
-使用旧 Rust 包名的应用应将路径依赖改到 `src/crates/muxrt`，并将导入改为 `muxrt::`。已有部署仍可使用旧 CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
+使用旧 Rust 包名的应用应将路径依赖改到 `platform/crates/host`，并将导入改为 `muxrt::`。已有部署仍可使用旧 CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
 
 ## 离线 SDK 与本机 HTTP
 
@@ -68,7 +68,7 @@ SDK 直连和共享服务可将运行事件写入同一目录。启动进程前�
 
 多个进程共用目录时使用相同轮转参数。默认配置在新目录中最多保留 4 MiB JSONL。原始输入、输出、错误文本和插件任意遥测字段均排除在文件日志之外。各模型插件自行写入的 stderr 属于插件自身的输出。
 
-共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../src/crates/muxrt/src/journal.rs) · [实机证据](../tests/evidence/small-gpu/runtime-journal.json)
+共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../platform/crates/host/src/journal.rs) · [实机证据](../tests/evidence/small-gpu/runtime-journal.json)
 
 ### Worker execution timing
 
@@ -92,7 +92,7 @@ Set `MUXRT_COOPERATIVE_YIELD=1` when starting the shared service to enable an in
 
 ### Batched worker inputs
 
-For a newly admitted batch, the instance writes the ordered `requests` array from the scheduler-owned rows directly to its worker pipe. A profiling batch uses the same writer with inputs borrowed from the dummy case. `resident_grant_mib` carries the optional graph allocation. The host validates row identity in the reply and checks a live grant receipt before accepting the batch. An enabled journal records the request IDs. [Batch command](../src/crates/muxrt/src/worker/command.rs) · [Timing, memory and device replays](../tests/evidence/stage-composition/plugin-boundaries/worker-batch-frames/README.md)
+For a newly admitted batch, the instance writes the ordered `requests` array from the scheduler-owned rows directly to its worker pipe. A profiling batch uses the same writer with inputs borrowed from the dummy case. `resident_grant_mib` carries the optional graph allocation. The host validates row identity in the reply and checks a live grant receipt before accepting the batch. An enabled journal records the request IDs. [Batch command](../platform/crates/host/src/worker/command.rs) · [Timing, memory and device replays](../tests/evidence/stage-composition/plugin-boundaries/worker-batch-frames/README.md)
 
 ### Optional single-call inference
 
@@ -104,7 +104,7 @@ A generic worker may resolve this capability when it activates a particular plan
 
 An ABI 1 worker can advertise `"open_tick": true` in the successful `hello` result. On a new cooperative request the host may then send `{"op":"open_tick","request":...}` with an optional `budget_ms`. The worker opens the session and executes exactly its first granted step. It returns the usual progress, including a terminal result, input boundary or committed work. An unfinished session belongs to the same instance and accepts subsequent commands under its original request ID. The command has one transport timeout.
 
-Only opening the session can decline a route or report that a peer owns a session slot. On failure after opening, the worker cleans up the newly created state before replying. A duplicate request must preserve the existing session. On Linux, a worker can advertise `monotonic_clock` in its hello reply as the boot ID, a slash and the target of `/proc/self/ns/time`. A host in the same clock domain can include `deadline_monotonic_ns` with a combined command. Immediately before the tick the worker limits `budget_ms` to the remaining time until that CLOCK_MONOTONIC cutoff, floored at zero. A worker that also advertises `tick_deadline: true` can receive the same cutoff on a standalone `tick` when a competitor is waiting. This lets the worker account for time spent waiting to read the command. A plain slice starts at the tick. A missing or different clock identity keeps competing deadlines on the separate-command path. With `MUXRT_MEASURE_WORKER_STEPS=1`, a combined command reports its setup in `worker_open_us` or `worker_append_us` and its first step in `worker_step_us`. These are disjoint worker wall-clock intervals. The service records the entire command interval. [Session driver](../src/runtime/task_worker.py) · [Budget and command-count regression](../tests/scheduler/step_budget.py)
+Only opening the session can decline a route or report that a peer owns a session slot. On failure after opening, the worker cleans up the newly created state before replying. A duplicate request must preserve the existing session. On Linux, a worker can advertise `monotonic_clock` in its hello reply as the boot ID, a slash and the target of `/proc/self/ns/time`. A host in the same clock domain can include `deadline_monotonic_ns` with a combined command. Immediately before the tick the worker limits `budget_ms` to the remaining time until that CLOCK_MONOTONIC cutoff, floored at zero. A worker that also advertises `tick_deadline: true` can receive the same cutoff on a standalone `tick` when a competitor is waiting. This lets the worker account for time spent waiting to read the command. A plain slice starts at the tick. A missing or different clock identity keeps competing deadlines on the separate-command path. With `MUXRT_MEASURE_WORKER_STEPS=1`, a combined command reports its setup in `worker_open_us` or `worker_append_us` and its first step in `worker_step_us`. These are disjoint worker wall-clock intervals. The service records the entire command interval. [Session driver](../platform/python/runtime/task_worker.py) · [Budget and command-count regression](../tests/scheduler/step_budget.py)
 
 ### Cooperative turn after streaming input
 

@@ -13,7 +13,7 @@ from safetensors.torch import save_file
 
 root = Path(__file__).resolve().parents[2]
 model_sources = load_qwen_sources()
-sys.path.insert(0, str(root / "src/plugins/memory"))
+sys.path.insert(0, str(root / "plugins/memory"))
 from runner import Instance
 from engram import Engram
 
@@ -119,7 +119,7 @@ if __name__ == "__main__":
         path,
         "cuda",
         dict(
-            draft=dict(path=str(root / "src/plugins/decoding/ngram.py")),
+            draft=dict(path=str(root / "plugins/decoding/ngram.py")),
             cuda_graph_buckets=[1, 2, 4, 8],
         ),
     )

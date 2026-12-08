@@ -3,7 +3,7 @@ use plugin_core::manifest::{check_set, Manifest, ANY_MODEL_TYPE, FILE_NAME};
 use std::path::{Path, PathBuf};
 
 fn plugins_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/plugins")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins")
 }
 
 fn find(dir: &Path, found: &mut Vec<PathBuf>) {

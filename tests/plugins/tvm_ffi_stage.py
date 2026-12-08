@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 FIXTURE = ROOT / "tests/fixtures/tvm_ffi_stage"
 
 try:
@@ -189,7 +189,7 @@ class TvmFfiStage(unittest.TestCase):
 
     def test_plugin_segfault_ends_only_the_worker_process(self):
         program = (
-            "import sys; sys.path.insert(0, sys.argv[1])\n"
+            "import sys; sys.path[:0] = sys.argv[1].split('|')\n"
             "from runtime.release_modules import ReleaseModules\n"
             "p = ReleaseModules(sys.argv[2]).stage_providers({'s': {'x': 'boom'}}, "
             "{'boom': {'source': 'tvm_ffi', 'entrypoint': 'native/crash.so:boom_segv'}})\n"
@@ -197,7 +197,7 @@ class TvmFfiStage(unittest.TestCase):
             "p['s']['x'](1)\n"
             "print('survived')\n"
         )
-        run = subprocess.run([sys.executable, "-c", program, str(ROOT / "src"), str(self.release)],
+        run = subprocess.run([sys.executable, "-c", program, f"{ROOT / 'platform/python'}|{ROOT}", str(self.release)],
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, -signal.SIGSEGV)
         self.assertIn("loaded", run.stdout)

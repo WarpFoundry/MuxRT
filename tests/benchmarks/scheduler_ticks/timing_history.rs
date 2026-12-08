@@ -1,7 +1,7 @@
 //! Measure lookups in a single model's bounded stage and batch-width history.
 // Cargo sets cfg(test) for standalone benches; the included unit tests run in the library.
 #[allow(dead_code, unused_imports)]
-#[path = "../../../src/crates/dispatch/src/timing.rs"]
+#[path = "../../../platform/crates/dispatch/src/timing.rs"]
 mod timing;
 
 use serde_json::json;

@@ -32,7 +32,7 @@ class Model:
 load = Model
 "#,
     )?;
-    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/runtime/task_worker.py");
+    let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/python/runtime/task_worker.py");
     let catalog: Catalog = serde_json::from_value(json!({
         "version":1,"devices":{"cpu":64},"plugins":{"model":{"program":"python3","args":[worker,entry]}},
         "plans":[{"id":"test","model":"test","tasks":["run"],"compute":["cpu"],"plugin":"model",

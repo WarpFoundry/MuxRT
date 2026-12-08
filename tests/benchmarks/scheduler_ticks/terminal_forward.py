@@ -18,7 +18,7 @@ def cpu_catalog(root):
     entry = root / "model.py"
     entry.write_text("def load_model(context):\n    return lambda task, xs: [len(xs), sum(xs)]\n")
     return dict(version=1, devices={"cpu:0": 64},
-                plugins={"package": dict(program=sys.executable, args=[str(ROOT / "src/runtime/package_worker.py")])},
+                plugins={"package": dict(program=sys.executable, args=[str(ROOT / "platform/python/runtime/package_worker.py")])},
                 plans=[dict(id="test", model="probe", tasks=["sum"], compute=["cpu:0"], plugin="package",
                             resident_mib={"cpu:0": 1}, work_mib={}, session_mib={},
                             options=dict(entry=str(entry), revision="probe"))])

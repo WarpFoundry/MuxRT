@@ -32,7 +32,7 @@ class TaskRunner(unittest.TestCase):
                     options = dict(entry=str(entry), revision="test", task_runner=declaration)
                     load = dict(op="load", plan=dict(compute=["cpu:0"], options=options))
                     wire = subprocess.check_output(
-                        [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                        [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                         input=json.dumps(load) + "\n", text=True)
                     self.assertIn(str(rejected.exception), json.loads(wire)["error"])
                     self.assertFalse(marker.exists())
@@ -62,7 +62,7 @@ class TaskRunner(unittest.TestCase):
                                  dict(op="infer", request=dict(id="one", task="score", input={}))))
             commands.append(dict(op="unload"))
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(row) + "\n" for row in commands), text=True,
             )
             replies = list(map(json.loads, wire.splitlines()))
@@ -85,7 +85,7 @@ class TaskRunner(unittest.TestCase):
             (site / "processor.py").write_text(
                 "def wrap(model, context, options): return lambda task, value: model(task, value) + 2\n"
             )
-            env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, [release, site, ROOT / "src"])))
+            env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, [release, site, ROOT / "platform/python", ROOT])))
             for role in ("task_runner", "speculative_decoding"):
                 with self.subTest(role=role):
                     shadow = release / "processor.py"
@@ -94,7 +94,7 @@ class TaskRunner(unittest.TestCase):
                     options[role] = dict(source="installed", entrypoint="processor:wrap")
                     load = dict(op="load", plan=dict(compute=["cpu:0"], options=options))
                     def run(*frames):
-                        wire = subprocess.check_output([sys.executable, ROOT / "src/runtime/package_worker.py"],
+                        wire = subprocess.check_output([sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                             input="".join(json.dumps(row) + "\n" for row in frames), text=True, env=env)
                         return list(map(json.loads, wire.splitlines()))
                     _, result = run(load, dict(op="infer", request=dict(id="one", task="score", input=3)))
@@ -128,7 +128,7 @@ class TaskRunner(unittest.TestCase):
                         dict(op="tick", id="a"), load("next"), dict(op="cancel", id="b"),
                         load("next"), session("a"), dict(op="tick", id="a"), dict(op="unload")]
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(row) + "\n" for row in commands), text=True)
             replies = list(map(json.loads, wire.splitlines()))
             for index in (3, 5):
@@ -157,7 +157,7 @@ class TaskRunner(unittest.TestCase):
             frames = [dict(op="load", plan=plan), dict(op="infer", request=dict(id="one", task="score", input=5)),
                       dict(op="load", plan=dict(plan, step_batch={"score": 2})), dict(op="unload")]
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(r) + "\n" for r in frames), text=True,
             )
             ready, result, invalid, _ = map(json.loads, wire.splitlines())
@@ -183,7 +183,7 @@ class TaskRunner(unittest.TestCase):
                            speculative_decoding=dict(entrypoint="ops:bad"))
             plan = dict(compute=["cpu:0"], options=options)
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input=json.dumps(dict(op="load", plan=plan)) + "\n", text=True)
             self.assertIn("speculative_decoding requires callable ops:bad", json.loads(wire)["error"])
             self.assertFalse(marker.exists())
@@ -207,7 +207,7 @@ def load_model(ctx):
             frames = [dict(op="load", plan=with_provider), dict(op="fixed_ready"),
                       dict(op="load", plan=plain), dict(op="fixed_ready"), dict(op="unload")]
             output = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(r) + "\n" for r in frames), text=True,
             )
             first, ready, next_load, missing, _ = map(json.loads, output.splitlines())
@@ -242,7 +242,7 @@ def load_model(context):
                         stage_bindings=bindings)
             frames = [dict(op="load", plan=plan), dict(op="infer", request=dict(id="r", task="score", input=7))]
             output = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(frame) + "\n" for frame in frames), text=True)
             ready, result = map(json.loads, output.splitlines())
             self.assertEqual(ready.get("ok"), {"stage_bindings": bindings}, ready)
@@ -265,7 +265,7 @@ def load_model(context):
                         stage_bindings={"score": {"projection": "dense"}})
             commands = [dict(op="load", plan=plan), dict(op="unload")]
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(row) + "\n" for row in commands), text=True,
             )
             self.assertIn("did not bind the selected stage providers", json.loads(wire.splitlines()[0]).get("error", ""))
@@ -303,7 +303,7 @@ def load_model(context):
                 dict(op="unload"),
             ]
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(row) + "\n" for row in commands), text=True,
             )
             loaded, warmed, batch, _ = map(json.loads, wire.splitlines())
@@ -342,7 +342,7 @@ def load_model(context):
             commands = [dict(op="load", plan=plan), dict(op="open", request=job),
                         dict(op="tick", id=job["id"]), dict(op="unload")]
             wire = subprocess.check_output(
-                [sys.executable, ROOT / "src/runtime/package_worker.py"],
+                [sys.executable, ROOT / "platform/python/runtime/package_worker.py"],
                 input="".join(json.dumps(row) + "\n" for row in commands), text=True,
             )
             loaded, opened, tick, _ = map(json.loads, wire.splitlines())

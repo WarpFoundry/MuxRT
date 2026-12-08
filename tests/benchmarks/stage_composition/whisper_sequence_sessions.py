@@ -54,7 +54,8 @@ def time_first_token(decode, cases, repeats, synchronize):
 def audit(package, wav, timed_starts=0):
     paths = package / "worker"
     sys.path.insert(0, str(paths))
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+    _REPO = Path(__file__).resolve().parents[3]
+    sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
     import numpy as np
     import torch
     from runtime.release_modules import ReleaseModules

@@ -13,7 +13,7 @@ import tempfile
 from tests.runtime.package_checkpoints import job
 from tests.integration.service import ROOT
 
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.model_package import definition
 
 

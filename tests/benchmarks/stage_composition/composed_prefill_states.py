@@ -12,7 +12,9 @@ from tempfile import NamedTemporaryFile
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
+_REPO = Path(__file__).resolve().parents[3]
+
+sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 from runtime import cooperation
 from runtime.release_modules import ReleaseModules
 

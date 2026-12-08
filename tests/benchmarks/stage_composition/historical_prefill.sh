@@ -17,6 +17,6 @@ ln -s "$checkout/qwen" "$scratch/plugins/qwen"
 ln -s "$checkout/build/muxrt_native.so" "$scratch/build/edge_native.so"
 # Some historical interpreter launchers replace PYTHONPATH.
 "$interpreter" -c 'import runpy, sys
-sys.path.insert(0, sys.argv.pop(1))
+sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]
 sys.argv.pop(0)
-runpy.run_path(sys.argv[0], run_name="__main__")' "$engine/src" "$scratch/tools/fidelity.py" "$@"
+runpy.run_path(sys.argv[0], run_name="__main__")' "$engine/platform/python" "$engine" "$scratch/tools/fidelity.py" "$@"

@@ -2,9 +2,10 @@
 //!
 //! This is the Rust twin of `runtime.planning.targets.describe_release` for a local JSON
 //! package. It returns the same `{workers, plans, rejected}` the adapter returned. It declines
-//! (returns `None`) when it cannot decide alone: an embedded `muxrt_model.py` declaration, or a
-//! candidate whose device binder is a Python plugin. The caller then uses the adapter.
-use super::{binding, local, selection, Row};
+//! (returns `None`) for an embedded `muxrt_model.py` declaration; the caller then uses the
+//! adapter. A candidate whose `provider_options` belong to a Python device provider is bound
+//! through that provider's `bind_package` hook, as on the primary path.
+use super::{binding, device_binder, devices, local, selection, Row};
 use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -52,24 +53,20 @@ pub(super) fn describe(
             candidates.push((device, queue, profile, config));
         }
     }
-    // A Python device binder owns provider options, so the adapter has to build these.
-    if candidates
-        .iter()
-        .any(|(_, _, _, config)| config.get("provider_options").is_some())
-    {
-        return Ok(None);
-    }
     let python = super::worker_launch::interpreter(row.fallback_python.as_deref(), extension);
     let launch = binding::Launch {
         entry: &entry,
         root: None,
         python,
         python_pinned: false,
+        extension,
+        binder: device_binder::adapter,
     };
     let (mut workers, mut plans, mut rejected) = (Map::new(), Vec::new(), Vec::new());
     for (device, queue, profile, config) in candidates {
         let bound = selection::resolve_stages(config, device, queue).and_then(|bindings| {
-            binding::bind_in(&launch, device, queue, profile, config, None, &bindings)
+            let provider = devices::native_target(queue, config, extension);
+            binding::bind_in(&launch, device, queue, profile, config, provider, &bindings)
         });
         match bound {
             Ok(Some((command, mut plan))) => {

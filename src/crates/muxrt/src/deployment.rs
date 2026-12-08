@@ -2,6 +2,7 @@
 mod binding;
 mod bridge;
 mod checkpoint;
+mod device_binder;
 mod devices;
 mod fallback;
 pub(crate) use devices::{

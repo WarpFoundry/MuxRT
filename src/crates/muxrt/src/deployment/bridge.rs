@@ -25,8 +25,13 @@ pub fn tool(name: &str) -> Result<PathBuf> {
         .context("install the optional Python package adapter or set MUXRT_CATALOG_TOOL")
 }
 pub fn bind(input: &Value) -> Result<Value> {
+    run("bind_target.py", input)
+}
+
+/// Run one adapter tool with `input` as JSON on stdin and parse its JSON reply.
+pub fn run(name: &str, input: &Value) -> Result<Value> {
     let mut child = Command::new("python3")
-        .arg(tool("bind_target.py")?)
+        .arg(tool(name)?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

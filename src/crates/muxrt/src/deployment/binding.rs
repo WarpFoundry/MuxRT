@@ -1,7 +1,8 @@
 //! Turn a selected package target into an ABI 1 worker and scheduler plan.
 use super::{
-    bridge, devices, worker_launch,
+    device_binder, devices,
     index::{Entry, DECLARATION},
+    worker_launch,
 };
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -53,9 +54,11 @@ fn check_limits(plan: &Value, target: &serde_json::Map<String, Value>) -> Result
     let declared = target.get("input_equals").and_then(Value::as_object);
     if let Some(optional) = target.get("input_optional") {
         ensure!(
-            optional.as_array().is_some_and(|paths| paths
-                .iter()
-                .all(|p| p.as_str().is_some_and(|p| declared.is_some_and(|d| d.contains_key(p))))),
+            optional
+                .as_array()
+                .is_some_and(|paths| paths.iter().all(|p| p
+                    .as_str()
+                    .is_some_and(|p| declared.is_some_and(|d| d.contains_key(p))))),
             "input_optional must list paths declared in input_equals"
         );
     }
@@ -248,35 +251,19 @@ pub fn bind(
     bindings: &contracts::StageBindings,
 ) -> Result<Option<(Value, Value)>> {
     let provider = devices::native_target(queue, config, extension);
-    if config.get("provider_options").is_some() && provider.is_none() {
-        // A third-party Python device binder owns this target's provider options. Without a
-        // binder for the device the Python side refuses the target, and so does this call.
-        let args = json!({
-            "spec": entry.spec, "revision": entry.revision, "release": entry.objects,
-            "device": id, "queue": queue, "profile": profile, "target": config, "extension": extension,
-            "python": worker_python
-        });
-        let result = bridge::bind(&args)?;
-        return Ok(if result.is_null() {
-            None
-        } else {
-            Some((result["command"].clone(), result["plan"].clone()))
-        });
+    let launch = Launch {
+        entry,
+        root: None,
+        python: worker_launch::interpreter(worker_python, extension),
+        python_pinned: worker_python.is_some(),
+        extension,
+        binder: device_binder::adapter,
+    };
+    match bind_in(&launch, id, queue, profile, config, provider, bindings) {
+        // The device provider declined the target: it is not a candidate on this device.
+        Err(error) if error.downcast_ref::<device_binder::Declined>().is_some() => Ok(None),
+        bound => bound,
     }
-    bind_in(
-        &Launch {
-            entry,
-            root: None,
-            python: worker_launch::interpreter(worker_python, extension),
-            python_pinned: worker_python.is_some(),
-        },
-        id,
-        queue,
-        profile,
-        config,
-        provider,
-        bindings,
-    )
 }
 
 pub(super) struct Launch<'a> {
@@ -286,6 +273,11 @@ pub(super) struct Launch<'a> {
     pub root: Option<&'a std::path::Path>,
     pub python: std::path::PathBuf,
     pub python_pinned: bool,
+    /// The deployment extension, which may select a third-party device provider.
+    pub extension: &'a Value,
+    /// Reaches the Python device provider that owns a target's `provider_options` when no
+    /// native provider does.
+    pub binder: device_binder::Binder,
 }
 
 impl Launch<'_> {
@@ -297,7 +289,9 @@ impl Launch<'_> {
     }
 }
 
-/// Plan one package target without starting any other process.
+/// Plan one package target. Only a target whose `provider_options` belong to a Python device
+/// provider starts another process: the provider's `bind_package` hook, through `ctx.binder`.
+/// A provider that declines the target fails with [`device_binder::Declined`].
 pub(super) fn bind_in(
     ctx: &Launch,
     id: &str,
@@ -339,7 +333,35 @@ pub(super) fn bind_in(
             .retain(|name, _| name == DECLARATION || named.contains(&json!(name)));
     }
     let release_map = release.as_object().cloned().unwrap_or_default();
-    let kind = worker_launch::choose(target, provider.is_some(), DECLARATION, &release_map)?;
+    let binding = match provider {
+        None if target.contains_key("provider_options") => Some(device_binder::bind_device(
+            ctx.binder,
+            ctx.extension,
+            id,
+            queue,
+            target,
+            &release,
+        )?),
+        _ => None,
+    };
+    let bound_target;
+    let target = match &binding {
+        Some(binding) => {
+            bound_target = binding.apply(target);
+            &bound_target
+        }
+        None => target,
+    };
+    let device_worker = binding.as_ref().and_then(|b| b.worker.clone());
+    let device_options = binding
+        .as_ref()
+        .map_or_else(|| json!({}), |b| b.options.clone());
+    let kind = worker_launch::choose(
+        target,
+        provider.is_some() || device_worker.is_some(),
+        DECLARATION,
+        &release_map,
+    )?;
     let mut plan = json!({
         "model": entry.spec.model, "id": format!("{}@{}@{candidate}",entry.spec.model,entry.revision),
         "compute": [id], "tasks": tasks, "requires": {id:target.get("requires").cloned().unwrap_or(json!([]))}
@@ -378,7 +400,7 @@ pub(super) fn bind_in(
             DECLARATION,
             default,
             &release_map,
-            json!({}),
+            device_options,
         )?;
         let name = if ctx.python_pinned {
             format!("{name}@python={}", escape(&ctx.python.to_string_lossy()))
@@ -389,7 +411,7 @@ pub(super) fn bind_in(
         python_command = Some(command);
         options
     } else {
-        json!({})
+        device_options
     };
     if let Some(codec) = super::checkpoint::codec(config, &plan, &entry.revision, bindings)? {
         options["input_snapshot_codec"] = codec;
@@ -409,13 +431,34 @@ pub(super) fn bind_in(
         let worker = worker.as_str().context("invalid native_worker")?;
         release[worker]["executable"] = json!(true);
         options["entry"] = json!(format!("@release/{DECLARATION}"));
-        plan["plugin"] = if provider.is_some() {
+        plan["plugin"] = if provider.is_some() || target.contains_key("provider_options") {
             json!(format!("muxrt-native-v1@{}@{candidate}", entry.revision))
         } else {
             json!(format!("muxrt-native-v1@{id}@{}", escape(worker)))
         };
-        json!({"program": format!("@release/{worker}"),
-            "env": queue.get("worker_env").cloned().unwrap_or(json!({}))})
+        // A device provider's launch settings carry over; the release worker is the program.
+        let mut command = match (&device_worker, &binding) {
+            (Some(_), Some(binding)) if binding.command.is_object() => binding.command.clone(),
+            _ => json!({}),
+        };
+        let mut env = queue.get("worker_env").cloned().unwrap_or(json!({}));
+        if let Some(extra) = command.get("env").and_then(Value::as_object) {
+            let env = env.as_object_mut().context("invalid worker_env")?;
+            env.extend(extra.clone());
+        }
+        command["program"] = json!(format!("@release/{worker}"));
+        command["env"] = env;
+        command
+    } else if let (Some(worker), Some(binding)) = (&device_worker, &binding) {
+        // The device provider supplies the whole worker.
+        let pinned = ctx.python_pinned
+            && binding.command["program"].as_str() == Some(&*ctx.python.to_string_lossy());
+        plan["plugin"] = json!(if pinned {
+            format!("{worker}@python={}", escape(&ctx.python.to_string_lossy()))
+        } else {
+            worker.clone()
+        });
+        binding.command.clone()
     } else {
         let provider = provider.context("missing native worker provider")?;
         plan["plugin"] = json!(provider.plugin);
@@ -439,6 +482,12 @@ pub(super) fn bind_in(
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    /// The recorded host device provider (`linux-host`) has no `bind_package` hook.
+    fn no_bind_package(request: &Value) -> Result<Value> {
+        assert_eq!(request["provider"], "linux-host");
+        Ok(json!({"missing": true}))
+    }
 
     /// The Python planner (`runtime.planning.resources.budget`) generated these cases.
     /// Both planners must accept and reject the same declarations.
@@ -523,14 +572,12 @@ mod tests {
             root: Some(&root),
             python: recorded["python"].as_str().unwrap().into(),
             python_pinned: false,
+            extension: &Value::Null,
+            binder: no_bind_package,
         };
         let mut mismatches = Vec::new();
         for case in recorded["cases"].as_array().unwrap() {
             let name = case["name"].as_str().unwrap();
-            // A device binder is a Python plugin; these targets leave through the bridge.
-            if case["target"].get("provider_options").is_some() {
-                continue;
-            }
             let result = bind_in(
                 &launch,
                 case["device"].as_str().unwrap(),
@@ -594,7 +641,12 @@ mod tests {
                 serde_json::from_value(json!({"source":"/s","sha256":"h","size":1})).unwrap(),
             );
         }
-        let entry = Entry { spec, objects, revision: "r".into(), cached_only: false };
+        let entry = Entry {
+            spec,
+            objects,
+            revision: "r".into(),
+            cached_only: false,
+        };
         let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
         let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
         let plugin = |python: &str, pinned: bool| {
@@ -603,10 +655,20 @@ mod tests {
                 root: Some(std::path::Path::new("/r")),
                 python: python.into(),
                 python_pinned: pinned,
+                extension: &Value::Null,
+                binder: no_bind_package,
             };
-            let (_, plan) = bind_in(&launch, "cpu:0", &queue, None, &target, None, &Default::default())
-                .unwrap()
-                .unwrap();
+            let (_, plan) = bind_in(
+                &launch,
+                "cpu:0",
+                &queue,
+                None,
+                &target,
+                None,
+                &Default::default(),
+            )
+            .unwrap()
+            .unwrap();
             plan["plugin"].as_str().unwrap().to_owned()
         };
         assert_eq!(plugin("/usr/bin/python3", false), "muxrt-model-v1@cpu:0");
@@ -629,14 +691,38 @@ mod tests {
             "abi": 1, "model": "m", "tasks": ["a"], "files": [], "targets": {}, "entrypoint": "p:f"
         }))
         .unwrap();
-        let entry = Entry { spec, objects, revision: "r".into(), cached_only: false };
-        let launch = Launch { entry: &entry, root: None, python: "/py".into(), python_pinned: false };
+        let entry = Entry {
+            spec,
+            objects,
+            revision: "r".into(),
+            cached_only: false,
+        };
+        let launch = Launch {
+            entry: &entry,
+            root: None,
+            python: "/py".into(),
+            python_pinned: false,
+            extension: &Value::Null,
+            binder: no_bind_package,
+        };
         let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
         let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
-        let (command, _) = bind_in(&launch, "cpu:0", &queue, None, &target, None, &Default::default())
-            .unwrap()
-            .unwrap();
+        let (command, _) = bind_in(
+            &launch,
+            "cpu:0",
+            &queue,
+            None,
+            &target,
+            None,
+            &Default::default(),
+        )
+        .unwrap()
+        .unwrap();
         let script = std::path::PathBuf::from(command["args"][0].as_str().unwrap());
-        assert!(script.is_absolute() && script.is_file(), "{}", script.display());
+        assert!(
+            script.is_absolute() && script.is_file(),
+            "{}",
+            script.display()
+        );
     }
 }

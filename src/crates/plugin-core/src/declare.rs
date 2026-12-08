@@ -115,7 +115,7 @@ fn signature_ok(declared: &Value) -> bool {
     })
 }
 
-fn release_entrypoint(entry: &Value, release: &Map<String, Value>, role: &str) -> Result<()> {
+pub fn release_entrypoint(entry: &Value, release: &Map<String, Value>, role: &str) -> Result<()> {
     let (module, _) = parse_entrypoint(entry)?;
     let path = module.replace('.', "/");
     ensure!(

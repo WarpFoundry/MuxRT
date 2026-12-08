@@ -1,6 +1,6 @@
 //! Turn a selected package target into an ABI 1 worker and scheduler plan.
 use super::{
-    bridge, devices,
+    bridge, devices, worker_launch,
     index::{Entry, DECLARATION},
 };
 use anyhow::{ensure, Context, Result};
@@ -29,7 +29,7 @@ fn budget(value: &mut Value, id: &str, domains: &Value) -> Result<()> {
     for (k, n) in amounts {
         ensure!(
             domains.as_array().is_some_and(|v| v.contains(&json!(k))) && n.is_u64(),
-            "invalid MiB budget for {k}"
+            "invalid MiB budget for {k} on {id}"
         )
     }
     Ok(())
@@ -50,6 +50,27 @@ fn valid_pointer(path: &str) -> bool {
 
 /// Limits that name tasks or domains, checked against the target's supported tasks.
 fn check_limits(plan: &Value, target: &serde_json::Map<String, Value>) -> Result<()> {
+    let declared = target.get("input_equals").and_then(Value::as_object);
+    if let Some(optional) = target.get("input_optional") {
+        ensure!(
+            optional.as_array().is_some_and(|paths| paths
+                .iter()
+                .all(|p| p.as_str().is_some_and(|p| declared.is_some_and(|d| d.contains_key(p))))),
+            "input_optional must list paths declared in input_equals"
+        );
+    }
+    for path in declared.into_iter().flat_map(|d| d.keys()) {
+        ensure!(valid_pointer(path), "invalid input JSON pointer '{path}'");
+    }
+    for key in ["step_ms", "load_ms", "fetch_ms"] {
+        if let Some(value) = target.get(key) {
+            ensure!(
+                value.is_u64(),
+                "{}: invalid {key} estimate",
+                plan["model"].as_str().unwrap_or("")
+            );
+        }
+    }
     let tasks: Vec<&str> = plan["tasks"]
         .as_array()
         .map(|t| t.iter().filter_map(Value::as_str).collect())
@@ -226,11 +247,10 @@ pub fn bind(
     worker_python: Option<&std::path::Path>,
     bindings: &contracts::StageBindings,
 ) -> Result<Option<(Value, Value)>> {
-    let target = config.as_object().context("invalid target")?;
     let provider = devices::native_target(queue, config, extension);
-    if (config.get("native_worker").is_none() && provider.is_none())
-        || (config.get("provider_options").is_some() && provider.is_none())
-    {
+    if config.get("provider_options").is_some() && provider.is_none() {
+        // A third-party Python device binder owns this target's provider options. Without a
+        // binder for the device the Python side refuses the target, and so does this call.
         let args = json!({
             "spec": entry.spec, "revision": entry.revision, "release": entry.objects,
             "device": id, "queue": queue, "profile": profile, "target": config, "extension": extension,
@@ -243,33 +263,42 @@ pub fn bind(
             Some((result["command"].clone(), result["plan"].clone()))
         });
     }
-    ensure!(
-        !target.contains_key("result_encoder"),
-        "result_encoder requires a Python worker"
-    );
-    ensure!(
-        ["python_worker", "entrypoint", "worker_options"]
-            .iter()
-            .all(|k| !target.contains_key(*k))
-            && !plugin_core::legacy::ROLES
-                .iter()
-                .any(|r| r.field != "result_encoder" && target.contains_key(r.field)),
-        "conflicting worker declarations"
-    );
-    let mut release = serde_json::to_value(&entry.objects)?;
-    if let Some(roles) = target.get("files") {
-        let roles = roles.as_array().context("invalid target files")?;
-        ensure!(
-            roles
-                .iter()
-                .all(|role| role.as_str().is_some_and(|s| entry.objects.contains_key(s))),
-            "missing target files"
-        );
-        release
-            .as_object_mut()
-            .unwrap()
-            .retain(|name, _| name == DECLARATION || roles.contains(&json!(name)));
-    }
+    let root = worker_launch::root().unwrap_or_default();
+    bind_in(
+        &Launch {
+            entry,
+            root: &root,
+            python: worker_launch::interpreter(worker_python, extension),
+            python_pinned: worker_python.is_some(),
+        },
+        id,
+        queue,
+        profile,
+        config,
+        provider,
+        bindings,
+    )
+}
+
+struct Launch<'a> {
+    entry: &'a Entry,
+    root: &'a std::path::Path,
+    python: std::path::PathBuf,
+    python_pinned: bool,
+}
+
+/// Plan one package target without starting any other process.
+fn bind_in(
+    ctx: &Launch,
+    id: &str,
+    queue: &Value,
+    profile: Option<&str>,
+    config: &Value,
+    provider: Option<devices::NativeTarget>,
+    bindings: &contracts::StageBindings,
+) -> Result<Option<(Value, Value)>> {
+    let entry = ctx.entry;
+    let target = config.as_object().context("invalid target")?;
     let candidate =
         profile.map_or_else(|| id.to_owned(), |p| format!("{id}@profile={}", escape(p)));
     let tasks = config
@@ -283,8 +312,24 @@ pub fn bind(
                 .tasks
                 .iter()
                 .any(|a| a == s)))),
-        "invalid package target tasks"
+        "{}: target tasks must be a nonempty subset of package tasks",
+        entry.spec.model
     );
+    let mut release = serde_json::to_value(&entry.objects)?;
+    if let Some(roles) = target.get("files") {
+        let named = roles.as_array().filter(|roles| {
+            roles
+                .iter()
+                .all(|role| role.as_str().is_some_and(|s| entry.objects.contains_key(s)))
+        });
+        let named = named.context("target files must be a subset of the package release")?;
+        release
+            .as_object_mut()
+            .unwrap()
+            .retain(|name, _| name == DECLARATION || named.contains(&json!(name)));
+    }
+    let release_map = release.as_object().cloned().unwrap_or_default();
+    let kind = worker_launch::choose(target, provider.is_some(), DECLARATION, &release_map)?;
     let mut plan = json!({
         "model": entry.spec.model, "id": format!("{}@{}@{candidate}",entry.spec.model,entry.revision),
         "compute": [id], "tasks": tasks, "requires": {id:target.get("requires").cloned().unwrap_or(json!([]))}
@@ -295,10 +340,43 @@ pub fn bind(
             plan["quality"] = q.clone()
         }
     }
+    let mut python_command = None;
     let mut options = if let Some(provider) = &provider {
         let Some(options) = (provider.bind)(config, queue, &release, &mut plan)? else {
             return Ok(None);
         };
+        options
+    } else if matches!(
+        kind,
+        worker_launch::Worker::PythonAbi | worker_launch::Worker::PythonPackage
+    ) {
+        let default = entry
+            .spec
+            .extra
+            .get("entrypoint")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let (name, command, options) = worker_launch::python_worker(
+            &kind,
+            target,
+            &ctx.python,
+            ctx.root,
+            queue.get("worker_env").cloned().unwrap_or(json!({})),
+            &entry.revision,
+            &candidate,
+            id,
+            DECLARATION,
+            default,
+            &release_map,
+            json!({}),
+        )?;
+        let name = if ctx.python_pinned {
+            format!("{name}@python={}", escape(&ctx.python.to_string_lossy()))
+        } else {
+            name
+        };
+        plan["plugin"] = json!(name);
+        python_command = Some(command);
         options
     } else {
         json!({})
@@ -309,17 +387,16 @@ pub fn bind(
     if let Some(timeout) = target.get("worker_timeout_ms") {
         ensure!(
             timeout.as_u64().is_some_and(|ms| ms > 0),
-            "worker_timeout_ms must be a positive uint64"
+            "{}: worker_timeout_ms must be a positive uint64",
+            entry.spec.model
         );
         options["worker_timeout_ms"] = timeout.clone();
     }
     options["revision"] = json!(entry.revision);
-    let program = if let Some(worker) = target.get("native_worker") {
+    let program = if let Some(command) = python_command {
+        command
+    } else if let Some(worker) = target.get("native_worker") {
         let worker = worker.as_str().context("invalid native_worker")?;
-        ensure!(
-            worker != DECLARATION && release.get(worker).is_some(),
-            "native_worker missing from target files"
-        );
         release[worker]["executable"] = json!(true);
         options["entry"] = json!(format!("@release/{DECLARATION}"));
         plan["plugin"] = if provider.is_some() {
@@ -327,24 +404,31 @@ pub fn bind(
         } else {
             json!(format!("muxrt-native-v1@{id}@{}", escape(worker)))
         };
-        json!(format!("@release/{worker}"))
+        json!({"program": format!("@release/{worker}"),
+            "env": queue.get("worker_env").cloned().unwrap_or(json!({}))})
     } else {
         let provider = provider.context("missing native worker provider")?;
         plan["plugin"] = json!(provider.plugin);
-        json!((provider.worker)())
+        json!({"program": (provider.worker)(),
+            "env": queue.get("worker_env").cloned().unwrap_or(json!({}))})
     };
     plan["options"] = options;
     plan["release"] = release;
+    let release_map = plan["release"].as_object().cloned().unwrap_or_default();
+    plugin_core::declare::configure(
+        plan.as_object_mut().expect("plan is an object"),
+        target,
+        &release_map,
+    )?;
     serde_json::from_value::<contracts::Plan>(plan.clone())
         .context("invalid native package target")?;
-    let command =
-        json!({"program":program,"env":queue.get("worker_env").cloned().unwrap_or(json!({}))});
-    Ok(Some((command, plan)))
+    Ok(Some((program, plan)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     /// The Python planner (`runtime.planning.resources.budget`) generated these cases.
     /// Both planners must accept and reject the same declarations.
@@ -401,5 +485,124 @@ mod tests {
             }
         }
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    /// `runtime.planning.targets.build_target` recorded these targets. The native planner must
+    /// accept and reject the same ones, produce the same plan and command, and give the same
+    /// error text.
+    #[test]
+    fn package_targets_plan_as_the_python_planner_did() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../../tests/package_target_cases.json")).unwrap();
+        let objects: BTreeMap<String, super::super::index::Artifact> =
+            serde_json::from_value(recorded["release"].clone()).unwrap();
+        let spec: super::super::Manifest = serde_json::from_value(json!({
+            "abi": 1, "model": recorded["spec"]["model"], "tasks": recorded["spec"]["tasks"],
+            "files": [], "targets": {}, "entrypoint": recorded["spec"]["entrypoint"],
+        }))
+        .unwrap();
+        let entry = Entry {
+            spec,
+            objects,
+            revision: "r1".into(),
+            cached_only: false,
+        };
+        let root = std::path::PathBuf::from(recorded["root"].as_str().unwrap());
+        let launch = Launch {
+            entry: &entry,
+            root: &root,
+            python: recorded["python"].as_str().unwrap().into(),
+            python_pinned: false,
+        };
+        let mut mismatches = Vec::new();
+        for case in recorded["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            // A device binder is a Python plugin; these targets leave through the bridge.
+            if case["target"].get("provider_options").is_some() {
+                continue;
+            }
+            let result = bind_in(
+                &launch,
+                case["device"].as_str().unwrap(),
+                &recorded["queue"],
+                case["profile"].as_str(),
+                &case["target"],
+                None,
+                &Default::default(),
+            );
+            let expect = &case["expect"];
+            match (expect.get("ok"), result) {
+                (Some(ok), Ok(Some((command, plan)))) => {
+                    let mut plan = plan;
+                    let plugin = plan["plugin"].as_str().unwrap().to_owned();
+                    plan.as_object_mut().unwrap().remove("plugin");
+                    let mut want = ok["plan"].clone();
+                    let want_plugin = want["plugin"].as_str().unwrap().to_owned();
+                    want.as_object_mut().unwrap().remove("plugin");
+                    if plugin != want_plugin {
+                        mismatches.push(format!("{name}: plugin {plugin} != {want_plugin}"));
+                    }
+                    if command != ok["command"] {
+                        mismatches.push(format!("{name}: command {command} != {}", ok["command"]));
+                    }
+                    if plan != want {
+                        mismatches.push(format!("{name}: plan {plan}\n   != {want}"));
+                    }
+                }
+                (Some(_), Ok(None)) => mismatches.push(format!("{name}: declined to bind")),
+                (Some(_), Err(error)) => mismatches.push(format!("{name}: rejected: {error:#}")),
+                (None, Ok(_)) => mismatches.push(format!(
+                    "{name}: accepted, python rejected with {}",
+                    expect["error"]
+                )),
+                (None, Err(error)) => {
+                    if expect["loose"] == true {
+                        continue;
+                    }
+                    let want = expect["error"].as_str().unwrap();
+                    let want = want.split_once(": ").map_or(want, |(_, m)| m);
+                    if format!("{error:#}") != want {
+                        mismatches.push(format!("{name}: {error:#}\n   != {want}"));
+                    }
+                }
+            }
+        }
+        assert!(mismatches.is_empty(), "\n{}", mismatches.join("\n"));
+    }
+
+    #[test]
+    fn a_pinned_interpreter_is_part_of_the_worker_identity() {
+        let objects: BTreeMap<String, super::super::index::Artifact> = BTreeMap::new();
+        let spec: super::super::Manifest = serde_json::from_value(json!({
+            "abi": 1, "model": "m", "tasks": ["a"], "files": [], "targets": {}, "entrypoint": "p:f"
+        }))
+        .unwrap();
+        let mut objects = objects;
+        for name in [DECLARATION, "p.py"] {
+            objects.insert(
+                name.into(),
+                serde_json::from_value(json!({"source":"/s","sha256":"h","size":1})).unwrap(),
+            );
+        }
+        let entry = Entry { spec, objects, revision: "r".into(), cached_only: false };
+        let queue = json!({"provider":"linux-host","memory_domains":["cpu:0"]});
+        let target = json!({"resident_mib":{"cpu:0":1},"work_mib":{},"session_mib":{}});
+        let plugin = |python: &str, pinned: bool| {
+            let launch = Launch {
+                entry: &entry,
+                root: std::path::Path::new("/r"),
+                python: python.into(),
+                python_pinned: pinned,
+            };
+            let (_, plan) = bind_in(&launch, "cpu:0", &queue, None, &target, None, &Default::default())
+                .unwrap()
+                .unwrap();
+            plan["plugin"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(plugin("/usr/bin/python3", false), "muxrt-model-v1@cpu:0");
+        assert_eq!(
+            plugin("/opt/py 3/bin/python", true),
+            "muxrt-model-v1@cpu:0@python=%2Fopt%2Fpy%203%2Fbin%2Fpython"
+        );
     }
 }

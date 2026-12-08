@@ -6,6 +6,7 @@ mod devices;
 pub(crate) use devices::configure_cuda_pool;
 mod index;
 mod selection;
+mod worker_launch;
 
 use crate::Catalog;
 use anyhow::{ensure, Context, Result};

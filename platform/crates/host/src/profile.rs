@@ -86,17 +86,6 @@ fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
     Ok(domain)
 }
 
-/// Compatibility entry for callers that only have a plan with a physical accelerator queue ID.
-pub fn bootstrap(plan: &Plan) -> Result<Plan> {
-    if plan.memory_profile.is_some() {
-        ensure!(
-            matches!(plan.compute.as_slice(), [device] if contracts::abi1::is_accelerator_domain(device)),
-            "memory profile requires a single physical accelerator"
-        );
-    }
-    bootstrap_budgets(plan)
-}
-
 pub fn bootstrap_for_catalog(cat: &Catalog, plan: &Plan) -> Result<Plan> {
     if plan.memory_profile.is_some() {
         profile_domain(cat, plan)?;

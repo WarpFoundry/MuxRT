@@ -334,7 +334,7 @@ impl Dispatcher {
     pub(super) fn builtin_memory_domain(&self, domain: &str) -> bool {
         self.catalog.live_probe
             && self.catalog.memory_probes.is_none()
-            && (domain == "cpu:0" || domain.starts_with("cuda:GPU-"))
+            && (domain == "cpu:0" || contracts::abi1::is_accelerator_domain(domain))
     }
 
     pub fn observe_headroom(&mut self, started: Instant, mut free: Memory) {
@@ -529,7 +529,7 @@ impl Dispatcher {
     }
 
     pub(super) fn gpu_reserve(&self, domain: &str) -> u64 {
-        if domain.starts_with("cuda:GPU-") {
+        if contracts::abi1::is_accelerator_domain(domain) {
             self.catalog.gpu_reserve_mib
         } else {
             0

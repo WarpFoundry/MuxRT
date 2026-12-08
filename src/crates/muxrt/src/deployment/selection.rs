@@ -74,7 +74,7 @@ pub(super) fn resolve_stages(target: &Value, id: &str, queue: &Value) -> Result<
         return composition.placement(
             &[id.to_owned()],
             &unconditional,
-            contracts::MemoryBacking::fixed(device.cuda_pool_domain(id)?),
+            contracts::MemoryBacking::fixed(device.pool_domain(id)?),
         );
     }
     Ok(Default::default())

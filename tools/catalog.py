@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from runtime.extension import load_module
-from runtime.device_plugins import cuda_pool_domain, discover, host_hooks, host_inventory
+from runtime.device_plugins import discover, host_hooks, host_inventory, pool_domain
 from runtime import model_package
 from composition import device_plugins as builtin_device_plugins
 from deployment import accelerator_class, read_deployment, placement_ids, select, fix_capacity, python_plugin_name
@@ -211,7 +211,7 @@ def build(args):
             device = plan["compute"][0]
             # Legacy adapters may use a physical device directly as the compute queue.
             queue = queues.get(device, {"provider": "", "memory_domains": capacity})
-            if cuda_pool_domain(device, queue) is not None:
+            if pool_domain(device, queue) is not None:
                 plan[field] = profiles[key]
                 matched.add(key)
         if matched != set(profiles):

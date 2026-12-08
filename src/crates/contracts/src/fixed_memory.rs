@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FixedMemory {
-    /// Additional CUDA driver/library headroom above the initialized context.
+    /// Additional device driver/library headroom above the initialized context.
     pub outside_pool_mib: u64,
 }
 
@@ -70,53 +70,99 @@ impl Plan {
     }
 }
 
-/// Host protocol for backing this instance's memory grant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
+/// Host protocol for backing this instance's memory grant. The wire names are frozen in
+/// [`crate::abi1`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemoryBacking {
     Unmanaged,
-    CudaAsyncPool,
+    /// The grant lives in an allocator pool the device provider configures on its pool domain.
+    DevicePool,
     WorkerFixed,
 }
 
 impl MemoryBacking {
     pub fn fixed(pool: Option<&str>) -> Self {
         match pool {
-            Some(_) => Self::CudaAsyncPool,
+            Some(_) => Self::DevicePool,
             None => Self::WorkerFixed,
         }
     }
 }
 
 impl ComputeDevice {
-    pub fn cuda_pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
-        if queue.starts_with("cuda:") && self.memory_domains.iter().any(|d| d == queue) {
-            return Ok(Some(queue));
-        }
-        if self.provider != "cuda" {
+    /// The allocator domain this queue pools memory in, or `None`.
+    ///
+    /// A provider declares it as `pool_domain` on the queue; queues without the declaration
+    /// follow the ABI 1 rule.
+    pub fn pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
+        let Some(value) = self.properties.get("pool_domain") else {
+            return crate::abi1::legacy_pool_domain(self, queue);
+        };
+        if value.is_null() {
             return Ok(None);
         }
-        let mut domains = self
-            .memory_domains
-            .iter()
-            .filter(|d| d.starts_with("cuda:"));
-        let domain = domains
-            .next()
-            .context("CUDA queue has no physical CUDA pool domain")?;
+        let domain = value
+            .as_str()
+            .with_context(|| format!("queue {queue} pool_domain must be a string or null"))?;
         ensure!(
-            domains.next().is_none(),
-            "CUDA queue has ambiguous fixed pool domains"
+            self.memory_domains.iter().any(|d| d == domain),
+            "queue {queue} declares pool domain {domain} outside its memory domains"
         );
         Ok(Some(domain))
     }
 }
 
 impl Catalog {
-    pub fn cuda_pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
-        if let Some(device) = self.compute_devices.get(queue) {
-            return device.cuda_pool_domain(queue);
+    pub fn pool_domain<'a>(&'a self, queue: &'a str) -> Result<Option<&'a str>> {
+        match self.compute_devices.get(queue) {
+            Some(device) => device.pool_domain(queue),
+            None => Ok(crate::abi1::legacy_catalog_pool_domain(self, queue)),
         }
-        // ABI 1 catalogs may have no separate compute inventory.
-        Ok((queue.starts_with("cuda:") && self.devices.contains_key(queue)).then_some(queue))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn queue(row: serde_json::Value) -> ComputeDevice {
+        serde_json::from_value(row).unwrap()
+    }
+
+    #[test]
+    fn a_declared_pool_domain_wins_over_the_abi1_rule() {
+        let row = |pool| {
+            queue(
+                json!({"ready": true, "provider": "acme", "memory_domains": ["acme:0", "cpu:0"],
+                         "pool_domain": pool}),
+            )
+        };
+        assert_eq!(
+            row(json!("acme:0")).pool_domain("q").unwrap(),
+            Some("acme:0")
+        );
+        assert_eq!(row(json!(null)).pool_domain("q").unwrap(), None);
+        assert!(row(json!("acme:1")).pool_domain("q").is_err());
+        let undeclared =
+            queue(json!({"ready": true, "provider": "acme", "memory_domains": ["acme:0"]}));
+        assert_eq!(undeclared.pool_domain("q").unwrap(), None);
+    }
+
+    #[test]
+    fn memory_backing_keeps_its_abi1_wire_names() {
+        for backing in [
+            MemoryBacking::Unmanaged,
+            MemoryBacking::DevicePool,
+            MemoryBacking::WorkerFixed,
+        ] {
+            let wire = serde_json::to_value(backing).unwrap();
+            assert_eq!(wire, json!(backing.wire_name()));
+            assert_eq!(
+                serde_json::from_value::<MemoryBacking>(wire).unwrap(),
+                backing
+            );
+        }
+        assert!(serde_json::from_value::<MemoryBacking>(json!("pooled")).is_err());
     }
 }

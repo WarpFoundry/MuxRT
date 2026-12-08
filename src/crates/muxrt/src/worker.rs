@@ -381,7 +381,7 @@ impl Instance {
         plan.validate_stage_placement(catalog)?;
         let _locks = crate::launch::launch_grant(catalog, plan, need, root)?;
         let pool = if plan.fixed_memory.is_some() || !plan.execution_tiers.is_empty() {
-            catalog.cuda_pool_domain(
+            catalog.pool_domain(
                 plan.compute
                     .first()
                     .context("memory measurement or fixed backing needs a compute queue")?,
@@ -404,7 +404,7 @@ impl Instance {
         root: &Path,
         journal: Journal,
         install: bool,
-        cuda_pool_domain: Option<&str>,
+        pool_domain: Option<&str>,
     ) -> Result<Self> {
         let since = Instant::now();
         let log = WorkerLog::new(journal.clone(), plan);
@@ -413,9 +413,9 @@ impl Instance {
                 crate::prepare_release(plan, root)?;
             }
             let (program, installed) =
-                crate::install::materialize(plugin, plan, root, cuda_pool_domain)?;
+                crate::install::materialize(plugin, plan, root, pool_domain)?;
             let mut peer = Peer::start(&program, &installed, root, log)?;
-            peer.activate(installed, cuda_pool_domain)?;
+            peer.activate(installed, pool_domain)?;
             Ok::<_, anyhow::Error>(peer)
         })();
         match peer {
@@ -424,7 +424,7 @@ impl Instance {
                     .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
                 Ok(Self {
                     peer,
-                    tier_domain: cuda_pool_domain
+                    tier_domain: pool_domain
                         .filter(|_| !plan.execution_tiers.is_empty())
                         .map(str::to_owned),
                     grants: Vec::new(),

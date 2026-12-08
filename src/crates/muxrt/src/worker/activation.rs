@@ -10,7 +10,7 @@ impl Peer {
     pub(super) fn activate(
         &mut self,
         mut plan: Plan,
-        cuda_pool_domain: Option<&str>,
+        pool_domain: Option<&str>,
     ) -> Result<()> {
         let Some(fixed) = &plan.fixed_memory else {
             return self.load_model(&plan);
@@ -28,7 +28,7 @@ impl Peer {
             *plan.resident_mib.entry(domain).or_default() += amount;
         }
         let domain = &plan.compute[0];
-        if let Some(pool) = cuda_pool_domain {
+        if let Some(pool) = pool_domain {
             let mib = peak
                 .get(pool)
                 .context("fixed CUDA plan requires a peak budget for its physical pool")?;

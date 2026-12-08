@@ -2,6 +2,7 @@
 
 import json
 
+from runtime import abi1
 from runtime.plugin_contract import IncompatibleTarget
 
 
@@ -47,7 +48,7 @@ def check_stage_placement(composition, device, warmups, *, backing=None):
             raise ValueError(f"provider {name}: devices must be a list of device IDs or families")
         modes = declaration.get("memory_backings")
         if modes is not None and (not isinstance(modes, list) or any(
-            mode not in ("unmanaged", "cuda-async-pool", "worker-fixed") for mode in modes
+            mode not in abi1.MEMORY_BACKINGS for mode in modes
         )):
             raise IncompatibleTarget(f"invalid memory_backings for provider {name}")
     for stage, slots in composition["stages"].items():

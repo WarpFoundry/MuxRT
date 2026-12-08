@@ -44,6 +44,7 @@ def probe():
                 ready=True, device_class="gpu",
                 worker_env={"CUDA_VISIBLE_DEVICES": uuid.strip()},
                 memory_domains=[key, "cpu:0"],
+                pool_domain=key,
                 features=[
                     "cuda",
                     "sm_" + cc.strip().replace(".", ""),

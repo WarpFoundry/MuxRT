@@ -2,6 +2,7 @@
 mod stage_composition;
 pub use stage_composition::{validate_probe_cases, StageBindings, StageComposition};
 mod execution;
+pub mod abi1;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
 pub use fixed_memory::{FixedMemory, MemoryBacking};

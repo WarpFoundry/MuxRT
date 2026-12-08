@@ -12,10 +12,8 @@ py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.line
 py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.verification
 py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.devices.cuda.kv_pages
 py-platform-vendor src/runtime/checkpoint_weights.py
-py-platform-vendor src/runtime/device_plugins.py
 py-platform-vendor src/runtime/kv_pages.py
 py-platform-vendor src/runtime/placement.py
-py-platform-vendor src/runtime/planning/stage_placement.py
 py-platform-vendor src/runtime/python_identity.py
 py-platform-vendor src/runtime/weight_renewal.py
 py-platform-vendor src/runtime/worker_memory.py
@@ -27,10 +25,4 @@ rust-host-vendor src/crates/muxrt/src/launch_leases.rs
 rust-host-vendor src/crates/muxrt/src/probe.rs
 rust-host-vendor src/crates/muxrt/src/profile.rs
 rust-host-vendor src/crates/muxrt/src/profile/identity.rs
-rust-host-vendor src/crates/muxrt/src/worker.rs
 rust-host-vendor src/crates/muxrt/src/worker/activation.rs
-rust-platform-vendor src/crates/contracts/src/execution_tier.rs
-rust-platform-vendor src/crates/contracts/src/fixed_memory.rs
-rust-platform-vendor src/crates/contracts/src/plan_validation.rs
-rust-platform-vendor src/crates/dispatch/src/queue/headroom.rs
-rust-platform-vendor src/crates/plugin-core/src/composition.rs

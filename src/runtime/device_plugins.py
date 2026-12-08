@@ -3,26 +3,28 @@ import json
 from pathlib import Path
 import subprocess
 
+from runtime import abi1
 from runtime.extension import IncompatibleTarget, load_module
 
 
-def cuda_pool_domain(device, queue):
-    """Resolve the allocator domain exposed by this compute queue."""
-    domains = queue["memory_domains"]
-    if device.startswith("cuda:") and device in domains:
-        return device
-    if queue["provider"] == "cuda":
-        pools = [domain for domain in domains if domain.startswith("cuda:")]
-        if len(pools) != 1:
-            raise IncompatibleTarget(f"{device} requires one physical CUDA pool domain")
-        return pools[0]
-    return None
+def pool_domain(device, queue):
+    """The allocator domain this compute queue pools memory in, or ``None``.
+
+    A provider declares it as ``pool_domain`` on the queue; queues without the declaration
+    follow the ABI 1 rule.
+    """
+    if "pool_domain" not in queue:
+        return abi1.legacy_pool_domain(device, queue)
+    domain = queue["pool_domain"]
+    if domain is not None and domain not in queue["memory_domains"]:
+        raise IncompatibleTarget(f"{device} declares pool domain {domain} outside its memory domains")
+    return domain
 
 
 def memory_backing(device, queue, fixed):
     if not fixed:
         return "unmanaged"
-    return "cuda-async-pool" if cuda_pool_domain(device, queue) is not None else "worker-fixed"
+    return abi1.DEVICE_POOL_BACKING if pool_domain(device, queue) is not None else "worker-fixed"
 
 
 def _load_provider(path, external):

@@ -79,7 +79,7 @@ fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
     let [queue] = plan.compute.as_slice() else {
         anyhow::bail!("memory profile requires a single CUDA GPU");
     };
-    let domain = cat.cuda_pool_domain(queue)?
+    let domain = cat.pool_domain(queue)?
         .filter(|domain| domain.starts_with("cuda:GPU-"))
         .context("memory profile requires a single CUDA GPU")?;
     plan.validate_stage_placement(cat)?;

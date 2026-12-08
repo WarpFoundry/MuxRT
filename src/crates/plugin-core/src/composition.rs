@@ -17,7 +17,7 @@ pub struct Import {
 #[derive(Clone, Debug)]
 pub struct Export {
     pub offers: Contract,
-    /// Exact devices (`cuda:0`) or device families (`cuda`).
+    /// Exact devices (`gpu:0`) or device families (`gpu`).
     pub devices: Vec<String>,
     /// Slots of other nodes that must be bound with exactly this contract.
     pub requires_slots: BTreeMap<String, BTreeMap<String, Contract>>,

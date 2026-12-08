@@ -32,6 +32,9 @@ REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products",
 # separately for its device code.
 PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime"]
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
+# Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
+# format, so these two modules -- and only these -- may spell it.
+ABI1_COMPAT = {"src/runtime/abi1.py", "src/crates/contracts/src/abi1.rs"}
 PLUGIN_PATH = re.compile(r"(src/plugins|plugins/devices|\bplugins\.[a-z_]+)")
 
 
@@ -77,7 +80,7 @@ def python_violations():
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 if PLUGIN_PATH.search(node.value):
                     found.add(f"py-platform-names-plugin {rel(path)}")
-                if VENDOR.search(node.value):
+                if VENDOR.search(node.value) and rel(path) not in ABI1_COMPAT:
                     found.add(f"py-platform-vendor {rel(path)}")
     for path in files(PLUGIN_PY, ".py"):
         tree = ast.parse(path.read_text(), str(path))
@@ -122,7 +125,7 @@ def rust_violations(packages):
                 found.add(f"rust-platform-depends-on {name} {dep['name']}")
         src = Path(by_name[name]["manifest_path"]).parent / "src"
         for path in sorted(src.rglob("*.rs")):
-            if VENDOR.search(production_source(path)):
+            if rel(path) not in ABI1_COMPAT and VENDOR.search(production_source(path)):
                 found.add(f"rust-platform-vendor {rel(path)}")
     # The host runtime part of ``muxrt``: everything outside the device plugin modules.
     if "muxrt" in by_name:

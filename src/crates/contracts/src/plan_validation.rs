@@ -9,7 +9,7 @@ impl Plan {
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
         let backing = if self.stage_composition.is_some() && self.fixed_memory.is_some() {
             MemoryBacking::fixed(
-                catalog.cuda_pool_domain(self.compute.first().context("missing compute queue")?)?,
+                catalog.pool_domain(self.compute.first().context("missing compute queue")?)?,
             )
         } else {
             MemoryBacking::Unmanaged
@@ -58,7 +58,7 @@ impl Plan {
         );
         self.validate_stage_placement(catalog)?;
         if !self.execution_tiers.is_empty() {
-            let domain = catalog.cuda_pool_domain(&self.compute[0])?;
+            let domain = catalog.pool_domain(&self.compute[0])?;
             ensure!(
                 domain.is_some_and(|d| self.valid_tiers_on_domain(d)),
                 "invalid execution tiers in plan {id}"

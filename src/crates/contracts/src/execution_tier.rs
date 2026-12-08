@@ -63,7 +63,7 @@ impl Plan {
 
     pub(crate) fn valid_tiers_on_domain(&self, domain: &str) -> bool {
         let mut ids = BTreeSet::new();
-        if self.compute.len() != 1 || !domain.starts_with("cuda:GPU-") {
+        if self.compute.len() != 1 || !crate::abi1::is_accelerator_domain(domain) {
             return false;
         }
         self.execution_tiers.iter().enumerate().all(|(i, tier)| {

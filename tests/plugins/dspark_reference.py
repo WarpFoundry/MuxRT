@@ -9,7 +9,7 @@ from deepspec.eval.dspark.evaluator import Qwen3DSparkEvaluator
 from deepspec.modeling.dspark.qwen3 import Qwen3DSparkModel
 from transformers import Qwen3Config, Qwen3ForCausalLM
 
-from plugins.decoding.dspark import DSpark
+from plugins.llm.decoding.dspark import DSpark
 
 
 class DSparkVerification(unittest.TestCase):
@@ -30,7 +30,7 @@ class DSparkVerification(unittest.TestCase):
         cls.draft = Qwen3DSparkModel(draft_cfg).eval()
 
     def test_bound_draft_cache_owns_each_session_and_rejects_excess_context_at_open(self):
-        from plugins.decoding.draft_cache import DensePrefixCache
+        from plugins.llm.decoding.draft_cache import DensePrefixCache
         from runtime.extension import PlanInputMismatch
 
         allocated = []

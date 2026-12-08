@@ -75,7 +75,7 @@ plugins/        按能力分类，保持不变
   decoding/  devices/  memory/  operators/  tasks/  transport/  http/
 ```
 
-**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `decoding` 为 `["llm"]`，`http.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`http.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.http.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
+**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `decoding` 为 `["llm"]`，`http.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`http.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
 
 **不按模型类型移动目录。** 原设计曾写 `plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；`src/` 中也没有按模型类型归属的代码（仅 `decoding/dspark.py` 出现模型名，属于解码能力）。现有的按能力分类已经符合"平台层 / 插件层"的划分，不再移动；模型类型维度由上面的 `model_types` 声明承担。
 

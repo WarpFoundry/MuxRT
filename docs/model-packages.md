@@ -42,7 +42,7 @@ ID has exactly one owner across both registration mechanisms.
 
 An iteration can propose a sequence or tree, call the package's matching target verification kernel, and commit the verified path before yielding at a scheduler safe point. Keep transient state in that session. For a hybrid target, restoring KV length can also require restoring recurrent state and convolution tails at the accepted position. A correction or bonus token pending its next target forward must be consumed exactly once. Learned heads, target activation taps, topology, fused kernels and graph capture belong in the compatible target/decoder pair. `step_with_budget(state, budget_ms)` can bound the next round using the model's own measured costs and acceptance. Benchmark plain and accelerated profiles under their actual declared grants.
 
-For linear greedy verification with host-visible token IDs, `plugins.decoding.verification.greedy_commit(proposals, target_ids, remaining, stop_ids)` returns the emitted tokens and accepted draft length. Previously published packages can keep importing this function from `runtime.speculation`. Supply one target prediction per proposal and the extra bonus prediction. Implementations with device-resident tokens can implement this rule in a fused operation; trees and sampled decoding supply their own acceptance rule. The executable regression fixture exercises a forced mismatch, cache truncation, independent installation and a failing startup probe. [Regression](../tests/plugins/speculative_package.py)
+For linear greedy verification with host-visible token IDs, `plugins.llm.decoding.verification.greedy_commit(proposals, target_ids, remaining, stop_ids)` returns the emitted tokens and accepted draft length. Previously published packages can keep importing this function from `runtime.speculation`. Supply one target prediction per proposal and the extra bonus prediction. Implementations with device-resident tokens can implement this rule in a fused operation; trees and sampled decoding supply their own acceptance rule. The executable regression fixture exercises a forced mismatch, cache truncation, independent installation and a failing startup probe. [Regression](../tests/plugins/speculative_package.py)
 
 ### Package-selected task execution
 
@@ -196,9 +196,9 @@ JSONL
 | `platform/crates/contracts`、`platform/crates/dispatch` | 模型计划、任务能力和硬件约束；队列、物理资源账本与可替换调度策略 |
 | `platform/crates/host` | 嵌入式 Rust SDK、本机服务、实例生命周期、独立 worker 通信、按摘要缓存的制品 |
 | External Qwen model package and native block | 自研混合注意力与递归前向、分层放置、按张量驻留与传输、每会话的状态、语言／决策头 |
-| `plugins/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
+| `plugins/llm/decoding` | 可选草稿模块。计划中 `options.draft.path` 指向插件文件，目标端验证并提交接受的前缀 |
 | `plugins/devices` | 实例本地 CUDA 图缓存。用 `options.cuda_graph_buckets=[1,2,4]` 开启常驻词表投影的捕获与重放 |
-| `plugins/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
+| `plugins/common/memory` | 可选 n-gram 记忆。模型须提供 `muxrt-ngram-gate-v1` 描述、词表映射、表和学习投影。由 `options.engram` 指定 |
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
@@ -628,7 +628,7 @@ The generic Python package worker resolves callable exports for the model, selec
 
 A worker can reuse graph-owned output buffers within a synchronous turn. The package consumes borrowed tensors before their producer replays. A resumable session must own or pin every tensor it will need after returning to the scheduler, including views such as the pending token anchor. Direct single-round entry points have the same lifetime boundary. For example, an MTP package consumes verified hidden states in the next draft round and copies only the last live prefix before yielding. Both the captured graph and its persistent input buffers belong to the worker instance. [Interleaved MTP validation](../tests/evidence/stage-composition/whole-release/mtp-turn-ownership/README.md)
 
-A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../plugins/decoding/dspark.py) · [Draft storage](../plugins/decoding/draft_cache.py)
+A DSpark release can expose a request-local draft cache in its proposal stage. The package installs the factory as `target.new_dspark_draft_cache(capacity)` before attaching the decoder. The adapter checks the tokenized input length plus requested output against the plan context at open, and passes that length plus the proposal width as the capacity. Each session owns its allocation and truncates speculative rows to the committed prefix. The default DSpark path uses the draft model's dynamic cache. The fixed grant must cover all admitted sessions. [Decoder](../plugins/llm/decoding/dspark.py) · [Draft storage](../plugins/llm/decoding/draft_cache.py)
 
 A dense tree verifier can keep a device pointer table for its resident KV columns. The configured graph owns the table and the tensors it addresses. On an accepted sibling path, the model package copies the selected columns before publishing the committed prefix. The dispatcher sees the same verified progress and fixed grant. The DSpark release prepares the position-independent CUDA operator during startup. [Short and long timing](../tests/evidence/stage-composition/whole-release/tree-column-storage/long/README.md) · [Session ownership and admission](../tests/evidence/stage-composition/whole-release/tree-column-storage/sessions.md)
 
@@ -646,7 +646,7 @@ Each repeated step must fit the current workspace grant and commit its device wo
 
 #### Retaining a device buffer across a yield
 
-A Python release may select the installed factory `plugins.memory.deferred_snapshot:DeferredSnapshot` for a stage with the version 1 contract `muxrt.stage-buffer-snapshot`. A stage that replays into reusable storage can keep a suspended value in place until the next write. Bind one handle per physical buffer in each worker activation. The release supplies allocation and copy operations for its device.
+A Python release may select the installed factory `plugins.common.memory.deferred_snapshot:DeferredSnapshot` for a stage with the version 1 contract `muxrt.stage-buffer-snapshot`. A stage that replays into reusable storage can keep a suspended value in place until the next write. Bind one handle per physical buffer in each worker activation. The release supplies allocation and copy operations for its device.
 
 ```python
 snapshot = factory(buffer, reserve=allocate_like, copy=copy_into)
@@ -661,7 +661,7 @@ consume(buffer)
 
 The package serializes all writers and orders device work on the same stream or by equivalent fences. Every write to an alias must obey the same handle. `hold()` reserves independent scratch within the fixed grant immediately. The yielded reservation reports capacity. Read the result from the original buffer after resumption. Closing the suspended generator drops its reservation and leaves the current writer's value intact. Profile both a spill and a restore during warmup. A package with independent session buffers can keep its existing ownership scheme.
 
-The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../tests/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../plugins/memory/deferred_snapshot.py)
+The split speech example requires an encoder that declares `snapshot="before-write"` on its forward contract. The resolver checks this dependency before running release code. The worker binds the factory at load. Graph replay, preservation and restoration stay in the worker. [Package declaration](../tests/benchmarks/stage_composition/whisper_package.py) · [Memory provider](../plugins/common/memory/deferred_snapshot.py)
 
 #### Configuration and live handles during activation
 
@@ -735,7 +735,7 @@ use a narrower capture that left recurrent attention eager. [CUDA qualification]
 
 ### Python worker result encoding
 
-A Python target may set `"result_encoder": "plugins.transport.numeric_json:encode"`
+A Python target may set `"result_encoder": "plugins.common.transport.numeric_json:encode"`
 in its manifest. The resolver records the selection in the execution plan. The standard package worker and package scripts using
 `runtime.task_worker.serve` import the selected callable once, before accepting
 inference requests. The host checks the selected encoder against the worker’s

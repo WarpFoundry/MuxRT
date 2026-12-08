@@ -28,7 +28,7 @@
 | 放置与传输 | 运行时跟踪张量存储与引用；调度侧按实际物理域预留迁移空间并结算。NPU 共享主存与 GPU 竞争的步间用例再次通过。[实例放置](../platform/python/runtime/placement.py) · [迁移](../platform/crates/dispatch/src/queue/relocation.rs) |
 | 运行时缓存管理 | 逻辑前缀、物理 KV 页与主存快照有独立所有者。调度器只消费额度、占用和可归还量。主存缓冲区前缀测试通过。[前缀索引](../platform/python/runtime/prefix_cache.py) · [物理页](../platform/python/runtime/kv_pages.py) |
 | 设备后端与算子 | 图、设备命令、完成事件归具体后端。各设备队列可以共享物理域；内置余量探测与 CUDA 保留量仍有设备命名约定，接入具有新内存域的设备时需要复核。[设备插件](../plugins/devices) · [余量计算](../platform/crates/dispatch/src/queue/headroom.rs) |
-| 可选解码与模型扩展 | 草稿提议与目标验证存在独立边界。此次审查沿用现有插件结果，工作量集中于调度。[草稿插件](../plugins/decoding) |
+| 可选解码与模型扩展 | 草稿提议与目标验证存在独立边界。此次审查沿用现有插件结果，工作量集中于调度。[草稿插件](../plugins/llm/decoding) |
 | 设备发现、制品与实例管理 | 插件负责发现，制品准备和实例生命周期有独立入口。单实例故障与其他实例的行为需通过服务路径核对，单个模型前向成功只能证明模型可执行。[制品处理](../platform/crates/host/src/install.rs) · [实例管理](../platform/crates/host/src/service/actor.rs) |
 
 接入层的 HTTP、Unix socket 和 SDK 分别承担协议适配、服务传输和应用调用。日志模块记录各状态所有者发布的事件。此次复验了外部 HTTP 适配器替换、SDK 日志和查询流量下的实际派发。[HTTP 接入](../platform/python/runtime/http_access.py) · [服务传输](../platform/crates/host/src/service/transport.rs) · [日志](../platform/crates/host/src/journal.rs)

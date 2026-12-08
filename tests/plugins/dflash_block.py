@@ -8,7 +8,7 @@ _REPO = Path(__file__).resolve().parents[2]
 
 sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
 
-from plugins.decoding.dflash_block import DFlash
+from plugins.llm.decoding.dflash_block import DFlash
 
 
 class BlockDecoding(unittest.TestCase):
@@ -100,7 +100,7 @@ class BlockDecoding(unittest.TestCase):
 
     def test_finite_budget_yields_before_another_indivisible_round(self):
         from unittest.mock import patch
-        from plugins.decoding.dflash_block import Session
+        from plugins.llm.decoding.dflash_block import Session
 
         engine = DFlash(SimpleNamespace(speculative_target=self.model), self.plugin.draft, 4, 4)
         now = 0.0
@@ -111,20 +111,20 @@ class BlockDecoding(unittest.TestCase):
             now += .030
             session.emitted += 2
 
-        with patch.object(engine, "round", advance), patch("plugins.decoding.dflash_block.perf_counter", lambda: now):
+        with patch.object(engine, "round", advance), patch("plugins.llm.decoding.dflash_block.perf_counter", lambda: now):
             for budget, count in [(42, 2), (0, 2), (75, 4), (None, 8)]:
                 reply = engine.step_with_budget(state, budget)
                 self.assertEqual(reply["work"]["count"], count)
 
     def test_arrival_hint_returns_after_a_committed_round(self):
         from unittest.mock import patch
-        from plugins.decoding.dflash_block import Session
+        from plugins.llm.decoding.dflash_block import Session
 
         engine = DFlash(SimpleNamespace(speculative_target=self.model), self.plugin.draft, 4, 4)
         state = Session(emitted=1, cap=100, ended=False, last_round_s=0.)
         def advance(session):
             session.emitted += 2
-        with patch.object(engine, "round", advance), patch("plugins.decoding.dflash_block.yield_requested", return_value=True):
+        with patch.object(engine, "round", advance), patch("plugins.llm.decoding.dflash_block.yield_requested", return_value=True):
             self.assertEqual(engine.step_with_budget(state, None)["work"]["count"], 2)
         with patch.object(engine, "round", advance):
             self.assertEqual(engine.step_with_budget(state, None)["work"]["count"], 8)
@@ -284,7 +284,7 @@ class BlockDecoding(unittest.TestCase):
 
     def test_buffered_draft_overwrites_rejected_suffix_in_place(self):
         import torch
-        from plugins.decoding.dflash_block import DenseDraftCache
+        from plugins.llm.decoding.dflash_block import DenseDraftCache
 
         cache = DenseDraftCache(8)
         # K/V arrive with heads before time and need not be contiguous.

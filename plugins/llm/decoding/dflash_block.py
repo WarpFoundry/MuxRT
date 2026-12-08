@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from plugin_sdk.cooperation import yield_requested
-from plugins.decoding.draft_cache import DenseDraftCache
+from plugins.llm.decoding.draft_cache import DenseDraftCache
 from plugin_sdk.extension import PlanInputMismatch
 from time import perf_counter, perf_counter_ns
 
@@ -50,14 +50,14 @@ class DFlash:
                 raise ValueError("buffered DFlash drafts require full-attention layers")
         self.parents = ()
         if sibling_count or continuation_length:
-            from plugins.decoding.verification import branch_layout
+            from plugins.llm.decoding.verification import branch_layout
             nodes = sibling_count or continuation_length
             if (sibling_count and continuation_length) or not 0 < nodes < width or self.min_width != width:
                 raise ValueError("DFlash alternatives require a fixed draft width and valid fork count")
             if continuation_length and not callable(getattr(draft, "propose_from_hidden", None)):
                 raise ValueError("a draft continuation needs a path-conditioned proposer")
             lengths = (continuation_length,) if continuation_length else (1,) * sibling_count
-            from plugins.decoding.tree_rows import TreeRows
+            from plugins.llm.decoding.tree_rows import TreeRows
             self.parents = branch_layout(width - 1, lengths)
             self.tree_rows = TreeRows(self.parents, self.target.device)
         self.children = self.tree_rows.children if self.parents else []
@@ -188,7 +188,7 @@ class DFlash:
 
     def verify_tree(self, s, anchor, best, alternate):
         import torch
-        from plugins.decoding.verification import greedy_tree_commit
+        from plugins.llm.decoding.verification import greedy_tree_commit
 
         nodes = torch.cat((anchor, best, alternate), dim=1)
         prediction, taps = s.target_cache.verify(nodes)
@@ -262,7 +262,7 @@ class DFlash:
             result = self.target(ids, past_key_values=s.target_cache.cache, use_cache=True,
                                  position_ids=s.position[:, start:start + width], output_hidden_states=True)
             prediction = result.logits.argmax(-1)
-        from plugins.decoding.verification import greedy_commit
+        from plugins.llm.decoding.verification import greedy_commit
         pair = torch.cat((ids[:, 1:], prediction), dim=1)[0].tolist()
         emitted, accepted = greedy_commit(pair[:width-1], pair[width-1:], s.cap-s.emitted, s.stop)
         produced = len(emitted)

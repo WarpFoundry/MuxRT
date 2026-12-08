@@ -24,7 +24,7 @@ pub const ANY_MODEL_TYPE: &str = "*";
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
-    /// Stable unit ID, lowercase, dot- or dash-separated: `http.openai`.
+    /// Stable unit ID, lowercase, dot- or dash-separated: `protocols.openai`.
     pub id: String,
     pub abi: u32,
     /// The Python package the unit owns, under `plugins`.
@@ -359,7 +359,7 @@ mod tests {
         let set = |import| check_set(&[host.clone(), shared.clone(), npu(import)]);
         assert!(error(set("plugins.devices.host.private")).contains("does not export"));
         assert!(error(set("plugins.devices.private")).contains("plugin shared does not export"));
-        assert!(error(set("plugins.tasks.one_shot")).contains("no plugin owns"));
+        assert!(error(set("plugins.common.tasks.one_shot")).contains("no plugin owns"));
     }
 
     #[test]

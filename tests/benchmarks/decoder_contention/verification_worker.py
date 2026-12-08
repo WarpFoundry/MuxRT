@@ -10,7 +10,7 @@ def main():
     entry, recording, output = map(Path, sys.argv[1:4])
     timing = sys.argv[4:] == ["--graph-timing"]
     sys.path[:0] = [str(entry.parent), str(entry.parents[1])]
-    from plugins.decoding import verification
+    from plugins.llm.decoding import verification
 
     if timing:
         import torch

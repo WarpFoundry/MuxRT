@@ -20,10 +20,10 @@ def probe(root, module):
 
 class PluginProfileDependencies(unittest.TestCase):
     def test_bundled_decoders_have_independent_dependency_sets(self):
-        modules = probe(SCRIPT.parent.parent, "plugins.decoding.dflash_block")["python_modules"]
+        modules = probe(SCRIPT.parent.parent, "plugins.llm.decoding.dflash_block")["python_modules"]
         for helper in ("draft_cache", "tree_rows", "verification"):
-            self.assertIn("plugins.decoding." + helper, modules)
-        self.assertNotIn("plugins.decoding.dspark", modules)
+            self.assertIn("plugins.llm.decoding." + helper, modules)
+        self.assertNotIn("plugins.llm.decoding.dspark", modules)
 
     def test_selected_closure_with_cycles_and_inactive_providers(self):
         for zipped in (False, True):

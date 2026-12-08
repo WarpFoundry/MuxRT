@@ -123,7 +123,7 @@ def stage(source, destination, encoder="eager", decoder_turn_steps=1, report_onc
         composition["providers"][provider] = dict(offers=contract, devices=["cuda"],
                                                   requires_slots={"encode": {"forward": forward}})
         target["stage_entrypoints"][provider] = dict(
-            source="installed", entrypoint="plugins.memory.deferred_snapshot:DeferredSnapshot")
+            source="installed", entrypoint="plugins.common.memory.deferred_snapshot:DeferredSnapshot")
 
     if decoder_graph is not None:
         if architecture is None or target["worker_options"].get("weight_stream_mib"):

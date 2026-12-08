@@ -26,7 +26,7 @@ async def replay(python, folder, *, numeric_encoder=False):
         spec = definition((package / "muxrt_model.py").read_bytes())
         spec["files"].append("muxrt_model.py")
         spec["entrypoint"] = "muxrt_model:load_model"
-        spec["targets"]["cuda"]["result_encoder"] = "plugins.transport.numeric_json:encode"
+        spec["targets"]["cuda"]["result_encoder"] = "plugins.common.transport.numeric_json:encode"
         (package / "muxrt_model.json").write_text(json.dumps(spec))
     config = catalog(package, "--python", python)
     plan, = config["plans"]
@@ -87,5 +87,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         result = asyncio.run(replay(args.python.resolve(), Path(tmp), numeric_encoder=args.numeric_encoder))
     if args.numeric_encoder:
-        result["frame_encoder"] = "plugins.transport.numeric_json:encode"
+        result["frame_encoder"] = "plugins.common.transport.numeric_json:encode"
     args.report.write_text(json.dumps(result, indent=2) + "\n")

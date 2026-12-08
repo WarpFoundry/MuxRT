@@ -337,7 +337,7 @@ def load_model(context):
             plan = dict(compute=["cpu:0"], stage_bindings=selected,
                         plugin_warmups={"speculative_decoding": {}},
                         options=dict(entry=str(entry), revision="test", speculative_decoding=dict(
-                            source="installed", entrypoint="plugins.decoding.prompt_lookup:bind")))
+                            source="installed", entrypoint="plugins.llm.decoding.prompt_lookup:bind")))
             job = dict(id="sample", task="spec-generate", input={"input_ids": [2], "max_new_tokens": 1})
             commands = [dict(op="load", plan=plan), dict(op="open", request=job),
                         dict(op="tick", id=job["id"]), dict(op="unload")]

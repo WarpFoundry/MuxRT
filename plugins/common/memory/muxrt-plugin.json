@@ -1,7 +1,7 @@
 {
-  "id": "memory",
+  "id": "common.memory",
   "abi": 1,
-  "package": "plugins.memory",
+  "package": "plugins.common.memory",
   "model_types": [
     "*"
   ],

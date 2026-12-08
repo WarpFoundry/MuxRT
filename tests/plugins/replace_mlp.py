@@ -16,7 +16,7 @@ g = TextGraph(a.model, model_sources / "build/muxrt_native.so", "cuda", 2200)
 ids = [1, 21, 42]
 ref, _ = g.forward(ids)
 g.register_mlp(
-    {"path": str(root / "plugins/operators/swiglu.py"), "layers": [len(g.types) - 1]}
+    {"path": str(root / "plugins/llm/operators/swiglu.py"), "layers": [len(g.types) - 1]}
 )
 out, _ = g.forward(ids)
 torch.testing.assert_close(out, ref, rtol=0, atol=0)

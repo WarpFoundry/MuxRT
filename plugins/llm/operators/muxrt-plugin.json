@@ -1,7 +1,7 @@
 {
-  "id": "operators",
+  "id": "llm.operators",
   "abi": 1,
-  "package": "plugins.operators",
+  "package": "plugins.llm.operators",
   "model_types": [
     "llm"
   ],

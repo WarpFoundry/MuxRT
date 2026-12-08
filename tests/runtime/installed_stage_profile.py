@@ -129,7 +129,7 @@ def trial(root, python, binary, *, helper=False, provider_helper=False, cached_b
         worker["profile_identity_args"] = [str(runtime / "python_identity.py")]
         loader = runtime / "release_modules.py"
         if change_verifier:
-            loader = runtime.parent / "plugins/decoding/verification.py"
+            loader = runtime.parent / "plugins/llm/decoding/verification.py"
         original = loader.read_text()
         if change_sampler:
             sampler = runtime.parent / "plugins/devices/cuda/profile_memory.py"

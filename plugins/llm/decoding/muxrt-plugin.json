@@ -1,7 +1,7 @@
 {
-  "id": "decoding",
+  "id": "llm.decoding",
   "abi": 1,
-  "package": "plugins.decoding",
+  "package": "plugins.llm.decoding",
   "model_types": [
     "llm"
   ],

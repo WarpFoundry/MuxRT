@@ -1,7 +1,7 @@
 {
-  "id": "transport",
+  "id": "common.transport",
   "abi": 1,
-  "package": "plugins.transport",
+  "package": "plugins.common.transport",
   "model_types": [
     "*"
   ],

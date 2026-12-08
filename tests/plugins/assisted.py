@@ -7,7 +7,7 @@ import unittest
 _REPO = Path(__file__).resolve().parents[2]
 
 sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
-from plugins.decoding.assisted import AssistedDecoder, DraftSession
+from plugins.llm.decoding.assisted import AssistedDecoder, DraftSession
 
 
 class AssistedTest(unittest.TestCase):

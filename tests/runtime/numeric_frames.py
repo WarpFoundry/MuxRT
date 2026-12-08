@@ -14,7 +14,7 @@ from runtime.forward import ModelOutputError
 from runtime.worker_frames import encode_frame, encode_reply
 
 try:
-    from plugins.transport.numeric_json import encode
+    from plugins.common.transport.numeric_json import encode
 except ModuleNotFoundError as exc:
     if exc.name != "pydantic_core":
         raise

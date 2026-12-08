@@ -44,7 +44,7 @@ class SpeculativeTree(unittest.TestCase):
             import torch
         except ImportError:
             self.skipTest("device row selection needs the optional torch worker")
-        from plugins.decoding.tree_rows import TreeRows
+        from plugins.llm.decoding.tree_rows import TreeRows
 
         tree = TreeRows(self.parents, "cpu")
         self.assertEqual(tree.children, self.children)

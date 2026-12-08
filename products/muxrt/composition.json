@@ -12,13 +12,13 @@
     "devices.host",
     "devices.intel-npu",
     "devices.shared",
-    "decoding",
-    "memory",
-    "operators",
-    "tasks",
-    "transport",
-    "http.anthropic",
-    "http.native",
-    "http.openai"
+    "llm.decoding",
+    "common.memory",
+    "llm.operators",
+    "common.tasks",
+    "common.transport",
+    "protocols.anthropic",
+    "protocols.native",
+    "protocols.openai"
   ]
 }

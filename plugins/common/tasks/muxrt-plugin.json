@@ -1,7 +1,7 @@
 {
-  "id": "tasks",
+  "id": "common.tasks",
   "abi": 1,
-  "package": "plugins.tasks",
+  "package": "plugins.common.tasks",
   "model_types": [
     "*"
   ],

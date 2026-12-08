@@ -1,6 +1,6 @@
 # DSpark on a local Qwen3 target
 
-The MuxRT plugin binds to a package exposing its causal model as `speculative_target`. It uses the separately installed DeepSpec drafter, its selected hidden layers and learned confidence head. The target supplies SDPA forward, logits and a cache that supports prefix rollback. The tested profile is batch 1, greedy decoding, a linear draft block and a single device. Each scheduler step performs either prefill or one verification round. The implementation lives in [the optional decoder](../../../plugins/decoding/dspark.py).
+The MuxRT plugin binds to a package exposing its causal model as `speculative_target`. It uses the separately installed DeepSpec drafter, its selected hidden layers and learned confidence head. The target supplies SDPA forward, logits and a cache that supports prefix rollback. The tested profile is batch 1, greedy decoding, a linear draft block and a single device. Each scheduler step performs either prefill or one verification round. The implementation lives in [the optional decoder](../../../plugins/llm/decoding/dspark.py).
 
 For a separately installed decoder, install the same Python module as `dspark` into the model worker environment, set `"source":"installed"` on the decoder entrypoint and keep its checkpoint in the verified package. The packaged profile copies the module into the release. Both routes use `dspark:bind`.
 

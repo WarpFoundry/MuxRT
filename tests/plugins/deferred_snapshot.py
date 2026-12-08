@@ -2,7 +2,7 @@
 
 import unittest
 
-from plugins.memory.deferred_snapshot import DeferredSnapshot
+from plugins.common.memory.deferred_snapshot import DeferredSnapshot
 
 
 class DeferredSnapshotTests(unittest.TestCase):

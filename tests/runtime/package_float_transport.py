@@ -52,7 +52,7 @@ async def replay(python, folder, *, numeric_encoder=False):
                 targets={"cuda": {"resident_mib": {"$device": 384, "cpu:0": 768},
                                   "work_mib": {"$device": 1}, "session_mib": {}}})
     if numeric_encoder:
-        spec["targets"]["cuda"]["result_encoder"] = "plugins.transport.numeric_json:encode"
+        spec["targets"]["cuda"]["result_encoder"] = "plugins.common.transport.numeric_json:encode"
     (package / "muxrt_model.py").write_text("MUXRT_MODEL = " + repr(spec) + "\n" + MODEL)
     config = catalog(package, "--python", python)
     plan, = config["plans"]
@@ -83,6 +83,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         result = asyncio.run(replay(args.python.resolve(), Path(tmp), numeric_encoder=args.numeric_encoder))
     if args.numeric_encoder:
-        result["frame_encoder"] = "plugins.transport.numeric_json:encode"
+        result["frame_encoder"] = "plugins.common.transport.numeric_json:encode"
     args.report.write_text(json.dumps(result, indent=2) + "\n")
     assert all(n == 0 for key in ("http", "sdk") for n in result[key].values()), result

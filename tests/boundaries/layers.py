@@ -362,7 +362,7 @@ class Boundaries(unittest.TestCase):
         for model_type in composition.model_types():
             units = composition.for_model_type(model_type)
             self.assertTrue(any("device" in m for m in units), f"{model_type}: no device")
-            self.assertTrue(any(m["package"].startswith("plugins.http.") for m in units),
+            self.assertTrue(any(m["package"].startswith("plugins.protocols.") for m in units),
                             f"{model_type}: no HTTP protocol")
 
 

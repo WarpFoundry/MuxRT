@@ -92,7 +92,7 @@ def device_inventories(root=ROOT):
 def http_adapters(root=ROOT):
     """`protocol -> adapter entry file` for shipped HTTP protocol units, sorted by protocol."""
     return dict(sorted((m["root"].name, _module(m, "adapter")) for m in shipped(root)
-                       if m["package"].startswith("plugins.http.") and "adapter" in m["exports"]))
+                       if m["package"].startswith("plugins.protocols.") and "adapter" in m["exports"]))
 
 
 def device_native(provider, suffix, root=ROOT):

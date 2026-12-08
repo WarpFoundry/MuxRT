@@ -1,9 +1,9 @@
 {
-  "id": "http.native",
+  "id": "protocols.anthropic",
   "abi": 1,
-  "package": "plugins.http.native",
+  "package": "plugins.protocols.anthropic",
   "model_types": [
-    "*"
+    "llm"
   ],
   "exports": [
     "adapter"

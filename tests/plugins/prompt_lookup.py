@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 _REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(_REPO / "platform/python"), str(_REPO)]
-from plugins.decoding.prompt_lookup import Continuations, LookupDecoder
+from plugins.llm.decoding.prompt_lookup import Continuations, LookupDecoder
 
 
 class Lookup(unittest.TestCase):

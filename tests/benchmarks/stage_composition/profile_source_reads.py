@@ -36,8 +36,8 @@ def compare(paths):
     result = {}
     profiles = {
         "managed": [],
-        "speculative": ["plugins.decoding.dspark", "plugins.devices.cuda.device_plugin"],
-        "staged": ["plugins.decoding.dflash_block", "runtime.cooperation", "runtime.worker_frames"],
+        "speculative": ["plugins.llm.decoding.dspark", "plugins.devices.cuda.device_plugin"],
+        "staged": ["plugins.llm.decoding.dflash_block", "runtime.cooperation", "runtime.worker_frames"],
     }
     for label, modules in profiles.items():
         row = result[label] = {}

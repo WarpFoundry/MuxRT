@@ -1,7 +1,7 @@
 """Greedy autoregressive assistance with an independent model and a shared vocabulary."""
 from pathlib import Path
 
-from plugins.decoding.linear import LinearDecoder
+from plugins.llm.decoding.linear import LinearDecoder
 
 
 class EagerDraft:

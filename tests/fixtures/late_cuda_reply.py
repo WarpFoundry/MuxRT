@@ -18,7 +18,7 @@ def wait(path):
 
 def load(plan):
     import torch
-    from plugins.tasks.one_shot import SingleForward
+    from plugins.common.tasks.one_shot import SingleForward
 
     root = Path(os.environ["MUXRT_TEST_CONTROL"])
 

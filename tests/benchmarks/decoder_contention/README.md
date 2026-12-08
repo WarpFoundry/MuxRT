@@ -7,9 +7,9 @@ Use a GPU-compatible staged XPress package with a package-local `dflash_block.py
 ```sh
 receipts=tests/evidence/small-gpu/decoder-contention
 run_dir=$(mktemp -d)
-git show 56f4675:plugins/decoding/dflash_block.py > "$run_dir/before.py"
+git show 56f4675:plugins/llm/decoding/dflash_block.py > "$run_dir/before.py"
 for trial in old1 new1 new2 old2; do
-    decoder=plugins/decoding/dflash_block.py
+    decoder=plugins/llm/decoding/dflash_block.py
     case "$trial" in old*) decoder="$run_dir/before.py";; esac
     python3 -m tests.benchmarks.decoder_contention.replay \
         "$XPRESS_PACKAGE" "$receipts/panel.jsonl" "$MUXRT_BIN" "$MODEL_PYTHON" \

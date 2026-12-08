@@ -1,7 +1,7 @@
 """Cooperative greedy verification for independent linear proposal plugins."""
 from contextlib import nullcontext
 
-from plugins.decoding.verification import decode_slice, greedy_commit
+from plugins.llm.decoding.verification import decode_slice, greedy_commit
 
 
 class DenseTarget:

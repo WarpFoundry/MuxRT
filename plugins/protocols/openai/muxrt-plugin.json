@@ -1,7 +1,7 @@
 {
-  "id": "http.openai",
+  "id": "protocols.openai",
   "abi": 1,
-  "package": "plugins.http.openai",
+  "package": "plugins.protocols.openai",
   "model_types": [
     "llm",
     "embedding",

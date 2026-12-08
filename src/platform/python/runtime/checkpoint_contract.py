@@ -2,6 +2,8 @@
 
 import json
 
+from runtime.state_spec import digest as state_spec_digest
+
 PROTOCOL = "edge-model-checkpoint-v1"
 
 
@@ -26,6 +28,9 @@ def checkpoint_codec(plan, schema, compatibility=None, *, protocol=PROTOCOL):
             bindings = {stage: slots for stage, slots in bindings.items() if slots}
         if bindings:
             identity.extend(["stages", plan["compute"], bindings])
+    # A declared state shape is part of what a snapshot means; undeclared plans keep ABI 1 groups.
+    if (state := state_spec_digest(plan.get("state_spec"))) is not None:
+        identity.extend(["state", state])
     return {
         "snapshot_protocol": protocol,
         "snapshot_group": json.dumps(identity, sort_keys=True, separators=(",", ":")),

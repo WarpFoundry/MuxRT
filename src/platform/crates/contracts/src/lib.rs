@@ -8,6 +8,8 @@ pub use execution::{RequestFailure, StepBudget};
 pub use fixed_memory::{FixedMemory, MemoryBacking};
 mod execution_tier;
 mod plan_validation;
+mod state_spec;
+pub use state_spec::{StateGroup, StateKind, StateSpec};
 pub use execution_tier::{ExecutionTier, TierObservation};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -155,6 +157,9 @@ pub struct Plan {
     pub result_encoder: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed_memory: Option<FixedMemory>,
+    /// Optional per-layer state shape. Absent: the package reports its own cache MiB (ABI 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_spec: Option<StateSpec>,
     #[serde(skip)]
     pub worker_plan: Option<Box<Plan>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

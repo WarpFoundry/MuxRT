@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        self.validate_state_spec()?;
         self.placed_composition(catalog).map(drop)
     }
 

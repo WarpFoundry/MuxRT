@@ -1,0 +1,47 @@
+# Known layer violations. Each fix must delete its line; new lines are not accepted.
+py-platform-imports-plugin src/runtime/continuations.py plugins.decoding.continuations
+py-platform-imports-plugin src/runtime/kv_pages.py plugins.devices.cuda.kv_pages
+py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.linear
+py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.verification
+py-platform-imports-plugin src/runtime/speculation.py plugins.decoding.verification
+py-platform-imports-plugin src/runtime/worker_memory.py plugins.devices.cuda.device_plugin
+py-platform-names-plugin src/runtime/device_plugins.py
+py-platform-names-plugin src/runtime/python_identity.py
+py-platform-names-plugin src/runtime/worker_memory.py
+py-platform-vendor src/runtime/checkpoint_weights.py
+py-platform-vendor src/runtime/device_plugins.py
+py-platform-vendor src/runtime/kv_pages.py
+py-platform-vendor src/runtime/placement.py
+py-platform-vendor src/runtime/planning/stage_placement.py
+py-platform-vendor src/runtime/python_identity.py
+py-platform-vendor src/runtime/weight_renewal.py
+py-platform-vendor src/runtime/worker_memory.py
+py-plugin-imports-host src/plugins/decoding/dflash_block.py runtime.cooperation
+py-plugin-imports-host src/plugins/decoding/dflash_block.py runtime.extension
+py-plugin-imports-host src/plugins/decoding/dspark.py runtime.extension
+py-plugin-imports-host src/plugins/decoding/verification.py runtime.cooperation
+py-plugin-imports-host src/plugins/devices/cuda/device_plugin.py runtime.checkpoint_weights
+py-plugin-imports-host src/plugins/devices/cuda/weight_context.py runtime.checkpoint_weights
+py-plugin-imports-host src/plugins/devices/intel_npu/device_plugin.py runtime.extension
+py-plugin-imports-host src/plugins/devices/intel_npu/profiling.py runtime.controller
+py-plugin-imports-host src/plugins/http/anthropic/adapter.py runtime.http_access
+py-plugin-imports-host src/plugins/http/native/adapter.py runtime.http_access
+py-plugin-imports-host src/plugins/http/openai/adapter.py runtime.http_access
+py-plugin-imports-host src/plugins/http/openai/audio.py runtime.http_access
+py-plugin-imports-host src/plugins/tasks/one_shot.py runtime.forward
+py-plugin-imports-host src/plugins/transport/numeric_json.py runtime.worker_frames
+rust-host-vendor src/crates/muxrt/src/deployment.rs
+rust-host-vendor src/crates/muxrt/src/deployment/selection.rs
+rust-host-vendor src/crates/muxrt/src/install.rs
+rust-host-vendor src/crates/muxrt/src/launch.rs
+rust-host-vendor src/crates/muxrt/src/launch_leases.rs
+rust-host-vendor src/crates/muxrt/src/probe.rs
+rust-host-vendor src/crates/muxrt/src/profile.rs
+rust-host-vendor src/crates/muxrt/src/profile/identity.rs
+rust-host-vendor src/crates/muxrt/src/worker.rs
+rust-host-vendor src/crates/muxrt/src/worker/activation.rs
+rust-platform-vendor src/crates/contracts/src/execution_tier.rs
+rust-platform-vendor src/crates/contracts/src/fixed_memory.rs
+rust-platform-vendor src/crates/contracts/src/plan_validation.rs
+rust-platform-vendor src/crates/dispatch/src/queue/headroom.rs
+rust-platform-vendor src/crates/plugin-core/src/composition.rs

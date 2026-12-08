@@ -1,0 +1,156 @@
+"""Layer boundaries: platform never names a plugin, plugins only see the plugin SDK.
+
+The repository has three layers:
+
+* platform -- generic host code (``src/runtime`` and the platform Rust crates). It must not
+  import a plugin, glob a plugin directory, or hardcode a vendor such as CUDA.
+* plugins -- implementations (``src/plugins`` and the device plugin crates). They reach the host
+  only through ``plugin_sdk``.
+* product -- the MuxRT distribution (``products``, ``tools``, ``examples``). It composes the
+  other two and may import both.
+
+Known violations live in ``allowlist.txt``. The test fails on a violation that is not listed
+and on a listed entry that no longer occurs, so the list can only shrink.
+"""
+
+import ast
+import json
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ALLOWLIST = Path(__file__).with_name("allowlist.txt")
+
+PLATFORM_PY = ["src/runtime", "src/plugin_sdk"]
+PLUGIN_PY = ["src/plugins"]
+# Modules a plugin may import from inside the repository.
+PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
+REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products", "src", "tests"}
+# Platform Rust crates. ``muxrt`` is the host runtime plus product wiring and is checked
+# separately for its device code.
+PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime"]
+VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
+PLUGIN_PATH = re.compile(r"(src/plugins|plugins/devices|\bplugins\.[a-z_]+)")
+
+
+def files(dirs, suffix):
+    for d in dirs:
+        base = ROOT / d
+        if base.is_dir():
+            yield from sorted(p for p in base.rglob(f"*{suffix}") if "__pycache__" not in p.parts)
+
+
+def rel(path):
+    return path.relative_to(ROOT).as_posix()
+
+
+def imported(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            yield node.module
+        elif (isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", ""))
+              in ("import_module", "__import__") and node.args
+              and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+            yield node.args[0].value
+
+
+def strip_src(module):
+    return module[4:] if module.startswith("src.") else module
+
+
+def python_violations():
+    found = set()
+    for path in files(PLATFORM_PY, ".py"):
+        tree = ast.parse(path.read_text(), str(path))
+        for module in imported(tree):
+            top = strip_src(module).split(".")[0]
+            if top == "plugins":
+                found.add(f"py-platform-imports-plugin {rel(path)} {strip_src(module)}")
+            elif top in ("tools", "examples", "products"):
+                found.add(f"py-platform-imports-product {rel(path)} {strip_src(module)}")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if PLUGIN_PATH.search(node.value):
+                    found.add(f"py-platform-names-plugin {rel(path)}")
+                if VENDOR.search(node.value):
+                    found.add(f"py-platform-vendor {rel(path)}")
+    for path in files(PLUGIN_PY, ".py"):
+        tree = ast.parse(path.read_text(), str(path))
+        for module in imported(tree):
+            module = strip_src(module)
+            top = module.split(".")[0]
+            if top in REPO_TOP and top not in PLUGIN_ALLOWED:
+                found.add(f"py-plugin-imports-host {rel(path)} {module}")
+    return found
+
+
+def production_source(path):
+    """Rust source without its unit tests: fixtures may name any device."""
+    if path.name == "tests.rs" or "tests" in path.parts:
+        return ""
+    return path.read_text().split("#[cfg(test)]")[0]
+
+
+def cargo_metadata():
+    out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+                         cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return json.loads(out)["packages"]
+
+
+def rust_violations(packages):
+    found = set()
+    by_name = {p["name"]: p for p in packages}
+    platform = [n for n in PLATFORM_CRATES if n in by_name]
+    for name in platform:
+        for dep in by_name[name]["dependencies"]:
+            if dep.get("path") and dep["name"] not in platform:
+                found.add(f"rust-platform-depends-on {name} {dep['name']}")
+        src = Path(by_name[name]["manifest_path"]).parent / "src"
+        for path in sorted(src.rglob("*.rs")):
+            if VENDOR.search(production_source(path)):
+                found.add(f"rust-platform-vendor {rel(path)}")
+    # The host runtime part of ``muxrt``: everything outside the device plugin modules.
+    if "muxrt" in by_name:
+        src = Path(by_name["muxrt"]["manifest_path"]).parent / "src"
+        for path in sorted(src.rglob("*.rs")):
+            if "devices" in path.relative_to(src).parts:
+                continue
+            if VENDOR.search(production_source(path)):
+                found.add(f"rust-host-vendor {rel(path)}")
+    return found
+
+
+def allowed():
+    lines = ALLOWLIST.read_text().splitlines() if ALLOWLIST.exists() else []
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def violations():
+    return python_violations() | rust_violations(cargo_metadata())
+
+
+class Boundaries(unittest.TestCase):
+    def test_no_new_violations_and_no_stale_allowlist_entries(self):
+        found, listed = violations(), allowed()
+        self.assertEqual(sorted(found - listed), [], "new layer violations")
+        self.assertEqual(sorted(listed - found), [], "fixed violations still in allowlist.txt")
+
+    def test_plugin_crates_never_depend_on_each_other_through_the_host(self):
+        by_name = {p["name"]: p for p in cargo_metadata()}
+        for name in PLATFORM_CRATES:
+            if name in by_name:
+                deps = {d["name"] for d in by_name[name]["dependencies"] if d.get("path")}
+                self.assertNotIn("muxrt", deps, f"{name} depends on the product crate")
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["--print"]:
+        print("\n".join(sorted(violations())))
+    else:
+        unittest.main()

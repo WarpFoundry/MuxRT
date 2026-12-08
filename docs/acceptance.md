@@ -197,7 +197,7 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 | [热工作区复测](../replays/evidence/small-gpu/deadline-tiers/admission-warm-full.json.gz) | 10/10 | 211.42 ms | 2038 token | 171.30 s |
 | [独立重复](../replays/evidence/small-gpu/deadline-tiers/admission-final-full.json.gz) | 10/10 | 156.33 ms | 2118 token | 165.43 s |
 
-工作区上界修正后，两轮均无模型权重回收。真机耗时随机器负载变化。复测档位可传给 `products/muxrt/tools/catalog.py --execution-tiers`。Rust 工作区通过 140 项测试，关闭服务特性的 SDK 单独通过 11 项，两组覆盖有重叠。[复测档位](../replays/evidence/small-gpu/deadline-tiers/short-input-case.json) · [模块审查与根因](architecture-review.md#首次限时请求与公共模块边界的复验)
+工作区上界修正后，两轮均无模型权重回收。真机耗时随机器负载变化。复测档位可传给 `products/muxrt/tools/catalog.py --execution-tiers`。Rust 工作区通过 140 项测试，关闭服务特性的 SDK 单独通过 11 项，两组覆盖有重叠。[复测档位](../replays/evidence/small-gpu/deadline-tiers/short-input-case.json) · [模块审查与根因](archive/architecture-review.md#首次限时请求与公共模块边界的复验)
 
 ### 相同 KV 形状的权重变体隔离
 
@@ -1723,7 +1723,7 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 保留 96 MiB 主存前缀池额度，其中 39,
 
 ### 初版调度架构综合审查
 
-审查按四层十项职责追踪接入、选路、准入、派发、归还与故障恢复。修复了直连 SDK 对全局动作类型的依赖、服务与 SDK 的计划检查差异、观测流量下的派发饥饿，以及形状成本和时限预测之间的不一致。无调度器依赖的 SDK 构建已验证。完整报告含各模块状态归属、四模型串行对照与剩余时限缺口。[架构审查](architecture-review.md)
+审查按四层十项职责追踪接入、选路、准入、派发、归还与故障恢复。修复了直连 SDK 对全局动作类型的依赖、服务与 SDK 的计划检查差异、观测流量下的派发饥饿，以及形状成本和时限预测之间的不一致。无调度器依赖的 SDK 构建已验证。完整报告含各模块状态归属、四模型串行对照与剩余时限缺口。[架构审查](archive/architecture-review.md)
 
 ## External model package replay
 

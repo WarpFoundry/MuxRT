@@ -26,7 +26,7 @@ A separate experiment loaded local Qwen3.5-0.8B weights with Transformers 5.3.0 
 
 ## Delivery order
 
-The [first-release pull request plan](first-release-pr-plan.md) defines the next merge sequence, module ownership and hardware acceptance for local packages, scheduling and throughput.
+The [first-release pull request plan](archive/first-release-pr-plan.md) defines the next merge sequence, module ownership and hardware acceptance for local packages, scheduling and throughput.
 
 | Milestone | Implementation | Exit criterion |
 | --- | --- | --- |

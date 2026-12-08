@@ -280,15 +280,15 @@ pub fn bind(
     )
 }
 
-struct Launch<'a> {
-    entry: &'a Entry,
-    root: &'a std::path::Path,
-    python: std::path::PathBuf,
-    python_pinned: bool,
+pub(super) struct Launch<'a> {
+    pub entry: &'a Entry,
+    pub root: &'a std::path::Path,
+    pub python: std::path::PathBuf,
+    pub python_pinned: bool,
 }
 
 /// Plan one package target without starting any other process.
-fn bind_in(
+pub(super) fn bind_in(
     ctx: &Launch,
     id: &str,
     queue: &Value,

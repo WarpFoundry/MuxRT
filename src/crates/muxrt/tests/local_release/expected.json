@@ -1,0 +1,28 @@
+{
+ "nested": {
+  "declaration": "muxrt_model.json",
+  "hashes": {
+   "data/w.bin": "df962b7c7f871541b0634a1417f6fda708912313d06c008db8ae335981d9c7df",
+   "muxrt_model.json": "b3b208c0804a78e1b592a5c92c78394746eb5ea2d487a3b055c26b4316147159",
+   "pkg/__init__.py": "e03a8c0636c449a3fa7020c2a30ebaf856cd321028104afbe55c0311a37a3758",
+   "pkg/ops.py": "4759461fb5f894f90d0740ebc7e5c2ec85a33d67e04094cb1fdea0fd5ccba556"
+  },
+  "revision": "763109552f0c2e898439592a888389403e7b93de5a22925af18dcd6491b01214"
+ },
+ "plain": {
+  "declaration": "muxrt_model.json",
+  "hashes": {
+   "muxrt_model.json": "919a3aed46f6b0daeeb658fa95e4baa51d52343cf84cbfff43ae9a765b85fb17",
+   "w.py": "ada09da5e4953c8556d67af4314afa3796991510e8a2e1e2c4fd6223aee411f8"
+  },
+  "revision": "858894bf0ade890a4ae50af83649277bdea88a75d792c185e0794b93ee4e8b5b"
+ },
+ "unicode": {
+  "declaration": "muxrt_model.json",
+  "hashes": {
+   "muxrt_model.json": "fb6fe34760c1df8a1e76583b45bce9fbdb251c61d8b3df0e91a351aa8b496cfc",
+   "\u00e9.py": "f88016c96e6a746903a2d0256c0f4a6ce97f96852590657df08e79d6bf407afe"
+  },
+  "revision": "15225f39fe302abb591afe4b66d6615be93ad68c7d33d4c9e40ae9298945dd03"
+ }
+}

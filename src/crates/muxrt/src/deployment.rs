@@ -3,8 +3,10 @@ mod binding;
 mod bridge;
 mod checkpoint;
 mod devices;
+mod fallback;
 pub(crate) use devices::configure_cuda_pool;
 mod index;
+mod local;
 mod selection;
 mod worker_launch;
 
@@ -57,7 +59,7 @@ struct Deployment {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Row {
+pub(crate) struct Row {
     model: String,
     release_index: String,
     device: Option<String>,

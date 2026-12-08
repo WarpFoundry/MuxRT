@@ -46,7 +46,7 @@ fn policy(p: &Value, row: &Row) -> bool {
                 && p["quality"]["score"].as_f64().is_some_and(|s| s >= q.score)
         })
 }
-fn resolve_stages(target: &Value, id: &str, queue: &Value) -> Result<contracts::StageBindings> {
+pub(super) fn resolve_stages(target: &Value, id: &str, queue: &Value) -> Result<contracts::StageBindings> {
     if target.get("stage_composition").is_none() && target.get("plugin_warmup_cases").is_none() {
         return Ok(Default::default());
     }
@@ -262,9 +262,14 @@ pub fn choose(
             .iter()
             .map(|(id, q)| (id.to_string(), (*q).clone()))
             .collect();
-        let result = bridge::bind(
-            &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python,"profile":row.profile}),
-        )?;
+        let package = row.fallback_package.as_deref().context("missing fallback")?;
+        let result = match super::fallback::describe(package, row, &filtered, extension)? {
+            Some(result) => result,
+            // An embedded `muxrt_model.py` declaration is read by the Python adapter.
+            None => bridge::bind(
+                &json!({"fallback":row.fallback_package,"queues":filtered,"extension":extension,"python":row.fallback_python,"profile":row.profile}),
+            )?,
+        };
         let mut eligible = Vec::new();
         let mut rejected: Vec<String> = result
             .get("rejected")

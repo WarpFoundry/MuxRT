@@ -17,6 +17,7 @@
   ],
   "imports": [
     "plugin_sdk.cooperation",
-    "plugin_sdk.extension"
+    "plugin_sdk.extension",
+    "plugin_sdk.speculation"
   ]
 }

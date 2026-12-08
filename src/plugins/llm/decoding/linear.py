@@ -1,6 +1,7 @@
 """Cooperative greedy verification for independent linear proposal plugins."""
 from contextlib import nullcontext
 
+from plugin_sdk.speculation import ConfirmedCursor, SpecBudget, commit_receipt
 from plugins.llm.decoding.verification import decode_slice, greedy_commit
 
 
@@ -41,8 +42,14 @@ class LinearSession:
         self.proposer.extend(self.pending)
         self.generated = []
         self.accepted = self.proposed = self.calls = 0
+        # The session advances only to positions a verification receipt confirmed.
+        self.cursor = ConfirmedCursor(0)
+        self.receipts = []
+        self.budget = decoder.budget
 
     def close(self):
+        if self.budget is not None:
+            self.budget.forget(self)
         for component in (self.verifier, self.proposer):
             release = getattr(component, 'close', None)
             if release:
@@ -65,6 +72,12 @@ class LinearDecoder:
         self.rounds = options.get('rounds_per_step', 1)
         if min(self.width, self.rounds) < 1:
             raise ValueError('draft width and scheduling rounds must be positive')
+        # Off by default: with ``adaptive_draft`` each session's width follows its receipts,
+        # within ``draft_budget`` tokens per scheduler step (one width per round by default).
+        self.budget = None
+        if options.get('adaptive_draft'):
+            self.budget = SpecBudget(options.get('draft_budget', self.width * self.rounds),
+                                     self.width, options.get('min_draft_tokens', 1))
         self.plugin_warmups = {**getattr(target, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
 
     def __getattr__(self, name):
@@ -83,9 +96,16 @@ class LinearDecoder:
     def _advance(self, s):
         first = not s.generated
         remaining = s.limit - len(s.generated)
-        proposals = s.proposer.propose(min(self.width, remaining - 1), s.stops)
+        wanted = min(self.width, remaining - 1)
+        grant = s.budget.grant(s, wanted) if s.budget is not None and wanted > 0 else None
+        proposals = s.proposer.propose(grant.width if grant else wanted, s.stops)
         choices = s.verifier.verify(s.pending, proposals)
         emitted, accepted = greedy_commit(proposals, choices, remaining, s.stops)
+        receipt = commit_receipt(s.cursor.position, proposals, emitted, accepted)
+        s.cursor.advance(receipt)
+        s.receipts.append(receipt)
+        if grant is not None:
+            s.budget.settle(grant, receipt)
         s.proposer.extend(emitted)
         s.generated.extend(emitted)
         s.calls += 1
@@ -108,5 +128,7 @@ class LinearDecoder:
         if not isinstance(state, LinearSession):
             limited = getattr(self.target, 'step_with_budget', None)
             return limited(state, budget_ms) if budget_ms is not None and limited else self.target.step(state)
+        if self.budget is not None:
+            self.budget.begin_step()
         with self.inference_mode():
             return decode_slice(self._advance, state, max_rounds=self.rounds, budget_ms=budget_ms)

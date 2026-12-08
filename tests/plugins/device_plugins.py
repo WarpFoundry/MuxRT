@@ -18,7 +18,7 @@ def check_registration_update(root):
     def revision(value):
         entry.write_text(f"PLUGIN_ID='edge'\nDEVICE_ABI=1\nVALUE={value}\n")
         os.utime(entry, (1000, 1000))
-        providers, errors = registered(root, [entry])
+        providers, errors = registered((), [entry])
         assert not errors
         return providers["edge"][0]
 
@@ -38,11 +38,11 @@ def check_selected_binding(root):
     site = root / "site.py"
     site.write_text("PLUGIN_ID='site'\nDEVICE_ABI=1\ndef bind_package(): return 7\n")
     overrides = {"provider_overrides": {"site": str(site), "other": str(builtin)}}
-    assert package_binders(root, overrides, {"site"})["site"]() == 7
+    assert package_binders([builtin], overrides, {"site"})["site"]() == 7
     assert not marker.exists()
     site.write_text("PLUGIN_ID='wrong'\nDEVICE_ABI=1\n")
     try:
-        package_binders(root, overrides, {"site"})
+        package_binders([builtin], overrides, {"site"})
     except ValueError as error:
         assert "selected device provider site" in str(error) and "wrong" in str(error)
     else:

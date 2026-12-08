@@ -6,7 +6,7 @@ import sys
 from types import SimpleNamespace
 from urllib.parse import quote
 
-from catalog import ROOT, model_package
+from catalog import ROOT, builtin_device_plugins, model_package
 from deployment import python_plugin_name
 from runtime.device_plugins import PackageBinderLookup
 from runtime.extension import IncompatibleTarget
@@ -16,7 +16,7 @@ def bind(req):
     extension = req.get("extension") or {}
     python = req.get("python") or extension.get("python") or os.getenv("MUXRT_MODEL_PYTHON", sys.executable)
     args = SimpleNamespace(python=python)
-    binders = PackageBinderLookup(ROOT, extension)
+    binders = PackageBinderLookup(builtin_device_plugins(), extension)
     if "fallback" in req:
         queues = req["queues"]
         workers, plans, errors, _ = model_package.describe_targets(

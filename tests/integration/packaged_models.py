@@ -133,7 +133,7 @@ def load_model(context):
         # Simulate a runtime distribution with no built-in architecture descriptors or models.
         install = root / "minimal-engine"
         (install / "tools").mkdir(parents=True)
-        for name in ("catalog.py", "deployment.py"):
+        for name in ("catalog.py", "composition.py", "deployment.py"):
             shutil.copy2(ROOT / "tools" / name, install / "tools")
         runtime = install / "src/runtime"
         runtime.mkdir(parents=True)
@@ -159,11 +159,17 @@ def load_model(context):
             shutil.copy2(ROOT / "src/runtime" / name, runtime)
         shutil.copytree(ROOT / "src/runtime/planning", runtime / "planning",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        for provider in ["cuda", "host"]:
+        providers = ["cuda", "host"]
+        for provider in providers:
             shutil.copytree(
                 ROOT / "src/plugins/devices" / provider,
                 install / "src/plugins/devices" / provider,
             )
+        # The distribution declares exactly the plugins it ships.
+        composition = install / "products/muxrt/composition.json"
+        composition.parent.mkdir(parents=True)
+        composition.write_text(json.dumps({"abi": 1, "device_plugins": [
+            f"src/plugins/devices/{provider}/device_plugin.py" for provider in providers]}))
         binary = install / "muxrt"
         shutil.copy2(ROOT / "target/release/muxrt", binary)
         minimal_catalog = install / "catalog.json"

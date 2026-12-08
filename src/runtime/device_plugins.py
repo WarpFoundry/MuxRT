@@ -32,10 +32,14 @@ def _load_provider(path, external):
     return module
 
 
-def registered(root, extensions):
-    paths = sorted((root / "src/plugins/devices").glob("*/device_plugin.py"))
+def registered(builtin, extensions):
+    """Load the product's built-in providers, then trusted external entries.
+
+    The platform never searches for providers itself: the product composition names the
+    built-in entry files it ships, so a provider that is not composed is never imported.
+    """
     providers, errors = {}, {}
-    for group, external in [(paths, False), (extensions, True)]:
+    for group, external in [(tuple(builtin), False), (extensions, True)]:
         seen = set()
         for path in group:
             try:
@@ -52,7 +56,7 @@ def registered(root, extensions):
     return providers, errors
 
 
-def _selected_modules(root, extension, providers):
+def _selected_modules(builtin, extension, providers):
     selected = {}
     overrides = extension.get("provider_overrides")
     if overrides is not None:
@@ -68,29 +72,29 @@ def _selected_modules(root, extension, providers):
     unresolved = providers.difference(selected)
     if unresolved:
         legacy = extension.get("device_plugins", []) if overrides is None else []
-        modules, _ = registered(root, map(Path, legacy))
+        modules, _ = registered(builtin, map(Path, legacy))
         selected.update({name: module
                          for name, (module, _) in modules.items() if name in unresolved})
     return selected
 
 
-def package_binders(root, extension, providers):
+def package_binders(builtin, extension, providers):
     """Bind known site providers by their selected entry; retain legacy inventory discovery."""
     return {name: getattr(module, "bind_package", None)
-            for name, module in _selected_modules(root, extension, providers).items()}
+            for name, module in _selected_modules(builtin, extension, providers).items()}
 
 
 class PackageBinderLookup:
     """Resolve a device binding hook on its first use during one package resolution."""
 
-    def __init__(self, root, extension):
-        self.root = root
+    def __init__(self, builtin, extension):
+        self.builtin = tuple(builtin)
         self.extension = extension
         self.binders = {}
 
     def get(self, provider):
         if provider not in self.binders:
-            selected = package_binders(self.root, self.extension, {provider})
+            selected = package_binders(self.builtin, self.extension, {provider})
             self.binders[provider] = selected.get(provider)
         return self.binders[provider]
 
@@ -110,18 +114,18 @@ def host_inventory(program):
     return report
 
 
-def host_hooks(root, report, providers):
+def host_hooks(builtin, report, providers):
     """Attach implementations to reported queues without probing the devices a second time."""
-    modules = _selected_modules(root, {"provider_overrides": report.get("provider_overrides", {})}, providers)
+    modules = _selected_modules(builtin, {"provider_overrides": report.get("provider_overrides", {})}, providers)
     plans = [(name, module.plans) for name, module in modules.items() if hasattr(module, "plans")]
     binders = {name: module.bind_package for name, module in modules.items() if hasattr(module, "bind_package")}
     profilers = {name: module.profile_plan for name, module in modules.items() if hasattr(module, "profile_plan")}
     return plans, binders, profilers
 
 
-def discover(root, extensions=(), disabled=(), *, package_binders=None, memory_probes=None,
+def discover(builtin, extensions=(), disabled=(), *, package_binders=None, memory_probes=None,
              compute_probes=None, plan_profilers=None, provider_overrides=None):
-    providers, errors = registered(root, extensions)
+    providers, errors = registered(builtin, extensions)
     domains, compute, resolvers = {}, {}, []
     queue_monitors = {}
     for name, (module, external) in providers.items():

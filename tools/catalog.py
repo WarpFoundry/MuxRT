@@ -14,12 +14,13 @@ sys.path.insert(0, str(ROOT / "src"))
 from runtime.extension import load_module
 from runtime.device_plugins import cuda_pool_domain, discover, host_hooks, host_inventory
 from runtime import model_package
+from composition import device_plugins as builtin_device_plugins
 from deployment import accelerator_class, read_deployment, placement_ids, select, fix_capacity, python_plugin_name
 
 
 def devices():
     """Physical memory capacities for callers using the original catalog helper."""
-    return discover(ROOT)[0]
+    return discover(builtin_device_plugins())[0]
 
 
 def local_candidates(folder, args, capacity, features, queues, backends, errors, binders, overrides, default_adapters, selected_profile=None, fixed_queues=(), *, read_package=model_package.read_package):
@@ -85,7 +86,7 @@ def build(args):
         placements = {row.get("device", "gpu") for folder, row in models if folder is not None}
         local_providers = {queues[name]["provider"] for target in placements
                            for name in placement_ids(target, queues, queues) if queues[name]["ready"]}
-        backends, package_binders, plan_profilers = host_hooks(ROOT, inventory, local_providers)
+        backends, package_binders, plan_profilers = host_hooks(builtin_device_plugins(), inventory, local_providers)
         errors = inventory.get("device_probe_errors", {})
         features = inventory.get("features", {})
         compute_probes = inventory.get("compute_probes", {})
@@ -95,7 +96,7 @@ def build(args):
         package_binders, memory_probes, compute_probes, plan_profilers = {}, {}, {}, {}
         provider_overrides = {}
         capacity, queues, backends, errors = discover(
-            ROOT, device_entries, disabled, package_binders=package_binders, memory_probes=memory_probes,
+            builtin_device_plugins(), device_entries, disabled, package_binders=package_binders, memory_probes=memory_probes,
             compute_probes=compute_probes, plan_profilers=plan_profilers, provider_overrides=provider_overrides)
         features = {device: q.get("features", []) for device, q in queues.items() if q["ready"]}
     allowed = set(getattr(args, "device", []))

@@ -5,7 +5,6 @@ py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.li
 py-platform-imports-plugin src/runtime/linear_speculation.py plugins.decoding.verification
 py-platform-imports-plugin src/runtime/speculation.py plugins.decoding.verification
 py-platform-imports-plugin src/runtime/worker_memory.py plugins.devices.cuda.device_plugin
-py-platform-names-plugin src/runtime/device_plugins.py
 py-platform-names-plugin src/runtime/python_identity.py
 py-platform-names-plugin src/runtime/worker_memory.py
 py-platform-profiles-plugin src/runtime/muxrt-profile.json plugins.decoding.continuations

@@ -7,9 +7,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tests.scheduler.device_headroom import catalog
-from tests.runtime.package_checkpoints import serve
-from tests.integration.service import ROOT, call
+from tests.harness.device_headroom import catalog
+from tests.harness.package_checkpoints import serve
+from tests.harness.service import ROOT, call
 
 MODEL = """
 from runtime.extension import PlanInputMismatch, SessionBusy

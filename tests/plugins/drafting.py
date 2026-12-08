@@ -1,7 +1,7 @@
 """A forced partial mismatch must roll the target state back before returning from a verification tick."""
 
 from pathlib import Path
-from tests.model_sources import load_qwen_sources
+from tests.harness.model_sources import load_qwen_sources
 from types import SimpleNamespace
 import torch
 

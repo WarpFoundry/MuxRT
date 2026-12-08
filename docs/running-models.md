@@ -8,7 +8,7 @@
 cargo build --release --locked
 cargo test --workspace --locked
 target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
-python3 -m tests.integration.batch
+python3 -m replays.integration.batch
 python3 -m tests.plugins.registry
 ```
 
@@ -74,7 +74,7 @@ Kev-27B 从完整权重读取决策头，Kev-0.8B、Kev-4B 还需要适配器训
 ```bash
 python "$MODEL_PACKAGES/tools/build_native.py"
 python products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --kv-page-tokens 8 --kv-pool-mib 32 > runs/paged.json
-python -m tests.plugins.paged_model runs/paged.json runs/paged-result.json
+python -m replays.plugins.paged_model runs/paged.json runs/paged-result.json
 ```
 
 `--kv-pool-mib` 限制该实例分配的物理 KV 页。全注意力按页表读写 KV，线性注意力保存递归状态。若要跨请求复用，生成清单时另加 `--prefix-cache-mib 104 --prefix-share-scope local`，可信调用方在 `input.prefix_share_scope` 传相同值。该标签表达部署方的共享约定，调用方身份由接入层确认。索引限于单一实例，保留预算按快照引用的唯一底层张量计算。它与页池预算有重叠，静态准入保守预留两项额度。请求的 trace 可查看 `prefix_hit_tokens`、`prefix_snapshot_bytes` 和 `kv_pages`。此路径当前支持生成与 next-token 的前缀恢复。[分页实测](acceptance.md#rtx-5060-ti-上的分页与前缀复用)
@@ -97,10 +97,10 @@ python -m tests.plugins.paged_model runs/paged.json runs/paged-result.json
 ```bash
 python products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B --gpu-only --context 768 --chunk 12 \
     --kv-page-tokens 8 --kv-pool-mib 512 --kv-initial-mib 0 > runs/elastic.json
-python -m tests.runtime.cache_start runs/elastic.json runs/elastic-result.json
+python -m replays.runtime.cache_start runs/elastic.json runs/elastic-result.json
 ```
 
-共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../products/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../tests/evidence/small-gpu/elastic-cache.json)
+共享服务在调度账本和设备可用量都允许时授额。请求在 `cache_wait` 安全点可取消，此时已提交的 token 数保持不变。后台可以从空闲页让出容量，同一实例也可在显存紧张时减少可重载权重。直连 SDK 的宿主通过 `Executor::trim_memory` 读取确认归还量，通过 `Executor::grant_cache` 授予已预留的容量。遇到 `cache_wait` 时，所需增量位于 `telemetry.requested_cache_mib`，授额后再次调用 `step`。[SDK 示例](../products/muxrt/examples/cache_budget.rs) · [同卡调度与合批记录](../replays/evidence/small-gpu/elastic-cache.json)
 
 ## 在同一 GPU 运行中文嵌入与语音转写
 
@@ -137,9 +137,9 @@ PYASR
 
 `start_sample` 是从会话起点累计的样本偏移，PCM 格式同整段接口。最后一块设置 `end: true`；也可用空数据结束已经接收过音频的会话。校验拒绝的块可按原序号更正后重发。等待期间可通过原有 `cancel` 操作释放会话。SDK 提供 `Client::append_input` 和 `Executor::append_input`。
 
-共享服务的 `deadline_ms` 从提交开始计时，包括等待下一块输入。到期后调用 `append_input` 会收到 `error_kind: "deadline"`、原计划和耗时。若取消尚待确认，`release_pending` 为 `true`，会话继续占用原额度。清理完成后可以取回一次 `release_pending: false` 的终止回执。原生 HTTP 的 `/muxrt/v1/input` 返回 504 并保留这些字段。规则同样适用于等待输入的外部模型包。[麦克风回放](../tests/evidence/small-gpu/stream-deadline.json)
+共享服务的 `deadline_ms` 从提交开始计时，包括等待下一块输入。到期后调用 `append_input` 会收到 `error_kind: "deadline"`、原计划和耗时。若取消尚待确认，`release_pending` 为 `true`，会话继续占用原额度。清理完成后可以取回一次 `release_pending: false` 的终止回执。原生 HTTP 的 `/muxrt/v1/input` 返回 504 并保留这些字段。规则同样适用于等待输入的外部模型包。[麦克风回放](../replays/evidence/small-gpu/stream-deadline.json)
 
-当前 Whisper Tiny 插件每个会话接收最长 30 秒的语句。达到预览间隔时用已接收音频重新编码，返回的 `text` 替换上一版。结果带 `accepted_samples` 与 `transcribed_samples`，调用方可看到文本覆盖到哪个位置。最终文本按完整语句计算。其他架构可在自己的状态内增量更新声学特征、编码器状态或解码器状态。[真实音频回放](../tests/integration/audio_input.py)
+当前 Whisper Tiny 插件每个会话接收最长 30 秒的语句。达到预览间隔时用已接收音频重新编码，返回的 `text` 替换上一版。结果带 `accepted_samples` 与 `transcribed_samples`，调用方可看到文本覆盖到哪个位置。最终文本按完整语句计算。其他架构可在自己的状态内增量更新声学特征、编码器状态或解码器状态。[真实音频回放](../replays/integration/audio_input.py)
 
 ## 运行中回收 GPU 权重
 

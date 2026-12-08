@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import time
 
-from tests.integration.service import call as control
+from tests.harness.service import call as control
 
 root = Path(__file__).resolve().parents[2]
 example = root / "tests/fixtures/linear"

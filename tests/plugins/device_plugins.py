@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 
 def check_registration_update(root):

@@ -15,7 +15,7 @@ RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `/home/deepin/models/Q
 
 120 条 prefill 经过正式服务的固定 CUDA 私有池。150 题完整生成使用服务兼容计划和原 PyTorch 分配器，保留原始顺序、7331-token 预热、EOS 和 128-token 上限。1,085,128 个输入 token 共生成 4,915 个 token，150 题均与历史生成逐 token 一致。本次客户端总耗时 58.10 s，历史记录仅提供模型侧分阶段计时。固定池装载同一模型并使用普通贪心解码时，短提示在四次请求中均生成预期的 12 个 token。固定池下启用原版 DFlash CUDA Graph 时，预热触发 CUDA invalid argument，worker 退出；150 题吞吐来自原分配器的实测。INT8 使用历史 worker 计时脚本对照；额外通过当前固定额度服务，三次热态客户端中位数 324.44 ms。以上为相同输入的实测变化。
 
-**准确率复核。** 用历史 LongBench 评分程序、同一 tokenizer 和 SQLite 参考答案给正式服务的 150 份输出重新打分。MultiFieldQA 英文 F1（百分制）为 52.75，150 题的逐题分数均与原剪枝量化后端相同。相同题目的原始 BF16 为 58.06，剪枝量化后下降 5.32 分（用未舍入值计算）。另将历史 INT8 三道算术、两次工具闭环原样交给当前固定池服务。严格匹配仍为 0/3、闭环成功仍为 0/2，所有返回文本和工具调用尝试与旧实现相同；历史 BF16 分别为 3/3、2/2。以上结论仅覆盖对应的制品、执行模式与题集。[重新评分结果](../tests/evidence/4b/local-import-accuracy.json)
+**准确率复核。** 用历史 LongBench 评分程序、同一 tokenizer 和 SQLite 参考答案给正式服务的 150 份输出重新打分。MultiFieldQA 英文 F1（百分制）为 52.75，150 题的逐题分数均与原剪枝量化后端相同。相同题目的原始 BF16 为 58.06，剪枝量化后下降 5.32 分（用未舍入值计算）。另将历史 INT8 三道算术、两次工具闭环原样交给当前固定池服务。严格匹配仍为 0/3、闭环成功仍为 0/2，所有返回文本和工具调用尝试与旧实现相同；历史 BF16 分别为 3/3、2/2。以上结论仅覆盖对应的制品、执行模式与题集。[重新评分结果](../replays/evidence/4b/local-import-accuracy.json)
 
 本机产物、模型包适配器、部署清单、逐次回执和脚本保存在 `work/qwen4b-import-PaL6AQ`（相对本次 Codex 工作区）。普通贪心生成可从仓库根目录复现。清单引用本机已安装的代码、权重和算子，依赖旧模型自己的 Python 环境。
 
@@ -25,7 +25,7 @@ export QWEN_WORK=/home/deepin/.qwen35-retest-iQnciur7/qwen35-5060ti
 target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-greedy-request.jsonl"
 ```
 
-[逐题速度、哈希、模型就绪回执及固定池失败记录](../tests/evidence/4b/local-import-20261130.json.gz)
+[逐题速度、哈希、模型就绪回执及固定池失败记录](../replays/evidence/4b/local-import-20261130.json.gz)
 
 ## 4B 每轮评估的成本与质量
 
@@ -37,13 +37,13 @@ target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-
 | 全宽融合 BF16 | 100.00 | 0 | 4.3295 | 122.08 s | 2.192 s | 30.5 ms | 2.683 s | 127.47 s | 9,175 MiB |
 | MLP 保留 87.5% 通道＋逐行 INT8 | 43.11 | 0.84131 | 7.5566 | 120.65 s | 2.170 s | 32.2 ms | 0.475 s | 127.38 s | 8,606 MiB |
 
-显存为 PyTorch 分配峰值。纯 KL 是在内存中对 129 桶做指数、乘法与求和。协议评分另读逐位置 JSON、验证归一化和对齐并执行聚合。热态整轮包括写观察数据、评分及墙钟开销，各列有交叠。单次实测存在桌面负载波动，融合一栏的协议评分耗时尤其明显。全词表 Top-128 之外只比较总概率，100 分的结论限于该观测协议及面板。对冻结的另一套 BF16 教师另作了 22 条交叉核对，新 BF16 得 99.9556 分。[三路报告和逐位置原始记录](../tests/evidence/4b/)
+显存为 PyTorch 分配峰值。纯 KL 是在内存中对 129 桶做指数、乘法与求和。协议评分另读逐位置 JSON、验证归一化和对齐并执行聚合。热态整轮包括写观察数据、评分及墙钟开销，各列有交叠。单次实测存在桌面负载波动，融合一栏的协议评分耗时尤其明显。全词表 Top-128 之外只比较总概率，100 分的结论限于该观测协议及面板。对冻结的另一套 BF16 教师另作了 22 条交叉核对，新 BF16 得 99.9556 分。[三路报告和逐位置原始记录](../replays/evidence/4b/)
 
-**用于迭代的短面板。** 在同一个 quick 面板中选取每领域／来源最短的一条，得到 22 条、9,774 个序列 token。短面板输入较短，晋级仍用完整面板。已有教师时，融合与剪枝＋INT8 两个候选的热态墙钟分别为 9.37 s、9.17 s，保真度为 100.00、39.39。单独做 INT8 的快筛分为 99.94；单独保留 87.5% 通道为 38.89。本次实验使用最低 95 分和 prefill 时长至多基线的 1.2 倍作为示例门槛，只有单独 INT8 的候选在这两次独立试验中通过，随后由 Rust 服务加载该版本并生成了 42。生成新权重、从磁盘启动、建教师缓存和热态快筛分别计费。[快筛报告与验收决策](../tests/evidence/4b/gate/)
+**用于迭代的短面板。** 在同一个 quick 面板中选取每领域／来源最短的一条，得到 22 条、9,774 个序列 token。短面板输入较短，晋级仍用完整面板。已有教师时，融合与剪枝＋INT8 两个候选的热态墙钟分别为 9.37 s、9.17 s，保真度为 100.00、39.39。单独做 INT8 的快筛分为 99.94；单独保留 87.5% 通道为 38.89。本次实验使用最低 95 分和 prefill 时长至多基线的 1.2 倍作为示例门槛，只有单独 INT8 的候选在这两次独立试验中通过，随后由 Rust 服务加载该版本并生成了 42。生成新权重、从磁盘启动、建教师缓存和热态快筛分别计费。[快筛报告与验收决策](../replays/evidence/4b/gate/)
 
-**普通生成。** 固定同一个提示，贪心生成最多 12 个 token，每路冷启动一次，再取三次热态中位数。原始、全宽融合、剪枝＋INT8 的首条请求依次为 5.84、6.46、4.33 s，热态 prefill 为 41.7、48.7、46.3 ms，热态 decode 为 278.8、274.6、262.2 ms。三路均输出了 12 个 token，具体文本保存在逐次记录中。该短提示的测量范围与面板 teacher-forcing 吞吐不同。[原始](../tests/evidence/4b/generation-base.json) · [融合](../tests/evidence/4b/generation-fused.json) · [剪枝量化](../tests/evidence/4b/generation-w8.json)
+**普通生成。** 固定同一个提示，贪心生成最多 12 个 token，每路冷启动一次，再取三次热态中位数。原始、全宽融合、剪枝＋INT8 的首条请求依次为 5.84、6.46、4.33 s，热态 prefill 为 41.7、48.7、46.3 ms，热态 decode 为 278.8、274.6、262.2 ms。三路均输出了 12 个 token，具体文本保存在逐次记录中。该短提示的测量范围与面板 teacher-forcing 吞吐不同。[原始](../replays/evidence/4b/generation-base.json) · [融合](../replays/evidence/4b/generation-fused.json) · [剪枝量化](../replays/evidence/4b/generation-w8.json)
 
-**任务指标。** 三道中英文算术题采用字符串精确匹配；两条受控取件码任务要求模型生成正确工具名和参数，由本地工具返回未出现在提示中的代码，再由模型作答。原始和融合各为 3/3、2/2。剪枝＋INT8 为 0/3、0/2。样例用于检查真实调用链，领域级成功率仍需更大面板。[原始](../tests/evidence/4b/tasks-base.json) · [融合](../tests/evidence/4b/tasks-fused.json) · [剪枝量化](../tests/evidence/4b/tasks-w8.json)
+**任务指标。** 三道中英文算术题采用字符串精确匹配；两条受控取件码任务要求模型生成正确工具名和参数，由本地工具返回未出现在提示中的代码，再由模型作答。原始和融合各为 3/3、2/2。剪枝＋INT8 为 0/3、0/2。样例用于检查真实调用链，领域级成功率仍需更大面板。[原始](../replays/evidence/4b/tasks-base.json) · [融合](../replays/evidence/4b/tasks-fused.json) · [剪枝量化](../replays/evidence/4b/tasks-w8.json)
 
 此前独立评测仓库保存的旧优化后端包含 NVFP4/Q4、低秩等不同实现。其原始／融合／剪枝量化三路的原生 prefill 分别是 25.48、23.32、6.04 s，剪枝量化保真度 91.79。新仓库表格记录的是此次重新实现的三个路径；两个实验的候选和计时边界不同。[旧三后端报告](../../prefill-bank-v2/benchmarks/qwen35_4b/2026-11-25-three-backends/README.md)
 
@@ -60,17 +60,17 @@ target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-
 | Kev-4B | Marie，0.99527 | 1.89 s | 4.95 s | 1,901 MiB | 7,041 MiB |
 | Kev-27B | Marie，0.99853 | 2.90 s | 35.59 s | 1,917 MiB | 11,068 MiB |
 
-两套 27B 均从完整 BF16 权重读取文本层，按层映射与搬运、限定 GPU 权重驻留。Qwen3.8-27B 每次生成还需重新流入未驻留层，首次独立冒烟测得 135.80 s，再测得 95.72 s，主机文件缓存和竞争可影响结果。两款小 Kev 分别使用 `dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68`、`1001bb4d826a52d1f399e183466143f4da7b741b` 对应的 Base，再应用 LoRA 与指针头。[逐步耗时、结果及内存记录](../tests/evidence/model-phases.jsonl) · [首轮原始记录](../tests/evidence/model-smoke.jsonl)
+两套 27B 均从完整 BF16 权重读取文本层，按层映射与搬运、限定 GPU 权重驻留。Qwen3.8-27B 每次生成还需重新流入未驻留层，首次独立冒烟测得 135.80 s，再测得 95.72 s，主机文件缓存和竞争可影响结果。两款小 Kev 分别使用 `dc7cdfe2ee4154fa7e30f5b51ca41bfa40174e68`、`1001bb4d826a52d1f399e183466143f4da7b741b` 对应的 Base，再应用 LoRA 与指针头。[逐步耗时、结果及内存记录](../replays/evidence/model-phases.jsonl) · [首轮原始记录](../replays/evidence/model-smoke.jsonl)
 
 ## 全局调度与插件
 
-- Qwen-0.8B 的 GPU 长生成、同模型前台短生成及 Kev-0.8B 的 CPU 分类同时提交。前台在块边界插入，后台恢复后与单独运行的每个 token 相同。最终版本记录的 CPU 与 GPU 工作项在途区间重叠 191.945 ms；该数值包含宿主派发至应答间的时间。取消请求收到释放确认。[调度轨迹](../tests/evidence/scheduler.json)
-- 在 Qwen-0.8B 上同时提交三条不同长度的生成请求，用两行或三行的批次推进可合批 decode。三条请求各 24 个 token 均与逐个执行一致。[逐会话 token 和批大小](../tests/evidence/decode-batch.json)
-- 同一组 20 个前台请求、4 个后台任务在两种策略下均全部完成。交互优先的前台首次派发 P95 为 725.4 ms、响应 P95 为 3031.7 ms；轮转分别为 591.0 ms、2897.4 ms。本轮轮转的两项时延更低。每策略各一次混合负载，不据此确定通用最优策略。[逐请求指标](../tests/evidence/policies.json)
-- 用限制为 30 MiB 的测试清单强制两个各预留 24 MiB 的真实 CPU 示例进程交替驻留，验证归还额度、卸载和重载时间。此处 24 MiB 是计划预留。多设备总占用来自计划账本；进程 RSS 与 GPU 分配器峰值是执行器实测。[生命周期记录](../tests/evidence/eviction.json)
-- 0.8B 的单层 CPU ＋其余层 GPU 与纯 GPU 在该提示下生成相同的 32 个 token，混合计划记录了 450,560 字节的主激活传输。另一条运行中的请求由 Rust SDK 在纯 GPU 和混合实例间迁移，快照为 19,640,682 字节，导出 20.45 ms、导入 5.67 ms，恢复后答案为 42。[插件实测](../tests/evidence/extensions.json) · [迁移实测](../tests/evidence/relocation.json)
-- 同一提示启用独立 n-gram 草稿及 CUDA 图时，与普通贪心结果一致，本次提议 22 个、接受 22 个，投影图实际重放 11 次。另有强制部分拒绝的缓存回滚回归测试。Engram 类记忆扩展验证了 CPU/CUDA 上测试表的分块等价、缓存容量与同步；真实学习权重的质量验收需要匹配该结构的模型。[插件实测](../tests/evidence/extensions.json)
-- Intel Arrow Lake NPU 的 `intel_vpu` 驱动和设备节点可见，当前账号打开 `/dev/accel/accel0` 返回 `EACCES`。该记录反映初次无授权探测。后续已在临时设备授权下运行 Intel NPU 分类和去噪模型，测试结束后恢复原权限。[NPU 实测与双设备调度](acceptance.md#首版-gpu-与-npu-验收矩阵)。本机未发现可用 TPU。[加速器探测记录](../tests/evidence/accelerators.json)
+- Qwen-0.8B 的 GPU 长生成、同模型前台短生成及 Kev-0.8B 的 CPU 分类同时提交。前台在块边界插入，后台恢复后与单独运行的每个 token 相同。最终版本记录的 CPU 与 GPU 工作项在途区间重叠 191.945 ms；该数值包含宿主派发至应答间的时间。取消请求收到释放确认。[调度轨迹](../replays/evidence/scheduler.json)
+- 在 Qwen-0.8B 上同时提交三条不同长度的生成请求，用两行或三行的批次推进可合批 decode。三条请求各 24 个 token 均与逐个执行一致。[逐会话 token 和批大小](../replays/evidence/decode-batch.json)
+- 同一组 20 个前台请求、4 个后台任务在两种策略下均全部完成。交互优先的前台首次派发 P95 为 725.4 ms、响应 P95 为 3031.7 ms；轮转分别为 591.0 ms、2897.4 ms。本轮轮转的两项时延更低。每策略各一次混合负载，不据此确定通用最优策略。[逐请求指标](../replays/evidence/policies.json)
+- 用限制为 30 MiB 的测试清单强制两个各预留 24 MiB 的真实 CPU 示例进程交替驻留，验证归还额度、卸载和重载时间。此处 24 MiB 是计划预留。多设备总占用来自计划账本；进程 RSS 与 GPU 分配器峰值是执行器实测。[生命周期记录](../replays/evidence/eviction.json)
+- 0.8B 的单层 CPU ＋其余层 GPU 与纯 GPU 在该提示下生成相同的 32 个 token，混合计划记录了 450,560 字节的主激活传输。另一条运行中的请求由 Rust SDK 在纯 GPU 和混合实例间迁移，快照为 19,640,682 字节，导出 20.45 ms、导入 5.67 ms，恢复后答案为 42。[插件实测](../replays/evidence/extensions.json) · [迁移实测](../replays/evidence/relocation.json)
+- 同一提示启用独立 n-gram 草稿及 CUDA 图时，与普通贪心结果一致，本次提议 22 个、接受 22 个，投影图实际重放 11 次。另有强制部分拒绝的缓存回滚回归测试。Engram 类记忆扩展验证了 CPU/CUDA 上测试表的分块等价、缓存容量与同步；真实学习权重的质量验收需要匹配该结构的模型。[插件实测](../replays/evidence/extensions.json)
+- Intel Arrow Lake NPU 的 `intel_vpu` 驱动和设备节点可见，当前账号打开 `/dev/accel/accel0` 返回 `EACCES`。该记录反映初次无授权探测。后续已在临时设备授权下运行 Intel NPU 分类和去噪模型，测试结束后恢复原权限。[NPU 实测与双设备调度](acceptance.md#首版-gpu-与-npu-验收矩阵)。本机未发现可用 TPU。[加速器探测记录](../replays/evidence/accelerators.json)
 
 ## 外部 RSI 项目的数据与评分协议
 

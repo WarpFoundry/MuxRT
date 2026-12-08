@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 
 def trial(include):

@@ -52,7 +52,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 未指定原生请求 ID 时，网关为该调用分配唯一 ID。HTTP 客户端在等待期间断开，网关收到 Rust 服务的提交确认后会发出取消，正在执行的一步可在安全点结束。原生调用者指定 ID 时拥有会话生命周期，可跨连接追加输入和显式取消。断开一个连接后，其他客户端继续使用原有模型实例。
 
-只启用某些协议时重复指定 `--protocol openai --protocol native`。仓库外可信模块通过 `--adapter /path/to/adapter.py` 加载；同 ID 替换内置协议。模块声明 `PLUGIN_ID`、`HTTP_ABI = 1`、`routes` 和 `error_response`。路由是 `(method, path, async_handler)`，处理器接收共享服务客户端和已解析的请求体。上传类端点可通过 `request_readers[(method, path)]` 声明读取方式。[仓库外替换测试](../tests/plugins/http_adapters.py) · [四模型 HTTP 回放](../tests/plugins/http_api.py)
+只启用某些协议时重复指定 `--protocol openai --protocol native`。仓库外可信模块通过 `--adapter /path/to/adapter.py` 加载；同 ID 替换内置协议。模块声明 `PLUGIN_ID`、`HTTP_ABI = 1`、`routes` 和 `error_response`。路由是 `(method, path, async_handler)`，处理器接收共享服务客户端和已解析的请求体。上传类端点可通过 `request_readers[(method, path)]` 声明读取方式。[仓库外替换测试](../tests/plugins/http_adapters.py) · [四模型 HTTP 回放](../replays/plugins/http_api.py)
 
 ## 运行日志
 
@@ -68,7 +68,7 @@ SDK 直连和共享服务可将运行事件写入同一目录。启动进程前�
 
 多个进程共用目录时使用相同轮转参数。默认配置在新目录中最多保留 4 MiB JSONL。原始输入、输出、错误文本和插件任意遥测字段均排除在文件日志之外。各模型插件自行写入的 stderr 属于插件自身的输出。
 
-共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../platform/crates/host/src/journal.rs) · [实机证据](../tests/evidence/small-gpu/runtime-journal.json)
+共享服务通过 Unix socket 发送 `{"observability":true}` 或调用 Rust `Client::observability()` 可查询本服务累计写入、队列丢弃、过大记录、采样略过和写入失败数。直连时调用 `Executor::observability()`。宿主可通过 `Journal::with_sink` 注入接收完整 JSON 行的回调，用 `Executor::load_with_journal` 在多个执行器之间共享它。接收器在独立线程运行，正常释放最后一个句柄时排空队列。进程被强制终止时，仍在队列中的事件可能丢失。[日志模块](../platform/crates/host/src/journal.rs) · [实机证据](../replays/evidence/small-gpu/runtime-journal.json)
 
 ### Worker execution timing
 
@@ -92,7 +92,7 @@ Set `MUXRT_COOPERATIVE_YIELD=1` when starting the shared service to enable an in
 
 ### Batched worker inputs
 
-For a newly admitted batch, the instance writes the ordered `requests` array from the scheduler-owned rows directly to its worker pipe. A profiling batch uses the same writer with inputs borrowed from the dummy case. `resident_grant_mib` carries the optional graph allocation. The host validates row identity in the reply and checks a live grant receipt before accepting the batch. An enabled journal records the request IDs. [Batch command](../platform/crates/host/src/worker/command.rs) · [Timing, memory and device replays](../tests/evidence/stage-composition/plugin-boundaries/worker-batch-frames/README.md)
+For a newly admitted batch, the instance writes the ordered `requests` array from the scheduler-owned rows directly to its worker pipe. A profiling batch uses the same writer with inputs borrowed from the dummy case. `resident_grant_mib` carries the optional graph allocation. The host validates row identity in the reply and checks a live grant receipt before accepting the batch. An enabled journal records the request IDs. [Batch command](../platform/crates/host/src/worker/command.rs) · [Timing, memory and device replays](../replays/evidence/stage-composition/plugin-boundaries/worker-batch-frames/README.md)
 
 ### Optional single-call inference
 

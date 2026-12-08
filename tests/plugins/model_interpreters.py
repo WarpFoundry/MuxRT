@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 import catalog

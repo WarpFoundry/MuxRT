@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 sys.path[:0] = [str(ROOT / "platform/python"), str(ROOT)]
 from runtime.speculation import greedy_commit

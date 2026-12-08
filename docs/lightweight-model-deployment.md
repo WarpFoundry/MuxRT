@@ -37,7 +37,7 @@ The [first-release pull request plan](first-release-pr-plan.md) defines the next
 
 The first iteration targets small models on pure GPU and pure NPU. A model needs an independently compatible target for each device it claims. CPU, mixed placement and other devices keep their extension interfaces. Existing engines remain external comparison tools. Further architecture adapters, a 27B run and learned speculative decoding are outside this iteration.
 
-The Rust release selector is available through the CLI, service, catalog tool and direct SDK. A clean GPU/NPU runtime passed cold HTTP installation, fixed admission and disconnected restarts on native executable and compiled-graph packages. The [hardware record](../tests/evidence/native-cloud-deployment.json) distinguishes logical grants, physical backing and worker RSS.
+The Rust release selector is available through the CLI, service, catalog tool and direct SDK. A clean GPU/NPU runtime passed cold HTTP installation, fixed admission and disconnected restarts on native executable and compiled-graph packages. The [hardware record](../replays/evidence/native-cloud-deployment.json) distinguishes logical grants, physical backing and worker RSS.
 
 ## Performance acceptance
 

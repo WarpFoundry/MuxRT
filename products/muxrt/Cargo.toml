@@ -45,6 +45,6 @@ plugin-core = { path = "../../platform/crates/plugin-core" }
 
 [[bench]]
 name = "resumed_batch_pipe"
-path = "../../tests/benchmarks/scheduler_ticks/resumed_batch_pipe.rs"
+path = "../../replays/benchmarks/scheduler_ticks/resumed_batch_pipe.rs"
 required-features = ["scheduler"]
 harness = false

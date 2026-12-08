@@ -15,8 +15,8 @@ import time
 from tempfile import TemporaryDirectory
 import unittest
 
-from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import serve
+from tests.harness.service import ROOT, call
+from tests.harness.package_checkpoints import serve
 
 sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 import build_native_plugin

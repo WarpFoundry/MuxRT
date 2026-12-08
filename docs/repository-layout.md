@@ -18,7 +18,7 @@ docs/
 | [platform/native/include](../platform/native/include) | The vendor-neutral C++ SDK headers for native model workers. Device-specific native code lives in its plugin unit, such as the [Intel NPU graph worker](../plugins/devices/intel_npu/native/intel_npu.cpp) and the [CUDA fixed-pool adapter](../plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp). |
 | [plugins](../plugins) | Plugin units grouped by what they serve: [devices](../plugins/devices); LLM-only [speculative decoding](../plugins/llm/decoding) and [operators](../plugins/llm/operators); model-type-neutral [task runners](../plugins/common/tasks), [memory extensions](../plugins/common/memory) and [result encoding](../plugins/common/transport); and [HTTP protocols](../plugins/protocols). |
 | [products/muxrt](../products/muxrt) | The MuxRT distribution: the plugin [composition](../products/muxrt/composition.json), the `muxrt` crate that installs the built-in devices and registers the adapter tools, the binaries, the Python [tools](../products/muxrt/tools) (catalog generation, publication, HTTP gateway, build utilities), runnable [examples](../products/muxrt/examples) and the SDK integration tests. |
-| [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures), including the [linear demo package](../tests/fixtures/linear) used by platform and product tests, and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
+| [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures), including the [linear demo package](../tests/fixtures/linear) used by platform and product tests, and archived [measurements](../replays/evidence) live alongside them. Rust unit and integration tests live with their crates. |
 | [docs](.) | Deployment guides, architecture, and verification records. |
 
 ## Three layers
@@ -124,7 +124,7 @@ uses the resident worker, and a replacement checks the store again at startup. [
 
 A new model family supplies its stage sequence through the model package. An existing family with a different kernel or decoder can select a new stage provider under the same contract. A new device implements discovery and execution in the device layer. An independently loaded SDK instance uses the execution and implementation layers directly, while the shared service adds machine-wide scheduling.
 
-Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m tests.integration.batch`.
+Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m replays.integration.batch`.
 
 Python code imports plugins as `plugins.*` from `src/`; the old root `plugins` symlink has been removed. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `platform/crates/host`; native builds should use `-Iplatform/native/include`, plus a device plugin's `native/include` when they use its adapter. `platform/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
 

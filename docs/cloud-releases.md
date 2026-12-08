@@ -62,13 +62,13 @@ The optional Python adapter handles Transformers packages, legacy local-director
 
 ## Hardware replay
 
-A cold deployment installed the original ABI 1 packages from a loopback HTTP publisher. An RTX 5060 Ti ran the packed projection and an Intel AI Boost NPU ran a compiled digit classifier in the same service. A competing fixed CUDA start received a capacity rejection. Both workers kept their PIDs and served another request. After explicit unload, an independent Rust SDK process loaded each model from its cache with networking disabled. The recorded logits, pool receipts, package sizes and first-request times are in the [hardware acceptance record](../tests/evidence/native-cloud-deployment.json).
+A cold deployment installed the original ABI 1 packages from a loopback HTTP publisher. An RTX 5060 Ti ran the packed projection and an Intel AI Boost NPU ran a compiled digit classifier in the same service. A competing fixed CUDA start received a capacity rejection. Both workers kept their PIDs and served another request. After explicit unload, an independent Rust SDK process loaded each model from its cache with networking disabled. The recorded logits, pool receipts, package sizes and first-request times are in the [hardware acceptance record](../replays/evidence/native-cloud-deployment.json).
 
 To repeat the selection regression without accelerator hardware, run the following from the checkout. The test publishes an index, exercises the native CLI with a restricted executable search path, and checks that the catalog tool selects the same revision.
 
 ```sh
 cargo build --release -p muxrt
-python3 -m tests.integration.release_index
+python3 -m replays.integration.release_index
 ```
 
 For a prepared native deployment on hardware, keep `MUXRT_CACHE` constant for the service and the SDK. Use `muxrt serve deployment.json mux.sock` for the first request. Stop the service and set `"offline": true` in a copy of the deployment. The SDK example accepts a selected plan ID from `muxrt resolve` and a JSONL request.

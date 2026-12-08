@@ -55,9 +55,9 @@ def worker(combined, stream):
 
 
 def replay(binary, combined=False, stream=False):
-    from tests.integration.gpu_instance_isolation import wait_for_state
-    from tests.integration.service import call
-    from tests.runtime.package_checkpoints import serve
+    from tests.harness.gpu_instance_isolation import wait_for_state
+    from tests.harness.service import call
+    from tests.harness.package_checkpoints import serve
 
     with TemporaryDirectory() as temp:
         root = Path(temp)

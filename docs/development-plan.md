@@ -39,7 +39,7 @@ CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在
 
 ### 日志与可观测性
 
-作为执行器与调度器共用的可选组件，`muxrt::journal` 负责级别、采样、排队、写入、轮转与丢弃计数。SDK 可以注入自己的日志接收器，共享服务可启用 JSONL 文件。实例监管器在工作进程协议边界生成字段，记录模型、执行计划摘要、计算设备、进程号、请求号和命令耗时。共享服务另记请求准入和迁移结果。资源额度由执行协议确认，写入日志的结果不参与额度计算。[入口及配置](interfaces.md#运行日志) · [真机回放](../tests/runtime/runtime_journal.py)
+作为执行器与调度器共用的可选组件，`muxrt::journal` 负责级别、采样、排队、写入、轮转与丢弃计数。SDK 可以注入自己的日志接收器，共享服务可启用 JSONL 文件。实例监管器在工作进程协议边界生成字段，记录模型、执行计划摘要、计算设备、进程号、请求号和命令耗时。共享服务另记请求准入和迁移结果。资源额度由执行协议确认，写入日志的结果不参与额度计算。[入口及配置](interfaces.md#运行日志) · [真机回放](../replays/runtime/runtime_journal.py)
 
 单次请求仍可用 `trace` 查看逐步派发时间线，用 `Progress.telemetry` 查看插件上报的阶段指标。这两个接口按原协议返回给调用方。日志文件仅持久化明确选取的标识、状态和数值字段。十个一级模块的划分保持现行需求口径。
 
@@ -57,11 +57,11 @@ The [lightweight model deployment plan](lightweight-model-deployment.md) sets th
 
 模型包的每个设备目标还可提供一次预热配置。设备兼容、常驻和启动临时预算均通过后，工作进程执行模型自定义的钩子。按需启动和预先拉起采用同一就绪条件。这里参考了 Triton r25.01 将预热成功作为实例就绪条件的约定。模型包可自行采集 CUDA Graph，也可把一份代表性输入提交给 NPU 原生图。两条路径共用本项目的预算、故障隔离和回执协议。[Triton 模型预热](https://github.com/triton-inference-server/server/blob/r25.01/docs/user_guide/model_configuration.md#model-warmup)
 
-接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](model-packages.md#通用模型包) · [回放脚本](../tests/integration/packaged_models.py)
+接入新压缩方案时，把解包、scale、零点、索引映射和配套算子放在模型侧；接入物理剪枝模型时，以实际连线和张量尺寸构建计算。单步模型仅在整次调用结束后交回设备。对于耗时较长的图，由包作者选择安全点，例如扩散的一次去噪或音频的一段编码。加载与临时工作区按目标设备分别报告，原生低位算子、展开权重计算等实现按实测成本准入。初次验收将 FP32 与三位剪枝去噪器放在仓库外，用同一个目录生成器和两个实际调用入口比对数值，并核对双会话交错后的结果。[模型包使用](model-packages.md#通用模型包) · [回放脚本](../replays/integration/packaged_models.py)
 
 同一模型版本按设备目标发布实际可执行的任务子集和输入约束。由设备插件把固定图的端口签名翻译为请求字段条件；公共调度器按条件预筛选，形状不匹配时继续检查兼容设备。采用持有真实权重的 GPU 前向与固定 NPU 图验证同版本不同输入、不同任务的路由，检查拒绝是否发生在共享资源分配前。设计参考 Triton 模型配置对输入数据类型和维度的显式描述，本项目以模型定义的输入字段匹配来支持非张量任务。[Triton 模型配置](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/user_guide/model_configuration.html#inputs-and-outputs)
 
-C++ 原生模型可分别实现终结请求合批与已打开会话的连续合批。模型拥有算子输入排列和每行会话，调度器拥有就绪队列及各宽度的工作区授权。SGLang 的 `ScheduleBatch.filter_batch` 在更新批成员前等待相关验证完成，并按保留位置筛选请求。本项目在模型声明的安全点上按兼容键重新组批，按本次位置交付结果。批后常驻池回执由实例提供，可覆盖整批请求都被拒绝的情况。[SGLang 源码与修订](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/managers/schedule_batch.py#L1999) · [GPU 动态入批回放](../tests/integration/native_batch_gpu.py)
+C++ 原生模型可分别实现终结请求合批与已打开会话的连续合批。模型拥有算子输入排列和每行会话，调度器拥有就绪队列及各宽度的工作区授权。SGLang 的 `ScheduleBatch.filter_batch` 在更新批成员前等待相关验证完成，并按保留位置筛选请求。本项目在模型声明的安全点上按兼容键重新组批，按本次位置交付结果。批后常驻池回执由实例提供，可覆盖整批请求都被拒绝的情况。[SGLang 源码与修订](https://github.com/sgl-project/sglang/blob/1519acf37c23f2189adb93f57ca9cd2db1bebf18/python/sglang/srt/managers/schedule_batch.py#L1999) · [GPU 动态入批回放](../replays/integration/native_batch_gpu.py)
 
 模型包按设备目标声明终结型任务或迭代步的最大批宽、各宽度工作区及阶段单行预算。执行器提交安全点时由包给出兼容键，全局调度器使用已有的资源账本与调度策略选宽。部署一个包可仅安装共享运行时、目标设备插件和包实际使用的算子依赖。[通用模型包](model-packages.md#通用模型包)
 
@@ -124,7 +124,7 @@ C++ 原生模型可分别实现终结请求合批与已打开会话的连续合�
 
 设备提供方通过独立入口发现计算队列、物理内存域及驱动状态，按模型追加候选计划并声明执行工作进程。模型模板、会话协议、缓存 ABI 和调度策略分别演进。插件升级时对 ABI 和编译制品做兼容检查，重新解析新请求的计划；活动会话继续绑定原版本。设备插件可按 ID 禁用，也可用仓库外的同 ID 实现替换。
 
-每次增加设备后端时，先用外部协议样例核对注册、禁用、错误报告及多计划共存，再通过 SDK 和共享服务用硬件运行完整小模型。两类记录分别归档。设备插件可以按其注册的物理内存域提供运行期采样命令。服务监管命令并记录采样起点，调度器据此核算每个域尚未兑现的预留。已有的主存和 CUDA 插件均已接入。每次派发都重新检查工作区额度，固定工作区的活动会话也可以在安全点等到外部压力解除。缓存增长只扣除尚未被该域样本反映的增量。设备内存查询按提供方分派的做法参考了 llama.cpp 的设备接口。[参考源码](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/ggml/src/ggml-backend.cpp#L996-L999) · [端到端回放](../tests/scheduler/device_headroom.py)
+每次增加设备后端时，先用外部协议样例核对注册、禁用、错误报告及多计划共存，再通过 SDK 和共享服务用硬件运行完整小模型。两类记录分别归档。设备插件可以按其注册的物理内存域提供运行期采样命令。服务监管命令并记录采样起点，调度器据此核算每个域尚未兑现的预留。已有的主存和 CUDA 插件均已接入。每次派发都重新检查工作区额度，固定工作区的活动会话也可以在安全点等到外部压力解除。缓存增长只扣除尚未被该域样本反映的增量。设备内存查询按提供方分派的做法参考了 llama.cpp 的设备接口。[参考源码](https://github.com/ggml-org/llama.cpp/blob/abca6920035ed77c1d80eaf23d066e9d3a7c5b23/ggml/src/ggml-backend.cpp#L996-L999) · [端到端回放](../replays/scheduler/device_headroom.py)
 
 ## 首版 NPU 执行与跨设备调度的研发顺序
 
@@ -182,7 +182,7 @@ Intel Arrow Lake NPU 为首个目标。使用厂商低层驱动、图编译器�
 
 **端口类型与准入的衔接。** 设备插件从原生图描述获取端口宽度，目录生成和装载按对应字节数核对常驻内存下界。模型和设备可以对同一初始输入字段约定取值及是否允许缺省，调度器按通用条件选择计划。Intel NPU 已通过同形状整数图的类型路由、跨图传值、常驻额度下界和旧 FP32 请求的复测。[验收记录](acceptance.md#整数图端口的类型路由与主存额度)
 
-**谁能决定两个请求可以合批。** 模型包声明样本间的独立性及可合批任务，设备插件校验执行制品、端口和内存下界，全局调度器按就绪请求、预留空间和各宽度成本派发。Intel NPU 的固定图实现对普通张量采用首维样本契约。参考 Triton 模型配置归档（2510）的首维约定与 shape tensor 特例，形状值随批宽变化或需要特殊打包的模型由包内代码提供批处理。在本机用独立 MNIST 请求验证每个输出、实际设备提交数和错误行隔离。[Triton 模型配置归档（2510）](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2510/user-guide/docs/user_guide/model_configuration.html) · [NPU 回放](../tests/plugins/npu_batch.py)
+**谁能决定两个请求可以合批。** 模型包声明样本间的独立性及可合批任务，设备插件校验执行制品、端口和内存下界，全局调度器按就绪请求、预留空间和各宽度成本派发。Intel NPU 的固定图实现对普通张量采用首维样本契约。参考 Triton 模型配置归档（2510）的首维约定与 shape tensor 特例，形状值随批宽变化或需要特殊打包的模型由包内代码提供批处理。在本机用独立 MNIST 请求验证每个输出、实际设备提交数和错误行隔离。[Triton 模型配置归档（2510）](https://docs.nvidia.com/deeplearning/triton-inference-server/archives/triton-inference-server-2510/user-guide/docs/user_guide/model_configuration.html) · [NPU 回放](../replays/plugins/npu_batch.py)
 
 **执行器与失联实例。** LocalAI 的 `ShutdownModelForce` 对超时在途调用提供强制关闭路径。本项目由持有子进程的执行器检查一次命令的写入和回执期限，确认退出后由共享服务结算该实例的资源。采用管道等待可写事件，以便携带音频或张量的大请求在模型停读时也能及时返回。同一协议用于直连 SDK 和共享服务。[LocalAI 源码](https://github.com/mudler/LocalAI/blob/dd5780aa904d132c784867d37fc713df8d984c8a/pkg/model/loader.go#L658-L666) · [同设备故障回放](acceptance.md#大输入停读时的实例隔离与设备周转)
 

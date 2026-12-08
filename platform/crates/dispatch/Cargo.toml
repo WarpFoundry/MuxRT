@@ -15,40 +15,40 @@ tempfile = "3"
 
 [[bench]]
 name = "fixed_grants"
-path = "../../../tests/benchmarks/scheduler_ticks/fixed_grants.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/fixed_grants.rs"
 harness = false
 
 [[bench]]
 name = "deadline_routes"
-path = "../../../tests/benchmarks/scheduler_ticks/deadline_routes.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/deadline_routes.rs"
 harness = false
 
 [[bench]]
 name = "busy_admission"
-path = "../../../tests/benchmarks/scheduler_ticks/busy_admission.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/busy_admission.rs"
 harness = false
 
 [[bench]]
 name = "timing_history"
-path = "../../../tests/benchmarks/scheduler_ticks/timing_history.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/timing_history.rs"
 harness = false
 
 [[bench]]
 name = "batch_receipts"
-path = "../../../tests/benchmarks/scheduler_ticks/batch_receipts.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/batch_receipts.rs"
 harness = false
 
 [[bench]]
 name = "continuation_ranking"
-path = "../../../tests/benchmarks/scheduler_ticks/continuation_ranking.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/continuation_ranking.rs"
 harness = false
 
 [[bench]]
 name = "batch_forecast"
-path = "../../../tests/benchmarks/scheduler_ticks/batch_forecast.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/batch_forecast.rs"
 harness = false
 
 [[bench]]
 name = "route_profiles"
-path = "../../../tests/benchmarks/scheduler_ticks/route_profiles.rs"
+path = "../../../replays/benchmarks/scheduler_ticks/route_profiles.rs"
 harness = false

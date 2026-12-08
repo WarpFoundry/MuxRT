@@ -9,8 +9,8 @@ import socket
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from tests.integration.service import ROOT, call
-from tests.runtime.package_checkpoints import measured_service
+from tests.harness.service import ROOT, call
+from tests.harness.package_checkpoints import measured_service
 from tests.scheduler.arrival_yield import WORKER
 
 

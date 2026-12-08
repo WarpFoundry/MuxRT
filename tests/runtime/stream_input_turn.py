@@ -61,8 +61,8 @@ def command_rows(root, ident, last_op, count=1):
 
 
 def trial():
-    from tests.integration.service import call
-    from tests.runtime.package_checkpoints import serve
+    from tests.harness.service import call
+    from tests.harness.package_checkpoints import serve
 
     with TemporaryDirectory() as temp:
         root = Path(temp)

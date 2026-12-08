@@ -1,9 +1,0 @@
-# Native packed projection
-
-One C++ worker with packed signed four-bit columns and a pruned input layout ran as a whole release and with a declared scalar projection stage. The whole release uses cuBLAS GEMV. The staged release binds a one-column GEMM at load time and reports its active binding before warm-up. Both use the same multi-column GEMM for compatible batched rows. The Rust service selects the release and admits the work. The device functions and weights belong to the example package.
-
-The integration harness ran both releases on an RTX 5060 Ti using the service CLI and Unix socket. For one-shot and multi-step requests, widths 1, 2 and 4 each produced seven numerically correct results and one row-local rejection. In a separate run a five-step request joined an active 640-step request and completed first. Both kept independent state. The batch-width regression uses elastic workspace accounting to vary the number of admissible rows. Run `tests.integration.native_batch_gpu` with the compiled example worker, an output path and `--service /path/to/muxrt`; pass `--staged` for the one-column binding. The native worker runs without a Python model interpreter. [Whole release](projection-whole.json) · [Staged release](projection-staged.json)
-
-The direct Rust SDK also loaded the staged release and produced the expected scalar output. When a plan advertised a contract-compatible kernel absent from the worker, the model factory rejected the load before the SDK could submit the request.
-
-A separate Qwen3.5-0.8B package used a fixed three-session GPU grant, 12-token prefill chunks and decode batch width three. Each of three simultaneous 24-token generations matched its independent run and the historical text benchmark. All three requests participated in both width-two and width-three decode steps. The text provider selected its own state compatibility and batching rules. [Text batch receipts](continuous-text-08b.json)

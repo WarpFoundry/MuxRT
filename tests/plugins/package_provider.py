@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 PROVIDER = """
 PLUGIN_ID = "fixture"
@@ -49,6 +49,7 @@ def trial():
             "--device-plugin",
             provider,
             "--device", "cpu:0",
+            "--device", "test:0",
             "--device", "test:1",
         ]
         result = json.loads(subprocess.check_output(command))

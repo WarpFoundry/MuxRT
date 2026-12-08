@@ -45,7 +45,7 @@ ANY_MODEL_TYPE = "*"
 PLUGIN_ALLOWED = ("plugin_sdk", "plugins")
 # Product tool scripts import each other by bare module name (``composition``, ``catalog``).
 PRODUCT_TOOL_MODULES = {p.stem for d in PRODUCT_TOOLS for p in (ROOT / d).glob("*.py")}
-REPO_TOP = {"runtime", "plugins", "plugin_sdk", "products", "tests"} | PRODUCT_TOOL_MODULES
+REPO_TOP = {"runtime", "plugins", "plugin_sdk", "products", "tests", "replays"} | PRODUCT_TOOL_MODULES
 PRODUCT_PATH = re.compile(r"\bproducts/")
 # Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
 # hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
@@ -159,6 +159,12 @@ def python_violations():
             top = module.split(".")[0]
             if top in REPO_TOP and top not in PLUGIN_ALLOWED:
                 found.add(f"py-plugin-profiles-host {rel(path)} {module}")
+    # Automated tests stay runnable without replay inputs: shared drivers live in tests.harness
+    # and replays import them, never the other way round.
+    for path in files(["tests"], ".py"):
+        for module in imported(ast.parse(path.read_text(), str(path))):
+            if module.split(".")[0] == "replays":
+                found.add(f"py-test-imports-replay {rel(path)} {module}")
     return found
 
 

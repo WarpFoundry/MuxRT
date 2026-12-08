@@ -10,10 +10,10 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from tests.integration.service import call
-from tests.plugins.intel_npu import tensor
-from tests.plugins.npu_batch import package
-from tests.runtime.package_checkpoints import measured_service
+from tests.harness.service import call
+from tests.harness.intel_npu import tensor
+from tests.harness.npu_batch import package
+from tests.harness.package_checkpoints import measured_service
 from tests.scheduler.arrival_yield import WORKER
 from tests.scheduler.terminal_handoff import entered
 

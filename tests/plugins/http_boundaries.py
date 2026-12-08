@@ -9,8 +9,8 @@ import tempfile
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from tests.runtime.package_checkpoints import serve
-from tests.integration.service import ROOT, call
+from tests.harness.package_checkpoints import serve
+from tests.harness.service import ROOT, call
 
 sys.path.insert(0, str(ROOT / "products/muxrt/tools"))
 from http_api import application

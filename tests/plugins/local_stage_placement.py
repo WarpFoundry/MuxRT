@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from tests.integration.service import ROOT
+from tests.harness.service import ROOT
 
 DEVICE = """
 PLUGIN_ID = "dual-queue"

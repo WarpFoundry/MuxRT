@@ -1,6 +1,6 @@
 # MuxRT 测试结果汇总
 
-本文汇总开发期间已归档的测试结果，作为清理中间产物后的索引。所有数字都来自仓库内已提交的文档和证据，逐项给出出处；原始逐请求数据在 `tests/evidence/`。
+本文汇总开发期间已归档的测试结果，作为清理中间产物后的索引。所有数字都来自仓库内已提交的文档和证据，逐项给出出处；原始逐请求数据在 `replays/evidence/`。
 
 不在本文范围：未归档进仓库的实验中间产物（构建日志、候选运行的逐次输出、临时包）已被清理，不再可追溯。结论以本文引用的已归档证据为准。
 
@@ -16,17 +16,17 @@
 
 | 目录 | 已提交文件数 | 内容 |
 |---|---:|---|
-| `tests/evidence/stage-composition/` | 3702 | 阶段组合、插件边界、请求归属的逐项验收 |
-| `tests/evidence/small-gpu/` | 143 | 小显存 GPU 下的截止时间分级与准入 |
-| `tests/evidence/dspark-qwen3-8b-fp8/` | 84 | Qwen3-8B-FP8 DSpark 解码 |
-| `tests/evidence/dspark-qwen3-4b/` | 69 | Qwen3-4B DSpark 解码与历史提议 |
-| `tests/evidence/speculative-decode/` | 64 | 推测解码对照（8B 短/长面板等） |
-| `tests/evidence/intel-npu/` | 50 | Intel NPU 分类与去噪 |
-| `tests/evidence/dflash-decode/` | 39 | DFlash 解码 |
-| `tests/evidence/4b/` | 29 | Qwen3.5-4B 的保真度、生成与任务指标 |
-| `tests/evidence/mtp-decode/` | 13 | Qwen3.5 原生 MTP |
-| `tests/evidence/qualification/` | 6 | 资格面板 |
-| `tests/evidence/edge-speculation/` | 1 | 边缘推测 |
+| `replays/evidence/stage-composition/` | 3702 | 阶段组合、插件边界、请求归属的逐项验收 |
+| `replays/evidence/small-gpu/` | 143 | 小显存 GPU 下的截止时间分级与准入 |
+| `replays/evidence/dspark-qwen3-8b-fp8/` | 84 | Qwen3-8B-FP8 DSpark 解码 |
+| `replays/evidence/dspark-qwen3-4b/` | 69 | Qwen3-4B DSpark 解码与历史提议 |
+| `replays/evidence/speculative-decode/` | 64 | 推测解码对照（8B 短/长面板等） |
+| `replays/evidence/intel-npu/` | 50 | Intel NPU 分类与去噪 |
+| `replays/evidence/dflash-decode/` | 39 | DFlash 解码 |
+| `replays/evidence/4b/` | 29 | Qwen3.5-4B 的保真度、生成与任务指标 |
+| `replays/evidence/mtp-decode/` | 13 | Qwen3.5 原生 MTP |
+| `replays/evidence/qualification/` | 6 | 资格面板 |
+| `replays/evidence/edge-speculation/` | 1 | 边缘推测 |
 
 另有验收叙述 `docs/acceptance.md`（175 个小节，逐项记录每次改动的验收），以及三份汇总：`docs/results.md`、`docs/speculative-decoding-results.md`、`docs/multi-model-execution.md`。
 
@@ -49,11 +49,11 @@
 
 出处均为 `docs/results.md`「全局调度与插件」。
 
-- **前后台并发。** Qwen-0.8B 的 GPU 长生成、同模型前台短生成与 Kev-0.8B 的 CPU 分类同时提交；前台在块边界插入，后台恢复后每个 token 与单独运行一致。CPU 与 GPU 工作项在途区间重叠 191.945 ms（含宿主派发到应答的时间）。取消请求收到释放确认。证据：`tests/evidence/scheduler.json`。
-- **可合批 decode。** 三条不同长度的生成请求（各 24 token）用两行或三行批次推进，均与逐个执行一致。证据：`tests/evidence/decode-batch.json`。
-- **两种策略对比。** 20 个前台 + 4 个后台任务，两策略均全部完成。交互优先：前台首次派发 P95 725.4 ms、响应 P95 3031.7 ms；轮转：591.0 ms、2897.4 ms。本轮轮转两项更低；每策略仅一次混合负载，不据此确定通用最优。证据：`tests/evidence/policies.json`。
-- **驻留与驱逐。** 30 MiB 限额下强制两个各预留 24 MiB 的 CPU 示例进程交替驻留，验证归还额度、卸载和重载。证据：`tests/evidence/eviction.json`。
-- **CPU+GPU 混合。** 单层 CPU + 其余层 GPU 与纯 GPU 生成相同的 32 个 token，主激活传输 450,560 字节；会话迁移快照 19,640,682 字节，导出 20.45 ms、导入 5.67 ms，恢复后答案 42。证据：`tests/evidence/extensions.json`。
+- **前后台并发。** Qwen-0.8B 的 GPU 长生成、同模型前台短生成与 Kev-0.8B 的 CPU 分类同时提交；前台在块边界插入，后台恢复后每个 token 与单独运行一致。CPU 与 GPU 工作项在途区间重叠 191.945 ms（含宿主派发到应答的时间）。取消请求收到释放确认。证据：`replays/evidence/scheduler.json`。
+- **可合批 decode。** 三条不同长度的生成请求（各 24 token）用两行或三行批次推进，均与逐个执行一致。证据：`replays/evidence/decode-batch.json`。
+- **两种策略对比。** 20 个前台 + 4 个后台任务，两策略均全部完成。交互优先：前台首次派发 P95 725.4 ms、响应 P95 3031.7 ms；轮转：591.0 ms、2897.4 ms。本轮轮转两项更低；每策略仅一次混合负载，不据此确定通用最优。证据：`replays/evidence/policies.json`。
+- **驻留与驱逐。** 30 MiB 限额下强制两个各预留 24 MiB 的 CPU 示例进程交替驻留，验证归还额度、卸载和重载。证据：`replays/evidence/eviction.json`。
+- **CPU+GPU 混合。** 单层 CPU + 其余层 GPU 与纯 GPU 生成相同的 32 个 token，主激活传输 450,560 字节；会话迁移快照 19,640,682 字节，导出 20.45 ms、导入 5.67 ms，恢复后答案 42。证据：`replays/evidence/extensions.json`。
 - **n-gram 草稿 + CUDA 图。** 与普通贪心一致，提议 22、接受 22，投影图重放 11 次；另有强制部分拒绝的缓存回滚回归测试。
 - **NPU。** 初次无授权探测时 `/dev/accel/accel0` 返回 `EACCES`；后续在临时设备授权下运行了 Intel NPU 分类和去噪，并恢复了权限。本机未发现可用 TPU。
 

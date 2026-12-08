@@ -329,7 +329,7 @@ mod tests {
         let mut squatter = Input::default();
         squatter.nodes.insert(WORKER_NODE.into(), BTreeMap::new());
         let error = role.clone().merge(squatter).unwrap_err();
-        assert!(format!("{error:#}").contains("declared twice"));
+        assert!(format!("{error:#}").contains("reserved name"));
         assert!(role.clone().merge(role).is_err());
     }
 

@@ -62,6 +62,10 @@ impl Input {
     pub fn merge(mut self, other: Input) -> Result<Input> {
         for (node, slots) in other.nodes {
             ensure!(
+                !node.starts_with('@'),
+                "node {node} uses a reserved name; names starting with @ belong to the host"
+            );
+            ensure!(
                 !self.nodes.contains_key(&node),
                 "node {node} is declared twice"
             );
@@ -86,7 +90,11 @@ impl Input {
         let mut deps: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
         for (node, slots) in &plan.bindings {
             for (slot, id) in slots {
-                let required = &self.exports[id].requires_slots;
+                let required = &self
+                    .exports
+                    .get(id)
+                    .with_context(|| format!("{node}.{slot} is bound to undeclared provider {id}"))?
+                    .requires_slots;
                 let entry = deps.entry(id.clone()).or_default();
                 for (peer_node, peer_slots) in required {
                     for peer_slot in peer_slots.keys() {
@@ -131,6 +139,10 @@ impl Input {
                     !node.is_empty() && !slot.is_empty() && !import.requires.name.is_empty(),
                     "empty stage, slot or contract name"
                 );
+                ensure!(
+                    !matches!(import.cardinality, Cardinality::Many { .. }),
+                    "{node}.{slot} declares several providers, which planning does not bind yet"
+                );
                 let Some(id) = &import.provider else {
                     ensure!(
                         import.cardinality == Cardinality::ZeroOrOne,
@@ -143,12 +155,12 @@ impl Input {
                     .get(id)
                     .with_context(|| format!("unknown provider {id} for {node}.{slot}"))?;
                 ensure!(
-                    !import.needs_warmup || export.warmup.is_some(),
-                    "{slot} requires a registered startup probe for {id}"
-                );
-                ensure!(
                     !id.is_empty() && import.requires.accepts(&export.offers),
                     "incompatible contract at {node}.{slot} for {id}"
+                );
+                ensure!(
+                    !import.needs_warmup || export.warmup.is_some(),
+                    "{slot} requires a registered startup probe for {id}"
                 );
                 ensure!(
                     !compute.is_empty() && compute.iter().all(|d| supports(export, d)),
@@ -346,6 +358,41 @@ mod tests {
         );
         let plan = i.plan(&["cuda:0".into()]).unwrap();
         assert!(format!("{:#}", i.dependencies(&plan).unwrap_err()).contains("cycle"));
+    }
+
+    #[test]
+    fn a_multi_provider_slot_is_refused_until_planning_can_bind_it() {
+        let many = Cardinality::Many { min: 1, max: 2 };
+        let i = input(
+            vec![("a", "x", import("rows", Some("p"), many))],
+            vec![("p", export("rows", &["cuda"]))],
+        );
+        assert!(
+            format!("{:#}", i.plan(&["cuda:0".into()]).unwrap_err()).contains("several providers")
+        );
+    }
+
+    #[test]
+    fn a_binding_to_an_undeclared_provider_is_an_error_not_a_panic() {
+        let i = input(vec![], vec![]);
+        let plan = Plan {
+            bindings: BTreeMap::from([(
+                "a".into(),
+                BTreeMap::from([("x".into(), "ghost".into())]),
+            )]),
+        };
+        assert!(format!("{:#}", i.dependencies(&plan).unwrap_err())
+            .contains("undeclared provider ghost"));
+    }
+
+    #[test]
+    fn host_reserved_node_names_cannot_be_merged_in() {
+        let mut squatter = Input::default();
+        squatter.nodes.insert("@mine".into(), BTreeMap::new());
+        assert!(
+            format!("{:#}", Input::default().merge(squatter).unwrap_err())
+                .contains("reserved name")
+        );
     }
 
     #[test]

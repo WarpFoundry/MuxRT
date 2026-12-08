@@ -146,10 +146,7 @@ mod tests {
             )
             .unwrap();
             let mut want = case["python"].clone();
-            // The adapter never reported release sizes, and error text is compared by content.
-            for plan in got["plans"].as_array().into_iter().flatten() {
-                let _ = plan;
-            }
+            // Rejections are compared as plain strings.
             want["rejected"] = json!(want["rejected"]
                 .as_array()
                 .unwrap()

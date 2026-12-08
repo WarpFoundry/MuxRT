@@ -1,8 +1,8 @@
 //! The Rust placement check must accept and reject exactly what the Python catalog planner did.
 //! Cases are generated from `runtime.planning.stage_placement.check_stage_placement`.
-use contracts::{MemoryBacking, StageComposition};
-use serde_json::Value;
-use std::collections::BTreeMap;
+//! The check runs through `Plan::validate_stage_backing`, the entry production admission uses.
+use contracts::{MemoryBacking, Plan, StageComposition};
+use serde_json::{json, Value};
 
 fn backing(name: Option<&str>) -> MemoryBacking {
     match name {
@@ -23,15 +23,15 @@ fn rust_placement_matches_the_python_planner_on_every_case() {
         {
             // The native plan reader rejects malformed declarations before placement runs.
             Err(_) => false,
-            Ok(composition) => {
-                let warmups: BTreeMap<String, Value> =
-                    serde_json::from_value(case["warmups"].clone()).unwrap();
-                composition
-                    .placement(
-                        &[case["device"].as_str().unwrap().to_owned()],
-                        &warmups,
-                        backing(case["backing"].as_str()),
-                    )
+            Ok(_) => {
+                let plan: Plan = serde_json::from_value(json!({
+                    "id": name, "model": "m", "tasks": [], "plugin": "p",
+                    "compute": [case["device"]], "resident_mib": {}, "session_mib": {},
+                    "work_mib": {}, "plugin_warmups": case["warmups"],
+                    "stage_composition": case["composition"],
+                }))
+                .unwrap();
+                plan.validate_stage_backing(backing(case["backing"].as_str()))
                     .is_ok()
             }
         };

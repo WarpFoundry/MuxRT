@@ -1,6 +1,6 @@
 //! Resolve package-defined stage slots before a worker accepts inference.
 use crate::MemoryBacking;
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use plugin_core::{
     composition::{Export, Import, Input},
     contract::Cardinality,
@@ -73,16 +73,28 @@ impl StageComposition {
         unconditional: &BTreeMap<String, Value>,
         backing: MemoryBacking,
     ) -> Result<StageBindings> {
-        let (bindings, _) = self.activation(compute, unconditional)?;
-        self.check_backing(&bindings, backing)?;
+        let bindings = self.resolve(compute)?;
+        self.check_bound(&bindings, unconditional, backing)?;
         Ok(bindings)
+    }
+
+    /// Everything judged after binding: one probe configuration per provider and the backing.
+    /// Production admission and [`Self::placement`] share this so they cannot drift apart.
+    pub fn check_bound(
+        &self,
+        bindings: &StageBindings,
+        unconditional: &BTreeMap<String, Value>,
+        backing: MemoryBacking,
+    ) -> Result<()> {
+        self.bound_warmups(bindings, unconditional)?;
+        self.check_backing(bindings, backing)
     }
 
     /// Every bound provider must support the memory backing the host will use.
     pub fn check_backing(&self, bindings: &StageBindings, backing: MemoryBacking) -> Result<()> {
         for (stage, slots) in bindings {
             for (slot, id) in slots {
-                let provider = &self.providers[id];
+                let provider = self.provider(id)?;
                 if let Some(allowed) = &provider.memory_backings {
                     ensure!(
                         allowed.contains(&backing),
@@ -102,16 +114,32 @@ impl StageComposition {
         unconditional: &BTreeMap<String, Value>,
     ) -> Result<(StageBindings, BTreeMap<String, Value>)> {
         let bindings = self.resolve(compute)?;
+        let warmups = self.bound_warmups(&bindings, unconditional)?;
+        Ok((bindings, warmups))
+    }
+
+    /// The unconditional probes plus those of bound providers; a provider gets one configuration.
+    fn bound_warmups(
+        &self,
+        bindings: &StageBindings,
+        unconditional: &BTreeMap<String, Value>,
+    ) -> Result<BTreeMap<String, Value>> {
         let mut warmups = unconditional.clone();
         for id in bindings.values().flat_map(|slots| slots.values()) {
-            if let Some(config) = &self.providers[id].warmup {
+            if let Some(config) = &self.provider(id)?.warmup {
                 ensure!(
                     warmups.entry(id.clone()).or_insert_with(|| config.clone()) == config,
                     "conflicting startup probe configuration for provider {id}"
                 );
             }
         }
-        Ok((bindings, warmups))
+        Ok(warmups)
+    }
+
+    fn provider(&self, id: &str) -> Result<&Provider> {
+        self.providers
+            .get(id)
+            .with_context(|| format!("binding names undeclared provider {id}"))
     }
 
     /// Translate the declared wire format into the shared composition input.

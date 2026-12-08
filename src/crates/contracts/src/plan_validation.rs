@@ -45,7 +45,7 @@ impl Plan {
         if let Some(composition) = &self.stage_composition {
             let mut stages = plan.bindings;
             stages.remove(plugin_core::legacy::WORKER_NODE);
-            composition.check_backing(&stages, backing)?;
+            composition.check_bound(&stages, &self.plugin_warmups, backing)?;
         }
         Ok(())
     }

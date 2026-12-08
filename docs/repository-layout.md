@@ -1,16 +1,24 @@
 # Repository layout
 
+The top level is organized by layer. Each layer has one directory, and shared tests and docs sit beside them.
+
+```
+platform/   crates/  python/{runtime,plugin_sdk}  native/include
+plugins/    devices/  llm/  common/  protocols/
+products/   muxrt/{composition.json, Cargo.toml, src, tools, examples, tests}
+tests/      boundaries, scheduler, runtime, plugins, integration, fixtures, evidence
+docs/
+```
+
 | Directory | What lives here |
 | --- | --- |
-| [platform/crates](../platform/crates) | Rust workspace members. The scheduler is in [dispatch](../platform/crates/dispatch), the CLI and SDK in [muxrt](../platform/crates/host), the shared protocol in [contracts](../platform/crates/contracts), and host checkpoint storage in [host-state](../platform/crates/host-state). |
+| [platform/crates](../platform/crates) | Rust workspace members. The scheduler is in [dispatch](../platform/crates/dispatch), the CLI and SDK internals in [host](../platform/crates/host), the shared protocol in [contracts](../platform/crates/contracts), and host checkpoint storage in [host-state](../platform/crates/host-state). |
 | [platform/python/runtime](../platform/python/runtime) | Shared Python worker protocol, model package loading, session state, and cache management. |
 | [platform/python/runtime/planning](../platform/python/runtime/planning) | The local catalog reads the release, checks plugin declarations and constructs device plans here. The worker imports the selected code and owns the live runner in [activation.py](../platform/python/runtime/activation.py). |
-| [plugins](../plugins) | Implementations for [devices](../plugins/devices), [task runners](../plugins/common/tasks), [speculative decoding](../plugins/llm/decoding), [operators](../plugins/llm/operators), [memory extensions](../plugins/common/memory), [result encoding](../plugins/common/transport) and [HTTP protocols](../plugins/protocols). |
 | [platform/native/include](../platform/native/include) | The vendor-neutral C++ SDK headers for native model workers. Device-specific native code lives in its plugin unit, such as the [Intel NPU graph worker](../plugins/devices/intel_npu/native/intel_npu.cpp) and the [CUDA fixed-pool adapter](../plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp). |
-| [products](../products) | The MuxRT distribution: the plugin composition, the `muxrt` crate that installs the built-in devices, the binaries and the SDK integration tests. |
-| [tools](../tools) | Build utilities, catalog generation, artifact publication, and the HTTP gateway. |
-| [examples](../examples) | Runnable examples and sample model packages. |
-| [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures) and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
+| [plugins](../plugins) | Plugin units grouped by what they serve: [devices](../plugins/devices); LLM-only [speculative decoding](../plugins/llm/decoding) and [operators](../plugins/llm/operators); model-type-neutral [task runners](../plugins/common/tasks), [memory extensions](../plugins/common/memory) and [result encoding](../plugins/common/transport); and [HTTP protocols](../plugins/protocols). |
+| [products/muxrt](../products/muxrt) | The MuxRT distribution: the plugin [composition](../products/muxrt/composition.json), the `muxrt` crate that installs the built-in devices and registers the adapter tools, the binaries, the Python [tools](../products/muxrt/tools) (catalog generation, publication, HTTP gateway, build utilities), runnable [examples](../products/muxrt/examples) and the SDK integration tests. |
+| [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures), including the [linear demo package](../tests/fixtures/linear) used by platform and product tests, and archived [measurements](../tests/evidence) live alongside them. Rust unit and integration tests live with their crates. |
 | [docs](.) | Deployment guides, architecture, and verification records. |
 
 ## Three layers
@@ -21,7 +29,7 @@ The repository is split into a platform, the plugins that run on it and the prod
 | --- | --- | --- | --- |
 | Platform | Rust crates [plugin-core](../platform/crates/plugin-core), [contracts](../platform/crates/contracts), [host-state](../platform/crates/host-state), [dispatch](../platform/crates/dispatch), [device-api](../platform/crates/device-api) and the host runtime [muxrt-host](../platform/crates/host). Python [runtime](../platform/python/runtime) and [plugin_sdk](../platform/python/plugin_sdk). Native SDK headers in [platform/native/include](../platform/native/include). | Other platform crates and modules. | Import or link a plugin, scan the plugin tree, or name a device vendor. The frozen ABI 1 compatibility tables and `runtime.*` re-export modules are the only listed exceptions. |
 | Plugins | Every unit under [plugins](../plugins) that has a `muxrt-plugin.json` manifest. The manifest's `model_types` names the model types the unit serves, or `["*"]` for a unit that serves all of them. Each unit includes its `native` directory and device crates such as [muxrt-device-cuda](../plugins/devices/cuda/native) and [muxrt-device-intel-npu](../plugins/devices/intel_npu/native). | `plugin_sdk`, the exports of other plugin units that the manifest declares, and platform crates other than `muxrt-host` (today `device-api` and `contracts`). | Import platform internals such as `runtime.*`, link `muxrt-host` or the product, or reach into another unit's private modules. |
-| Product | [products/muxrt](../products/muxrt): the [composition](../products/muxrt/composition.json) that lists the shipped plugin units and the model-type vocabulary, the `muxrt` crate with `install_builtin_devices()`, and the binaries. The product [tools](../tools) and [examples](../examples). | Platform and plugins. | Find plugins by walking directories. Tools resolve the composition through the manifests with [composition.py](../tools/composition.py), and `for_model_type` selects the units that serve one model type. |
+| Product | [products/muxrt](../products/muxrt): the [composition](../products/muxrt/composition.json) that lists the shipped plugin units and the model-type vocabulary, the `muxrt` crate with `install_builtin_devices()`, and the binaries. The product [tools](../products/muxrt/tools) and [examples](../products/muxrt/examples). | Platform and plugins. | Find plugins by walking directories. Tools resolve the composition through the manifests with [composition.py](../products/muxrt/tools/composition.py), and `for_model_type` selects the units that serve one model type. |
 
 The platform never chooses a device. An embedder of the Rust SDK depends on the `muxrt` product crate and calls `muxrt::install_builtin_devices()` once before loading a catalog. A different distribution can install another set of providers through `device_api::install`.
 
@@ -30,7 +38,7 @@ Two test suites enforce these rules:
 - [tests/boundaries/layers.py](../tests/boundaries/layers.py) checks Python imports, Rust crate dependencies and layer membership, vendor names in platform code, native file placement, product tool lookups and model types. Every model type in the vocabulary must compose at least one device unit and one HTTP protocol unit. It has an empty [allowlist](../tests/boundaries/allowlist.txt) that may only shrink. Run it with `python3 -m unittest tests.boundaries.layers`.
 - [products/muxrt/tests/plugin_manifests.rs](../products/muxrt/tests/plugin_manifests.rs) validates every manifest, the declared imports and exports, the native paths, the composition and that every declared model type is in the product vocabulary.
 
-The layout keeps `src/` as the Python root and `platform/crates/host` as the host crate path, because external model packages import `runtime.*` and `plugins.*` and downstream Rust path dependencies point there. Layer membership is defined by these lists and tests, not by moving directories. For the same reason, model types are declared in manifests instead of becoming directories. The platform validates only the field's shape and never interprets a model type.
+Python code is imported from two roots: `platform/python` (for `runtime.*` and `plugin_sdk`) and the repository root (for `plugins.*`). The platform never names a product path. The product registers its tool directory at startup through `muxrt_host::install_adapter_tools` (`MUXRT_CATALOG_TOOL` overrides it), and the platform finds its own Python runtime by locating `platform/python/runtime`. Model types are declared in manifests instead of becoming directories; the platform validates only the field's shape and never interprets a model type.
 
 ## Execution layers
 
@@ -98,9 +106,9 @@ Continuous batching has responsibilities on both sides. The dispatcher picks com
 
 A socket append has two owners. The access layer validates its sequence number and end flag, then moves the parsed package payload into the scheduling event. The scheduler owns the ordered input boundary. The selected release interprets the payload. A new tensor, audio or multimodal input format can follow this path without adding a parser to machine control. [Socket ingress](../platform/crates/host/src/service/transport.rs) · [Input boundaries](../platform/crates/dispatch/src/queue/inputs.rs)
 
-When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)
+When an optimized release is unavailable, fallback resolution filters candidate targets by readiness, profile, features and stage contracts. A target with device-specific options asks for its binding hook at that point. An opaque target can start through the service or the SDK even when a different candidate's binding hook fails. [Fallback bridge](../products/muxrt/tools/bind_target.py) · [Execution regression](../tests/plugins/local_stage_placement.py)
 
-During local catalog construction, explicit device IDs and device-class filters restrict the queues passed to package planning and device-owned model resolvers. Discovery still returns the full inventory so selected queues can refer to shared physical memory. Only an eligible queue can invoke its package binding hook. [Catalog construction](../tools/catalog.py) · [Device plugin regression](../tests/plugins/device_plugins.py)
+During local catalog construction, explicit device IDs and device-class filters restrict the queues passed to package planning and device-owned model resolvers. Discovery still returns the full inventory so selected queues can refer to shared physical memory. Only an eligible queue can invoke its package binding hook. [Catalog construction](../products/muxrt/tools/catalog.py) · [Device plugin regression](../tests/plugins/device_plugins.py)
 
 The [device binding module](../platform/python/runtime/planning/device_binding.py) translates the selected provider’s package hook into worker launch options, input constraints and batch residency requirements. The [worker launch resolver](../platform/python/runtime/planning/worker_launch.py) combines provider arguments with the selected native executable, Python ABI script or package factory. The target planner owns the resulting plan, including its resources and stage declarations. Model code runs in the selected worker after admission. [Device binding regression](../tests/plugins/local_stage_placement.py)
 

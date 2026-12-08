@@ -2,7 +2,7 @@
 
 ## External model packages
 
-Pass a package directory containing `muxrt_model.json` directly to `tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK.
+Pass a package directory containing `muxrt_model.json` directly to `products/muxrt/tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK.
 
 To regenerate an older catalog from raw checkpoints, register its trusted external descriptor with `--catalog-adapter /path/to/adapter.py` or set `MUXRT_CATALOG_ADAPTERS` to a colon-separated list on Linux. These environment defaults apply only to raw checkpoints. Prepared packages can be deployed without a descriptor checkout. The optional reference source distribution is called `muxrt-model-packages`.
 
@@ -69,7 +69,7 @@ time. [Release imports](../platform/python/runtime/release_modules.py) · [Facto
 
 ## 接入设备插件
 
-可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
+可信设备插件使用 `PLUGIN_ID` 和 `DEVICE_ABI = 1` 注册。仓库内入口为 `plugins/devices/<目录>/device_plugin.py`，也可以用 `products/muxrt/tools/catalog.py --device-plugin /绝对路径/device_plugin.py` 加载独立包。外部同 ID 入口覆盖内置实现；`--disable-device-plugin ID` 可关闭某个提供方。插件的 `probe()` 返回一次发现结果：
 
 ```python
 {"domains": {}, "compute": {"demo:0": {
@@ -104,7 +104,7 @@ time. [Release imports](../platform/python/runtime/release_modules.py) · [Facto
 
 ### 部署 Intel NPU 插件
 
-Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
+Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel NPU 用户态驱动。构建工具使用 C++17、Level Zero 核心和 Intel graph extension 头文件、nlohmann/json 及 OpenSSL libcrypto。发行版将这些依赖装在系统路径时，运行 `python3 products/muxrt/tools/build_intel_npu.py` 即可。也可传入提取到本地目录的 SDK，并为插件单独指定库路径。在线 worker 直接读取已经编译的 Intel 原生图。[低层驱动](https://github.com/intel/linux-npu-driver) · [图扩展接口](https://github.com/intel/level-zero-npu-extensions/blob/main/ze_graph_ext.h)
 
 模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状的连续张量，端口类型支持 `fp32`、`int8`、`uint8`、`int16`、`uint16`、`int32` 与 `uint32`，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape`、`dtype` 和按该布局展平的 `values`。原有 FP32 输入允许省略 `dtype`。整数请求须声明类型，元素须为该类型范围内的 JSON 整数。返回的整数张量带有 `dtype`，可直接用作同类型图的输入。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](../tests/evidence/intel-npu/intel-npu.json)
 
@@ -112,9 +112,9 @@ Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel
 
 ```bash
 fixture="$(realpath ../../work/npu-sdk)"
-python3 tools/build_intel_npu.py --sysroot "$fixture/sysroot"
+python3 products/muxrt/tools/build_intel_npu.py --sysroot "$fixture/sysroot"
 export MUXRT_INTEL_NPU_LIBRARY_PATH="$fixture/sysroot/usr/lib/x86_64-linux-gnu"
-python3 tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
+python3 products/muxrt/tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
   --python "$(realpath ../../work/new-engine)/python" > "$fixture/dual.json"
 PYTHONPATH="$fixture/test-python" python3 -m tests.plugins.intel_npu "$fixture/dual.json" "$fixture/mnist-12"
 PYTHONPATH="$fixture/test-python" python3 -m tests.integration.intel_npu_admission "$fixture/dual.json" "$fixture/mnist-12"
@@ -147,7 +147,7 @@ result = head({"hidden": hidden}, outputs={"scores": scores})["scores"]
 
 ```bash
 mkdir -p runs
-python tools/catalog.py --legacy-elastic examples/recurrent_sensor --catalog-adapter examples/recurrent_sensor/adapter.py > runs/sensor.json
+python products/muxrt/tools/catalog.py --legacy-elastic products/muxrt/examples/recurrent_sensor --catalog-adapter products/muxrt/examples/recurrent_sensor/adapter.py > runs/sensor.json
 cargo build --release --example stream_input --locked
 target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JSONL'
 {"id":"monitor","task":"filter","input":{"initial":0.2}}
@@ -156,7 +156,7 @@ target/release/examples/stream_input runs/sensor.json recurrent_sensor@cpu <<'JS
 JSONL
 ```
 
-`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../tests/integration/external_architecture.py)
+`--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../products/muxrt/examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../tests/integration/external_architecture.py)
 
 支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。兼容层将旧回执映射到独立的无键组，模型包可自由选择任何字符串作为兼容键。
 
@@ -202,7 +202,7 @@ JSONL
 
 worker 的 ABI 1 以 JSONL 提供 `hello/load/open/tick/cancel/unload`。支持批终结任务的插件可在计划中声明 `batch` 并实现 `batch` 操作。支持连续解码的实例还提供 `tick_batch`。支持迁移的插件还提供 `export/restore`。同一实例共享模型权重，不同会话分别持有 KV 与递归状态。设备后端的 ABI、驱动和架构能力由清单的 `features/requires` 匹配。CLI 可只加载 CPU 示例插件。
 
-`tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `MUXRT_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
+`products/muxrt/tools/publish.py OBJECT_DIR URL ROLE=FILE ...` 为权重、tokenizer、运行时或算子分别生成 SHA-256 对象。将返回的映射放进可信计划的 `release`，通过 `@release/相对路径` 引用各角色。首次使用从源拉取并校验，完整版本原子就绪，实例绑定该版本。相同对象可复用，切回旧清单可回退。缓存位置由 `MUXRT_CACHE` 指定。仓库的分发测试使用本机 HTTP 服务，并验证了断网重启与摘要错误。
 
 多个 SDK 进程和共享服务可使用同一个本地 `MUXRT_CACHE`。冷启动按 SHA-256 和可执行权限合并重复下载，其他内容可同时安装。首次获取者边写入边校验，只有校验通过的文件才进入对象缓存。首次获取失败后，等待方可用自己清单里的来源重试。同一对象下次安装时会清理进程意外退出留下的半成品。
 
@@ -220,7 +220,7 @@ Qwen 的词表投影支持按行数捕获。部署方可以在计划的 `options
 
 ## 接收外部制品
 
-部署清单引用已经产出的模型权重、算子及执行计划。引擎校验制品、选择兼容后端、调度资源并运行推理。质量约束使用制品发布方提供的测量记录。加载 Qwen 本地变体时可向 `tools/catalog.py` 传入 `--variant 制品目录`。同一份外部制品可以反复加载和比较运行时性能。
+部署清单引用已经产出的模型权重、算子及执行计划。引擎校验制品、选择兼容后端、调度资源并运行推理。质量约束使用制品发布方提供的测量记录。加载 Qwen 本地变体时可向 `products/muxrt/tools/catalog.py` 传入 `--variant 制品目录`。同一份外部制品可以反复加载和比较运行时性能。
 
 Qwen 的变体可通过 `variant.json` 的 `tensor_overlays` 提供物理裁剪后的投影权重，通过 `layer_shapes` 更新对应层的维度。规则分组的注意力只需声明头数。若剪枝或重排改变了分组，在该层声明 `q_to_kv`，按实际 Q 投影的行顺序给出每个 Q 头对应的 KV 头下标，从 0 开始。例如 7 个 Q 头可使用 `[0, 1, 0, 1, 0, 1, 0]` 访问 2 个 KV 头。Q 投影中的门控行和输出投影中的列须与该顺序一致。其他层继承基础配置。内置 Qwen 插件在装载时校验映射与各投影形状，页池按实际 KV 头数、精度和页宽分配。此能力属于模型与算子插件，外部模型仍可自行解释任意权重布局。[真机对照](../tests/evidence/small-gpu/kv-head-variant.json)
 
@@ -283,15 +283,15 @@ Rust 客户端可调用 `Client::relocate(id, target, staging_mib)`。Unix socke
 ```sh
 pkg=$(mktemp -d)
 mkdir -p "$pkg/bin"
-cp examples/native_projection/muxrt_model.json examples/native_projection/weights.json "$pkg/"
+cp products/muxrt/examples/native_projection/muxrt_model.json products/muxrt/examples/native_projection/weights.json "$pkg/"
 c++ -std=c++17 -O2 -Iplatform/native/include -Iplugins/devices/cuda/native/include -I"$CUDA_HOME/include" \
-    examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
+    products/muxrt/examples/native_projection/model.cpp -L"$CUDA_HOME/lib64" -Wl,-rpath,"$CUDA_HOME/lib64" \
     -lcublas -lcudart -o "$pkg/bin/project"
-python3 tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
+python3 products/muxrt/tools/catalog.py "$pkg" --legacy-elastic --gpu-only > "$pkg/catalog.json"
 echo '{"id":"r1","model":"packed-projection","task":"project","input":[2,70,3,5]}' | target/release/muxrt run "$pkg/catalog.json"
 ```
 
-示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](../examples/native_projection/model.cpp) · [GPU 回放](../tests/evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](../tests/evidence/intel-npu/packaged-native-worker.json)
+示例保留两个输入列，将四位权重解包成 FP32 矩阵，调用 cuBLAS 计算，预期输出为 `[-4,10]`。同一程序也提供 `project-series`，可以在等待下次采样时将设备交给其他请求。[模型代码](../products/muxrt/examples/native_projection/model.cpp) · [GPU 回放](../tests/evidence/small-gpu/native-model-package.json) · [NPU 原生单图包](../tests/evidence/intel-npu/packaged-native-worker.json)
 
 ### 模型包插件的启动验证
 
@@ -469,11 +469,11 @@ Qwen 的预分词任务由模型插件生成长度上限。每个放置了分页
 下例在已安装本项目 release 二进制及 CUDA 版 PyTorch 的 Python 环境中运行双文件去噪器。SDK 示例可用同一份清单和清单内的计划 ID 运行。
 
 ```sh
-python tools/catalog.py examples/latent_denoiser --gpu-only > /tmp/muxrt-denoiser.json
+python products/muxrt/tools/catalog.py products/muxrt/examples/latent_denoiser --gpu-only > /tmp/muxrt-denoiser.json
 echo '{"id":"s1","task":"sample-latent","input":{"noise":[0.5,-0.25]},"trace":true}' | target/release/muxrt run /tmp/muxrt-denoiser.json
 ```
 
-示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](../examples/latent_denoiser/muxrt_model.py) · [GPU 验收数据](../tests/evidence/small-gpu/model-packages.json)
+示例在模型进程中把 3 bit 权重展开为 FP32，然后按实际保留的通道数执行三步 DDIM 更新。扩散时间表、噪声预测器和每次调用的 latent 均归模型所有。该回归覆盖小型数值图与通用调度协议，完整文生图流水线、图像质量和设备原生低比特加速需各自验收。[模型实现](../products/muxrt/examples/latent_denoiser/muxrt_model.py) · [GPU 验收数据](../tests/evidence/small-gpu/model-packages.json)
 
 ### 外部模型包的可选常驻对象
 

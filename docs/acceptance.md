@@ -197,7 +197,7 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 | [热工作区复测](../tests/evidence/small-gpu/deadline-tiers/admission-warm-full.json.gz) | 10/10 | 211.42 ms | 2038 token | 171.30 s |
 | [独立重复](../tests/evidence/small-gpu/deadline-tiers/admission-final-full.json.gz) | 10/10 | 156.33 ms | 2118 token | 165.43 s |
 
-工作区上界修正后，两轮均无模型权重回收。真机耗时随机器负载变化。复测档位可传给 `tools/catalog.py --execution-tiers`。Rust 工作区通过 140 项测试，关闭服务特性的 SDK 单独通过 11 项，两组覆盖有重叠。[复测档位](../tests/evidence/small-gpu/deadline-tiers/short-input-case.json) · [模块审查与根因](architecture-review.md#首次限时请求与公共模块边界的复验)
+工作区上界修正后，两轮均无模型权重回收。真机耗时随机器负载变化。复测档位可传给 `products/muxrt/tools/catalog.py --execution-tiers`。Rust 工作区通过 140 项测试，关闭服务特性的 SDK 单独通过 11 项，两组覆盖有重叠。[复测档位](../tests/evidence/small-gpu/deadline-tiers/short-input-case.json) · [模块审查与根因](architecture-review.md#首次限时请求与公共模块边界的复验)
 
 ### 相同 KV 形状的权重变体隔离
 
@@ -280,7 +280,7 @@ HF_HUB_OFFLINE=1 python -m tests.integration.reference_small_models ~/models /pa
 复现时使用装有张量依赖的 Python、匹配 Kev 修订的 Base，以及 README 中的本地构建。两个回放依次执行。
 
 ```bash
-python tools/catalog.py ~/models/Qwen3.5-0.8B ~/models/kev-0.8b --bases /path/to/bases --gpu-only --chunk 12 > /tmp/small-gpu.json
+python products/muxrt/tools/catalog.py ~/models/Qwen3.5-0.8B ~/models/kev-0.8b --bases /path/to/bases --gpu-only --chunk 12 > /tmp/small-gpu.json
 python -m tests.integration.gpu_replay /tmp/small-gpu.json /tmp/coexist.json
 python -m tests.integration.gpu_replay /tmp/small-gpu.json /tmp/limited.json --limited
 ```
@@ -301,7 +301,7 @@ python -m tests.integration.gpu_replay /tmp/small-gpu.json /tmp/limited.json --l
 
 ```bash
 mkdir -p runs
-python tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} --bases /path/to/bases --gpu-only --chunk 12 > runs/four.json
+python products/muxrt/tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} --bases /path/to/bases --gpu-only --chunk 12 > runs/four.json
 python -m tests.integration.four_gpu_tasks runs/four.json /path/to/jfk.wav runs/four-result.json
 ```
 
@@ -594,7 +594,7 @@ RTX 5060 Ti 上预热 Whisper-tiny、Kev-0.8B、BGE-small-zh 和 Qwen3.5-0.8B。
 复现时填写本机的模型解释器和底座目录，使用 `tests/evidence/small-gpu/reference.json` 指定摘要的 JFK 音频。
 
 ```sh
-python3 tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} \
+python3 products/muxrt/tools/catalog.py ~/models/{whisper-tiny,bge-small-zh-v1.5,kev-0.8b,Qwen3.5-0.8B} \
     --bases "$BASES" --python "$MODEL_PYTHON" --gpu-only --context 512 --chunk 32 \
     --decode-batch 4 --kv-page-tokens 8 --kv-pool-mib 128 > /tmp/four-models.json
 for mode in dynamic fixed; do
@@ -710,7 +710,7 @@ python3 -m tests.scheduler.prefix_commitments "$MODELS" "$BASES" "$MODEL_PYTHON"
 
 ```sh
 mkdir -p "$OUT"
-python3 tools/build_intel_npu.py --sysroot "$NPU_SYSROOT"
+python3 products/muxrt/tools/build_intel_npu.py --sysroot "$NPU_SYSROOT"
 g++ -std=c++17 -I"$NPU_INCLUDE" tests/fixtures/mnist12/compile_fixture.cpp -L"$NPU_LIB" -Wl,-rpath-link,"$NPU_LIB" -lnpu_driver_compiler -o "$OUT/compile_fixture"
 LD_LIBRARY_PATH="$NPU_LIB" "$BUILD_PYTHON" tests/fixtures/npu_denoiser/build_fixture.py "$OUT/package" "$OUT/compile_fixture"
 MUXRT_INTEL_NPU_LIBRARY_PATH="$NPU_LIB" python3 -m tests.plugins.npu_model_steps "$OUT/package" "$MODEL_PYTHON" "$OUT/result.json"
@@ -1054,11 +1054,11 @@ RTX 5060 Ti 上的 Qwen3.5-0.8B 处理 241 个输入 token，最大块长为 241
 
 ```sh
 for fmt in native int8-token-head; do
-  python3 tools/catalog.py "$QWEN" --gpu-only --python "$MODEL_PYTHON" \
+  python3 products/muxrt/tools/catalog.py "$QWEN" --gpu-only --python "$MODEL_PYTHON" \
     --context 512 --chunk 241 --kv-page-tokens 16 --kv-format "$fmt" \
     --kv-pool-mib 32 --kv-initial-mib 1 > "$OUT/$fmt.json"
 done
-python3 tools/catalog.py examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/peer.json"
+python3 products/muxrt/tools/catalog.py products/muxrt/examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/peer.json"
 python3 -m tests.scheduler.prefill_cache_budget "$OUT/native.json" "$OUT/int8-token-head.json" \
   --denoiser-catalog "$OUT/peer.json" --report "$OUT/prefill-cache-budget.json"
 ```
@@ -1116,7 +1116,7 @@ RTX 5060 Ti 的逻辑预算为 2,962 MiB。3 bit 扩散会话在首个去噪步�
 独立 Transformers 参考路径核对了同批三个 512 维嵌入与一段英文转写，嵌入最大绝对误差为零，转写文本相同。GPU 回放固定了输入和设备，搬运量来自执行器的逐请求计数。[语音与嵌入记录](../tests/evidence/small-gpu/encoder-weight-residency.json) · [自定义编码权重回执](../tests/evidence/small-gpu/package-weight-residency.json)
 
 ```sh
-python3 tools/catalog.py "$MODELS/bge-small-zh-v1.5" "$MODELS/whisper-tiny" examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/encoders.json"
+python3 products/muxrt/tools/catalog.py "$MODELS/bge-small-zh-v1.5" "$MODELS/whisper-tiny" products/muxrt/examples/latent_denoiser --gpu-only --python "$MODEL_PYTHON" > "$OUT/encoders.json"
 python3 -m tests.integration.encoder_weight_residency "$OUT/encoders.json" "$JFK_WAV" "$OUT/residency.json"
 "$MODEL_PYTHON" -m tests.integration.small_gpu_tasks "$MODELS" "$OUT/encoders.json" "$JFK_WAV" "$OUT/reference.json"
 python3 -m tests.runtime.package_weight_residency "$MODEL_PYTHON" "$OUT/packed.json"
@@ -1662,7 +1662,7 @@ RTX 5060 Ti 上使用 Qwen3.5-0.8B 和 Whisper-tiny 的实际权重执行。服�
 
 同一工作进程又依次挂起三条请求，每条使用不同输入。第一条在让出设备前把输出存入自有数组；第二、三条借用端口。恢复第二条时，执行器在提交前拒绝已经过期的句柄，该次 NPU 忙时增量为零。第一条和第三条随后分别得到与各自输入对应的完整摘要，工作进程持续可用。[三会话回执](../tests/evidence/intel-npu/port-lifetime.json)
 
-复验时先用 `tools/build_intel_npu.py` 构建当前原生适配器。使用 `tests/fixtures/npu_integer/build_fixture.py` 生成的宽 INT32 图，运行 `python3 -m tests.scheduler.npu_session_workspace BLOB MODEL_PYTHON OUTPUT --chain` 对照双图，去掉 `--chain` 可复验单图。三会话回放使用 `python3 -m tests.plugins.npu_port_lifetime BLOB MODEL_PYTHON OUTPUT`。
+复验时先用 `products/muxrt/tools/build_intel_npu.py` 构建当前原生适配器。使用 `tests/fixtures/npu_integer/build_fixture.py` 生成的宽 INT32 图，运行 `python3 -m tests.scheduler.npu_session_workspace BLOB MODEL_PYTHON OUTPUT --chain` 对照双图，去掉 `--chain` 可复验单图。三会话回放使用 `python3 -m tests.plugins.npu_port_lifetime BLOB MODEL_PYTHON OUTPUT`。
 
 ### GPU 正在执行时单独启动 NPU 模型
 

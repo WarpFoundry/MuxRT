@@ -24,7 +24,7 @@ target/release/muxrt serve runs/catalog.json /tmp/muxrt.sock
 ```bash
 python3 -m venv .venv-http
 .venv-http/bin/python -m pip install 'aiohttp>=3.9,<4'
-.venv-http/bin/python tools/http_api.py /tmp/muxrt.sock --port 8080
+.venv-http/bin/python products/muxrt/tools/http_api.py /tmp/muxrt.sock --port 8080
 ```
 
 | HTTP 路径 | 当前已实现的行为 |

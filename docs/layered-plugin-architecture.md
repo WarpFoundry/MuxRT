@@ -16,7 +16,7 @@
 
 ## 二、现状的结构问题（已核实）
 
-1. 平台层不认识插件。`deployment/bridge.rs` 启动 `python3 tools/bind_target.py`，目标声明的解析和校验在 Python（`runtime/planning/*`，约 1100 行），Rust 只取回 JSON。
+1. 平台层不认识插件。`deployment/bridge.rs` 启动 `python3 products/muxrt/tools/bind_target.py`，目标声明的解析和校验在 Python（`runtime/planning/*`，约 1100 行），Rust 只取回 JSON。
 2. 插件机制有 5 套互不统一：`task_runner` / `speculative_decoding`（`RUNNER_ADAPTER_ROLES` 写死）、`stage_entrypoints` + `stage_composition`、`plugin_warmups`、`result_encoder`、设备插件。每加一种都要在 `configure_plugins` 加分支。
 3. 契约太弱。`StageContract` 只有 `name / version / attributes`，兼容判断是字符串逐项相等；一个 slot 只能绑一个 provider；没有接口形状。
 4. 没有 `Activation` 类型。`epoch` 只出现在显存池 `AllocationGeneration`，旧回执不误释放新实例靠租约与通道隔离，不是类型保证。
@@ -65,19 +65,22 @@
 ### 3.5 目标目录
 
 ```
-platform/crates/
-  contracts/        协议类型（已有）
-  plugin-core/      新增：Contract / Input / Plan / Activation
-  host-state/       已有
-  dispatch/         调度器（不动）
-  muxrt/            执行与接入
-plugins/        按能力分类，保持不变
-  decoding/  devices/  memory/  operators/  tasks/  transport/  http/
+platform/
+  crates/           contracts/ plugin-core/ host-state/ dispatch/ device-api/ host/
+  python/           runtime/ plugin_sdk/
+  native/include/   中立的 C++ SDK 头文件
+plugins/            按服务范围分组，组名只供阅读，归属由 model_types 决定
+  devices/          cuda/ host/ intel_npu/ ...
+  llm/              decoding/ operators/
+  common/           memory/ tasks/ transport/
+  protocols/        native/ openai/ anthropic/
+products/muxrt/     composition.json Cargo.toml src/ tools/ examples/ tests/
+tests/  docs/       共享测试（含 fixtures/linear）与文档
 ```
 
-**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `decoding` 为 `["llm"]`，`http.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`http.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
+**模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `llm.decoding` 为 `["llm"]`，`protocols.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`protocols.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `products/muxrt/tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
 
-**不按模型类型移动目录。** 原设计曾写 `plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；`src/` 中也没有按模型类型归属的代码（仅 `decoding/dspark.py` 出现模型名，属于解码能力）。现有的按能力分类已经符合"平台层 / 插件层"的划分，不再移动；模型类型维度由上面的 `model_types` 声明承担。
+**不按模型类型移动目录。** 原设计曾写 `plugins/models/{llm,asr,embedding,diffusion,decision}/`，核查后撤销：`docs/requirements.md` 规定具体模型实现、模型专用算子和检查点适配器放在独立仓库，引擎仓库只拥有包 ABI、设备与运行时；引擎仓库中也没有按模型类型归属的代码（仅 `llm/decoding/dspark.py` 出现模型名，属于解码能力）。插件按服务范围分为 `devices`、`llm`、`common`、`protocols` 四组，便于阅读；模型类型维度仍由上面的 `model_types` 声明承担。
 
 ### 3.6 多语言插件互通（Rust / C++ / Python）
 

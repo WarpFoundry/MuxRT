@@ -7,7 +7,7 @@ An optimizer publishes an ABI 1 package with a named model, a JSON manifest, its
 Pass every variant that should appear in the new index. Serve the resulting directory using an HTTP(S) server accessible to the edge device. The configured index is a trusted code source. The index records the manifest and SHA-256 of each object. The publisher writes the index after populating its object directory.
 
 ```sh
-python3 tools/publish_index.py /srv/www/releases /packages/model-cuda-a /packages/model-cuda-b
+python3 products/muxrt/tools/publish_index.py /srv/www/releases /packages/model-cuda-a /packages/model-cuda-b
 ```
 
 ## Run

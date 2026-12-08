@@ -13,6 +13,18 @@ cargo build --release --locked --bin muxrt
 target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 ```
 
+## Layout
+
+```
+platform/   the engine: Rust crates, Python runtime and plugin SDK, native SDK headers
+plugins/    plugin units: devices/, llm/, common/, protocols/
+products/   muxrt/: the shipped composition, crate, binaries, tools and examples
+tests/      shared tests, fixtures and archived measurements
+docs/       guides and records
+```
+
+Dependencies point one way: product → plugins → platform. See [repository layout](docs/repository-layout.md).
+
 ## Documentation
 
 - [Deploy models and configure device memory](docs/deployment.md)

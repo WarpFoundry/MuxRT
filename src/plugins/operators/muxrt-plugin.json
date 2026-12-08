@@ -1,0 +1,13 @@
+{
+  "id": "operators",
+  "abi": 1,
+  "package": "plugins.operators",
+  "exports": [
+    "swiglu",
+    "swiglu_native"
+  ],
+  "imports": [],
+  "native": [
+    "native/swiglu_act.cu"
+  ]
+}

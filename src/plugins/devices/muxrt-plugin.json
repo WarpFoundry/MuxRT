@@ -1,0 +1,10 @@
+{
+  "id": "devices.shared",
+  "abi": 1,
+  "package": "plugins.devices",
+  "exports": [
+    "cuda_graph",
+    "paged_attention"
+  ],
+  "imports": []
+}

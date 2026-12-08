@@ -1,0 +1,10 @@
+{
+  "id": "memory",
+  "abi": 1,
+  "package": "plugins.memory",
+  "exports": [
+    "deferred_snapshot",
+    "engram"
+  ],
+  "imports": []
+}

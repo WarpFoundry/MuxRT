@@ -1,0 +1,11 @@
+{
+  "id": "http.native",
+  "abi": 1,
+  "package": "plugins.http.native",
+  "exports": [
+    "adapter"
+  ],
+  "imports": [
+    "plugin_sdk.http"
+  ]
+}

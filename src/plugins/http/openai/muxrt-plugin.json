@@ -1,0 +1,12 @@
+{
+  "id": "http.openai",
+  "abi": 1,
+  "package": "plugins.http.openai",
+  "exports": [
+    "adapter",
+    "audio"
+  ],
+  "imports": [
+    "plugin_sdk.http"
+  ]
+}

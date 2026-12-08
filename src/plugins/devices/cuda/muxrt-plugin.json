@@ -1,0 +1,24 @@
+{
+  "id": "devices.cuda",
+  "abi": 1,
+  "package": "plugins.devices.cuda",
+  "exports": [
+    "allocator_trim",
+    "checkpoint_weights",
+    "device_plugin",
+    "fixed_pool",
+    "kv_pages",
+    "profile_memory",
+    "weight_context"
+  ],
+  "imports": [
+    "plugin_sdk.weights"
+  ],
+  "native": [
+    "native/Cargo.toml"
+  ],
+  "device": {
+    "provider": "cuda",
+    "entry": "device_plugin"
+  }
+}

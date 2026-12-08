@@ -1,0 +1,11 @@
+{
+  "id": "http.anthropic",
+  "abi": 1,
+  "package": "plugins.http.anthropic",
+  "exports": [
+    "adapter"
+  ],
+  "imports": [
+    "plugin_sdk.http"
+  ]
+}

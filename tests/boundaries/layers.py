@@ -5,7 +5,8 @@ The repository has three layers:
 * platform -- generic host code (``src/runtime`` and the platform Rust crates). It must not
   import a plugin, glob a plugin directory, or hardcode a vendor such as CUDA.
 * plugins -- implementations (``src/plugins`` and the device plugin crates). They reach the host
-  only through ``plugin_sdk``.
+  only through ``plugin_sdk``. Each plugin unit declares a ``muxrt-plugin.json`` manifest; a unit
+  imports only what its manifest declares, and another unit only through that unit's exports.
 * product -- the MuxRT distribution (``products``, ``tools``, ``examples``). It composes the
   other two and may import both.
 
@@ -33,7 +34,10 @@ REPO_TOP = {"runtime", "plugins", "plugin_sdk", "tools", "examples", "products",
 # ``muxrt`` product links them.
 PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "host-runtime", "device-api"]
 HOST_CRATE = "muxrt-host"
-PRODUCT_CRATES = {"muxrt", "muxrt-device-cuda", "muxrt-device-intel-npu"}
+# Device plugin crates link only platform crates: never the host, the product or each other.
+PLUGIN_CRATES = {"muxrt-device-cuda", "muxrt-device-intel-npu"}
+PRODUCT_CRATES = {"muxrt"} | PLUGIN_CRATES
+MANIFEST = "muxrt-plugin.json"
 VENDOR = re.compile(r"cuda|nvidia|intel[-_ ]?npu|openvino", re.IGNORECASE)
 # Frozen ABI 1 wire names and inference rules. The first shipped device family is part of that
 # format, so these two modules -- and only these -- may spell it.
@@ -136,6 +140,75 @@ def python_violations():
     return found
 
 
+def within(module, package):
+    return module == package or module.startswith(package + ".")
+
+
+def manifests():
+    """Plugin manifests keyed by the directory that holds them."""
+    return {path.parent: json.loads(path.read_text()) for path in files(PLUGIN_PY, MANIFEST)}
+
+
+def manifest_violations():
+    found = set()
+    units = manifests()
+    plugins_root = ROOT / PLUGIN_PY[0]
+
+    def owner_of_path(path):
+        for parent in path.parents:
+            if parent in units:
+                return units[parent]
+            if parent == plugins_root:
+                return None
+
+    def owner_of_module(module):
+        owners = [m for m in units.values() if within(module, m["package"])]
+        return max(owners, key=lambda m: len(m["package"]), default=None)
+
+    def check(where, unit, module, used):
+        top = module.split(".")[0]
+        if top not in PLUGIN_ALLOWED:
+            return
+        if top == "plugins" and owner_of_module(module) is unit:
+            return
+        declared = [d for d in unit["imports"] if within(module, d)]
+        if not declared:
+            found.add(f"py-plugin-undeclared-import {where} {module}")
+        used.update(declared)
+
+    for directory, unit in units.items():
+        where = rel(directory / MANIFEST)
+        if unit["package"] != strip_src(rel(directory).replace("/", ".")):
+            found.add(f"py-plugin-manifest-package {where}")
+        for export in unit["exports"]:
+            if not ((directory / f"{export}.py").is_file() or (directory / export).is_dir()):
+                found.add(f"py-plugin-missing-export {where} {export}")
+        for module in unit["imports"]:
+            target = owner_of_module(module) if module.startswith("plugins.") else None
+            if target is not None and not any(module == f"{target['package']}.{e}"
+                                              for e in target["exports"]):
+                found.add(f"py-plugin-imports-private {where} {module}")
+    used = {id(unit): set() for unit in units.values()}
+    for path in files(PLUGIN_PY, ".py"):
+        if path.parent == plugins_root:
+            continue
+        unit = owner_of_path(path)
+        if unit is None:
+            found.add(f"py-plugin-without-manifest {rel(path)}")
+            continue
+        for module in imported(ast.parse(path.read_text(), str(path))):
+            check(rel(path), unit, strip_src(module), used[id(unit)])
+    for path in files(PLUGIN_PY, "muxrt-profile.json"):
+        unit = owner_of_path(path)
+        for module in sum(json.loads(path.read_text()).values(), []):
+            if unit is not None:
+                check(rel(path), unit, module, used[id(unit)])
+    for directory, unit in units.items():
+        for module in sorted(set(unit["imports"]) - used[id(unit)]):
+            found.add(f"py-plugin-unused-import {rel(directory / MANIFEST)} {module}")
+    return found
+
+
 def production_source(path):
     """Rust source without its unit tests: fixtures may name any device."""
     if path.name == "tests.rs" or "tests" in path.parts:
@@ -171,6 +244,10 @@ def rust_violations(packages):
         for path in sorted(src.rglob("*.rs")):
             if VENDOR.search(production_source(path)):
                 found.add(f"rust-host-vendor {rel(path)}")
+    for name in sorted(PLUGIN_CRATES & by_name.keys()):
+        for dep in by_name[name]["dependencies"]:
+            if dep.get("path") and dep["name"] not in platform:
+                found.add(f"rust-plugin-depends-on {name} {dep['name']}")
     return found
 
 
@@ -180,7 +257,7 @@ def allowed():
 
 
 def violations():
-    return python_violations() | rust_violations(cargo_metadata())
+    return python_violations() | manifest_violations() | rust_violations(cargo_metadata())
 
 
 class Boundaries(unittest.TestCase):

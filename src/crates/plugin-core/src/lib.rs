@@ -5,6 +5,7 @@
 //! * [`activation::Activation`] names one launch of a worker.
 //! * [`legacy`] reads the old per-mechanism declarations as typed exports.
 //! * [`retire::Registry`] retires a failed or replaced provider together with what depends on it.
+//! * [`manifest::Manifest`] declares one plugin unit: its ID, ABI, exports and imports.
 //! * [`load::Pending`] is what a launch must confirm before it is published as [`load::Active`].
 pub mod activation;
 pub mod composition;
@@ -12,4 +13,5 @@ pub mod contract;
 pub mod declare;
 pub mod legacy;
 pub mod load;
+pub mod manifest;
 pub mod retire;

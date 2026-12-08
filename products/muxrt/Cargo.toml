@@ -41,6 +41,7 @@ serde_json.workspace = true
 tempfile = "3"
 contracts = { path = "../../src/crates/contracts" }
 dispatch = { path = "../../src/crates/dispatch" }
+plugin-core = { path = "../../src/crates/plugin-core" }
 
 [[bench]]
 name = "resumed_batch_pipe"

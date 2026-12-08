@@ -168,6 +168,7 @@ dependencies = [
  "muxrt-device-cuda",
  "muxrt-device-intel-npu",
  "muxrt-host",
+ "plugin-core",
  "serde_json",
  "tempfile",
 ]

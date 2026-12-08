@@ -1,0 +1,11 @@
+{
+  "id": "transport",
+  "abi": 1,
+  "package": "plugins.transport",
+  "exports": [
+    "numeric_json"
+  ],
+  "imports": [
+    "plugin_sdk.frames"
+  ]
+}

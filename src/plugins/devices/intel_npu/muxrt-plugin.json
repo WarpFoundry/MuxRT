@@ -1,0 +1,22 @@
+{
+  "id": "devices.intel-npu",
+  "abi": 1,
+  "package": "plugins.devices.intel_npu",
+  "exports": [
+    "device_plugin",
+    "inventory"
+  ],
+  "imports": [
+    "plugin_sdk.controller",
+    "plugin_sdk.extension",
+    "plugins.devices.host.device_plugin"
+  ],
+  "native": [
+    "native/Cargo.toml"
+  ],
+  "device": {
+    "provider": "intel-npu",
+    "entry": "device_plugin",
+    "inventory": "inventory"
+  }
+}

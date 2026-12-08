@@ -1,0 +1,11 @@
+{
+  "id": "tasks",
+  "abi": 1,
+  "package": "plugins.tasks",
+  "exports": [
+    "one_shot"
+  ],
+  "imports": [
+    "plugin_sdk.forward"
+  ]
+}

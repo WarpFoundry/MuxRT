@@ -1,0 +1,19 @@
+{
+  "id": "decoding",
+  "abi": 1,
+  "package": "plugins.decoding",
+  "exports": [
+    "assisted",
+    "continuations",
+    "dflash_block",
+    "dspark",
+    "linear",
+    "ngram",
+    "prompt_lookup",
+    "verification"
+  ],
+  "imports": [
+    "plugin_sdk.cooperation",
+    "plugin_sdk.extension"
+  ]
+}

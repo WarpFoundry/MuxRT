@@ -1,12 +1,13 @@
 # Repository layout
 
-The top level is organized by layer. Each layer has one directory, and shared tests and docs sit beside them.
+The top level is organized by layer. Each layer has one directory. Automated tests, hardware replays and docs sit beside them.
 
 ```
 platform/   crates/  python/{runtime,plugin_sdk}  native/include
 plugins/    devices/  llm/  common/  protocols/
 products/   muxrt/{composition.json, Cargo.toml, src, tools, examples, tests}
-tests/      boundaries, scheduler, runtime, plugins, integration, fixtures, evidence
+tests/      boundaries, scheduler, runtime, plugins, harness, fixtures   (python3 -m tests)
+replays/    integration, plugins, runtime, scheduler, benchmarks, evidence
 docs/
 ```
 
@@ -18,7 +19,8 @@ docs/
 | [platform/native/include](../platform/native/include) | The vendor-neutral C++ SDK headers for native model workers. Device-specific native code lives in its plugin unit, such as the [Intel NPU graph worker](../plugins/devices/intel_npu/native/intel_npu.cpp) and the [CUDA fixed-pool adapter](../plugins/devices/cuda/native/include/muxrt/cuda_fixed_pool.hpp). |
 | [plugins](../plugins) | Plugin units grouped by what they serve: [devices](../plugins/devices); LLM-only [speculative decoding](../plugins/llm/decoding) and [operators](../plugins/llm/operators); model-type-neutral [task runners](../plugins/common/tasks), [memory extensions](../plugins/common/memory) and [result encoding](../plugins/common/transport); and [HTTP protocols](../plugins/protocols). |
 | [products/muxrt](../products/muxrt) | The MuxRT distribution: the plugin [composition](../products/muxrt/composition.json), the `muxrt` crate that installs the built-in devices and registers the adapter tools, the binaries, the Python [tools](../products/muxrt/tools) (catalog generation, publication, HTTP gateway, build utilities), runnable [examples](../products/muxrt/examples) and the SDK integration tests. |
-| [tests](../tests) | Python tests for the scheduler, runtime, plugins, and integration. Shared [fixtures](../tests/fixtures), including the [linear demo package](../tests/fixtures/linear) used by platform and product tests, and archived [measurements](../replays/evidence) live alongside them. Rust unit and integration tests live with their crates. |
+| [tests](../tests) | Automated Python tests that run on a bare checkout: [boundaries](../tests/boundaries), scheduler, runtime and plugins. [harness](../tests/harness) holds the shared service and device drivers that replays reuse, and [fixtures](../tests/fixtures) holds shared inputs, including the [linear demo package](../tests/fixtures/linear) used by platform and product tests. Rust unit and integration tests live with their crates. |
+| [replays](../replays) | Trials that need a GPU or NPU, downloaded checkpoints, a built binary or long wall-clock time: end-to-end integration replays, subsystem trials, [benchmarks](../replays/benchmarks) and the recorded [evidence](../replays/evidence) that docs cite. Nothing in `tests/` imports from here. See [replays/README.md](../replays/README.md). |
 | [docs](.) | Deployment guides, architecture, and verification records. |
 
 ## Three layers
@@ -124,8 +126,8 @@ uses the resident worker, and a replacement checks the store again at startup. [
 
 A new model family supplies its stage sequence through the model package. An existing family with a different kernel or decoder can select a new stage provider under the same contract. A new device implements discovery and execution in the device layer. An independently loaded SDK instance uses the execution and implementation layers directly, while the shared service adds machine-wide scheduling.
 
-Run Cargo commands from the repository root. Run Python tests from the same directory by module name, for example `python3 -m replays.integration.batch`.
+Run everything from the repository root. `cargo test --workspace --locked` runs the Rust tests. `python3 -m tests` runs every automated Python module in its own interpreter. Modules that replay traffic through the host need `cargo build` first; a module that lacks an optional dependency is reported as skipped. Run a single module by name (`python3 -m tests.scheduler.arrival_yield target/debug/muxrt`) and a replay the same way (`python3 -m replays.integration.four_gpu_tasks --help`).
 
-Python code imports plugins as `plugins.*` from `src/`; the old root `plugins` symlink has been removed. Regenerate catalogs that reference former in-tree model workers using their external model package. New catalogs use the paths under `src/`. Downstream Rust path dependencies should point to `platform/crates/host`; native builds should use `-Iplatform/native/include`, plus a device plugin's `native/include` when they use its adapter. `platform/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
+Downstream Rust path dependencies should point to `platform/crates/host`; native builds should use `-Iplatform/native/include`, plus a device plugin's `native/include` when they use its adapter. `platform/native/include/muxrt/cuda_fixed_pool.hpp` forwards to the CUDA plugin for older builds.
 
 The instance worker resolves its device memory hooks on the first pool or profiling command. The host owns admission and fixed leases. The selected device module owns the process allocator, measurements and backing receipt. Model stages keep their existing direct calls inside the worker. [Worker binding](../platform/python/runtime/worker_memory.py) · [CUDA implementation](../plugins/devices/cuda/device_plugin.py) · [Provider contract](interfaces.md#worker-local-memory-providers)

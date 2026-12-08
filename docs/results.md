@@ -1,5 +1,7 @@
 # 本机验证记录
 
+各项结论的汇总与出处索引见 [测试结果汇总](test-results-summary.md)。
+
 2026-11-26，Intel Core Ultra 7 265K，主存约 31 GiB，RTX 5060 Ti 16 GB。Python 3.12.13，PyTorch 2.8.0+cu128，CUDA 12.8，Transformers 5.5.4 仅用于 tokenizer。模型测试使用本仓库的前向、缓存和执行循环。Rust 服务的混合负载另行测量。
 
 ## 本机已有 4B 制品的导入和速度复测 · 2026-11-30
@@ -45,7 +47,7 @@ target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-
 
 **任务指标。** 三道中英文算术题采用字符串精确匹配；两条受控取件码任务要求模型生成正确工具名和参数，由本地工具返回未出现在提示中的代码，再由模型作答。原始和融合各为 3/3、2/2。剪枝＋INT8 为 0/3、0/2。样例用于检查真实调用链，领域级成功率仍需更大面板。[原始](../replays/evidence/4b/tasks-base.json) · [融合](../replays/evidence/4b/tasks-fused.json) · [剪枝量化](../replays/evidence/4b/tasks-w8.json)
 
-此前独立评测仓库保存的旧优化后端包含 NVFP4/Q4、低秩等不同实现。其原始／融合／剪枝量化三路的原生 prefill 分别是 25.48、23.32、6.04 s，剪枝量化保真度 91.79。新仓库表格记录的是此次重新实现的三个路径；两个实验的候选和计时边界不同。[旧三后端报告](../../prefill-bank-v2/benchmarks/qwen35_4b/2026-11-25-three-backends/README.md)
+此前独立评测仓库保存的旧优化后端包含 NVFP4/Q4、低秩等不同实现。其原始／融合／剪枝量化三路的原生 prefill 分别是 25.48、23.32、6.04 s，剪枝量化保真度 91.79。新仓库表格记录的是此次重新实现的三个路径；两个实验的候选和计时边界不同。旧三后端报告在独立评测仓库 `prefill-bank-v2` 的 `benchmarks/qwen35_4b/2026-11-25-three-backends/README.md`，不随本仓库发布。
 
 ## 六个本机模型
 

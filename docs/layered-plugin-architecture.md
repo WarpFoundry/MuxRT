@@ -1,6 +1,6 @@
 # MuxRT 分层插件化重构设计
 
-状态：草案，待确认。参考 Apache Maka `6f6a7f2` 的 `platform/plugin-core`（契约、组合计划、激活）。
+状态：阶段 1 至 5 已完成，5b 部分完成，阶段 6、7 未开始。三层目录与边界测试已生效，现行结构以 [仓库布局](repository-layout.md) 为准；本文保留设计理由与阶段记录。参考 Apache Maka `6f6a7f2` 的 `platform/plugin-core`（契约、组合计划、激活）。
 
 ## 一、目标
 
@@ -75,7 +75,9 @@ plugins/            按服务范围分组，组名只供阅读，归属由 model
   common/           memory/ tasks/ transport/
   protocols/        native/ openai/ anthropic/
 products/muxrt/     composition.json Cargo.toml src/ tools/ examples/ tests/
-tests/  docs/       共享测试（含 fixtures/linear）与文档
+tests/              自动化测试：boundaries/ plugins/ runtime/ scheduler/、共享驱动 harness/、fixtures/（含 linear）
+replays/            需要真机、模型或已构建二进制的回放与基准，evidence/ 存已归档结果
+docs/               文档，过期的计划在 docs/archive/
 ```
 
 **模型类型是声明维度，不是目录维度。** 每个插件单元的 `muxrt-plugin.json` 必须声明 `model_types`：要么是产品词表中的类型列表（如 `llm.decoding` 为 `["llm"]`，`protocols.openai` 为 `["llm","embedding","asr"]`），要么是单独的 `"*"`，表示与模型类型无关（设备、内存、任务、传输、`protocols.native`）。词表属于装配层，写在 `products/muxrt/composition.json` 的 `model_types` 中；平台层只校验字段格式（`plugin-core::manifest`），从不解释类型含义。装配工具用 `products/muxrt/tools/composition.py` 的 `for_model_type(t)` 取出服务类型 `t` 的单元集合。边界测试要求每个词表类型都至少组合出一个设备单元和一个 `plugins.protocols.*` 协议单元，未知类型或格式错误的声明都会失败。新增模型类型时只改词表和相关清单，不改平台代码。
@@ -127,7 +129,7 @@ tests/  docs/       共享测试（含 fixtures/linear）与文档
 
 | 阶段 | 内容 | 验收 |
 | --- | --- | --- |
-| 1 | 新建 `plugin-core` crate，落地 `Activation { id, pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
+| 1 | （**已完成**）新建 `plugin-core` crate，落地 `Activation { pid, birth }`；`birth` 复用 `launch_leases` 已有的 `/proc/<pid>/stat` 启动时间，两处解析合并为一份。**不改 worker 帧协议，不改热路径** | 现有 Rust 测试全绿；新增测试：同一 pid、不同 birth 的两个 `Activation` 不相等；`launch_leases` 行为不变 |
 | 2 | `plugin-core` 增加 `Contract / Import / Export / Input / Plan`，`stage_composition` 的解析并入（**已完成**，`6dfc218`） | 原有 6 个 `stage_composition` 测试不改而通过；新增 4 个单元测试 |
 | 3 | **部分完成。** 已做：（a）放置校验，Python 与 Rust 用同一份 24 个用例对拍（`326a9ea`）；（b）资源预算与限值，两边共用 14 个预算用例和 62 个包络用例对拍。对拍发现并修复两处分歧：Python 接受超过 u64 的预算，Rust 拒绝（改 Python，`9c4efee`）；Rust 原生路径少了 8 项限值校验（`decode_batch` 为 0、`lazy_session_domains` 重复或未知、`input_max_items` 的未知任务与非法指针、`batch` 与 `step_batch` 的未知任务或宽度为 0），原生包可以带着这些非法声明通过，已补到 Rust（`5020c49`）。**不做**：`bind_target.py` 子进程、`worker_launch`、`device_binding`、`release` 保留，因为它们与 Python worker 和第三方 Python 设备绑定器的回调交织，既没有 `torch` 环境可端到端验证，也没有可靠的对拍依据 | 两边对 76 个用例的接受/拒绝一致 |
 | 4 | 去掉 `src/compat` 与根 `plugins` 符号链接（**已完成**）；模型类型以清单 `model_types` 声明而非目录重排，见 3.5（**已完成**） | 全部可运行测试通过，Python 与 Rust 基线不变 |
@@ -145,13 +147,12 @@ tests/  docs/       共享测试（含 fixtures/linear）与文档
 - tvm-ffi 的 C ABI 在 `0.X.Y` 阶段不稳定、Rust 绑定为实验性，需固定版本并随发布分发 `libtvm_ffi.so`。
 - GPU 张量经 DLPack 的互通、大张量和多线程下的开销未测，阶段 5 要先补测。
 
-## 七、待确认
+## 七、已定事项
 
-1. 阶段 1 到 4 插件实现以 Python 为主，阶段 5 起接入多语言原生插件（已按此执行）。
-2. 旧声明是否保留翻译层（本设计假设保留，阶段 4 后评估移除）。
-3. 阶段 1 是否作为第一个动手项。
-4. 本文确认后，是否同步写入需求基线 `docs/requirements.md`。
-
+1. 阶段 1 到 4 的插件实现以 Python 为主，阶段 5 起接入多语言原生插件。已按此执行。
+2. 旧声明保留翻译层：`plugin-core::legacy` 把四个 ABI 1 字段只读翻译为类型化导出，ABI 1 包无需改动。是否移除留待有新 ABI 时再定。
+3. 阶段 1 是第一个动手项，已完成。
+4. 本文没有写入需求基线 `docs/requirements.md`。三层边界的现行规则在 [仓库布局](repository-layout.md#three-layers)，由 `tests/boundaries/layers.py` 和 `products/muxrt/tests/plugin_manifests.rs` 强制。
 
 ## 八、阶段 5 实测与未验证项
 
@@ -180,7 +181,7 @@ tests/  docs/       共享测试（含 fixtures/linear）与文档
 
 **未验证：**
 
-- **平台层恢复。** 测试只证明"worker 进程死亡、宿主不受影响"。"平台把崩溃的 worker 重新拉起并继续服务"依赖现有恢复路径，没有针对插件崩溃单独测
+- ~~平台层恢复~~：已由阶段 5b（h）的 `tests/plugins/native_worker_recovery.py` 覆盖，服务在段错误后返回 `worker_failure` 并用新 worker 继续服务
 - **契约读取。** `__tvm_ffi__metadata_*` 没有接入，`source: tvm_ffi` 的契约目前仍由 `stage_composition` 声明提供
 - **多 GPU 与跨设备**：只在单卡上测
 - **真实算子**：夹具是 `y = x * k`，没有迁移 `swiglu` 或分页注意力（阶段 6）

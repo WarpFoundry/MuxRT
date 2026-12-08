@@ -138,18 +138,13 @@ pub(super) fn cache_file(
     // A site-selected worker allocator or sampler can change independently of the model.
     let memory_provider = plugin.env.get("MUXRT_WORKER_MEMORY_PROVIDER").cloned()
         .or_else(|| env::var("MUXRT_WORKER_MEMORY_PROVIDER").ok());
-    // Modules the worker imports from its own interpreter, read through the typed exports.
-    let exported = plugin_core::legacy::exports(&plan.options, plan.result_encoder.as_deref())?;
-    let mut modules: Vec<_> = exported
-        .iter()
-        .filter(|d| {
-            d.provider.is_none()
-                && (d.source == plugin_core::legacy::Source::Installed
-                    || d.contract.name == "result.encoder")
-        })
-        .filter_map(|d| d.module())
-        .chain(memory_provider.as_deref())
-        .collect();
+    // Identity only keys a cache; admission owns rejecting malformed declarations. The plan is
+    // already hashed above, so a declaration that does not parse only forfeits profile reuse.
+    let (mut modules, declarations_known) = match adapter_modules(plan) {
+        Some(modules) => (modules, true),
+        None => (Vec::new(), false),
+    };
+    modules.extend(memory_provider);
     if let (Some(entries), Some(stages)) = (
         plan.options["stage_entrypoints"].as_object(),
         &plan.stage_composition,
@@ -159,14 +154,14 @@ pub(super) fn cache_file(
                 if let Some(entry) = entries.get(&provider).filter(|e| e["source"] == "installed") {
                     let (module, _) = entry["entrypoint"].as_str().and_then(|s| s.split_once(':'))
                         .with_context(|| format!("missing installed stage entrypoint for {provider}"))?;
-                    if !modules.contains(&module) {
-                        modules.push(module);
+                    if !modules.iter().any(|m| m == module) {
+                        modules.push(module.to_owned());
                     }
                 }
             }
         }
     }
-    let mut reusable = dependencies.is_empty() && modules.is_empty();
+    let mut reusable = declarations_known && dependencies.is_empty() && modules.is_empty();
     if let Some(args) = identity_args {
         // A released launcher or argument may be unavailable before acquisition.
         // In that case the actual launch can still calibrate after installation.
@@ -188,10 +183,11 @@ pub(super) fn cache_file(
             Ok(value) if !value.is_null() => {
                 // The built-in adapter-only probe uses [interpreter, distributions, sources].
                 let sources = value.get("python_modules").or_else(|| value.get(2));
-                reusable = dependencies
+                reusable = declarations_known
+                    && dependencies
                     .iter()
                     .map(String::as_str)
-                    .chain(modules.iter().copied())
+                    .chain(modules.iter().map(String::as_str))
                     .all(|name| {
                         sources
                             .and_then(|map| map.get(name))
@@ -217,10 +213,43 @@ pub(super) fn cache_file(
     ))
 }
 
+/// Modules the worker imports from its own interpreter, read through the typed exports.
+/// `None` when the legacy declarations do not parse.
+fn adapter_modules(plan: &Plan) -> Option<Vec<String>> {
+    let exported =
+        plugin_core::legacy::exports(&plan.options, plan.result_encoder.as_deref()).ok()?;
+    Some(
+        exported
+            .iter()
+            .filter(|d| {
+                d.provider.is_none()
+                    && (d.source == plugin_core::legacy::Source::Installed
+                        || d.contract.name == "result.encoder")
+            })
+            .filter_map(|d| d.module().map(str::to_owned))
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn malformed_legacy_declarations_forfeit_reuse_instead_of_failing() {
+        let plan = |options: serde_json::Value| -> Plan {
+            serde_json::from_value(serde_json::json!({
+                "id": "p", "model": "m", "tasks": [], "plugin": "w", "compute": ["cuda:0"],
+                "resident_mib": {}, "session_mib": {}, "work_mib": {}, "options": options,
+            }))
+            .unwrap()
+        };
+        let installed = serde_json::json!({"task_runner": {"source": "installed", "entrypoint": "pkg.run:f"}});
+        assert_eq!(adapter_modules(&plan(installed)), Some(vec!["pkg.run".to_owned()]));
+        let missing = serde_json::json!({"task_runner": {"source": "installed"}});
+        assert_eq!(adapter_modules(&plan(missing)), None);
+    }
 
     #[test]
     fn worker_path_uses_executable_candidates_relative_to_its_directory() {

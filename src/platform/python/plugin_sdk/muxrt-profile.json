@@ -6,6 +6,6 @@
   "forward": ["runtime.forward"],
   "frames": ["runtime.worker_frames"],
   "http": ["runtime.http_access"],
-  "operators": ["runtime.operator_registry"],
+  "operators": ["runtime.operator_registry", "runtime.quant_format"],
   "weights": ["runtime.renewal", "runtime.residency"]
 }

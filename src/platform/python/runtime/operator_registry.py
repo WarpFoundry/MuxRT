@@ -20,6 +20,11 @@ the reason each candidate failed. The Rust twin is ``plugin_core::operators``; b
 cases in ``tests/operator_cases.json`` of that crate, and every reason string matches.
 Resolution is opt-in: nothing calls it unless a package declares requirements. This module
 must not import a device library or a plugin.
+
+Quantized weights: a requirement may name the ``quant`` key of its weights (for example
+``awq_int4/g128/float16``, see ``runtime.quant_format``). Only a capability or fallback that
+lists that key in its ``quants`` serves it; nothing dequantizes implicitly. A requirement
+without ``quant`` resolves as before.
 """
 import hashlib
 import json
@@ -107,6 +112,7 @@ class Capability:
     dtypes: tuple
     layouts: tuple
     max_tokens: int = None  # the largest token bucket served; ``None`` serves any
+    quants: tuple = ()  # quantization keys whose packed weights it reads
 
     @classmethod
     def from_dict(cls, data):
@@ -115,11 +121,16 @@ class Capability:
                       for k in ("contract", "implementation", "provider", "digest")},
                    dtypes=_texts(data.get("dtypes"), "capability dtypes"),
                    layouts=_texts(data.get("layouts"), "capability layouts"),
-                   max_tokens=_count(data.get("max_tokens"), "capability max_tokens"))
+                   max_tokens=_count(data.get("max_tokens"), "capability max_tokens"),
+                   quants=_texts(data.get("quants", []), "capability quants"))
 
     def as_dict(self):
         out = asdict(self)
         out["dtypes"], out["layouts"] = list(self.dtypes), list(self.layouts)
+        if self.quants:
+            out["quants"] = list(self.quants)
+        else:
+            del out["quants"]
         return out
 
 
@@ -129,15 +140,20 @@ class Fallback:
 
     implementation: str
     digest: str
+    quants: tuple = ()  # quantization keys it reads; it never dequantizes others
 
     @classmethod
     def from_dict(cls, data):
         data = _from_dict(cls, data, "operator fallback")
         return cls(_text(data.get("implementation"), "fallback implementation"),
-                   _text(data.get("digest"), "fallback digest"))
+                   _text(data.get("digest"), "fallback digest"),
+                   _texts(data.get("quants", []), "fallback quants"))
 
     def as_dict(self):
-        return asdict(self)
+        out = {"implementation": self.implementation, "digest": self.digest}
+        if self.quants:
+            out["quants"] = list(self.quants)
+        return out
 
 
 @dataclass(frozen=True)
@@ -149,19 +165,26 @@ class Requirement:
     layout: str
     tokens: int = None
     fallback: Fallback = None
+    quant: str = None  # the quantization key of the weights it reads
 
     @classmethod
     def from_dict(cls, data):
         data = _from_dict(cls, data, "operator requirement")
-        fallback = data.get("fallback")
+        fallback, quant = data.get("fallback"), data.get("quant")
         return cls(_text(data.get("contract"), "requirement contract"),
                    _text(data.get("dtype"), "requirement dtype"),
                    _text(data.get("layout"), "requirement layout"),
                    _count(data.get("tokens"), "requirement tokens"),
-                   None if fallback is None else Fallback.from_dict(fallback))
+                   None if fallback is None else Fallback.from_dict(fallback),
+                   None if quant is None else _text(quant, "requirement quant"))
 
     def as_dict(self):
-        return asdict(self)
+        out = {"contract": self.contract, "dtype": self.dtype, "layout": self.layout,
+               "tokens": self.tokens,
+               "fallback": None if self.fallback is None else self.fallback.as_dict()}
+        if self.quant is not None:
+            out["quant"] = self.quant
+        return out
 
 
 @dataclass(frozen=True)
@@ -226,6 +249,8 @@ def _mismatch(cap, req):
         return f"dtype {req.dtype} not in {_quote_list(cap.dtypes)}"
     if req.layout not in cap.layouts:
         return f"layout {req.layout} not in {_quote_list(cap.layouts)}"
+    if req.quant is not None and req.quant not in cap.quants:
+        return f"quant {req.quant} not in {_quote_list(cap.quants)}"
     if req.tokens is not None and cap.max_tokens is not None and req.tokens > cap.max_tokens:
         return f"{req.tokens} tokens > bucket {cap.max_tokens}"
     return None
@@ -269,7 +294,15 @@ def resolve(requirements, capabilities):
         reasons.extend(other_versions)
         reason = "; ".join(reasons) if reasons else "no provider offers it"
         fallbacks = [r.fallback for r in reqs if r.fallback is not None]
-        if not fallbacks:
+        same = bool(fallbacks) and all(f == fallbacks[0] for f in fallbacks)
+        unserved = next((r.quant for r in reqs if same and r.quant is not None
+                         and r.quant not in fallbacks[0].quants), None)
+        if unserved is not None:
+            f = fallbacks[0]
+            rejections.append(Rejection(key, f"{reason}; fallback {f.implementation}: quant "
+                                             f"{unserved} not in {_quote_list(f.quants)}, "
+                                             "no implicit dequantization"))
+        elif not fallbacks:
             rejections.append(Rejection(key, reason))
         elif any(f != fallbacks[0] for f in fallbacks):
             rejections.append(Rejection(key, "requirements name different fallbacks"))
@@ -354,7 +387,8 @@ def load_declarations(plugin_dir):
     """Capabilities a provider declares in ``plugin_dir``; empty when it declares none.
 
     Each entry of ``muxrt-operators.json`` names its contract, implementation, ``source``
-    (relative to the directory), dtypes, layouts and optional ``max_tokens``. The provider is
+    (relative to the directory), dtypes, layouts, optional ``max_tokens`` and optional
+    ``quants``. The provider is
     the manifest id; the digest is taken from the source, so editing it changes the lock.
     """
     plugin_dir = Path(plugin_dir)

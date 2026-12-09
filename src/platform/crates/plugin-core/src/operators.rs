@@ -14,7 +14,14 @@
 //! Candidates are tried in the order given, so the caller lists providers by preference. All
 //! requirements on one contract must be met by the same implementation. A contract no
 //! candidate serves takes the requirement's fallback; without one the load is rejected with
-//! the reason each candidate failed. The Python twin is `runtime.operator_registry`; both
+//! the reason each candidate failed.
+//!
+//! Quantized weights add one axis. A requirement may name the quantization scheme its weights
+//! are stored in (`quant`, a key such as `awq_int4/g128/float16`); only a capability or a
+//! fallback listing that key in its `quants` serves it. There is no implicit dequantization:
+//! a quantized requirement nothing serves is rejected, even with a fallback, unless that
+//! fallback lists the scheme. A requirement without `quant` resolves exactly as before.
+//! The Python twin is `runtime.operator_registry`; both
 //! read the cases in `tests/operator_cases.json`.
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -76,6 +83,9 @@ pub struct Capability {
     /// The largest token bucket served; `None` serves any.
     #[serde(default)]
     pub max_tokens: Option<u32>,
+    /// Quantization schemes whose packed weights it reads directly; empty serves none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quants: Vec<String>,
 }
 
 /// The generic implementation a requirement runs when no provider serves it.
@@ -84,6 +94,9 @@ pub struct Capability {
 pub struct Fallback {
     pub implementation: String,
     pub digest: String,
+    /// Quantization schemes it reads directly; a quantized requirement may fall back only here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quants: Vec<String>,
 }
 
 /// One contract a package imports, at the dtype, layout and bucket it will run.
@@ -97,6 +110,9 @@ pub struct Requirement {
     pub tokens: Option<u32>,
     #[serde(default)]
     pub fallback: Option<Fallback>,
+    /// The quantization scheme key of the weights it runs on; `None` for unquantized weights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quant: Option<String>,
 }
 
 /// The lock record for one contract; it doubles as the load receipt row.
@@ -149,6 +165,11 @@ fn mismatch(cap: &Capability, req: &Requirement) -> Option<String> {
     }
     if !cap.layouts.contains(&req.layout) {
         return Some(format!("layout {} not in {:?}", req.layout, cap.layouts));
+    }
+    if let Some(quant) = &req.quant {
+        if !cap.quants.contains(quant) {
+            return Some(format!("quant {quant} not in {:?}", cap.quants));
+        }
     }
     match (req.tokens, cap.max_tokens) {
         (Some(want), Some(most)) if want > most => Some(format!("{want} tokens > bucket {most}")),
@@ -208,8 +229,21 @@ pub fn resolve(requirements: &[Requirement], capabilities: &[Capability]) -> Res
         reasons.extend(other_versions);
         let reason = if reasons.is_empty() { "no provider offers it".to_string() } else { reasons.join("; ") };
         let mut fallbacks = reqs.iter().filter_map(|r| r.fallback.as_ref());
-        match fallbacks.next() {
-            Some(first) if fallbacks.all(|f| f == first) => {
+        let first = fallbacks.next();
+        let same = first.is_some_and(|f| fallbacks.all(|g| g == f));
+        let unserved = first.filter(|_| same).and_then(|f| {
+            reqs.iter().filter_map(|r| r.quant.as_ref()).find(|q| !f.quants.contains(q)).map(|q| (f, q))
+        });
+        if let Some((f, quant)) = unserved {
+            rejections.push(Rejection {
+                contract: key,
+                reason: format!("{reason}; fallback {}: quant {quant} not in {:?}, no implicit dequantization",
+                                f.implementation, f.quants),
+            });
+            continue;
+        }
+        match first {
+            Some(first) if same => {
                 operators.insert(key.clone(), Choice {
                     contract: key,
                     implementation: first.implementation.clone(),
@@ -288,6 +322,7 @@ mod tests {
             dtypes: dtypes.iter().map(|s| s.to_string()).collect(),
             layouts: vec!["paged".into()],
             max_tokens,
+            quants: vec![],
         }
     }
 
@@ -297,7 +332,8 @@ mod tests {
             dtype: dtype.into(),
             layout: "paged".into(),
             tokens,
-            fallback: fallback.then(|| Fallback { implementation: "generic".into(), digest: "sha256:g".into() }),
+            fallback: fallback.then(|| Fallback { implementation: "generic".into(), digest: "sha256:g".into(), quants: vec![] }),
+            quant: None,
         }
     }
 
@@ -353,5 +389,21 @@ mod tests {
         let fallen = resolve(&[req("paged_attn@1", "bf16", None, true)], &[]).unwrap();
         assert!(lock.check(&fallen).is_err());
         assert!(Lock::from_json(r#"{"version":2,"operators":{}}"#).is_err());
+    }
+
+    #[test]
+    fn quantized_requirements_need_a_kernel_for_their_scheme() {
+        let mut awq = cap("matmul@1", "cuda", &["bfloat16"], None);
+        awq.quants = vec!["awq_int4/g128/float16".into()];
+        let plain = cap("matmul@1", "torch", &["bfloat16"], None);
+        let mut want = req("matmul@1", "bfloat16", None, false);
+        want.layout = "paged".into();
+        want.quant = Some("awq_int4/g128/float16".into());
+        let lock = resolve(&[want.clone()], &[plain.clone(), awq.clone()]).unwrap();
+        assert_eq!(lock.operators["matmul@1"].provider.as_deref(), Some("cuda"));
+        want.quant = Some("gptq_int4/g64/float16".into());
+        want.fallback = Some(Fallback { implementation: "generic".into(), digest: "sha256:g".into(), quants: vec![] });
+        let rejected = resolve(&[want.clone()], &[plain, awq]).unwrap_err();
+        assert!(rejected[0].reason.ends_with("no implicit dequantization"), "{}", rejected[0].reason);
     }
 }

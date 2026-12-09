@@ -21,6 +21,14 @@ def encode_frame(value):
         raise ModelOutputError(f"worker result cannot be encoded as JSON: {detail}") from exc
 
 
+def error_text(exc):
+    """Readable error text. str(KeyError('x')) is just "'x'", so name the type when the message alone says nothing."""
+    text = str(exc)
+    if isinstance(exc, KeyError) or not text:
+        return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+    return text
+
+
 def bind_frame_encoder(selected):
     if selected is None:
         return encode_frame

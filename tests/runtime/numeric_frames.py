@@ -11,7 +11,7 @@ _REPO = Path(__file__).resolve().parents[2]
 
 sys.path[:0] = [str(_REPO / "src/platform/python"), str(_REPO / "src")]
 from runtime.forward import ModelOutputError
-from runtime.worker_frames import encode_frame, encode_reply
+from runtime.worker_frames import encode_frame, encode_reply, error_text
 
 try:
     from plugins.common.transport.numeric_json import encode
@@ -23,6 +23,11 @@ except ModuleNotFoundError as exc:
 
 @unittest.skipIf(encode is None, "numeric result encoder requires pydantic-core")
 class NumericFrames(unittest.TestCase):
+    def test_error_text_names_bare_key_and_empty_errors(self):
+        self.assertEqual(error_text(KeyError("input_ids")), "KeyError: 'input_ids'")
+        self.assertEqual(error_text(RuntimeError()), "RuntimeError")
+        self.assertEqual(error_text(ValueError("bad width")), "bad width")
+
     def test_finite_float_bits_and_standard_fallback(self):
         rng = random.Random(8192)
         bits = [0, 1 << 63, 1, (1 << 52) - 1, 1 << 52, 0x7fefffffffffffff]

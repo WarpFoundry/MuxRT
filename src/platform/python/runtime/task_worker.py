@@ -16,7 +16,7 @@ from runtime.extension import SessionBusy, PlanInputMismatch, load_module
 
 
 from runtime.forward import ModelOutputError, SingleForward, forward_result
-from runtime.worker_frames import encode_frame, encode_reply
+from runtime.worker_frames import encode_frame, encode_reply, error_text
 from runtime.worker_sessions import ActiveSession as ActiveSession, WorkerSessions, batch_row
 
 
@@ -187,7 +187,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
         except Exception as exc:
             if op == "tick" and "id" in req:
                 release(req["id"])
-            reply = {"error": str(exc)}
+            reply = {"error": error_text(exc)}
             if op == "input" and req["op"] == "input_tick":
                 reply["error_kind"] = "input_rejected"
             elif isinstance(exc, ModelOutputError):

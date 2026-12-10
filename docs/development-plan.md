@@ -296,4 +296,6 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 **A 的进展。** `device-api` 已有四个接口、CPU 参考插件和一致性检查；仓库外插件可作为独立进程按 JSON 行协议接入（C++ 头文件 `device_plugin.hpp`），产品按 `MUXRT_DEVICE_PLUGINS`（路径列表，兼容 `EDGE_` 前缀）在内置设备之后逐个连接，握手或 ABI 不符即启动失败。CUDA 插件提供指纹与算子声明，已在 RTX 5060 Ti 上取得 `sm_120`、CUDA 13.2 的指纹；Intel NPU 插件提供指纹，真机探测因本机 `/dev/accel/accel0` 权限未通过，只有单元测试。两者的 `ProgramBuilder`、`ProgramExecutor` 留到 B 与 E1，与原生图契约一起实现。
 
+**B 的进展。** 原生程序目录含 `program.json`（ABI、格式、构建器与版本、指纹、源图摘要、状态规格摘要、分桶、文件）和程序文件。C++ 头文件 `step_program.hpp` 负责读取清单、按请求行数选桶，并规定 `ProgramMemory` 接口：程序的权重、状态和工作区都从这里取，超出授予即拒绝装载。CPU 参考实现为 `HostFixedArena`，CUDA 由 `CudaFixedPool` 实现。worker 在 `load_report()["program"]` 中返回回执，即清单原文加 `memory{grant_bytes, high_water_bytes}`。宿主在 `fixed_ready` 之后用 `device-api` 的 `ProgramReceipt` 校验回执：授予大于零、高水位不超过授予、状态规格摘要一致、授予不超过部署峰值。`choose_program` 在程序与设备不匹配时退回通用算子路径。最小样例为 `tests/fixtures/step_program/worker.cpp`（64 宽矩阵乘，桶 1 和 4），由 `python3 -m tests.plugins.native_step_program --json-include <dir> [--cuda <root>]` 驱动。CPU 参考的高水位为 4 MiB，授予 8 MiB；RTX 5060 Ti 上用 cuBLAS 时高水位为 4 MiB，授予 768 MiB。两条路径都覆盖工作区超出授予时的拒绝。cuBLAS 模块会占用约 12 MiB 进程显存，这部分不在池内，部署通过 `outside_pool_mib` 声明，`ready` 校验仍保持严格。
+
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。

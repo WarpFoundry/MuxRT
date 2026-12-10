@@ -16,7 +16,8 @@ pub mod program;
 pub mod reference;
 
 pub use background::{
-    BackgroundBuild, BackgroundRequest, BucketState, BuildGrant, Route, SwitchReceipt,
+    BackgroundBuild, BackgroundRequest, BucketState, BuildGrant, BuildProgress, Route,
+    SwitchReceipt,
 };
 pub use cache::{CacheKey, CacheOutcome, CacheReceipt, ProgramCache};
 pub use program::{

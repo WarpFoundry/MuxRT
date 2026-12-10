@@ -303,49 +303,93 @@ impl BackgroundBuild {
 
     /// Build progress, tuning time and switch receipts for the load report.
     pub fn to_json(&self) -> Value {
-        let shared = lock(&self.shared);
-        let total = shared.buckets.len().max(1) as f64;
-        let finished = shared
-            .buckets
+        let mut report = progress_json(&self.shared, &self.grant, self.started, Some(&self.active));
+        report["switches"] = json!(self
+            .switches
             .iter()
-            .filter(|b| !matches!(b.state, BucketState::Queued | BucketState::Building))
-            .count() as f64;
-        let buckets: Vec<Value> = shared
-            .buckets
-            .iter()
-            .map(|b| {
-                let (state, reason) = match &b.state {
-                    BucketState::Queued => ("queued", None),
-                    BucketState::Building => ("building", None),
-                    BucketState::Ready => ("ready", None),
-                    BucketState::Failed { reason } => ("failed", Some(reason)),
-                    BucketState::Skipped { reason } => ("skipped", Some(reason)),
-                };
-                json!({
-                    "bucket": b.bucket,
-                    "state": state,
-                    "reason": reason,
-                    "cache": b.outcome.as_ref().map(|(o, r)| json!({"outcome": o, "reason": r})),
-                    "fraction": b.fraction,
-                    "note": b.note,
-                    "tuning_seconds": b.tuning_seconds,
-                    "switched": self.active.contains(&b.bucket),
-                })
-            })
-            .collect();
-        json!({
-            "grant": {
-                "seconds": self.grant.time.as_secs_f64(),
-                "memory_mib": self.grant.memory_mib,
-                "revoked": self.grant.is_revoked(),
-            },
-            "elapsed_seconds": self.started.elapsed().as_secs_f64(),
-            "done": shared.done,
-            "fraction": finished / total,
-            "buckets": buckets,
-            "switches": self.switches.iter().map(SwitchReceipt::to_json).collect::<Vec<_>>(),
-        })
+            .map(SwitchReceipt::to_json)
+            .collect::<Vec<_>>());
+        report
     }
+
+    /// A read-only view of the build's progress that another thread may keep, for instance a
+    /// status endpoint. It does not own the grant: dropping it never revokes the build.
+    pub fn progress(&self) -> BuildProgress {
+        BuildProgress {
+            shared: self.shared.clone(),
+            grant: self.grant.clone(),
+            started: self.started,
+        }
+    }
+}
+
+/// Progress of one background build, readable while its owner keeps building. Switches belong
+/// to the owner's executor and are not part of this view.
+#[derive(Clone)]
+pub struct BuildProgress {
+    shared: Arc<Mutex<Shared>>,
+    grant: BuildGrant,
+    started: Instant,
+}
+
+impl BuildProgress {
+    /// The same report as `BackgroundBuild::to_json` without switch fields.
+    pub fn to_json(&self) -> Value {
+        progress_json(&self.shared, &self.grant, self.started, None)
+    }
+}
+
+/// Grant, elapsed time and per-bucket state. `active` adds each bucket's `switched` flag.
+fn progress_json(
+    shared: &Mutex<Shared>,
+    grant: &BuildGrant,
+    started: Instant,
+    active: Option<&BTreeSet<u32>>,
+) -> Value {
+    let shared = lock(shared);
+    let total = shared.buckets.len().max(1) as f64;
+    let finished = shared
+        .buckets
+        .iter()
+        .filter(|b| !matches!(b.state, BucketState::Queued | BucketState::Building))
+        .count() as f64;
+    let buckets: Vec<Value> = shared
+        .buckets
+        .iter()
+        .map(|b| {
+            let (state, reason) = match &b.state {
+                BucketState::Queued => ("queued", None),
+                BucketState::Building => ("building", None),
+                BucketState::Ready => ("ready", None),
+                BucketState::Failed { reason } => ("failed", Some(reason)),
+                BucketState::Skipped { reason } => ("skipped", Some(reason)),
+            };
+            let mut row = json!({
+                "bucket": b.bucket,
+                "state": state,
+                "reason": reason,
+                "cache": b.outcome.as_ref().map(|(o, r)| json!({"outcome": o, "reason": r})),
+                "fraction": b.fraction,
+                "note": b.note,
+                "tuning_seconds": b.tuning_seconds,
+            });
+            if let Some(active) = active {
+                row["switched"] = json!(active.contains(&b.bucket));
+            }
+            row
+        })
+        .collect();
+    json!({
+        "grant": {
+            "seconds": grant.time.as_secs_f64(),
+            "memory_mib": grant.memory_mib,
+            "revoked": grant.is_revoked(),
+        },
+        "elapsed_seconds": started.elapsed().as_secs_f64(),
+        "done": shared.done,
+        "fraction": finished / total,
+        "buckets": buckets,
+    })
 }
 
 impl Drop for BackgroundBuild {
@@ -716,5 +760,37 @@ mod tests {
         );
         build.wait();
         assert!(generic(build.route(1)).contains("build grant revoked"));
+    }
+
+    #[test]
+    fn a_progress_view_follows_the_build_and_never_owns_the_grant() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (permit, permits) = mpsc::channel();
+        let device = Gated {
+            permits: Some(Mutex::new(permits)),
+            ..Gated::new()
+        };
+        let mut build = BackgroundBuild::start(
+            Arc::new(device) as Arc<dyn DeviceProvider>,
+            ProgramCache::new(tmp.path().join("programs")),
+            request(tmp.path(), vec![1, 8]),
+            grant(),
+        );
+        let view = build.progress();
+        assert_eq!(view.to_json()["done"], false);
+        drop(view.clone());
+        assert_eq!(view.to_json()["grant"]["revoked"], false);
+
+        permit.send(()).unwrap();
+        permit.send(()).unwrap();
+        build.wait();
+        let report = view.to_json();
+        assert_eq!(report["done"], true);
+        assert_eq!(report["buckets"][1]["state"], "ready");
+        assert!(report.get("switches").is_none());
+        assert!(report["buckets"][0].get("switched").is_none());
+
+        drop(build);
+        assert_eq!(view.to_json()["grant"]["revoked"], true);
     }
 }

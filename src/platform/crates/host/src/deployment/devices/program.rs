@@ -1,28 +1,41 @@
 //! Program selection at worker launch.
 //!
 //! A plan whose target declared a `program_source` asks the program cache of its compute
-//! domain's family for a native program. Any reason the program cannot serve the plan (no
-//! installed family, no builder for the format, a rejected build, a manifest that does not
-//! match) keeps the generic worker; the reason goes into the load evidence, never into an error.
+//! domain's family for a native program. A verified cached program that covers the declared
+//! buckets and fits the plan replaces the generic worker. On a miss the generic worker serves
+//! while a [`BackgroundBuild`] fills the cache inside the declared budget; the next launch of
+//! the plan picks the program up. Any reason the program cannot serve the plan (no installed
+//! family, no builder for the format, a manifest that does not match) keeps the generic worker;
+//! the reason goes into the load evidence, never into an error.
 use super::{configure_fixed_pool_in, family_of, Providers};
 use anyhow::{bail, Context, Result};
 use contracts::{Plan, Plugin};
 use device_api::{
     choose_program, installed,
     program::{BuildBudget, SourceGraph},
-    CacheOutcome, ProgramCache, ProgramChoice,
+    BackgroundBuild, BackgroundRequest, BuildGrant, CacheOutcome, ProgramCache, ProgramChoice,
 };
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-/// The worker command for `plan` and the load evidence of the choice.
+/// The worker command chosen for a plan, the load evidence of the choice, and the background
+/// build started on a cache miss.
+pub(crate) struct Selection {
+    pub plugin: Plugin,
+    pub evidence: Value,
+    pub build: Option<BackgroundBuild>,
+}
+
 pub(crate) fn select_program(
     generic: Plugin,
     plan: &Plan,
     source: &Value,
     root: &Path,
     pool: Option<&str>,
-) -> (Plugin, Value) {
+) -> Selection {
     let cache = crate::settings::cache_dir(root).join("programs");
     select_in(installed(), &cache, generic, plan, source, pool)
 }
@@ -72,16 +85,21 @@ fn declared(source: &Value) -> Result<Declared> {
     })
 }
 
+enum Chosen {
+    Program(Plugin, PathBuf),
+    Building(BackgroundBuild, String),
+}
+
 fn select_in(
-    providers: &Providers,
+    providers: &'static Providers,
     cache_root: &Path,
     generic: Plugin,
     plan: &Plan,
     source: &Value,
     pool: Option<&str>,
-) -> (Plugin, Value) {
+) -> Selection {
     let mut cache = Value::Null;
-    let chosen = (|| -> Result<(Plugin, PathBuf)> {
+    let chosen = (|| -> Result<Chosen> {
         let domain = plan
             .compute
             .first()
@@ -98,18 +116,22 @@ fn select_in(
                 .as_ref()
                 .context("a program source needs the plan state_spec")?,
         )?;
-        let receipt = ProgramCache::new(cache_root).resolve(
-            provider,
-            domain,
-            graph,
-            state_spec.clone(),
-            buckets.clone(),
-            budget,
-            &mut |_| {},
-        )?;
+        let programs = ProgramCache::new(cache_root);
+        let receipt = programs.lookup(provider, domain, &graph, &state_spec, &buckets)?;
         cache = receipt.to_json();
-        if let CacheOutcome::Rejected { reason } = &receipt.outcome {
-            bail!("program build was rejected: {reason}");
+        if let CacheOutcome::Rejected { reason } = receipt.outcome {
+            let build = BackgroundBuild::start(
+                provider,
+                programs,
+                BackgroundRequest {
+                    domain: domain.clone(),
+                    source: graph,
+                    state_spec,
+                    buckets,
+                },
+                BuildGrant::new(Duration::from_secs(budget.seconds), budget.memory_mib),
+            );
+            return Ok(Chosen::Building(build, reason));
         }
         let dir = receipt
             .dir
@@ -120,20 +142,32 @@ fn select_in(
                 if let Some(domain) = pool.filter(|_| plan.fixed_memory.is_some()) {
                     configure_fixed_pool_in(providers, &mut plugin, domain)?;
                 }
-                Ok((plugin, dir))
+                Ok(Chosen::Program(plugin, dir))
             }
             ProgramChoice::Fallback { reason } => bail!(reason),
         }
     })();
     match chosen {
-        Ok((plugin, dir)) => (
+        Ok(Chosen::Program(plugin, dir)) => Selection {
             plugin,
-            json!({"choice": "program", "program": dir, "cache": cache}),
-        ),
-        Err(e) => (
-            generic,
-            json!({"choice": "fallback", "reason": format!("{e:#}"), "cache": cache}),
-        ),
+            evidence: json!({"choice": "program", "program": dir, "cache": cache}),
+            build: None,
+        },
+        Ok(Chosen::Building(build, reason)) => Selection {
+            plugin: generic,
+            evidence: json!({
+                "choice": "fallback",
+                "reason": format!("{reason}; building in the background"),
+                "cache": cache,
+                "background": build.to_json(),
+            }),
+            build: Some(build),
+        },
+        Err(e) => Selection {
+            plugin: generic,
+            evidence: json!({"choice": "fallback", "reason": format!("{e:#}"), "cache": cache}),
+            build: None,
+        },
     }
 }
 
@@ -159,7 +193,7 @@ mod tests {
 
     struct Fixture {
         dir: tempfile::TempDir,
-        providers: Vec<Box<dyn DeviceProvider>>,
+        providers: &'static Providers,
         source: Value,
     }
 
@@ -172,56 +206,92 @@ mod tests {
             "digest": sha256(b"reference graph"), "buckets": [1, 8],
             "budget": {"seconds": 60, "memory_mib": 64},
         });
+        let providers: Vec<Box<dyn DeviceProvider>> =
+            vec![Box::new(reference::Reference::new("/bin/program-worker"))];
         Fixture {
             dir,
-            providers: vec![Box::new(reference::Reference::new("/bin/program-worker"))],
+            providers: Box::leak(providers.into_boxed_slice()),
             source,
         }
     }
 
-    fn select(f: &Fixture, plan: &Plan, source: &Value) -> (Plugin, Value) {
+    fn select(f: &Fixture, plan: &Plan, source: &Value) -> Selection {
         let cache = f.dir.path().join("programs");
-        select_in(&f.providers, &cache, generic(), plan, source, None)
+        select_in(f.providers, &cache, generic(), plan, source, None)
+    }
+
+    fn reason(s: &Selection) -> String {
+        assert_eq!(s.plugin.program, PathBuf::from("generic-worker"));
+        assert_eq!(s.evidence["choice"], "fallback", "{}", s.evidence);
+        s.evidence["reason"].as_str().unwrap().to_owned()
     }
 
     #[test]
-    fn a_declared_source_is_built_once_and_then_reused() {
+    fn a_miss_builds_in_the_background_and_the_next_launch_uses_the_program() {
         let f = fixture();
         let plan = plan(reference::DOMAIN);
-        let (first, evidence) = select(&f, &plan, &f.source);
-        assert_eq!(evidence["choice"], "program", "{evidence}");
-        assert_eq!(evidence["cache"]["outcome"], "rebuilt");
-        assert_eq!(first.program, PathBuf::from("/bin/program-worker"));
-        let plan_arg = first.args.iter().position(|a| a == "--plan").unwrap() + 1;
-        let bound: Value = serde_json::from_str(&first.args[plan_arg]).unwrap();
+        let mut first = select(&f, &plan, &f.source);
+        assert!(reason(&first).starts_with("not cached; building in the background"));
+        assert_eq!(first.evidence["cache"]["outcome"], "rejected");
+        assert_eq!(first.evidence["background"]["grant"]["seconds"], 60.0);
+        let build = first.build.as_mut().unwrap();
+        build.wait();
+        let report = build.to_json();
+        assert_eq!(report["done"], true, "{report}");
+        for b in report["buckets"].as_array().unwrap() {
+            assert_eq!(b["state"], "ready", "{report}");
+        }
+        let second = select(&f, &plan, &f.source);
+        assert_eq!(second.evidence["choice"], "program", "{}", second.evidence);
+        assert_eq!(second.evidence["cache"]["outcome"], "hit");
+        assert!(second.build.is_none());
+        assert_eq!(second.plugin.program, PathBuf::from("/bin/program-worker"));
+        let plan_arg = second
+            .plugin
+            .args
+            .iter()
+            .position(|a| a == "--plan")
+            .unwrap()
+            + 1;
+        let bound: Value = serde_json::from_str(&second.plugin.args[plan_arg]).unwrap();
         assert_eq!(bound["id"], "p");
-        let (second, evidence) = select(&f, &plan, &f.source);
-        assert_eq!(evidence["cache"]["outcome"], "hit", "{evidence}");
-        assert_eq!(second.args, first.args);
     }
 
     #[test]
     fn every_unservable_source_keeps_the_generic_worker() {
         let f = fixture();
         let fallback = |plan: &Plan, source: &Value| {
-            let (plugin, evidence) = select(&f, plan, source);
-            assert_eq!(plugin.program, PathBuf::from("generic-worker"));
-            assert_eq!(evidence["choice"], "fallback", "{evidence}");
-            evidence["reason"].as_str().unwrap().to_owned()
+            let s = select(&f, plan, source);
+            assert!(s.build.is_none(), "{}", s.evidence);
+            reason(&s)
         };
         let ok = plan(reference::DOMAIN);
         assert!(fallback(&plan("cpu:0"), &f.source).contains("no device plugin"));
         let mut unknown = f.source.clone();
         unknown["format"] = json!("onnx");
         assert!(!fallback(&ok, &unknown).is_empty());
-        let mut tampered = f.source.clone();
-        tampered["digest"] = json!(sha256(b"another graph"));
-        assert!(fallback(&ok, &tampered).contains("rejected"));
         let mut bare = ok.clone();
         bare.state_spec = None;
         assert!(fallback(&bare, &f.source).contains("state_spec"));
         let mut zero = f.source.clone();
         zero["buckets"] = json!([0]);
         assert!(fallback(&ok, &zero).contains("buckets"));
+    }
+
+    #[test]
+    fn a_failed_background_build_leaves_the_generic_worker_in_place() {
+        let f = fixture();
+        let plan = plan(reference::DOMAIN);
+        let mut tampered = f.source.clone();
+        tampered["digest"] = json!(sha256(b"another graph"));
+        let mut first = select(&f, &plan, &tampered);
+        let build = first.build.as_mut().unwrap();
+        build.wait();
+        let report = build.to_json();
+        for b in report["buckets"].as_array().unwrap() {
+            assert_eq!(b["state"], "failed", "{report}");
+        }
+        let again = select(&f, &plan, &tampered);
+        assert!(reason(&again).starts_with("not cached"));
     }
 }

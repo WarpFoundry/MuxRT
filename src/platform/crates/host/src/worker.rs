@@ -302,6 +302,9 @@ pub struct Instance {
     pub(crate) peer: Peer,
     pub(crate) tier_domain: Option<String>,
     grants: Vec<tempfile::NamedTempFile>,
+    /// The native program build started when this launch missed the program cache. Dropping
+    /// the instance revokes its grant; the next launch of the plan picks up what it committed.
+    program_build: Option<device_api::BackgroundBuild>,
 }
 impl Instance {
     pub fn worker_pid(&self) -> u32 {
@@ -329,6 +332,10 @@ impl Instance {
     }
     pub fn warmup_report(&self) -> &Value {
         &self.peer.warmup_report
+    }
+    /// Progress of the background program build this launch started, if any.
+    pub fn program_build_report(&self) -> Option<Value> {
+        self.program_build.as_ref().map(|b| b.to_json())
     }
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
         Self::load_with_journal(plugin, plan, root, Journal::from_env())
@@ -414,28 +421,28 @@ impl Instance {
             }
             let (program, installed, source) =
                 crate::install::materialize_with_source(plugin, plan, root, pool_domain)?;
-            let (program, choice) = match source {
+            let (program, choice, build) = match source {
                 Some(source) => {
-                    let (program, evidence) = crate::deployment::select_program(
+                    let s = crate::deployment::select_program(
                         program,
                         &installed,
                         &source,
                         root,
                         pool_domain,
                     );
-                    (program, Some(evidence))
+                    (s.plugin, Some(s.evidence), s.build)
                 }
-                None => (program, None),
+                None => (program, None, None),
             };
             let mut peer = Peer::start(&program, &installed, root, log)?;
             peer.activate(installed, pool_domain)?;
             if let Some(evidence) = choice {
                 peer.record_load_evidence("program_cache", evidence);
             }
-            Ok::<_, anyhow::Error>(peer)
+            Ok::<_, anyhow::Error>((peer, build))
         })();
         match peer {
-            Ok(peer) => {
+            Ok((peer, program_build)) => {
                 peer.log
                     .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
                 Ok(Self {
@@ -444,6 +451,7 @@ impl Instance {
                         .filter(|_| !plan.execution_tiers.is_empty())
                         .map(str::to_owned),
                     grants: Vec::new(),
+                    program_build,
                 })
             }
             Err(e) => {

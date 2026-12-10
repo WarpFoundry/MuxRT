@@ -9,10 +9,12 @@ use contracts::{Memory, Plugin};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf, sync::OnceLock};
 
+pub mod cache;
 pub mod process;
 pub mod program;
 pub mod reference;
 
+pub use cache::{CacheKey, CacheOutcome, CacheReceipt, ProgramCache};
 pub use program::{
     choose_program, DeviceFingerprint, Fingerprint, OperatorImpl, OperatorProvider, ProgramBuilder,
     ProgramChoice, ProgramExecutor, ProgramManifest, ProgramReceipt,

@@ -315,6 +315,10 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 - 运行时仍需要主机工具 `curl`、`timeout`、`nvidia-smi`、`cat`、`taskset`、`sh`、`awk`；`python3` 只有在 catalog.py 回退路径上才会用到。
 - 程序库的 RUNPATH 是主机上的绝对路径。
 - Whisper 和 BGE 还没有原生程序。
-- `ProgramCache` 和 `BackgroundBuild` 还没有接入宿主。
+- `BackgroundBuild` 还没有接入宿主。
+
+`ProgramCache` 已接入宿主。目标的 `program_source`（格式、release 中的源图、分桶和构建额度）由两套规划器同样校验后写入计划选项；`Worker::launch` 在启动前把它从选项中取出，按计算域找到设备插件，在部署根的 `cache/programs` 下命中或重建程序，并经 `choose_program` 选用程序插件。任何无法服务的情况都沿用通用 worker 并写明原因，选择和缓存回执记入装载报告的 `program_cache`。用例覆盖：首次重建后二次命中，以及无插件、未知格式、摘要篡改、缺少 `state_spec`、零分桶五种回退。限制：
+- 只接入了 `Worker::launch`，按 profile 启动的路径仍用通用 worker。
+- 构建在启动时同步完成，构建事件没有转发；后台构建和安全点切换要等 `BackgroundBuild` 接入。
 
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。

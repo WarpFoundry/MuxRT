@@ -382,6 +382,8 @@ Qwen 和 Kev 按底层存储区分三类状态。连续 KV、递归状态和决�
 
 计划可选填写 `state_spec` 按层声明状态形态：`groups` 中每组写 `kind`（`paged_kv`、`recurrent` 或 `sliding`）、`layers`、`dtype`、`format`，分页 KV 加 `page_tokens` 与 `bytes_per_token`，滑窗加 `window` 与 `bytes_per_token`，递归快照写 `bytes_per_seq`，可选 `domain`。加载前校验声明；平台用 `runtime.state_spec.state_mib(plan, tokens, seqs)` 换算各域 MiB，规格摘要并入会话快照的 `snapshot_group`，不同状态格式的快照互不导入。未声明的计划沿用自报的 `session_mib` 与 `cache_growth_mib`，快照分组不变。类型定义见 `contracts::StateSpec`。
 
+声明了 `state_spec` 的设备目标还可以填 `program_source`，请宿主在本机生成或复用原生步进程序，例如 `{"format":"muxrt.step.cuda-so","graph":"source_graph","buckets":[1,8],"budget":{"seconds":600,"memory_mib":2048}}`。`format` 选设备插件中的构建器；`graph` 是目标 release 中的文件角色，绑定时换成 `@release/<角色>` 并记下该文件的 sha256；`buckets` 是非空的正 uint32 列表；`budget` 的两项都须为正整数。Python 与 Rust 两套规划器按同一规则校验。工作进程启动前，宿主从选项中取出这段声明，worker 收不到它；随后用部署根下 `cache/programs` 的 `ProgramCache` 命中或重建程序，再由 `choose_program` 核对清单。没有该域的设备插件、没有对应构建器、构建被拒或清单不符时，沿用通用 worker。选择结果和缓存回执记入装载报告的 `program_cache`。目前构建在启动时同步进行，受 `budget` 约束。
+
 多步模型需要取回额度时，在安全点报告 `telemetry.cache_wait_domain` 和 `cache_debt_target_mib`。后者表示本次增长后距池上限还差多少 MiB，填 0 表示需要恢复到上限。设备目标可用 `cache_growth_mib` 指明冷启动时尚未获授的额度；后续撤额也会增加该差额。共享调度器同时预留增长额度和等待会话下一步的工作区。实例在同一个派发轮次内先执行 `grow_cache(domain, mib)`，随即推进该会话一次，到达安全点后才能出借闲置额度。`last_cache_grant.grant_and_step_ms` 记录这两项操作的总耗时，工作进程日志单独记录授额耗时。独立 SDK 对应 `Executor::revoke_pool` 和 `Executor::grant_cache`。单 GPU 的 Qwen 分页插件采用这套协议。包只提供存储统计时，原有执行流程照常使用。[仓库外模型包续算回放](../replays/evidence/package-pool-lending.json) · [SDK 示例](../src/products/muxrt/examples/cache_budget.rs)
 
 如果扩容只影响后续状态的复用效率，插件可随一次正常步进返回 `telemetry.optional_cache_growth`，例如 `{"domain":"cpu:0","debt_target_mib":0}`。调度器先为下一步检查工作区，再检查该域能否同时容纳整笔增量。可以满足时一次派发包含还款和步进，余量不足时照常推进。插件可在后续安全点根据当时的需求重新报告。相同协议可用于模型包自定义的状态池。

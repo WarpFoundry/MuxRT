@@ -1,5 +1,7 @@
-//! Native half of the Intel NPU device plugin: inventory and the compiled-graph binder.
+//! Native half of the Intel NPU device plugin: inventory, device fingerprints and the
+//! compiled-graph binder.
 use anyhow::{ensure, Context, Result};
+use device_api::program::{DeviceFingerprint, Fingerprint};
 use device_api::{settings, DeviceProvider, NativeTarget};
 use serde_json::{json, Value};
 use std::{
@@ -29,6 +31,63 @@ impl DeviceProvider for IntelNpu {
     fn native_target(&self, target: &Value) -> Option<NativeTarget> {
         native_target(target)
     }
+    fn fingerprint(&self) -> Option<&dyn DeviceFingerprint> {
+        Some(self)
+    }
+}
+
+impl DeviceFingerprint for IntelNpu {
+    fn fingerprint(&self, domain: &str) -> Result<Fingerprint> {
+        let pci = domain.strip_prefix("npu:").context("invalid NPU domain")?;
+        ensure!(
+            pci.contains(':')
+                && pci
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.'),
+            "invalid NPU PCI address"
+        );
+        let bus = Path::new("/sys/bus/pci/devices").join(pci);
+        let read = |name: &str| -> Result<String> {
+            Ok(fs::read_to_string(bus.join(name))
+                .with_context(|| format!("cannot read NPU {name}"))?
+                .trim()
+                .to_owned())
+        };
+        let driver = fs::read_to_string("/sys/module/intel_vpu/version")
+            .or_else(|_| fs::read_to_string("/proc/sys/kernel/osrelease"))?;
+        let out = Command::new("timeout")
+            .arg("5s")
+            .arg(worker())
+            .args(["--probe", pci])
+            .envs(settings::text("INTEL_NPU_LIBRARY_PATH").map(|l| ("LD_LIBRARY_PATH", l)))
+            .output()?;
+        ensure!(
+            out.status.success(),
+            "NPU worker probe failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        let info: Value = serde_json::from_slice(&out.stdout)?;
+        fingerprint_from(
+            &read("vendor")?,
+            &read("device")?,
+            driver.trim(),
+            info["graph_version"]
+                .as_str()
+                .context("missing NPU graph version")?,
+        )
+    }
+}
+
+/// What a compiled graph depends on: the NPU model, its driver and the graph ABI its compiler
+/// accepts.
+fn fingerprint_from(vendor: &str, device: &str, driver: &str, graph: &str) -> Result<Fingerprint> {
+    ensure!(vendor == "0x8086", "not an Intel NPU");
+    Fingerprint::new([
+        ("vendor", "intel".to_owned()),
+        ("arch", format!("npu-{}", device.trim_start_matches("0x"))),
+        ("driver", driver.to_owned()),
+        ("runtime", format!("npu-graph-{graph}")),
+    ])
 }
 
 fn worker() -> PathBuf {
@@ -263,6 +322,14 @@ mod tests {
         assert_eq!(plan["input_optional"], json!(["/tensors/a~1b/dtype"]));
         plan["resident_mib"]["cpu:0"] = json!(0);
         assert!(graph(&target, &queue, &release, &mut plan).is_err());
+    }
+
+    #[test]
+    fn a_fingerprint_names_the_npu_driver_and_graph_abi() {
+        let print = fingerprint_from("0x8086", "0xad1d", "1.0.0 6.18.36", "7.21").unwrap();
+        assert_eq!(print.get("arch"), Some("npu-ad1d"));
+        assert_eq!(print.get("runtime"), Some("npu-graph-7.21"));
+        assert!(fingerprint_from("0x1002", "0xad1d", "1", "1.0").is_err());
     }
 
     #[test]

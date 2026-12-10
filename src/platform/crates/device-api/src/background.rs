@@ -157,13 +157,17 @@ fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 
 impl BackgroundBuild {
     /// Starts building on a background thread and returns at once; until the first safe point
-    /// after a bucket is ready, every request routes to the generic path.
-    pub fn start(
-        provider: Arc<dyn DeviceProvider>,
+    /// after a bucket is ready, every request routes to the generic path. `provider` is any
+    /// handle the build thread may keep, such as an `Arc` or an installed `&'static` provider.
+    pub fn start<P>(
+        provider: P,
         cache: ProgramCache,
         request: BackgroundRequest,
         grant: BuildGrant,
-    ) -> Self {
+    ) -> Self
+    where
+        P: std::ops::Deref<Target = dyn DeviceProvider> + Send + 'static,
+    {
         let mut buckets = request.buckets.clone();
         let mut seen = BTreeSet::new();
         buckets.retain(|b| seen.insert(*b));
@@ -579,7 +583,7 @@ mod tests {
             ..Gated::new()
         };
         let mut build = BackgroundBuild::start(
-            Arc::new(device),
+            Arc::new(device) as Arc<dyn DeviceProvider>,
             ProgramCache::new(tmp.path().join("programs")),
             request(tmp.path(), vec![1, 8]),
             grant(),
@@ -631,7 +635,7 @@ mod tests {
             ..Gated::new()
         };
         let mut build = BackgroundBuild::start(
-            Arc::new(device),
+            Arc::new(device) as Arc<dyn DeviceProvider>,
             ProgramCache::new(tmp.path().join("programs")),
             request(tmp.path(), vec![1, 8, 32]),
             grant(),
@@ -662,7 +666,7 @@ mod tests {
             ..Gated::new()
         };
         let mut build = BackgroundBuild::start(
-            Arc::new(device),
+            Arc::new(device) as Arc<dyn DeviceProvider>,
             ProgramCache::new(tmp.path().join("programs")),
             request(tmp.path(), vec![1, 8, 32]),
             BuildGrant::new(Duration::from_millis(300), 64),
@@ -683,7 +687,7 @@ mod tests {
             ..Gated::new()
         };
         let mut build = BackgroundBuild::start(
-            Arc::new(device),
+            Arc::new(device) as Arc<dyn DeviceProvider>,
             ProgramCache::new(tmp.path().join("programs")),
             request(tmp.path(), vec![8, 32]),
             grant(),
@@ -705,7 +709,7 @@ mod tests {
         let revoked = grant();
         revoked.revoke();
         let mut build = BackgroundBuild::start(
-            Arc::new(device),
+            Arc::new(device) as Arc<dyn DeviceProvider>,
             ProgramCache::new(tmp.path().join("other")),
             request(tmp.path(), vec![1]),
             revoked,

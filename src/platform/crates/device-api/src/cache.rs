@@ -227,6 +227,39 @@ fn verify(dir: &Path, key: &CacheKey) -> Result<ProgramManifest> {
     Ok(manifest)
 }
 
+/// Why a slot cannot serve a request, and the buckets of the valid program it holds, if any.
+struct Miss {
+    reason: String,
+    buckets: Vec<u32>,
+}
+
+/// The verified program in `slot` when it serves every bucket of `want`.
+fn cached(slot: &Path, key: &CacheKey, want: &[u32]) -> std::result::Result<ProgramManifest, Miss> {
+    if !slot.exists() {
+        return Err(Miss {
+            reason: "not cached".to_owned(),
+            buckets: Vec::new(),
+        });
+    }
+    let manifest = verify(slot, key).map_err(|e| Miss {
+        reason: format!("{e:#}"),
+        buckets: Vec::new(),
+    })?;
+    let missing: Vec<u32> = want
+        .iter()
+        .copied()
+        .filter(|b| !manifest.buckets.contains(b))
+        .collect();
+    if missing.is_empty() {
+        Ok(manifest)
+    } else {
+        Err(Miss {
+            reason: format!("cached program lacks buckets {missing:?}"),
+            buckets: manifest.buckets,
+        })
+    }
+}
+
 /// Programs generated on this machine, under one root such as `programs/`.
 pub struct ProgramCache {
     root: PathBuf,
@@ -239,6 +272,36 @@ impl ProgramCache {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Serves the cached program for this request without building anything. A miss comes back
+    /// rejected with the reason a build would give, and leaves the cache unchanged.
+    pub fn lookup(
+        &self,
+        provider: &dyn DeviceProvider,
+        domain: &str,
+        source: &SourceGraph,
+        state_spec: &Value,
+        buckets: &[u32],
+    ) -> Result<CacheReceipt> {
+        let key = CacheKey::for_build(provider, domain, source, state_spec)?;
+        let slot = self.root.join(key.slot(domain));
+        Ok(match cached(&slot, &key, buckets) {
+            Ok(manifest) => CacheReceipt {
+                key,
+                outcome: CacheOutcome::Hit,
+                dir: Some(slot),
+                manifest: Some(manifest),
+            },
+            Err(miss) => CacheReceipt {
+                key,
+                outcome: CacheOutcome::Rejected {
+                    reason: miss.reason,
+                },
+                dir: None,
+                manifest: None,
+            },
+        })
     }
 
     /// Serves the cached program for this request, or builds it on this device and caches it.
@@ -258,32 +321,22 @@ impl ProgramCache {
         let key = CacheKey::for_build(provider, domain, &source, &state_spec)?;
         let slot = self.root.join(key.slot(domain));
         let mut want = buckets;
-        let reason = if !slot.exists() {
-            "not cached".to_owned()
-        } else {
-            match verify(&slot, &key) {
-                Ok(manifest) => {
-                    let missing: Vec<u32> = want
-                        .iter()
-                        .copied()
-                        .filter(|b| !manifest.buckets.contains(b))
-                        .collect();
-                    if missing.is_empty() {
-                        return Ok(CacheReceipt {
-                            key,
-                            outcome: CacheOutcome::Hit,
-                            dir: Some(slot),
-                            manifest: Some(manifest),
-                        });
+        let reason = match cached(&slot, &key, &want) {
+            Ok(manifest) => {
+                return Ok(CacheReceipt {
+                    key,
+                    outcome: CacheOutcome::Hit,
+                    dir: Some(slot),
+                    manifest: Some(manifest),
+                })
+            }
+            Err(miss) => {
+                for b in miss.buckets {
+                    if !want.contains(&b) {
+                        want.push(b);
                     }
-                    for b in manifest.buckets {
-                        if !want.contains(&b) {
-                            want.push(b);
-                        }
-                    }
-                    format!("cached program lacks buckets {missing:?}")
                 }
-                Err(e) => format!("{e:#}"),
+                miss.reason
             }
         };
         let staging = self.staging(&slot)?;
@@ -471,6 +524,31 @@ mod tests {
             CacheOutcome::Rebuilt { reason } => reason,
             other => panic!("expected a rebuild, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn lookup_serves_only_hits_and_never_builds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = source(tmp.path());
+        let cache = ProgramCache::new(tmp.path().join("programs"));
+        let device = Reference::new("/bin/true");
+        let spec = json!({"kv": "paged"});
+        let miss = |buckets: &[u32]| match cache
+            .lookup(&device, DOMAIN, &src, &spec, buckets)
+            .unwrap()
+            .outcome
+        {
+            CacheOutcome::Rejected { reason } => reason,
+            other => panic!("expected a miss, got {other:?}"),
+        };
+
+        assert_eq!(miss(&[1]), "not cached");
+        assert!(!cache.root().exists());
+        let built = resolve(&cache, &device, &src, spec.clone(), vec![1, 8]);
+        let hit = cache.lookup(&device, DOMAIN, &src, &spec, &[8]).unwrap();
+        assert_eq!(hit.outcome, CacheOutcome::Hit);
+        assert_eq!(hit.dir, built.dir);
+        assert!(miss(&[1, 32]).contains("lacks buckets [32]"));
     }
 
     #[test]

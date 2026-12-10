@@ -5,6 +5,9 @@ from plugins.llm.decoding.linear import LinearDecoder
 
 
 class LookupDecoder(LinearDecoder):
+    source = 'lookup'
+    free_draft = True
+
     def __init__(self, target, options):
         super().__init__(target, options, getattr(target, 'open_lookup_verifier', None),
                          getattr(target, 'prepare_lookup_request', None))

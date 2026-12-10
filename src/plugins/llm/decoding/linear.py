@@ -1,7 +1,8 @@
 """Cooperative greedy verification for independent linear proposal plugins."""
 from contextlib import nullcontext
+from time import perf_counter
 
-from plugin_sdk.speculation import ConfirmedCursor, SpecBudget, commit_receipt
+from plugin_sdk.speculation import ConfirmedCursor, SpecBudget, SpecController, commit_receipt
 from plugins.llm.decoding.verification import decode_slice, greedy_commit
 
 
@@ -57,6 +58,10 @@ class LinearSession:
 
 
 class LinearDecoder:
+    source = 'draft'
+    free_draft = False  # True when proposing costs nothing next to a verification step
+    clock = staticmethod(perf_counter)
+
     def __init__(self, target, options, verifier_factory=None, prepare=None):
         try:
             from torch import inference_mode
@@ -78,6 +83,18 @@ class LinearDecoder:
         if options.get('adaptive_draft'):
             self.budget = SpecBudget(options.get('draft_budget', self.width * self.rounds),
                                      self.width, options.get('min_draft_tokens', 1))
+        # Off by default: with ``draft_control: "cost"`` each step verifies the draft width
+        # (possibly zero) with the most expected tokens per measured millisecond.
+        self.controller = None
+        control = options.get('draft_control')
+        if control not in (None, 'cost'):
+            raise ValueError(f'unknown draft_control {control!r}')
+        if control == 'cost':
+            if self.budget is not None:
+                raise ValueError('adaptive_draft and draft_control are alternatives')
+            self.controller = SpecController({self.source: options.get('draft_prior', 0.6)}, self.width,
+                                             min_gain=options.get('min_gain', 0.03),
+                                             probe_every=options.get('probe_every', 16))
         self.plugin_warmups = {**getattr(target, 'plugin_warmups', {}), 'speculative_decoding': self.probe}
 
     def __getattr__(self, name):
@@ -98,9 +115,22 @@ class LinearDecoder:
         remaining = s.limit - len(s.generated)
         wanted = min(self.width, remaining - 1)
         grant = s.budget.grant(s, wanted) if s.budget is not None and wanted > 0 else None
+        # The first call also prefills the prompt, so it is not a sample of the per-step cost.
+        controlled = self.controller is not None and not first
+        option = None
+        started = self.clock()
+        if controlled and not self.free_draft:
+            option = self.controller.choose({self.source: wanted})
+            wanted = option[1]
         proposals = s.proposer.propose(grant.width if grant else wanted, s.stops)
+        if controlled and self.free_draft:
+            # A free source (lookup) shows how much it has before the width is chosen.
+            option = self.controller.choose({self.source: len(proposals)})
+            proposals = proposals[:option[1]]
         choices = s.verifier.verify(s.pending, proposals)
         emitted, accepted = greedy_commit(proposals, choices, remaining, s.stops)
+        if option is not None:
+            self.controller.observe(option, len(proposals), accepted, (self.clock() - started) * 1e3)
         receipt = commit_receipt(s.cursor.position, proposals, emitted, accepted)
         s.cursor.advance(receipt)
         s.receipts.append(receipt)
@@ -115,6 +145,8 @@ class LinearDecoder:
         if len(s.generated) == s.limit or emitted[-1] in s.stops:
             output = dict(token_ids=s.generated, accepted_tokens=s.accepted, proposed_tokens=s.proposed,
                           verification_steps=s.calls, verification_tokens=len(s.generated))
+            if self.controller is not None:
+                output['draft_control'] = self.controller.receipt()
             reply['output'] = s.format_output(output) if s.format_output else output
         else:
             s.verifier.discard(len(choices) - len(emitted))

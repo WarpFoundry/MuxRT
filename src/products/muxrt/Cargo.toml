@@ -33,13 +33,13 @@ required-features = ["scheduler"]
 anyhow.workspace = true
 muxrt-host = { path = "../../platform/crates/host", default-features = false }
 device-api = { path = "../../platform/crates/device-api" }
+contracts = { path = "../../platform/crates/contracts" }
 muxrt-device-cuda = { path = "../../plugins/devices/cuda/native" }
 muxrt-device-intel-npu = { path = "../../plugins/devices/intel_npu/native" }
 
 [dev-dependencies]
 serde_json.workspace = true
 tempfile = "3"
-contracts = { path = "../../platform/crates/contracts" }
 dispatch = { path = "../../platform/crates/dispatch" }
 plugin-core = { path = "../../platform/crates/plugin-core" }
 

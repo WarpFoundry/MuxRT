@@ -310,4 +310,11 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 
 该程序装载时锁定约 19 GiB 主机内存，一次只能跑一个这样的进程。GPU 侧争用的延迟预算留到 E2 的本机调优时在 H 中取证。
 
+**F 的进展。** 调度、会话、准入与队列健康本来就在 Rust 宿主（`dispatch`、`muxrt-host`）中。这一步补上原生侧的采样：`muxrt/sampling.hpp` 实现 temperature、top_k、top_p 和带种子的 splitmix64 抽样，算法写死，另一实现可逐位复现。`step_so_worker` 在请求设了 temperature 时使用它（贪心请求仍取程序自身的结果），并在输出 `stop_ids` 中的 token 后结束请求，回执字段不变。部署的 `native_worker` 目标可带 `worker_options`，平台自有的键优先。另外，计算探测失败时，队列会挂起调度，之前没有任何日志，请求会无声地卡住；现在每次队列状态变化都记一条 `queue_probe` 事件，同一状态重复采样不再记录。验收证据在 `replays/evidence/strata-q36/native-deployment.json`：用 `env -i` 和最小 PATH 隔离（不是容器），只放 CLI、worker 和程序库，运行期间监视进程，没有出现 Python。回归请求产出的 16 个 token 与 E1 `switch.json` 的 `a_first` 一致。目前的限制：
+- 步进 ABI 1 只支持单序列，所以投机控制和页池暂时无法移到原生侧，要等 ABI 2。
+- 运行时仍需要主机工具 `curl`、`timeout`、`nvidia-smi`、`cat`、`taskset`、`sh`、`awk`；`python3` 只有在 catalog.py 回退路径上才会用到。
+- 程序库的 RUNPATH 是主机上的绝对路径。
+- Whisper 和 BGE 还没有原生程序。
+- `ProgramCache` 和 `BackgroundBuild` 还没有接入宿主。
+
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。

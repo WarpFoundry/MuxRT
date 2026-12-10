@@ -20,7 +20,8 @@
   ],
   "native": [
     "native/Cargo.toml",
-    "native/include/muxrt/cuda_fixed_pool.hpp"
+    "native/include/muxrt/cuda_fixed_pool.hpp",
+    "native/step_so_worker.cpp"
   ],
   "device": {
     "provider": "cuda",

@@ -2,12 +2,14 @@
 
 The toy program has no device code, but the worker always serves from the private CUDA pool,
 so this runs on the first visible NVIDIA GPU. It checks the load receipt, the per-tick
-prefill/decode protocol, the logits dump, and that a wrong library, model or grant fails at load.
+prefill/decode protocol, the logits dump, seeded sampling against an independent reimplementation
+of muxrt/sampling.hpp, stop_ids, and that a wrong library, model or grant fails at load.
 """
 
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import struct
 import subprocess
@@ -28,6 +30,45 @@ def reference(sequence):
     return row, max(range(VOCAB), key=lambda i: (row[i], -i))
 
 
+def splitmix(state):
+    state = (state + 0x9E3779B97F4A7C15) & MASK
+    z = state
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK
+    return state, z ^ (z >> 31)
+
+
+def sample(row, state, temperature, top_k=0, top_p=1.0):
+    """The draw muxrt/sampling.hpp defines, written out plainly."""
+    top = max(row)
+    weight = [math.exp((v - top) / temperature) for v in row]
+    order = list(range(len(row)))
+    if top_k or top_p < 1:
+        order.sort(key=lambda i: (-row[i], i))
+    if top_k:
+        order = order[:top_k]
+    if top_p < 1:
+        kept = set(order)
+        total = sum(weight[i] for i in range(len(row)) if i in kept)
+        run = 0.0
+        for n, i in enumerate(order):
+            run += weight[i]
+            if run >= top_p * total:
+                order = order[:n + 1]
+                break
+    kept = 0.0
+    for i in order:
+        kept += weight[i]
+    state, z = splitmix(state)
+    u = (z >> 11) * 2.0 ** -53 * kept
+    run = 0.0
+    for i in order:
+        run += weight[i]
+        if run > u:
+            return state, i
+    return state, order[-1]
+
+
 def write_program(directory, so, model, state_mib, digest=None):
     directory.mkdir(exist_ok=True)
     (directory / "toy.so").write_bytes(so.read_bytes())
@@ -42,14 +83,14 @@ def write_program(directory, so, model, state_mib, digest=None):
     }))
 
 
-def run(exe, root, domain, model, request=None):
+def run(exe, root, domain, model, request=None, ticks=None):
     prepare = {"op": "prepare_fixed_pool", "domain": domain, "peak_mib": 1024, "outside_pool_mib": 128}
     load = {"op": "load", "plan": {"options": {"entry": str(exe), "program": "program", "model": str(model)}}}
     messages = [{"op": "hello"}, prepare, load]
     if request:
         messages += [{"op": "fixed_ready", "peak_mib": {domain: 1024}},
                      {"op": "open", "request": {"id": "r", "task": "generate", "input": request}}]
-        messages += [{"op": "tick", "id": "r"}] * request.get("max_tokens", 1)
+        messages += [{"op": "tick", "id": "r"}] * (ticks or request.get("max_tokens", 1))
     return session(exe, messages + [{"op": "unload"}])
 
 
@@ -102,8 +143,39 @@ def main():
         expected = [v for row in rows for v in row]
         assert max(abs(a - b) for a, b in zip(dumped, expected)) < 1e-5
 
+        # Sampling reproduces the documented draw from the dumped rows and seed.
+        cases = [{"temperature": 0.7, "seed": 11}, {"temperature": 1.3, "top_k": 5, "seed": 12},
+                 {"temperature": 0.9, "top_p": 0.6, "seed": 2**64 - 3},
+                 {"temperature": 2.0, "top_k": 40, "top_p": 0.8, "seed": 0}]
+        sampled_any = False
+        for params in cases:
+            count = 12
+            replies = run(exe, root, domain, model,
+                          {"tokens": prompt, "max_tokens": count, "logits_path": str(dump), **params})
+            got = replies[-2]["ok"]["output"]["tokens"]
+            sequence, state, expected = list(prompt), params["seed"], []
+            for _ in range(count):
+                row, greedy = reference(sequence)
+                row = list(struct.unpack(f"<{VOCAB}f", struct.pack(f"<{VOCAB}f", *row)))
+                state, token = sample(row, state, params["temperature"], params.get("top_k", 0),
+                                      params.get("top_p", 1.0))
+                sampled_any |= token != greedy
+                expected.append(token)
+                sequence.append(token)
+            assert got == expected, (params, got, expected)
+        assert sampled_any, "sampling never left the greedy path"
+
+        # A stop token is emitted and ends the request; the rest of max_tokens is not generated.
+        stop = tokens[1]
+        emitted = tokens.index(stop) + 1
+        replies = run(exe, root, domain, model, {"tokens": prompt, "max_tokens": len(tokens), "stop_ids": [stop]},
+                      ticks=emitted)
+        assert replies[-2]["ok"]["output"]["tokens"] == tokens[:emitted], replies
+
         # Requests outside the vocabulary or wider than every bucket are refused at open.
-        for bad in ({"tokens": [VOCAB], "max_tokens": 1}, {"tokens": [1] * 17, "max_tokens": 1}):
+        for bad in ({"tokens": [VOCAB], "max_tokens": 1}, {"tokens": [1] * 17, "max_tokens": 1},
+                    {"tokens": [1], "temperature": -1}, {"tokens": [1], "temperature": 1, "top_p": 0},
+                    {"tokens": [1], "temperature": 1, "top_k": -2}):
             refused = run(exe, root, domain, model, bad)[4]
             assert "error" in refused, refused
 

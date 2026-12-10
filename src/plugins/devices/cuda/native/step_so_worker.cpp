@@ -6,10 +6,15 @@
 // program keeps comes from the fixed grant.
 //
 // load plan options: {"program": DIR, "model": PATH}
-// request input:     {"tokens": [ids], "max_tokens": N, "logits_path": optional file}
-// The first tick processes the prompt, every later tick decodes one token. With logits_path the
-// worker appends the vocab floats of every picked position (f32, one row per generated token).
+// request input:     {"tokens": [ids], "max_tokens": N, "stop_ids": optional [ids],
+//                     "temperature"/"top_k"/"top_p"/"seed": optional (muxrt/sampling.hpp),
+//                     "logits_path": optional file}
+// The first tick processes the prompt, every later tick decodes one token. Without a temperature the
+// program's own greedy pick is used; with one the worker samples the logits row. A token in stop_ids
+// is emitted and ends the request. With logits_path the worker appends the vocab floats of every
+// picked position (f32, one row per generated token).
 #include <muxrt/cuda_fixed_pool.hpp>
+#include <muxrt/sampling.hpp>
 #include <muxrt/step_abi.h>
 
 #include <dlfcn.h>
@@ -17,6 +22,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <unordered_set>
 
 namespace {
 muxrt::CudaFixedPool memory;
@@ -158,23 +164,34 @@ class Request final : public muxrt::Session {
     Program& model;
     std::vector<int32_t> prompt, out;
     size_t max_tokens;
+    muxrt::SamplingParams sampling;
+    muxrt::Sampler sampler;
+    std::unordered_set<int32_t> stops;
     std::unique_ptr<FILE, CloseFile> dump;
     std::vector<float> row;
     int32_t next = -1;
+    bool stopped = false;
     double prefill_ms = 0, decode_ms = 0;
 
+    bool finished() const { return stopped || out.size() >= max_tokens; }
     void pick() {
-        next = model.greedy();
-        out.push_back(next);
-        if (dump) {
+        if (sampling.greedy()) {
+            next = model.greedy();
+            if (dump) model.logits(row);
+        } else {
             model.logits(row);
+            next = sampler.pick(row.data(), row.size());
+        }
+        out.push_back(next);
+        stopped = stops.count(next) > 0;
+        if (dump) {
             if (std::fwrite(row.data(), sizeof(float), row.size(), dump.get()) != row.size())
                 throw std::runtime_error("cannot write logits");
         }
     }
     muxrt::Json progress(const char* phase, size_t count) {
         muxrt::Json p = {{"phase", phase}, {"work", {{"unit", "tokens"}, {"count", count}}}, {"output", nullptr}};
-        if (out.size() >= max_tokens) {
+        if (finished()) {
             if (dump) dump.reset();
             p["output"] = {{"tokens", out}, {"prefill_ms", prefill_ms}, {"decode_ms", decode_ms}};
         }
@@ -184,12 +201,14 @@ class Request final : public muxrt::Session {
 public:
     Request(Program& model, const muxrt::Json& input)
         : model(model), prompt(input.at("tokens").get<std::vector<int32_t>>()),
-          max_tokens(input.value("max_tokens", size_t(1))) {
+          max_tokens(input.value("max_tokens", size_t(1))), sampling(muxrt::SamplingParams::from(input)),
+          sampler(sampling) {
         if (model.busy) throw std::runtime_error("the step program holds one sequence and it is in use");
         if (prompt.empty() || max_tokens == 0) throw std::invalid_argument("tokens and max_tokens must be non-empty");
         for (auto t : prompt)
             if (t < 0 || t >= model.vocab) throw std::invalid_argument("token outside the vocabulary");
         model.bucket(prompt.size());
+        for (auto t : input.value("stop_ids", std::vector<int32_t>{})) stops.insert(t);
         if (input.contains("logits_path")) {
             dump.reset(std::fopen(input.at("logits_path").get<std::string>().c_str(), "wb"));
             if (!dump) throw std::runtime_error("cannot open logits_path");
@@ -207,7 +226,7 @@ public:
             prefill_ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
             return progress("prefill", prompt.size());
         }
-        if (out.size() >= max_tokens) throw std::runtime_error("request already finished");
+        if (finished()) throw std::runtime_error("request already finished");
         model.process({next});
         pick();
         decode_ms += std::chrono::duration<double, std::milli>(Clock::now() - t0).count();

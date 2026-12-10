@@ -84,7 +84,7 @@ impl Peer {
         Ok(())
     }
 
-    fn record_load_evidence(&mut self, key: &str, value: Value) {
+    pub(super) fn record_load_evidence(&mut self, key: &str, value: Value) {
         if !self.load_report.is_null() && !self.load_report.is_object() {
             self.load_report = json!({"model_report": self.load_report.take()});
         }

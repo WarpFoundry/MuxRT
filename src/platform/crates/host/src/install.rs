@@ -229,14 +229,29 @@ pub(super) fn materialize(
     root: &Path,
     pool: Option<&str>,
 ) -> Result<(Plugin, Plan)> {
+    materialize_with_source(plugin, plan, root, pool).map(|(plugin, plan, _)| (plugin, plan))
+}
+
+/// Like [`materialize`], and also returns the plan's `program_source` with its graph resolved.
+/// Workers never see the declaration: it is a host input to the program cache.
+pub(super) fn materialize_with_source(
+    plugin: &Plugin,
+    plan: &Plan,
+    root: &Path,
+    pool: Option<&str>,
+) -> Result<(Plugin, Plan, Option<Value>)> {
     let mut plugin = plugin.clone();
     // Identity probes, calibration and inference must see the same fixed placement.
     if let Some(domain) = pool.filter(|_| plan.fixed_memory.is_some()) {
         crate::deployment::configure_fixed_pool(&mut plugin, domain)?;
     }
     let mut plan = plan.clone();
+    let mut source = plan
+        .options
+        .as_object_mut()
+        .and_then(|options| options.remove("program_source"));
     if plan.release.is_empty() {
-        return Ok((plugin, plan));
+        return Ok((plugin, plan, source));
     }
     let (_, release) = release_paths(&plan, root)?;
     let release = release.canonicalize()?;
@@ -252,5 +267,44 @@ pub(super) fn materialize(
         *value = resolve(value, &release)?;
     }
     options(&mut plan.options, &release)?;
-    Ok((plugin, plan))
+    if let Some(source) = source.as_mut() {
+        options(source, &release)?;
+    }
+    Ok((plugin, plan, source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn workers_never_see_the_program_source() {
+        let root = tempfile::tempdir().unwrap();
+        let plugin: Plugin = serde_json::from_value(json!({"program": "@release/worker"})).unwrap();
+        let mut plan: Plan = serde_json::from_value(json!({
+            "id": "p", "model": "m", "tasks": [], "plugin": "w", "compute": ["cpu:0"],
+            "resident_mib": {}, "session_mib": {}, "work_mib": {},
+            "release": {"native.bin": {"sha256": "h", "source": "native.bin"}},
+            "options": {"weights": "@release/native.bin",
+                "program_source": {"format": "f", "graph": "@release/native.bin"}},
+        }))
+        .unwrap();
+        let (_, release) = release_paths(&plan, root.path()).unwrap();
+        fs::create_dir_all(&release).unwrap();
+        let release = release.canonicalize().unwrap();
+        let graph = release.join("native.bin").to_string_lossy().into_owned();
+        let (_, installed, source) =
+            materialize_with_source(&plugin, &plan, root.path(), None).unwrap();
+        assert!(installed.options.get("program_source").is_none());
+        assert_eq!(installed.options["weights"], json!(graph));
+        assert_eq!(source.unwrap()["graph"], json!(graph));
+        let (_, installed) = materialize(&plugin, &plan, root.path(), None).unwrap();
+        assert!(installed.options.get("program_source").is_none());
+        plan.release.clear();
+        let (_, installed, source) =
+            materialize_with_source(&plugin, &plan, root.path(), None).unwrap();
+        assert!(installed.options.get("program_source").is_none());
+        assert!(source.is_some());
+    }
 }

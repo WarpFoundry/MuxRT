@@ -412,10 +412,26 @@ impl Instance {
             if install {
                 crate::prepare_release(plan, root)?;
             }
-            let (program, installed) =
-                crate::install::materialize(plugin, plan, root, pool_domain)?;
+            let (program, installed, source) =
+                crate::install::materialize_with_source(plugin, plan, root, pool_domain)?;
+            let (program, choice) = match source {
+                Some(source) => {
+                    let (program, evidence) = crate::deployment::select_program(
+                        program,
+                        &installed,
+                        &source,
+                        root,
+                        pool_domain,
+                    );
+                    (program, Some(evidence))
+                }
+                None => (program, None),
+            };
             let mut peer = Peer::start(&program, &installed, root, log)?;
             peer.activate(installed, pool_domain)?;
+            if let Some(evidence) = choice {
+                peer.record_load_evidence("program_cache", evidence);
+            }
             Ok::<_, anyhow::Error>(peer)
         })();
         match peer {

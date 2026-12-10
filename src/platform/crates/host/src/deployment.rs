@@ -8,6 +8,7 @@ mod devices;
 mod fallback;
 pub(crate) use devices::{
     configure_fixed_pool, driver_identity, free_memory, has_fixed_pool, process_usage,
+    select_program,
 };
 mod index;
 mod local;

@@ -9,6 +9,8 @@ pub(super) use device_api::NativeTarget;
 use device_api::{installed, DeviceProvider};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+mod program;
+pub(crate) use program::select_program;
 
 type Providers = [Box<dyn DeviceProvider>];
 

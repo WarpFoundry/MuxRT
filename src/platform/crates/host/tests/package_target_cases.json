@@ -3122,6 +3122,293 @@
     "session_mib": {},
     "work_mib": {}
    }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "ok": {
+     "command": {
+      "args": [
+       "/ROOT/src/platform/python/runtime/package_worker.py"
+      ],
+      "env": {
+       "K": "v"
+      },
+      "profile_identity_args": [
+       "/ROOT/src/platform/python/runtime/python_identity.py"
+      ],
+      "program": "/usr/bin/python3"
+     },
+     "plan": {
+      "compute": [
+       "cpu:0"
+      ],
+      "id": "m@r1@cpu:0",
+      "model": "m",
+      "options": {
+       "entry": "@release/muxrt_model.json",
+       "package_factory": "load",
+       "package_module": "pkg.ops",
+       "program_source": {
+        "buckets": [
+         1,
+         8
+        ],
+        "budget": {
+         "memory_mib": 64,
+         "seconds": 60
+        },
+        "digest": "sha256:h5",
+        "format": "muxrt.reference",
+        "graph": "@release/native.bin"
+       },
+       "revision": "r1"
+      },
+      "plugin": "muxrt-model-v1@cpu:0",
+      "release": {
+       "k.so": {
+        "sha256": "h6",
+        "size": 7,
+        "source": "/s/k.so"
+       },
+       "muxrt_model.json": {
+        "sha256": "h0",
+        "size": 1,
+        "source": "/s/muxrt_model.json"
+       },
+       "native.bin": {
+        "sha256": "h5",
+        "size": 6,
+        "source": "/s/native.bin"
+       },
+       "pkg/__init__.py": {
+        "sha256": "h2",
+        "size": 3,
+        "source": "/s/pkg/__init__.py"
+       },
+       "pkg/ops.py": {
+        "sha256": "h3",
+        "size": 4,
+        "source": "/s/pkg/ops.py"
+       },
+       "pkg/run.py": {
+        "sha256": "h4",
+        "size": 5,
+        "source": "/s/pkg/run.py"
+       },
+       "w.py": {
+        "sha256": "h1",
+        "size": 2,
+        "source": "/s/w.py"
+       }
+      },
+      "requires": {
+       "cpu:0": []
+      },
+      "resident_mib": {
+       "cpu:0": 8
+      },
+      "session_mib": {},
+      "state_spec": {
+       "groups": [
+        {
+         "bytes_per_token": 10,
+         "dtype": "bf16",
+         "format": "swa",
+         "kind": "sliding",
+         "layers": 1,
+         "window": 4
+        }
+       ]
+      },
+      "tasks": [
+       "a",
+       "b"
+      ],
+      "work_mib": {}
+     },
+     "worker": "muxrt-model-v1@cpu:0"
+    }
+   },
+   "name": "program_source",
+   "profile": null,
+   "target": {
+    "program_source": {
+     "buckets": [
+      1,
+      8
+     ],
+     "budget": {
+      "memory_mib": 64,
+      "seconds": 60
+     },
+     "format": "muxrt.reference",
+     "graph": "native.bin"
+    },
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "state_spec": {
+     "groups": [
+      {
+       "bytes_per_token": 10,
+       "dtype": "bf16",
+       "format": "swa",
+       "kind": "sliding",
+       "layers": 1,
+       "window": 4
+      }
+     ]
+    },
+    "work_mib": {}
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "error": "ValueError: m: invalid program_source: a program source needs the target state_spec",
+    "loose": false
+   },
+   "name": "program_source_without_state_spec",
+   "profile": null,
+   "target": {
+    "program_source": {
+     "buckets": [
+      1,
+      8
+     ],
+     "budget": {
+      "memory_mib": 64,
+      "seconds": 60
+     },
+     "format": "muxrt.reference",
+     "graph": "native.bin"
+    },
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "work_mib": {}
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "error": "ValueError: m: invalid program_source: graph missing.bin is not a file of the target release",
+    "loose": false
+   },
+   "name": "program_source_graph_outside_release",
+   "profile": null,
+   "target": {
+    "program_source": {
+     "buckets": [
+      1,
+      8
+     ],
+     "budget": {
+      "memory_mib": 64,
+      "seconds": 60
+     },
+     "format": "muxrt.reference",
+     "graph": "missing.bin"
+    },
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "state_spec": {
+     "groups": [
+      {
+       "bytes_per_token": 10,
+       "dtype": "bf16",
+       "format": "swa",
+       "kind": "sliding",
+       "layers": 1,
+       "window": 4
+      }
+     ]
+    },
+    "work_mib": {}
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "error": "ValueError: m: invalid program_source: buckets must be a nonempty list of positive uint32",
+    "loose": false
+   },
+   "name": "program_source_zero_bucket",
+   "profile": null,
+   "target": {
+    "program_source": {
+     "buckets": [
+      0
+     ],
+     "budget": {
+      "memory_mib": 64,
+      "seconds": 60
+     },
+     "format": "muxrt.reference",
+     "graph": "native.bin"
+    },
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "state_spec": {
+     "groups": [
+      {
+       "bytes_per_token": 10,
+       "dtype": "bf16",
+       "format": "swa",
+       "kind": "sliding",
+       "layers": 1,
+       "window": 4
+      }
+     ]
+    },
+    "work_mib": {}
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "error": "ValueError: m: invalid program_source: budget.memory_mib must be a positive integer",
+    "loose": false
+   },
+   "name": "program_source_without_memory_budget",
+   "profile": null,
+   "target": {
+    "program_source": {
+     "buckets": [
+      1,
+      8
+     ],
+     "budget": {
+      "seconds": 60
+     },
+     "format": "muxrt.reference",
+     "graph": "native.bin"
+    },
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "state_spec": {
+     "groups": [
+      {
+       "bytes_per_token": 10,
+       "dtype": "bf16",
+       "format": "swa",
+       "kind": "sliding",
+       "layers": 1,
+       "window": 4
+      }
+     ]
+    },
+    "work_mib": {}
+   }
   }
  ],
  "declaration": "muxrt_model.json",

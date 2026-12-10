@@ -293,6 +293,55 @@ impl Launch<'_> {
 /// Plan one package target. Only a target whose `provider_options` belong to a Python device
 /// provider starts another process: the provider's `bind_package` hook, through `ctx.binder`.
 /// A provider that declines the target fails with [`device_binder::Declined`].
+/// Checks a target's `program_source` and pins its graph to the release file and digest.
+///
+/// The host builds or reuses a device program from it at worker launch and falls back to the
+/// generic worker when it cannot; the declaration itself never reaches the worker.
+fn program_source(
+    source: &Value,
+    release: &serde_json::Map<String, Value>,
+    plan: &Value,
+) -> Result<Value> {
+    let format = source["format"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .context("format must be a nonempty string")?;
+    let role = source["graph"]
+        .as_str()
+        .context("graph must name a release file")?;
+    let digest = release
+        .get(role)
+        .and_then(|object| object["sha256"].as_str())
+        .with_context(|| format!("graph {role} is not a file of the target release"))?;
+    let buckets = source["buckets"]
+        .as_array()
+        .filter(|b| {
+            !b.is_empty()
+                && b.iter()
+                    .all(|n| n.as_u64().is_some_and(|n| n > 0 && n <= u64::from(u32::MAX)))
+        })
+        .context("buckets must be a nonempty list of positive uint32")?;
+    let mut budget = json!({});
+    for key in ["seconds", "memory_mib"] {
+        let value = source["budget"][key]
+            .as_u64()
+            .filter(|n| *n > 0)
+            .with_context(|| format!("budget.{key} must be a positive integer"))?;
+        budget[key] = json!(value);
+    }
+    ensure!(
+        !plan["state_spec"].is_null(),
+        "a program source needs the target state_spec"
+    );
+    Ok(json!({
+        "format": format,
+        "graph": format!("@release/{role}"),
+        "digest": format!("sha256:{digest}"),
+        "buckets": buckets,
+        "budget": budget,
+    }))
+}
+
 pub(super) fn bind_in(
     ctx: &Launch,
     id: &str,
@@ -426,6 +475,10 @@ pub(super) fn bind_in(
         options["worker_timeout_ms"] = timeout.clone();
     }
     options["revision"] = json!(entry.revision);
+    if let Some(source) = target.get("program_source") {
+        options["program_source"] = program_source(source, &release_map, &plan)
+            .with_context(|| format!("{}: invalid program_source", entry.spec.model))?;
+    }
     let program = if let Some(command) = python_command {
         command
     } else if let Some(worker) = target.get("native_worker") {

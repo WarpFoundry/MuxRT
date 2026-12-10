@@ -31,6 +31,43 @@ def target_profiles(target):
         yield name, item
 
 
+def program_source(source, release, plan):
+    """Check a target's program source and pin its graph to the release file and digest.
+
+    The host builds or reuses a device program from it at worker launch and falls back to the
+    generic worker when it cannot; the declaration itself never reaches the worker.
+    """
+    source = source if isinstance(source, dict) else {}
+    fmt = source.get("format")
+    if not isinstance(fmt, str) or not fmt.strip():
+        raise ValueError("format must be a nonempty string")
+    role = source.get("graph")
+    if not isinstance(role, str):
+        raise ValueError("graph must name a release file")
+    digest = release.get(role, {}).get("sha256")
+    if not isinstance(digest, str):
+        raise ValueError(f"graph {role} is not a file of the target release")
+    buckets = source.get("buckets")
+    if not isinstance(buckets, list) or not buckets or any(
+        type(n) is not int or not 0 < n < 1 << 32 for n in buckets
+    ):
+        raise ValueError("buckets must be a nonempty list of positive uint32")
+    budget = {}
+    limits = source.get("budget")
+    limits = limits if isinstance(limits, dict) else {}
+    for key in ("seconds", "memory_mib"):
+        value = limits.get(key)
+        if type(value) is not int or not 0 < value < 1 << 64:
+            raise ValueError(f"budget.{key} must be a positive integer")
+        budget[key] = value
+    if plan.get("state_spec") is None:
+        raise ValueError("a program source needs the target state_spec")
+    return {
+        "format": fmt, "graph": f"@release/{role}", "digest": f"sha256:{digest}",
+        "buckets": buckets, "budget": budget,
+    }
+
+
 def build_target(
     args,
     root,
@@ -113,6 +150,11 @@ def build_target(
         if type(timeout) is not int or not 0 < timeout < 1 << 64:
             raise ValueError(f"{model}: worker_timeout_ms must be a positive uint64")
         plan["options"]["worker_timeout_ms"] = timeout
+    if "program_source" in target:
+        try:
+            plan["options"]["program_source"] = program_source(target["program_source"], release, plan)
+        except ValueError as error:
+            raise ValueError(f"{model}: invalid program_source: {error}") from None
     for field in ("step_ms", "load_ms", "fetch_ms"):
         if field in target:
             value = target[field]

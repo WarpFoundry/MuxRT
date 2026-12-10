@@ -14,6 +14,7 @@ pub use deadlines::StreamDeadline;
 mod grant_samples;
 mod headroom;
 mod health;
+pub use health::ProbeTransition;
 mod inputs;
 mod parking;
 mod prewarm;

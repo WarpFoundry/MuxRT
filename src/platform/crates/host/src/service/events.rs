@@ -150,7 +150,18 @@ pub(super) fn event(
     journal: &Journal,
 ) {
     match e {
-        Event::QueueHealth(owner, sample) => core.observe_queues(&owner, sample),
+        Event::QueueHealth(owner, sample) => {
+            for t in core.observe_queues(&owner, sample) {
+                let level = if t.state == "ready" {
+                    Level::Info
+                } else {
+                    Level::Error
+                };
+                journal.record(level, "queue_probe", || {
+                    json!({"provider":owner, "queue":t.queue, "state":t.state, "reason":t.reason})
+                });
+            }
+        }
         Event::DeviceRetired(index, reason, ms) => {
             retire(journal, core, clients, actors, index, reason, ms)
         }

@@ -10,6 +10,26 @@ pub(super) enum ProbeState {
     Unavailable,
 }
 
+impl ProbeState {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Ready => "ready",
+            Self::Unconfirmed => "unconfirmed",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// A queue whose probe state changed. Repeated samples with the same state
+/// produce none, so a failing probe that is retried every second reports once.
+#[derive(Debug, PartialEq)]
+pub struct ProbeTransition {
+    pub queue: String,
+    pub state: &'static str,
+    pub reason: Option<String>,
+}
+
 impl Dispatcher {
     pub fn begin_compute_probes(&mut self) {
         for probe in self.catalog.compute_probes.values() {
@@ -32,9 +52,10 @@ impl Dispatcher {
         &mut self,
         provider: &str,
         sample: Result<BTreeMap<String, QueueHealth>, String>,
-    ) {
+    ) -> Vec<ProbeTransition> {
+        let mut transitions = Vec::new();
         let Some(probe) = self.catalog.compute_probes.get(provider) else {
-            return;
+            return transitions;
         };
         for key in &probe.queues {
             let queue = self.catalog.compute_devices.get_mut(key).unwrap();
@@ -57,6 +78,13 @@ impl Dispatcher {
                 },
             };
             let previous = self.queue_probe_state.insert(key.clone(), status);
+            if previous != Some(status) {
+                transitions.push(ProbeTransition {
+                    queue: key.clone(),
+                    state: status.name(),
+                    reason: reason.clone(),
+                });
+            }
             // An unreadable probe suspends dispatch. A confirmed loss invalidates
             // all contexts that spanned the transition, even after an unreadable probe.
             if status == ProbeState::Unavailable && previous != Some(status) {
@@ -73,6 +101,7 @@ impl Dispatcher {
             queue.ready = status == ProbeState::Ready;
             queue.reason = reason;
         }
+        transitions
     }
 
     pub fn device_invalidated(&self, plan: usize) -> bool {

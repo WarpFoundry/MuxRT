@@ -337,6 +337,10 @@ impl Instance {
     pub fn program_build_report(&self) -> Option<Value> {
         self.program_build.as_ref().map(|b| b.to_json())
     }
+    /// A view of that build's progress that a status reader may keep while this instance runs.
+    pub fn program_build_progress(&self) -> Option<device_api::BuildProgress> {
+        self.program_build.as_ref().map(|b| b.progress())
+    }
     pub fn load(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<Self> {
         Self::load_with_journal(plugin, plan, root, Journal::from_env())
     }

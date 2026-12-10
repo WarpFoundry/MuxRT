@@ -25,6 +25,8 @@ pub(super) enum ActorCommand {
 pub(super) struct Actor {
     pub(super) yield_hint: Option<YieldHint>,
     pub(super) host_cpu: Arc<OnceLock<HostCpu>>,
+    /// Progress of the program build the instance's launch started, set once it loads.
+    pub(super) program_build: Arc<OnceLock<device_api::BuildProgress>>,
     pub(super) commands: Sender<ActorCommand>,
     pub(super) slot: Arc<Mutex<Option<Instance>>>,
 }
@@ -50,6 +52,8 @@ impl Actor {
         let slot = Arc::new(Mutex::new(None::<Instance>));
         let host_cpu = Arc::new(OnceLock::new());
         let counters = host_cpu.clone();
+        let program_build = Arc::new(OnceLock::new());
+        let build_progress = program_build.clone();
         let worker = slot.clone();
         let mut plugin = cat.plugins[&plan.plugin].clone();
         let yield_hint = YieldHint::attach(&mut plugin).unwrap_or_else(|err| {
@@ -153,6 +157,9 @@ impl Actor {
                         if let Some(handle) = HostCpu::open(worker.worker_pid()) {
                             let _ = counters.set(handle);
                         }
+                        if let Some(progress) = worker.program_build_progress() {
+                            let _ = build_progress.set(progress);
+                        }
                         *instance = Some(worker);
                         events
                             .send(Event::Loaded(index, startup))
@@ -213,6 +220,7 @@ impl Actor {
             yield_hint,
             slot,
             host_cpu,
+            program_build,
         }
     }
 }

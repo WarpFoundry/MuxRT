@@ -220,6 +220,10 @@ pub(super) fn event(
                 if let Some(cpu) = actor.host_cpu.get().and_then(|h| h.sample()) {
                     snapshot["instances"][&core.catalog.plans[i].id]["host_cpu"] = cpu;
                 }
+                if let Some(build) = actor.program_build.get() {
+                    snapshot["instances"][&core.catalog.plans[i].id]["program_build"] =
+                        build.to_json();
+                }
             }
             let _ = reply.send(snapshot);
         }

@@ -40,6 +40,8 @@ def resource_envelope(target, *, model, tasks, device, memory_domains, batch_res
         envelope["execution_tiers"] = target["execution_tiers"]
     if "memory_profile" in target:
         envelope["memory_profile"] = target["memory_profile"]
+    if "state_spec" in target:
+        envelope["state_spec"] = target["state_spec"]
 
     if "input_max_items" in target:
         bounds = target["input_max_items"]

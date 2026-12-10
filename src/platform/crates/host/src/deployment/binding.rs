@@ -174,6 +174,7 @@ fn envelope(
         "step_ms",
         "load_ms",
         "fetch_ms",
+        "state_spec",
     ] {
         if let Some(v) = target.get(key) {
             plan[key] = v.clone()
@@ -552,6 +553,31 @@ mod tests {
             }
         }
         assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    }
+
+    /// A target's `state_spec` reaches the plan, where the host checks program receipts
+    /// against it. The Python planner copies it the same way (`tests/plugins/budget_parity.py`).
+    #[test]
+    fn envelope_carries_the_target_state_spec() {
+        let spec = json!({"groups": [{"kind": "sliding", "layers": 1, "window": 4,
+            "bytes_per_token": 10, "dtype": "bf16", "format": "swa"}]});
+        let target = json!({"resident_mib": {"host": 1}, "session_mib": {},
+            "work_mib": {"host": 1}, "state_spec": spec});
+        let mut plan = json!({
+            "model": "m", "id": "m@r@cuda:0", "compute": ["cuda:0"], "tasks": ["run"],
+            "requires": {"cuda:0": []}, "plugin": "p", "options": {}
+        });
+        envelope(
+            &mut plan,
+            target.as_object().unwrap(),
+            None,
+            "cuda:0",
+            &json!(["cuda:0", "host"]),
+        )
+        .unwrap();
+        assert_eq!(plan["state_spec"], spec);
+        let plan: contracts::Plan = serde_json::from_value(plan).unwrap();
+        assert!(plan.state_spec.is_some());
     }
 
     /// `runtime.planning.targets.build_target` recorded these targets. The native planner must

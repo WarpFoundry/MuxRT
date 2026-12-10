@@ -42,5 +42,14 @@ class BudgetParity(unittest.TestCase):
                 self.assertEqual(accepted, case["accept"])
 
 
+    def test_python_envelope_carries_the_state_spec(self):
+        spec = {"groups": [{"kind": "sliding", "layers": 1, "window": 4, "bytes_per_token": 10,
+                            "dtype": "bf16", "format": "swa"}]}
+        target = {"resident_mib": {"host": 1}, "session_mib": {}, "work_mib": {"host": 1},
+                  "state_spec": spec}
+        envelope = resource_envelope(target, model="m", tasks=["run"], device="cuda:0",
+                                     memory_domains=["cuda:0", "host"], batch_resident=None)
+        self.assertEqual(envelope["state_spec"], spec)
+
 if __name__ == "__main__":
     unittest.main()

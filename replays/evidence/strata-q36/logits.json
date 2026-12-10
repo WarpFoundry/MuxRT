@@ -1,0 +1,44 @@
+{
+ "what": "full logits of one request, standalone Strata against the strata-q36 step program, 6 prompt tokens + 64 generated, float32 rows over the 248320-token vocabulary",
+ "prompt": [
+  9707,
+  11,
+  1879,
+  0,
+  358,
+  1079
+ ],
+ "max_tokens": 64,
+ "strata_command": "strata-q36 --model Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf --tokens 9707,11,1879,0,358,1079 --n 64 --dump-full-logits base.f32",
+ "runs": [
+  {
+   "peak_mib": 15330,
+   "hybrid_experts_per_layer": 70,
+   "strata_experts_per_layer": 70,
+   "gate": "--identical",
+   "rows": 64,
+   "identical": true,
+   "mean_kl": 0.0,
+   "max_kl": 0.0,
+   "top1": 1.0,
+   "first_top1_mismatch": null,
+   "max_abs": 0.0,
+   "passed": true
+  },
+  {
+   "peak_mib": 15360,
+   "hybrid_experts_per_layer": 71,
+   "strata_experts_per_layer": 70,
+   "gate": "--min-top1 1",
+   "rows": 64,
+   "identical": false,
+   "mean_kl": 0.0029560924938830547,
+   "max_kl": 0.02848660684203446,
+   "top1": 1.0,
+   "first_top1_mismatch": null,
+   "max_abs": 4.747776985168457,
+   "passed": true
+  }
+ ],
+ "note": "The engine places as many routed experts on the GPU as free memory allows; inside MuxRT free memory is the grant. With the same placement the logits are byte-identical. One more expert per layer changes the floating-point summation order but no top-1 token."
+}

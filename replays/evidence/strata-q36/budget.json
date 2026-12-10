@@ -1,0 +1,80 @@
+{
+ "worker": {
+  "domain": "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+  "peak_mib": 15330,
+  "outside_mib": 512,
+  "load_s": 37.1,
+  "vocab": 248320,
+  "library_digest": "sha256:3b154034c7b42962251db83f9cda04080abe3466ee32c3ee57a3353ed6453fe2",
+  "grant_mib": 14688.0,
+  "high_water_mib": 13987.0
+ },
+ "command": [
+  "env",
+  "STRATA_SRC=$STRATA_SRC",
+  "STRATA_BUILD=$STRATA_BUILD",
+  "CUDA_HOME=$CUDA_HOME",
+  "OUT=$WORK/q36-e1/budget/out.NNDp",
+  "builders/strata-q36/build.sh"
+ ],
+ "build_status": 0,
+ "build_s": 15.9,
+ "max_tokens": 128,
+ "prompt_tokens": 6,
+ "decode": {
+  "before": {
+   "n": 381,
+   "mean_ms": 9.3,
+   "p50_ms": 9.08,
+   "p99_ms": 12.178,
+   "max_ms": 21.684,
+   "tok_s": 107.53
+  },
+  "during": {
+   "n": 1651,
+   "mean_ms": 9.344,
+   "p50_ms": 9.154,
+   "p99_ms": 12.934,
+   "max_ms": 19.641,
+   "tok_s": 107.02
+  },
+  "after": {
+   "n": 381,
+   "mean_ms": 9.264,
+   "p50_ms": 9.078,
+   "p99_ms": 10.707,
+   "max_ms": 15.815,
+   "tok_s": 107.94
+  }
+ },
+ "prefill": {
+  "before": {
+   "n": 3,
+   "mean_ms": 82.728,
+   "p50_ms": 89.198,
+   "p99_ms": 122.1,
+   "max_ms": 122.772,
+   "tok_s": 12.09
+  },
+  "during": {
+   "n": 13,
+   "mean_ms": 31.952,
+   "p50_ms": 30.836,
+   "p99_ms": 40.658,
+   "max_ms": 40.746,
+   "tok_s": 31.3
+  },
+  "after": {
+   "n": 3,
+   "mean_ms": 30.965,
+   "p50_ms": 30.761,
+   "p99_ms": 32.282,
+   "max_ms": 32.313,
+   "tok_s": 32.29
+  }
+ },
+ "tpot_change_during_build": 0.0047,
+ "worker_status": 0,
+ "rebuilt_library_digest": "sha256:0bc3dfbfade7383cfa3ae5c2363b4c6b9d75df9429923c8119641a66c9d623a0",
+ "note": "The build compiled the same source (same source_digest) into a scratch OUT while the served program decoded. The rebuilt library digest differs from the served one: the nvcc build is not byte-reproducible, so the manifest's library_digest, not the source digest, identifies a program. The build is CPU-bound, so this bounds host-side contention only."
+}

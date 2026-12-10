@@ -3,10 +3,19 @@
 //! A device plugin reports inventory, health probes and native target formats for one device
 //! family. The host never names a vendor: a product composes the plugins it ships and calls
 //! [`install`] once at startup; the host then reaches every family through [`installed`].
+//! Programs generated on the target device go through the interfaces in [`program`].
 use anyhow::{bail, ensure, Result};
 use contracts::{Memory, Plugin};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf, sync::OnceLock};
+
+pub mod program;
+pub mod reference;
+
+pub use program::{
+    DeviceFingerprint, Fingerprint, OperatorImpl, OperatorProvider, ProgramBuilder,
+    ProgramExecutor, ProgramManifest,
+};
 
 /// The worker contract a provider supplies for a target format it executes natively.
 pub struct NativeTarget {
@@ -50,6 +59,22 @@ pub trait DeviceProvider: Send + Sync {
     /// Bytes that change when the active driver changes.
     fn driver_identity(&self) -> Result<Vec<u8>> {
         Ok(Vec::new())
+    }
+    /// Identifies the accelerator and software stack behind each domain.
+    fn fingerprint(&self) -> Option<&dyn DeviceFingerprint> {
+        None
+    }
+    /// Builders that turn source graphs into programs for this family, in preference order.
+    fn builders(&self) -> Vec<&dyn ProgramBuilder> {
+        Vec::new()
+    }
+    /// Binds built programs to workers.
+    fn executor(&self) -> Option<&dyn ProgramExecutor> {
+        None
+    }
+    /// Generic operators this family implements.
+    fn operators(&self) -> Option<&dyn OperatorProvider> {
+        None
     }
 }
 

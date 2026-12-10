@@ -1,6 +1,8 @@
-//! Native half of the CUDA device plugin: inventory, fixed pools and memory attribution.
+//! Native half of the CUDA device plugin: inventory, fixed pools, memory attribution, device
+//! fingerprints and the generic operators that serve until a tuned program is ready.
 use anyhow::{ensure, Context, Result};
 use contracts::{Memory, Plugin};
+use device_api::program::{DeviceFingerprint, Fingerprint, OperatorImpl, OperatorProvider};
 use device_api::DeviceProvider;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, process::Command};
@@ -39,6 +41,69 @@ impl DeviceProvider for Cuda {
     fn driver_identity(&self) -> Result<Vec<u8>> {
         driver_identity()
     }
+    fn fingerprint(&self) -> Option<&dyn DeviceFingerprint> {
+        Some(self)
+    }
+    fn operators(&self) -> Option<&dyn OperatorProvider> {
+        Some(self)
+    }
+}
+
+impl DeviceFingerprint for Cuda {
+    fn fingerprint(&self, domain: &str) -> Result<Fingerprint> {
+        let uuid = domain
+            .strip_prefix("cuda:")
+            .context("invalid CUDA domain")?;
+        let row = smi(&[
+            "-i",
+            uuid,
+            "--query-gpu=name,compute_cap,driver_version,memory.total",
+            "--format=csv,noheader,nounits",
+        ])?;
+        let summary = smi(&[])?;
+        fingerprint_from(&row, &summary)
+    }
+}
+
+impl OperatorProvider for Cuda {
+    fn operators(&self) -> Vec<OperatorImpl> {
+        let declared: Value = serde_json::from_str(OPERATORS).expect("CUDA operator declaration");
+        OperatorImpl::list_from_json(&declared).expect("CUDA operator declaration")
+    }
+}
+
+/// The shared device operators, which are Triton kernels that CUDA runs.
+const OPERATORS: &str = include_str!("../../../muxrt-operators.json");
+
+fn smi(args: &[&str]) -> Result<String> {
+    let out = Command::new("timeout")
+        .args(["3s", "nvidia-smi"])
+        .args(args)
+        .output()?;
+    ensure!(out.status.success(), "nvidia-smi failed");
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+/// What a program built for this GPU depends on: the GPU model, its architecture and memory, the
+/// driver, and the CUDA version the driver supports. `summary` is the plain `nvidia-smi` output.
+fn fingerprint_from(row: &str, summary: &str) -> Result<Fingerprint> {
+    let cols: Vec<_> = row.trim().split(',').map(str::trim).collect();
+    let [name, cc, driver, memory] = cols.as_slice() else {
+        anyhow::bail!("invalid NVIDIA fingerprint row {row:?}")
+    };
+    let cuda = summary
+        .split("CUDA Version:")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .context("nvidia-smi does not report a CUDA version")?;
+    Fingerprint::new([
+        ("vendor", "nvidia".to_owned()),
+        ("arch", format!("sm_{}", cc.replace('.', ""))),
+        ("driver", driver.to_string()),
+        ("runtime", format!("cuda-{cuda}")),
+        ("device", name.to_string()),
+        ("memory_mib", memory.to_string()),
+    ])
 }
 fn discover(inventory: &mut Value) -> Result<()> {
     let out = Command::new("timeout")
@@ -154,5 +219,27 @@ mod tests {
             .unwrap();
         assert_eq!(plugin.env["CUDA_VISIBLE_DEVICES"], "GPU-1");
         assert_eq!(plugin.env["PYTORCH_ALLOC_CONF"], "backend:cudaMallocAsync");
+    }
+
+    #[test]
+    fn a_fingerprint_names_the_gpu_driver_and_cuda_version() {
+        let summary =
+            "| NVIDIA-SMI 595.112.07   Driver Version: 595.112.07   CUDA Version: 13.2     |";
+        let print = fingerprint_from(
+            "NVIDIA GeForce RTX 5060 Ti, 12.0, 595.112.07, 16311\n",
+            summary,
+        )
+        .unwrap();
+        assert_eq!(print.get("arch"), Some("sm_120"));
+        assert_eq!(print.get("runtime"), Some("cuda-13.2"));
+        assert_eq!(print.get("device"), Some("NVIDIA GeForce RTX 5060 Ti"));
+        assert!(fingerprint_from("bad", summary).is_err());
+        assert!(fingerprint_from("a, 8.9, 1, 2", "no version").is_err());
+    }
+
+    #[test]
+    fn the_operator_declaration_parses() {
+        let operators = OperatorProvider::operators(&Cuda);
+        assert!(operators.iter().any(|o| o.contract == "paged_attn@1"));
     }
 }

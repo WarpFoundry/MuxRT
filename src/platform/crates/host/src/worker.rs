@@ -306,6 +306,19 @@ pub struct Instance {
     /// the instance revokes its grant; the next launch of the plan picks up what it committed.
     program_build: Option<device_api::BackgroundBuild>,
 }
+impl Drop for Instance {
+    /// Records the final build progress before the build's grant is revoked. Never blocks: the
+    /// build stops after its current bucket on its own thread.
+    fn drop(&mut self) {
+        if let Some(build) = self.program_build.take() {
+            self.peer
+                .log
+                .program_build("program_build_retired", self.peer.child.id(), || {
+                    build.to_json()
+                });
+        }
+    }
+}
 impl Instance {
     pub fn worker_pid(&self) -> u32 {
         self.peer.child.id()
@@ -449,6 +462,12 @@ impl Instance {
             Ok((peer, program_build)) => {
                 peer.log
                     .lifecycle("instance_loaded", Some(peer.child.id()), Level::Info, since);
+                if let Some(build) = &program_build {
+                    peer.log
+                        .program_build("program_build_started", peer.child.id(), || {
+                            build.to_json()
+                        });
+                }
                 Ok(Self {
                     peer,
                     tier_domain: pool_domain

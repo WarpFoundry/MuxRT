@@ -26,6 +26,15 @@ impl WorkerLog {
             "duration_us":since.elapsed().as_micros()})
         });
     }
+    /// A background program build: `program_build_started` at launch, and
+    /// `program_build_retired` with the final progress when the instance drops and revokes it.
+    pub fn program_build(&self, event: &'static str, pid: u32, report: impl FnOnce() -> Value) {
+        self.journal.record(
+            Level::Info,
+            event,
+            || json!({"instance":self.identity,"worker_pid":pid,"program_build":report()}),
+        );
+    }
     pub fn reaped(&self, pid: u32, status: ExitStatus, since: Instant) {
         self.journal.record(Level::Info, "worker_reaped", || {
             json!({"instance":self.identity, "worker_pid":pid,

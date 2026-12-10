@@ -9,6 +9,7 @@ use contracts::{Memory, Plugin};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf, sync::OnceLock};
 
+pub mod process;
 pub mod program;
 pub mod reference;
 

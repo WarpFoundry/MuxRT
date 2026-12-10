@@ -464,7 +464,7 @@
   {
    "device": "cpu:0",
    "expect": {
-    "error": "ValueError: worker_options requires python_worker",
+    "error": "ValueError: worker_options requires python_worker or native_worker",
     "loose": false
    },
    "name": "worker_options_alone",
@@ -618,6 +618,118 @@
     },
     "session_mib": {},
     "work_mib": {}
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "ok": {
+     "command": {
+      "env": {
+       "K": "v"
+      },
+      "program": "@release/native.bin"
+     },
+     "plan": {
+      "compute": [
+       "cpu:0"
+      ],
+      "id": "m@r1@cpu:0",
+      "model": "m",
+      "options": {
+       "entry": "@release/muxrt_model.json",
+       "program": "@release/k.so",
+       "revision": "r1"
+      },
+      "plugin": "muxrt-native-v1@cpu:0@native.bin",
+      "release": {
+       "k.so": {
+        "sha256": "h6",
+        "size": 7,
+        "source": "/s/k.so"
+       },
+       "muxrt_model.json": {
+        "sha256": "h0",
+        "size": 1,
+        "source": "/s/muxrt_model.json"
+       },
+       "native.bin": {
+        "executable": true,
+        "sha256": "h5",
+        "size": 6,
+        "source": "/s/native.bin"
+       },
+       "pkg/__init__.py": {
+        "sha256": "h2",
+        "size": 3,
+        "source": "/s/pkg/__init__.py"
+       },
+       "pkg/ops.py": {
+        "sha256": "h3",
+        "size": 4,
+        "source": "/s/pkg/ops.py"
+       },
+       "pkg/run.py": {
+        "sha256": "h4",
+        "size": 5,
+        "source": "/s/pkg/run.py"
+       },
+       "w.py": {
+        "sha256": "h1",
+        "size": 2,
+        "source": "/s/w.py"
+       }
+      },
+      "requires": {
+       "cpu:0": []
+      },
+      "resident_mib": {
+       "cpu:0": 8
+      },
+      "session_mib": {},
+      "tasks": [
+       "a",
+       "b"
+      ],
+      "work_mib": {}
+     },
+     "worker": "muxrt-native-v1@cpu:0@native.bin"
+    }
+   },
+   "name": "native_worker_options",
+   "profile": null,
+   "target": {
+    "native_worker": "native.bin",
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "work_mib": {},
+    "worker_options": {
+     "entry": "ignored",
+     "program": "@release/k.so",
+     "revision": "ignored"
+    }
+   }
+  },
+  {
+   "device": "cpu:0",
+   "expect": {
+    "error": "ValueError: worker_options must be a JSON object",
+    "loose": false
+   },
+   "name": "native_worker_options_bad",
+   "profile": null,
+   "target": {
+    "native_worker": "native.bin",
+    "resident_mib": {
+     "cpu:0": 8
+    },
+    "session_mib": {},
+    "work_mib": {},
+    "worker_options": [
+     1
+    ]
    }
   },
   {

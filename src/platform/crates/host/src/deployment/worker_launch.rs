@@ -85,8 +85,8 @@ pub(super) fn choose(
         Worker::PythonPackage
     };
     ensure!(
-        !has("worker_options") || has("python_worker"),
-        "worker_options requires python_worker"
+        !has("worker_options") || has("python_worker") || has("native_worker"),
+        "worker_options requires python_worker or native_worker"
     );
     Ok(worker)
 }

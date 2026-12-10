@@ -38,7 +38,11 @@ def resolve_worker(target, binding, *, args, root, default_entrypoint, release,
         command = dict(launch, program=f"@release/{program}", env=env)
         worker = (f"muxrt-native-v1@{revision}@{candidate}" if "provider_options" in target
                   else f"muxrt-native-v1@{device}@{quote(program, safe='')}")
-        options = dict(options, entry=f"@release/{declaration}")
+        extra = target.get("worker_options", {})
+        if not isinstance(extra, dict):
+            raise ValueError("worker_options must be a JSON object")
+        # Platform-owned keys (entry, revision, codec, timeout) win over package options.
+        options = dict(extra, **options, entry=f"@release/{declaration}")
     elif "python_worker" in target:
         entry = target["python_worker"]
         if not isinstance(entry, str) or entry == declaration or entry not in release:
@@ -69,6 +73,6 @@ def resolve_worker(target, binding, *, args, root, default_entrypoint, release,
                 target.get("entrypoint", default_entrypoint), release, "entrypoint"
             )
             options.update(package_module=module, package_factory=factory)
-    if "worker_options" in target and "python_worker" not in target:
-        raise ValueError("worker_options requires python_worker")
+    if "worker_options" in target and "python_worker" not in target and "native_worker" not in target:
+        raise ValueError("worker_options requires python_worker or native_worker")
     return worker, command, options, release

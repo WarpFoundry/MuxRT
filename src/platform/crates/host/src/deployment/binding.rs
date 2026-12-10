@@ -430,6 +430,14 @@ pub(super) fn bind_in(
     } else if let Some(worker) = target.get("native_worker") {
         let worker = worker.as_str().context("invalid native_worker")?;
         release[worker]["executable"] = json!(true);
+        if let Some(extra) = target.get("worker_options") {
+            let extra = extra.as_object().context("worker_options must be a JSON object")?;
+            let options = options.as_object_mut().context("invalid worker options")?;
+            // Platform-owned keys (entry, revision, codec, timeout) win over package options.
+            for (key, value) in extra {
+                options.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+        }
         options["entry"] = json!(format!("@release/{DECLARATION}"));
         plan["plugin"] = if provider.is_some() || target.contains_key("provider_options") {
             json!(format!("muxrt-native-v1@{}@{candidate}", entry.revision))

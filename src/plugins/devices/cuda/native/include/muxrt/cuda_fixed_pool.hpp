@@ -2,7 +2,9 @@
 #pragma once
 #include <muxrt/step_program.hpp>
 #include <cuda_runtime_api.h>
+#include <algorithm>
 #include <array>
+#include <unordered_set>
 #include <sstream>
 
 namespace muxrt {
@@ -10,7 +12,7 @@ class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
     cudaMemPool_t pool{};
     std::string domain;
     uint64_t peak_mib = 0, limit = 0;
-    std::vector<void*> taken;
+    std::unordered_set<void*> taken;
 
     static void checked(cudaError_t rc) {
         if (rc != cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
@@ -98,10 +100,18 @@ public:
             throw std::runtime_error(purpose + " needs " + std::to_string(bytes) + " bytes beyond the fixed grant of " +
                                      std::to_string(limit) + " (" + cudaGetErrorString(rc) + ")");
         }
-        taken.push_back(p);
+        taken.insert(p);
         checked(cudaStreamSynchronize(0));
         return p;
     }
+    // Returns a block taken from this pool; throws on any other pointer.
+    void release(void* block) override {
+        if (!taken.erase(block)) throw std::runtime_error("block was not taken from the fixed CUDA pool");
+        checked(cudaFreeAsync(block, 0));
+        checked(cudaStreamSynchronize(0));
+    }
+    bool owns(void* block) const { return taken.count(block) != 0; }
+    uint64_t used_bytes() const override { return attribute(cudaMemPoolAttrUsedMemCurrent); }
     uint64_t grant_bytes() const override { return limit; }
     uint64_t high_water_bytes() const override { return attribute(cudaMemPoolAttrUsedMemHigh); }
 };

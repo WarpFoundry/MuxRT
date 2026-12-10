@@ -38,7 +38,7 @@ def session(exe, messages):
     return replies
 
 
-def trial(exe, root, domain, peak_mib, outside_mib, program_format):
+def trial(exe, root, domain, peak_mib, outside_mib, program_format, releases):
     weights = write_program(root / "program", program_format)
     plan = {"options": {"entry": str(root / "worker"), "program": "program"}}
     x = [(i % 5) - 2.0 for i in range(WIDTH)]
@@ -58,6 +58,9 @@ def trial(exe, root, domain, peak_mib, outside_mib, program_format):
     grant, high = receipt["memory"]["grant_bytes"], receipt["memory"]["high_water_bytes"]
     assert sorted(receipt["buckets"]) == [1, 4] and receipt["state_spec_digest"] == STATE_DIGEST, receipt
     assert 0 < grant <= peak_mib << 20 and WIDTH * WIDTH * 4 <= high <= grant, receipt
+    # The released staging block is reusable only where the memory can reuse blocks.
+    used = receipt["memory"]["used_bytes"]
+    assert (used < high) if releases else (used == high), receipt
     assert "ok" in ready, ready
     assert ready["ok"]["backed_bytes"] > 0 and ready["ok"]["high_water_bytes"] <= grant, ready
     output = ticked["ok"]["output"]
@@ -99,9 +102,9 @@ def main():
             command += ["-l:libcublas.so.13", "-l:libcudart.so.13"]
         subprocess.run(command, check=True)
         if args.cuda:
-            grant, high = trial(root / "worker", root, cuda_domain(), 1024, 128, "muxrt.step.cuda-blas")
+            grant, high = trial(root / "worker", root, cuda_domain(), 1024, 128, "muxrt.step.cuda-blas", True)
         else:
-            grant, high = trial(root / "worker", root, "cpu:0", 8, 0, "muxrt.step.reference")
+            grant, high = trial(root / "worker", root, "cpu:0", 8, 0, "muxrt.step.reference", False)
     print(f"native step program: ok (high water {high} of {grant} bytes)")
 
 

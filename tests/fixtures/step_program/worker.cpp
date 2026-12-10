@@ -47,10 +47,13 @@ public:
         in.read(reinterpret_cast<char*>(host.data()), host.size() * sizeof(float));
         if (!in || width == 0) throw std::runtime_error("malformed weights.bin");
         const uint64_t rows = program.buckets().back();
+        // Load-time staging the program gives back before serving.
+        void* staging = memory.take(host.size() * sizeof(float), "staging");
         weights = static_cast<float*>(memory.take(host.size() * sizeof(float), "weights"));
         x = static_cast<float*>(memory.take(rows * width * sizeof(float), "input state"));
         y = static_cast<float*>(memory.take(rows * width * sizeof(float), "output state"));
         void* workspace = memory.take(workspace_bytes, "workspace");
+        memory.release(staging);
         copy_in(weights, host.data(), host.size() * sizeof(float));
 #ifdef MUXRT_CUDA
         check(cublasCreate(&blas));

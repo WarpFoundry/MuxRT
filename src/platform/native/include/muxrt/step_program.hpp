@@ -10,10 +10,14 @@
 namespace muxrt {
 
 // Memory a step program draws from. `take` throws instead of growing past the grant.
+// `release` returns a block for reuse; memory that cannot reuse blocks keeps them counted.
 class ProgramMemory {
 public:
     virtual ~ProgramMemory() = default;
     virtual void* take(uint64_t bytes, const std::string& purpose) = 0;
+    virtual void release(void* block) = 0;
+    // Bytes currently taken and not released.
+    virtual uint64_t used_bytes() const = 0;
     virtual uint64_t grant_bytes() const = 0;
     virtual uint64_t high_water_bytes() const = 0;
 };
@@ -70,7 +74,8 @@ public:
     Json receipt(const ProgramMemory& memory) const {
         Json out = manifest_;
         out["memory"] = {{"grant_bytes", memory.grant_bytes()},
-                         {"high_water_bytes", memory.high_water_bytes()}};
+                         {"high_water_bytes", memory.high_water_bytes()},
+                       {"used_bytes", memory.used_bytes()}};
         return out;
     }
 };
@@ -107,6 +112,9 @@ public:
         used_ = start + bytes;
         return block_.get() + start;
     }
+    // A bump arena cannot reuse blocks; released blocks stay counted.
+    void release(void*) override {}
+    uint64_t used_bytes() const override { return used_; }
     uint64_t grant_bytes() const override { return grant_; }
     uint64_t high_water_bytes() const override { return used_; }
 };

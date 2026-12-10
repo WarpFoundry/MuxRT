@@ -316,11 +316,10 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 - 程序库的 RUNPATH 是主机上的绝对路径。
 - Whisper 和 BGE 还没有原生程序。
 
-`ProgramCache` 已接入宿主。目标的 `program_source`（格式、release 中的源图、分桶和构建额度）由两套规划器同样校验后写入计划选项；`Worker::launch` 在启动前把它从选项中取出，按计算域找到设备插件，在部署根的 `cache/programs` 下用 `ProgramCache::lookup` 只查不建。命中时经 `choose_program` 选用程序插件；未命中时由通用 worker 先服务，同时启动 `BackgroundBuild`，在 `budget` 给出的时间与显存额度内逐桶构建，下一次启动该计划时选用程序。`BackgroundBuild` 归 worker 实例所有，实例释放即撤回额度。其他无法服务的情况沿用通用 worker 且不构建，均写明原因。选择、缓存回执和后台构建进度（`background`）记入装载报告的 `program_cache`，`Instance::program_build_report` 返回同一份进度。用例覆盖：未命中时后台构建、下次启动选用程序；无插件、未知格式、缺少 `state_spec`、零分桶等回退；构建失败（摘要篡改）后保持通用 worker，下次启动再次报告未缓存。限制：
+`ProgramCache` 已接入宿主。目标的 `program_source`（格式、release 中的源图、分桶和构建额度）由两套规划器同样校验后写入计划选项；`Worker::launch` 在启动前把它从选项中取出，按计算域找到设备插件，在部署根的 `cache/programs` 下用 `ProgramCache::lookup` 只查不建。命中时经 `choose_program` 选用程序插件；未命中时由通用 worker 先服务，同时启动 `BackgroundBuild`，在 `budget` 给出的时间与显存额度内逐桶构建，下一次启动该计划时选用程序。`BackgroundBuild` 归 worker 实例所有，实例释放即撤回额度。其他无法服务的情况沿用通用 worker 且不构建，均写明原因。选择、缓存回执和后台构建进度（`background`）记入装载报告的 `program_cache`，`Instance::program_build_report` 返回同一份进度。共享服务的实例状态在 `instances[<计划>].program_build` 中给出只读进度视图（不含切换回执），读取时不占实例锁。启动构建时日志记 `program_build_started`，实例释放、撤回额度前记 `program_build_retired` 和最终进度。用例覆盖：未命中时后台构建、下次启动选用程序；无插件、未知格式、缺少 `state_spec`、零分桶等回退；构建失败（摘要篡改）后保持通用 worker，下次启动再次报告未缓存。限制：
 - 只接入了 `Worker::launch`，按 profile 启动的路径仍用通用 worker。
 - worker 是子进程，程序在下次启动时生效，宿主内没有运行中的安全点切换。
 - 构建占用的显存没有计入准入。
 - 始终构建失败的源图会在每次启动时重新尝试。
-- 构建事件没有转发到日志，`program_build_report` 还没有暴露到服务状态接口。
 
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。

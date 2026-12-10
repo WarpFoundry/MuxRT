@@ -7,13 +7,15 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 impl Peer {
-    pub(super) fn activate(
-        &mut self,
-        mut plan: Plan,
-        pool_domain: Option<&str>,
-    ) -> Result<()> {
+    pub(super) fn activate(&mut self, mut plan: Plan, pool_domain: Option<&str>) -> Result<()> {
         let Some(fixed) = &plan.fixed_memory else {
-            return self.load_model(&plan);
+            self.load_model(&plan)?;
+            ensure!(
+                self.load_report.get("program").is_none(),
+                "worker loaded a step program for {} without a fixed memory grant",
+                plan.id
+            );
+            return Ok(());
         };
         let peak = plan.fixed_peak();
         // Deferred pools and graph widths can use their full grant from the first command.
@@ -49,10 +51,36 @@ impl Peer {
             receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
             "worker cannot confirm physical backing"
         );
+        self.check_program_receipt(&plan, pool_domain.and_then(|pool| peak.get(pool)))?;
         self.record_load_evidence(
             "fixed_memory",
             json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
         );
+        Ok(())
+    }
+
+    /// A worker that runs a generated step program must report it with memory inside the grant.
+    fn check_program_receipt(&self, plan: &Plan, peak_mib: Option<&u64>) -> Result<()> {
+        let Some(report) = self.load_report.get("program") else {
+            return Ok(());
+        };
+        let receipt = device_api::ProgramReceipt::from_json(report)
+            .with_context(|| format!("step program receipt for {}", plan.id))?;
+        let digest = plan
+            .state_spec
+            .as_ref()
+            .map(|spec| device_api::program::sha256(spec.canonical().as_bytes()));
+        receipt
+            .check(None, digest.as_deref())
+            .with_context(|| format!("step program receipt for {}", plan.id))?;
+        if let Some(mib) = peak_mib {
+            ensure!(
+                receipt.grant_bytes <= mib << 20,
+                "step program for {} was granted {} bytes, more than the {mib} MiB peak",
+                plan.id,
+                receipt.grant_bytes
+            );
+        }
         Ok(())
     }
 

@@ -433,6 +433,113 @@ pub fn bind_program(
     executor.bind(dir, &manifest, plan)
 }
 
+/// What a worker reports after it loaded a program: the manifest it executes and the memory it
+/// took from the fixed grant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProgramReceipt {
+    pub manifest: ProgramManifest,
+    pub grant_bytes: u64,
+    pub high_water_bytes: u64,
+}
+
+impl ProgramReceipt {
+    pub fn to_json(&self) -> Value {
+        let mut out = self.manifest.to_json();
+        out["memory"] = json!({
+            "grant_bytes": self.grant_bytes,
+            "high_water_bytes": self.high_water_bytes,
+        });
+        out
+    }
+
+    pub fn from_json(value: &Value) -> Result<Self> {
+        let memory = &value["memory"];
+        let bytes = |key: &str| {
+            memory[key]
+                .as_u64()
+                .with_context(|| format!("program receipt needs memory.{key}"))
+        };
+        Ok(Self {
+            manifest: ProgramManifest::from_json(value)?,
+            grant_bytes: bytes("grant_bytes")?,
+            high_water_bytes: bytes("high_water_bytes")?,
+        })
+    }
+
+    /// Checks the receipt stays inside its grant and, when given, matches the expected program
+    /// and state specification.
+    pub fn check(
+        &self,
+        expected: Option<&ProgramManifest>,
+        state_spec_digest: Option<&str>,
+    ) -> Result<()> {
+        ensure!(self.grant_bytes > 0, "program receipt has no memory grant");
+        ensure!(
+            self.high_water_bytes <= self.grant_bytes,
+            "program used {} bytes but was granted {}",
+            self.high_water_bytes,
+            self.grant_bytes
+        );
+        if let Some(expected) = expected {
+            ensure!(
+                &self.manifest == expected,
+                "worker loaded a different program than the one bound"
+            );
+        }
+        if let Some(digest) = state_spec_digest {
+            ensure!(
+                self.manifest.state_spec_digest == digest,
+                "program was built for state spec {} but the plan needs {digest}",
+                self.manifest.state_spec_digest
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Whether a plan runs a generated program or the generic operator path.
+#[derive(Debug)]
+pub enum ProgramChoice {
+    Program {
+        plugin: Plugin,
+        manifest: ProgramManifest,
+    },
+    /// The program cannot serve this plan; the reason goes into the load evidence.
+    Fallback { reason: String },
+}
+
+/// Picks the program in `dir` when it was built for this device, this state specification and
+/// every bucket the plan needs; otherwise falls back to the generic operator path.
+pub fn choose_program(
+    provider: &dyn DeviceProvider,
+    domain: &str,
+    dir: &Path,
+    state_spec: &Value,
+    buckets: &[u32],
+    plan: &Value,
+) -> ProgramChoice {
+    let chosen = (|| -> Result<ProgramChoice> {
+        let manifest = ProgramManifest::read(dir)?;
+        let digest = json_digest(state_spec);
+        ensure!(
+            manifest.state_spec_digest == digest,
+            "program was built for state spec {} but the plan needs {digest}",
+            manifest.state_spec_digest
+        );
+        let missing: Vec<u32> = buckets
+            .iter()
+            .copied()
+            .filter(|b| !manifest.buckets.contains(b))
+            .collect();
+        ensure!(missing.is_empty(), "program lacks buckets {missing:?}");
+        let plugin = bind_program(provider, domain, dir, plan)?;
+        Ok(ProgramChoice::Program { plugin, manifest })
+    })();
+    chosen.unwrap_or_else(|e| ProgramChoice::Fallback {
+        reason: format!("{e:#}"),
+    })
+}
+
 /// Builds `source` for `domain` with the first builder of `provider` that reads its format.
 pub fn build_program(
     provider: &dyn DeviceProvider,
@@ -765,6 +872,94 @@ mod tests {
             &mut |_| {}
         )
         .is_err());
+    }
+
+    fn built(dir: &Path, spec: Value, buckets: Vec<u32>) -> (Reference, PathBuf) {
+        let plugin = Reference::new("/bin/true");
+        let program = dir.join("program");
+        build_program(
+            &plugin,
+            DOMAIN,
+            source(dir),
+            spec,
+            buckets,
+            BUDGET,
+            &program,
+            &mut |_| {},
+        )
+        .unwrap();
+        (plugin, program)
+    }
+
+    #[test]
+    fn programs_are_chosen_only_when_spec_buckets_and_device_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = json!({"kv": "paged"});
+        let (plugin, program) = built(dir.path(), spec.clone(), vec![1, 8]);
+        let choose = |p: &Reference, spec: &Value, buckets: &[u32]| {
+            choose_program(p, DOMAIN, &program, spec, buckets, &json!({}))
+        };
+        match choose(&plugin, &spec, &[1, 8]) {
+            ProgramChoice::Program { manifest, .. } => assert_eq!(manifest.buckets, vec![1, 8]),
+            other => panic!("{other:?}"),
+        }
+        let fallback = |choice| match choice {
+            ProgramChoice::Fallback { reason } => reason,
+            other => panic!("{other:?}"),
+        };
+        assert!(fallback(choose(&plugin, &json!({"kv": "flat"}), &[1])).contains("state spec"));
+        assert!(fallback(choose(&plugin, &spec, &[1, 64])).contains("lacks buckets [64]"));
+        let moved = Reference {
+            driver: "next".into(),
+            ..Reference::new("/bin/true")
+        };
+        assert!(fallback(choose(&moved, &spec, &[1])).contains("was built for device"));
+        let empty = dir.path().join("none");
+        assert!(matches!(
+            choose_program(&plugin, DOMAIN, &empty, &spec, &[1], &json!({})),
+            ProgramChoice::Fallback { .. }
+        ));
+    }
+
+    #[test]
+    fn receipts_must_stay_inside_their_grant_and_match_the_bound_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = json!({"kv": "paged"});
+        let (_, program) = built(dir.path(), spec.clone(), vec![1]);
+        let manifest = ProgramManifest::read(&program).unwrap();
+        let receipt = ProgramReceipt {
+            manifest: manifest.clone(),
+            grant_bytes: 1 << 20,
+            high_water_bytes: 4096,
+        };
+        let parsed = ProgramReceipt::from_json(&receipt.to_json()).unwrap();
+        assert_eq!(parsed, receipt);
+        let digest = json_digest(&spec);
+        parsed.check(Some(&manifest), Some(&digest)).unwrap();
+        let over = ProgramReceipt {
+            high_water_bytes: (1 << 20) + 1,
+            ..receipt.clone()
+        };
+        assert!(over
+            .check(None, None)
+            .unwrap_err()
+            .to_string()
+            .contains("was granted"));
+        let ungranted = ProgramReceipt {
+            grant_bytes: 0,
+            high_water_bytes: 0,
+            ..receipt.clone()
+        };
+        assert!(ungranted.check(None, None).is_err());
+        assert!(receipt.check(None, Some("other")).is_err());
+        let other = ProgramManifest {
+            buckets: vec![2],
+            ..manifest
+        };
+        assert!(receipt.check(Some(&other), None).is_err());
+        let mut no_memory = receipt.to_json();
+        no_memory.as_object_mut().unwrap().remove("memory");
+        assert!(ProgramReceipt::from_json(&no_memory).is_err());
     }
 
     #[test]

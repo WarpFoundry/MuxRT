@@ -145,8 +145,16 @@ for line in sys.stdin:
             let executor = loaded?;
             let report = executor.load_report();
             assert_eq!(report["model_detail"], "loaded");
-            for key in ["snapshot_protocol", "snapshot_group", "host_checkpoint", "verified_input_snapshot"] {
-                assert!(report.get(key).is_none(), "unnegotiated receipt field {key}");
+            for key in [
+                "snapshot_protocol",
+                "snapshot_group",
+                "host_checkpoint",
+                "verified_input_snapshot",
+            ] {
+                assert!(
+                    report.get(key).is_none(),
+                    "unnegotiated receipt field {key}"
+                );
             }
         } else {
             let err = loaded.err().expect("missing binding receipt was accepted");
@@ -222,6 +230,66 @@ for line in sys.stdin:
 }
 
 #[test]
+fn step_program_receipts_must_fit_the_fixed_grant() -> anyhow::Result<()> {
+    muxrt::install_builtin_devices()?;
+    let dir = tempfile::tempdir()?;
+    std::fs::write(
+        dir.path().join("worker.py"),
+        r#"import json, sys
+for line in sys.stdin:
+    op = json.loads(line)["op"]
+    result = {"hello": {"abi": 1}, "fixed_ready": {"backed_bytes": 1048576}}.get(op)
+    if op == "load":
+        with open("receipt") as f:
+            result = {"program": json.load(f)}
+    print(json.dumps({"ok": result}), flush=True)
+    if op == "unload": break
+"#,
+    )?;
+    let receipt = |grant: u64, high: u64| {
+        json!({"abi":1,"format":"muxrt.reference","builder":"b","builder_version":"1",
+            "fingerprint":"sha256:f","source_digest":"sha256:s","state_spec_digest":"sha256:x",
+            "buckets":[1,8],"files":["graph.json"],
+            "memory":{"grant_bytes":grant,"high_water_bytes":high}})
+    };
+    let plan = |fixed: bool| {
+        let mut plan = json!({"id":"p","model":"example","tasks":["test"],"plugin":"p",
+            "compute":["gpu-queue"],"max_sessions":1,
+            "resident_mib":{"cuda:test-domain":1},"work_mib":{},"session_mib":{}});
+        if fixed {
+            plan["fixed_memory"] = json!({"outside_pool_mib":0});
+        }
+        json!({"version":1,"devices":{"cuda:test-domain":64},
+            "compute_devices":{"gpu-queue":{"ready":true,"provider":"cuda",
+                "memory_domains":["cuda:test-domain"]}},
+            "plugins":{"p":{"program":"python3","args":["worker.py"]}},
+            "plans":[plan]})
+    };
+    for (fixed, grant, high, error) in [
+        (true, 1 << 20, 4096, None),
+        (true, 1 << 20, (1 << 20) + 1, Some("was granted")),
+        (true, 2 << 20, 4096, Some("more than the 1 MiB peak")),
+        (true, 0, 0, Some("no memory grant")),
+        (false, 1 << 20, 4096, Some("without a fixed memory grant")),
+    ] {
+        std::fs::write(dir.path().join("receipt"), receipt(grant, high).to_string())?;
+        let catalog: Catalog = serde_json::from_value(plan(fixed))?;
+        match (Executor::load(&catalog, "p", dir.path()), error) {
+            (Ok(worker), None) => assert_eq!(
+                worker.load_report()["program"]["memory"]["high_water_bytes"],
+                4096
+            ),
+            (Err(err), Some(expected)) => {
+                assert!(format!("{err:#}").contains(expected), "{err:#}")
+            }
+            (Ok(_), Some(expected)) => panic!("accepted a receipt that should fail: {expected}"),
+            (Err(err), None) => panic!("{err:#}"),
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn raw_instance_loaders_check_stage_backing_and_probe_cases_before_launch() -> anyhow::Result<()> {
     muxrt::install_builtin_devices()?;
     use muxrt::{journal::Journal, worker::Instance};
@@ -241,13 +309,26 @@ fn raw_instance_loaders_check_stage_backing_and_probe_cases_before_launch() -> a
         for result in [
             Instance::load(plugin, plan, dir.path()),
             Instance::load_prepared(plugin, plan, dir.path(), Journal::default()),
-            Instance::load_admitted(&cat, plugin, plan, &plan.resident_mib, dir.path(), Journal::default()),
+            Instance::load_admitted(
+                &cat,
+                plugin,
+                plan,
+                &plan.resident_mib,
+                dir.path(),
+                Journal::default(),
+            ),
         ] {
-            let reason = result.err().expect("incompatible plan was launched").to_string();
+            let reason = result
+                .err()
+                .expect("incompatible plan was launched")
+                .to_string();
             assert!(reason.contains(expected), "{reason}");
         }
         assert!(!dir.path().join("worker-started").exists());
-        manifest["plans"][0].as_object_mut().unwrap().remove("stage_composition");
+        manifest["plans"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("stage_composition");
         manifest["plans"][0]["plugin_warmup_cases"] = json!({"undeclared":[{}]});
     }
     Ok(())
@@ -275,8 +356,13 @@ fn profiling_rejects_an_incompatible_stage_before_cache_or_device_probes() -> an
         profile::cached(&cat, plan, dir.path()).err(),
         profile::calibrate(&cat, plan, dir.path(), Journal::default(), None).err(),
     ] {
-        let msg = err.expect("profile accepted incompatible backing").to_string();
-        assert!(msg.contains("encode.op") && msg.contains("cuda-async-pool"), "{msg}");
+        let msg = err
+            .expect("profile accepted incompatible backing")
+            .to_string();
+        assert!(
+            msg.contains("encode.op") && msg.contains("cuda-async-pool"),
+            "{msg}"
+        );
     }
     assert!(!dir.path().join("worker-started").exists());
     Ok(())

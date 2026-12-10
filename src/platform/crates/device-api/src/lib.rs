@@ -14,8 +14,8 @@ pub mod program;
 pub mod reference;
 
 pub use program::{
-    DeviceFingerprint, Fingerprint, OperatorImpl, OperatorProvider, ProgramBuilder,
-    ProgramExecutor, ProgramManifest,
+    choose_program, DeviceFingerprint, Fingerprint, OperatorImpl, OperatorProvider, ProgramBuilder,
+    ProgramChoice, ProgramExecutor, ProgramManifest, ProgramReceipt,
 };
 
 /// The worker contract a provider supplies for a target format it executes natively.

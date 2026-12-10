@@ -1,15 +1,16 @@
 // Optional device adapter for native CUDA workers using stream-ordered allocation.
 #pragma once
-#include <muxrt/model_worker.hpp>
+#include <muxrt/step_program.hpp>
 #include <cuda_runtime_api.h>
 #include <array>
 #include <sstream>
 
 namespace muxrt {
-class CudaFixedPool final : public FixedDeviceMemory {
+class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
     cudaMemPool_t pool{};
     std::string domain;
     uint64_t peak_mib = 0, limit = 0;
+    std::vector<void*> taken;
 
     static void checked(cudaError_t rc) {
         if (rc != cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
@@ -39,7 +40,11 @@ class CudaFixedPool final : public FixedDeviceMemory {
 
 public:
     ~CudaFixedPool() override {
-        if (pool) cudaMemPoolDestroy(pool);
+        for (auto* p : taken) cudaFreeAsync(p, 0);
+        if (pool) {
+            cudaDeviceSynchronize();
+            cudaMemPoolDestroy(pool);
+        }
     }
     void prepare(const Json& grant) override {
         if (pool) throw std::runtime_error("fixed CUDA pool already prepared");
@@ -67,15 +72,37 @@ public:
         checked(cudaMallocAsync(&reservation, limit, 0));
         checked(cudaFreeAsync(reservation, 0));
         checked(cudaDeviceSynchronize());
+        // The reservation is not program memory; start the high-water mark after it.
+        uint64_t zero = 0;
+        checked(cudaMemPoolSetAttribute(pool, cudaMemPoolAttrUsedMemHigh, &zero));
     }
     Json ready(const Json& peak) override {
         if (!pool || peak.at(domain) != peak_mib) throw std::runtime_error("fixed grant changed");
         checked(cudaDeviceSynchronize());
         const auto backing = attribute(cudaMemPoolAttrReservedMemCurrent);
         const auto usage = process_mib();
-        if (backing < limit || usage > peak_mib) throw std::runtime_error("CUDA backing outside fixed grant");
+        if (backing < limit || usage > peak_mib)
+            throw std::runtime_error("CUDA backing outside fixed grant: pool " + std::to_string(backing) + " of " +
+                                     std::to_string(limit) + " bytes, process " + std::to_string(usage) +
+                                     " of " + std::to_string(peak_mib) + " MiB");
         return {{"backend","cuda-private-async"},{"backed_bytes",backing},{"pool_limit_bytes",limit},
-                {"used_bytes",attribute(cudaMemPoolAttrUsedMemCurrent)},{"driver_mib",usage},{"peak_mib",peak_mib}};
+                {"used_bytes",attribute(cudaMemPoolAttrUsedMemCurrent)},
+                {"high_water_bytes",attribute(cudaMemPoolAttrUsedMemHigh)},{"driver_mib",usage},{"peak_mib",peak_mib}};
     }
+    void* take(uint64_t bytes, const std::string& purpose) override {
+        if (!pool) throw std::runtime_error("fixed CUDA pool is not prepared");
+        void* p = nullptr;
+        const auto rc = cudaMallocFromPoolAsync(&p, bytes, pool, 0);
+        if (rc != cudaSuccess) {
+            cudaGetLastError();
+            throw std::runtime_error(purpose + " needs " + std::to_string(bytes) + " bytes beyond the fixed grant of " +
+                                     std::to_string(limit) + " (" + cudaGetErrorString(rc) + ")");
+        }
+        taken.push_back(p);
+        checked(cudaStreamSynchronize(0));
+        return p;
+    }
+    uint64_t grant_bytes() const override { return limit; }
+    uint64_t high_water_bytes() const override { return attribute(cudaMemPoolAttrUsedMemHigh); }
 };
 } // namespace muxrt

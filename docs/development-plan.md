@@ -294,4 +294,6 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 | G. Engram 查表 | 分层 n-gram 查表（设备内存、主存、SSD），原生哈希，算子契约 `engram_gate@1`；用 Ember-1-Preview 验证 | 缓存管理持有查表驻留，模型包持有门控 | 命中层级与搬运字节回执 | 有无查表的 logits 差分与吞吐对比 |
 | H. 真机证据 | 补齐前面路线中因无 GPU 暂缓的 TPOT、共置回放、接受率与前缀命中记录 | — | — | `replays/evidence` |
 
+**A 的进展。** `device-api` 已有四个接口、CPU 参考插件和一致性检查；仓库外插件可作为独立进程按 JSON 行协议接入（C++ 头文件 `device_plugin.hpp`），产品按 `MUXRT_DEVICE_PLUGINS`（路径列表，兼容 `EDGE_` 前缀）在内置设备之后逐个连接，握手或 ABI 不符即启动失败。CUDA 插件提供指纹与算子声明，已在 RTX 5060 Ti 上取得 `sm_120`、CUDA 13.2 的指纹；Intel NPU 插件提供指纹，真机探测因本机 `/dev/accel/accel0` 权限未通过，只有单元测试。两者的 `ProgramBuilder`、`ProgramExecutor` 留到 B 与 E1，与原生图契约一起实现。
+
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。

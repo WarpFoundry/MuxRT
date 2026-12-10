@@ -1,0 +1,107 @@
+{
+ "date": "2026-12-10",
+ "scope": "Step F acceptance on the regression load: strata-q36 served by the native runtime from a release index, with no Python process in the runtime's process tree. One cold run, one greedy generate request.",
+ "deployment": {
+  "models": [
+   {
+    "model": "strata-q36",
+    "device": "gpu",
+    "release_index": "http://127.0.0.1:18736/index.json",
+    "prewarm": false
+   }
+  ]
+ },
+ "package_manifest": {
+  "abi": 1,
+  "target": "cuda",
+  "native_worker": "bin/step_so_worker",
+  "worker_options": {
+   "program": "@release/program",
+   "model": "<host path to Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf>"
+  },
+  "outside_pool_mib": 512,
+  "resident_mib": {
+   "$device": 15330,
+   "cpu:0": 19456
+  }
+ },
+ "environment": {
+  "isolation": "env -i with HOME, MUXRT_LOG_DIR and a PATH holding only the symlinked host tools below. Not a container: no NVIDIA container runtime on this host.",
+  "path_tools": [
+   "curl",
+   "timeout",
+   "nvidia-smi",
+   "cat",
+   "taskset",
+   "sh",
+   "awk"
+  ],
+  "python_in_runtime": false,
+  "python_watch": "pgrep for python every 1 s during the run, excluding the registry's http.server and one unrelated host service; zero matches",
+  "control_host": "python3 -m http.server serving the release registry on loopback, outside the runtime",
+  "cli_bytes": 7374544,
+  "worker_bytes": 354496,
+  "program_library_bytes": 39572888,
+  "hardware": "RTX 5060 Ti 16 GiB (sm_120), 31 GB host RAM"
+ },
+ "request": {
+  "id": "q1",
+  "model": "strata-q36",
+  "task": "generate",
+  "input": {
+   "tokens": [
+    9707,
+    11,
+    1879,
+    0,
+    358,
+    1079
+   ],
+   "max_tokens": 16
+  }
+ },
+ "receipt": {
+  "elapsed_ms": 66348.6,
+  "first_dispatch_ms": 75.4,
+  "work_ms": 66271.5,
+  "prefill_ms": 140.7,
+  "decode_ms": 262.6,
+  "tokens": [
+   5063,
+   26,
+   198,
+   92,
+   198,
+   92,
+   198,
+   92,
+   198,
+   92,
+   198,
+   92,
+   198,
+   92,
+   198,
+   92
+  ]
+ },
+ "load": {
+  "instance_loaded_us": 65836738,
+  "note": "cold load dominated by the engine placing 18.75 GiB of routed experts in pinned host memory (61.3 s)"
+ },
+ "plugin": "muxrt-native-v1@cuda:<gpu>@bin%2Fstep_so_worker",
+ "journal_events": [
+  "request_accepted",
+  "artifacts_prepared",
+  "worker_command x6",
+  "instance_loaded",
+  "request_result"
+ ],
+ "matches": "tokens equal strata-q36/switch.json tokens.a_first (same prompt, greedy)",
+ "limits": [
+  "Step ABI 1 serves one sequence per instance, so speculation control and the page pool are not exercised natively by this program.",
+  "The runtime still needs the host tools listed in path_tools; the CUDA compute probe runs sh and awk. Without sh/awk the queue probe stays unconfirmed and the request waits with no journal event.",
+  "The worker and program RUNPATH point at an absolute host directory for the CUDA 13 user libraries.",
+  "Whisper and BGE have no native programs yet."
+ ]
+}

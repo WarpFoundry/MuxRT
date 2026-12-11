@@ -45,7 +45,7 @@ def run(module, timeout, binary):
     extra = []
     if module in BINARY:
         if not binary.is_file():
-            return module, "skip", f"needs {binary} (run cargo build)", 0.0
+            return module, "skip", f"needs {binary} (run cargo build)", 0.0, ""
         extra = BINARY[module](str(binary))
     try:
         p = subprocess.run(
@@ -53,21 +53,21 @@ def run(module, timeout, binary):
             timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         )
     except subprocess.TimeoutExpired:
-        return module, "FAIL", f"timed out after {timeout}s", time.monotonic() - start
+        return module, "FAIL", f"timed out after {timeout}s", time.monotonic() - start, ""
     took = time.monotonic() - start
     if p.returncode == 0:
-        return module, "ok", "", took
+        return module, "ok", "", took, ""
     log = p.stdout + p.stderr
     if p.returncode == SKIP:
         reason = [line for line in log.strip().splitlines() if line.strip()][-1:] or ["environment missing"]
-        return module, "skip", reason[0][:200], took
+        return module, "skip", reason[0][:200], took, ""
     missing = MISSING.findall(log)
     if missing and missing[-1].split(".")[0] in OPTIONAL:
-        return module, "skip", f"needs {missing[-1].split('.')[0]}", took
+        return module, "skip", f"needs {missing[-1].split('.')[0]}", took, ""
     if header := HEADER.search(log):
-        return module, "skip", f"needs system header {header.group(1)}", took
+        return module, "skip", f"needs system header {header.group(1)}", took, ""
     tail = [line for line in log.strip().splitlines() if line.strip()][-1:] or [f"exit {p.returncode}"]
-    return module, "FAIL", tail[0][:200], took
+    return module, "FAIL", tail[0][:200], took, log
 
 
 def main():
@@ -82,9 +82,14 @@ def main():
     selected = [m for m in modules() if not args.filter or any(f in m for f in args.filter)]
     counts = {"ok": 0, "skip": 0, "FAIL": 0}
     with ThreadPoolExecutor(args.jobs) as pool:
-        for module, status, note, took in pool.map(lambda m: run(m, args.timeout, args.binary.resolve()), selected):
+        failures = []
+        for module, status, note, took, log in pool.map(lambda m: run(m, args.timeout, args.binary.resolve()), selected):
             counts[status] += 1
             print(f"{status:4} {module} ({took:.1f}s){'  ' + note if note else ''}", flush=True)
+            if log:
+                failures.append((module, log))
+    for module, log in failures:
+        print(f"\n--- {module} output ---\n{log.rstrip()}")
     print(f"\n{counts['ok']} passed, {counts['skip']} skipped, {counts['FAIL']} failed")
     return 1 if counts["FAIL"] or (args.strict and counts["skip"]) else 0
 

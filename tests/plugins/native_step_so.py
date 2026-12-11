@@ -10,14 +10,18 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 from tests.harness.service import ROOT
 from tests.plugins.native_step_program import cuda_domain, session
 
+SKIP = 77  # tests/__main__.py reports this exit status as a skip
 VOCAB = 97
 MASK = (1 << 64) - 1
 
@@ -96,10 +100,18 @@ def run(exe, root, domain, model, request=None, ticks=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--json-include", required=True)
-    parser.add_argument("--cuda", required=True, help="CUDA toolkit root holding include/ and lib/")
+    parser.add_argument("--json-include", default=os.environ.get("MUXRT_JSON_INCLUDE", "/usr/include"),
+                        help="directory holding nlohmann/json.hpp (default: $MUXRT_JSON_INCLUDE or /usr/include)")
+    parser.add_argument("--cuda", default=os.environ.get("CUDA_HOME") or os.environ.get("CUDA_PATH") or "/usr/local/cuda",
+                        help="CUDA toolkit root holding include/ and lib/ (default: $CUDA_HOME, $CUDA_PATH or /usr/local/cuda)")
     args = parser.parse_args()
     cuda = Path(args.cuda)
+    if not (cuda / "include/cuda_runtime.h").is_file():
+        print(f"needs a CUDA toolkit at {cuda} (pass --cuda or set CUDA_HOME)")
+        sys.exit(SKIP)
+    if shutil.which("nvidia-smi") is None:
+        print("needs an NVIDIA GPU (nvidia-smi not found)")
+        sys.exit(SKIP)
     lib = cuda / ("lib64" if (cuda / "lib64").exists() else "lib")
     include = ["-I", ROOT / "src/platform/native/include"]
     with tempfile.TemporaryDirectory() as tmp:

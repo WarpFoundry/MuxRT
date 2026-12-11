@@ -4,7 +4,8 @@ Each module under ``tests/{boundaries,plugins,runtime,scheduler}`` and each
 ``replays/**/test_*.py`` unit test runs in its own interpreter, because many of them
 start worker processes or patch process-global state. A module that fails only because
 an optional heavy dependency or system header is absent is reported as skipped, not
-passed. Modules that drive the real host binary get ``--binary`` (default
+passed; a module may also exit with ``SKIP`` (77) after printing why, for hardware or
+toolkits it cannot find. Modules that drive the real host binary get ``--binary`` (default
 ``target/debug/muxrt``); build it first with ``cargo build``. Rust tests run separately
 with ``cargo test --workspace --locked``.
 """
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = ("boundaries", "plugins", "runtime", "scheduler")
 OPTIONAL = {"torch", "onnx", "onnxruntime", "aiohttp", "anthropic", "transformers", "openvino"}
 MISSING = re.compile(r"ModuleNotFoundError: No module named '([\w.]+)'")
+SKIP = 77  # exit status a module uses to report that its environment is missing
 HEADER = re.compile(r"fatal error: ([\w/.+-]+\.h(?:pp)?): ")
 # Modules that replay scheduler traffic through the built host binary, and how they take it.
 BINARY = {
@@ -56,6 +58,9 @@ def run(module, timeout, binary):
     if p.returncode == 0:
         return module, "ok", "", took
     log = p.stdout + p.stderr
+    if p.returncode == SKIP:
+        reason = [line for line in log.strip().splitlines() if line.strip()][-1:] or ["environment missing"]
+        return module, "skip", reason[0][:200], took
     missing = MISSING.findall(log)
     if missing and missing[-1].split(".")[0] in OPTIONAL:
         return module, "skip", f"needs {missing[-1].split('.')[0]}", took

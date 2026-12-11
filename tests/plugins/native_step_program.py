@@ -7,6 +7,7 @@ CUDA pool and runs it on the first visible NVIDIA GPU.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -86,7 +87,8 @@ def cuda_domain():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--json-include", required=True)
+    parser.add_argument("--json-include", default=os.environ.get("MUXRT_JSON_INCLUDE", "/usr/include"),
+                        help="directory holding nlohmann/json.hpp (default: $MUXRT_JSON_INCLUDE or /usr/include)")
     parser.add_argument("--cuda", help="CUDA toolkit root holding include/ and lib/")
     args = parser.parse_args()
     command = ["c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",

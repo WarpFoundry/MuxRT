@@ -25,7 +25,7 @@ pub const PROGRAM_MANIFEST: &str = "program.json";
 /// Normalized key-values that identify one accelerator and its software stack.
 ///
 /// `vendor`, `arch`, `driver` and `runtime` are required; plugins add any other field
-/// (`runtime` is the CUDA, ROCm, CANN, DTK or Level Zero version, for example).
+/// (`runtime` is the version of the accelerator compute runtime the plugin reports).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fingerprint(BTreeMap<String, String>);
 

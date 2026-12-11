@@ -317,8 +317,10 @@ fn program_source(
         .as_array()
         .filter(|b| {
             !b.is_empty()
-                && b.iter()
-                    .all(|n| n.as_u64().is_some_and(|n| n > 0 && n <= u64::from(u32::MAX)))
+                && b.iter().all(|n| {
+                    n.as_u64()
+                        .is_some_and(|n| n > 0 && n <= u64::from(u32::MAX))
+                })
         })
         .context("buckets must be a nonempty list of positive uint32")?;
     let mut budget = json!({});
@@ -485,7 +487,9 @@ pub(super) fn bind_in(
         let worker = worker.as_str().context("invalid native_worker")?;
         release[worker]["executable"] = json!(true);
         if let Some(extra) = target.get("worker_options") {
-            let extra = extra.as_object().context("worker_options must be a JSON object")?;
+            let extra = extra
+                .as_object()
+                .context("worker_options must be a JSON object")?;
             let options = options.as_object_mut().context("invalid worker options")?;
             // Platform-owned keys (entry, revision, codec, timeout) win over package options.
             for (key, value) in extra {

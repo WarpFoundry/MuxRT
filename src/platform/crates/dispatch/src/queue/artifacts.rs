@@ -72,7 +72,7 @@ impl Dispatcher {
                 && !entry.cancelled
                 && !entry.awaiting_capture()
                 && self.candidate(entry, plan, &self.catalog.plans[plan]))
-                .then_some(entry.job.id.as_str())
+            .then_some(entry.job.id.as_str())
         })
     }
 

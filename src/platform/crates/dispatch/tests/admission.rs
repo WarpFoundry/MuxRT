@@ -87,16 +87,21 @@ fn busy_replica_diagnostics_stay_with_their_request_in_one_admission_pass() {
     d.add(independent).unwrap();
 
     let mut observed = Vec::new();
-    let selected = d.next_action_with_observer(|id, plan, reason| {
-        if let dispatch::queue::AdmissionObservation::ComputeBusy { queue } = reason {
-            observed.push((id.to_owned(), plan.to_owned(), queue.to_owned()));
-        }
-    }).unwrap();
+    let selected = d
+        .next_action_with_observer(|id, plan, reason| {
+            if let dispatch::queue::AdmissionObservation::ComputeBusy { queue } = reason {
+                observed.push((id.to_owned(), plan.to_owned(), queue.to_owned()));
+            }
+        })
+        .unwrap();
     observed.sort();
-    assert_eq!(observed, [
-        ("waiting".into(), "large".into(), "gpu".into()),
-        ("waiting".into(), "other".into(), "gpu".into()),
-    ]);
+    assert_eq!(
+        observed,
+        [
+            ("waiting".into(), "large".into(), "gpu".into()),
+            ("waiting".into(), "other".into(), "gpu".into()),
+        ]
+    );
     assert!(matches!(&selected, Action::Step { id, plan: 2, .. } if id == "independent"));
     done(&mut d, &selected, true);
     done(&mut d, &busy, true);
@@ -808,7 +813,8 @@ fn batch_session_release_wakes_waiters_after_all_rows_settle() {
                 "rejected" => Err("invalid row".to_owned()),
                 "input_boundary" => Ok(serde_json::from_value(json!({
                     "phase": "input", "input_boundary": {"update": "ready"}
-                })).unwrap()),
+                }))
+                .unwrap()),
                 _ => {
                     let mut finished: Progress = next();
                     finished.output = Some(json!(true));
@@ -3178,12 +3184,21 @@ fn a_published_yield_is_traced_only_on_its_own_dispatch() {
     core.observe_turn_yield(first.plan(), signal);
     done(&mut core, &first, false);
     let next = step(&mut core, "stream");
-    let result = core.complete(&next,
-        serde_json::from_value(json!({"phase":"done","output":true})).unwrap(), 1.).unwrap().1;
+    let result = core
+        .complete(
+            &next,
+            serde_json::from_value(json!({"phase":"done","output":true})).unwrap(),
+            1.,
+        )
+        .unwrap()
+        .1;
     let trace = result["trace"].as_array().unwrap();
     assert_eq!(trace.len(), 2);
     let stamp = trace[0]["yield_requested_us"].as_u64().unwrap();
-    assert!((trace[0]["dispatch_us"].as_u64().unwrap()..=trace[0]["finish_us"].as_u64().unwrap()).contains(&stamp));
+    assert!(
+        (trace[0]["dispatch_us"].as_u64().unwrap()..=trace[0]["finish_us"].as_u64().unwrap())
+            .contains(&stamp)
+    );
     assert!(trace[1].get("yield_requested_us").is_none());
 }
 
@@ -3902,7 +3917,10 @@ fn queue_recovers_while_an_old_command_is_still_running() {
     let sample = |ready| Ok(serde_json::from_value(json!({"gpu":{"ready":ready}})).unwrap());
     let lost = d.observe_queues("accelerator", sample(false));
     assert_eq!(lost.len(), 1);
-    assert_eq!((lost[0].queue.as_str(), lost[0].state), ("gpu", "unavailable"));
+    assert_eq!(
+        (lost[0].queue.as_str(), lost[0].state),
+        ("gpu", "unavailable")
+    );
     assert!(d.observe_queues("accelerator", sample(false)).is_empty());
     assert!(d.needs_release_observation(1, &cold));
     assert!(d.begin_device_retirements().is_empty());
@@ -5407,14 +5425,14 @@ fn an_independent_replica_needs_a_seat_and_opening_memory_to_keep_the_running_tu
             let mut peer = job("another", "large", 4);
             peer.devices = vec!["cpu".into()];
             d.add(peer).unwrap();
-            assert!(budget(&d) <= 60., "two requests cannot both count the free seat");
+            assert!(
+                budget(&d) <= 60.,
+                "two requests cannot both count the free seat"
+            );
             assert!(d.cancel("another").unwrap());
             assert_eq!(budget(&d), 80.);
         }
-        assert_eq!(
-            d.should_yield_to(active.plan(), "interactive"),
-            !can_open
-        );
+        assert_eq!(d.should_yield_to(active.plan(), "interactive"), !can_open);
         if !can_open {
             assert!(d.next_action().is_none());
             done(&mut d, &active, false);
@@ -5455,7 +5473,8 @@ fn tentative_routes_signal_shared_owners_until_one_route_finishes_loading() {
         plans.push(replica);
     }
     let catalog = serde_json::from_value(json!({"version":1, "devices":{"a":128,"b":128,"c":128},
-        "plugins":{"p":{"program":"unused"}}, "plans":plans})).unwrap();
+        "plugins":{"p":{"program":"unused"}}, "plans":plans}))
+    .unwrap();
     let mut d = Dispatcher::new(catalog, Box::new(Interactive)).unwrap();
     for id in ["a", "b", "c"] {
         d.add(job(id, id, 0)).unwrap();
@@ -5582,12 +5601,17 @@ fn a_cold_replica_needs_room_in_the_fixed_ledger_to_shorten_a_worker_turn() {
         cat.step_slice_ms = std::num::NonZeroU64::new(80);
         for p in &mut cat.plans[..2] {
             p.resident_mib.insert("shared-host".into(), 8);
-            p.fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+            p.fixed_memory = Some(contracts::FixedMemory {
+                outside_pool_mib: 0,
+            });
             p.max_sessions = std::num::NonZeroUsize::new(1);
         }
         for name in ["gpu", "shared-host"] {
             let peak = cat.plans[0].fixed_peak()[name] + cat.plans[1].fixed_peak()[name];
-            cat.devices.insert(name.into(), peak - if name == domain { shortfall } else { 0 });
+            cat.devices.insert(
+                name.into(),
+                peak - if name == domain { shortfall } else { 0 },
+            );
         }
         cat.plans[2].model = "other".into();
         // Either eligible foreground forward needs more than its remaining deadline.
@@ -5628,7 +5652,9 @@ fn a_fast_unstartable_replica_cannot_supply_the_foreground_cost_estimate() {
     cat.plans[1].step_ms = 1;
     cat.plans[2].step_ms = 1000;
     for p in &mut cat.plans {
-        p.fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+        p.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
         p.max_sessions = std::num::NonZeroUsize::new(1);
     }
     let capacity = cat.plans[0].fixed_peak()["gpu"] + cat.plans[2].fixed_peak()["gpu"];
@@ -5651,7 +5677,9 @@ fn a_free_queue_can_suppress_a_yield_only_if_its_fixed_grant_fits_now() {
     for warm in [false, true] {
         let mut cat = catalog();
         cat.plans[2].model = "large".into();
-        cat.plans[2].fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+        cat.plans[2].fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
         cat.plans[2].max_sessions = std::num::NonZeroUsize::new(1);
         let peak = cat.plans[2].fixed_peak()["cpu"];
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
@@ -5811,15 +5839,20 @@ fn yielding_a_fixed_owner_cannot_supply_missing_headroom_for_a_cold_plan() {
         cat.devices.insert(domain.into(), 200);
         cat.compute_devices.insert(
             queue.into(),
-            serde_json::from_value(json!({"ready":true, "memory_domains":[domain], "provider":"test"})).unwrap(),
+            serde_json::from_value(
+                json!({"ready":true, "memory_domains":[domain], "provider":"test"}),
+            )
+            .unwrap(),
         );
-        cat.plans = [("large", 80), ("other", 70)].map(|(id, mib)| {
-            let mut p = plan(id, domain, mib);
-            p["compute"] = json!([queue]);
-            p["max_sessions"] = json!(1);
-            p["fixed_memory"] = json!({"outside_pool_mib":0});
-            serde_json::from_value(p).unwrap()
-        }).into();
+        cat.plans = [("large", 80), ("other", 70)]
+            .map(|(id, mib)| {
+                let mut p = plan(id, domain, mib);
+                p["compute"] = json!([queue]);
+                p["max_sessions"] = json!(1);
+                p["fixed_memory"] = json!({"outside_pool_mib":0});
+                serde_json::from_value(p).unwrap()
+            })
+            .into();
         let peak = cat.plans[1].fixed_peak()[domain];
         let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
         d.add(job("warm", "large", 0)).unwrap();
@@ -5827,7 +5860,10 @@ fn yielding_a_fixed_owner_cannot_supply_missing_headroom_for_a_cold_plan() {
         done(&mut d, &warm, true);
         d.add(job("background", "large", 0)).unwrap();
         let active = step(&mut d, "background");
-        d.observe_headroom(std::time::Instant::now(), [(domain.into(), peak - 1)].into());
+        d.observe_headroom(
+            std::time::Instant::now(),
+            [(domain.into(), peak - 1)].into(),
+        );
         d.add(job("foreground", "other", 5)).unwrap();
         assert!(!d.should_yield_to(active.plan(), "foreground"));
         d.observe_headroom(std::time::Instant::now(), [(domain.into(), peak)].into());
@@ -5841,7 +5877,9 @@ fn yielding_a_fixed_owner_cannot_supply_missing_headroom_for_a_cold_plan() {
 fn an_elastic_owner_can_still_return_workspace_at_a_cold_fixed_handoff() {
     let mut cat = catalog();
     cat.devices.insert("gpu".into(), 200);
-    cat.plans[1].fixed_memory = Some(contracts::FixedMemory { outside_pool_mib: 0 });
+    cat.plans[1].fixed_memory = Some(contracts::FixedMemory {
+        outside_pool_mib: 0,
+    });
     cat.plans[1].max_sessions = std::num::NonZeroUsize::new(1);
     let peak = cat.plans[1].fixed_peak()["gpu"];
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();

@@ -32,8 +32,13 @@ use std::num::NonZeroU32;
 /// The lock format this module writes.
 pub const LOCK_VERSION: u32 = 1;
 /// Receipt fields per contract, in the order the Python twin reports them.
-pub const RECEIPT_FIELDS: [&str; 5] =
-    ["contract", "implementation", "provider", "digest", "fallback_reason"];
+pub const RECEIPT_FIELDS: [&str; 5] = [
+    "contract",
+    "implementation",
+    "provider",
+    "digest",
+    "fallback_reason",
+];
 
 /// A versioned operator contract, written `name@version`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -49,18 +54,25 @@ impl OpContract {
             .with_context(|| format!("operator contract {text:?} is not name@version"))?;
         ensure!(
             !name.is_empty()
-                && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
                 && name.starts_with(|c: char| c.is_ascii_lowercase()),
             "operator contract name {name:?} must be lowercase letters, digits and underscores"
         );
         ensure!(
-            !version.is_empty() && version.chars().all(|c| c.is_ascii_digit()) && !version.starts_with('0'),
+            !version.is_empty()
+                && version.chars().all(|c| c.is_ascii_digit())
+                && !version.starts_with('0'),
             "operator contract {text:?} needs a positive version"
         );
         let version: NonZeroU32 = version
             .parse()
             .with_context(|| format!("operator contract {text:?} has an invalid version"))?;
-        Ok(Self { name: name.to_string(), version })
+        Ok(Self {
+            name: name.to_string(),
+            version,
+        })
     }
 }
 
@@ -152,9 +164,14 @@ fn validate_capability(cap: &Capability) -> Result<OpContract> {
     );
     ensure!(
         !cap.dtypes.is_empty() && !cap.layouts.is_empty(),
-        "{contract}: {} declares no dtypes or no layouts", cap.provider
+        "{contract}: {} declares no dtypes or no layouts",
+        cap.provider
     );
-    ensure!(cap.max_tokens != Some(0), "{contract}: {} serves no tokens", cap.provider);
+    ensure!(
+        cap.max_tokens != Some(0),
+        "{contract}: {} serves no tokens",
+        cap.provider
+    );
     Ok(contract)
 }
 
@@ -178,20 +195,29 @@ fn mismatch(cap: &Capability, req: &Requirement) -> Option<String> {
 }
 
 /// Resolve every requirement against `capabilities`, listed by preference.
-pub fn resolve(requirements: &[Requirement], capabilities: &[Capability]) -> Result<Lock, Vec<Rejection>> {
+pub fn resolve(
+    requirements: &[Requirement],
+    capabilities: &[Capability],
+) -> Result<Lock, Vec<Rejection>> {
     let mut groups: BTreeMap<OpContract, Vec<&Requirement>> = BTreeMap::new();
     let mut rejections = Vec::new();
     for req in requirements {
         match OpContract::parse(&req.contract) {
             Ok(c) => groups.entry(c).or_default().push(req),
-            Err(e) => rejections.push(Rejection { contract: req.contract.clone(), reason: e.to_string() }),
+            Err(e) => rejections.push(Rejection {
+                contract: req.contract.clone(),
+                reason: e.to_string(),
+            }),
         }
     }
     let mut offered: Vec<(OpContract, &Capability)> = Vec::new();
     for cap in capabilities {
         match validate_capability(cap) {
             Ok(c) => offered.push((c, cap)),
-            Err(e) => rejections.push(Rejection { contract: cap.contract.clone(), reason: e.to_string() }),
+            Err(e) => rejections.push(Rejection {
+                contract: cap.contract.clone(),
+                reason: e.to_string(),
+            }),
         }
     }
     let mut operators = BTreeMap::new();
@@ -213,51 +239,77 @@ pub fn resolve(requirements: &[Requirement], capabilities: &[Capability]) -> Res
                     chosen = Some(*cap);
                     break;
                 }
-                Some(why) => reasons.push(format!("{}/{}: {why}", cap.provider, cap.implementation)),
+                Some(why) => {
+                    reasons.push(format!("{}/{}: {why}", cap.provider, cap.implementation))
+                }
             }
         }
         if let Some(cap) = chosen {
-            operators.insert(key.clone(), Choice {
-                contract: key,
-                implementation: cap.implementation.clone(),
-                provider: Some(cap.provider.clone()),
-                digest: cap.digest.clone(),
-                fallback_reason: None,
-            });
+            operators.insert(
+                key.clone(),
+                Choice {
+                    contract: key,
+                    implementation: cap.implementation.clone(),
+                    provider: Some(cap.provider.clone()),
+                    digest: cap.digest.clone(),
+                    fallback_reason: None,
+                },
+            );
             continue;
         }
         reasons.extend(other_versions);
-        let reason = if reasons.is_empty() { "no provider offers it".to_string() } else { reasons.join("; ") };
+        let reason = if reasons.is_empty() {
+            "no provider offers it".to_string()
+        } else {
+            reasons.join("; ")
+        };
         let mut fallbacks = reqs.iter().filter_map(|r| r.fallback.as_ref());
         let first = fallbacks.next();
         let same = first.is_some_and(|f| fallbacks.all(|g| g == f));
         let unserved = first.filter(|_| same).and_then(|f| {
-            reqs.iter().filter_map(|r| r.quant.as_ref()).find(|q| !f.quants.contains(q)).map(|q| (f, q))
+            reqs.iter()
+                .filter_map(|r| r.quant.as_ref())
+                .find(|q| !f.quants.contains(q))
+                .map(|q| (f, q))
         });
         if let Some((f, quant)) = unserved {
             rejections.push(Rejection {
                 contract: key,
-                reason: format!("{reason}; fallback {}: quant {quant} not in {:?}, no implicit dequantization",
-                                f.implementation, f.quants),
+                reason: format!(
+                    "{reason}; fallback {}: quant {quant} not in {:?}, no implicit dequantization",
+                    f.implementation, f.quants
+                ),
             });
             continue;
         }
         match first {
             Some(first) if same => {
-                operators.insert(key.clone(), Choice {
-                    contract: key,
-                    implementation: first.implementation.clone(),
-                    provider: None,
-                    digest: first.digest.clone(),
-                    fallback_reason: Some(reason),
-                });
+                operators.insert(
+                    key.clone(),
+                    Choice {
+                        contract: key,
+                        implementation: first.implementation.clone(),
+                        provider: None,
+                        digest: first.digest.clone(),
+                        fallback_reason: Some(reason),
+                    },
+                );
             }
-            Some(_) => rejections.push(Rejection { contract: key, reason: "requirements name different fallbacks".into() }),
-            None => rejections.push(Rejection { contract: key, reason }),
+            Some(_) => rejections.push(Rejection {
+                contract: key,
+                reason: "requirements name different fallbacks".into(),
+            }),
+            None => rejections.push(Rejection {
+                contract: key,
+                reason,
+            }),
         }
     }
     if rejections.is_empty() {
-        Ok(Lock { version: LOCK_VERSION, operators })
+        Ok(Lock {
+            version: LOCK_VERSION,
+            operators,
+        })
     } else {
         Err(rejections)
     }
@@ -267,13 +319,21 @@ impl Lock {
     pub fn from_json(text: &str) -> Result<Self> {
         let lock: Lock = serde_json::from_str(text).context("operator lock")?;
         if lock.version != LOCK_VERSION {
-            bail!("operator lock version {} is not {LOCK_VERSION}", lock.version);
+            bail!(
+                "operator lock version {} is not {LOCK_VERSION}",
+                lock.version
+            );
         }
         for (key, choice) in &lock.operators {
-            ensure!(OpContract::parse(key)?.to_string() == *key && choice.contract == *key,
-                    "operator lock entry {key:?} names contract {:?}", choice.contract);
-            ensure!(choice.provider.is_some() != choice.fallback_reason.is_some(),
-                    "{key}: a lock entry is either a provider's implementation or a fallback");
+            ensure!(
+                OpContract::parse(key)?.to_string() == *key && choice.contract == *key,
+                "operator lock entry {key:?} names contract {:?}",
+                choice.contract
+            );
+            ensure!(
+                choice.provider.is_some() != choice.fallback_reason.is_some(),
+                "{key}: a lock entry is either a provider's implementation or a fallback"
+            );
         }
         Ok(lock)
     }
@@ -288,11 +348,20 @@ impl Lock {
         let mut out = Vec::new();
         for (key, want) in &self.operators {
             match fresh.operators.get(key) {
-                None => out.push(Rejection { contract: key.clone(), reason: "no longer required".into() }),
-                Some(got) if got.implementation != want.implementation || got.provider != want.provider => {
+                None => out.push(Rejection {
+                    contract: key.clone(),
+                    reason: "no longer required".into(),
+                }),
+                Some(got)
+                    if got.implementation != want.implementation
+                        || got.provider != want.provider =>
+                {
                     out.push(Rejection {
                         contract: key.clone(),
-                        reason: format!("locked {}, resolves to {}", want.implementation, got.implementation),
+                        reason: format!(
+                            "locked {}, resolves to {}",
+                            want.implementation, got.implementation
+                        ),
                     })
                 }
                 Some(got) if got.digest != want.digest => out.push(Rejection {
@@ -302,10 +371,21 @@ impl Lock {
                 Some(_) => {}
             }
         }
-        for key in fresh.operators.keys().filter(|k| !self.operators.contains_key(*k)) {
-            out.push(Rejection { contract: key.clone(), reason: "not in the lock".into() });
+        for key in fresh
+            .operators
+            .keys()
+            .filter(|k| !self.operators.contains_key(*k))
+        {
+            out.push(Rejection {
+                contract: key.clone(),
+                reason: "not in the lock".into(),
+            });
         }
-        if out.is_empty() { Ok(()) } else { Err(out) }
+        if out.is_empty() {
+            Ok(())
+        } else {
+            Err(out)
+        }
     }
 }
 
@@ -332,7 +412,11 @@ mod tests {
             dtype: dtype.into(),
             layout: "paged".into(),
             tokens,
-            fallback: fallback.then(|| Fallback { implementation: "generic".into(), digest: "sha256:g".into(), quants: vec![] }),
+            fallback: fallback.then(|| Fallback {
+                implementation: "generic".into(),
+                digest: "sha256:g".into(),
+                quants: vec![],
+            }),
             quant: None,
         }
     }
@@ -342,38 +426,80 @@ mod tests {
         let c = OpContract::parse("paged_attn@1").unwrap();
         assert_eq!((c.name.as_str(), c.version.get()), ("paged_attn", 1));
         assert_eq!(c.to_string(), "paged_attn@1");
-        for bad in ["paged_attn", "paged_attn@0", "paged_attn@01", "Paged@1", "@1", "a@x", "1a@1"] {
+        for bad in [
+            "paged_attn",
+            "paged_attn@0",
+            "paged_attn@01",
+            "Paged@1",
+            "@1",
+            "a@x",
+            "1a@1",
+        ] {
             assert!(OpContract::parse(bad).is_err(), "{bad}");
         }
     }
 
     #[test]
     fn the_first_capable_provider_wins() {
-        let caps = [cap("paged_attn@1", "cuda", &["bf16"], Some(256)), cap("paged_attn@1", "triton", &["bf16"], None)];
+        let caps = [
+            cap("paged_attn@1", "cuda", &["bf16"], Some(256)),
+            cap("paged_attn@1", "triton", &["bf16"], None),
+        ];
         let lock = resolve(&[req("paged_attn@1", "bf16", Some(128), false)], &caps).unwrap();
-        assert_eq!(lock.operators["paged_attn@1"].provider.as_deref(), Some("cuda"));
+        assert_eq!(
+            lock.operators["paged_attn@1"].provider.as_deref(),
+            Some("cuda")
+        );
         let lock = resolve(&[req("paged_attn@1", "bf16", Some(512), false)], &caps).unwrap();
-        assert_eq!(lock.operators["paged_attn@1"].provider.as_deref(), Some("triton"));
+        assert_eq!(
+            lock.operators["paged_attn@1"].provider.as_deref(),
+            Some("triton")
+        );
     }
 
     #[test]
     fn every_requirement_on_a_contract_shares_one_implementation() {
-        let caps = [cap("paged_attn@1", "cuda", &["bf16"], Some(256)), cap("paged_attn@1", "triton", &["bf16", "fp16"], None)];
-        let reqs = [req("paged_attn@1", "bf16", None, false), req("paged_attn@1", "fp16", None, false)];
+        let caps = [
+            cap("paged_attn@1", "cuda", &["bf16"], Some(256)),
+            cap("paged_attn@1", "triton", &["bf16", "fp16"], None),
+        ];
+        let reqs = [
+            req("paged_attn@1", "bf16", None, false),
+            req("paged_attn@1", "fp16", None, false),
+        ];
         let lock = resolve(&reqs, &caps).unwrap();
-        assert_eq!(lock.operators["paged_attn@1"].provider.as_deref(), Some("triton"));
+        assert_eq!(
+            lock.operators["paged_attn@1"].provider.as_deref(),
+            Some("triton")
+        );
     }
 
     #[test]
     fn a_missing_contract_falls_back_or_is_rejected_with_reasons() {
-        let caps = [cap("paged_attn@2", "cuda", &["bf16"], None), cap("paged_attn@1", "triton", &["fp16"], None)];
+        let caps = [
+            cap("paged_attn@2", "cuda", &["bf16"], None),
+            cap("paged_attn@1", "triton", &["fp16"], None),
+        ];
         let lock = resolve(&[req("paged_attn@1", "bf16", None, true)], &caps).unwrap();
         let choice = &lock.operators["paged_attn@1"];
-        assert_eq!((choice.implementation.as_str(), choice.provider.as_ref()), ("generic", None));
+        assert_eq!(
+            (choice.implementation.as_str(), choice.provider.as_ref()),
+            ("generic", None)
+        );
         let reason = choice.fallback_reason.as_deref().unwrap();
-        assert!(reason.contains("triton/triton_impl: dtype bf16") && reason.contains("cuda: offers paged_attn@2"), "{reason}");
+        assert!(
+            reason.contains("triton/triton_impl: dtype bf16")
+                && reason.contains("cuda: offers paged_attn@2"),
+            "{reason}"
+        );
         let rejected = resolve(&[req("rope@1", "bf16", None, false)], &caps).unwrap_err();
-        assert_eq!(rejected, vec![Rejection { contract: "rope@1".into(), reason: "no provider offers it".into() }]);
+        assert_eq!(
+            rejected,
+            vec![Rejection {
+                contract: "rope@1".into(),
+                reason: "no provider offers it".into()
+            }]
+        );
     }
 
     #[test]
@@ -385,7 +511,10 @@ mod tests {
         let mut changed = caps.clone();
         changed[0].digest = "sha256:new".into();
         let fresh = resolve(&[req("paged_attn@1", "bf16", None, true)], &changed).unwrap();
-        assert_eq!(lock.check(&fresh).unwrap_err()[0].reason, "cuda_impl digest changed");
+        assert_eq!(
+            lock.check(&fresh).unwrap_err()[0].reason,
+            "cuda_impl digest changed"
+        );
         let fallen = resolve(&[req("paged_attn@1", "bf16", None, true)], &[]).unwrap();
         assert!(lock.check(&fallen).is_err());
         assert!(Lock::from_json(r#"{"version":2,"operators":{}}"#).is_err());
@@ -402,8 +531,16 @@ mod tests {
         let lock = resolve(&[want.clone()], &[plain.clone(), awq.clone()]).unwrap();
         assert_eq!(lock.operators["matmul@1"].provider.as_deref(), Some("cuda"));
         want.quant = Some("gptq_int4/g64/float16".into());
-        want.fallback = Some(Fallback { implementation: "generic".into(), digest: "sha256:g".into(), quants: vec![] });
+        want.fallback = Some(Fallback {
+            implementation: "generic".into(),
+            digest: "sha256:g".into(),
+            quants: vec![],
+        });
         let rejected = resolve(&[want.clone()], &[plain, awq]).unwrap_err();
-        assert!(rejected[0].reason.ends_with("no implicit dequantization"), "{}", rejected[0].reason);
+        assert!(
+            rejected[0].reason.ends_with("no implicit dequantization"),
+            "{}",
+            rejected[0].reason
+        );
     }
 }

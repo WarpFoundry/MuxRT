@@ -42,7 +42,9 @@ pub(crate) fn launch_domains(cat: &Catalog, plan: &Plan, need: &Memory) -> Memor
         .map(|(d, n)| (d.clone(), *n))
         .collect();
     for d in plan.compute.iter().filter(|d| {
-        contracts::abi1::is_accelerator_domain(d) && cat.devices.contains_key(*d) && cat.uses_domain(d, d)
+        contracts::abi1::is_accelerator_domain(d)
+            && cat.devices.contains_key(*d)
+            && cat.uses_domain(d, d)
     }) {
         domains.entry(d.clone()).or_default();
     }

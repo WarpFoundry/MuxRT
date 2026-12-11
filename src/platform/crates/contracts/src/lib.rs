@@ -1,18 +1,18 @@
 //! Shared types describe capabilities and work, independently of a model architecture.
 mod stage_composition;
 pub use stage_composition::{validate_probe_cases, StageBindings, StageComposition};
-mod execution;
 pub mod abi1;
+mod execution;
 mod fixed_memory;
 pub use execution::{RequestFailure, StepBudget};
 pub use fixed_memory::{FixedMemory, MemoryBacking};
 mod execution_tier;
 mod plan_validation;
 mod state_spec;
-pub use state_spec::{StateGroup, StateKind, StateSpec};
 pub use execution_tier::{ExecutionTier, TierObservation};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+pub use state_spec::{StateGroup, StateKind, StateSpec};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 

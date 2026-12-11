@@ -22,7 +22,8 @@ def load(plan):
     return Model()
 "#,
     )?;
-    let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/python/runtime/task_worker.py");
+    let driver =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/python/runtime/task_worker.py");
     let catalog: Catalog = serde_json::from_value(json!({
         "version":1,"devices":{"cpu":64},"plugins":{"probe":{"program":"python3","args":[driver, entry]}},
         "plans":[{"id":"probe","model":"probe","tasks":["apply"],"compute":["cpu"],"plugin":"probe",

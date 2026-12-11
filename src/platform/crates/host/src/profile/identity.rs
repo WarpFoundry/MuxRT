@@ -136,7 +136,10 @@ pub(super) fn cache_file(
         .context("missing memory profile")?
         .python_modules;
     // A site-selected worker allocator or sampler can change independently of the model.
-    let memory_provider = plugin.env.get("MUXRT_WORKER_MEMORY_PROVIDER").cloned()
+    let memory_provider = plugin
+        .env
+        .get("MUXRT_WORKER_MEMORY_PROVIDER")
+        .cloned()
         .or_else(|| env::var("MUXRT_WORKER_MEMORY_PROVIDER").ok());
     // Identity only keys a cache; admission owns rejecting malformed declarations. The plan is
     // already hashed above, so a declaration that does not parse only forfeits profile reuse.
@@ -151,9 +154,16 @@ pub(super) fn cache_file(
     ) {
         for slots in stages.resolve(&plan.compute)?.into_values() {
             for provider in slots.into_values() {
-                if let Some(entry) = entries.get(&provider).filter(|e| e["source"] == "installed") {
-                    let (module, _) = entry["entrypoint"].as_str().and_then(|s| s.split_once(':'))
-                        .with_context(|| format!("missing installed stage entrypoint for {provider}"))?;
+                if let Some(entry) = entries
+                    .get(&provider)
+                    .filter(|e| e["source"] == "installed")
+                {
+                    let (module, _) = entry["entrypoint"]
+                        .as_str()
+                        .and_then(|s| s.split_once(':'))
+                        .with_context(|| {
+                            format!("missing installed stage entrypoint for {provider}")
+                        })?;
                     if !modules.iter().any(|m| m == module) {
                         modules.push(module.to_owned());
                     }
@@ -185,15 +195,15 @@ pub(super) fn cache_file(
                 let sources = value.get("python_modules").or_else(|| value.get(2));
                 reusable = declarations_known
                     && dependencies
-                    .iter()
-                    .map(String::as_str)
-                    .chain(modules.iter().map(String::as_str))
-                    .all(|name| {
-                        sources
-                            .and_then(|map| map.get(name))
-                            .and_then(Value::as_array)
-                            .is_some_and(|files| !files.is_empty())
-                    });
+                        .iter()
+                        .map(String::as_str)
+                        .chain(modules.iter().map(String::as_str))
+                        .all(|name| {
+                            sources
+                                .and_then(|map| map.get(name))
+                                .and_then(Value::as_array)
+                                .is_some_and(|files| !files.is_empty())
+                        });
                 hash.update(serde_json::to_vec(&value)?);
             }
             _ => reusable = false,
@@ -242,8 +252,12 @@ mod tests {
             }))
             .unwrap()
         };
-        let installed = serde_json::json!({"task_runner": {"source": "installed", "entrypoint": "pkg.run:f"}});
-        assert_eq!(adapter_modules(&plan(installed)), Some(vec!["pkg.run".to_owned()]));
+        let installed =
+            serde_json::json!({"task_runner": {"source": "installed", "entrypoint": "pkg.run:f"}});
+        assert_eq!(
+            adapter_modules(&plan(installed)),
+            Some(vec!["pkg.run".to_owned()])
+        );
         let missing = serde_json::json!({"task_runner": {"source": "installed"}});
         assert_eq!(adapter_modules(&plan(missing)), None);
     }

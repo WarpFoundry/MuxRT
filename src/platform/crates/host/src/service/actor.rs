@@ -1,12 +1,12 @@
 //! Executes commands for one plan and reports their outcomes to the service.
 use super::{host_cpu::HostCpu, yield_hint::YieldHint, Event, Startup};
-use anyhow::{Context, Result};
-use contracts::Catalog;
-use dispatch::queue::{Action, BoundaryCapture};
 use crate::{
     journal::Journal,
     worker::{Instance, Outcome},
 };
+use anyhow::{Context, Result};
+use contracts::Catalog;
+use dispatch::queue::{Action, BoundaryCapture};
 use std::{
     path::PathBuf,
     sync::{

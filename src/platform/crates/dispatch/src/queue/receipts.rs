@@ -505,7 +505,8 @@ impl Dispatcher {
             }
             let mut result = result;
             if e.job.trace {
-                result["request_accepted_us"] = json!(e.submitted.duration_since(self.origin).as_micros());
+                result["request_accepted_us"] =
+                    json!(e.submitted.duration_since(self.origin).as_micros());
                 result["instance_lifecycle"] = self
                     .lifecycle
                     .iter()

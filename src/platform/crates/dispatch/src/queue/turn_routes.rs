@@ -184,7 +184,8 @@ impl Dispatcher {
 
     /// Waiters whose handoff route can change when an owner confirms its activation.
     pub fn waiting_for_handoff(&self) -> impl Iterator<Item = &str> {
-        self.entries.values()
+        self.entries
+            .values()
             .filter(|entry| !entry.cancelled && entry.ready_for_dispatch())
             .map(|entry| entry.job.id.as_str())
     }

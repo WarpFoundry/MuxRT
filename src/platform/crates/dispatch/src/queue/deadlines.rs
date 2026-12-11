@@ -19,7 +19,11 @@ impl DeadlineWake {
         }
     }
 
-    fn live<'a>(&self, entries: &'a BTreeMap<String, Entry>, origin: Instant) -> Option<(&'a Entry, Duration)> {
+    fn live<'a>(
+        &self,
+        entries: &'a BTreeMap<String, Entry>,
+        origin: Instant,
+    ) -> Option<(&'a Entry, Duration)> {
         let (due, id) = self.first.as_ref()?;
         let entry = entries.get(id)?;
         let limit = Duration::from_millis(entry.job.deadline_ms?);
@@ -193,8 +197,11 @@ impl Dispatcher {
             return replies;
         }
         let now = Instant::now();
-        if self.hard_deadlines.live(&self.entries, self.origin)
-            .is_some_and(|(_, due)| due > now - self.origin) {
+        if self
+            .hard_deadlines
+            .live(&self.entries, self.origin)
+            .is_some_and(|(_, due)| due > now - self.origin)
+        {
             return replies;
         }
         self.hard_deadlines.first = None;
@@ -210,7 +217,8 @@ impl Dispatcher {
                     return false;
                 }
             }
-            self.hard_deadlines.observe(&e.job, e.submitted - self.origin);
+            self.hard_deadlines
+                .observe(&e.job, e.submitted - self.origin);
             true
         });
         replies
@@ -595,8 +603,12 @@ impl Dispatcher {
     ) -> impl Iterator<Item = (f64, f64, &'a Entry)> {
         let rank = self.policy.rank(&first.job, self.tick - first.since);
         let sole_waiter = std::cell::LazyCell::new(|| {
-            self.entries.values().filter(|e| e.job.id != first.job.id && e.ready_for_dispatch())
-                .take(2).count() == 1
+            self.entries
+                .values()
+                .filter(|e| e.job.id != first.job.id && e.ready_for_dispatch())
+                .take(2)
+                .count()
+                == 1
         });
         self.entries.values().filter_map(move |e| {
             let left = e.competing_ms(first, now)?;
@@ -815,8 +827,10 @@ impl Dispatcher {
         for &(_, e) in group.iter() {
             let mut left = e.remaining_ms(now);
             if left.is_none() && e.input_target_ms.is_some() {
-                let shares_queue = !hard_queues.is_empty() && self.forecast_routes(e)
-                    .any(|(_, plan)| plan.compute.iter().any(|q| hard_queues.contains(q)));
+                let shares_queue = !hard_queues.is_empty()
+                    && self
+                        .forecast_routes(e)
+                        .any(|(_, plan)| plan.compute.iter().any(|q| hard_queues.contains(q)));
                 if !shares_queue {
                     left = e.scheduling_ms(now);
                 }

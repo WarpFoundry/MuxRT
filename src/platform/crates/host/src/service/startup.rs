@@ -1,8 +1,8 @@
 //! Resolve the catalog and initialize admission before publishing a service endpoint.
+use crate::ReleaseProbes;
 use anyhow::{Context, Result};
 use contracts::{Catalog, Request};
 use dispatch::{policy::Policy, queue::Dispatcher};
-use crate::ReleaseProbes;
 use serde_json::json;
 use std::{
     collections::BTreeMap,

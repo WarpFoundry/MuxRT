@@ -1,5 +1,7 @@
 //! The Python registry (`runtime.operator_registry`) resolves the same cases. Both read this file.
-use plugin_core::operators::{resolve, Capability, Choice, Lock, Rejection, Requirement, LOCK_VERSION};
+use plugin_core::operators::{
+    resolve, Capability, Choice, Lock, Rejection, Requirement, LOCK_VERSION,
+};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -24,8 +26,21 @@ fn the_resolver_matches_the_shared_cases() {
         match (case.lock, case.rejections) {
             (Some(operators), None) => {
                 let lock = got.unwrap_or_else(|e| panic!("{}: {e:?}", case.name));
-                assert_eq!(lock, Lock { version: LOCK_VERSION, operators }, "{}", case.name);
-                assert_eq!(Lock::from_json(&lock.to_json()).unwrap(), lock, "{}", case.name);
+                assert_eq!(
+                    lock,
+                    Lock {
+                        version: LOCK_VERSION,
+                        operators
+                    },
+                    "{}",
+                    case.name
+                );
+                assert_eq!(
+                    Lock::from_json(&lock.to_json()).unwrap(),
+                    lock,
+                    "{}",
+                    case.name
+                );
             }
             (None, Some(rejections)) => assert_eq!(got.unwrap_err(), rejections, "{}", case.name),
             _ => panic!("{}: a case expects either a lock or rejections", case.name),

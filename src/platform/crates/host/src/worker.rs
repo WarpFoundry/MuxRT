@@ -146,7 +146,9 @@ impl Peer {
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
         peer.timed_turns = peer.step_budget
-            && hello["monotonic_clock"].as_str().is_some_and(clock::shared_domain);
+            && hello["monotonic_clock"]
+                .as_str()
+                .is_some_and(clock::shared_domain);
         peer.tick_deadline = peer.timed_turns && hello["tick_deadline"].as_bool() == Some(true);
         peer.bounded_staging = hello["bounded_snapshot_staging"].as_bool().unwrap_or(false);
         Ok(peer)

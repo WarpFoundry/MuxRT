@@ -111,7 +111,9 @@ fn serve_connections(
         for handler in &handlers {
             match handler.try_send(conn) {
                 Ok(()) => continue 'accept,
-                Err(mpsc::TrySendError::Full(socket) | mpsc::TrySendError::Disconnected(socket)) => {
+                Err(
+                    mpsc::TrySendError::Full(socket) | mpsc::TrySendError::Disconnected(socket),
+                ) => {
                     conn = socket;
                 }
             }
@@ -225,7 +227,10 @@ mod tests {
             BufReader::new(client).read_line(&mut line)?;
             assert_eq!(serde_json::from_str::<Value>(&line)?, json!({"ok":true}));
         }
-        assert!(matches!(commands.recv_timeout(timeout), Err(mpsc::RecvTimeoutError::Disconnected)));
+        assert!(matches!(
+            commands.recv_timeout(timeout),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ));
         Ok(())
     }
 

@@ -219,9 +219,11 @@ impl Dispatcher {
         // A bound turn keeps its owner and never consults this count.
         let runnable = std::cell::LazyCell::new(|| {
             let mut counts = BTreeMap::new();
-            for entry in self.entries.values().filter(|e| {
-                e.ready_for_dispatch() && !e.cancelled && !e.input_wait
-            }) {
+            for entry in self
+                .entries
+                .values()
+                .filter(|e| e.ready_for_dispatch() && !e.cancelled && !e.input_wait)
+            {
                 if let Some(plan) = entry.bound {
                     *counts
                         .entry((plan, &entry.job.task, entry.job.priority))

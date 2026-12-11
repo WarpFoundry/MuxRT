@@ -129,12 +129,14 @@ fn poll_expiry(backlog: usize, timed: bool) -> f64 {
     let catalog = serde_json::from_value(json!({"version":1,"devices":{"gpu":64},
         "plugins":{"worker":{"program":"unused"}},
         "plans":[{"id":"model","model":"model","tasks":["run"],"plugin":"worker",
-                  "compute":["gpu"],"resident_mib":{},"work_mib":{},"session_mib":{}}]})).unwrap();
+                  "compute":["gpu"],"resident_mib":{},"work_mib":{},"session_mib":{}}]}))
+    .unwrap();
     let mut core = Dispatcher::new(catalog, Box::new(Interactive)).unwrap();
     for i in 0..backlog {
         let mut request: Request = serde_json::from_value(json!({
             "id":format!("req-{i}"), "model":"model", "task":"run"
-        })).unwrap();
+        }))
+        .unwrap();
         if timed && i == backlog / 2 {
             request.deadline_ms = Some(300_000);
         }
@@ -157,8 +159,11 @@ fn poll_expiry(backlog: usize, timed: bool) -> f64 {
 fn main() {
     for backlog in [1, 64, 512] {
         for timed in [false, true] {
-            println!("{}", json!({"queued":backlog, "one_deadline":timed,
-                                  "expiry_poll_ns":poll_expiry(backlog, timed)}));
+            println!(
+                "{}",
+                json!({"queued":backlog, "one_deadline":timed,
+                                  "expiry_poll_ns":poll_expiry(backlog, timed)})
+            );
         }
     }
     for backlog in [0, 64, 512] {

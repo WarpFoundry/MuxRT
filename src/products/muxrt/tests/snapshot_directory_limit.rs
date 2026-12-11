@@ -34,9 +34,11 @@ fn both_entry_points_charge_the_exported_files_before_calling_the_target() -> Re
         "compute":[domain],"resident_mib":{(domain.as_str()):1},"work_mib":{},"session_mib":{},
         "step_ms":step,"options":{"sidecar_length":config}})
     };
-    let catalog: Catalog = serde_json::from_value(json!({"version":1,"devices":{(domain.as_str()):8,"cpu:0":8},
+    let catalog: Catalog = serde_json::from_value(
+        json!({"version":1,"devices":{(domain.as_str()):8,"cpu:0":8},
         "plugins":{"fixture":{"program":"python3","args":[worker]}},
-        "plans":[plan("source",1),plan("target",500)],"prewarm":["source","target"]}))?;
+        "plans":[plan("source",1),plan("target",500)],"prewarm":["source","target"]}),
+    )?;
     let job: Request =
         serde_json::from_value(json!({"id":"live","model":"counter","task":"count","input":42}))?;
     let chunk: InputChunk = serde_json::from_value(json!({"sequence":0,"end":false,"data":1}))?;

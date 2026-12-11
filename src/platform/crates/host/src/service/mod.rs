@@ -11,17 +11,17 @@ mod tests;
 mod transport;
 mod yield_hint;
 
+use crate::{
+    journal::{Journal, Level},
+    probe,
+    worker::Outcome,
+};
 use actor::{Actor, ActorCommand};
 use anyhow::{anyhow, Result};
 use contracts::{InputChunk, Request};
 use dispatch::{
     policy::Policy,
     queue::{Action, BoundaryCapture, BoundaryWork, SavedBoundary},
-};
-use crate::{
-    journal::{Journal, Level},
-    probe,
-    worker::Outcome,
 };
 use events::{deliver, event, reap_idle_workers};
 use serde_json::{json, Value};
@@ -85,11 +85,7 @@ pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>
     Ok(())
 }
 
-fn drive(
-    prepared: startup::PreparedService,
-    rx: Receiver<Event>,
-    tx: Sender<Event>,
-) -> Result<()> {
+fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Event>) -> Result<()> {
     let startup::PreparedService {
         catalog: cat,
         root,
@@ -199,7 +195,9 @@ fn drive(
                     });
                 }
                 Event::Instances(_) | Event::Prepared(..) => {
-                    probes.observe(0..cat.plans.len(), |i, state| core.observe_release(i, state));
+                    probes.observe(0..cat.plans.len(), |i, state| {
+                        core.observe_release(i, state)
+                    });
                 }
                 _ => (),
             }

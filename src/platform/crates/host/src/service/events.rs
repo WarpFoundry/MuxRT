@@ -1,10 +1,10 @@
 //! Applies service events to the scheduler and delivers results to waiting clients.
 use super::{actor::Actor, relocation, Event, Reply};
-use dispatch::queue::{Action, Dispatcher};
 use crate::{
     journal::{Journal, Level},
     worker::Outcome,
 };
+use dispatch::queue::{Action, Dispatcher};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -22,7 +22,10 @@ fn notify_busy_workers(core: &Dispatcher, actors: &mut BTreeMap<usize, Actor>, i
         return;
     }
     let targets = core.yield_targets_with_load_receipts(id, |i| {
-        actors.get(&i).and_then(|a| a.yield_hint.as_ref()).is_some_and(|hint| hint.can_handoff())
+        actors
+            .get(&i)
+            .and_then(|a| a.yield_hint.as_ref())
+            .is_some_and(|hint| hint.can_handoff())
     });
     for index in targets {
         request_yield(actors, index);
@@ -344,7 +347,9 @@ pub(super) fn event(
         }
         Event::Loaded(index, startup) => {
             core.loaded(index, startup.elapsed_ms, startup.load);
-            if actors.get_mut(&index).and_then(|a| a.yield_hint.as_mut())
+            if actors
+                .get_mut(&index)
+                .and_then(|a| a.yield_hint.as_mut())
                 .is_some_and(|hint| hint.loaded(startup.terminal_opens))
             {
                 for id in core.waiting_for_handoff() {
@@ -356,7 +361,8 @@ pub(super) fn event(
             }
         }
         Event::Done(a, out, ms, retirement_ms) => {
-            if let Some(at) = actors.get_mut(&a.plan())
+            if let Some(at) = actors
+                .get_mut(&a.plan())
                 .and_then(|actor| actor.yield_hint.as_mut())
                 .and_then(|hint| hint.take_publication())
             {

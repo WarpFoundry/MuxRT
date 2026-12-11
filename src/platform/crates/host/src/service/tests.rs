@@ -1,7 +1,7 @@
 #[path = "../../../../../../tests/support/linear.rs"]
 mod linear;
-use std::fs;
 use super::*;
+use std::fs;
 
 #[test]
 fn control_traffic_cannot_postpone_the_first_dispatch_until_the_event_queue_empties() -> Result<()>
@@ -81,7 +81,8 @@ fn model_queries_report_worker_shapes_and_follow_device_health() -> Result<()> {
     let path = dir.path().join("catalog.json");
     let queue = "accelerator:a";
     let domain = "memory:a";
-    let workspace = json!({"encode":{"array":"/rows","tiers":[{"max_items":4,"work_mib":{domain:2}}]}});
+    let workspace =
+        json!({"encode":{"array":"/rows","tiers":[{"max_items":4,"work_mib":{domain:2}}]}});
     let elastic = json!({"id":"elastic","model":"encoder","tasks":["encode"],"compute":[queue],
         "plugin":"worker","resident_mib":{domain:8},"session_mib":{},"work_mib":{domain:4},
         "input_workspace":workspace});
@@ -104,7 +105,11 @@ fn model_queries_report_worker_shapes_and_follow_device_health() -> Result<()> {
         tx.send(Event::Models(reply.clone()))?;
     }
     tx.send(Event::Drain)?;
-    drive(startup::prepare(&path, Box::new(dispatch::policy::Interactive))?, rx, tx)?;
+    drive(
+        startup::prepare(&path, Box::new(dispatch::policy::Interactive))?,
+        rx,
+        tx,
+    )?;
     for ready in [true, false, true] {
         let view = answers.recv()?;
         if ready {

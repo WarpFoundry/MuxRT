@@ -86,8 +86,15 @@ impl Peer {
             #[serde(skip_serializing_if = "Option::is_none")]
             resident_grant_mib: Option<&'a contracts::Memory>,
         }
-        let frame = Batch { op: "batch", requests, resident_grant_mib: grant };
-        let fields = self.log.journal.enabled()
+        let frame = Batch {
+            op: "batch",
+            requests,
+            resident_grant_mib: grant,
+        };
+        let fields = self
+            .log
+            .journal
+            .enabled()
             .then(|| json!({"op":frame.op, "ids":ids.collect::<Vec<_>>()}));
         self.batch_frame(frame.op, &frame, fields.as_ref())
     }
@@ -128,7 +135,8 @@ impl Peer {
         fields: Option<&Value>,
     ) -> Result<(Value, Option<Value>)> {
         let mut metadata = ReplyMetadata::default();
-        let rows = self.call_frame(op, frame, fields, &mut metadata)?
+        let rows = self
+            .call_frame(op, frame, fields, &mut metadata)?
             .map_err(|reason| anyhow!(reason))?;
         Ok((rows, metadata.batch_report))
     }
@@ -318,7 +326,10 @@ impl Instance {
                 .filter(|b| p.tick_deadline && b.has_competitor())
                 .map(clock::cutoff_ns),
         };
-        let fields = p.log.journal.enabled()
+        let fields = p
+            .log
+            .journal
+            .enabled()
             .then(|| json!({"op":frame.op, "id":id, "budget_ms":frame.budget_ms}));
         let mut meta = ReplyMetadata::default();
         let reply = p.call_frame(frame.op, &frame, fields.as_ref(), &mut meta)?;

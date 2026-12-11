@@ -35,7 +35,8 @@ class Model:
 load_model = Model
 "#,
     )?;
-    let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../platform/python/runtime/package_worker.py");
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../platform/python/runtime/package_worker.py");
     let plan = |id| {
         json!({"id":id,"model":"counter","tasks":["count"],"compute":["cpu"],"plugin":"model",
         "resident_mib":{"cpu":1},"session_mib":{},"work_mib":{},"options":{"entry":entry,"revision":"one"}})

@@ -79,7 +79,8 @@ fn profile_domain<'a>(cat: &'a Catalog, plan: &'a Plan) -> Result<&'a str> {
     let [queue] = plan.compute.as_slice() else {
         anyhow::bail!("memory profile requires a single physical accelerator");
     };
-    let domain = cat.pool_domain(queue)?
+    let domain = cat
+        .pool_domain(queue)?
         .filter(|domain| contracts::abi1::is_accelerator_domain(domain))
         .context("memory profile requires a single physical accelerator")?;
     plan.validate_stage_placement(cat)?;
@@ -253,12 +254,17 @@ pub(crate) fn run_case(
         model: &'a str,
         input: &'a Value,
     }
-    let jobs: Vec<_> = case.inputs.iter().enumerate().map(|(row, input)| ProfileRequest {
-        id: format!("profile-{i}-{row}"),
-        task: &case.task,
-        model: &plan.model,
-        input,
-    }).collect();
+    let jobs: Vec<_> = case
+        .inputs
+        .iter()
+        .enumerate()
+        .map(|(row, input)| ProfileRequest {
+            id: format!("profile-{i}-{row}"),
+            task: &case.task,
+            model: &plan.model,
+            input,
+        })
+        .collect();
     let mut steps = 0;
     if jobs.len() > 1 {
         steps = 1;

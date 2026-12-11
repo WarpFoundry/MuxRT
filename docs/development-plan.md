@@ -333,9 +333,10 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 - README 增加硬件矩阵（CUDA 已测 RTX 5060 Ti 16 GB；Intel NPU 实验性；CPU 仅示例与测试）、0.x 接口不稳定声明和安全、贡献链接。
 - 发布包：产品的 `adapter_tools()` 改为先找可执行文件祖先目录中的 `src/products/muxrt/tools`，找不到再用编译时路径。推送 `vX.Y.Z` 标签后，`release.yml` 用 `.github/scripts/package-release.sh` 打包 `bin/muxrt` 与非 Rust 的 `src/` 运行树、线性 CPU 示例、依赖与文档，生成 tar.gz 和 `.sha256`，冒烟测试后挂到草稿 release。验收方法：在 `unshare -rm` 中用 tmpfs 遮住源码树，解压后的二进制跑通了线性示例和用自带 catalog.py 生成的 Python 包目录。
 
-- 通用 Transformers 解码插件 `llm.transformers`（`src/plugins/llm/transformers/`）：按架构白名单装载 Hugging Face 检查点，单会话、eager、贪心解码；请求带 `return_usage` 时回报 `usage` 与 `finish_reason`，HTTP 网关的 OpenAI 与 Anthropic 路由因此可用。插件可以依赖 transformers，平台层不依赖。
+- 通用 Transformers 解码插件 `llm.transformers`（`src/plugins/llm/transformers/`）：按架构白名单装载 Hugging Face 检查点，单会话、eager，默认贪心解码；请求带 `return_usage` 时回报 `usage` 与 `finish_reason`，HTTP 网关的 OpenAI 与 Anthropic 路由因此可用。插件可以依赖 transformers，平台层不依赖。
 - 产品工具 `tools/prepare_model.py`：把检查点打成模型包（权重硬链接，预算为权重 ×1.1 + 512 MiB，可用 `--resident-mib` 覆盖）。CPU 用例 `tests/plugins/transformers_package.py`，GPU 端到端用例 `tests/harness/transformers_chat.py`。
 - 教程 `docs/first-chat.md`：从构建、建 venv、下载 Qwen3.5-0.8B、打包、生成 catalog 到 `muxrt run` 与 HTTP 对话。验收方法：用 `requirements/cuda.txt` 新建的 Python 3.12 venv（torch 2.8.0+cu128、transformers 5.27.0）逐条执行，Qwen3.5-0.8B 4.3 秒、SmolLM2-135M-Instruct 2.7 秒得到回复，`/v1/chat/completions` 返回带 usage 的结果。还没有在另一台干净机器上从零计时。
+- 采样参数：Transformers 插件接受 temperature、top_k、top_p、seed 和 stop。抽样在 CPU 上用 Python 实现，规则与 `muxrt/sampling.hpp` 相同；`tests/plugins/transformers_sampling.py` 编译一个调用 C++ `Sampler` 的小程序，在 11 组参数、每组 24 行 logits 上对照（含 151936 词表和有并列值的量化 logits），抽中的 token 逐个一致。HTTP 网关把 OpenAI 的 temperature、top_p、seed、stop 和 Anthropic 的 temperature、top_k、top_p、stop_sequences 原样转给模型插件，不再拒绝非贪心请求，由插件校验字段；Anthropic 命中停止串时返回 `stop_reason: "stop_sequence"`（CPU 用例 `tests/plugins/http_chat_fields.py`）。GPU 验收：Qwen3.5-0.8B 与 SmolLM2-135M-Instruct 上，同一 seed 两次回复相同，4 个 seed 中有回复与贪心不同，stop=[", 5"] 把数数的回复截在 "1, 2, 3, 4"，finish_reason 为 stop（`tests/harness/transformers_chat.py`）。原生 `step_so_worker` 接收 token 而不是 messages，只支持 stop_ids；stop 字符串目前只有 Transformers 插件实现。
 
 剩余：
 - 各模型族的原生快速路径（通用插件只作兜底），以及把 ONNX 作为设备插件的 `program_source` 格式。

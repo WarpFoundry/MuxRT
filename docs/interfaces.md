@@ -30,8 +30,8 @@ python3 -m venv .venv-http
 | HTTP 路径 | 当前已实现的行为 |
 |---|---|
 | `GET /v1/models` | 从正在运行的服务汇总兼容计划的逻辑模型 ID。查询时各模型可保持未加载。 |
-| `POST /v1/chat/completions` | OpenAI 格式的单回复贪心文本生成，支持多轮历史、历史函数调用与结果、生成上限及模型模板参数。 |
-| `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块和已有 tool_use、tool_result 历史。 |
+| `POST /v1/chat/completions` | OpenAI 格式的单回复文本生成，支持多轮历史、历史函数调用与结果、生成上限、模型模板参数，以及 `temperature`、`top_p`、`seed`、`stop`（字符串或字符串数组）。 |
+| `POST /v1/messages` | Anthropic 格式的非流式文本回复，支持顶层 system、文本块、已有 tool_use 和 tool_result 历史，以及 `temperature`、`top_k`、`top_p`、`stop_sequences`。命中停止串时返回 `stop_reason: "stop_sequence"` 和命中的 `stop_sequence`。 |
 | `POST /v1/embeddings` | 单个字符串或文本数组，返回有序的浮点向量或 base64 编码的小端 float32。 |
 | `POST /v1/audio/transcriptions` | multipart WAV 上传，指定 model、language、file，返回 JSON 转写。当前 Whisper 使用 16 kHz 单声道 PCM16，每句最长 30 秒。 |
 | `GET /muxrt/v1/models` | 查询逻辑模型、任务与已发布的版本。 |
@@ -46,7 +46,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"Qwen3.5-0.8B","messages":[{"role":"user","content":"只回答数字，六乘七是多少？"}],"temperature":0,"max_tokens":16}'
 ```
 
-生成端点当前一次返回整条消息。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
+生成端点当前一次返回整条消息。采样字段原样转交模型插件，由插件校验；不支持的字段由插件返回 HTTP 400。省略 `temperature` 或设为 0 时为贪心解码。指定 `seed` 时，同一模型与同一输入得到相同回复。命中停止串时，回复截断在最早命中处之前，`finish_reason` 为 `stop`。工具历史按角色和调用 ID 转为模型消息，再由部署的 chat template 拼接。新工具选择、SSE 增量输出和多模态聊天仍待实现。文本 token 计数来自模型实际使用的模板输入和交付的输出 token，嵌入计数排除 batch 填充。HTTP 兼容范围按上表核对。[Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat) · [Embeddings 协议](https://developers.openai.com/api/reference/resources/embeddings/methods/create) · [转写协议](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create) · [Messages 协议](https://platform.claude.com/docs/en/api/messages/create)
 
 原生任务可以返回 `await_input`、会话 ID 和下一片输入的序号。应用用返回的 ID 追加输入或取消。单次请求的 OpenAI、Anthropic 接口遇到这种边界时会取消会话并返回 HTTP 422。
 

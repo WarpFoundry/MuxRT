@@ -85,7 +85,9 @@ this model on an RTX 5060 Ti):
 {"elapsed_ms":6075.66,"first_dispatch_ms":57.92,"id":"q1","ok":{"text":"42\n","token_ids":[19,17,248046,198,248044]},"plan":"Qwen3.5-0.8B@de42…@cuda:GPU-…","trace":[],"work_ms":6016.44}
 ```
 
-Decoding is greedy. `chat_template_kwargs` is passed to the checkpoint's chat template; Qwen3 and
+Decoding is greedy unless the input sets `temperature` above 0. The input also accepts `top_k`,
+`top_p`, `seed` and `stop` (a list of strings): a fixed seed repeats the same reply, and the reply
+ends before the first stop string it contains. `chat_template_kwargs` is passed to the checkpoint's chat template; Qwen3 and
 Qwen3.5 think before answering unless `enable_thinking` is false. Raise `max_tokens` for longer
 answers, up to the `--context` set in step 5.
 
@@ -142,5 +144,5 @@ scheduler then loads and evicts them within the GPU's free memory. See
 | The answer starts with `<think>` | Qwen3 thinking mode is on. Pass `"chat_template_kwargs":{"enable_thinking":false}`. |
 
 The Transformers worker is a generic path for trying models. It runs one session per model with
-eager attention and greedy decoding. [docs/running-models.md](running-models.md) covers the native
+eager attention and samples on the CPU with the same rules as the native packages. [docs/running-models.md](running-models.md) covers the native
 model packages with batching and device-specific operators.

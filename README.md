@@ -42,6 +42,16 @@ cargo build --release --locked --bin muxrt
 target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 ```
 
+Or, without Rust, use a Linux x86_64 archive from the GitHub Releases page (built on
+Ubuntu 24.04, glibc 2.39). Keep `bin/` and `src/` together: the binary finds its Python
+runtime through the `src/` tree beside it.
+
+```sh
+sha256sum -c muxrt-VERSION-linux-x86_64.tar.gz.sha256
+tar -xzf muxrt-VERSION-linux-x86_64.tar.gz && cd muxrt-VERSION-linux-x86_64
+bin/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
+```
+
 Next steps: [run real models](docs/running-models.md), [deploy and set memory
 quotas](docs/deployment.md), [use the SDK and HTTP API](docs/interfaces.md).
 

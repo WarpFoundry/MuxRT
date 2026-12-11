@@ -33,6 +33,13 @@ def load_model(context):
 """
 
 
+async def released(sock, owned, seconds=5):
+    """Wait until no resource owner matches; a cancel is acknowledged at the next step boundary."""
+    async with asyncio.timeout(seconds):
+        while any(owned(o) for o in call(sock, {"resources": True})["owners"]):
+            await asyncio.sleep(0.01)
+
+
 async def trial():
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -49,7 +56,7 @@ async def trial():
                     error = (await response.json())["error"]
                     assert response.status == 422 and "additional input" in error["message"], (response.status, error)
                     assert error["type"] == "invalid_request_error"
-                    assert not any(owner.get("request") for owner in call(sock, {"resources": True})["owners"])
+                    await released(sock, lambda owner: owner.get("request"))
                 for options in [{}, {"id": "client-owned", "trace": True}]:
                     response = await client.post("/muxrt/v1/infer", json=dict(
                         model="interactive", task="chat", input={}, **options))
@@ -72,9 +79,7 @@ async def trial():
                 opened = await client.post("/muxrt/v1/infer", json=dict(
                     model="interactive", task="chat", input={}, id=ident, deadline_ms=200))
                 assert (await opened.json())["await_input"]
-                async with asyncio.timeout(5):
-                    while any(o.get("request") == ident for o in call(sock, {"resources": True})["owners"]):
-                        await asyncio.sleep(0.01)
+                await released(sock, lambda owner: owner.get("request") == ident)
                 late = await client.post("/muxrt/v1/input", json={
                     "id": ident, "chunk": {"sequence": 0, "end": True, "data": {"value": 17}}})
                 receipt = await late.json()

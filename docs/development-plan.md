@@ -337,9 +337,11 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 - 产品工具 `tools/prepare_model.py`：把检查点打成模型包（权重硬链接，预算为权重 ×1.1 + 512 MiB，可用 `--resident-mib` 覆盖）。CPU 用例 `tests/plugins/transformers_package.py`，GPU 端到端用例 `tests/harness/transformers_chat.py`。
 - 教程 `docs/first-chat.md`：从构建、建 venv、下载 Qwen3.5-0.8B、打包、生成 catalog 到 `muxrt run` 与 HTTP 对话。验收方法：用 `requirements/cuda.txt` 新建的 Python 3.12 venv（torch 2.8.0+cu128、transformers 5.27.0）逐条执行，Qwen3.5-0.8B 4.3 秒、SmolLM2-135M-Instruct 2.7 秒得到回复，`/v1/chat/completions` 返回带 usage 的结果。还没有在另一台干净机器上从零计时。
 - 采样参数：Transformers 插件接受 temperature、top_k、top_p、seed 和 stop。抽样在 CPU 上用 Python 实现，规则与 `muxrt/sampling.hpp` 相同；`tests/plugins/transformers_sampling.py` 编译一个调用 C++ `Sampler` 的小程序，在 11 组参数、每组 24 行 logits 上对照（含 151936 词表和有并列值的量化 logits），抽中的 token 逐个一致。HTTP 网关把 OpenAI 的 temperature、top_p、seed、stop 和 Anthropic 的 temperature、top_k、top_p、stop_sequences 原样转给模型插件，不再拒绝非贪心请求，由插件校验字段；Anthropic 命中停止串时返回 `stop_reason: "stop_sequence"`（CPU 用例 `tests/plugins/http_chat_fields.py`）。GPU 验收：Qwen3.5-0.8B 与 SmolLM2-135M-Instruct 上，同一 seed 两次回复相同，4 个 seed 中有回复与贪心不同，stop=[", 5"] 把数数的回复截在 "1, 2, 3, 4"，finish_reason 为 stop（`tests/harness/transformers_chat.py`）。原生 `step_so_worker` 接收 token 而不是 messages，只支持 stop_ids；stop 字符串目前只有 Transformers 插件实现。
+- 代码质量门禁：全仓 `cargo fmt` 单独提交；clippy 在 `-D warnings` 下清零。机械修复照 clippy 建议；worker_log 的操作名白名单保留（clippy 的 `unwrap_or` 改写会把调用方传入的名字写进日志），用 allow 标注；actor 事件 `Profiled` 的载荷装箱，事件从 1.3 KB 降下来。CI 新增 lint 作业跑 fmt 检查与 clippy。
+- 测试稳定性：`python -m tests` 在汇总后打印失败模块的完整输出。`-j 8` 下两处偶发失败已定位并修复：`step_budget` 的截止时间没算对端 worker 冷启动（实测约 860 ms，超过原 1000 ms 截止）；`http_boundaries` 在取消回复后立即检查资源归属，而取消要到下一个步边界才确认，改为限时轮询。缺 `MUXRT_TEST_MODEL_PACKAGES` 的参考源用例改为跳过。全套连续 4 次 77 通过、7 跳过、0 失败。
+- CHANGELOG 的 Unreleased 已补齐。
 
 剩余：
 - 各模型族的原生快速路径（通用插件只作兜底），以及把 ONNX 作为设备插件的 `program_source` 格式。
 - 可选：Dockerfile。
-- 可选：CI 加 `cargo fmt --check` 与 clippy。当前有 98 处格式差异，需要单独提交一次全仓格式化。
 - 文档语言未定，新增的对外文件暂用英文。

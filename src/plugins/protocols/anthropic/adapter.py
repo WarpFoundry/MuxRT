@@ -43,17 +43,21 @@ def history(message):
 
 
 async def messages(service, body):
-    fields(body, {"model","messages","max_tokens","system","temperature","stream"})
+    fields(body, {"model","messages","max_tokens","system","temperature","top_k","top_p","stop_sequences",
+                  "stream"})
     model = name(body, "model")
     data = chat_input(body, history)
     data["max_tokens"] = positive_int(body, "max_tokens")
+    if "stop_sequences" in body:
+        data["stop"] = body["stop_sequences"]
     if "system" in body:
         data["messages"].insert(0, dict(role="system",content=text_content(body["system"])))
     ident, out = await service.infer(model,"chat",data)
+    stop = out.get("stop_sequence")
     return dict(id="msg_"+ident, type="message", role="assistant", model=model,
                 content=[dict(type="text",text=out["text"])],
-                stop_reason={"length":"max_tokens","stop":"end_turn"}[out["finish_reason"]],
-                stop_sequence=None, usage=out["usage"])
+                stop_reason="stop_sequence" if stop else {"length":"max_tokens","stop":"end_turn"}[out["finish_reason"]],
+                stop_sequence=stop, usage=out["usage"])
 
 
 def error_response(exc):

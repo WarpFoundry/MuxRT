@@ -50,11 +50,13 @@ def text_content(content):
     raise APIError(400, "expected text or an array of text blocks")
 
 
+SAMPLING = ("temperature", "top_k", "top_p", "seed")
+
+
 def chat_input(body, translate):
+    """Translate messages; sampling fields pass through for the model worker to validate."""
     if body.get("stream", False) is not False:
         raise APIError(400, "this adapter supports non-streaming generation")
-    if "temperature" in body and (type(body["temperature"]) not in (int, float) or body["temperature"] != 0):
-        raise APIError(400, "only greedy generation (temperature 0) is supported")
     raw = body.get("messages")
     if not isinstance(raw, list) or not raw:
         raise APIError(400, "messages must be a nonempty array")
@@ -63,7 +65,7 @@ def chat_input(body, translate):
         if not isinstance(message, dict):
             raise APIError(400, "message must be an object")
         messages.extend(translate(message))
-    return dict(messages=messages, return_usage=True)
+    return dict(messages=messages, return_usage=True, **{k: body[k] for k in SAMPLING if k in body})
 
 
 class Service:

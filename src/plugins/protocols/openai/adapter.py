@@ -48,10 +48,12 @@ def history(message):
 
 
 async def chat(service, body):
-    fields(body, {"model","messages","stream","temperature","max_tokens","max_completion_tokens",
-                  "n","chat_template_kwargs"})
+    fields(body, {"model","messages","stream","temperature","top_p","seed","stop","max_tokens",
+                  "max_completion_tokens","n","chat_template_kwargs"})
     model = name(body, "model")
     data = chat_input(body, history)
+    if "stop" in body:
+        data["stop"] = [body["stop"]] if isinstance(body["stop"], str) else body["stop"]
     if type(body.get("n", 1)) is not int or body.get("n", 1) != 1:
         raise APIError(400, "this adapter returns one completion")
     if "max_tokens" in body and "max_completion_tokens" in body:

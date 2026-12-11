@@ -84,6 +84,10 @@ ABI1_SHIMS = {
 }
 SHIM_MODULES = {path.removeprefix("src/platform/python/")[:-3].replace("/", ".") for path in ABI1_SHIMS}
 PLUGIN_PATH = re.compile(r"(\bplugins/|\bplugins\.[a-z_]+)")
+# Complete inference engines. Plugins may wrap one; the platform is implemented in-house and
+# never imports or links any of them. Tensor libraries and generic compile/FFI tools are allowed.
+ENGINES = re.compile(r"^(vllm|sglang|llama[-_]?cpp|llama[-_]cpp[-_]sys|ggml|strata|tensorrt[-_]?llm|trtllm|"
+                     r"lmdeploy|mlc[-_]llm|exllamav2|ctransformers|text[-_]generation[-_]server)\b", re.IGNORECASE)
 
 
 def files(dirs, suffix):
@@ -117,7 +121,9 @@ def python_violations():
         shim = rel(path) in ABI1_SHIMS
         for module in imported(tree):
             top = module.split(".")[0]
-            if module in SHIM_MODULES:
+            if ENGINES.match(top):
+                found.add(f"py-platform-imports-engine {rel(path)} {module}")
+            elif module in SHIM_MODULES:
                 found.add(f"py-platform-imports-abi1-shim {rel(path)} {module}")
             elif top == "plugins" and shim:
                 continue
@@ -275,6 +281,10 @@ def rust_violations(packages):
         for name in sorted(crates - by_name.keys()):
             found.add(f"rust-crate-missing {name}")
     platform = [n for n in PLATFORM_CRATES if n in by_name]
+    for name in platform + [HOST_CRATE] * (HOST_CRATE in by_name):
+        for dep in by_name[name]["dependencies"]:
+            if ENGINES.match(dep["name"]):
+                found.add(f"rust-platform-links-engine {name} {dep['name']}")
     for name in platform:
         for dep in by_name[name]["dependencies"]:
             if dep.get("path") and dep["name"] not in platform:

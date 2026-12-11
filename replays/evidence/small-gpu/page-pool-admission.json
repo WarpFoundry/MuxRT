@@ -2,8 +2,8 @@
   "device": [
     "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b"
   ],
-  "bf16_floor": "ValueError: no eligible deployment for /home/deepin/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 2097152 bytes, pool ceiling is 1048576 bytes",
-  "int8_floor": "ValueError: no eligible deployment for /home/deepin/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 1064960 bytes, pool ceiling is 1048576 bytes",
+  "bf16_floor": "ValueError: no eligible deployment for ~/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 2097152 bytes, pool ceiling is 1048576 bytes",
+  "int8_floor": "ValueError: no eligible deployment for ~/models/Qwen3.5-4B on selected ready devices; Qwen3.5-4B@cuda-GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b: one KV page group on cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b requires 1064960 bytes, pool ceiling is 1048576 bytes",
   "eligible_at_1_mib": [
     [
       "cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",

@@ -6,7 +6,7 @@
         "path": "Qwen3.5-0.8B-MTP-Grouped-short-release-static-gain",
         "prewarm": false,
         "outside_pool_mib": 1280,
-        "worker_python": "/home/deepin/.local/share/muxrt/optional/grouped-verification-v1/mtp-worker",
+        "worker_python": "~/.local/share/muxrt/optional/grouped-verification-v1/mtp-worker",
         "worker_cpus": [
           0,
           1,
@@ -23,7 +23,7 @@
         "prewarm": false,
         "outside_pool_mib": 1280,
         "profile": "dflash",
-        "worker_python": "/home/deepin/.local/share/muxrt/optional/grouped-verification-v1/xpress-worker",
+        "worker_python": "~/.local/share/muxrt/optional/grouped-verification-v1/xpress-worker",
         "worker_cpus": [
           0,
           1,
@@ -41,7 +41,7 @@
         "max_sessions": 1,
         "outside_pool_mib": 1024,
         "prewarm": false,
-        "worker_python": "/home/deepin/.local/share/muxrt/optional/dspark/fp8-kernel-v1/python",
+        "worker_python": "~/.local/share/muxrt/optional/dspark/fp8-kernel-v1/python",
         "worker_cpus": [
           0,
           1,
@@ -59,7 +59,7 @@
     "qwen35-08b": {
       "plan": "AxonMill-Qwen3.5-0.8B-stock@df0abddd9181a36a9c6bfe15a453f60d124b8f0a043ceb9964ce56e846c44903@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
       "plugin": "muxrt-model-v1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@python=%2Fhome%2Fdeepin%2F.local%2Fshare%2Fmuxrt%2Foptional%2Fgrouped-verification-v1%2Fmtp-worker",
-      "worker_python": "/home/deepin/.local/share/muxrt/optional/grouped-verification-v1/mtp-worker",
+      "worker_python": "~/.local/share/muxrt/optional/grouped-verification-v1/mtp-worker",
       "pid": 1319822,
       "fixed_mib": {
         "cpu:0": 4096,
@@ -81,7 +81,7 @@
     "qwen3-4b": {
       "plan": "dflash-comparison@18a645771e49844329f72192da91bdbbd7ee2adddf10832cd153fb78417d2f09@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dflash",
       "plugin": "muxrt-model-v1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@python=%2Fhome%2Fdeepin%2F.local%2Fshare%2Fmuxrt%2Foptional%2Fgrouped-verification-v1%2Fxpress-worker",
-      "worker_python": "/home/deepin/.local/share/muxrt/optional/grouped-verification-v1/xpress-worker",
+      "worker_python": "~/.local/share/muxrt/optional/grouped-verification-v1/xpress-worker",
       "pid": 1320106,
       "fixed_mib": {
         "cpu:0": 2048,
@@ -103,7 +103,7 @@
     "qwen3-8b": {
       "plan": "decode5-graph-packedfp8-slice-draftpack-full-tile64-tree23@9907396c0d4fc8afb8364e33e11d5760ac8da8e87573773066311dd32aff2585@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@profile=dspark",
       "plugin": "muxrt-model-v1@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b@python=%2Fhome%2Fdeepin%2F.local%2Fshare%2Fmuxrt%2Foptional%2Fdspark%2Ffp8-kernel-v1%2Fpython",
-      "worker_python": "/home/deepin/.local/share/muxrt/optional/dspark/fp8-kernel-v1/python",
+      "worker_python": "~/.local/share/muxrt/optional/dspark/fp8-kernel-v1/python",
       "pid": 1320703,
       "fixed_mib": {
         "cpu:0": 2048,

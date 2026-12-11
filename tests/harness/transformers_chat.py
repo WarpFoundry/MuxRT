@@ -4,7 +4,9 @@
 
 Prepares a package from a local Hugging Face checkpoint whose architecture the plugin lists,
 builds a GPU catalog with this interpreter (which must have torch and transformers) and asks
-one greedy arithmetic question through `muxrt run`. Exits 77 without torch, CUDA or the host.
+one greedy arithmetic question through `muxrt run`, then checks that a seeded sampled reply repeats
+exactly, that sampling leaves the greedy path for some seed and that a stop string cuts the reply.
+Exits 77 without torch, CUDA or the host.
 """
 
 from pathlib import Path
@@ -46,19 +48,41 @@ def main():
         catalog = subprocess.run([sys.executable, str(TOOLS / "catalog.py"), str(package), "--gpu-only",
                                   "--python", sys.executable], check=True, capture_output=True, text=True).stdout
         (Path(tmp) / "catalog.json").write_text(catalog)
-        request = {"id": "q", "model": "probe", "task": "chat", "input": {
-            "messages": [{"role": "user", "content": "What is 6 times 7? Answer with the number only."}],
-            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 16, "return_usage": True}}
+        def chat(rid, content, max_tokens, **fields):
+            return {"id": rid, "model": "probe", "task": "chat", "input": {
+                "messages": [{"role": "user", "content": content}],
+                "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": max_tokens,
+                "return_usage": True, **fields}}
+        story = "Write one sentence about a cat."
+        count = "Count from 1 to 20, separated by commas."
+        requests = [chat("q", "What is 6 times 7? Answer with the number only.", 16),
+                    chat("greedy", story, 24),
+                    *(chat(f"seed{seed}-{n}", story, 24, temperature=1.0, top_p=0.95, seed=seed)
+                      for seed in range(4) for n in range(2)),
+                    chat("count", count, 64),
+                    chat("stop", count, 64, stop=[", 5"])]
         done = subprocess.run([str(args.binary), "run", str(Path(tmp) / "catalog.json")], cwd=tmp,
-                              input=json.dumps(request) + "\n", capture_output=True, text=True, timeout=600)
+                              input="".join(json.dumps(r) + "\n" for r in requests),
+                              capture_output=True, text=True, timeout=600)
         assert done.returncode == 0, done.stderr[-2000:]
-        reply = json.loads(done.stdout.splitlines()[-1])
-        assert "ok" in reply, reply
+        replies = {r["id"]: r for r in map(json.loads, done.stdout.splitlines()) if "id" in r}
+        assert all("ok" in r for r in replies.values()), replies
+        reply = replies["q"]
         assert "42" in reply["ok"]["text"], reply["ok"]
         usage = reply["ok"]["usage"]
         assert usage["input_tokens"] > 0 and usage["output_tokens"] == len(reply["ok"]["token_ids"]), reply["ok"]
         assert reply["ok"]["finish_reason"] in ("stop", "length"), reply["ok"]
         print(f"{args.checkpoint.name}: {reply['ok']['text']!r} in {reply['elapsed_ms']:.0f} ms")
+        text = {rid: r["ok"]["text"] for rid, r in replies.items()}
+        for seed in range(4):
+            assert text[f"seed{seed}-0"] == text[f"seed{seed}-1"], (seed, text)
+        assert any(text[f"seed{seed}-0"] != text["greedy"] for seed in range(4)), text
+        print(f"sampled: {[text[f'seed{seed}-0'] for seed in range(4)]}")
+        assert ", 5" in text["count"], text["count"]
+        cut = replies["stop"]["ok"]
+        assert cut["text"] == text["count"][:text["count"].index(", 5")], (cut, text["count"])
+        assert cut["finish_reason"] == "stop" and cut.get("stop_sequence") == ", 5", cut
+        print(f"stop: {cut['text']!r}")
 
 
 if __name__ == "__main__":

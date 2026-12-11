@@ -69,10 +69,10 @@ Omitting `worker_python` preserves the catalog's default interpreter. Native wor
 
 ## 在服务运行中单独启动模型，并按实测值分配显存
 
-同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
+同一台机器上的多个应用可以共用一个调度服务。目录只注册模型，默认按需加载。要让某个计划提前就绪，可以在服务运行中执行 `muxrt start SOCKET PLAN_ID`。命令等待子进程完成加载及预热，显存不足时返回非零退出码。已经就绪的实例可继续使用。以下示例使用本机 BGE 权重与仓库内的小型扩散包，`MODELS` 是存放模型权重的目录，`MODEL_PYTHON` 指向能导入这两个模型依赖的 Python 解释器或启动脚本。
 
 ```bash
-python3 src/products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 src/products/muxrt/examples/latent_denoiser \
+python3 src/products/muxrt/tools/catalog.py "$MODELS/bge-small-zh-v1.5" src/products/muxrt/examples/latent_denoiser \
     --python "$MODEL_PYTHON" --gpu-only --gpu-reserve-mib 128 \
     --memory-profiles src/products/muxrt/examples/profiling/two-gpu-models.json > catalog.json
 target/release/muxrt serve catalog.json /tmp/muxrt.sock
@@ -117,7 +117,7 @@ Catalog overrides for CUDA memory profiles and execution tiers follow the physic
 共享调度服务支持为单卡 CUDA 的终结型前向配置 `execution_tiers`。模型包可以在 target 中声明，也可以生成清单时按模型或计划 ID 指定。每档包含任务、批量、每一行需要匹配的输入维度，以及工作区安全下限。下面的模型示例把一个请求中的文本数和第一个文本的 UTF-8 字节数作为维度，配置 batch 1 和 4。
 
 ```bash
-python3 src/products/muxrt/tools/catalog.py /home/deepin/models/bge-small-zh-v1.5 /home/deepin/models/whisper-tiny \
+python3 src/products/muxrt/tools/catalog.py "$MODELS/bge-small-zh-v1.5" "$MODELS/whisper-tiny" \
     --python "$MODEL_PYTHON" --gpu-only \
     --execution-tiers src/products/muxrt/examples/profiling/embedding-tiers.json > catalog.json
 target/release/muxrt serve catalog.json /tmp/muxrt.sock

@@ -6,7 +6,7 @@
 
 ## 本机已有 4B 制品的导入和速度复测 · 2026-11-30
 
-RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `/home/deepin/models/Qwen3.5-4B`，15 个归档文件的 SHA-256 均匹配。早期 NVFP4/Q4 版本从本机已有的模型代码加载，保留校准稀疏门、低秩投影、裁宽 MLP、量化输出头和 DFlash 草稿，复核了 98 个归档文件。服务使用模型包 ABI 1，执行器直接在自己的 worker 内调用该模型。后来的保留 87.5% MLP 通道、逐行 INT8 版本通过已有的 Qwen 变体接口导入。两路均未重新训练或生成权重。
+RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `$MODELS/Qwen3.5-4B`，15 个归档文件的 SHA-256 均匹配。早期 NVFP4/Q4 版本从本机已有的模型代码加载，保留校准稀疏门、低秩投影、裁宽 MLP、量化输出头和 DFlash 草稿，复核了 98 个归档文件。服务使用模型包 ABI 1，执行器直接在自己的 worker 内调用该模型。后来的保留 87.5% MLP 通道、逐行 INT8 版本通过已有的 Qwen 变体接口导入。两路均未重新训练或生成权重。
 
 | 版本与口径 | 历史 | 本次 |
 |---|---:|---:|
@@ -19,11 +19,11 @@ RTX 5060 Ti 上按 batch 1 串行回放。底座目录为 `/home/deepin/models/Q
 
 **准确率复核。** 用历史 LongBench 评分程序、同一 tokenizer 和 SQLite 参考答案给正式服务的 150 份输出重新打分。MultiFieldQA 英文 F1（百分制）为 52.75，150 题的逐题分数均与原剪枝量化后端相同。相同题目的原始 BF16 为 58.06，剪枝量化后下降 5.32 分（用未舍入值计算）。另将历史 INT8 三道算术、两次工具闭环原样交给当前固定池服务。严格匹配仍为 0/3、闭环成功仍为 0/2，所有返回文本和工具调用尝试与旧实现相同；历史 BF16 分别为 3/3、2/2。以上结论仅覆盖对应的制品、执行模式与题集。[重新评分结果](../replays/evidence/4b/local-import-accuracy.json)
 
-本机产物、模型包适配器、部署清单、逐次回执和脚本保存在 `work/qwen4b-import-PaL6AQ`（相对本次 Codex 工作区）。普通贪心生成可从仓库根目录复现。清单引用本机已安装的代码、权重和算子，依赖旧模型自己的 Python 环境。
+本机产物、模型包适配器、部署清单、逐次回执和脚本保存在仓库外的本机工作目录，下例用 `RUN_DIR` 指代；`QWEN_WORK` 指向旧模型代码所在目录。这些产物没有随仓库发布。普通贪心生成可从仓库根目录复现。清单引用本机已安装的代码、权重和算子，依赖旧模型自己的 Python 环境。
 
 ```bash
-run_dir="$(realpath ../../work/qwen4b-import-PaL6AQ)"
-export QWEN_WORK=/home/deepin/.qwen35-retest-iQnciur7/qwen35-5060ti
+run_dir="$(realpath "$RUN_DIR")"
+export QWEN_WORK
 target/release/muxrt run "$run_dir/fixed-greedy-catalog.json" < "$run_dir/fixed-greedy-request.jsonl"
 ```
 

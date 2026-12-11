@@ -108,14 +108,14 @@ Linux 需要可读取和写入的 Intel NPU 节点、Level Zero loader 和 Intel
 
 模型目录中放置图文件和 `intel-npu.json`。清单声明任务、目标 PCI ID、最低图扩展版本、制品 SHA-256、每个命名输入输出的形状与精度，以及共享主存中的常驻、会话和工作区预算。当前 worker 接受固定形状的连续张量，端口类型支持 `fp32`、`int8`、`uint8`、`int16`、`uint16`、`int32` 与 `uint32`，支持 NCHW、CHW、NC、HW 和 C 布局。请求的 `input.tensors` 以端口名为键，每个值包含 `shape`、`dtype` 和按该布局展平的 `values`。原有 FP32 输入允许省略 `dtype`。整数请求须声明类型，元素须为该类型范围内的 JSON 整数。返回的整数张量带有 `dtype`，可直接用作同类型图的输入。任务适配层负责将领域输入转换为这些张量。增加兼容图使用同一清单格式。[本机验证过的模型清单](../replays/evidence/intel-npu/intel-npu.json)
 
-本机验证制品位于项目旁的 `../../work/npu-sdk/mnist-12`，原始 ONNX 模型和官方输入输出保存在该目录。以下命令从仓库根目录执行，需要当前运行账户具有设备权限。测试读取官方样本时使用 Python 的 `onnx` 包。本机隔离的测试依赖位于 `$fixture/test-python`。
+下例中 `NPU_FIXTURE` 是存放验证制品的目录：`sysroot` 为提取的 SDK，`mnist-12` 保存原始 ONNX 模型和官方输入输出。`MODELS` 是存放模型权重的目录，`MODEL_PYTHON` 是能加载 Qwen 模型依赖的解释器。以下命令从仓库根目录执行，需要当前运行账户具有设备权限。测试读取官方样本时使用 Python 的 `onnx` 包。本机隔离的测试依赖位于 `$fixture/test-python`。
 
 ```bash
-fixture="$(realpath ../../work/npu-sdk)"
+fixture="$(realpath "$NPU_FIXTURE")"
 python3 src/products/muxrt/tools/build_intel_npu.py --sysroot "$fixture/sysroot"
 export MUXRT_INTEL_NPU_LIBRARY_PATH="$fixture/sysroot/usr/lib/x86_64-linux-gnu"
-python3 src/products/muxrt/tools/catalog.py --legacy-elastic "$fixture/mnist-12" /home/deepin/models/Qwen3.5-0.8B \
-  --python "$(realpath ../../work/new-engine)/python" > "$fixture/dual.json"
+python3 src/products/muxrt/tools/catalog.py --legacy-elastic "$fixture/mnist-12" "$MODELS/Qwen3.5-0.8B" \
+  --python "$MODEL_PYTHON" > "$fixture/dual.json"
 PYTHONPATH="$fixture/test-python" python3 -m replays.plugins.intel_npu "$fixture/dual.json" "$fixture/mnist-12"
 PYTHONPATH="$fixture/test-python" python3 -m replays.integration.intel_npu_admission "$fixture/dual.json" "$fixture/mnist-12"
 ```

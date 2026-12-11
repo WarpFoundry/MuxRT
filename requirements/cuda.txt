@@ -1,0 +1,7 @@
+# Python workers for CUDA model packages (Linux x86_64, NVIDIA driver with CUDA 12.8 support).
+# Tested with Python 3.12, PyTorch 2.8.0+cu128, Transformers 5.5.4 and safetensors 0.8.0.
+# The PyPI torch 2.8 wheel for Linux already targets CUDA 12.8 and brings a matching Triton.
+-r service.txt
+torch>=2.8,<2.9
+transformers>=5.5,<6
+safetensors>=0.8,<0.9

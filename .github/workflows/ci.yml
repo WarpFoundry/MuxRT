@@ -29,7 +29,7 @@ jobs:
 
       - name: Optional Python dependencies
         # torch, onnx and a CUDA GPU are not installed; tests needing them report a skip.
-        run: python -m pip install aiohttp
+        run: python -m pip install -r requirements/service.txt
 
       - name: Build all targets
         run: cargo build --workspace --all-targets --locked

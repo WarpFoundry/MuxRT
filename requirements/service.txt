@@ -1,0 +1,3 @@
+# HTTP gateway (src/products/muxrt/tools/http_api.py: native, OpenAI and Anthropic routes) and the CPU test suite.
+# The Rust binary and the bundled CPU example need only Python 3 (3.12 is tested) and its standard library.
+aiohttp>=3.9,<4

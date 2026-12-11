@@ -48,13 +48,16 @@ def main():
         (Path(tmp) / "catalog.json").write_text(catalog)
         request = {"id": "q", "model": "probe", "task": "chat", "input": {
             "messages": [{"role": "user", "content": "What is 6 times 7? Answer with the number only."}],
-            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 16}}
+            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 16, "return_usage": True}}
         done = subprocess.run([str(args.binary), "run", str(Path(tmp) / "catalog.json")], cwd=tmp,
                               input=json.dumps(request) + "\n", capture_output=True, text=True, timeout=600)
         assert done.returncode == 0, done.stderr[-2000:]
         reply = json.loads(done.stdout.splitlines()[-1])
         assert "ok" in reply, reply
         assert "42" in reply["ok"]["text"], reply["ok"]
+        usage = reply["ok"]["usage"]
+        assert usage["input_tokens"] > 0 and usage["output_tokens"] == len(reply["ok"]["token_ids"]), reply["ok"]
+        assert reply["ok"]["finish_reason"] in ("stop", "length"), reply["ok"]
         print(f"{args.checkpoint.name}: {reply['ok']['text']!r} in {reply['elapsed_ms']:.0f} ms")
 
 

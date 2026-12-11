@@ -14,7 +14,7 @@ ARCHITECTURES = (
     "Qwen3ForCausalLM",
     "Qwen3_5ForConditionalGeneration",
 )
-CHAT_FIELDS = {"messages", "tools", "max_tokens", "chat_template_kwargs", "temperature", "do_sample"}
+CHAT_FIELDS = {"messages", "tools", "max_tokens", "chat_template_kwargs", "temperature", "do_sample", "return_usage"}
 
 
 class TextWorker:
@@ -52,11 +52,11 @@ class TextWorker:
         ids = list(encoded["input_ids"])
         if not ids or type(maximum) is not int or maximum <= 0 or len(ids) + maximum > self.context:
             raise ValueError(f"prompt ({len(ids)} tokens) and max_tokens must fit context {self.context}")
-        return self.state(ids, maximum)
+        return self.state(ids, maximum, usage=data.get("return_usage", False))
 
     @staticmethod
-    def state(ids, maximum):
-        return SimpleNamespace(prompt=ids, offset=0, cache=None, generated=[], maximum=maximum)
+    def state(ids, maximum, usage=False):
+        return SimpleNamespace(prompt=ids, offset=0, cache=None, generated=[], maximum=maximum, usage=usage)
 
     def step(self, state):
         with self.torch.inference_mode():
@@ -77,6 +77,10 @@ class TextWorker:
             if token in self.eos or len(state.generated) == state.maximum:
                 report["output"] = dict(token_ids=state.generated,
                                         text=self.tokenizer.decode(state.generated, skip_special_tokens=True))
+                if state.usage:
+                    report["output"].update(
+                        usage=dict(input_tokens=len(state.prompt), output_tokens=len(state.generated)),
+                        finish_reason="stop" if token in self.eos else "length")
         return report
 
     def fixed_warmup(self, plan):

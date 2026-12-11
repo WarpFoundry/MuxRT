@@ -38,9 +38,20 @@ pub fn external_devices() -> anyhow::Result<Vec<Box<dyn DeviceProvider>>> {
         .collect()
 }
 
-/// The product's Python adapter tools (`catalog.py`, `bind_target.py`, ...).
+/// The product's Python adapter tools (`catalog.py`, `bind_target.py`, ...): the copy in the
+/// nearest ancestor of this executable that carries `src/products/muxrt/tools` (an unpacked
+/// release archive or a development checkout), else the source tree the binary was built from.
 pub fn adapter_tools() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools")
+    const RELATIVE: &str = "src/products/muxrt/tools";
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            exe.ancestors()
+                .skip(1)
+                .map(|dir| dir.join(RELATIVE))
+                .find(|tools| tools.join("catalog.py").is_file())
+        })
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools"))
 }
 
 /// Install [`builtin_devices`], then [`external_devices`], and [`adapter_tools`]. Repeated calls

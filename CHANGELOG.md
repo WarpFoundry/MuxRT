@@ -17,11 +17,28 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 - `requirements/` files that declare the Python dependencies of the HTTP gateway and the CUDA
   model workers.
 - Contributor guide, security policy and issue and pull request templates.
+- A generic Transformers decoder plugin (`src/plugins/llm/transformers`) and
+  `tools/prepare_model.py`, which packages a Hugging Face checkpoint for it; see
+  `docs/first-chat.md`.
+- The Transformers worker reports token usage and the finish reason.
+- Chat routes forward sampling fields and stop strings to the worker: `temperature`, `top_p`,
+  `seed` and `stop` on the OpenAI route; `temperature`, `top_p`, `top_k` and `stop_sequences`
+  on the Anthropic route.
+- Tag-triggered Linux x86_64 release archive with a SHA-256 checksum.
+- CI lint job: `cargo fmt --check` and `cargo clippy -D warnings`.
 
 ### Changed
 - MuxRT is licensed under the Apache License 2.0.
 - The platform layer may not import or link an inference engine; a boundary test enforces it.
-- Tests that need a missing toolkit, GPU or header report a skip instead of failing.
+- Tests that need a missing toolkit, GPU or header report a skip instead of failing; tests that
+  need the model package source checkout (`MUXRT_TEST_MODEL_PACKAGES`) skip without it.
+- `python -m tests` prints the full output of each failing module after the summary.
+- Product adapter tools are resolved relative to the executable.
+
+### Fixed
+- Two timing-dependent test failures under parallel runs: `step_budget` deadlines now allow
+  for a cold peer worker start, and `http_boundaries` waits for the asynchronous cancel
+  acknowledgement before checking resource owners.
 
 ## 0.1.0 - 2026-11-26
 

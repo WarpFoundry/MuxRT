@@ -56,3 +56,7 @@ downloaded checkpoints live in [replays/](replays/README.md) and run by hand.
 
 [docs/README.md](docs/README.md) indexes every document: guides, architecture, the
 requirements baseline and the measurement records.
+
+## License
+
+MuxRT is licensed under the [Apache License 2.0](LICENSE).

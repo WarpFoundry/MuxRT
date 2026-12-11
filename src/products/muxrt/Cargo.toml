@@ -4,6 +4,7 @@ description = "The MuxRT product: the host platform with the built-in device plu
 default-run = "muxrt"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 [lints]
 workspace = true
 [features]

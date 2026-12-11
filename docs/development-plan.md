@@ -329,12 +329,16 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 **P0（已完成）。** 许可证定为 Apache-2.0。新增 GitHub Actions CI（构建、Rust 测试、Python 测试；缺 torch、onnx 或 GPU 的用例报告跳过）、CONTRIBUTING、SECURITY、CHANGELOG 和 issue 模板。
 
 **P1 预览版 v0.2（进行中）。** 退出标准：陌生人照 README 在 30 分钟内跑通一个真实模型对话。已完成：
-- Python 依赖写入 `requirements/service.txt`（HTTP 网关和 CPU 测试）与 `requirements/cuda.txt`（torch 2.8、transformers 5.5、safetensors 0.8）。
+- Python 依赖写入 `requirements/service.txt`（HTTP 网关和 CPU 测试）与 `requirements/cuda.txt`（torch 2.8、transformers 5.5 起、safetensors 0.8、cuda-bindings 12.x）。cuda-bindings 原先漏列，干净环境的第一次 GPU 请求报 `No module named 'cuda'`（CUDA 设备插件用它预留固定内存池），已补上。
 - README 增加硬件矩阵（CUDA 已测 RTX 5060 Ti 16 GB；Intel NPU 实验性；CPU 仅示例与测试）、0.x 接口不稳定声明和安全、贡献链接。
 - 发布包：产品的 `adapter_tools()` 改为先找可执行文件祖先目录中的 `src/products/muxrt/tools`，找不到再用编译时路径。推送 `vX.Y.Z` 标签后，`release.yml` 用 `.github/scripts/package-release.sh` 打包 `bin/muxrt` 与非 Rust 的 `src/` 运行树、线性 CPU 示例、依赖与文档，生成 tar.gz 和 `.sha256`，冒烟测试后挂到草稿 release。验收方法：在 `unshare -rm` 中用 tmpfs 遮住源码树，解压后的二进制跑通了线性示例和用自带 catalog.py 生成的 Python 包目录。
 
+- 通用 Transformers 解码插件 `llm.transformers`（`src/plugins/llm/transformers/`）：按架构白名单装载 Hugging Face 检查点，单会话、eager、贪心解码；请求带 `return_usage` 时回报 `usage` 与 `finish_reason`，HTTP 网关的 OpenAI 与 Anthropic 路由因此可用。插件可以依赖 transformers，平台层不依赖。
+- 产品工具 `tools/prepare_model.py`：把检查点打成模型包（权重硬链接，预算为权重 ×1.1 + 512 MiB，可用 `--resident-mib` 覆盖）。CPU 用例 `tests/plugins/transformers_package.py`，GPU 端到端用例 `tests/harness/transformers_chat.py`。
+- 教程 `docs/first-chat.md`：从构建、建 venv、下载 Qwen3.5-0.8B、打包、生成 catalog 到 `muxrt run` 与 HTTP 对话。验收方法：用 `requirements/cuda.txt` 新建的 Python 3.12 venv（torch 2.8.0+cu128、transformers 5.27.0）逐条执行，Qwen3.5-0.8B 4.3 秒、SmolLM2-135M-Instruct 2.7 秒得到回复，`/v1/chat/completions` 返回带 usage 的结果。还没有在另一台干净机器上从零计时。
+
 剩余：
-- 用公开模型的端到端教程。阻塞点在模型包来源：要么公开 `muxrt-model-packages`（需定许可证），要么把 Transformers 回退路径（`tools/prepare_transformers.py`，已在 Qwen3.5-0.8B 上验证）并入本仓库。
+- 各模型族的原生快速路径（通用插件只作兜底），以及把 ONNX 作为设备插件的 `program_source` 格式。
 - 可选：Dockerfile。
 - 可选：CI 加 `cargo fmt --check` 与 clippy。当前有 98 处格式差异，需要单独提交一次全仓格式化。
 - 文档语言未定，新增的对外文件暂用英文。

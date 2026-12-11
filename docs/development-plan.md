@@ -323,3 +323,18 @@ NPU 设备插件可在生产图完成后返回带提交代次的输出句柄，�
 - 始终构建失败的源图会在每次启动时重新尝试。
 
 顺序为：A → B → C → D → E1 → F → E2/E3 → G，H 在每步合入时补测。新后端（AMD、昇腾、海光、Intel 等）按 A 的接口以独立插件接入，验收沿用 B–D 的用例加该设备的回放。每项合入前运行数值差分与性能基线，回退超过 2% 时先定位再合入。
+
+## 开源发布准备
+
+**P0（已完成）。** 许可证定为 Apache-2.0。新增 GitHub Actions CI（构建、Rust 测试、Python 测试；缺 torch、onnx 或 GPU 的用例报告跳过）、CONTRIBUTING、SECURITY、CHANGELOG 和 issue 模板。
+
+**P1 预览版 v0.2（进行中）。** 退出标准：陌生人照 README 在 30 分钟内跑通一个真实模型对话。已完成：
+- Python 依赖写入 `requirements/service.txt`（HTTP 网关和 CPU 测试）与 `requirements/cuda.txt`（torch 2.8、transformers 5.5、safetensors 0.8）。
+- README 增加硬件矩阵（CUDA 已测 RTX 5060 Ti 16 GB；Intel NPU 实验性；CPU 仅示例与测试）、0.x 接口不稳定声明和安全、贡献链接。
+- 发布包：产品的 `adapter_tools()` 改为先找可执行文件祖先目录中的 `src/products/muxrt/tools`，找不到再用编译时路径。推送 `vX.Y.Z` 标签后，`release.yml` 用 `.github/scripts/package-release.sh` 打包 `bin/muxrt` 与非 Rust 的 `src/` 运行树、线性 CPU 示例、依赖与文档，生成 tar.gz 和 `.sha256`，冒烟测试后挂到草稿 release。验收方法：在 `unshare -rm` 中用 tmpfs 遮住源码树，解压后的二进制跑通了线性示例和用自带 catalog.py 生成的 Python 包目录。
+
+剩余：
+- 用公开模型的端到端教程。阻塞点在模型包来源：要么公开 `muxrt-model-packages`（需定许可证），要么把 Transformers 回退路径（`tools/prepare_transformers.py`，已在 Qwen3.5-0.8B 上验证）并入本仓库。
+- 可选：Dockerfile。
+- 可选：CI 加 `cargo fmt --check` 与 clippy。当前有 98 处格式差异，需要单独提交一次全仓格式化。
+- 文档语言未定，新增的对外文件暂用英文。

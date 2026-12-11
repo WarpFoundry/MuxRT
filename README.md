@@ -52,8 +52,9 @@ tar -xzf muxrt-VERSION-linux-x86_64.tar.gz && cd muxrt-VERSION-linux-x86_64
 bin/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
 ```
 
-Next steps: [run real models](docs/running-models.md), [deploy and set memory
-quotas](docs/deployment.md), [use the SDK and HTTP API](docs/interfaces.md).
+Next steps: [chat with a Hugging Face model in 30 minutes](docs/first-chat.md), [run real
+models](docs/running-models.md), [deploy and set memory quotas](docs/deployment.md), [use the
+SDK and HTTP API](docs/interfaces.md).
 
 ## Layout
 

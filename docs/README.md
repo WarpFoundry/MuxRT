@@ -8,6 +8,7 @@ the code moves on. Superseded plans live in [archive/](archive/README.md).
 
 | Document | Read it to |
 | --- | --- |
+| [first-chat.md](first-chat.md) | Package a Hugging Face checkpoint and chat with it on one NVIDIA GPU. |
 | [running-models.md](running-models.md) | Run the CPU example, then real models; configure caching. |
 | [deployment.md](deployment.md) | Write deployment rows and set per-device memory quotas. |
 | [interfaces.md](interfaces.md) | Use the Rust SDK, the native/OpenAI/Anthropic HTTP routes and the logs. |

@@ -9,6 +9,29 @@ and device requirements. Applications drive a model through the Rust SDK, or sha
 scheduler through a local service with native, OpenAI-compatible and Anthropic-compatible
 HTTP routes.
 
+> **Status: 0.x preview.** Until 1.0, the catalog and manifest formats, the socket and
+> HTTP routes, the Rust SDK and the native step ABI may change between minor releases.
+> Breaking changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Requirements and hardware
+
+| Component | Requirement |
+|---|---|
+| OS | Linux x86_64 |
+| Build | Rust 1.88 or newer, Cargo, a C++17 compiler for native model operators |
+| Scheduler and CPU example | Python 3 standard library (3.12 is tested) |
+| HTTP gateway, test suite | `pip install -r requirements/service.txt` |
+| CUDA model workers | `pip install -r requirements/cuda.txt` (PyTorch 2.8, CUDA 12.8 driver) |
+
+| Device | State | Verified on |
+|---|---|---|
+| NVIDIA CUDA GPU | Supported; BF16 language, embedding, speech and diffusion models | RTX 5060 Ti 16 GB (sm_120) |
+| Intel NPU | Experimental; fixed-shape graphs through the `intel_vpu` driver | Core Ultra 7 265K |
+| CPU | Example and test path only | — |
+
+Other NVIDIA GPUs supported by PyTorch 2.8 are expected to work but have not been
+measured. Results are recorded in [docs/acceptance.md](docs/acceptance.md).
+
 ## Quick start
 
 With Rust, Cargo and Python 3 installed, run the bundled CPU example from the repository
@@ -56,6 +79,14 @@ downloaded checkpoints live in [replays/](replays/README.md) and run by hand.
 
 [docs/README.md](docs/README.md) indexes every document: guides, architecture, the
 requirements baseline and the measurement records.
+
+## Security and contributing
+
+Model packages, catalog adapters and device plugins run code with your user's
+permissions, and the local socket and HTTP gateway have no authentication. Read
+[SECURITY.md](SECURITY.md) before serving untrusted packages or exposing a port, and report
+vulnerabilities privately as described there. [CONTRIBUTING.md](CONTRIBUTING.md) covers the
+layer rules, build steps and commit conventions.
 
 ## License
 

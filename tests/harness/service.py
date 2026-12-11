@@ -8,6 +8,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from tests.harness import binaries
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -51,7 +52,7 @@ def trial(catalog):
     with tempfile.TemporaryDirectory() as d:
         sock = Path(d) / "muxrt.sock"
         proc = subprocess.Popen(
-            [ROOT / "target/release/muxrt", "serve", catalog, sock],
+            [binaries.muxrt(), "serve", catalog, sock],
             start_new_session=True,
         )
         try:

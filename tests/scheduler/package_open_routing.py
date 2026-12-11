@@ -10,6 +10,7 @@ from pathlib import Path
 from tests.harness.device_headroom import catalog
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
+from tests.harness import binaries
 
 MODEL = """
 from runtime.extension import PlanInputMismatch, SessionBusy
@@ -103,7 +104,7 @@ def run():
 
         sdk = subprocess.run(
             [
-                ROOT / "target/release/examples/stream_input",
+                binaries.example("stream_input"),
                 root / "catalog.json",
                 small,
             ],

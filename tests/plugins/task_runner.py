@@ -10,6 +10,7 @@ import unittest
 
 from tests.harness.service import ROOT, call
 from tests.harness.package_checkpoints import serve
+from tests.harness import binaries
 
 
 class TaskRunner(unittest.TestCase):
@@ -436,7 +437,7 @@ def load_model(context):
                         response.get("ok"), expected, response
                     )
                 # Exercise the same loaded package through the standalone Rust executor.
-                sdk = ROOT / "target/release/examples/stream_input"
+                sdk = binaries.example("stream_input")
                 job = dict(
                     id="sdk-check",
                     model="projection",

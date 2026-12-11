@@ -14,6 +14,7 @@ from onnx import TensorProto, numpy_helper
 
 from tests.harness.service import ROOT, call, chat
 from tests.harness.host_park import wait_owners
+from tests.harness import binaries
 
 
 def tensor(path):
@@ -69,7 +70,7 @@ def trial(catalog, folder):
     def busy():
         return int(counter.read_text())
     before = busy()
-    sdk = subprocess.check_output([ROOT/"target/release/examples/stream_input",catalog,npu["id"]],
+    sdk = subprocess.check_output([binaries.example("stream_input"),catalog,npu["id"]],
                                   text=True,input=json.dumps(digit)+"\n")
     output = json.loads(sdk)["ok"]["tensors"]
     after_sdk = busy()
@@ -82,7 +83,7 @@ def trial(catalog, folder):
     assert label == y.index(max(y)) and after_sdk > before
     with tempfile.TemporaryDirectory() as tmp:
         address = Path(tmp)/"service.sock"
-        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",catalog,address],start_new_session=True)
+        server = subprocess.Popen([binaries.muxrt(),"serve",catalog,address],start_new_session=True)
         try:
             for _ in range(500):
                 if address.exists(): break

@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from tests.harness.service import call as control
+from tests.harness import binaries
 
 root = Path(__file__).resolve().parents[2]
 example = root / "tests/fixtures/linear"
@@ -54,7 +55,7 @@ runpy.run_path(worker, run_name="__main__")
     manifest = folder / "catalog.json"
     manifest.write_text(json.dumps(catalog))
     address = folder / "muxrt.sock"
-    service = subprocess.Popen([root / "target/release/muxrt", "serve", manifest, address])
+    service = subprocess.Popen([binaries.muxrt(), "serve", manifest, address])
     try:
         for _ in range(200):
             if address.exists():

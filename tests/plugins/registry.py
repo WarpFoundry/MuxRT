@@ -13,6 +13,7 @@ from threading import Thread
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / "src/products/muxrt/tools"))
 from publish import publish
+from tests.harness import binaries
 
 with tempfile.TemporaryDirectory() as tmp:
     staging = Path(tmp)
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def run():
         manifest.write_text(json.dumps(catalog))
         p = subprocess.run(
-            [root / "target/release/muxrt", "run", manifest],
+            [binaries.muxrt(), "run", manifest],
             input=(model / "requests.jsonl").read_text(),
             capture_output=True,
             text=True,

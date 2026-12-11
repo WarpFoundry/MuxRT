@@ -13,6 +13,7 @@ import tempfile
 
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
+from tests.harness import binaries
 
 # Wall-clock deadlines for the competing requests. They include the peer worker's cold
 # start, which can take most of a second on a loaded machine, so they leave headroom;
@@ -114,7 +115,7 @@ def trial(root):
         direct = json.loads(
             subprocess.check_output(
                 [
-                    ROOT / "target/release/examples/stream_input",
+                    binaries.example("stream_input"),
                     case / "catalog.json",
                     plan["id"],
                 ],

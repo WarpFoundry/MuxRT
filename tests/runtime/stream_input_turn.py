@@ -61,6 +61,7 @@ def command_rows(root, ident, last_op, count=1):
 
 
 def trial():
+    from tests.harness import binaries
     from tests.harness.service import call
     from tests.harness.package_checkpoints import serve
 
@@ -94,7 +95,7 @@ def trial():
         assert all(row["op"] not in ("input", "tick") for row in ops)
         wire = [job, dict(sequence=0, data=9, end=True)]
         sdk = subprocess.check_output(
-            [ROOT / "target/release/examples/stream_input", root / "catalog.json", "stream"],
+            [binaries.example("stream_input"), root / "catalog.json", "stream"],
             text=True, input="".join(json.dumps(row) + "\n" for row in wire))
         partial, terminal = map(json.loads, sdk.splitlines())
         assert partial["partial"] == 0 and terminal["ok"] == 9

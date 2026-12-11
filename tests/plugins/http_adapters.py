@@ -10,6 +10,7 @@ from aiohttp.test_utils import TestClient, TestServer
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT / "src/products/muxrt/tools"))
 from http_api import application
+from tests.harness import binaries
 
 
 async def trial():
@@ -26,7 +27,7 @@ async def inventory(service, body):
 def error_response(error): return {"error":str(error)}
 routes = [("GET","/custom/models",inventory)]
 ''')
-        engine = subprocess.Popen([ROOT/"target/release/muxrt","serve",ROOT / "tests/fixtures/linear/catalog.json",sock])
+        engine = subprocess.Popen([binaries.muxrt(),"serve",ROOT / "tests/fixtures/linear/catalog.json",sock])
         try:
             for _ in range(200):
                 if sock.exists():break

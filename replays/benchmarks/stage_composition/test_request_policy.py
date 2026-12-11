@@ -11,13 +11,14 @@ from unittest.mock import patch
 
 from replays.benchmarks.stage_composition.panel import start_ready, validate_output_tokens
 from replays.benchmarks.stage_composition.whole_release_report import archive_traces, historical_highs, request_policy, service_trials
+from tests.harness import binaries
 from tests.harness.service import ROOT, call
 from tests.harness.package_checkpoints import measured_service
 
 
 class GenerationPolicyTest(unittest.TestCase):
     def test_receipt_identifies_the_running_service_after_launch_path_replacement(self):
-        executable = ROOT / "target/release/muxrt"
+        executable = binaries.muxrt()
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)
             launcher = folder / "launcher"

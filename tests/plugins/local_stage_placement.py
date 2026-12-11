@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from tests.harness.service import ROOT
+from tests.harness import binaries
 
 DEVICE = """
 PLUGIN_ID = "dual-queue"
@@ -287,8 +288,8 @@ def check_fallback_binds_only_eligible_providers():
         data = {"features": [3, 1, 4]}
         job = json.dumps(dict(id="opaque-call", task="score", plan=plan, input=data)) + "\n"
         env = dict(os.environ, MUXRT_CACHE=str(root / "cache"))
-        for command in ([ROOT / "target/release/muxrt", "run", catalog],
-                        [ROOT / "target/release/examples/stream_input", catalog, plan]):
+        for command in ([binaries.muxrt(), "run", catalog],
+                        [binaries.example("stream_input"), catalog, plan]):
             answer = json.loads(subprocess.check_output(command, input=job, env=env, text=True))
             assert answer.get("ok") == data, answer
 

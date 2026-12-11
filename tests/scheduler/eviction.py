@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import subprocess
+from tests.harness import binaries
 
 root = Path(__file__).resolve().parents[2]
 model = root / "tests/fixtures/linear"
@@ -19,7 +20,7 @@ with tempfile.TemporaryDirectory() as temp:
     catalog.write_text(json.dumps(cat))
     job = json.loads((model / "requests.jsonl").read_text())
     with subprocess.Popen(
-        [root / "target/release/muxrt", "run", catalog],
+        [binaries.muxrt(), "run", catalog],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,

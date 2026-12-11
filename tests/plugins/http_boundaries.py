@@ -48,8 +48,7 @@ async def trial():
             sys.executable, ROOT / "src/products/muxrt/tools/catalog.py", folder, "--python", sys.executable, "--device", "cpu:0"
         ]))
         body = {"model": "interactive", "messages": [{"role":"user", "content":"start"}], "max_tokens": 1}
-        binary = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / "release/muxrt"
-        with serve(folder, config, dict(os.environ, MUXRT_CACHE=str(folder / "cache")), binary=binary) as sock:
+        with serve(folder, config, dict(os.environ, MUXRT_CACHE=str(folder / "cache"))) as sock:
             async with TestClient(TestServer(application(sock))) as client:
                 for route in ["/v1/chat/completions", "/v1/messages"]:
                     response = await client.post(route, json=body)

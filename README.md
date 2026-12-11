@@ -77,13 +77,15 @@ how the boundaries are enforced.
 
 ```sh
 cargo test --workspace --locked          # Rust unit and integration tests
-cargo build && python3 -m tests -j 8     # every automated Python module
+cargo build --workspace --all-targets --locked   # host binary and SDK examples
+python3 -m tests -j 8                    # every automated Python module
 python3 -m unittest tests.boundaries.layers   # layer boundary check alone
 ```
 
 `python3 -m tests` runs each module in its own interpreter and reports modules that need an
 absent optional dependency (torch, onnxruntime, a system header) as skipped; pass
-`--strict` to fail on skips, or substrings to filter. Trials that need a GPU, NPU or
+`--strict` to fail on skips, or substrings to filter. Modules drive the debug build; `--profile
+release` drives a `cargo build --release --workspace --all-targets` instead. Trials that need a GPU, NPU or
 downloaded checkpoints live in [replays/](replays/README.md) and run by hand.
 
 ## Documentation

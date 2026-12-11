@@ -1,6 +1,6 @@
 """Chat with a real checkpoint through the shipped Transformers decoder and the release host.
 
-    python -m tests.harness.transformers_chat CHECKPOINT [--binary target/release/muxrt]
+    python -m tests.harness.transformers_chat CHECKPOINT [--binary PATH]
 
 Prepares a package from a local Hugging Face checkpoint whose architecture the plugin lists,
 builds a GPU catalog with this interpreter (which must have torch and transformers) and asks
@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 
+from tests.harness import binaries
 from tests.harness.service import ROOT
 
 TOOLS = ROOT / "src/products/muxrt/tools"
@@ -25,7 +26,7 @@ SKIP = 77
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("checkpoint", type=Path)
-    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/muxrt")
+    cli.add_argument("--binary", type=Path, default=binaries.muxrt())
     cli.add_argument("--work", type=Path, help="scratch directory on the checkpoint's filesystem (default: beside it)")
     args = cli.parse_args()
     try:

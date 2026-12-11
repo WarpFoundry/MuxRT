@@ -5,9 +5,10 @@ Each module under ``tests/{boundaries,plugins,runtime,scheduler}`` and each
 start worker processes or patch process-global state. A module that fails only because
 an optional heavy dependency or system header is absent is reported as skipped, not
 passed; a module may also exit with ``SKIP`` (77) after printing why, for hardware or
-toolkits it cannot find. Modules that drive the real host binary get ``--binary`` (default
-``target/debug/muxrt``); build it first with ``cargo build``. Rust tests run separately
-with ``cargo test --workspace --locked``.
+toolkits it cannot find. Modules drive the host binary and SDK examples of one cargo
+profile (``--profile``, default ``debug``); build them first with
+``cargo build --workspace --all-targets --locked`` (add ``--release`` for
+``--profile release``). Rust tests run separately with ``cargo test --workspace --locked``.
 """
 import argparse
 import os
@@ -17,6 +18,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from tests.harness import binaries
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = ("boundaries", "plugins", "runtime", "scheduler")
@@ -40,17 +43,17 @@ def modules():
             yield ".".join(f.relative_to(ROOT).with_suffix("").parts)
 
 
-def run(module, timeout, binary):
+def run(module, timeout, binary, profile):
     start = time.monotonic()
     extra = []
     if module in BINARY:
         if not binary.is_file():
-            return module, "skip", f"needs {binary} (run cargo build)", 0.0, ""
+            return module, "skip", f"needs {binary} (run {binaries.BUILD})", 0.0, ""
         extra = BINARY[module](str(binary))
     try:
         p = subprocess.run(
             [sys.executable, "-m", module, *extra], cwd=ROOT, capture_output=True, text=True,
-            timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "MUXRT_PROFILE": profile},
         )
     except subprocess.TimeoutExpired:
         return module, "FAIL", f"timed out after {timeout}s", time.monotonic() - start, ""
@@ -75,15 +78,21 @@ def main():
     cli.add_argument("filter", nargs="*", help="substrings; run only matching modules")
     cli.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1)
     cli.add_argument("--timeout", type=int, default=300)
-    cli.add_argument("--binary", type=Path, default=ROOT / "target/debug/muxrt",
-                     help="host binary for scheduler replay tests (default: %(default)s)")
+    cli.add_argument("--profile", choices=("debug", "release"), default="debug",
+                     help="cargo profile whose binaries the modules drive (default: %(default)s)")
+    cli.add_argument("--binary", type=Path,
+                     help="host binary for scheduler replay tests (default: muxrt of --profile)")
     cli.add_argument("--strict", action="store_true", help="treat skipped modules as failures")
     args = cli.parse_args()
+    binary = (args.binary or binaries.muxrt(args.profile)).resolve()
+    if not binaries.muxrt(args.profile).is_file():
+        print(f"warning: {binaries.muxrt(args.profile)} is missing; modules that drive it will fail. "
+              f"Build it with {binaries.BUILD}" + (" --release" if args.profile == "release" else ""), flush=True)
     selected = [m for m in modules() if not args.filter or any(f in m for f in args.filter)]
     counts = {"ok": 0, "skip": 0, "FAIL": 0}
     with ThreadPoolExecutor(args.jobs) as pool:
         failures = []
-        for module, status, note, took, log in pool.map(lambda m: run(m, args.timeout, args.binary.resolve()), selected):
+        for module, status, note, took, log in pool.map(lambda m: run(m, args.timeout, binary, args.profile), selected):
             counts[status] += 1
             print(f"{status:4} {module} ({took:.1f}s){'  ' + note if note else ''}", flush=True)
             if log:

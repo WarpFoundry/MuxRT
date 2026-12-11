@@ -9,10 +9,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+from tests.harness import binaries
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
 
-RELEASE = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 CPU = "cpu:0"
 SCORE = {"task": "score", "model": "probe-test", "input": {"x": 21}}
 
@@ -116,7 +116,7 @@ if __name__ == "__main__":
     plans = {p["compute"][0]: p["id"] for p in cat["plans"]}
     cat["prewarm"] = [plans["test:0"], plans[CPU]]
     set_control(control, "hang")
-    with serve(folder, cat, dict(os.environ, MUXRT_CACHE=str(folder / "cache")), binary=RELEASE / "muxrt") as sock:
+    with serve(folder, cat, dict(os.environ, MUXRT_CACHE=str(folder / "cache")), ) as sock:
         host = wait_domain(sock, CPU, lambda r: r.get("probe_state") == "ready")
         healthy = call(sock, dict(SCORE, id="healthy", devices=[CPU]))
         assert healthy["ok"] == 42 and healthy["plan"] == plans[CPU]
@@ -227,7 +227,7 @@ def continuation_trial(folder, cat, gpu, device, env, request, reference, python
     gpu.pop("step_batch")
     need = idle_free - 640
     gpu["work_mib"][device] = need
-    with serve(folder, cat, env, binary=RELEASE / "muxrt") as sock:
+    with serve(folder, cat, env, ) as sock:
         for session in ("keep", "drop"):
             partial = call(sock, dict(request, task="guided-latent", id=session))
             assert partial["partial"] == {"completed_noise_steps": 1}
@@ -299,7 +299,7 @@ def gpu_trial(folder, python):
     path.write_text(json.dumps(cat))
     reference = json.loads(
         subprocess.check_output(
-            [RELEASE / "examples/stream_input", path, gpu["id"]],
+            [binaries.example("stream_input"), path, gpu["id"]],
             input=json.dumps(dict(request, id="reference")) + "\n",
             env=env,
             text=True,
@@ -315,7 +315,7 @@ def gpu_trial(folder, python):
         + gpu["session_mib"][device]
         + gpu["batch_work_mib"][0][device]
     )
-    with serve(folder, cat, env, binary=RELEASE / "muxrt") as sock:
+    with serve(folder, cat, env, ) as sock:
         before = wait_domain(sock, device, lambda r: r["grantable_mib"] >= need)
         with ThreadPoolExecutor(1) as clients:
             with occupy_gpu(python, device.split(":", 1)[1]):

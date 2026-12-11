@@ -14,6 +14,7 @@ import numpy as np
 from tests.harness.intel_npu import sha, tensor
 from tests.harness.npu_profiles import model_package
 from tests.harness.service import ROOT
+from tests.harness import binaries
 
 
 def package(root, fixture, pair, *, batch_resident_mib=None):
@@ -84,7 +85,7 @@ def trial(fixture, pair, root):
         path.write_text(json.dumps(catalog))
         start = int(counter.read_text())
         raw = subprocess.check_output(
-            [ROOT / "target/release/muxrt", "run", path],
+            [binaries.muxrt(), "run", path],
             input="".join(json.dumps(job) + "\n" for job in jobs),
             env=env,
             text=True,

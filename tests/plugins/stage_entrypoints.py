@@ -11,6 +11,7 @@ import unittest
 
 from tests.harness.service import ROOT, call
 from tests.harness.package_checkpoints import serve
+from tests.harness import binaries
 
 
 class StageEntrypoints(unittest.TestCase):
@@ -110,7 +111,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             path.write_bytes(catalog)
             (plan,) = json.loads(catalog)["plans"]
             request = dict(id="custom", task="apply", plan=plan["id"], input=5)
-            raw = subprocess.check_output([ROOT / "target/release/examples/stream_input", path, plan["id"]],
+            raw = subprocess.check_output([binaries.example("stream_input"), path, plan["id"]],
                                           input=json.dumps(request) + "\n", text=True, env=env)
             self.assertEqual(json.loads(raw)["ok"], 12)
 
@@ -123,7 +124,7 @@ assert stage_loader(lambda plan, slots: slots)(plan) == {}
             invalid = json.loads(subprocess.check_output(command, env=env))
             path.write_text(json.dumps(invalid))
             invalid_plan = invalid["plans"][0]["id"]
-            failed = subprocess.run([ROOT / "target/release/examples/stream_input", path, invalid_plan],
+            failed = subprocess.run([binaries.example("stream_input"), path, invalid_plan],
                                     input=json.dumps(dict(request, plan=invalid_plan)) + "\n",
                                     capture_output=True, text=True, env=env)
             self.assertNotEqual(failed.returncode, 0)
@@ -204,7 +205,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
                 self.assertEqual(call(sock, request).get("ok"), 13)
                 report = call(sock, {"instances": True})["instances"][plan["id"]]["load_report"]
                 self.assertEqual(report["stage_bindings"], {"read": {"op": "site"}, "score": {"op": "site"}})
-            raw = subprocess.check_output([ROOT / "target/release/examples/stream_input", work / "catalog.json", plan["id"]],
+            raw = subprocess.check_output([binaries.example("stream_input"), work / "catalog.json", plan["id"]],
                                           env=env, input=json.dumps(request) + "\n", text=True)
             self.assertEqual(json.loads(raw)["ok"], 13)
             entries["site"]["entrypoint"] = "sensor_op:absent"
@@ -280,7 +281,7 @@ assert stage_loader(lambda plan, slots: slots["score"]["op"](4))(plan) == 12
                 self.assertEqual(receipt["plugin_warmups"], {"offset": {"ready": True, "offset": 3}})
                 self.assertEqual(receipt["stage_bindings"], {
                     "observe": {"adjust": "offset", "internal": "built-in"}, "decide": {"adjust": "offset"}})
-            sdk = ROOT / "target/release/examples/stream_input"
+            sdk = binaries.example("stream_input")
             result = subprocess.check_output([sdk, work / "catalog.json", plan["id"]],
                                              input=json.dumps(request) + "\n", text=True, env=env)
             self.assertEqual(json.loads(result)["ok"], 10)

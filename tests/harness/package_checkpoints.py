@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
+from tests.harness import binaries
 from tests.harness.service import ROOT, call, comparison_env
 
 
@@ -22,7 +23,7 @@ def _running_service(folder, config, env, binary):
     proc = subprocess.Popen(
         [binary, "serve", path, sock],
         cwd=folder,
-        env=env if binary == ROOT / "target/release/muxrt" else comparison_env(env),
+        env=env if binary == binaries.muxrt() else comparison_env(env),
         start_new_session=True,
     )
     try:
@@ -42,14 +43,14 @@ def _running_service(folder, config, env, binary):
 
 
 @contextmanager
-def serve(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
-    with _running_service(folder, config, env, binary) as (sock, _):
+def serve(folder, config, env, *, binary=None):
+    with _running_service(folder, config, env, binary or binaries.muxrt()) as (sock, _):
         yield sock
 
 
 @contextmanager
-def measured_service(folder, config, env, *, binary=ROOT / "target/release/muxrt"):
-    with _running_service(folder, config, env, binary) as (sock, process):
+def measured_service(folder, config, env, *, binary=None):
+    with _running_service(folder, config, env, binary or binaries.muxrt()) as (sock, process):
         # A rebuild can replace the launch path while the original service still runs.
         digest = sha256(Path(f"/proc/{process.pid}/exe").read_bytes()).hexdigest()
         yield sock, digest
@@ -133,7 +134,7 @@ def replay(python):
         sdk = json.loads(
             subprocess.check_output(
                 [
-                    ROOT / "target/release/examples/relocate",
+                    binaries.example("relocate"),
                     sdk_config,
                     a["id"],
                     supported["id"],
@@ -150,7 +151,7 @@ def replay(python):
         rejected_input = json.loads(
             subprocess.check_output(
                 [
-                    ROOT / "target/release/examples/relocate",
+                    binaries.example("relocate"),
                     sdk_config,
                     a["id"],
                     unsupported["id"],
@@ -165,7 +166,7 @@ def replay(python):
         assert rejected_input["equal"] and "/noise/0" in rejected_input["input_refusal"]
         strict_missing = subprocess.check_output(
             [
-                ROOT / "target/release/examples/relocate",
+                binaries.example("relocate"),
                 sdk_config,
                 a["id"],
                 required["id"],

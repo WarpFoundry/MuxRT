@@ -12,6 +12,7 @@ import wave
 from tests.harness.audio_input import open_voice, piece
 from tests.harness.four_gpu_tasks import EVIDENCE, requests
 from tests.harness.service import ROOT, call
+from tests.harness import binaries
 
 
 def wait_for_state(sock, plan_id, condition):
@@ -44,7 +45,7 @@ def replay(catalog, wav):
         json.dump(conf,manifest)
         manifest.flush()
         sock = Path(temp)/"muxrt.sock"
-        server = subprocess.Popen([ROOT/"target/release/muxrt","serve",manifest.name,sock],start_new_session=True)
+        server = subprocess.Popen([binaries.muxrt(),"serve",manifest.name,sock],start_new_session=True)
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+from tests.harness import binaries
 from tests.harness.service import ROOT
 
 sys.path[:0] = [str(ROOT / "src/platform/python"), str(ROOT / "src")]
@@ -56,7 +57,7 @@ class SpeculativePackage(unittest.TestCase):
             path = folder / "catalog.json"
             path.write_bytes(catalog)
             env = dict(os.environ, MUXRT_CACHE=str(folder / "cache"), PYTHONPATH=str(folder / "wheel"))
-            binary = os.environ.get("MUXRT_BIN", ROOT / "target/release/muxrt")
+            binary = os.environ.get("MUXRT_BIN", binaries.muxrt())
 
             def run(profile, task="generate"):
                 job = dict(id="fixture", plan=plans[profile]["id"], task=task,

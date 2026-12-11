@@ -17,6 +17,7 @@ import numpy as np
 from tests.harness.intel_npu import sha, tensor
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
+from tests.harness import binaries
 
 
 def model_package(root, fixture, pair):
@@ -213,7 +214,7 @@ def trial(fixture, pair):
         sdk = json.loads(
             subprocess.check_output(
                 [
-                    ROOT / "target/release/examples/stream_input",
+                    binaries.example("stream_input"),
                     root / "catalog.json",
                     plans["pair"]["id"],
                 ],

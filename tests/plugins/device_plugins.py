@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from tests.harness.service import ROOT
+from tests.harness import binaries
 
 
 def check_registration_update(root):
@@ -97,8 +98,8 @@ def bind_package(queue, target, release):
     catalog_file.write_text(json.dumps(catalog))
     env = dict(os.environ, MUXRT_CACHE=str(root / "gpu-cache"))
     job = json.dumps(dict(id="one", task="count", plan=plan["id"], input=2)) + "\n"
-    for entry in ([ROOT / "target/release/muxrt", "run", catalog_file],
-                  [ROOT / "target/release/examples/stream_input", catalog_file, plan["id"]]):
+    for entry in ([binaries.muxrt(), "run", catalog_file],
+                  [binaries.example("stream_input"), catalog_file, plan["id"]]):
         result = json.loads(subprocess.check_output(entry, input=job, text=True, env=env))
         assert result.get("ok") == {"value": 3, "queue": "tile:0"}, result
     failed = subprocess.run(command + ["--disable-device-plugin", "site-accelerators"],
@@ -178,8 +179,8 @@ def plans(folder,options,queues,root):
         line=json.dumps(job)+"\n"
         def execute(cmd):
             return json.loads(subprocess.check_output(cmd,input=line,text=True))["ok"]
-        service=execute([ROOT/"target/release/muxrt","run",manifest])
-        sdk=execute([ROOT/"target/release/examples/stream_input",manifest,job["plan"]])
+        service=execute([binaries.muxrt(),"run",manifest])
+        sdk=execute([binaries.example("stream_input"),manifest,job["plan"]])
         weights=json.loads((model/"weights.json").read_text())
         value=0
         for x in job["input"]["observations"]:

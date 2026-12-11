@@ -20,6 +20,7 @@ from tests.harness.package_checkpoints import serve
 
 sys.path.insert(0, str(ROOT / "src/products/muxrt/tools"))
 import build_native_plugin
+from tests.harness import binaries
 
 FIXTURES = ROOT / "tests/fixtures"
 PYTHON = sys.executable
@@ -34,7 +35,7 @@ def numpy_available():
 
 
 @unittest.skipUnless(numpy_available(), "needs numpy and tvm_ffi")
-@unittest.skipUnless((ROOT / "target/release/muxrt").exists(), "needs the release muxrt binary")
+@unittest.skipUnless((binaries.muxrt()).exists(), "needs the release muxrt binary")
 class NativeWorkerRecovery(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

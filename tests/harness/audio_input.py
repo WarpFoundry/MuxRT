@@ -11,6 +11,7 @@ import wave
 
 from tests.harness.four_gpu_tasks import requests, EVIDENCE
 from tests.harness.service import ROOT, call
+from tests.harness import binaries
 
 
 def open_voice(ident, interval=4000):
@@ -30,7 +31,7 @@ def replay(catalog, wav):
         pcm = audio.readframes(audio.getnframes())
     with tempfile.TemporaryDirectory() as temp:
         sock = Path(temp) / "muxrt.sock"
-        server = subprocess.Popen([ROOT/"target/release/muxrt", "serve", catalog, sock], start_new_session=True)
+        server = subprocess.Popen([binaries.muxrt(), "serve", catalog, sock], start_new_session=True)
         try:
             for _ in range(500):
                 if sock.exists() or server.poll() is not None:

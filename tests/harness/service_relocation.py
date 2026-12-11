@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from tests.harness.service import ROOT, call, chat
+from tests.harness import binaries
 
 
 def wait_for(sock, plan, expected):
@@ -31,7 +32,7 @@ def trial(catalog):
         json.dump(conf, manifest)
         manifest.flush()
         sock = Path(temp) / "muxrt.sock"
-        server = subprocess.Popen([ROOT/"target/release/muxrt", "serve", manifest.name, sock],
+        server = subprocess.Popen([binaries.muxrt(), "serve", manifest.name, sock],
                                   env=dict(os.environ, MUXRT_POLICY="round-robin"), start_new_session=True)
         try:
             wait_for(sock, dest, "ready")

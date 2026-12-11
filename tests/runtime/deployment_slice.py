@@ -10,6 +10,7 @@ import unittest
 
 from tests.harness.service import ROOT, call
 from tests.harness.package_checkpoints import serve
+from tests.harness import binaries
 
 
 RUNNER = """
@@ -69,7 +70,7 @@ class DeploymentSlice(unittest.TestCase):
                 self.assertEqual(catalog.get("step_slice_ms"), expected)
                 plan, = catalog["plans"]
                 sdk = subprocess.check_output(
-                    [ROOT / "target/release/examples/stream_input", dep, plan["id"]],
+                    [binaries.example("stream_input"), dep, plan["id"]],
                     input=json.dumps(job) + "\n", text=True, env=env)
                 with serve(root, config, env) as socket:
                     service = call(socket, job)["ok"]

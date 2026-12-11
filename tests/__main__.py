@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = ("boundaries", "plugins", "runtime", "scheduler")
-OPTIONAL = {"torch", "onnx", "onnxruntime", "aiohttp", "anthropic", "transformers", "openvino"}
+OPTIONAL = {"torch", "onnx", "onnxruntime", "aiohttp", "anthropic", "transformers", "openvino", "deepspec"}
 MISSING = re.compile(r"ModuleNotFoundError: No module named '([\w.]+)'")
 SKIP = 77  # exit status a module uses to report that its environment is missing
 HEADER = re.compile(r"fatal error: ([\w/.+-]+\.h(?:pp)?): ")

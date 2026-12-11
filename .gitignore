@@ -3,3 +3,11 @@
 /runs/
 __pycache__/
 /dist/
+# Created by docs/first-chat.md and local runs
+/.venv/
+/.muxrt-cache/
+/models/
+/packages/
+/catalog.json
+/serve.log
+/http.log

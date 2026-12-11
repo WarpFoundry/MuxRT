@@ -252,16 +252,18 @@ for line in sys.stdin:
             "buckets":[1,8],"files":["graph.json"],
             "memory":{"grant_bytes":grant,"high_water_bytes":high}})
     };
+    // Launch grants are shared per domain across concurrent tests; a domain of its own keeps
+    // another test's live grant from forcing a GPU process query on hosts without a driver.
     let plan = |fixed: bool| {
         let mut plan = json!({"id":"p","model":"example","tasks":["test"],"plugin":"p",
             "compute":["gpu-queue"],"max_sessions":1,
-            "resident_mib":{"cuda:test-domain":1},"work_mib":{},"session_mib":{}});
+            "resident_mib":{"cuda:step-program-domain":1},"work_mib":{},"session_mib":{}});
         if fixed {
             plan["fixed_memory"] = json!({"outside_pool_mib":0});
         }
-        json!({"version":1,"devices":{"cuda:test-domain":64},
+        json!({"version":1,"devices":{"cuda:step-program-domain":64},
             "compute_devices":{"gpu-queue":{"ready":true,"provider":"cuda",
-                "memory_domains":["cuda:test-domain"]}},
+                "memory_domains":["cuda:step-program-domain"]}},
             "plugins":{"p":{"program":"python3","args":["worker.py"]}},
             "plans":[plan]})
     };

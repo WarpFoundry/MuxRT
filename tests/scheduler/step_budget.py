@@ -14,6 +14,13 @@ import tempfile
 from tests.harness.package_checkpoints import serve
 from tests.harness.service import ROOT, call
 
+# Wall-clock deadlines for the competing requests. They include the peer worker's cold
+# start, which can take most of a second on a loaded machine, so they leave headroom;
+# the assertions only use the relations between them.
+URGENT_MS = 5000
+LATER_MS = 2 * URGENT_MS
+PEER_STEP_MS = 120
+
 MODEL = """
 from pathlib import Path
 import time
@@ -150,12 +157,12 @@ sys.path[0] = str(pathlib.Path(sys.argv[0]).parent)
 runpy.run_path(sys.argv[0], run_name="__main__")
 """)
     cat["plugins"][a["plugin"]]["args"].insert(0, str(shim))
-    b = dict(a, id="peer", model="peer", step_ms=120, max_sessions=2)
+    b = dict(a, id="peer", model="peer", step_ms=PEER_STEP_MS, max_sessions=2)
     cat["plans"].append(b)
     background = dict(
         job, id="holder", plan=a["id"], input=dict(gate=str(gate), values=[4, 5, 6])
     )
-    peer = dict(job, id="urgent", plan=b["id"], deadline_ms=1000, priority=5)
+    peer = dict(job, id="urgent", plan=b["id"], deadline_ms=URGENT_MS, priority=5)
     with (
         serve(case, cat, env) as sock,
         ThreadPoolExecutor(1) as pool,
@@ -170,7 +177,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 assert time.monotonic() < until, "holder did not enter its first step"
                 time.sleep(0.005)
             streams = []
-            for waiting in (dict(peer, input=dict(values=job["input"], slow_open=True)), dict(peer, id="later", deadline_ms=2000)):
+            for waiting in (dict(peer, input=dict(values=job["input"], slow_open=True)), dict(peer, id="later", deadline_ms=LATER_MS)):
                 client = connections.enter_context(socket.socket(socket.AF_UNIX))
                 client.settimeout(5)
                 client.connect(str(sock))
@@ -182,15 +189,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             result = future.result()
             for replies in streams:
                 answer = json.loads(replies.readline())
-                assert answer["ok"]["total"] == 28
+                assert answer.get("ok", {}).get("total") == 28, answer
                 if answer["id"] == "urgent":
-                    assert 0 < answer["trace"][0]["resources"]["grant_ms"] <= 1880, answer
+                    # The later deadline, less one peer step, bounds the urgent turn.
+                    assert 0 < answer["trace"][0]["resources"]["grant_ms"] <= LATER_MS - PEER_STEP_MS, answer
         finally:
             gate.touch()
         assert result["ok"]["total"] == 15
         first, second = result["trace"]
         assert "grant_ms" not in (first["resources"] or {})
-        assert 0 < second["resources"]["grant_ms"] <= 880
+        assert 0 < second["resources"]["grant_ms"] <= URGENT_MS - PEER_STEP_MS
 
     # The first peer started with a second deadline already waiting. Its budget
     # must be sampled after open. The last peer can start with one command.

@@ -78,6 +78,14 @@ def _module(manifest, export):
     return manifest["root"] / f"{export}.py"
 
 
+def unit_module(unit_id, export, root=ROOT):
+    """The entry file of `export` in shipped plugin unit `unit_id`."""
+    units = [m for m in shipped(root) if m["id"] == unit_id]
+    if not units or export not in units[0]["exports"]:
+        raise ValueError(f"the composition does not ship {export} from plugin {unit_id}")
+    return _module(units[0], export)
+
+
 def device_plugins(root=ROOT):
     """Built-in device provider entry files, in declaration order."""
     return tuple(_module(m, m["device"]["entry"]) for m in shipped(root) if "device" in m)

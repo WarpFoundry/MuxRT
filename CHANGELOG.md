@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes are listed here. MuxRT follows [Semantic Versioning](https://semver.org/)
+once it reaches 1.0. Before that, any 0.x release may change the worker ABI, the catalog and
+manifest formats, the Rust SDK and the HTTP routes; the release notes say what moved.
+
+## Unreleased
+
+### Added
+- Device plugins that run as separate processes over JSON lines, loaded from
+  `MUXRT_DEVICE_PLUGINS`, with device fingerprints for CUDA and Intel NPU.
+- Device program cache keyed by fingerprint, builder, source and state spec; background
+  program builds that switch in at safe points, with status and journal events.
+- Native step program ABI 1 and a CUDA shared-library worker that samples tokens and honours
+  stop ids.
+- GitHub Actions CI (Rust build and tests, Python test suite on CPU).
+- `requirements/` files that declare the Python dependencies of the HTTP gateway and the CUDA
+  model workers.
+- Contributor guide, security policy and issue and pull request templates.
+
+### Changed
+- MuxRT is licensed under the Apache License 2.0.
+- The platform layer may not import or link an inference engine; a boundary test enforces it.
+- Tests that need a missing toolkit, GPU or header report a skip instead of failing.
+
+## 0.1.0 - 2026-11-26
+
+First tagged snapshot: the Rust scheduler and SDK, the shared local service, Python worker
+runtime, CUDA and Intel NPU device paths, and the HTTP gateway.

@@ -19,13 +19,13 @@ change and say which module it touches.
 Linux, Rust 1.88.0 and Python 3.12 are tested. Install the Python test dependency first:
 
 ```sh
-python3 -m pip install -r requirements/service.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements/service.txt
 cargo build --workspace --all-targets --locked
 cargo test --workspace --locked
-python3 -m tests -j 8
+.venv/bin/python -m tests -j 8
 ```
 
-`python3 -m tests` reports modules that need an absent GPU, toolkit or optional package as
+`python -m tests` reports modules that need an absent GPU, toolkit or optional package as
 skipped. CI runs the same three commands on a CPU-only runner. Hardware trials live in
 [replays/](replays/README.md); if your change affects a device path, run the relevant replay and
 paste the result in the pull request.

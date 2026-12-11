@@ -85,6 +85,7 @@ fn declared(source: &Value) -> Result<Declared> {
     })
 }
 
+#[allow(clippy::large_enum_variant)] // A local return value, consumed immediately.
 enum Chosen {
     Program(Plugin, PathBuf),
     Building(BackgroundBuild, String),

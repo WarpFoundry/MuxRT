@@ -39,7 +39,7 @@ fn done(d: &mut Dispatcher, a: &Action, finished: bool) {
             telemetry: Default::default(),
             phase: "step".into(),
             tokens: 1,
-            output: finished.then(|| json!(true)),
+            output: finished.then_some(json!(true)),
         },
         1.,
     );

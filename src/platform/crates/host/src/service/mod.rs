@@ -49,7 +49,8 @@ enum Event {
     Models(Reply),
     StartModel(String, Reply),
     StopModel(String, Reply),
-    Profiled(usize, contracts::Plan, crate::profile::Report),
+    // Boxed: every event crosses the actor channel at the size of the largest variant.
+    Profiled(usize, Box<contracts::Plan>, Box<crate::profile::Report>),
     TierMeasured(usize, String, Result<contracts::TierObservation, String>),
     Instances(Reply),
     Resources(Reply),

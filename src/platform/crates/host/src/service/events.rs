@@ -211,7 +211,7 @@ pub(super) fn event(
         }
         Event::Profiled(i, p, report) => {
             actors.remove(&i);
-            core.profiled(i, p, report.receipt());
+            core.profiled(i, *p, report.receipt());
             for (id, cause) in core.take_unroutable_after_loss(i) {
                 deliver(journal, clients, &id, json!({"error":cause}));
             }

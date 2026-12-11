@@ -808,7 +808,7 @@ impl Dispatcher {
 
     /// Merge timed rows by latest start with FIFO ordinary rows in the same priority/aging cohort.
     /// Lending covers one turn. Admission is re-evaluated when the device reaches a safe point.
-    pub(super) fn order_deadlines<'a>(&self, group: &mut [(QueueRank, &'a Entry)], now: Instant) {
+    pub(super) fn order_deadlines(&self, group: &mut [(QueueRank, &Entry)], now: Instant) {
         if group.len() < 2 || !group.iter().any(|(_, e)| e.scheduling_ms(now).is_some()) {
             return;
         }

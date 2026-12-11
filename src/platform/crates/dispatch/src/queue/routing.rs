@@ -290,7 +290,7 @@ impl Dispatcher {
     // Only compare tickets for the same queue. An unresolved placement leaves the
     // cohort in arrival order. Missing timing on a known queue affects that queue alone.
     // Session slots and headroom are checked by admission when it tries each entry.
-    fn order_measured_opens<'a>(&self, cohort: &mut [(QueueRank, &'a Entry)]) {
+    fn order_measured_opens(&self, cohort: &mut [(QueueRank, &Entry)]) {
         if cohort.len() < 2 {
             return;
         }

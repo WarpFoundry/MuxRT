@@ -499,6 +499,7 @@ impl ProgramReceipt {
 
 /// Whether a plan runs a generated program or the generic operator path.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)] // Returned once per load; never stored or queued.
 pub enum ProgramChoice {
     Program {
         plugin: Plugin,
@@ -541,6 +542,7 @@ pub fn choose_program(
 }
 
 /// Builds `source` for `domain` with the first builder of `provider` that reads its format.
+#[allow(clippy::too_many_arguments)] // Each argument is an independent input of one build.
 pub fn build_program(
     provider: &dyn DeviceProvider,
     domain: &str,

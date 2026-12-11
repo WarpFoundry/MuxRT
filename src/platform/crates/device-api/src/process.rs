@@ -296,7 +296,7 @@ impl ProgramExecutor for ProcessPlugin {
             REQUEST_SECONDS,
             &mut |_| Ok(()),
         )?;
-        Ok(serde_json::from_value(worker).context("bound worker command")?)
+        serde_json::from_value(worker).context("bound worker command")
     }
 }
 

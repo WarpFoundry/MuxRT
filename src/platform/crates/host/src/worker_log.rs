@@ -50,6 +50,8 @@ impl WorkerLog {
         since: Instant,
     ) {
         // snapshot_command is public. A caller-supplied operation name is not a log field.
+        #[allow(clippy::manual_unwrap_or)]
+        // An allowlist, not a default: unknown names become "other".
         let op = match q["op"].as_str() {
             Some(
                 op @ ("hello" | "load" | "warmup_plugin" | "warmup" | "unload" | "open"
@@ -75,16 +77,15 @@ impl WorkerLog {
         };
         let level = if status != "ok" {
             Level::Error
-        } else if op == "tick"
-            && data.is_some_and(|v| v["output"].is_null() && v["input_boundary"].is_null())
+        } else if (op == "tick"
+            && data.is_some_and(|v| v["output"].is_null() && v["input_boundary"].is_null()))
+            || (op == "tick_batch"
+                && data.and_then(Value::as_array).is_some_and(|rows| {
+                    rows.iter()
+                        .all(|r| r["ok"]["output"].is_null() && r["ok"]["input_boundary"].is_null())
+                }))
         {
-            Level::Debug
-        } else if op == "tick_batch"
-            && data.and_then(Value::as_array).is_some_and(|rows| {
-                rows.iter()
-                    .all(|r| r["ok"]["output"].is_null() && r["ok"]["input_boundary"].is_null())
-            })
-        {
+            // An idle tick carries neither output nor an input boundary.
             Level::Debug
         } else {
             Level::Info

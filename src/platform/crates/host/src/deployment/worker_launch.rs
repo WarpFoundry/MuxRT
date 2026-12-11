@@ -108,6 +108,7 @@ pub(super) fn interpreter(worker_python: Option<&Path>, extension: &Value) -> Pa
 }
 
 /// Command and options for the two Python workers. Returns `(plugin, command, options)`.
+#[allow(clippy::too_many_arguments)] // Mirrors the worker command line, one argument per field.
 pub(super) fn python_worker(
     kind: &Worker,
     target: &Map<String, Value>,

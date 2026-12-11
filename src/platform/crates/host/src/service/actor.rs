@@ -112,8 +112,8 @@ impl Actor {
                     let event = match result {
                         Ok(report) => Event::Profiled(
                             index,
-                            crate::profile::apply(&cat.plans[index], &report),
-                            report,
+                            Box::new(crate::profile::apply(&cat.plans[index], &report)),
+                            Box::new(report),
                         ),
                         Err(error) if error.is::<crate::launch::LaunchDenied>() => {
                             Event::LaunchDenied(

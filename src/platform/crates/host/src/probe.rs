@@ -48,8 +48,7 @@ pub fn provider_sample<T: serde::de::DeserializeOwned>(
             stderr.trim().chars().take(512).collect::<String>()
         );
     }
-    Ok(serde_json::from_slice(&out.stdout)
-        .with_context(|| format!("invalid {kind} probe result"))?)
+    serde_json::from_slice(&out.stdout).with_context(|| format!("invalid {kind} probe result"))
 }
 
 /// Each provider has one serial sampler. Several receipts while it is busy need only one wake-up.

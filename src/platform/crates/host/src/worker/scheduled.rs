@@ -102,7 +102,7 @@ impl Instance {
                     }
                 }
                 // Every image is in supervisor memory. The actor reaps this worker before acknowledgment.
-                return Ok(Outcome::Parked(images));
+                Ok(Outcome::Parked(images))
             }
             Action::RenewAndStep {
                 start,
@@ -116,19 +116,19 @@ impl Instance {
                 if !self.renew_resident(domain, object, *mib)? {
                     return Ok(Outcome::RenewalDeclined);
                 }
-                return self.execute(
+                self.execute(
                     InstanceCommand::Step {
                         id,
                         start: start.as_deref(),
                     },
                     budget,
-                );
+                )
             }
             Action::GrowAndStep {
                 id, domain, mib, ..
             } => {
                 self.execute(InstanceCommand::GrowCache { domain, mib: *mib }, None)?;
-                return self.execute(InstanceCommand::Step { id, start: None }, budget);
+                self.execute(InstanceCommand::Step { id, start: None }, budget)
             }
             Action::Restore(task) => {
                 for (domain, mib) in &task.growth {
@@ -179,21 +179,17 @@ impl Instance {
                     expected,
                     &mut metadata,
                 )?;
-                return Ok(match restored {
+                Ok(match restored {
                     Ok(report) => Outcome::Restored(report),
                     Err(reason) => match metadata.session_owner {
                         Some(owner) => Outcome::SessionBusy { owner, reason },
                         None => Outcome::Rejected(RequestFailure::InvalidRequest(reason)),
                     },
-                });
+                })
             }
-            Action::Prepare { .. } => {
-                return Err(anyhow!("release preparation belongs to the host"))
-            }
-            Action::Consolidate(_) => {
-                return Err(anyhow!("migration requires two admitted workers"))
-            }
-            Action::Prewarm { .. } => return Ok(Outcome::Ready(p.warmup_report.clone())),
+            Action::Prepare { .. } => Err(anyhow!("release preparation belongs to the host")),
+            Action::Consolidate(_) => Err(anyhow!("migration requires two admitted workers")),
+            Action::Prewarm { .. } => Ok(Outcome::Ready(p.warmup_report.clone())),
             Action::Batch {
                 jobs,
                 resume,
@@ -234,10 +230,10 @@ impl Instance {
                         items.push(Ok(p))
                     }
                 }
-                return Ok(match batch_report {
+                Ok(match batch_report {
                     Some(report) => Outcome::ReportedBatch(items, report),
                     None => Outcome::Batch(items),
-                });
+                })
             }
             Action::Step { id, start, .. } => self.execute(
                 InstanceCommand::Step {

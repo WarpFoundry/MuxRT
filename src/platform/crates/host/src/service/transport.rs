@@ -66,12 +66,10 @@ fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
                 .context("response_target_ms must be a positive integer")?,
             reply,
         )
+    } else if let Some(job) = v.get_mut("submit") {
+        Event::Submit(inference(job.take())?, reply, true)
     } else {
-        if let Some(job) = v.get_mut("submit") {
-            Event::Submit(inference(job.take())?, reply, true)
-        } else {
-            Event::Submit(inference(v)?, reply, false)
-        }
+        Event::Submit(inference(v)?, reply, false)
     };
     tx.send(event).map_err(|_| anyhow!("dispatcher stopped"))
 }

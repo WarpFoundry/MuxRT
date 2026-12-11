@@ -241,6 +241,7 @@ fn envelope(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // Each argument is an independent input of one binding.
 pub fn bind(
     entry: &Entry,
     id: &str,

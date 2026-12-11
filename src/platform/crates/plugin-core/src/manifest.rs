@@ -126,7 +126,7 @@ impl Manifest {
             ensure!(types.insert(t), "plugin {id} serves model type {t} twice");
         }
         ensure!(
-            !types.contains(&ANY_MODEL_TYPE.to_owned()) || types.len() == 1,
+            !types.iter().any(|t| t.as_str() == ANY_MODEL_TYPE) || types.len() == 1,
             "plugin {id} serves every model type; {ANY_MODEL_TYPE:?} must stand alone"
         );
         ensure!(!self.exports.is_empty(), "plugin {id} exports nothing");

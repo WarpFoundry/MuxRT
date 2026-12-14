@@ -25,6 +25,7 @@ use std::{
 /// build started on a cache miss.
 pub(crate) struct Selection {
     pub plugin: Plugin,
+    pub expected: Option<device_api::ProgramManifest>,
     pub evidence: Value,
     pub build: Option<BackgroundBuild>,
 }
@@ -87,7 +88,7 @@ fn declared(source: &Value) -> Result<Declared> {
 
 #[allow(clippy::large_enum_variant)] // A local return value, consumed immediately.
 enum Chosen {
-    Program(Plugin, PathBuf),
+    Program(Plugin, PathBuf, device_api::ProgramManifest),
     Building(BackgroundBuild, String),
 }
 
@@ -139,23 +140,28 @@ fn select_in(
             .context("the program cache returned no directory")?;
         let worker_plan = serde_json::to_value(plan)?;
         match choose_program(provider, domain, &dir, &state_spec, &buckets, &worker_plan) {
-            ProgramChoice::Program { mut plugin, .. } => {
+            ProgramChoice::Program {
+                mut plugin,
+                manifest,
+            } => {
                 if let Some(domain) = pool.filter(|_| plan.fixed_memory.is_some()) {
                     configure_fixed_pool_in(providers, &mut plugin, domain)?;
                 }
-                Ok(Chosen::Program(plugin, dir))
+                Ok(Chosen::Program(plugin, dir, manifest))
             }
             ProgramChoice::Fallback { reason } => bail!(reason),
         }
     })();
     match chosen {
-        Ok(Chosen::Program(plugin, dir)) => Selection {
+        Ok(Chosen::Program(plugin, dir, manifest)) => Selection {
             plugin,
+            expected: Some(manifest),
             evidence: json!({"choice": "program", "program": dir, "cache": cache}),
             build: None,
         },
         Ok(Chosen::Building(build, reason)) => Selection {
             plugin: generic,
+            expected: None,
             evidence: json!({
                 "choice": "fallback",
                 "reason": format!("{reason}; building in the background"),
@@ -166,6 +172,7 @@ fn select_in(
         },
         Err(e) => Selection {
             plugin: generic,
+            expected: None,
             evidence: json!({"choice": "fallback", "reason": format!("{e:#}"), "cache": cache}),
             build: None,
         },
@@ -222,6 +229,7 @@ mod tests {
     }
 
     fn reason(s: &Selection) -> String {
+        assert!(s.expected.is_none());
         assert_eq!(s.plugin.program, PathBuf::from("generic-worker"));
         assert_eq!(s.evidence["choice"], "fallback", "{}", s.evidence);
         s.evidence["reason"].as_str().unwrap().to_owned()
@@ -246,6 +254,11 @@ mod tests {
         assert_eq!(second.evidence["choice"], "program", "{}", second.evidence);
         assert_eq!(second.evidence["cache"]["outcome"], "hit");
         assert!(second.build.is_none());
+        let dir = Path::new(second.evidence["program"].as_str().unwrap());
+        assert_eq!(
+            second.expected,
+            Some(device_api::ProgramManifest::read(dir).unwrap())
+        );
         assert_eq!(second.plugin.program, PathBuf::from("/bin/program-worker"));
         let plan_arg = second
             .plugin

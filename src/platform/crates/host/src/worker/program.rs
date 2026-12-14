@@ -37,13 +37,23 @@ fn program_domain<'a>(peak: &'a Memory, pool: Option<&str>, memory: &Value) -> R
 pub(super) fn check_program_receipt(
     load: &Value,
     plan: &Plan,
-    peak: &Memory,
-    pool_domain: Option<&str>,
-    ready: &Value,
-) -> Result<()> {
+    expected: Option<&device_api::ProgramManifest>,
+    grant: Option<(&Memory, Option<&str>)>,
+) -> Result<Option<u64>> {
     let Some(report) = load.get("program") else {
-        return Ok(());
+        ensure!(
+            expected.is_none(),
+            "worker omitted selected program receipt for {}",
+            plan.id
+        );
+        return Ok(None);
     };
+    let (peak, pool_domain) = grant.with_context(|| {
+        format!(
+            "worker loaded a step program for {} without a fixed memory grant",
+            plan.id
+        )
+    })?;
     let receipt = device_api::ProgramReceipt::from_json(report)
         .with_context(|| format!("step program receipt for {}", plan.id))?;
     let digest = plan
@@ -51,7 +61,7 @@ pub(super) fn check_program_receipt(
         .as_ref()
         .map(|spec| device_api::program::sha256(spec.canonical().as_bytes()));
     receipt
-        .check(None, digest.as_deref())
+        .check(expected, digest.as_deref())
         .with_context(|| format!("step program receipt for {}", plan.id))?;
     let domain = program_domain(peak, pool_domain, &report["memory"])?;
     let mib = peak[domain];
@@ -66,12 +76,16 @@ pub(super) fn check_program_receipt(
             "step program for {} was granted {} bytes, more than the {mib} MiB peak on {domain} allows after reserving {outside} MiB",
             plan.id, receipt.grant_bytes
         );
+    Ok(Some(receipt.grant_bytes))
+}
+
+/// The device can confirm a tighter pool limit only after initialization.
+pub(super) fn check_pool_limit(bytes: u64, ready: &Value) -> Result<()> {
     if let Some(limit) = ready.get("pool_limit_bytes") {
         let limit = limit.as_u64().context("invalid fixed pool byte limit")?;
         ensure!(
-            receipt.grant_bytes <= limit,
-            "step program for {} exceeds the {limit} byte pool limit",
-            plan.id
+            bytes <= limit,
+            "step program exceeds the {limit} byte pool limit"
         );
     }
     Ok(())
@@ -81,6 +95,45 @@ pub(super) fn check_program_receipt(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn selected_program_must_confirm_its_identity_before_warmup() {
+        let plan: Plan = serde_json::from_value(json!({
+            "id":"p","plugin":"w","model":"m","tasks":["test"],"compute":["q"],
+            "resident_mib":{"device":1},"work_mib":{},"session_mib":{},
+            "fixed_memory":{"outside_pool_mib":0},"max_sessions":1
+        }))
+        .unwrap();
+        let expected = device_api::ProgramManifest::from_json(&json!({
+            "abi":1,"format":"f","builder":"b","builder_version":"1","fingerprint":"dev",
+            "source_digest":"source","state_spec_digest":"layout","buckets":[1],"files":["graph"]
+        }))
+        .unwrap();
+        let peak = plan.fixed_peak();
+        let grant = Some((&peak, None));
+        let check = |load: &Value| check_program_receipt(load, &plan, Some(&expected), grant);
+        assert!(check(&json!({})).is_err());
+        assert_eq!(
+            check_program_receipt(&json!({}), &plan, None, grant).unwrap(),
+            None
+        );
+        let mut load = json!({"program":expected.to_json()});
+        load["program"]["memory"] = json!({"grant_bytes":1024,"high_water_bytes":512});
+        assert_eq!(check(&load).unwrap(), Some(1024));
+        for (key, value) in [
+            ("source_digest", json!("other")),
+            ("fingerprint", json!("other")),
+            ("builder_version", json!("2")),
+            ("buckets", json!([2])),
+        ] {
+            let mut changed = load.clone();
+            changed["program"][key] = value;
+            let err = check(&changed).unwrap_err();
+            assert!(format!("{err:#}").contains("different program"), "{err:#}");
+        }
+        assert!(check_pool_limit(1024, &json!({"pool_limit_bytes":1023})).is_err());
+        check_pool_limit(1024, &json!({"pool_limit_bytes":1024})).unwrap();
+    }
 
     #[test]
     fn separate_domains_are_never_combined_or_silently_substituted() {

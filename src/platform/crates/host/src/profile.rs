@@ -340,7 +340,7 @@ pub fn calibrate(
         install::materialize(&cat.plugins[&plan.plugin], plan, root, Some(d))?;
     let mut peer = Peer::start(&program, &installed, root, WorkerLog::new(journal, plan))?;
     let initial = sample(&mut peer, d, true)?;
-    peer.load_model(&installed)?;
+    peer.load_model(&installed, None, None)?;
     let load = sample(&mut peer, d, false)?;
     let mut report = Report {
         key,

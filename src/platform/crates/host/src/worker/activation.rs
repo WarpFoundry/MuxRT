@@ -2,19 +2,20 @@
 use super::Peer;
 use anyhow::{anyhow, ensure, Context, Result};
 use contracts::Plan;
+use device_api::ProgramManifest;
 use plugin_core::load::{Expectation, Pending};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 impl Peer {
-    pub(super) fn activate(&mut self, mut plan: Plan, pool_domain: Option<&str>) -> Result<()> {
+    pub(super) fn activate(
+        &mut self,
+        mut plan: Plan,
+        pool_domain: Option<&str>,
+        expected: Option<&ProgramManifest>,
+    ) -> Result<()> {
         let Some(fixed) = &plan.fixed_memory else {
-            self.load_model(&plan)?;
-            ensure!(
-                self.load_report.get("program").is_none(),
-                "worker loaded a step program for {} without a fixed memory grant",
-                plan.id
-            );
+            self.load_model(&plan, expected, None)?;
             return Ok(());
         };
         let peak = plan.fixed_peak();
@@ -39,7 +40,7 @@ impl Peer {
                 "outside_pool_mib":fixed.outside_pool_mib}),
             )?;
         }
-        self.load_model(&plan)?;
+        let program_bytes = self.load_model(&plan, expected, Some((&peak, pool_domain)))?;
         if let Some(profile) = &plan.memory_profile {
             for (i, case) in profile.cases.iter().enumerate() {
                 crate::profile::run_case(self, &plan, i, case)
@@ -51,13 +52,9 @@ impl Peer {
             receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
             "worker cannot confirm physical backing"
         );
-        super::program::check_program_receipt(
-            &self.load_report,
-            &plan,
-            &peak,
-            pool_domain,
-            &receipt,
-        )?;
+        if let Some(bytes) = program_bytes {
+            super::program::check_pool_limit(bytes, &receipt)?;
+        }
         self.record_load_evidence(
             "fixed_memory",
             json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
@@ -83,7 +80,12 @@ impl Peer {
         Ok(receipt)
     }
 
-    pub(crate) fn load_model(&mut self, plan: &Plan) -> Result<()> {
+    pub(crate) fn load_model(
+        &mut self,
+        plan: &Plan,
+        expected: Option<&ProgramManifest>,
+        grant: Option<(&contracts::Memory, Option<&str>)>,
+    ) -> Result<Option<u64>> {
         let mut command = json!({"op":"load","plan":plan});
         if !plan.plugin_warmup_cases.is_empty() {
             command["plan"]
@@ -123,6 +125,8 @@ impl Peer {
             .collect();
         self.load_report = self.checked(command)?;
         pending.confirm_load(&self.load_report)?;
+        let program_bytes =
+            super::program::check_program_receipt(&self.load_report, plan, expected, grant)?;
         if let Some(report) = self.load_report.as_object_mut() {
             // Publish host-owned evidence only after this activation completes its checks.
             pending.scrub(report);
@@ -165,6 +169,6 @@ impl Peer {
                 Value::Object(active.probe_receipts.into_iter().collect()),
             );
         }
-        Ok(())
+        Ok(program_bytes)
     }
 }

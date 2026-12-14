@@ -1,0 +1,62 @@
+#include <muxrt/paged_attention.cuh>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+
+void check(cudaError_t rc) {
+    if (rc != cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
+}
+template<class T>
+T* managed(size_t n) {
+    T* ptr;
+    check(cudaMallocManaged(&ptr, n * sizeof(T)));
+    return ptr;
+}
+
+int main() {
+    constexpr int D = 64, H = 4, K = 2, N = 13, W = 3;
+    auto pos = managed<muxrt::cuda::Position>(N);
+    auto ids = managed<uint32_t>(5);
+    auto q = managed<float>(N*H*D), out = managed<float>(N*H*D);
+    auto k = managed<float>(N*K*D), v = managed<float>(N*K*D);
+    auto kp = managed<float>(5*W*K*D), vp = managed<float>(5*W*K*D);
+    for (int i=0; i<5; ++i) ids[i] = (2*i + 1) % 5;
+    // Two sequences of 8 and 5 tokens, interleaved in the first launch.
+    for (unsigned i=0; i<N; ++i) {
+        pos[i] = i < 10 ? muxrt::cuda::Position{3*(i%2), i/2} : muxrt::cuda::Position{0,i-5};
+        for (int j=0; j<H*D; ++j) q[i*H*D+j] = sin(0.1*(i*13+j));
+        for (int j=0; j<K*D; ++j) {
+            k[i*K*D+j] = cos(0.15*(i*7+j));
+            v[i*K*D+j] = sin(0.2*(i*23+j));
+        }
+    }
+    auto launch = [&](int begin, int count, int heads) {
+        return muxrt::cuda::paged_attention<D>(pos+begin, ids, W, q+begin*H*D, k+begin*K*D,
+                v+begin*K*D, kp, vp, out+begin*H*D, count, heads, K);
+    };
+    assert(launch(0,10,3) == cudaErrorInvalidValue);
+    check(launch(0,10,H));
+    check(launch(10,3,H));
+    check(cudaDeviceSynchronize());
+    double error = 0;
+    for (int i=0; i<N; ++i) for (int h=0; h<H; ++h) {
+        double denom=0, total[D]={};
+        for (int j=0; j<=i; ++j) if (pos[j].table == pos[i].table) {
+            const int at = (j*K+h/(H/K))*D;
+            double score=0;
+            for (int d=0; d<D; ++d) score += double(q[(i*H+h)*D+d])*k[at+d];
+            const double weight = exp(score/sqrt(double(D)));
+            denom += weight;
+            for (int d=0; d<D; ++d) total[d] += weight*v[at+d];
+        }
+        for (int d=0; d<D; ++d) {
+            const auto diff = fabs(total[d]/denom - out[(i*H+h)*D+d]);
+            assert(diff < 2e-5);
+            error = fmax(error,diff);
+        }
+    }
+    printf("maximum absolute error %.9g\n",error);
+    check(cudaFree(pos)); check(cudaFree(ids)); check(cudaFree(q)); check(cudaFree(out));
+    check(cudaFree(k)); check(cudaFree(v)); check(cudaFree(kp)); check(cudaFree(vp));
+}

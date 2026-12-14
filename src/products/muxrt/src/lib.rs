@@ -3,6 +3,7 @@
 //! The platform (`muxrt-host`) never names a device family. This crate chooses which device
 //! plugins ship and installs them, together with the directory of its Python adapter tools;
 //! embedders call [`install_builtin_devices`] once before loading a catalog.
+mod composition;
 pub use muxrt_host::*;
 
 use device_api::DeviceProvider;
@@ -59,6 +60,7 @@ pub fn adapter_tools() -> std::path::PathBuf {
 /// after the first successful one are no-ops.
 pub fn install_builtin_devices() -> anyhow::Result<()> {
     muxrt_host::install_adapter_tools(adapter_tools());
+    muxrt_host::install_module_check(composition::check_module);
     static ONCE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
     ONCE.get_or_init(|| {
         let install = || -> anyhow::Result<()> {

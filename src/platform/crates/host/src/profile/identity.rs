@@ -1,5 +1,5 @@
 //! Identity for persistent memory measurements. Launchers may supply their own version probe.
-use crate::{install, probe};
+use crate::{install, installed_modules::adapter_modules, probe};
 use anyhow::{Context, Result};
 use contracts::{Catalog, Plan, Plugin};
 use rustix::fs::{accessat, Access, AtFlags, CWD};
@@ -148,29 +148,7 @@ pub(super) fn cache_file(
         None => (Vec::new(), false),
     };
     modules.extend(memory_provider);
-    if let (Some(entries), Some(stages)) = (
-        plan.options["stage_entrypoints"].as_object(),
-        &plan.stage_composition,
-    ) {
-        for slots in stages.resolve(&plan.compute)?.into_values() {
-            for provider in slots.into_values() {
-                if let Some(entry) = entries
-                    .get(&provider)
-                    .filter(|e| e["source"] == "installed")
-                {
-                    let (module, _) = entry["entrypoint"]
-                        .as_str()
-                        .and_then(|s| s.split_once(':'))
-                        .with_context(|| {
-                            format!("missing installed stage entrypoint for {provider}")
-                        })?;
-                    if !modules.iter().any(|m| m == module) {
-                        modules.push(module.to_owned());
-                    }
-                }
-            }
-        }
-    }
+    crate::installed_modules::append_stages(plan, &mut modules)?;
     let mut reusable = declarations_known && dependencies.is_empty() && modules.is_empty();
     if let Some(args) = identity_args {
         // A released launcher or argument may be unavailable before acquisition.
@@ -218,24 +196,6 @@ pub(super) fn cache_file(
         (command_known && reusable)
             .then(|| dir.join("memory-profiles").join(format!("{key}.json"))),
     ))
-}
-
-/// Modules the worker imports from its own interpreter, read through the typed exports.
-/// `None` when the legacy declarations do not parse.
-fn adapter_modules(plan: &Plan) -> Option<Vec<String>> {
-    let exported =
-        plugin_core::legacy::exports(&plan.options, plan.result_encoder.as_deref()).ok()?;
-    Some(
-        exported
-            .iter()
-            .filter(|d| {
-                d.provider.is_none()
-                    && (d.source == plugin_core::legacy::Source::Installed
-                        || d.contract.name == "result.encoder")
-            })
-            .filter_map(|d| d.module().map(str::to_owned))
-            .collect(),
-    )
 }
 
 #[cfg(test)]

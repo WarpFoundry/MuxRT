@@ -39,11 +39,12 @@ contracts = { path = "../../platform/crates/contracts" }
 muxrt-device-cuda = { path = "../../plugins/devices/cuda/native" }
 muxrt-device-intel-npu = { path = "../../plugins/devices/intel_npu/native", optional = true }
 
-[dev-dependencies]
+plugin-core = { path = "../../platform/crates/plugin-core" }
 serde_json.workspace = true
+
+[dev-dependencies]
 tempfile = "3"
 dispatch = { path = "../../platform/crates/dispatch" }
-plugin-core = { path = "../../platform/crates/plugin-core" }
 
 [[bench]]
 name = "resumed_batch_pipe"

@@ -770,3 +770,9 @@ standard library. The encoder declares its native implementation module
 the encoder includes that implementation in the memory measurement identity.
 
 For a DSpark stage, a verifier that implements `verify_prefix(ids, graph_width)` can complete the last output token from the pending anchor. The verifier owns any padding, causal masking and fixed graph shape. The decoder records one target verification and zero proposals for that turn. A verifier exposing only `verify` keeps its existing proposal path. For a two-token request using this capability, the target can prefill without returning draft hidden states. The session yields after prefill and completes the second token without allocating a draft cache. For longer requests, the decoder keeps the pending token in the session's private draft input row across yields. The terminal output follows the normal worker step and the session releases its verifier through the usual close hook.
+
+### Installed modules in a trimmed distribution
+
+The SDK, service and profiling host check installed modules under `plugins.*` against the product composition and the owning unit’s public exports before starting a worker. The check covers runner adapters, selected stage entrypoints and result encoders. A dormant stage provider does not require installation. A missing unit rejects the affected launch even if an old copy of the module remains importable. External wheels in other namespaces keep interpreter lookup. Release-local code remains part of its verified package.
+
+[Composition regression](../tests/plugins/trimmed_composition.py) runs the lookup decoder, removes its unit from a temporary product composition, then checks ordinary generation, failed activation and the original worker PID.

@@ -3,6 +3,8 @@
 pub mod cli;
 mod deployment;
 mod install;
+mod installed_modules;
+pub use installed_modules::install_module_check;
 #[cfg(feature = "scheduler")]
 mod service;
 mod settings;

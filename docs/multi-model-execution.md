@@ -268,7 +268,7 @@ Access protocols and logs span these owners. Propagate request, session, instanc
 
 ## Loading and composition
 
-Resolve one executable package per configured model and compatible device. Prefer the hardware-specific package containing architecture, weights and operators. Allow the configured optional Transformers fallback when a matching optimized package is unavailable. A native package can provide its own operators and runner without loading Python or Transformers. Use GPU by default, honor explicit NPU placement, and consider alternate devices only when deployment policy permits them.
+Resolve one executable package per configured model and compatible device. Prefer the hardware-specific package containing architecture, weights and operators. Allow the configured optional Transformers fallback when a matching optimized package is unavailable. A native package can provide its own operators and runner without loading Python or Transformers. The first release targets one NVIDIA CUDA GPU. Existing NPU and cross-device results document experiments outside the release criteria.
 
 The package declares a task entrypoint, supported input bounds and optional execution profiles. A task label can provide a default adapter. The executable contract and capabilities determine the actual combination. Bind and validate it at worker startup. Keep direct function calls, tensors and kernel sequences inside the worker. The folder for reusable execution adapters is `src/plugins/common/tasks/`. Architecture code, quantization layouts and custom kernels remain distributable in model packages. Add a common adapter after a second compatible implementation demonstrates a shared contract.
 
@@ -316,7 +316,7 @@ For example, while background LLM generation runs, a ready embedding batch can w
 
 The five milestones below cover the incremental redesign of the existing engine. The working estimate is 16 independently reviewable PRs. Each row names its prerequisite PRs and a result reviewers can reproduce. Reassess scope after the first mixed LLM and decision replay and after the first real streaming package. A new native operator, incompatible state layout or failed latency gate may require additional work.
 
-Reuse existing process isolation, launch reservations, GPU/NPU providers, package loading, continuous batching, session/cache ownership and independent SDK execution. Changes to these paths need evidence of a specific gap. Keep each new scheduling choice opt-in until its mixed-workload gate passes.
+Reuse existing process isolation, launch reservations, the CUDA provider, package loading, continuous batching, session/cache ownership and independent SDK execution. Changes to these paths need evidence of a specific gap. Keep each new scheduling choice opt-in until its mixed-workload gate passes.
 
 | Milestone and PR | Reviewable change | Requires | Exit evidence |
 | --- | --- | --- | --- |
@@ -329,10 +329,10 @@ Reuse existing process isolation, launch reservations, GPU/NPU providers, packag
 | C · 07 Profile identity and admission | Bind timing and fixed peak to device, package, operator/decoder, shape and supported concurrency. | 02, 03 | Boundary inputs, changed-profile invalidation, low-memory manual startup and isolation of an already running worker. |
 | C · 08 Bounded LLM steps | Expose short and throughput prefill/decode choices where the runner can yield. | 05, 07 | Direct-worker and service measurements of time to yield, useful tokens per millisecond and fixed-grant use. |
 | C · 09 Shared-device policy | Choose among feasible profiles using slack, occupied interval and background fairness. | 04, 08 | First decision/LLM mixed replay. Compare foreground deadline misses and background throughput at matched offered load. |
-| C · 10 Cross-device routing | Apply the policy to compatible warm GPU/NPU replicas, respecting explicit placement and shared physical RAM. | 07, 09 | Warm route and cold fallback against existing two-device receipts. Record transfer, queue wait and peak memory. |
+| C · 10 Cross-device routing (deferred) | Retain previous GPU/NPU measurements for reference. | 07, 09 | Outside the first release. |
 | D · 11 Streaming ASR | Bind a real streaming package to ordered chunks, partial/final output and measurable audio lag. | 02, 03 | Compare transcription to an isolated run, verify chunk order, cancellation and backlog under concurrent generation. |
 | D · 12 Diffusion stages | Bind a small complete pipeline with real weights, conditioning, iterative denoising and final decode. | 03, 07 | Fixed-seed output within a declared tolerance, stage peaks, safe cancellation and completion through both public entrypoints. |
-| D · 13 Device qualification | Qualify representative GPU-only and NPU-only packages and concurrent instances using the new contract. | 10, 11, 12 | A package/device support matrix with reproducible receipts. Full diffusion on GPU and a supported small NPU package suffice for the initial matrix. |
+| D · 13 Device qualification | Qualify representative packages and concurrent instances on one NVIDIA CUDA GPU. | 09, 11, 12 | Reproduce SDK and service outputs and record same-GPU memory use and execution timelines. |
 | E · 14 Mixed-load acceptance | Run decision, timestamped ASR, embedding and background generation, then substitute background diffusion. | 06, 09, 11, 12 | Identical arrivals and grants, predeclared foreground limits, tail latency, audio backlog, per-task throughput, diffusion completion and peak bytes. |
 | E · 15 Overload and recovery | Exercise sustained overload, worker crash and rejected startup while other instances are busy. | 13, 14 | Measured rejection, release and recovery, intact healthy outputs, session ordering and bounded backlog under the declared overload policy. |
 | E · 16 Default selection | Select qualified defaults per workload/device, document support and retain rollback to previous profiles. | 14, 15 | Paired rerun of release candidates including SDK, service and fastest measured official decode arm. Publish regressions and accuracy alongside speed. |

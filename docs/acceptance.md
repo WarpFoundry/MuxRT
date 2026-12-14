@@ -187,7 +187,7 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 
 ## 首版交付与复测
 
-首版按四层、十个职责模块交付。小模型覆盖生成、决策、ASR、嵌入，原生设备覆盖纯 GPU、纯 NPU 及两个设备并发。模型包定义代码、权重和执行能力。仓库外模型以自定义启动器在 SDK 和服务得到相同结果，精简安装验证了 CLI、SDK、共享服务三个入口。[模型包](../replays/evidence/small-gpu/release-packages.json) · [自定义启动器](../replays/evidence/small-gpu/external-profile-identity.json) · [GPU/NPU 并发及故障隔离](../replays/evidence/intel-npu/release-gpu-npu.json)
+按[当前需求基线](requirements.md)，首版只验收单张 NVIDIA CUDA GPU 上的推理和同卡多模型调度。以下历史回放覆盖生成、决策、ASR、嵌入，也记录了 Intel NPU 和跨设备实验。模型包定义代码、权重和执行能力。仓库外模型以自定义启动器在 SDK 和服务得到相同结果，精简安装验证了 CLI、SDK、共享服务三个入口。[模型包](../replays/evidence/small-gpu/release-packages.json) · [自定义启动器](../replays/evidence/small-gpu/external-profile-identity.json) · [GPU/NPU 并发及故障隔离](../replays/evidence/intel-npu/release-gpu-npu.json)
 
 以下三轮串行回放使用相同的到达计划、音频、参考输出和资源上限。输入窗口为 110 秒，每轮有 341 个普通请求、10 个时限为 250 ms 的决策请求和 10 个取消请求。普通请求全部完成，通过参考输出对照。显存与主存的调度账本峰值分别为 7170 和 7200 MiB。
 
@@ -227,6 +227,8 @@ RTX 5060 Ti 上的 BGE 实例预约 1824 MiB 显存和 1088 MiB 主存。就绪�
 | 六模型与两套 27B | 三个语言模型执行生成，三个 Kev 模型按决策任务测试。每个模型独立进程记录 setup、各执行步耗时、峰值 RSS 和显存 | `4e3e51c`、`096305b`、`74a2b07` |
 
 ## 首版 GPU 与 NPU 验收矩阵
+
+此表保留原验收范围和实测证据。NPU 与跨设备项目不再作为首版发布条件。
 
 | 要求 | 当前证据 | 状态 |
 |---|---|---|

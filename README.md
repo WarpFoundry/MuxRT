@@ -1,8 +1,11 @@
 # MuxRT
 
 MuxRT is a modular inference runtime for Linux PCs that run several models on the same
-hardware. A Rust scheduler decides when each model may run and reserves its memory on the
-GPU or NPU; each model runs in its own worker process.
+hardware. A Rust scheduler decides when each model may run and reserves memory for it.
+Each model runs in its own worker process.
+
+The first release supports multiple models on **one NVIDIA CUDA GPU**. The device plugin
+interfaces leave room for future Ascend and AMD GPU backends. Neither backend is implemented.
 
 Model implementations ship separately. A model package supplies code, weights, operators
 and device requirements. Applications drive a model through the Rust SDK, or share one
@@ -26,7 +29,7 @@ HTTP routes.
 | Device | State | Verified on |
 |---|---|---|
 | NVIDIA CUDA GPU | Supported; BF16 language, embedding, speech and diffusion models | RTX 5060 Ti 16 GB (sm_120) |
-| Intel NPU | Experimental; fixed-shape graphs through the `intel_vpu` driver | Core Ultra 7 265K |
+| Intel NPU | Experimental only, outside the first release | Core Ultra 7 265K |
 | CPU | Example and test path only | — |
 
 Other NVIDIA GPUs supported by PyTorch 2.8 are expected to work but have not been

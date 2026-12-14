@@ -16,6 +16,20 @@ The [multi-model execution and scheduling plan](multi-model-execution.md) define
 
 ## 研发边界
 
+### 轻量运行时与模块边界验收
+
+以下为重构目标。当前代码分层和兼容例外见[仓库布局](repository-layout.md)。沿现有模块逐项验证，保留原有模型包入口。
+
+| 验收项 | 验证方法 | 通过条件 |
+|---|---|---|
+| 独立 SDK | 用 `cargo build --locked -p muxrt --no-default-features --lib` 构建，用 `cargo tree --locked -p muxrt --no-default-features -e normal` 核对运行依赖 | 直连执行器可独立构建，正常依赖不含全局调度器 `dispatch` |
+| 最小 CUDA 部署 | 在没有 Python、PyTorch、LibTorch、GGML、ONNX Runtime 和非目标后端的环境，使用预先准备的原生模型包分别运行 SDK 和共享服务 | 同一输入与参考输出一致。记录安装体积、运行依赖、冷启动耗时、宿主内存和显存峰值，与同硬件基线比较 |
+| 可选功能裁剪 | 在产品组合中移除投机解码插件并运行普通生成，再加载明确要求该插件的制品 | 普通生成可用，缺少必需能力的制品在激活前报告原因，已运行实例不受影响 |
+| 局部替换 | 通过公开接口替换一个模型算子，保持输入、预算和输出误差要求不变 | 只变更算子实现和相应绑定，不改调度核心、会话表或资源账本。核对实际绑定、结果和耗时 |
+| 依赖与状态归属 | 运行 `python3 -m tests boundaries.layers`，补充取消、加载失败和实例替换用例 | 无新增反向依赖。每份额度仅归还一次，旧实例回执不能改变新实例状态 |
+
+**边界示例。** 替换 Attention Kernel 时，LLM 执行器负责选择批次和提交 Token，缓存模块提供页表和有效长度，设备后端管理缓冲区与同步。Kernel 通过约定的视图读写本轮数据。若新布局与旧缓存不兼容，加载时拒绝复用或重建缓存。调用方无需了解缓存的私有分配结构。
+
 ### 共享服务的实现边界
 
 CLI 解析命令和策略选项；标准输入与 Unix socket 的 JSON 适配在 [transport.rs](../src/platform/crates/host/src/service/transport.rs)。[服务主循环](../src/platform/crates/host/src/service/mod.rs)组装采样器、调度器和工作进程，并派发调度器选出的动作。[事件处理](../src/platform/crates/host/src/service/events.rs)将执行结果、故障和设备观测交还给相应所有者，并回复客户端。[实例命令执行](../src/platform/crates/host/src/service/actor.rs)负责单个计划的装载、运行和进程退出确认；[跨实例迁移](../src/platform/crates/host/src/service/relocation.rs)在调度器授额后协调源与目标。调度核心位于独立的 `dispatch` crate，直连 SDK 直接使用 `muxrt` 库中的实例运行时。调整本机传输协议只需验证接入映射与现有事件的兼容性。

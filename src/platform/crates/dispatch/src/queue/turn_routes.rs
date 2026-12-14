@@ -209,37 +209,43 @@ impl Dispatcher {
 
     /// A sole new request can use an idle replica while the selected turn runs.
     /// Under a burst, leave admission to assign each seat before discounting it.
-    pub(super) fn contends_for_turn(
+    pub(super) fn competing_margin(
         &self,
         e: &Entry,
         running: &Plan,
         left_ms: f64,
         sole_waiter: impl Fn() -> bool,
-    ) -> bool {
-        let mut routes = self
-            .forecast_routes(e)
-            .filter(|(i, _)| self.has_session_slot(e, *i));
-        let overlaps = |p: &Plan| p.compute.iter().any(|q| running.compute.contains(q));
-        if e.bound.is_some() || e.parked.is_some() || e.job.plan.is_some() {
-            return routes.any(|(_, p)| overlaps(p));
-        }
+    ) -> Option<f64> {
+        let pinned = e.bound.is_some() || e.parked.is_some() || e.job.plan.is_some();
         let busy = std::cell::LazyCell::new(|| self.busy_queues());
+        let stage = std::cell::LazyCell::new(|| e.next_stage());
         let mut shared = false;
-        for (i, p) in routes {
-            if overlaps(p) {
+        let mut shortest = left_ms;
+        // The same routes determine both contention and the earliest possible response.
+        // Unknown response horizons leave no time to lend to the running turn.
+        for (i, p) in self
+            .forecast_routes(e)
+            .filter(|(i, _)| self.has_session_slot(e, *i))
+        {
+            let finish = std::cell::LazyCell::new(|| self.costs(e, i, &stage).map(|(_, ms)| ms));
+            if p.compute.iter().any(|q| running.compute.contains(q)) {
                 shared = true;
-            } else if self.residents.contains_key(&i)
+            } else if !pinned
+                && self.residents.contains_key(&i)
                 && !self.needs_release(i)
                 && p.compute.iter().all(|q| !busy.contains(q))
                 && sole_waiter()
-                && self
-                    .costs(e, i, &e.next_stage())
-                    .is_some_and(|(_, ms)| ms <= left_ms)
+                && finish.is_some_and(|ms| ms <= left_ms)
                 && self.open_fits_now(e, p, false, &self.ledger(), &self.available_for_grants())
             {
-                return false;
+                return None;
+            }
+            if e.has_response_horizon() {
+                if let Some(ms) = *finish {
+                    shortest = shortest.min(ms);
+                }
             }
         }
-        shared
+        shared.then_some((left_ms - shortest).max(0.))
     }
 }

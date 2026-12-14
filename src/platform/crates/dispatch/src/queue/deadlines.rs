@@ -95,6 +95,11 @@ impl std::fmt::Display for StreamDeadline {
 impl std::error::Error for StreamDeadline {}
 
 impl Entry {
+    // An append may take many steps to reach the next input boundary.
+    pub(super) fn has_response_horizon(&self) -> bool {
+        self.input_target_ms.is_none() || self.remaining_steps.is_some()
+    }
+
     /// Shorten an active turn while retaining the session and its resources until completion.
     pub(super) fn cancel_at_boundary(&mut self, notify: impl FnOnce(usize)) {
         if !self.cancelled && self.in_step {
@@ -440,13 +445,11 @@ impl Dispatcher {
         (shortest, longest.filter(|_| !unknown))
     }
 
-    // An append may take many steps to reach the next input boundary. A
-    // single-step sample alone gives no end-to-end estimate for that response.
     fn response_cost(&self, e: &Entry) -> Option<f64> {
-        if e.input_target_ms.is_some() && e.remaining_steps.is_none() {
-            None
-        } else {
+        if e.has_response_horizon() {
             self.cost_range(e).0
+        } else {
+            None
         }
     }
 
@@ -456,7 +459,8 @@ impl Dispatcher {
         if e.in_step || e.input_wait || e.cancelled || e.parked.is_some() {
             return None;
         }
-        let stage = e.next_stage();
+        // Batchable routes carry no serial charge. Defer cloning the stage until needed.
+        let stage = std::cell::LazyCell::new(|| e.next_stage());
         let mut queue = None;
         let mut ms = f64::INFINITY;
         for (i, p) in self.forecast_routes(e) {
@@ -623,15 +627,11 @@ impl Dispatcher {
                 || e.input_wait
                 || e.cancelled
                 || (!waiting_chunk && self.policy.rank(&e.job, self.tick - e.since) < rank)
-                || !self.contends_for_turn(e, plan, left, || *sole_waiter)
             {
                 return None;
             }
-            Some((
-                (left - self.response_cost(e).unwrap_or(left)).max(0.),
-                left,
-                e,
-            ))
+            let margin = self.competing_margin(e, plan, left, || *sole_waiter)?;
+            Some((margin, left, e))
         })
     }
 
@@ -646,16 +646,14 @@ impl Dispatcher {
             return Vec::new();
         }
         let timed: Vec<_> = self.competing_turns(first, plan, now).collect();
+        let serial = self.serial_margins(timed.iter().map(|&(_, left, e)| (left, e)));
+        // Consume the forecasts so the narrower margin records can reuse their buffer.
         let mut margins: Vec<_> = timed
-            .iter()
-            .map(|&(slack, _, e)| (slack, e.job.id.as_str()))
+            .into_iter()
+            .map(|(slack, _, e)| (slack, e.job.id.as_str()))
             .collect();
-        margins.extend(
-            self.serial_margins(timed.iter().map(|&(_, left, e)| (left, e)))
-                .into_iter()
-                .map(|m| (m.slack_ms.max(0.), m.cutoff)),
-        );
-        margins.sort_by(|a, b| a.0.total_cmp(&b.0));
+        margins.extend(serial.into_iter().map(|m| (m.slack_ms.max(0.), m.cutoff)));
+        margins.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         margins
     }
 

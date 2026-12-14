@@ -1,0 +1,333 @@
+[
+  {
+    "files": {
+      "/bin/nvidia-smi": 1259616,
+      "/bin/timeout": 48632,
+      "/bin/awk": 166568,
+      "/bin/sh": 129736,
+      "/bin/muxrt": 7404440,
+      "/bin/sdk": 4753576,
+      "/lib/libpthread.so.0": 14408,
+      "/lib/libm.so.6": 911576,
+      "/lib/libdl.so.2": 14408,
+      "/lib/libc.so.6": 1937784,
+      "/lib/librt.so.1": 14552,
+      "/lib64/ld-linux-x86-64.so.2": 214760,
+      "/lib/libgcc_s.so.1": 141720,
+      "/lib/libcublas.so.13": 54177976,
+      "/lib/libcudart.so.13": 704288,
+      "/lib/libstdc++.so.6": 2432184,
+      "/lib/libcublasLt.so.13": 541607888,
+      "/lib/libnvidia-ptxjitcompiler.so.1": 32826968,
+      "/lib/libnvidia-ml.so.1": 2621336,
+      "/lib/libnvidia-gpucomp.so.595.112.07": 94079960,
+      "/lib/libcuda.so.1": 91505672
+    },
+    "package_bytes": 372285,
+    "sdk": {
+      "cold_ms": 436.9433159008622,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 521888,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 406.599631998688,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "peak_rss_kib": 524060,
+      "peak_gpu_mib": 620
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 338.7004358228296,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 521916,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 384.94572998024523,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 499320,
+        "peak_gpu_mib": 620
+      }
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 403.05072092451155,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 497184,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 404.7401749994606,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 512256,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372285,
+    "sdk": {
+      "cold_ms": 326.6794481314719,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 497136,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 439.62960108183324,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "peak_rss_kib": 499668,
+      "peak_gpu_mib": 620
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 396.10425010323524,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 498004,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 390.65696694888175,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 514452,
+        "peak_gpu_mib": 620
+      }
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 379.17938898317516,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 499084,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 370.54833793081343,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 509612,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372285,
+    "sdk": {
+      "cold_ms": 317.9837418720126,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 516132,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 414.21423805877566,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "peak_rss_kib": 513900,
+      "peak_gpu_mib": 620
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 327.01789285056293,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 514136,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 382.7055578585714,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 499228,
+        "peak_gpu_mib": 620
+      }
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 367.45870602317154,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 521556,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 374.3575229309499,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 504100,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372285,
+    "sdk": {
+      "cold_ms": 394.9775090441108,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 499124,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 388.5635770857334,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "peak_rss_kib": 499584,
+      "peak_gpu_mib": 620
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 377.1958008874208,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 505124,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 332.58140995167196,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 521032,
+        "peak_gpu_mib": 620
+      }
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 360.75469898059964,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 510156,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 373.59839701093733,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "peak_rss_kib": 510720,
+        "peak_gpu_mib": 620
+      }
+    }
+  }
+]

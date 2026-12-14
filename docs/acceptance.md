@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Native local deployment and instance batch proposals
+
+An independent Rust selector forms compatible prefixes using worker-supplied next-step work. Machine control admits prefixes within deadline and memory limits. The [service replay](../tests/scheduler/batch_work.py) checks oversized rows through a real worker. The native SDK and service ran a local CUDA package under restricted file access with both scalar projection providers. [Install sizes, dependency list, first-response times and memory samples](../replays/evidence/native-minimal/README.md).
+
 ## Confirmed plugin bindings and decoder memory lifetime
 
 The Python worker publishes only confirmed stage bindings and the selected result encoder in its activation receipt. On 14 fixed 8B prompts, median live CUDA pool growth after the first verification fell from 15.21 to 12.31 MiB. Median request peak remained 38.29 MiB. Six service panels matched 388 reference outputs and reached two of twelve historical throughput maxima. Four-model GPU contention, worker replacement, Omni and diffusion with speech were replayed. A physical NPU ran the same denoiser through the service and offline SDK. [Binding ownership, measurements and historical comparisons](../replays/evidence/stage-composition/plugin-boundaries/draft-feature-lifetime/README.md)

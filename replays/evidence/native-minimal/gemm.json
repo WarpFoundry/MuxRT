@@ -1,0 +1,393 @@
+[
+  {
+    "files": {
+      "/bin/nvidia-smi": 1259616,
+      "/bin/timeout": 48632,
+      "/bin/awk": 166568,
+      "/bin/sh": 129736,
+      "/bin/muxrt": 7404440,
+      "/bin/sdk": 4753576,
+      "/lib/libpthread.so.0": 14408,
+      "/lib/libm.so.6": 911576,
+      "/lib/libdl.so.2": 14408,
+      "/lib/libc.so.6": 1937784,
+      "/lib/librt.so.1": 14552,
+      "/lib64/ld-linux-x86-64.so.2": 214760,
+      "/lib/libgcc_s.so.1": 141720,
+      "/lib/libcublas.so.13": 54177976,
+      "/lib/libcudart.so.13": 704288,
+      "/lib/libstdc++.so.6": 2432184,
+      "/lib/libcublasLt.so.13": 541607888,
+      "/lib/libnvidia-ptxjitcompiler.so.1": 32826968,
+      "/lib/libnvidia-ml.so.1": 2621336,
+      "/lib/libnvidia-gpucomp.so.595.112.07": 94079960,
+      "/lib/libcuda.so.1": 91505672
+    },
+    "package_bytes": 372612,
+    "sdk": {
+      "cold_ms": 327.5142530910671,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 497060,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 376.61446700803936,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "bindings": {
+        "project": {
+          "single": "one-column-gemm"
+        }
+      },
+      "peak_rss_kib": 524004,
+      "peak_gpu_mib": 620
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 354.80171209201217,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 497272,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 384.0881499927491,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 500188,
+        "peak_gpu_mib": 620
+      }
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 341.0213708411902,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 497140,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 389.13548504933715,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 499560,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372612,
+    "sdk": {
+      "cold_ms": 386.9493929669261,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 507220,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 414.2573759891093,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "bindings": {
+        "project": {
+          "single": "one-column-gemm"
+        }
+      },
+      "peak_rss_kib": 524008,
+      "peak_gpu_mib": 620
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 320.9315319545567,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 497160,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 388.8073870912194,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 501188,
+        "peak_gpu_mib": 620
+      }
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 341.4889208506793,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 497452,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 380.4284038487822,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 499364,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372612,
+    "sdk": {
+      "cold_ms": 391.27873396500945,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 501912,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 442.9318478796631,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "bindings": {
+        "project": {
+          "single": "one-column-gemm"
+        }
+      },
+      "peak_rss_kib": 504772,
+      "peak_gpu_mib": 620
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 378.99938598275185,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 514484,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 387.39983295090497,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 499352,
+        "peak_gpu_mib": 620
+      }
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 339.667908847332,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 508736,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 363.782593049109,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 510072,
+        "peak_gpu_mib": 620
+      }
+    }
+  },
+  {
+    "package_bytes": 372612,
+    "sdk": {
+      "cold_ms": 393.2018978521228,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "peak_rss_kib": 504480,
+      "peak_gpu_mib": 620
+    },
+    "service": {
+      "cold_ms": 432.43280705064535,
+      "output": [
+        -5.0,
+        9.5
+      ],
+      "reserved_mib": {
+        "cpu:0": 256,
+        "cuda:0": 800
+      },
+      "bindings": {
+        "project": {
+          "single": "one-column-gemm"
+        }
+      },
+      "peak_rss_kib": 522200,
+      "peak_gpu_mib": 620
+    },
+    "candidate": {
+      "host_bytes": 7404440,
+      "sdk_bytes": 4753576,
+      "sdk": {
+        "cold_ms": 341.4837259333581,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 512876,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 366.44351086579263,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 512360,
+        "peak_gpu_mib": 620
+      }
+    },
+    "baseline": {
+      "host_bytes": 7368544,
+      "sdk_bytes": 4736152,
+      "sdk": {
+        "cold_ms": 397.1017000731081,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "peak_rss_kib": 508356,
+        "peak_gpu_mib": 620
+      },
+      "service": {
+        "cold_ms": 379.9916941206902,
+        "output": [
+          -5.0,
+          9.5
+        ],
+        "reserved_mib": {
+          "cpu:0": 256,
+          "cuda:0": 800
+        },
+        "bindings": {
+          "project": {
+            "single": "one-column-gemm"
+          }
+        },
+        "peak_rss_kib": 503012,
+        "peak_gpu_mib": 620
+      }
+    }
+  }
+]

@@ -72,6 +72,17 @@ def rejected_batch_pool(sock, plan, device, vector):
     return owners[0]["resident_pool_bytes"][device]["allocated"]
 
 
+def select_gemm(manifest):
+    package = json.loads(manifest.read_text())
+    contract = dict(name="packed-column-projection", version=1,
+                    attributes={"weights": "signed-i4-columns", "output": "f32x2"})
+    package["targets"]["cuda"]["stage_composition"] = dict(
+        stages={"project": {"single": dict(requires=contract, provider="one-column-gemm")}},
+        providers={"one-column-gemm": dict(offers=contract, devices=["cuda"])},
+    )
+    manifest.write_text(json.dumps(package))
+
+
 def run(folder, binary, previous, previous_service, service, staged):
     shutil.copytree(ROOT / "src/products/muxrt/examples/native_projection", folder / "model")
     program = folder / "model/bin/project"
@@ -79,15 +90,7 @@ def run(folder, binary, previous, previous_service, service, staged):
     shutil.copyfile(binary, program)
 
     if staged:
-        manifest = folder / "model/muxrt_model.json"
-        package = json.loads(manifest.read_text())
-        contract = dict(name="packed-column-projection", version=1,
-                        attributes={"weights": "signed-i4-columns", "output": "f32x2"})
-        package["targets"]["cuda"]["stage_composition"] = dict(
-            stages={"project": {"single": dict(requires=contract, provider="one-column-gemm")}},
-            providers={"one-column-gemm": dict(offers=contract, devices=["cuda"])},
-        )
-        manifest.write_text(json.dumps(package))
+        select_gemm(folder / "model/muxrt_model.json")
 
     def discover():
         return json.loads(

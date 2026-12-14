@@ -74,6 +74,7 @@ class Generation : public Model, public StepBatch {
                           {"work", {{"unit", "tokens"}, {"count", cache.pending}}},
                           {"telemetry", {{"cached_tokens", table.length()}}}};
             if (input.need_logits) {
+                reply["tokens"] = 1;
                 const auto token = sampler_.pick(logits.data(), logits.size());
                 output_.push_back(token);
                 if (output_.size() == limit_ || std::find(stops_.begin(), stops_.end(), token) != stops_.end()) {

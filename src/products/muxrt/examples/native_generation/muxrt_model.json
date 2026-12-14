@@ -1,0 +1,28 @@
+{
+  "abi": 1,
+  "model": "tiny-paged",
+  "tasks": ["generate"],
+  "files": ["bin/generate", "weights.json"],
+  "targets": {
+    "cuda": {
+      "native_worker": "bin/generate",
+      "max_sessions": 4,
+      "context": 128,
+      "chunk": 3,
+      "step_batch": {"generate": 4},
+      "stage_composition": {
+        "stages": {"attention": {"causal": {
+          "requires": {"name": "paged_attn", "version": 1},
+          "provider": "native-paged-f32"
+        }}},
+        "providers": {"native-paged-f32": {
+          "offers": {"name": "paged_attn", "version": 1},
+          "devices": ["cuda"]
+        }}
+      },
+      "resident_mib": {"$device": 768, "cpu:0": 256},
+      "work_mib": {"$device": 8},
+      "session_mib": {}
+    }
+  }
+}

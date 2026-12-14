@@ -122,3 +122,73 @@ fn model_queries_report_worker_shapes_and_follow_device_health() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn late_load_step_and_retirement_cannot_settle_a_replacement() -> Result<()> {
+    use std::sync::{Arc, Mutex};
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../tests/fixtures/linear");
+    let fixture = tempfile::tempdir()?;
+    let path = fixture.path().join("catalog.json");
+    fs::write(&path, linear::catalog(&example)?)?;
+    for name in ["worker.py", "weights.json"] {
+        fs::copy(example.join(name), fixture.path().join(name))?;
+    }
+    let request = serde_json::from_slice(&fs::read(example.join("requests.jsonl"))?)?;
+    let (tx, rx) = mpsc::channel();
+    let (result, response) = mpsc::channel();
+    tx.send(Event::Submit(request, result, false))?;
+    // Queue exactly one scheduling turn so the new actor is already reserved.
+    for _ in 1..EVENTS_PER_TURN {
+        tx.send(Event::Observability(mpsc::channel().0))?;
+    }
+    let old = Owner::new(0, &Arc::new(Mutex::new(None)));
+    tx.send(Event::Loaded(
+        old.clone(),
+        Startup {
+            terminal_opens: false,
+            elapsed_ms: 1.,
+            load: json!({"obsolete":true}),
+            providers: None,
+            demand_warmup: None,
+        },
+    ))?;
+    tx.send(Event::Done(
+        old.clone(),
+        Action::Cancel {
+            plan: 0,
+            id: "example".into(),
+        },
+        Outcome::Lost("old cancellation".into()),
+        1.,
+        None,
+    ))?;
+    tx.send(Event::DeviceRetired(old.clone(), "old fault".into(), 1.))?;
+    tx.send(Event::DeviceRetired(old, "duplicate fault".into(), 1.))?;
+    let (query, snapshots) = mpsc::channel();
+    tx.send(Event::Instances(query))?;
+    let (query, resources) = mpsc::channel();
+    tx.send(Event::Resources(query))?;
+    tx.send(Event::Drain)?;
+    drive(
+        startup::prepare(&path, Box::new(dispatch::policy::Interactive))?,
+        rx,
+        tx,
+    )?;
+    let snapshot = snapshots.recv()?;
+    assert!(!snapshot.to_string().contains("obsolete"));
+    let ledger = resources.recv()?;
+    let owners = ledger["owners"].as_array().unwrap();
+    assert_eq!(owners.iter().filter(|o| o["kind"] == "resident").count(), 1);
+    assert_eq!(
+        owners.iter().filter(|o| o["request"] == "example").count(),
+        1
+    );
+    let reply = response.recv()?;
+    assert_eq!(
+        reply["ok"]["vectors"],
+        json!([[1., 0.], [0., 1.]]),
+        "{reply}"
+    );
+    assert!(response.try_recv().is_err());
+    Ok(())
+}

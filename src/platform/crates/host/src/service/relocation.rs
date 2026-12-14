@@ -1,4 +1,7 @@
-use super::{actor::Actor, Event, Reply};
+use super::{
+    actor::{Actor, Owner},
+    Event, Reply,
+};
 use crate::worker::{Instance, Outcome};
 use anyhow::{anyhow, Context, Result};
 use dispatch::queue::{Action, Dispatcher};
@@ -13,6 +16,7 @@ pub(super) struct Move {
 }
 
 pub(super) struct Finished {
+    pub owners: [Owner; 2],
     pub request: Move,
     pub result: Result<Value>,
     pub fault: Option<(usize, String)>,
@@ -70,6 +74,7 @@ pub(super) fn start_move(
 ) {
     let id = request.id.clone();
     let (source, target) = (actors[&src].slot.clone(), actors[&dst].slot.clone());
+    let owners = [Owner::new(src, &source), Owner::new(dst, &target)];
     let events = events.clone();
     thread::spawn(move || {
         let start = Instant::now();
@@ -111,6 +116,7 @@ pub(super) fn start_move(
             )
         })();
         let _ = events.send(Event::Moved(Finished {
+            owners,
             request,
             result,
             fault,

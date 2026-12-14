@@ -22,6 +22,29 @@ pub(super) enum ActorCommand {
     Run(Action, Option<dispatch::queue::StepBudget>, Option<String>),
     Retire(String),
 }
+/// One allocation per actor lifetime, including the interval before LOAD.
+/// A weak reference prevents address reuse without retaining the worker or its grant.
+#[derive(Clone)]
+pub(super) struct Owner {
+    pub(super) plan: usize,
+    slot: std::sync::Weak<Mutex<Option<Instance>>>,
+}
+
+impl Owner {
+    pub(super) fn new(plan: usize, slot: &Arc<Mutex<Option<Instance>>>) -> Self {
+        Self {
+            plan,
+            slot: Arc::downgrade(slot),
+        }
+    }
+
+    pub(super) fn current(&self, actors: &std::collections::BTreeMap<usize, Actor>) -> bool {
+        actors
+            .get(&self.plan)
+            .is_some_and(|actor| self.slot.as_ptr() == Arc::as_ptr(&actor.slot))
+    }
+}
+
 pub(super) struct Actor {
     pub(super) yield_hint: Option<YieldHint>,
     pub(super) host_cpu: Arc<OnceLock<HostCpu>>,
@@ -55,6 +78,7 @@ impl Actor {
         let program_build = Arc::new(OnceLock::new());
         let build_progress = program_build.clone();
         let worker = slot.clone();
+        let owner = Owner::new(index, &slot);
         let mut plugin = cat.plugins[&plan.plugin].clone();
         let yield_hint = YieldHint::attach(&mut plugin).unwrap_or_else(|err| {
             journal.record(
@@ -77,12 +101,12 @@ impl Actor {
                             .and_then(|worker| worker.capture_service_boundary(&task));
                         match result {
                             Ok(saved) => {
-                                let _ = events.send(Event::Captured(task, saved));
+                                let _ = events.send(Event::Captured(owner.clone(), task, saved));
                             }
                             Err(error) => {
                                 drop(instance.take());
                                 let _ = events.send(Event::DeviceRetired(
-                                    index,
+                                    owner.clone(),
                                     format!("{error:#}"),
                                     start.elapsed().as_secs_f64() * 1000.,
                                 ));
@@ -94,7 +118,7 @@ impl Actor {
                     ActorCommand::Retire(reason) => {
                         drop(instance.take());
                         let _ = events.send(Event::DeviceRetired(
-                            index,
+                            owner.clone(),
                             reason,
                             start.elapsed().as_secs_f64() * 1000.,
                         ));
@@ -111,19 +135,19 @@ impl Actor {
                     );
                     let event = match result {
                         Ok(report) => Event::Profiled(
-                            index,
+                            owner.clone(),
                             Box::new(crate::profile::apply(&cat.plans[index], &report)),
                             Box::new(report),
                         ),
                         Err(error) if error.is::<crate::launch::LaunchDenied>() => {
                             Event::LaunchDenied(
-                                index,
+                                owner.clone(),
                                 error.downcast().unwrap(),
                                 start.elapsed().as_secs_f64() * 1000.,
                             )
                         }
                         Err(error) => Event::DeviceRetired(
-                            index,
+                            owner.clone(),
                             format!("GPU profiling failed: {error:#}"),
                             start.elapsed().as_secs_f64() * 1000.,
                         ),
@@ -162,7 +186,7 @@ impl Actor {
                         }
                         *instance = Some(worker);
                         events
-                            .send(Event::Loaded(index, startup))
+                            .send(Event::Loaded(owner.clone(), startup))
                             .map_err(|_| anyhow::anyhow!("service stopped during model load"))?;
                     }
                     let instance = instance.as_mut().context("missing instance")?;
@@ -175,7 +199,7 @@ impl Actor {
                         let (out, observed) =
                             crate::profile::measure_dispatch(instance, &plan, tier, &a, budget)?;
                         if let Some(sample) = observed {
-                            let _ = events.send(Event::TierMeasured(index, id, sample));
+                            let _ = events.send(Event::TierMeasured(owner.clone(), id, sample));
                         }
                         Ok(out)
                     } else {
@@ -185,7 +209,7 @@ impl Actor {
                 if let Err(error) = &result {
                     if let Some(denial) = error.downcast_ref::<crate::launch::LaunchDenied>() {
                         let _ = events.send(Event::LaunchDenied(
-                            index,
+                            owner.clone(),
                             denial.clone(),
                             start.elapsed().as_secs_f64() * 1000.,
                         ));
@@ -203,6 +227,7 @@ impl Actor {
                 let out = result.unwrap_or_else(|e: anyhow::Error| Outcome::Lost(format!("{e:#}")));
                 if events
                     .send(Event::Done(
+                        owner.clone(),
                         a,
                         out,
                         start.elapsed().as_secs_f64() * 1000.0,

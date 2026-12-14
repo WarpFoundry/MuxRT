@@ -1,5 +1,8 @@
 //! Applies service events to the scheduler and delivers results to waiting clients.
-use super::{actor::Actor, relocation, Event, Reply};
+use super::{
+    actor::{Actor, Owner},
+    relocation, Event, Reply,
+};
 use crate::{
     journal::{Journal, Level},
     worker::Outcome,
@@ -165,10 +168,10 @@ pub(super) fn event(
                 });
             }
         }
-        Event::DeviceRetired(index, reason, ms) => {
+        Event::DeviceRetired(Owner { plan: index, .. }, reason, ms) => {
             retire(journal, core, clients, actors, index, reason, ms)
         }
-        Event::LaunchDenied(index, denial, ms) => {
+        Event::LaunchDenied(Owner { plan: index, .. }, denial, ms) => {
             actors.remove(&index);
             let reason = denial.to_string();
             journal.record(Level::Info, "launch_capacity_denied", || {
@@ -209,14 +212,14 @@ pub(super) fn event(
                 .unwrap_or_else(|e| json!({"error":e.to_string()}));
             let _ = reply.send(result);
         }
-        Event::Profiled(i, p, report) => {
+        Event::Profiled(Owner { plan: i, .. }, p, report) => {
             actors.remove(&i);
             core.profiled(i, *p, report.receipt());
             for (id, cause) in core.take_unroutable_after_loss(i) {
                 deliver(journal, clients, &id, json!({"error":cause}));
             }
         }
-        Event::TierMeasured(i, id, sample) => core.observe_tier(i, &id, sample),
+        Event::TierMeasured(Owner { plan: i, .. }, id, sample) => core.observe_tier(i, &id, sample),
         Event::Instances(reply) => {
             let mut snapshot = core.instances();
             for (&i, actor) in actors.iter() {
@@ -281,7 +284,7 @@ pub(super) fn event(
                 }
             }
         }
-        Event::Captured(task, saved) => {
+        Event::Captured(_, task, saved) => {
             if let Some((id, response)) = core.finish_boundary_capture(task, saved) {
                 deliver(journal, clients, &id, response);
             }
@@ -345,7 +348,7 @@ pub(super) fn event(
             };
             let _ = reply.send(answer);
         }
-        Event::Loaded(index, startup) => {
+        Event::Loaded(Owner { plan: index, .. }, startup) => {
             core.loaded(index, startup.elapsed_ms, startup.load);
             if actors
                 .get_mut(&index)
@@ -360,7 +363,7 @@ pub(super) fn event(
                 core.record_warmup(index, receipt);
             }
         }
-        Event::Done(a, out, ms, retirement_ms) => {
+        Event::Done(_, a, out, ms, retirement_ms) => {
             if let Some(at) = actors
                 .get_mut(&a.plan())
                 .and_then(|actor| actor.yield_hint.as_mut())

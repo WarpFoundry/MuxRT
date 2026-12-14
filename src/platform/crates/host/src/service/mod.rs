@@ -16,7 +16,7 @@ use crate::{
     probe,
     worker::Outcome,
 };
-use actor::{Actor, ActorCommand};
+use actor::{Actor, ActorCommand, Owner};
 use anyhow::{anyhow, Result};
 use contracts::{InputChunk, Request};
 use dispatch::{
@@ -50,8 +50,8 @@ enum Event {
     StartModel(String, Reply),
     StopModel(String, Reply),
     // Boxed: every event crosses the actor channel at the size of the largest variant.
-    Profiled(usize, Box<contracts::Plan>, Box<crate::profile::Report>),
-    TierMeasured(usize, String, Result<contracts::TierObservation, String>),
+    Profiled(Owner, Box<contracts::Plan>, Box<crate::profile::Report>),
+    TierMeasured(Owner, String, Result<contracts::TierObservation, String>),
     Instances(Reply),
     Resources(Reply),
     Observability(Reply),
@@ -61,18 +61,35 @@ enum Event {
     Append(String, InputChunk, Option<std::num::NonZeroU64>, Reply),
     Cancel(String, Reply),
     Prepared(usize, Result<(), String>, f64),
-    Captured(BoundaryCapture, Result<SavedBoundary, String>),
-    Loaded(usize, Startup),
-    Done(Action, Outcome, f64, Option<f64>),
+    Captured(Owner, BoundaryCapture, Result<SavedBoundary, String>),
+    Loaded(Owner, Startup),
+    Done(Owner, Action, Outcome, f64, Option<f64>),
     Drain,
     Headroom(Instant, contracts::Memory),
     QueueHealth(
         String,
         Result<BTreeMap<String, contracts::QueueHealth>, String>,
     ),
-    DeviceRetired(usize, String, f64),
-    LaunchDenied(usize, crate::launch::LaunchDenied, f64),
+    DeviceRetired(Owner, String, f64),
+    LaunchDenied(Owner, crate::launch::LaunchDenied, f64),
     ProviderHeadroom(String, Instant, Result<contracts::Memory, String>),
+}
+
+impl Event {
+    /// Check before provider admission, timing updates, delivery or any ledger mutation.
+    fn current(&self, actors: &BTreeMap<usize, Actor>) -> bool {
+        match self {
+            Self::Profiled(owner, ..)
+            | Self::TierMeasured(owner, ..)
+            | Self::Loaded(owner, ..)
+            | Self::DeviceRetired(owner, ..)
+            | Self::LaunchDenied(owner, ..) => owner.current(actors),
+            Self::Captured(owner, task, _) => owner.plan == task.plan && owner.current(actors),
+            Self::Done(owner, action, ..) => owner.plan == action.plan() && owner.current(actors),
+            Self::Moved(done) => done.owners.iter().all(|owner| owner.current(actors)),
+            _ => true,
+        }
+    }
 }
 
 pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>) -> Result<()> {
@@ -165,7 +182,16 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
             }
         };
         for mut ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
-            if let Event::Loaded(index, startup) = &mut ev {
+            if !ev.current(&actors) {
+                if let Event::Moved(done) = ev {
+                    if let Some(reply) = done.request.reply {
+                        let _ = reply
+                            .send(json!({"id":done.request.id,"error":"relocation owner retired"}));
+                    }
+                }
+                continue;
+            }
+            if let Event::Loaded(Owner { plan: index, .. }, startup) = &mut ev {
                 if let Some(admission) = startup.providers.take() {
                     if let Err(error) = providers.admit(*index, admission) {
                         journal.record(

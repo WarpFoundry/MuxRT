@@ -11,6 +11,7 @@ use device_api::DeviceProvider;
 pub fn builtin_devices() -> Vec<Box<dyn DeviceProvider>> {
     vec![
         Box::new(muxrt_device_cuda::Cuda),
+        #[cfg(feature = "intel-npu")]
         Box::new(muxrt_device_intel_npu::IntelNpu),
     ]
 }

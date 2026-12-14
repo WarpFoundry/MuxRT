@@ -35,5 +35,8 @@ fn listed_device_plugins_are_connected_after_the_builtin_ones() {
     std::env::set_var("MUXRT_DEVICE_PLUGINS", &plugin);
     muxrt::install_builtin_devices().unwrap();
     let ids: Vec<_> = device_api::installed().iter().map(|p| p.id()).collect();
-    assert_eq!(ids.last(), Some(&"fixture"), "{ids:?}");
+    #[cfg(feature = "intel-npu")]
+    assert_eq!(ids, ["cuda", "intel-npu", "fixture"]);
+    #[cfg(not(feature = "intel-npu"))]
+    assert_eq!(ids, ["cuda", "fixture"]);
 }

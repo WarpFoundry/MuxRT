@@ -302,6 +302,7 @@ pub enum Outcome {
 }
 pub struct Instance {
     pub(crate) peer: Peer,
+    #[cfg(feature = "scheduler")]
     pub(crate) tier_domain: Option<String>,
     grants: Vec<tempfile::NamedTempFile>,
     /// The native program build started when this launch missed the program cache. Dropping
@@ -472,6 +473,7 @@ impl Instance {
                 }
                 Ok(Self {
                     peer,
+                    #[cfg(feature = "scheduler")]
                     tier_domain: pool_domain
                         .filter(|_| !plan.execution_tiers.is_empty())
                         .map(str::to_owned),

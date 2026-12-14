@@ -32,6 +32,11 @@ HTTP routes.
 | Intel NPU | Experimental only, outside the first release | Core Ultra 7 265K |
 | CPU | Example and test path only | — |
 
+The `muxrt` crate registers CUDA by default. Build with
+`cargo build --locked -p muxrt --features intel-npu` to include the experimental Intel
+provider. This flag controls the Rust product only. Python tools use their own plugin
+composition. A workspace build also builds the individual plugin crates.
+
 Other NVIDIA GPUs supported by PyTorch 2.8 are expected to work but have not been
 measured. Results are recorded in [docs/acceptance.md](docs/acceptance.md).
 

@@ -198,7 +198,7 @@ impl Instance {
             } => {
                 let grant = (!resident_grant.is_empty()).then_some(resident_grant);
                 let (mut raw, batch_report) = if *resume {
-                    p.resume_batch(jobs, grant)?
+                    p.resume_batch(jobs, grant, budget)?
                 } else {
                     p.start_batch(jobs, jobs.iter().map(|job| job.id.as_str()), grant)?
                 };

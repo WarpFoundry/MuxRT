@@ -54,6 +54,11 @@ def trial(include):
                         "step_batch": {"count": 4},
                     },
                 )
+                assert hello["batch_budget"] is True
+                start("x", 2)
+                start("y", 3)
+                limited = cmd("tick_batch", ids=["x", "y"], budget_ms=2.5)["ok"]
+                assert [row["ok"]["telemetry"]["batch_ms"] for row in limited] == [2.5, 2.5]
                 start("budgeted", 10)
                 grant = cmd("tick", id="budgeted", budget_ms=2.5)["ok"]
                 assert grant["output"] == 11 and grant["telemetry"]["granted_ms"] == 2.5

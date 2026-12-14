@@ -104,12 +104,17 @@ impl Peer {
         &mut self,
         jobs: &[Arc<Request>],
         grant: Option<&contracts::Memory>,
+        budget: Option<StepBudget>,
     ) -> Result<(Value, Option<Value>)> {
         #[derive(serde::Serialize)]
         struct Resume<'a> {
             op: &'static str,
             #[serde(serialize_with = "session_ids")]
             ids: &'a [Arc<Request>],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            budget_ms: Option<f64>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deadline_monotonic_ns: Option<u64>,
             #[serde(skip_serializing_if = "Option::is_none")]
             resident_grant_mib: Option<&'a contracts::Memory>,
         }
@@ -119,8 +124,13 @@ impl Peer {
         ) -> Result<S::Ok, S::Error> {
             serializer.collect_seq(jobs.iter().map(|job| &job.id))
         }
+        let budget = budget.filter(|_| self.batch_budget);
         let frame = Resume {
             op: "tick_batch",
+            budget_ms: budget.map(|b| b.remaining_ms()),
+            deadline_monotonic_ns: budget
+                .filter(|b| self.tick_deadline && b.has_competitor())
+                .map(clock::cutoff_ns),
             ids: jobs,
             resident_grant_mib: grant,
         };
@@ -385,6 +395,8 @@ for line in sys.stdin:
         result = hello
     elif op == "tick":
         result = {"phase":"echo","output":frame}
+    elif op == "tick_batch":
+        result = frame
     print(json.dumps({"ok":result}), flush=True)
     if op == "unload": break
 "#,
@@ -400,7 +412,7 @@ for line in sys.stdin:
         }))?;
         for (capabilities, accepts_budget, accepts_cutoff) in [
             (
-                json!({"step_budget":true,"monotonic_clock":clock,"tick_deadline":true}),
+                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":clock,"tick_deadline":true}),
                 true,
                 true,
             ),
@@ -410,7 +422,7 @@ for line in sys.stdin:
                 false,
             ),
             (
-                json!({"step_budget":true,"monotonic_clock":"other","tick_deadline":true}),
+                json!({"step_budget":true,"batch_budget":true,"monotonic_clock":"other","tick_deadline":true}),
                 true,
                 false,
             ),
@@ -442,6 +454,20 @@ for line in sys.stdin:
                     frame.get("deadline_monotonic_ns").is_some(),
                     competing && accepts_cutoff
                 );
+                #[cfg(feature = "scheduler")]
+                {
+                    let jobs = ["a", "b"].map(|id| {
+                        Arc::new(serde_json::from_value(json!({"id":id,"task":"run"})).unwrap())
+                    });
+                    let (batch, _) = instance.peer.resume_batch(&jobs, None, Some(budget))?;
+                    assert_eq!(batch["ids"], json!(["a", "b"]));
+                    let enabled = hello["batch_budget"] == true;
+                    assert_eq!(batch.get("budget_ms").is_some(), enabled);
+                    assert_eq!(
+                        batch.get("deadline_monotonic_ns").is_some(),
+                        enabled && competing && accepts_cutoff
+                    );
+                }
             }
         }
         Ok(())

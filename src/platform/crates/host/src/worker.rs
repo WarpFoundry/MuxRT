@@ -86,6 +86,7 @@ pub(crate) struct Peer {
     input_tick: bool,
     bounded_staging: bool,
     step_budget: bool,
+    batch_budget: bool,
     warmup_report: Value,
     load_report: Value,
 }
@@ -130,6 +131,7 @@ impl Peer {
             input_tick: false,
             bounded_staging: false,
             step_budget: false,
+            batch_budget: false,
             warmup_report: Value::Null,
             load_report: Value::Null,
         };
@@ -146,6 +148,7 @@ impl Peer {
         }
         peer.open_tick = hello["open_tick"].as_bool().unwrap_or(false);
         peer.step_budget = hello["step_budget"].as_bool().unwrap_or(false);
+        peer.batch_budget = hello["batch_budget"].as_bool().unwrap_or(false);
         peer.timed_turns = peer.step_budget
             && hello["monotonic_clock"]
                 .as_str()

@@ -687,9 +687,19 @@ impl Dispatcher {
         Some(minimum)
     }
 
-    /// Batched commands have their own width controller. This hint concerns a
-    /// single model-owned step, including a step immediately after an input or grant.
+    /// Resumed batches share one window selected by coalesce. Never charge
+    /// each member a separate slice or count a sibling as a competitor.
     pub fn step_budget(&self, action: &Action) -> Option<StepBudget> {
+        if let Action::Batch {
+            plan, resume: true, ..
+        } = action
+        {
+            let resident = self.residents.get(plan)?;
+            let slice = self.catalog.step_slice_ms.map(|ms| ms.get() as f64);
+            let window = resident.batch_window;
+            let max = slice.or_else(|| window.map(|(_, ms)| ms))?;
+            return Some(StepBudget::with_competitor(max, window));
+        }
         let id = match action {
             Action::Step { id, .. }
             | Action::Input { id, .. }

@@ -58,6 +58,10 @@ class StepBatch {
 public:
     virtual ~StepBatch() = default;
     virtual BatchRows step_batch(const std::vector<Session*>& sessions) = 0;
+    // One cooperative budget for the entire batch. Existing runners keep their default step.
+    virtual BatchRows step_batch_with_budget(const std::vector<Session*>& sessions, double) {
+        return step_batch(sessions);
+    }
 };
 
 namespace detail {
@@ -155,7 +159,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
             const auto op = msg.at("op").get<std::string>();
             Json result;
             if (op == "hello") {
-                result = {{"abi", 1}, {"step_budget", true}};
+                result = {{"abi", 1}, {"step_budget", true}, {"batch_budget", true}};
             } else if (op == "prepare_fixed_pool") {
                 if (!memory || model) throw std::runtime_error("fixed allocator unavailable");
                 memory->prepare(msg);
@@ -230,7 +234,11 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                         throw std::runtime_error("duplicate session in step batch");
                     states.push_back(session.state.get());
                 }
-                result = detail::batch_reply(ids, &sessions, [&] { return step_batch->step_batch(states); });
+                result = detail::batch_reply(ids, &sessions, [&] {
+                    if (msg.contains("budget_ms"))
+                        return step_batch->step_batch_with_budget(states, msg.at("budget_ms").get<double>());
+                    return step_batch->step_batch(states);
+                });
             } else if (op == "cancel") {
                 sessions.erase(msg.at("id").get<std::string>());
             } else {

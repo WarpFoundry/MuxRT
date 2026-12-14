@@ -158,6 +158,8 @@ JSONL
 
 `--catalog-adapter` 可以重复提供。可信 Python 模块的 `describe(folder, options, devices, features, root)` 检查本架构所需的制品，识别成功时返回 worker 映射和候选计划列表，返回 `None` 则交给下一适配器。插件可用相对导入组织多个文件。采用公共会话驱动时，`load(plan)` 返回后端，`open(task, input)` 创建状态，`step(state)` 推进一步。需要增量输入的状态实现 `append(chunk)`，需要显式释放设备资源的状态可实现 `close()`。提交 `input_boundary` 后调度器保留会话额度，释放本步工作区，直到收到下一块输入、取消或超时。[外部架构示例](../src/products/muxrt/examples/recurrent_sensor/adapter.py) · [服务与 SDK 对照回归](../replays/integration/external_architecture.py)
 
+连续步进批次可通过 ABI 1 的 `hello.batch_budget=true` 接收 `tick_batch.budget_ms`。整批共享一次协作预算，取单步时间片与剩余合批窗口中较小者。已协商相同单调时钟及 `tick_deadline` 的 worker 还会收到窗口截止时间。Python 的 `step_batch_with_budget(states, budget_ms)` 和原生的 `StepBatch::step_batch_with_budget(sessions, ms)` 可按预算选择安全点。未实现该方法或本轮无预算时沿用 `step_batch`。旧 worker 无需接收新增字段。一次性终结的 `batch` 继续只做派发前选宽。
+
 支持连续合批的插件可在 `step_batch` 中按任务声明上限，在本步结果的 `batch_key` 中标明下一步兼容的形状或阶段。调度器只对同一实例、任务、优先级及兼容键的就绪会话组批。公共驱动将各会话状态交给后端的 `step_batch(states)`，按原顺序接收每条会话自己的结果。示例的 `filter-series` 以观测值更新递归状态，验证了不同长度序列可在同批中独立结束。已有文本插件可以继续使用 `decode_batch` 和 `decode_batch_ready`。兼容层将旧回执映射到独立的无键组，模型包可自由选择任何字符串作为兼容键。
 
 ### 合批的内存与时间预算

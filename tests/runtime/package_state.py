@@ -61,6 +61,27 @@ class Model:
 
 
 class StateTest(unittest.TestCase):
+    def test_batch_budget_is_shared_and_honors_cutoff(self):
+        model = Model()
+        calls = []
+
+        def limited(states, ms):
+            calls.append(([s["id"] for s in states], ms))
+            return model.step_batch(states)
+
+        model.step_batch_with_budget = limited
+        frames = [dict(op="hello"), dict(op="load", plan={})]
+        for fields in [{}, {"budget_ms": 3}, {"budget_ms": 3, "deadline_monotonic_ns": 0}]:
+            for ident in ["a", "b"]:
+                frames.append(dict(op="open", request=dict(id=ident, task="t", input=dict(id=ident))))
+            frames.append(dict(op="tick_batch", ids=["a", "b"], **fields))
+        out = io.StringIO()
+        with patch.object(sys, "stdin", (json.dumps(cmd) for cmd in frames)):
+            serve(lambda plan: model, output=out)
+        self.assertTrue(json.loads(out.getvalue().splitlines()[0])["ok"]["batch_budget"])
+        self.assertEqual(calls, [(["a", "b"], 3), (["a", "b"], 0)])
+
+
     def test_unencodable_batch_rows_release_only_their_state(self):
         class OutputModel(Model):
             def step_batch(self, states):

@@ -216,7 +216,7 @@ struct Resident {
     resident_widths: BTreeMap<usize, Memory>,
     estimate_ms: Option<f64>,
     stage: Option<Stage>,
-    batch_window_ms: Option<f64>,
+    batch_window: Option<(Instant, f64)>,
     tier_decision: Option<Value>,
     first_ack: Option<Instant>,
     busy: Option<String>,

@@ -28,6 +28,14 @@ def monotonic_domain():
         return None
 
 
+def turn_budget(req):
+    budget = req.get("budget_ms")
+    cutoff = req.get("deadline_monotonic_ns")
+    if cutoff is not None:
+        budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
+    return budget
+
+
 def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
     from runtime import cooperation
     cooperation.attach()
@@ -63,7 +71,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
             started = perf_counter_ns() if measure_steps and op in ("tick", "infer", "batch", "tick_batch") else None
             result = None
             if op == "hello":
-                result = {"abi": 1, "open_tick": True, "step_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
+                result = {"abi": 1, "open_tick": True, "step_budget": True, "batch_budget": True, "bounded_snapshot_staging": checkpoint_factory is not None}
                 clock = monotonic_domain()
                 if clock is not None:
                     result["monotonic_clock"] = clock
@@ -115,11 +123,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                 sessions.by_id[req["id"]].append(req["chunk"])
             elif op == "tick":
                 ident = req["id"]
-                budget = req.get("budget_ms")
-                cutoff = req.get("deadline_monotonic_ns")
-                if cutoff is not None:
-                    budget = min(budget, max(0, cutoff - time.clock_gettime_ns(time.CLOCK_MONOTONIC)) / 1_000_000)
-                result = sessions.tick(active, ident, budget)
+                result = sessions.tick(active, ident, turn_budget(req))
             elif op == "batch":
                 jobs = req["requests"]
                 rows = active.runner.predict_batch(jobs[0]["task"], [job["input"] for job in jobs])
@@ -135,7 +139,7 @@ def serve(load, *, output=None, checkpoint_factory=None, prepare_runner=None):
                             item = {"error": str(exc), "error_kind": "model_output_error"}
                         result.append(dict(item, id=job["id"]))
             elif op == "tick_batch":
-                result = sessions.step_batch(active, req["ids"])
+                result = sessions.step_batch(active, req["ids"], turn_budget(req))
             elif op in ("export", "restore"):
                 if active is None or active.checkpoint is None:
                     raise ValueError("model has no checkpoint codec")

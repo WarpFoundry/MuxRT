@@ -131,7 +131,7 @@ impl Dispatcher {
                     .stage
                     .as_ref()
                     .and_then(|stage| self.measured.get(plan)?.estimate(stage, 1));
-                r.batch_window_ms = None;
+                r.batch_window = None;
                 e.bound = Some(*plan);
                 r.busy = Some(id.clone());
                 r.dispatched_us = self.origin.elapsed().as_micros();

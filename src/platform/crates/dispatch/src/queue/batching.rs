@@ -201,7 +201,7 @@ impl Dispatcher {
         let r = self.residents.get_mut(plan).unwrap();
         r.dispatch_width = accepted;
         r.estimate_ms = ms;
-        r.batch_window_ms = selected_window;
+        r.batch_window = selected_window.map(|ms| (now, ms));
         if scan_tiers {
             r.tier_decision = Some(
                 json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":

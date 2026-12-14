@@ -84,11 +84,13 @@ class WorkerSessions:
             self.release(ident)
             raise
 
-    def step_batch(self, active, ids):
+    def step_batch(self, active, ids, budget_ms=None):
         states = [self.by_id[ident] for ident in ids]
         if any(state.boundary is not None for state in states):
             raise ValueError("batched session is waiting for input")
-        rows = active.runner.step_batch([state.state for state in states])
+        batch = [state.state for state in states]
+        limited = getattr(active.runner, "step_batch_with_budget", None) if budget_ms is not None else None
+        rows = limited(batch, budget_ms) if callable(limited) else active.runner.step_batch(batch)
         result = []
         for ident, state, row in zip(ids, states, rows, strict=True):
             row = batch_row(row, step=True)

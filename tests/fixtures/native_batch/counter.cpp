@@ -34,6 +34,12 @@ public:
         }
         return rows;
     }
+    muxrt::BatchRows step_batch_with_budget(const std::vector<muxrt::Session*>& sessions, double ms) override {
+        auto rows = step_batch(sessions);
+        for (auto& row : rows)
+            if (auto* result = std::get_if<muxrt::Json>(&row)) (*result)["telemetry"]["batch_ms"] = ms;
+        return rows;
+    }
     muxrt::BatchRows step_batch(const std::vector<muxrt::Session*>& sessions) override {
         muxrt::BatchRows rows;
         for (auto* state : sessions) {

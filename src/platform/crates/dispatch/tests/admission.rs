@@ -752,6 +752,7 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
 #[test]
 fn arbitrary_architecture_groups_only_matching_next_steps() {
     let mut cat = catalog();
+    cat.step_slice_ms = std::num::NonZeroU64::new(7);
     let p = &mut cat.plans[0];
     p.resident_mib.insert("gpu".into(), 20);
     p.step_batch.insert("test".into(), 4);
@@ -772,6 +773,7 @@ fn arbitrary_architecture_groups_only_matching_next_steps() {
     }
     let next = step(&mut d, "a");
     let batch = d.coalesce(next);
+    assert_eq!(d.step_budget(&batch).unwrap().remaining_ms(), 7.);
     match batch {
         Action::Batch {
             jobs, resume: true, ..
@@ -3417,10 +3419,12 @@ fn a_declared_tail_reserves_later_steps_before_expanding_a_batch() {
             d.complete(&opening, progress, 1.);
         }
         let action = d.next_action().unwrap();
-        assert_eq!(
-            matches!(d.coalesce(action), Action::Batch { .. }),
-            allow_batch
-        );
+        let combined = d.coalesce(action);
+        assert_eq!(matches!(combined, Action::Batch { .. }), allow_batch);
+        if allow_batch {
+            let budget = d.step_budget(&combined).unwrap();
+            assert!(budget.remaining_ms() <= 255.);
+        }
     }
 }
 

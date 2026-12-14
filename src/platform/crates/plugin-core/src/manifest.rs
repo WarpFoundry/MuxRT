@@ -129,7 +129,10 @@ impl Manifest {
             !types.iter().any(|t| t.as_str() == ANY_MODEL_TYPE) || types.len() == 1,
             "plugin {id} serves every model type; {ANY_MODEL_TYPE:?} must stand alone"
         );
-        ensure!(!self.exports.is_empty(), "plugin {id} exports nothing");
+        ensure!(
+            !self.exports.is_empty() || !self.native.is_empty(),
+            "plugin {id} exports nothing"
+        );
         let mut exports = BTreeSet::new();
         for export in &self.exports {
             ensure!(

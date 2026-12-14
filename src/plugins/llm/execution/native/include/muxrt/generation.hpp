@@ -1,0 +1,139 @@
+// ABI 1 autoregressive execution. A model supplies only the batched forward.
+// The runner owns per-request positions, sampling and page lifetimes.
+#pragma once
+#include <muxrt/model_worker.hpp>
+#include <muxrt/page_table.hpp>
+#include <muxrt/sampling.hpp>
+
+namespace muxrt::llm {
+struct Limits {
+    uint32_t vocab, context, sessions, page_tokens, chunk, batch_tokens;
+
+    uint32_t pages() const {
+        if (!context || !sessions || !page_tokens || !chunk || chunk > batch_tokens ||
+            !vocab || vocab > INT32_MAX)
+            throw std::invalid_argument("invalid generation limits");
+        const uint64_t total = uint64_t(sessions) * (1 + (context - 1) / page_tokens);
+        if (total > UINT32_MAX) throw std::length_error("too many cache pages");
+        return static_cast<uint32_t>(total);
+    }
+};
+
+struct Row {
+    const int32_t* tokens; // exactly cache.pending input tokens
+    PageView cache;
+    bool need_logits;
+};
+
+class Generation : public Model, public StepBatch {
+    const Limits limits_;
+    PagePool pool_;
+    uint32_t active_ = 0;
+
+    class Sequence final : public Session {
+        Generation& owner_;
+        Sampler sampler_;
+        std::vector<int32_t> prompt_, output_, stops_;
+        uint32_t limit_;
+    public:
+        bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
+        PageTable table;
+        Sequence(Generation& owner, const Json& input)
+            : owner_(owner), sampler_(SamplingParams::from(input)), table(owner.pool_) {
+            const auto& ids = input.at("input_ids");
+            const auto& limit = input.at("max_new_tokens");
+            if (!ids.is_array() || ids.empty() || ids.size() > owner.limits_.context ||
+                !limit.is_number_integer() || !limit.get<uint64_t>() ||
+                limit.get<uint64_t>() > owner.limits_.context - ids.size() + 1)
+                throw std::invalid_argument("generation exceeds context or has empty input");
+            limit_ = limit.get<uint32_t>();
+            auto read = [&](const Json& values, std::vector<int32_t>& tokens) {
+                if (!values.is_array()) throw std::invalid_argument("expected token array");
+                for (const auto& id : values) {
+                    if (!id.is_number_integer() || id.get<uint64_t>() >= owner.limits_.vocab)
+                        throw std::invalid_argument("token outside vocabulary");
+                    tokens.push_back(id.get<int32_t>());
+                }
+            };
+            read(ids, prompt_);
+            if (input.contains("stop_ids")) read(input.at("stop_ids"), stops_);
+            ++owner_.active_;
+        }
+        ~Sequence() override { --owner_.active_; }
+        bool prefill() const { return table.length() < prompt_.size(); }
+        uint32_t work() const {
+            return prefill() ? std::min<uint32_t>(owner_.limits_.chunk, prompt_.size() - table.length()) : 1;
+        }
+        Row row(PageView cache) const {
+            return {prefill() ? prompt_.data() + cache.committed : &output_.back(),
+                    cache, cache.committed + cache.pending >= prompt_.size()};
+        }
+        Json finish(const Row& input, const std::vector<float>& logits) {
+            const auto& cache = input.cache;
+            Json reply = {{"phase", cache.committed < prompt_.size() ? "prefill" : "decode"},
+                          {"work", {{"unit", "tokens"}, {"count", cache.pending}}},
+                          {"telemetry", {{"cached_tokens", table.length()}}}};
+            if (input.need_logits) {
+                const auto token = sampler_.pick(logits.data(), logits.size());
+                output_.push_back(token);
+                if (output_.size() == limit_ || std::find(stops_.begin(), stops_.end(), token) != stops_.end()) {
+                    reply["output"] = {{"token_ids", std::move(output_)}};
+                    return reply;
+                }
+            }
+            reply["next_phase"] = reply["batch_key"] = prefill() ? "prefill" : "decode";
+            reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
+            return reply;
+        }
+        Json step() override { return step_with_budget(0); }
+        Json step_with_budget(double ms) override {
+            auto results = owner_.step_batch_with_budget({this}, ms);
+            return std::get<Json>(std::move(results.front()));
+        }
+    };
+
+protected:
+    explicit Generation(Limits limits) : limits_(limits), pool_(limits.pages(), limits.page_tokens) {}
+    // Finish device access before returning, including on failure. Rows and
+    // borrowed page views are valid only for this call. Unneeded logits may be empty.
+    virtual std::vector<std::vector<float>> forward(const std::vector<Row>& rows, double budget_ms) = 0;
+    uint32_t free_pages() const { return pool_.available(); }
+
+public:
+    std::unique_ptr<Session> open(std::string task, Json input) override {
+        if (task != "generate") throw std::invalid_argument("unsupported generation task");
+        if (active_ >= limits_.sessions) throw std::length_error("session capacity exhausted");
+        return std::make_unique<Sequence>(*this, input);
+    }
+    BatchRows step_batch(const std::vector<Session*>& states) override {
+        return step_batch_with_budget(states, 0);
+    }
+    BatchRows step_batch_with_budget(const std::vector<Session*>& states, double ms) override {
+        if (states.empty()) throw std::invalid_argument("empty generation batch");
+        std::vector<PageTable::Append> writes;
+        std::vector<Row> rows;
+        auto remaining = limits_.batch_tokens;
+        for (auto* state : states) {
+            if (!state) throw std::invalid_argument("missing generation session");
+            auto& seq = dynamic_cast<Sequence&>(*state);
+            if (!seq.belongs_to(*this)) throw std::invalid_argument("foreign generation session");
+            const auto n = seq.work();
+            if (n > remaining) throw std::length_error("token budget exceeded");
+            remaining -= n;
+            writes.push_back(seq.table.append(n));
+            rows.push_back(seq.row(writes.back().view()));
+        }
+        auto logits = forward(rows, ms);
+        if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].need_logits && logits[i].size() != limits_.vocab)
+                throw std::runtime_error("incorrect logits width");
+        BatchRows results;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            writes[i].commit(rows[i].cache.pending);
+            results.emplace_back(static_cast<Sequence&>(*states[i]).finish(rows[i], logits[i]));
+        }
+        return results;
+    }
+};
+} // namespace muxrt::llm

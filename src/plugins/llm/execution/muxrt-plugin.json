@@ -1,0 +1,9 @@
+{
+  "id": "llm.execution",
+  "abi": 1,
+  "package": "plugins.llm.execution",
+  "model_types": ["llm"],
+  "exports": [],
+  "imports": [],
+  "native": ["native/include/muxrt/generation.hpp"]
+}

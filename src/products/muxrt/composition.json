@@ -13,6 +13,7 @@
     "devices.intel-npu",
     "devices.shared",
     "llm.decoding",
+    "llm.execution",
     "common.memory",
     "llm.operators",
     "llm.transformers",

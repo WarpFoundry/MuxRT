@@ -22,9 +22,10 @@ HTTP routes.
 |---|---|
 | OS | Linux x86_64 |
 | Build | Rust 1.88 or newer, Cargo, a C++17 compiler for native model operators |
-| Scheduler and CPU example | Python 3 standard library (3.12 is tested) |
+| Native CUDA SDK and service | NVIDIA driver, device tools and the libraries required by the prepared executable |
+| Bundled CPU example | Python 3 standard library (3.12 is tested) |
 | HTTP gateway, test suite | `pip install -r requirements/service.txt` |
-| CUDA model workers | `pip install -r requirements/cuda.txt` (PyTorch 2.8, CUDA 12.8 driver) |
+| Optional Python CUDA workers | `pip install -r requirements/cuda.txt` (PyTorch 2.8, CUDA 12.8 driver) |
 
 | Device | State | Verified on |
 |---|---|---|
@@ -39,6 +40,21 @@ composition. A workspace build also builds the individual plugin crates.
 
 Other NVIDIA GPUs supported by PyTorch 2.8 are expected to work but have not been
 measured. Results are recorded in [docs/acceptance.md](docs/acceptance.md).
+
+## Native execution
+
+The SDK can drive one compiled model without the shared scheduler. Build it with
+`cargo build --locked -p muxrt --no-default-features --lib`. Build the shared service
+with `cargo build --locked -p muxrt --release --bin muxrt`. Both paths accept
+[local native releases](docs/cloud-releases.md#local-native-executables) without a
+Python interpreter. Python workers and the HTTP gateway have separate dependencies.
+
+The service chooses a ready instance and reserves its first request. The
+[instance selector](src/platform/crates/instance-batch) proposes compatible rows using
+the worker’s next-step work limits. Machine control admits a prefix within time and
+memory budgets. The [native generation example](src/products/muxrt/examples/native_generation)
+uses chunked prefill, logical cache pages and a CUDA attention kernel. Other model
+families can expose their own units or use a single forward call.
 
 ## Quick start
 

@@ -57,7 +57,7 @@ jobs:
         run: |
           cargo build --locked -p muxrt --no-default-features --lib
           deps=$(cargo tree --locked -p muxrt --no-default-features -e normal --prefix none)
-          if grep -E '^(dispatch|muxrt-device-intel-npu) ' <<< "$deps"; then exit 1; fi
+          if grep -E '^(dispatch|instance-batch|muxrt-device-intel-npu) ' <<< "$deps"; then exit 1; fi
           cargo test --locked -p muxrt --features intel-npu --test external_device_plugins
 
       - name: Python tests

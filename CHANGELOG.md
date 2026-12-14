@@ -7,6 +7,12 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- Native Rust resolution of local executable packages, shared by the SDK and service.
+- Independent instance batch selection with optional next-step work limits and shared
+  time budgets. Workers that omit work limits can still batch together.
+- C++17 page tables and an optional generation runner with a CUDA paged attention example.
+- Installed plugin export checks before launch and ownership checks on asynchronous
+  worker receipts, including both endpoints of a migration.
 - Device plugins that run as separate processes over JSON lines, loaded from
   `MUXRT_DEVICE_PLUGINS`, with device fingerprints for CUDA and Intel NPU.
 - Device program cache keyed by fingerprint, builder, source and state spec; background

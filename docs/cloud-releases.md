@@ -42,6 +42,12 @@ For a local package, each deployment row limits which device binders may constru
 
 Resolution runs once when opening the deployment. On-demand model launches in that service use its resolved plan. The object's digest is checked on first installation. Stop and reopen the deployment to resolve a new index. The shared service's models response reports each cloud plan's route and reason. Run `muxrt resolve deployment.json` to inspect the selected worker, revision, physical queue and `plans[].options.muxrt_resolution`. Direct SDK callers can use `muxrt::load_catalog(path)` and pass the selected plan ID and deployment parent directory to `Executor::load`.
 
+### Local native executables
+
+For a prepared local release use `{"models":[{"path":"model","device":"gpu","prewarm":false}]}`. Paths are relative to the deployment file. The Rust SDK and service take the model name from `muxrt_model.json`, hash the declared files and apply the indexed resolver’s placement, revision, profile and budget checks. An explicit model name must match the manifest. A row cannot combine `path` with `release_index`.
+
+All local targets and profiles must declare a native executable for this route. An embedded Python manifest, a Python profile or an explicit `MUXRT_CATALOG_TOOL` or `MUXRT_CATALOG_ADAPTERS` keeps the local deployment on the catalog adapter. Device overrides and optional providers can have additional dependencies.
+
 ### Runtime dependencies
 
 The Rust loader reads the version 1 release index and ABI 1 JSON manifest. Native CUDA executable targets and Intel NPU single compiled graphs can resolve, load and run on a host with no Python installation. Online lookup uses curl. Device inventory uses Linux procfs/sysfs, the CUDA driver tools or the installed Level Zero worker. Set `MUXRT_INTEL_NPU_WORKER` and, when needed, `MUXRT_INTEL_NPU_LIBRARY_PATH` for the Intel adapter. CUDA native workers bring the CUDA libraries and operator dependencies their package requires. The fixed CUDA adapter uses a private stream-ordered allocator and checks driver-reported process memory before readiness.

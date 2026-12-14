@@ -66,7 +66,7 @@ struct Deployment {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Row {
     model: String,
-    release_index: String,
+    release_index: Option<String>,
     device: Option<String>,
     profile: Option<String>,
     revision: Option<String>,
@@ -84,9 +84,19 @@ pub(crate) struct Row {
 /// Resolve cloud rows against a supplied device-plugin inventory (also used by the catalog tool).
 pub fn resolve_cloud(
     input: Value,
+    inventory: Value,
+    root: &Path,
+    extension: &Value,
+) -> Result<Value> {
+    resolve(input, inventory, root, extension, &BTreeMap::new())
+}
+
+fn resolve(
+    input: Value,
     mut inventory: Value,
     root: &Path,
     extension: &Value,
+    local: &BTreeMap<PathBuf, index::Entry>,
 ) -> Result<Value> {
     let deployment: Deployment = serde_json::from_value(input)?;
     ensure!(!deployment.models.is_empty(), "provide at least one model");
@@ -96,7 +106,24 @@ pub fn resolve_cloud(
     let cache = std::path::absolute(crate::settings::cache_dir(root))?;
     let mut indexes = BTreeMap::new();
     let mut placements = BTreeSet::new();
-    for raw in deployment.models {
+    for mut raw in deployment.models {
+        let package = if let Some(path) = raw.get("path") {
+            let path = path.as_str().context("invalid model path")?;
+            let entry = local
+                .get(&root.join(path))
+                .context("unexpected local model path")?;
+            ensure!(raw.get("release_index").is_none(), "ambiguous model source");
+            ensure!(
+                raw.get("model")
+                    .is_none_or(|name| name == &entry.spec.model),
+                "model name differs from manifest"
+            );
+            raw.as_object_mut().unwrap().remove("path");
+            raw["model"] = json!(entry.spec.model);
+            Some(entry)
+        } else {
+            None
+        };
         let mut row: Row = serde_json::from_value(raw)?;
         ensure!(
             row.profile.as_ref().is_none_or(|p| !p.trim().is_empty()),
@@ -134,14 +161,20 @@ pub fn resolve_cloud(
         {
             *path = root.join(&*path)
         }
-        if !indexes.contains_key(&row.release_index) {
-            indexes.insert(
-                row.release_index.clone(),
-                index::read(&row.release_index, &cache, deployment.offline)?,
-            );
-        }
+        let entries = if let Some(entry) = package {
+            std::slice::from_ref(entry)
+        } else {
+            let url = row
+                .release_index
+                .as_ref()
+                .context("missing release_index")?;
+            if !indexes.contains_key(url) {
+                indexes.insert(url.clone(), index::read(url, &cache, deployment.offline)?);
+            }
+            indexes[url].as_slice()
+        };
         let (cmd, plan) = selection::choose(
-            &indexes[&row.release_index],
+            entries,
             &row,
             &inventory["compute_devices"],
             &cache,
@@ -175,24 +208,49 @@ pub fn resolve_cloud(
     Ok(inventory)
 }
 
+fn native_packages(input: &Value, root: &Path) -> Result<Option<BTreeMap<PathBuf, index::Entry>>> {
+    let Some(rows) = input["models"].as_array() else {
+        return Ok(None);
+    };
+    let mut packages = BTreeMap::new();
+    for row in rows {
+        if row.get("release_index").is_some() {
+            continue;
+        }
+        let Some(path) = row["path"].as_str() else {
+            return Ok(None);
+        };
+        if env::var_os("MUXRT_CATALOG_TOOL").is_some()
+            || env::var_os("MUXRT_CATALOG_ADAPTERS").is_some()
+        {
+            return Ok(None);
+        }
+        let folder = root.join(path);
+        if let std::collections::btree_map::Entry::Vacant(slot) = packages.entry(folder) {
+            let Some(package) = local::native(slot.key())? else {
+                return Ok(None);
+            };
+            slot.insert(package);
+        }
+    }
+    Ok(Some(packages))
+}
+
 /// Paths inside the returned catalog are relative to the input file's directory.
 pub fn load_catalog(path: &Path) -> Result<Catalog> {
     let input: Value = serde_json::from_reader(fs::File::open(path)?)?;
     if input.get("plans").is_some() || input.get("models").is_none() {
         return Ok(serde_json::from_value(input)?);
     }
-    if input["models"]
-        .as_array()
-        .is_some_and(|rows| rows.iter().all(|r| r.get("release_index").is_some()))
-    {
-        let root = path
-            .canonicalize()?
-            .parent()
-            .context("deployment parent")?
-            .to_owned();
+    let root = path
+        .canonicalize()?
+        .parent()
+        .context("deployment parent")?
+        .to_owned();
+    if let Some(packages) = native_packages(&input, &root)? {
         let (inventory, extension) = devices::discover()?;
-        return Ok(serde_json::from_value(resolve_cloud(
-            input, inventory, &root, &extension,
+        return Ok(serde_json::from_value(resolve(
+            input, inventory, &root, &extension, &packages,
         )?)?);
     }
     let tool = bridge::tool("catalog.py")?;

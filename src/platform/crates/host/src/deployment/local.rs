@@ -47,6 +47,27 @@ pub fn revision(objects: &BTreeMap<String, Artifact>) -> Result<String> {
     Ok(digest(super::abi_json(&hashes)?))
 }
 
+/// Only take over uniform native JSON packages. Embedded declarations and
+/// packages with Python profiles still require the catalog adapter.
+pub(super) fn native(folder: &Path) -> Result<Option<Entry>> {
+    if declaration(folder) != Some(DECLARATION) {
+        return Ok(None);
+    }
+    let source = fs::read(folder.join(DECLARATION))?;
+    let spec: Manifest = match serde_json::from_slice(&source) {
+        Ok(spec) => spec,
+        Err(_) => return Ok(None),
+    };
+    let native = |target: &serde_json::Value| target.get("native_worker").is_some();
+    if !spec.targets.values().all(|target| match target.as_array() {
+        Some(profiles) => profiles.iter().all(native),
+        None => native(target),
+    }) {
+        return Ok(None);
+    }
+    snapshot(folder, DECLARATION, source, spec).map(Some)
+}
+
 pub fn read(folder: &Path) -> Result<Entry> {
     let name = declaration(folder)
         .with_context(|| format!("missing model package declaration in {}", folder.display()))?;
@@ -57,6 +78,10 @@ pub fn read(folder: &Path) -> Result<Entry> {
     let source = fs::read(folder.join(name))?;
     let spec: Manifest = serde_json::from_slice(&source)
         .map_err(|e| anyhow::anyhow!("invalid model manifest: {e}"))?;
+    snapshot(folder, name, source, spec)
+}
+
+fn snapshot(folder: &Path, name: &str, source: Vec<u8>, spec: Manifest) -> Result<Entry> {
     ensure!(spec.abi == 1, "unsupported model manifest ABI");
     ensure!(
         !spec.tasks.is_empty() && !spec.targets.is_empty(),

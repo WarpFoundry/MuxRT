@@ -469,7 +469,7 @@ impl Dispatcher {
             let batchable = if e.bound.is_none() {
                 p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
             } else {
-                e.batch_group.is_some()
+                e.batch_offer.is_some()
                     && e.pending_input.is_none()
                     && p.step_batch_limit(&e.job.task) > 1
             };

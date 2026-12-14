@@ -31,9 +31,7 @@ use crate::{
     timing::{Point, Stage, Timings},
 };
 use anyhow::{bail, ensure, Result};
-use contracts::{
-    Catalog, InputChunk, Memory, Plan, ReleaseAvailability, Request, StepBatchGroup, ABI,
-};
+use contracts::{Catalog, InputChunk, Memory, Plan, ReleaseAvailability, Request, ABI};
 pub use inputs::StreamLoss;
 use serde_json::{json, Value};
 use staging::StagingLoad;
@@ -72,7 +70,7 @@ struct Entry {
     in_step: bool,
     risk_reported: bool,
     failure: Option<String>,
-    batch_group: Option<StepBatchGroup>,
+    batch_offer: Option<batching::Offer>,
     input_wait: bool,
     next_input: u64,
     last_boundary_next_sequence: Option<u64>,
@@ -105,8 +103,8 @@ impl Entry {
     fn stage(&self, opening: bool) -> Stage {
         let point = if opening {
             Point::Open
-        } else if let Some(group) = &self.batch_group {
-            Point::Compatible(group.clone())
+        } else if let Some(offer) = &self.batch_offer {
+            Point::Compatible(offer.group.clone())
         } else {
             Point::Phase(self.next_phase.clone())
         };
@@ -730,7 +728,7 @@ impl Dispatcher {
                 in_step: false,
                 risk_reported: false,
                 failure: None,
-                batch_group: None,
+                batch_offer: None,
                 input_wait: false,
                 next_input: 0,
                 last_boundary_next_sequence: None,

@@ -69,7 +69,7 @@ impl Entry {
         self.bound = None;
         self.in_step = false;
         self.first_ack = None;
-        self.batch_group = None;
+        self.batch_offer = None;
         self.cache_wait = None;
         self.optional_cache_growth = None;
         self.wanted_object = None;

@@ -421,8 +421,11 @@ impl Dispatcher {
         e.next_phase = progress.next_phase;
         e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;
-        e.batch_group =
-            self.catalog.plans[plan].step_batch_group(progress.batch_key, &progress.telemetry);
+        e.batch_offer = super::batching::Offer::from_progress(
+            &self.catalog.plans[plan],
+            progress.batch_key,
+            &progress.telemetry,
+        );
         self.sequence += 1;
         e.ticket = self.sequence;
         // Let short cooperative steps spend one configured service slice before
@@ -471,7 +474,7 @@ impl Dispatcher {
         {
             if let Some(protection) = &mut e.protection {
                 protection.pending = Some(Arc::new(boundary.update));
-                e.batch_group = None;
+                e.batch_offer = None;
                 return None;
             }
             return Some(RowReply {

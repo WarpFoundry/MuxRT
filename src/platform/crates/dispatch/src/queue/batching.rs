@@ -1,8 +1,10 @@
 //! Builds compatible batches within the current scheduling budget.
 mod candidates;
+mod offer;
 use super::{grant_samples::GrantSamples, Action, Dispatcher};
 use candidates::Candidates;
 use contracts::{Memory, Request};
+pub(super) use offer::Offer;
 use serde_json::json;
 use std::sync::Arc;
 use std::{cell::LazyCell, collections::BTreeSet, time::Instant};

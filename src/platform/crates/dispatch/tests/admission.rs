@@ -750,6 +750,70 @@ fn input_boundary_keeps_session_and_wakes_once_in_sequence() {
 }
 
 #[test]
+fn resumed_work_skips_oversized_rows_without_reserving_them() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 20);
+    p.step_batch.insert("test".into(), 4);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for id in ["a", "b", "c", "d"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for (id, units, limit) in [("a", 4, 10), ("b", 5, 8), ("c", 3, 7), ("d", 1, 10)] {
+        let open = step(&mut d, id);
+        d.complete(&open,serde_json::from_value(json!({
+            "phase":"compute","batch_key":"k","telemetry":{"next_batch_work":{"units":units,"limit":limit}}
+        })).unwrap(),1.);
+    }
+    let first = step(&mut d, "a");
+    let batch = d.coalesce(first);
+    assert!(matches!(&batch,Action::Batch{jobs,..} if jobs.len()==2 && jobs[1].id=="c"));
+    let next = || Ok(serde_json::from_value(json!({"phase":"compute","batch_key":"k"})).unwrap());
+    d.finish_batch(&batch, vec![next(), next()], 1.);
+    let second = step(&mut d, "b");
+    assert!(
+        matches!(d.coalesce(second),Action::Batch{jobs,..} if jobs.len()==2 && jobs[1].id=="d")
+    );
+}
+
+#[test]
+fn malformed_work_and_unmetered_rows_do_not_join_a_metered_batch() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.resident_mib.insert("gpu".into(), 20);
+    p.step_batch.insert("test".into(), 4);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for id in ["a", "b", "c"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    for (id, telemetry) in [
+        ("a", json!({"next_batch_work":{"units":1,"limit":10}})),
+        ("b", json!({})),
+        ("c", json!({"next_batch_work":null})),
+    ] {
+        let open = step(&mut d, id);
+        d.complete(
+            &open,
+            serde_json::from_value(json!({
+                "phase":"compute","batch_key":"k","telemetry":telemetry
+            }))
+            .unwrap(),
+            1.,
+        );
+    }
+    for id in ["a", "b", "c"] {
+        let first = step(&mut d, id);
+        let single = d.coalesce(first);
+        assert!(matches!(single, Action::Step { .. }));
+        d.complete(
+            &single,
+            serde_json::from_value(json!({"phase":"compute"})).unwrap(),
+            1.,
+        );
+    }
+}
+
+#[test]
 fn arbitrary_architecture_groups_only_matching_next_steps() {
     let mut cat = catalog();
     cat.step_slice_ms = std::num::NonZeroU64::new(7);

@@ -17,8 +17,12 @@ impl Dispatcher {
         let first = &self.entries[id];
         let p = &self.catalog.plans[plan];
 
+        let offer = if resume {
+            Some(first.batch_offer.as_ref()?)
+        } else {
+            None
+        };
         let limit = if resume {
-            first.batch_group.as_ref()?;
             p.step_batch_limit(&first.job.task)
         } else {
             let declared = p.batch.get(&first.job.task).copied().unwrap_or(1);
@@ -41,9 +45,12 @@ impl Dispatcher {
                     && e.parked.is_none()
                     && e.job.priority == first.job.priority
                     && e.job.task == first.job.task
-                    && if resume {
+                    && if let Some(leader) = offer {
                         e.bound == Some(plan)
-                            && e.batch_group == first.batch_group
+                            && e.batch_offer.as_ref().is_some_and(|peer| {
+                                peer.group == leader.group
+                                    && peer.work.is_some() == leader.work.is_some()
+                            })
                             && e.cache_wait.is_none()
                             && e.pending_input.is_none()
                     } else {
@@ -55,6 +62,14 @@ impl Dispatcher {
             })
             .collect();
         peers.sort_by_key(|e| e.ticket);
+        if let Some(mut total) = offer.and_then(|o| o.work) {
+            peers.retain(|peer| {
+                peer.batch_offer
+                    .as_ref()
+                    .and_then(|o| o.work)
+                    .is_some_and(|work| total.try_include(work))
+            });
+        }
         peers.truncate(limit.saturating_sub(1));
         Some(Candidates { first, peers })
     }

@@ -421,7 +421,7 @@ impl Dispatcher {
         e.next_phase = progress.next_phase;
         e.remaining_steps = progress.remaining_steps.and_then(std::num::NonZeroU64::new);
         e.working_ms += ms;
-        e.batch_offer = super::batching::Offer::from_progress(
+        e.batch_offer = instance_batch::Offer::from_progress(
             &self.catalog.plans[plan],
             progress.batch_key,
             &progress.telemetry,

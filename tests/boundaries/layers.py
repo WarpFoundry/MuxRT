@@ -52,7 +52,7 @@ PRODUCT_PATH = re.compile(r"\bproducts/")
 # Platform Rust crates. ``muxrt-host`` is the host runtime; it is checked separately because it
 # hosts the vendor-neutral device dispatch. Device families live in plugin crates and only the
 # ``muxrt`` product links them.
-PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "dispatch", "device-api"]
+PLATFORM_CRATES = ["plugin-core", "contracts", "host-state", "instance-batch", "dispatch", "device-api"]
 HOST_CRATE = "muxrt-host"
 # Device plugin crates link only platform crates: never the host, the product or each other.
 PLUGIN_CRATES = {"muxrt-device-cuda", "muxrt-device-intel-npu"}
@@ -287,6 +287,8 @@ def rust_violations(packages):
                 found.add(f"rust-platform-links-engine {name} {dep['name']}")
     for name in platform:
         for dep in by_name[name]["dependencies"]:
+            if name == "instance-batch" and dep.get("path") and dep["name"] != "contracts":
+                found.add(f"rust-instance-batch-depends-on {dep['name']}")
             if dep.get("path") and dep["name"] not in platform:
                 found.add(f"rust-platform-depends-on {name} {dep['name']}")
         src = Path(by_name[name]["manifest_path"]).parent / "src"

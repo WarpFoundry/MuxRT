@@ -70,7 +70,7 @@ struct Entry {
     in_step: bool,
     risk_reported: bool,
     failure: Option<String>,
-    batch_offer: Option<batching::Offer>,
+    batch_offer: Option<instance_batch::Offer>,
     input_wait: bool,
     next_input: u64,
     last_boundary_next_sequence: Option<u64>,
@@ -104,7 +104,7 @@ impl Entry {
         let point = if opening {
             Point::Open
         } else if let Some(offer) = &self.batch_offer {
-            Point::Compatible(offer.group.clone())
+            Point::Compatible(offer.group().clone())
         } else {
             Point::Phase(self.next_phase.clone())
         };

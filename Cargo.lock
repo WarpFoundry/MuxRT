@@ -86,6 +86,7 @@ dependencies = [
  "anyhow",
  "contracts",
  "host-state",
+ "instance-batch",
  "serde",
  "serde_json",
  "tempfile",
@@ -133,6 +134,14 @@ name = "host-state"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+]
+
+[[package]]
+name = "instance-batch"
+version = "0.1.0"
+dependencies = [
+ "contracts",
+ "serde_json",
 ]
 
 [[package]]

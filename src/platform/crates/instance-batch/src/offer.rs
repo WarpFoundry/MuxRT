@@ -3,17 +3,16 @@
 use contracts::{Plan, StepBatchGroup};
 use serde_json::Value;
 
-pub(in crate::queue) struct Offer {
-    pub(in crate::queue) group: StepBatchGroup,
+pub struct Offer {
+    pub(super) group: StepBatchGroup,
     pub(super) work: Option<Work>,
 }
 
 impl Offer {
-    pub(in crate::queue) fn from_progress(
-        plan: &Plan,
-        key: Option<String>,
-        telemetry: &Value,
-    ) -> Option<Self> {
+    pub fn group(&self) -> &StepBatchGroup {
+        &self.group
+    }
+    pub fn from_progress(plan: &Plan, key: Option<String>, telemetry: &Value) -> Option<Self> {
         let group = plan.step_batch_group(key, telemetry)?;
         // A malformed hint must not accidentally opt into unrestricted merging.
         let work = match telemetry.get("next_batch_work") {

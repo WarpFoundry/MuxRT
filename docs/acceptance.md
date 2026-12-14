@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Lightweight runtime qualification
+
+The standalone SDK, isolated CUDA deployment, plugin trimming, operator replacement and worker ownership checks passed. The native generation example matched dense decoding. Four concurrent model outputs and 160 denoiser responses matched serial execution. [Test coverage, scope and reproduction](../replays/evidence/native-minimal/refactor.md)
+
 ## Native local deployment and instance batch proposals
 
 An independent Rust selector forms compatible prefixes using worker-supplied next-step work. Machine control admits prefixes within deadline and memory limits. The [service replay](../tests/scheduler/batch_work.py) checks oversized rows through a real worker. The native SDK and service ran a local CUDA package under restricted file access with both scalar projection providers. [Install sizes, dependency list, first-response times and memory samples](../replays/evidence/native-minimal/README.md).

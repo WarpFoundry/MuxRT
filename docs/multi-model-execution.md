@@ -96,6 +96,8 @@ For a local release, placement checks the stage contracts, provider dependencies
 
 The same fixed reservation also constrains the time budget sent to a running worker. If even one required physical domain lacks capacity after fixed reservations, the scheduler excludes that cold replica when estimating deadlines and sizing turns. An eligible replica on another queue can still serve the foreground request. [GPU and CPU handoff at the capacity boundary](../replays/evidence/stage-composition/owner-routing/fixed-turn-capacity/README.md)
 
+The [service loop](../src/platform/crates/host/src/service/mod.rs) checks each worker receipt against a weak reference to the current actor slot before applying updates. Reusing a plan index creates a fresh slot. A relocation receipt must match both live endpoints. Late events from a replaced worker cannot release its successor’s grant or update its provider state.
+
 A dispatched turn stays with its worker until a completion receipt returns.
 Machine control continues tracking its deadline, grant and occupied queues.
 Only requests waiting to run participate in dispatch ordering. This lets a

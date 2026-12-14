@@ -288,6 +288,30 @@ for line in sys.stdin:
             (Err(err), None) => panic!("{err:#}"),
         }
     }
+    // A worker without a device pool must also fit its physical grant.
+    let mut local = plan(true);
+    local["compute_devices"]["gpu-queue"]["provider"] = json!("local");
+    local["compute_devices"]["gpu-queue"]["memory_domains"] = json!(["local:0"]);
+    local["devices"] = json!({"local:0":64});
+    local["plans"][0]["resident_mib"] = json!({"local:0":1});
+    let load = |catalog: &serde_json::Value, grant, high| -> anyhow::Result<_> {
+        std::fs::write(dir.path().join("receipt"), receipt(grant, high).to_string())?;
+        Executor::load(&serde_json::from_value(catalog.clone())?, "p", dir.path())
+    };
+    for (grant, high) in [((1 << 20) + 1, 4096), (2 << 20, 1536 << 10)] {
+        let err = load(&local, grant, high)
+            .err()
+            .expect("accepted oversized program");
+        assert!(
+            format!("{err:#}").contains("more than the 1 MiB peak"),
+            "{err:#}"
+        );
+    }
+    drop(load(&local, 1 << 20, 1 << 20)?);
+    local["plans"][0]["resident_mib"]["local:0"] = json!(2);
+    local["plans"][0]["fixed_memory"]["outside_pool_mib"] = json!(1);
+    assert!(load(&local, (1 << 20) + 1, 4096).is_err());
+    drop(load(&local, 1 << 20, 4096)?);
     Ok(())
 }
 

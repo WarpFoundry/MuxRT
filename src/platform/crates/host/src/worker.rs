@@ -8,6 +8,7 @@ use contracts::{Plan, Plugin, Progress, ABI};
 mod activation;
 mod clock;
 mod command;
+mod program;
 #[cfg(feature = "scheduler")]
 mod scheduled;
 pub(crate) use command::InstanceCommand;

@@ -51,36 +51,17 @@ impl Peer {
             receipt["backed_bytes"].as_u64().is_some_and(|n| n > 0),
             "worker cannot confirm physical backing"
         );
-        self.check_program_receipt(&plan, pool_domain.and_then(|pool| peak.get(pool)))?;
+        super::program::check_program_receipt(
+            &self.load_report,
+            &plan,
+            &peak,
+            pool_domain,
+            &receipt,
+        )?;
         self.record_load_evidence(
             "fixed_memory",
             json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
         );
-        Ok(())
-    }
-
-    /// A worker that runs a generated step program must report it with memory inside the grant.
-    fn check_program_receipt(&self, plan: &Plan, peak_mib: Option<&u64>) -> Result<()> {
-        let Some(report) = self.load_report.get("program") else {
-            return Ok(());
-        };
-        let receipt = device_api::ProgramReceipt::from_json(report)
-            .with_context(|| format!("step program receipt for {}", plan.id))?;
-        let digest = plan
-            .state_spec
-            .as_ref()
-            .map(|spec| device_api::program::sha256(spec.canonical().as_bytes()));
-        receipt
-            .check(None, digest.as_deref())
-            .with_context(|| format!("step program receipt for {}", plan.id))?;
-        if let Some(mib) = peak_mib {
-            ensure!(
-                receipt.grant_bytes <= mib << 20,
-                "step program for {} was granted {} bytes, more than the {mib} MiB peak",
-                plan.id,
-                receipt.grant_bytes
-            );
-        }
         Ok(())
     }
 

@@ -167,6 +167,8 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
                 if (!memory || !model) throw std::runtime_error("fixed model unavailable");
                 result = memory->ready(msg.at("peak_mib"));
             } else if (op == "load") {
+                // Active sessions may borrow page tables or buffers owned by this model.
+                if (model) throw std::runtime_error("worker already loaded");
                 const auto& plan = msg.at("plan");
                 std::filesystem::path entry(plan.at("options").at("entry").get<std::string>());
                 model = load_model(entry.parent_path(), plan);

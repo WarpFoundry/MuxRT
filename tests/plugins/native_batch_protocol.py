@@ -56,6 +56,7 @@ def trial(include):
                 )
                 assert hello["batch_budget"] is True
                 start("x", 2)
+                assert "already loaded" in cmd("load", plan={"options": {"entry": "/unused"}})["error"]
                 start("y", 3)
                 limited = cmd("tick_batch", ids=["x", "y"], budget_ms=2.5)["ok"]
                 assert [row["ok"]["telemetry"]["batch_ms"] for row in limited] == [2.5, 2.5]

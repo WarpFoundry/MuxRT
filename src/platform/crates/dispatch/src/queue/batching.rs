@@ -74,20 +74,27 @@ impl Dispatcher {
         let Candidates { first, peers } = rows;
         let eligible_width = peers.len() + 1;
         let p = &self.catalog.plans[plan];
-        let mut candidates = vec![&first.job];
+        let mut candidates = Vec::with_capacity(eligible_width);
+        candidates.push(&first.job);
         let mut accepted = 1;
         let mut blocked_memory = None;
         let mut blocked_time = None;
         let scan_tiers =
             !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
         let mut accepted_grant = Memory::new();
-        let mut accepted_work = self.residents[&plan].workspace.clone();
+        let mut accepted_work = Memory::new();
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
         // next_action already reserved the first row and its workspace.
         let initial = &self.residents[&plan].workspace;
         let now = Instant::now();
-        let margins = self.competing_margins(first, p, now);
+        // No expansion means no competing-row forecast. The single-step
+        // budget still accounts for other deadlines at dispatch.
+        let margins = if peers.is_empty() {
+            Vec::new()
+        } else {
+            self.competing_margins(first, p, now)
+        };
         let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
         let stage = first.stage(!resume);

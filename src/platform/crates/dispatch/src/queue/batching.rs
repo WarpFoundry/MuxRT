@@ -1,8 +1,21 @@
 //! Builds compatible batches within the current scheduling budget.
+mod candidates;
 use super::{grant_samples::GrantSamples, Action, Dispatcher};
-use contracts::Memory;
+use candidates::Candidates;
+use contracts::{Memory, Request};
 use serde_json::json;
+use std::sync::Arc;
 use std::{cell::LazyCell, collections::BTreeSet, time::Instant};
+
+/// Owned result of admission. Unselected peers never acquire a reservation.
+struct Decision {
+    jobs: Vec<Arc<Request>>,
+    workspace: Memory,
+    resident_grant: Memory,
+    estimate_ms: Option<f64>,
+    window: Option<(Instant, f64)>,
+    tier: Option<serde_json::Value>,
+}
 
 impl Dispatcher {
     pub fn coalesce(&mut self, action: Action) -> Action {
@@ -15,50 +28,52 @@ impl Dispatcher {
         else {
             return action;
         };
-        let first = &self.entries[id];
-        let p = &self.catalog.plans[*plan];
         let resume = start.is_none();
-        let limit = if resume {
-            if first.batch_group.is_none() {
-                return action;
-            }
-            p.step_batch_limit(&first.job.task)
-        } else {
-            let declared = p.batch.get(&first.job.task).copied().unwrap_or(1);
-            if declared > 1 {
-                declared.min(self.free_session_slots(*plan).saturating_add(1))
-            } else {
-                declared
-            }
+        let Some(rows) = self.batch_candidates(*plan, id, resume) else {
+            return action;
         };
-        if limit < 2 && (resume || p.execution_tiers.is_empty()) {
+        let Decision {
+            jobs,
+            workspace,
+            resident_grant,
+            estimate_ms,
+            window,
+            tier,
+        } = self.admit_batch(*plan, *cold, resume, rows);
+        let r = self.residents.get_mut(plan).unwrap();
+        r.dispatch_width = jobs.len();
+        r.estimate_ms = estimate_ms;
+        r.batch_window = window;
+        r.tier_decision = tier;
+        if jobs.len() == 1 {
             return action;
         }
-        let mut peers: Vec<_> = self
-            .entries
-            .values()
-            .filter(|e| {
-                e.job.id != *id
-                    && !e.cancelled
-                    && e.parked.is_none()
-                    && e.job.priority == first.job.priority
-                    && e.job.task == first.job.task
-                    && if resume {
-                        e.bound == Some(*plan)
-                            && e.batch_group == first.batch_group
-                            && !e.input_wait
-                            && e.cache_wait.is_none()
-                            && e.pending_input.is_none()
-                    } else {
-                        e.bound.is_none()
-                            && !e.excluded_plans.contains_key(plan)
-                            && !e.open_blockers.contains(plan)
-                            && p.accepts(&e.job)
-                    }
-            })
-            .collect();
-        peers.sort_by_key(|e| e.ticket);
-        let eligible_width = limit.min(peers.len() + 1);
+        r.workspace = workspace;
+        for job in &jobs[1..] {
+            let e = self.entries.get_mut(&job.id).unwrap();
+            e.in_step = true;
+            e.begin_session_step();
+            if !resume {
+                e.first_dispatch_ms
+                    .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
+                e.bound = Some(*plan);
+            }
+        }
+        Action::Batch {
+            plan: *plan,
+            jobs,
+            resident_grant,
+            resume,
+            cold: *cold,
+        }
+    }
+
+    /// Compare prefixes without publishing tentative grants. An intermediate
+    /// width may cost more than a wider, measured execution tier.
+    fn admit_batch(&self, plan: usize, cold: bool, resume: bool, rows: Candidates<'_>) -> Decision {
+        let Candidates { first, peers } = rows;
+        let eligible_width = peers.len() + 1;
+        let p = &self.catalog.plans[plan];
         let mut candidates = vec![&first.job];
         let mut accepted = 1;
         let mut blocked_memory = None;
@@ -66,27 +81,27 @@ impl Dispatcher {
         let scan_tiers =
             !resume && (!p.execution_tiers.is_empty() || !p.batch_resident_mib.is_empty());
         let mut accepted_grant = Memory::new();
-        let mut accepted_work = self.residents[plan].workspace.clone();
+        let mut accepted_work = self.residents[&plan].workspace.clone();
         let ledger = LazyCell::new(|| self.ledger());
         let samples = GrantSamples::new(self);
         // next_action already reserved the first row and its workspace.
-        let initial = &self.residents[plan].workspace;
+        let initial = &self.residents[&plan].workspace;
         let now = Instant::now();
         let margins = self.competing_margins(first, p, now);
         let mut selected = BTreeSet::new();
         let slice = self.catalog.batch_slice_ms.map(|ms| ms.get() as f64);
         let stage = first.stage(!resume);
-        let mut deadline = self.step_deadline(first, *plan, &stage, now);
+        let mut deadline = self.step_deadline(first, plan, &stage, now);
         let estimate = |width| {
             self.measured
-                .get(plan)
+                .get(&plan)
                 .and_then(|profile| profile.estimate(&stage, width))
                 .or_else(|| (p.step_ms > 0).then_some(p.step_ms as f64 * width as f64))
         };
         // Loading occupies this same dispatch. The configured warm slice and a request's
         // remaining end-to-end deadline have different clocks.
-        let load_ms = if *cold {
-            self.last_load_ms(*plan).unwrap_or(p.load_ms as f64)
+        let load_ms = if cold {
+            self.last_load_ms(plan).unwrap_or(p.load_ms as f64)
         } else {
             0.
         };
@@ -95,7 +110,7 @@ impl Dispatcher {
                 .batch_window_ms(slice, deadline.map(|ms| (ms - load_ms).max(0.)))
         };
         let mut selected_window = window(deadline);
-        for peer in peers.into_iter().take(limit - 1) {
+        for peer in peers {
             candidates.push(&peer.job);
             let width = candidates.len();
             let tier = (!resume)
@@ -104,7 +119,7 @@ impl Dispatcher {
             let measured = tier.and_then(|t| t.observed.as_ref());
             let candidate_deadline = deadline
                 .into_iter()
-                .chain(self.step_deadline(peer, *plan, &stage, now))
+                .chain(self.step_deadline(peer, plan, &stage, now))
                 .reduce(f64::min);
             let foreign = margins
                 .iter()
@@ -136,14 +151,14 @@ impl Dispatcher {
                 continue;
             }
             let work = p.dispatch_workspace(
-                *cold,
+                cold,
                 measured.map_or_else(|| p.batch_workspace(width), |m| &m.workspace),
             );
             let mut peak = work.into_owned();
             let mut grant = Memory::new();
             if let Some(cost) = p.batch_resident_mib.get(&width).filter(|_| !resume) {
                 grant = cost.clone();
-                if let Some(held) = self.residents[plan].resident_widths.get(&width) {
+                if let Some(held) = self.residents[&plan].resident_widths.get(&width) {
                     grant.retain(|domain, _| !held.contains_key(domain));
                 }
             }
@@ -198,37 +213,18 @@ impl Dispatcher {
             .and_then(|t| t.observed.as_ref())
             .map(|m| m.warm_ms.unwrap_or(m.elapsed_ms))
             .or_else(|| estimate(accepted));
-        let r = self.residents.get_mut(plan).unwrap();
-        r.dispatch_width = accepted;
-        r.estimate_ms = ms;
-        r.batch_window = selected_window.map(|ms| (now, ms));
-        if scan_tiers {
-            r.tier_decision = Some(
+        let tier = scan_tiers.then(|| {
                 json!({"id":tier.map(|t|&t.id),"width":accepted,"eligible_width":eligible_width,"source":
                 if tier.is_some_and(|t|t.observed.is_some()) {"measured"} else {"declared"},
-                "blocked_by_memory":blocked_memory,"blocked_by_time":blocked_time,"resident_grant_mib":accepted_grant}),
-            );
-        }
-        if accepted == 1 {
-            return action;
-        }
-        r.workspace = accepted_work;
-        for job in &jobs[1..] {
-            let e = self.entries.get_mut(&job.id).unwrap();
-            e.in_step = true;
-            e.begin_session_step();
-            if !resume {
-                e.first_dispatch_ms
-                    .get_or_insert_with(|| e.submitted.elapsed().as_secs_f64() * 1000.);
-                e.bound = Some(*plan);
-            }
-        }
-        Action::Batch {
-            plan: *plan,
+                "blocked_by_memory":blocked_memory,"blocked_by_time":blocked_time,"resident_grant_mib":accepted_grant})
+        });
+        Decision {
             jobs,
+            workspace: accepted_work,
             resident_grant: accepted_grant,
-            resume,
-            cold: *cold,
+            estimate_ms: ms,
+            window: selected_window.map(|ms| (now, ms)),
+            tier,
         }
     }
 }

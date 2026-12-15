@@ -1,6 +1,7 @@
 // Generic BF16 weight / FP32 activation operators. No BLAS runtime required.
 #pragma once
 #include <cuda_bf16.h>
+#include "prefill.cuh"
 #include <muxrt/paged_attention.cuh>
 
 namespace dense {
@@ -99,6 +100,12 @@ inline void tiles(Matrix w, const float* x, float* y, unsigned in, unsigned out,
 
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
                    unsigned count, bool residual = false) {
+    if (count > 16 && in%32 == 0 && out%64 == 0) {
+        dim3 grid(out/64, (count+63)/64);
+        if (packed(in)) prefill<true><<<grid,128>>>(w,x,y,in,out,count,residual);
+        else prefill<false><<<grid,128>>>(w,x,y,in,out,count,residual);
+        return;
+    }
     if (packed(in)) tiles<true>(w,x,y,in,out,count,residual);
     else tiles<false>(w,x,y,in,out,count,residual);
 }

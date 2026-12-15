@@ -30,7 +30,7 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied;
-    static constexpr unsigned context = 1024, sessions = 2, chunk = 8, page = 16;
+    static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
     size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }

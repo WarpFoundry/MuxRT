@@ -1,0 +1,67 @@
+#include <stdexcept>
+#include "../ops.cuh"
+#include "../greedy.cuh"
+#include <algorithm>
+#include <cstdio>
+#include <vector>
+
+using namespace dense;
+
+template<typename T>
+T* managed(size_t n) {
+    T* ptr;
+    check(cudaMallocManaged(&ptr, n*sizeof(T)));
+    return ptr;
+}
+
+int main() {
+    constexpr unsigned out=128, count=257;
+    double error = 0;
+    for (unsigned in : {576u,1024u}) {
+        auto w = managed<Weight>(in*out);
+        auto x = managed<float>(in*count);
+        auto y = managed<float>(out*count);
+        std::vector<float> reference(in*out);
+        for (unsigned i=0; i<in*out; ++i) {
+            w[i] = __float2bfloat16(float(sin(1.7*i)));
+            reference[i] = __bfloat162float(w[i]);
+        }
+        for (unsigned i=0; i<in*count; ++i) x[i] = float(cos(i*0.731));
+        if (packed(in)) pack<<<in*out/256,256>>>(w);
+        check(cudaDeviceSynchronize());
+        for (unsigned n : {17u,63u,64u,65u,256u}) {
+            for (bool residual : {false,true}) {
+                std::fill(y,y+out*count,-0.25f);
+                linear(w,x,y,in,out,n,residual);
+                check(cudaDeviceSynchronize());
+                for (unsigned i=0; i<out*count; ++i) {
+                    if (i>=out*n) {
+                        if (y[i]!=-0.25f) throw std::runtime_error("tail overwritten");
+                        continue;
+                    }
+                    double want = residual ? -0.25 : 0;
+                    for (unsigned j=0; j<in; ++j)
+                        want += double(x[i/out*in+j])*reference[i%out*in+j];
+                    double diff = fabs(y[i]-want);
+                    if (!(diff<0.002)) throw std::runtime_error("incorrect tensor projection");
+                    error = fmax(error,diff);
+                }
+            }
+        }
+        check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(w));
+    }
+    constexpr unsigned size = 151936;
+    auto scores = managed<float>(size);
+    auto pick = managed<Choice>(1);
+    for (float best : {-23.f, 0.f, 42.f, INFINITY}) {
+        std::fill(scores,scores+size,-INFINITY);
+        scores[size-1] = best;
+        scores[32767] = -0.f == best ? -0.f : best;
+        *pick = 0;
+        argmax<<<128,256>>>(scores,size,pick);
+        check(cudaDeviceSynchronize());
+        if (~unsigned(*pick) != 32767) throw std::runtime_error("incorrect greedy token");
+    }
+    check(cudaFree(scores)); check(cudaFree(pick));
+    printf("tensor projection max absolute error %.9g, greedy ties passed\n",error);
+}

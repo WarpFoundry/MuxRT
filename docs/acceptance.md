@@ -26,6 +26,10 @@ reduced post-attention E2M1 differences from 463 to 308 against a
 high-precision normalization reference. Lookup rose from 4/32 to
 10/32, with three distinct missed items across vLLM controls. The
 production worker remains unchanged.
+On [64 independent inputs](../replays/evidence/agent-mix/staggered/rms-oracle/holdout/README.md)
+the same trial dropped from 14 to 9 correct lookups relative to
+production while gaining one short answer. The earlier lookup gain
+did not generalize.
 
 The [earlier two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
 uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX

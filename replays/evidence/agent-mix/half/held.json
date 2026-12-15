@@ -1,0 +1,76 @@
+{
+  "plain": {
+    "bf16": {
+      "correct": 155,
+      "invalid": 101,
+      "changed_from_bf16": 0
+    },
+    "fit": {
+      "correct": 148,
+      "invalid": 107,
+      "changed_from_bf16": 14
+    },
+    "external": {
+      "correct": 148,
+      "invalid": 107,
+      "changed_from_bf16": 14
+    },
+    "vs_bf16": {
+      "changed": 14,
+      "native_only_correct": 0,
+      "external_only_correct": 7
+    },
+    "vs_external": {
+      "changed": 0,
+      "native_only_correct": 0,
+      "external_only_correct": 0
+    },
+    "changed_answers_from_bf16": {
+      "correct_to_invalid": 4,
+      "correct_to_wrong": 3,
+      "invalid_to_invalid": 2,
+      "wrong_to_invalid": 2,
+      "wrong_to_wrong": 3
+    },
+    "floor": 155,
+    "accuracy_pass": false
+  },
+  "prefix": {
+    "bf16": {
+      "correct": 180,
+      "invalid": 1,
+      "changed_from_bf16": 0
+    },
+    "fit": {
+      "correct": 183,
+      "invalid": 1,
+      "changed_from_bf16": 13
+    },
+    "external": {
+      "correct": 183,
+      "invalid": 1,
+      "changed_from_bf16": 13
+    },
+    "vs_bf16": {
+      "changed": 13,
+      "native_only_correct": 4,
+      "external_only_correct": 1
+    },
+    "vs_external": {
+      "changed": 0,
+      "native_only_correct": 0,
+      "external_only_correct": 0
+    },
+    "changed_answers_from_bf16": {
+      "correct_to_wrong": 1,
+      "wrong_to_correct": 4,
+      "wrong_to_wrong": 8
+    },
+    "floor": 183,
+    "accuracy_pass": true
+  },
+  "accuracy_pass": false,
+  "original_accuracy_pass": true,
+  "both_rates_higher": true,
+  "observed_gates_pass": false
+}

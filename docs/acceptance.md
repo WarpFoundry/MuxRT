@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## FP16 prefill and KV on a shared W8 artifact
+
+The [Qwen3-4B experiment](../replays/evidence/agent-mix/half/README.md)
+used a second externally fitted W8 artifact on RTX 5060 Ti. Against
+vLLM 0.35.0 with the same files, paired client prompt throughput rose
+4.15% and estimated decode rose 3.76%. Internal traces also favored
+the experiment. The engines use different rounding at some operations.
+They tied on both original panels (137 and 168) and both
+holdout templates (148 and 183). The holdout uses the same 384 new
+questions in both templates. Native BF16 scored 155 and 180 on them.
+The plain floor fails by seven. The default release remains unchanged.
+
 ## Lossless vocabulary readout
 
 The [rc22 replay](../replays/evidence/agent-mix/decode/README.md)

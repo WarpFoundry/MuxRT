@@ -126,3 +126,40 @@ Run `python3 replays/benchmarks/native_stock/check_half_rates.py replays/evidenc
 for the CPU audit. It requires strict gains on both rates to report
 a faster comparison. Internal precision differences and the independent
 quality test remain separate checks.
+
+## Independent questions
+
+Commit 5ef3cf5c froze [384 more question IDs and input digests](held-labels.json.gz)
+before either engine answered them. The panel builder excludes all
+previous IDs and takes the next 64 eligible questions per subject in
+the same deterministic order. These are new questions from the same
+dataset and six subjects. Both templates have identical IDs and labels.
+No model, arithmetic or sampling changes were made between panels.
+
+The two engines using the fitted artifact agreed on all 768 first-token
+predictions here. Both returned 107 invalid answers on the plain template
+and one on the prefixed template. The BF16 control used the same original
+BF16 model and the installed rc22 worker. Each template has a separate
+floor, the larger of the BF16 and same-artifact vLLM counts.
+
+| Holdout | Plain /384 | Prefixed /384 |
+| --- | ---: | ---: |
+| Original BF16, rc22 | 155 | 180 |
+| Fitted W8, native FP16 experiment | 148 | 183 |
+| Same fitted W8, vLLM FP16 | 148 | 183 |
+
+The [combined audit](held.json) fails the plain floor. Four previously
+correct answers became invalid and three became incorrect letters.
+No previously missed plain answers became correct. On the prefixed panel
+four wrong answers became correct and one correct answer became wrong.
+These are separate gates. The latter gain cannot offset the former loss.
+Agreement with the same-artifact engine isolates a shared regression
+against BF16 but does not separate quantization from activation precision.
+Future variants need a fresh independent confirmation set if these results
+inform their design.
+
+For reproduction also export BIN22 and DATA (the original test Parquet)
+before running replay.sh. The panel builder needs PyArrow and tokenizers.
+The second panel uses zero timed passes, one warmup and 384 single-token
+requests per process. Audit the archive with
+`python3 replays/benchmarks/native_stock/check_half_holdout.py replays/evidence/agent-mix/half`.

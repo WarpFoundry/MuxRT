@@ -383,3 +383,14 @@ flowchart TB
 ### 按需准备执行档位
 
 模型包可以按任务、批量和输入形状声明执行档位。整机调度器根据各物理内存域的可用量、现有预约和档位成本选择能执行的批量。正式实例首先准备基础执行路径，扩展档位在出现匹配请求并获准后准备。执行记录应能解释选中档位、实际占用以及因资源不足缩小批量的原因。核心协议中的形状维度由包指定。首个验收覆盖单次前向的按需测量、共卡负载的结果与驻留，以及不同可用预算下的批量选择。
+
+## Native multi-model release qualification
+
+Retain the five tested checkpoints. Ship SD 1.5 text-to-image at 512×512,
+Omni Thinker with common image and audio files (including paired inputs),
+and Whisper transcription. Exercise the installed archive offline after
+checkpoint acquisition, including a shared-device replay. The
+[comparison protocol](native-comparison.md) fixes the four quality checks
+and resident performance gates before measurement. All four must pass
+quality. At least two must improve resident performance by 10% or more,
+including image synthesis or multimodal understanding.

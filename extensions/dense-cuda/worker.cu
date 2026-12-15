@@ -3,6 +3,7 @@
 #include <muxrt/cuda_fixed_pool.hpp>
 #include "ops.cuh"
 #include "greedy.cuh"
+#include "decode_graph.cuh"
 
 namespace dense {
 using namespace muxrt;
@@ -18,6 +19,7 @@ class Decoder final : public llm::Generation {
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
     int* tokens;
     Choice* winner;
+    DecodeGraph graph[Shape::sessions];
     cuda::Position* positions;
     uint32_t* pages;
     static constexpr unsigned batch = Shape::chunk * Shape::sessions;
@@ -123,8 +125,12 @@ public:
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
         std::vector<std::vector<float>> logits(rows.size());
         try {
-            embed<<<n,256>>>(embedding,tokens,x,s.hidden);
-            for (const auto& b : layers) block(b,n);
+            auto launch = [&] {
+                embed<<<n,256>>>(embedding,tokens,x,s.hidden);
+                for (const auto& b : layers) block(b,n);
+            };
+            if (n <= Shape::sessions) graph[n-1].run(launch);
+            else launch();
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;

@@ -26,6 +26,25 @@ def compare_wall(run, reference):
                 estimated_decode_tokens_s=len(sample)*63/(full-first), wall_tokens_s=len(sample)*64/full)
 
 
+def measure(rows, reference, prompts):
+    if len(prompts) != 16:
+        raise ValueError("expected 16 fixed prompts")
+    first = decode = wall = inputs = 0
+    for row, ref, (key, ids, _) in zip(rows, reference, prompts, strict=True):
+        times = [0]+row["us"]
+        if (key != row["id"] or key != ref["id"] or row["inputs"] != len(ids)
+                or row["tokens"] != ref["tokens"] or len(times) != 65
+                or not isfinite(row["wall_us"]) or not times[-1] <= row["wall_us"]
+                or not all(a < b for a, b in zip(times, times[1:]))):
+            raise ValueError("changed sequence or invalid times")
+        first += times[1]
+        decode += times[-1]-times[1]
+        wall += row["wall_us"]
+        inputs += len(ids)
+    return dict(first_ms=first/16000, prompt_tokens_s=inputs*1e6/first,
+                decode_tokens_s=1008e6/decode, wall_tokens_s=1024e6/wall)
+
+
 def selections(folder, prompts):
     import gzip
     lines = gzip.decompress((folder/"launches.txt.gz").read_bytes()).splitlines()
@@ -90,22 +109,6 @@ def check(folder, candidate="rc18"):
             raise ValueError("different deployment")
         return data
 
-    def measure(rows, reference):
-        first = decode = wall = inputs = 0
-        for row, ref, (key, ids, _) in zip(rows, reference, prompts, strict=True):
-            times = [0]+row["us"]
-            if (key != row["id"] or key != ref["id"] or row["inputs"] != len(ids)
-                    or row["tokens"] != ref["tokens"] or len(times) != 65
-                    or not isfinite(row["wall_us"]) or not times[-1] <= row["wall_us"]
-                    or not all(a < b for a, b in zip(times, times[1:]))):
-                raise ValueError("changed sequence or invalid times")
-            first += times[1]
-            decode += times[-1]-times[1]
-            wall += row["wall_us"]
-            inputs += len(ids)
-        return dict(first_ms=first/16000, prompt_tokens_s=inputs*1e6/first,
-                    decode_tokens_s=1008e6/decode, wall_tokens_s=1024e6/wall)
-
     summary = {}
     for arm in (*workers, "vllm"):
         runs = []
@@ -114,14 +117,14 @@ def check(folder, candidate="rc18"):
             trials = read(arm+suffix, arm)["trials"]
             if len(trials) != (2 if arm == "rc17" else 3):
                 raise ValueError("incomplete trials")
-            runs.extend(measure(rows, ref["samples"][0]) for rows in trials)
+            runs.extend(measure(rows, ref["samples"][0], prompts) for rows in trials)
         summary[arm] = dict(trials=runs, median={k:median(r[k] for r in runs) for k in runs[0]})
 
     if candidate == "rc20":
         trace = read("profiled", candidate)
         first, second = trace["trials"]
         for trial in (first, second):
-            measure(trial, json.loads(load(prior, "native"))["samples"][0])
+            measure(trial, json.loads(load(prior, "native"))["samples"][0], prompts)
         summary["warp_counts"] = selections(folder, [prompts[0], *prompts, *prompts])
 
     # FP32 vs BF16 KV and internal trace vs engine step events in this archive.

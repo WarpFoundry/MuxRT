@@ -56,16 +56,30 @@ def run(args, temp):
             for key, ids, _ in prompts:
                 tokens, elapsed = call(ids, 1)
                 result["first"].append(dict(id=key, token=tokens[0], seconds=elapsed))
+        if args.paired:
+            result["paired_first"] = []
+            call(prompts[0][1], 1)
         for trial in range(args.repeats):
             rows = []
-            for key, ids, _ in prompts:
+            first = []
+            for i, (key, ids, _) in enumerate(prompts):
+                if args.paired and (i+trial)%2 == 0:
+                    one, latency = call(ids, 1)
                 tokens, elapsed = call(ids, 64)
+                if args.paired:
+                    if (i+trial)%2:
+                        one, latency = call(ids, 1)
+                    if one != tokens[:1]:
+                        raise ValueError("inconsistent first token between lengths")
+                    first.append(dict(id=key, token=one[0], seconds=latency))
                 if (not rows and tokens != warm) or (trial and tokens != result["samples"][0][len(rows)]["tokens"]):
                     raise ValueError("unstable output")
                 rows.append(dict(id=key, tokens=tokens, seconds=elapsed, resident_mib=monitor.sample(proc.pid)/2**20))
             print(args.engine, trial, 1024/sum(r["seconds"] for r in rows), flush=True)
             result["samples"].append(rows)
-        for item in panel["rows"]:
+            if args.paired:
+                result["paired_first"].append(first)
+        for item in (() if args.paired else panel["rows"]):
             tokens, elapsed = call(item["tokens"], 1)
             result["quality"].append(dict(id=item["id"], token=tokens[0], seconds=elapsed))
         proc.stdin.close()
@@ -80,6 +94,9 @@ if __name__ == "__main__":
     for key in ("executable", "model", "panel", "out"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--split", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--split", action="store_true")
+    modes.add_argument("--paired", action="store_true",
+                       help="time paired one- and 64-token requests in alternating order, skip quality")
     with TemporaryDirectory() as d:
         run(parser.parse_args(), Path(d))

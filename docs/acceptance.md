@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## Fused gate and last-layer trimming
+
+The [rc21 replay](../replays/evidence/agent-mix/fused-input/README.md)
+on RTX 5060 Ti measured 2,451 prompt and 86.05 decode tokens/s.
+The release matched all rc20 first-token predictions and the serial
+and queued chunk-boundary controls. It still trails vLLM on prefill
+and the plain accuracy panel. A separate BF16 KV experiment beat
+vLLM by 3.89% on paired prompt throughput and 0.80% on wall output
+throughput. Its estimated 0.66% decode advantage was absent from the
+direct phase comparison. It missed both accuracy floors by one question.
+The release excludes this experimental worker.
+
 ## BF16 paged prefill experiments
 
 The [precision replay](../replays/evidence/agent-mix/precision/README.md)

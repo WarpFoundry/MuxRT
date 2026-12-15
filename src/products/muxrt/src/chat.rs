@@ -18,11 +18,24 @@ const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS]  (MODEL is a checkpoin
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
+    #[serde(default)]
+    matches: BTreeMap<String, Value>,
+    #[serde(default = "text_tasks")]
+    tasks: Vec<String>,
+    #[serde(default)]
     model_type: String,
+    #[serde(default)]
     architecture: String,
+    #[serde(default)]
     prefix: String,
+    #[serde(default)]
     suffix: String,
+    #[serde(default)]
     stops: Vec<String>,
+}
+
+fn text_tasks() -> Vec<String> {
+    vec!["generate".into()]
 }
 
 #[derive(Deserialize)]
@@ -89,9 +102,22 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
             continue;
         }
         let profile: Profile = read(&file)?;
-        if config["model_type"] == profile.model_type
-            && config["architectures"] == json!([profile.architecture])
-        {
+        let compatible = if profile.matches.is_empty() {
+            !profile.model_type.is_empty()
+                && !profile.architecture.is_empty()
+                && config["model_type"] == profile.model_type
+                && config["architectures"] == json!([profile.architecture])
+        } else {
+            profile
+                .matches
+                .iter()
+                .all(|(k, v)| config.get(k) == Some(v))
+        };
+        if compatible {
+            ensure!(
+                !profile.tasks.is_empty() && profile.tasks.iter().all(|t| !t.is_empty()),
+                "invalid plugin tasks"
+            );
             ensure!(profile.abi == 1, "incompatible plugin ABI");
             ensure!(
                 selected.is_none(),
@@ -149,8 +175,7 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
         .file_name()
         .and_then(|s| s.to_str())
         .context("invalid checkpoint name")?;
-    let manifest =
-        json!({"abi":1,"model":model,"tasks":["generate"],"files":files,"targets":{"cuda":target}});
+    let manifest = json!({"abi":1,"model":model,"tasks":profile.tasks,"files":files,"targets":{"cuda":target}});
     fs::write(
         release.join("muxrt_model.json"),
         serde_json::to_vec_pretty(&manifest)?,
@@ -172,6 +197,10 @@ fn infer(
     prompt: &str,
     limit: u32,
 ) -> Result<()> {
+    ensure!(
+        profile.tasks.iter().any(|t| t == "generate"),
+        "this plugin requires muxrt import and run"
+    );
     ensure!(limit > 0, "MAX_TOKENS must be positive");
     ensure!(
         env::var_os("MUXRT_CATALOG_TOOL").is_none()
@@ -351,6 +380,29 @@ mod tests {
         );
         let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
         assert_eq!(manifest["targets"]["cuda"]["context"], 512);
+        Ok(())
+    }
+
+    #[test]
+    fn non_text_profile_matches_metadata_and_owns_tasks() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        install(root.path(), "custom", 1)?;
+        let desc = root.path().join("custom/plugin.json");
+        fs::write(
+            desc,
+            r#"{"abi":1,"matches":{"_class_name":"Fixture","size":8},"tasks":["render"]}"#,
+        )?;
+        assert!(select(root.path(), &json!({"_class_name":"Fixture"})).is_err());
+        let cp = root.path().join("sample");
+        fs::create_dir(&cp)?;
+        fs::write(
+            cp.join("config.json"),
+            r#"{"_class_name":"Fixture","size":8}"#,
+        )?;
+        let out = tempfile::tempdir()?;
+        package(root.path(), &cp, out.path())?;
+        let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
+        assert_eq!(manifest["tasks"], json!(["render"]));
         Ok(())
     }
 

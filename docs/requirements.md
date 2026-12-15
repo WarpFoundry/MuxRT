@@ -399,3 +399,13 @@ Use SGLang-Omni for multimodal understanding and SGLang Diffusion for
 image synthesis. Retain vLLM for text generation and faster-whisper for
 transcription. Historical Transformers and Diffusers measurements remain
 reference data and cannot qualify either SGLang comparison.
+
+## Single-GPU mixed workload
+
+Keep the existing checkpoints and prioritize shared execution on one
+16 GiB GPU. Exercise Qwen3-4B generation, Whisper-tiny transcription,
+SD 1.5 background generation and SmolLM2-135M-Instruct decisions together.
+Track interactive tail latency, validated work completed per second and
+peak device memory. Compare equal priorities, prioritized execution and
+independent deployments on identical inputs. Preserve isolated outputs.
+Keep workload-specific state and safe yield boundaries in model plugins.

@@ -20,9 +20,9 @@ __device__ inline size_t slot(const uint32_t* ids, uint32_t width, uint32_t inde
 
 // One warp writes one KV head. A separate launch orders the complete append
 // before any query in this turn can see its new prefix.
-template<int Dim>
+template<int Dim, class Cache>
 __global__ void append(const Position* positions, const uint32_t* pages, uint32_t width,
-                       const float* keys, const float* values, float* k_pool, float* v_pool) {
+                       const float* keys, const float* values, Cache* k_pool, Cache* v_pool) {
     const auto pos = positions[blockIdx.x];
     const size_t src = (size_t(blockIdx.x) * gridDim.y + blockIdx.y) * Dim;
     const size_t dst = (slot(pages + pos.table, width, pos.index) * gridDim.y + blockIdx.y) * Dim;
@@ -99,9 +99,9 @@ __global__ void grouped(const Position* positions, const uint32_t* pages,
 
 // Each warp accumulates a strided subset of the prefix. Rescale all
 // partial softmaxes to one maximum before merging their weighted sums.
-template<int Dim, bool Single=false>
+template<int Dim, bool Single=false, class Cache=float>
 __global__ void attend(const Position* positions, const uint32_t* pages, uint32_t width,
-                       const float* query, float* keys, float* values,
+                       const float* query, Cache* keys, Cache* values,
                        uint32_t heads, float* output, const float* last_k=nullptr,
                        const float* last_v=nullptr) {
     constexpr unsigned tile = attention_rows<Dim>;
@@ -114,15 +114,15 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
     float q[Dim / 32], acc[Dim / 32] = {};
     for (int i = 0; i < Dim / 32; ++i) q[i] = query[base + 32 * i];
     float peak = -CUDART_INF_F, sum = 0;
-    auto accumulate = [&](const float* key, const float* value, int stride) {
+    auto accumulate = [&](const auto* key, const auto* value, int stride) {
         float score = 0;
-        for (int i = 0; i < Dim / 32; ++i) score += q[i] * key[stride*i];
+        for (int i = 0; i < Dim / 32; ++i) score += q[i] * float(key[stride*i]);
         for (int step = 16; step; step /= 2) score += __shfl_xor_sync(0xffffffff, score, step);
         score *= rsqrtf(float(Dim));
         const float top = fmaxf(score, peak);
         const float scale = expf(peak - top), weight = expf(score - top);
         for (int i = 0; i < Dim / 32; ++i)
-            acc[i] = acc[i] * scale + weight * value[stride*i];
+            acc[i] = acc[i] * scale + weight * float(value[stride*i]);
         sum = sum * scale + weight;
         peak = top;
     };
@@ -147,8 +147,8 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
                 if (u>pos.index) break;
                 const auto at=(slot(pages+pos.table,16,u)*heads+head)*Dim+lane;
                 for (int i=0; i<Dim/32; ++i) {
-                    ks[j][i] = u==pos.index ? last_k[src+32*i] : keys[at+32*i];
-                    vs[j][i] = u==pos.index ? last_v[src+32*i] : values[at+32*i];
+                    ks[j][i] = u==pos.index ? float(Cache(last_k[src+32*i])) : float(keys[at+32*i]);
+                    vs[j][i] = u==pos.index ? float(Cache(last_v[src+32*i])) : float(values[at+32*i]);
                 }
             }
             #pragma unroll
@@ -182,7 +182,7 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
         #pragma unroll
         for (int j = 0; j < tile; ++j)
             total += data[j][lane + 32*i] * __shfl_sync(0xffffffff, scale, j);
-        output[base + 32*i] = total / sum;
+        output[base + 32*i] = float(Cache(total / sum));
     }
 }
 } // namespace detail

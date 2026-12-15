@@ -8,6 +8,9 @@
 #include "decode_graph.cuh"
 #include "prefill_tuning.cuh"
 #include <cstdlib>
+#ifdef MUXRT_DENSE_CUBLAS
+#include "full_window.cuh"
+#endif
 
 namespace dense {
 using namespace muxrt;
@@ -25,7 +28,7 @@ struct Block {
     LinearWeight q, k, v, o;
     Matrix q_norm, k_norm;
     LinearWeight gate, up, down;
-    float *keys, *values;
+    void *keys, *values; // Cache element type is fixed by the loaded plan.
 };
 
 class Decoder : public llm::Generation {
@@ -53,26 +56,29 @@ class Decoder : public llm::Generation {
     DecodeGraph graph[Shape::sessions];
     muxrt::cuda::Position* positions;
     uint32_t* pages;
-    static constexpr unsigned batch = Shape::batch;
+    const unsigned batch;
+#ifdef MUXRT_DENSE_CUBLAS
+    window::Plan full;
+#endif
     static_assert(sizeof(Weight) == 2 && sizeof(Choice) == 8 && sizeof(int) == 4 &&
                   sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
 public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
-        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, Shape::chunk, batch,
+        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1}),
-          s(cp.shape), correct_prefill(correct) {
+          s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
-                plan.at("chunk") == s.chunk, "unsupported deployment profile");
+                plan.at("chunk") == s.window(), "unsupported deployment profile");
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
             yield_hint.open(page, std::ios::binary);
-        check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page)
+        if (!s.full_window()) check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page)
                         : attention_plan.prepare<128>(s.heads,s.kv,s.page));
         Uploads uploads;
-        auto load = [&](const std::string& name) -> Weight* {
+        auto load = [&](const std::string& name, bool reorder=true) -> Weight* {
             const auto& tensor = cp.get(name);
             auto* dst = static_cast<Weight*>(pool.take(tensor.bytes, name));
-            uploads.add(tensor,dst,tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
+            uploads.add(tensor,dst,reorder && tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
             return dst;
         };
         auto projection = [&](const std::string& name) -> LinearWeight {
@@ -88,7 +94,7 @@ public:
                     return {nullptr,codes,scales};
                 }
             }
-            return {load(name)};
+            return {load(name,!s.full_window())};
         };
         auto buffer = [&](size_t n) {
             return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
@@ -105,9 +111,12 @@ public:
                 projection(a+"q_proj"), projection(a+"k_proj"), projection(a+"v_proj"), projection(a+"o_proj"),
                 s.qk_norm ? load(a+"q_norm") : nullptr, s.qk_norm ? load(a+"k_norm") : nullptr,
                 projection(p+"mlp.gate_proj"), projection(p+"mlp.up_proj"), projection(p+"mlp.down_proj"),
-                buffer(s.cache_elements()), buffer(s.cache_elements())});
+                pool.take(s.cache_bytes(),"keys"), pool.take(s.cache_bytes(),"values")});
         }
         uploads.finish();
+#ifdef MUXRT_DENSE_CUBLAS
+        if (s.full_window()) full.prepare(layers,pool);
+#endif
         if (s.readout_bytes()) {
             readout_masks=static_cast<unsigned*>(pool.take(s.readout_bytes(),"vocabulary masks"));
             readout::encode<<<(s.vocab+3)/4,dim3(32,4)>>>(vocabulary,readout_masks,s.hidden,s.vocab);
@@ -136,6 +145,10 @@ public:
         info["page_tokens"] = Shape::page;
         info["weights"] = s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
+        if (s.full_window()) {
+            info["kv_dtype"]="BF16";
+            info["projection_plan"]="full-window";
+        }
         const auto& policy=attention_plan;
         if (policy.group>1) {
             info["attention_plan"]={{"heads_per_block",policy.group},{"unroll",policy.unroll},
@@ -156,6 +169,11 @@ public:
     }
 
     void block(const Block& b, unsigned n, bool single_sequence=false) {
+#ifdef MUXRT_DENSE_CUBLAS
+        if (s.full_window())
+            return full.run(b,&b==layers.data(),single_sequence,n,s.eps,s.theta,positions,pages,
+                            x,normalized,q,k,v,attention,gate,up,scratch);
+#endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         auto prepare = [&](const float* input, Matrix norm, unsigned width, bool correct) {
             auto launch=correct ? normalize_packed<true> : normalize_packed<false>;
@@ -190,7 +208,8 @@ public:
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::planned_attention<64> : muxrt::cuda::planned_attention<128>;
-        check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
+        check(attend(positions, pages, s.page, q, k, v, static_cast<float*>(b.keys),
+                     static_cast<float*>(b.values), attention,
                      n, s.heads, s.kv, nullptr, attention_plan));
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
@@ -305,11 +324,17 @@ public:
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
-                normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
-                if (readout_masks)
-                    readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
+                if (s.full_window()) {
+                    short_rms<10,false,true><<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized,s.eps);
+                    readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
                         head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                else linear(head,normalized,scores,s.hidden,s.vocab,1);
+                } else {
+                    normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
+                    if (readout_masks)
+                        readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
+                            head,readout_masks,normalized,scores,s.hidden,s.vocab);
+                    else linear(head,normalized,scores,s.hidden,s.vocab,1);
+                }
                 if (rows[i].greedy_token) {
                     Choice pick;
                     check(cudaMemsetAsync(winner, 0, sizeof(Choice)));

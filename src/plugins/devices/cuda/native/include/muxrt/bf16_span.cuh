@@ -119,3 +119,28 @@ inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* 
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda
+
+namespace muxrt::cuda {
+// Append and attend for a 128-wide BF16 cache with 16-token pages.
+// Packed or short turns cannot assume consecutive absolute positions.
+inline cudaError_t bf16_turn(const Position* pos, const uint32_t* pages, const float* query,
+                            const float* k, const float* v, __nv_bfloat16* keys,
+                            __nv_bfloat16* values, float* out, unsigned n, unsigned heads,
+                            unsigned kv, bool contiguous, cudaStream_t stream=nullptr) {
+    if (!pos || !pages || !query || !k || !v || !keys || !values || !out ||
+        !n || !kv || !heads || heads>65535 || heads%kv) return cudaErrorInvalidValue;
+    const dim3 threads(32,16);
+    if (n==1) {
+        detail::attend<128,true><<<dim3(1,heads),threads,0,stream>>>(
+            pos,pages,16,query,keys,values,kv,out,k,v);
+        return cudaGetLastError();
+    }
+    detail::append<128><<<dim3(n,kv),32,0,stream>>>(pos,pages,16,k,v,keys,values);
+    auto status=cudaGetLastError();
+    if (status!=cudaSuccess) return status;
+    if (contiguous && n>=16 && (heads/kv)%4==0)
+        return bf16_span_prefill(pos,pages,query,keys,values,out,n,heads,kv,stream);
+    detail::attend<128><<<dim3(n,heads),threads,0,stream>>>(pos,pages,16,query,keys,values,kv,out);
+    return cudaGetLastError();
+}
+} // namespace muxrt::cuda

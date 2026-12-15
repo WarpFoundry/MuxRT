@@ -8,6 +8,9 @@
 #include <map>
 #include <set>
 #include <cmath>
+#ifdef MUXRT_DENSE_CUBLAS
+#include <muxrt/bf16_gemm.cuh>
+#endif
 
 namespace dense {
 using Json = nlohmann::json;
@@ -71,14 +74,35 @@ struct Shape {
     size_t readout_bytes() const {
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
-    size_t scratch_elements() const { return 2 * batch * std::max({hidden, q_size(), inner}); }
+    // Only the optional full-window worker consumes original-order BF16
+    // projection weights. Other packages retain the packed FP32-KV plan.
+    bool full_window() const {
+#ifdef MUXRT_DENSE_CUBLAS
+        return !w8 && qk_norm && tied && hidden==2560 && inner==9728 &&
+               layers==36 && heads==32 && kv==8 && dim==128 && muxrt::cuda::Bf16Gemm::available();
+#else
+        return false;
+#endif
+    }
+    unsigned window() const { return full_window() ? context : chunk; }
+    size_t rows() const { return size_t(window()) * sessions; }
+    size_t cache_bytes() const { return cache_elements() * (full_window() ? 2 : 4); }
+    size_t scratch_elements() const {
+        if (full_window()) return rows()*q_size();
+        return 2 * batch * std::max({hidden, q_size(), inner});
+    }
 
     // The decoder allocates every turn buffer at load, including both prefill rows.
     size_t workspace_bytes() const {
+        const auto batch = rows();
         const auto activations = 2 * batch * (hidden + q_size() + kv_size() + inner);
         const auto pages = sessions * context / page;
         // Each token has a token ID and a pair of page-table coordinates.
-        return (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
+        size_t gemm=0;
+#ifdef MUXRT_DENSE_CUBLAS
+        if (full_window()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
+#endif
+        return gemm + (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t) + readout_bytes();
     }
 
@@ -262,13 +286,13 @@ public:
         return it->second;
     }
     template<class Capacity> Json describe(Capacity capacity) const {
-        const auto kv = shape.cache_elements() * 2 * sizeof(float) * shape.layers;
+        const auto kv = shape.cache_bytes() * 2 * shape.layers;
         // Some tied checkpoints also serialize the output head. Decoder
         // aliases the embedding in that case and never allocates the copy.
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
         const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
         return {{"files", files}, {"target", {
-            {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", Shape::chunk},
+            {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", shape.window()},
             {"step_batch", {{"generate", Shape::sessions}}},
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}

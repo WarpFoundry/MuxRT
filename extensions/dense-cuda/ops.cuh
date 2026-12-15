@@ -43,8 +43,8 @@ __global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden
 }
 
 // A warp loads one output row for all input tokens in this tile.
-template<unsigned Width, bool Packed, bool W8, unsigned Columns=0>
-__global__ void project(Projections group, const float* __restrict__ x, unsigned in, bool residual) {
+template<unsigned Width, bool Packed, bool W8, unsigned Columns=0, bool Ordered=false>
+__global__ void project(Projections group, const float* __restrict__ x, unsigned in, bool residual, bool carry=false) {
     if constexpr (Columns) in = Columns;
     unsigned row = blockIdx.x*4 + threadIdx.y;
     if (row >= group.channels()) return;
@@ -67,7 +67,7 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
                 const float a = float(weights[k]);
                 #pragma unroll
                 for (unsigned t = 0; t < Width; ++t)
-                    sums[t] += a * x[t*in+i+k*32+threadIdx.x];
+                    sums[t] += a * x[t*in+i+(Ordered ? threadIdx.x*8+k : k*32+threadIdx.x)];
             }
         }
     } else {
@@ -84,14 +84,17 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
         if constexpr (W8) sum *= scales[row];
         if (!threadIdx.x) {
             auto& dest = y[t*out+row];
-            dest = residual ? sum + dest : sum;
+            if constexpr (Ordered) {
+                float value=float(B(sum));
+                dest=residual ? value+(carry ? dest : float(B(dest))) : value;
+            } else dest = residual ? sum + dest : sum;
         }
     }
 }
 
-template<bool Packed, bool W8=false>
+template<bool Packed, bool W8=false, bool Ordered=false>
 inline void tiles(Projections group, const float* x, unsigned in,
-                  unsigned count, bool residual) {
+                  unsigned count, bool residual, bool carry=false) {
     const unsigned blocks = (group.channels()+3)/4;
     // Decode reads the entire matrix once. For large, known strides the
     // streaming load policy keeps hot activations from competing with codes.
@@ -107,10 +110,10 @@ inline void tiles(Projections group, const float* x, unsigned in,
     while (count) {
         const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
         switch (width) {
-        case 8: project<8,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 4: project<4,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 2: project<2,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
-        case 1: project<1,Packed,W8><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 8: project<8,Packed,W8,0,Ordered><<<blocks,dim3(32,4)>>>(group,x,in,residual,carry); break;
+        case 4: project<4,Packed,W8,0,Ordered><<<blocks,dim3(32,4)>>>(group,x,in,residual,carry); break;
+        case 2: project<2,Packed,W8,0,Ordered><<<blocks,dim3(32,4)>>>(group,x,in,residual,carry); break;
+        case 1: project<1,Packed,W8,0,Ordered><<<blocks,dim3(32,4)>>>(group,x,in,residual,carry); break;
         }
         count -= width;
         x += width*in;
@@ -198,7 +201,7 @@ __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float e
 
 // For common widths each thread can keep its columns and normalization
 // weights in registers. Keep the same 256-thread summation order as rms.
-template<int Items,bool Correct=false,class Output>
+template<int Items,bool Correct=false,bool Round=false,class Output>
 __global__ void short_rms(const float* __restrict__ x, Matrix __restrict__ weight,
                           Output* __restrict__ y, float eps, unsigned rows=0) {
     constexpr bool pack=std::is_same_v<Output,B>;
@@ -250,7 +253,8 @@ __global__ void short_rms(const float* __restrict__ x, Matrix __restrict__ weigh
     } else {
         #pragma unroll
         for (unsigned i=0;i<Items;++i)
-            y[i*256+threadIdx.x]=values[i]*scale*__bfloat162float(factors[i]);
+            y[i*256+threadIdx.x]=Round ? float(B(values[i]*scale*float(factors[i])))
+                                       : values[i]*scale*float(factors[i]);
     }
 }
 

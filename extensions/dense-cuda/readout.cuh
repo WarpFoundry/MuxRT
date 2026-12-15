@@ -69,6 +69,7 @@ __global__ void lookup(Matrix table,const unsigned* masks,const int* tokens,floa
     }
 }
 
+template<bool Round=false>
 __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* y,
                        unsigned hidden,unsigned rows) {
     const unsigned row=blockIdx.x*blockDim.y+threadIdx.y, lane=threadIdx.x;
@@ -82,6 +83,6 @@ __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* 
         for (unsigned j=0;j<8;++j) sum+=weights.v[j]*x[c+j*32+lane];
     }
     sum=sum_warp(sum);
-    if (!lane) y[row]=sum;
+    if (!lane) y[row]=Round ? float(B(sum)) : sum;
 }
 } // namespace dense::readout

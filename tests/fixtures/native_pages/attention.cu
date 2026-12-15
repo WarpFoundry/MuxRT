@@ -1,4 +1,4 @@
-#include <muxrt/paged_attention.cuh>
+#include <muxrt/bf16_span.cuh>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -71,6 +71,37 @@ void verify() {
     }
     check(plan.prepare<D>(H,K,12));
     assert(plan.group==1 && !plan.profile.blocks_per_sm);
+    if constexpr (D==128 && W==16 && H==8) {
+        // Compare the BF16 pool to the same rounded K/V in the FP32 pool.
+        // The scalar path reads its current token directly, as in Decode.
+        using B=__nv_bfloat16;
+        auto bk=managed<B>(8*W*K*D), bv=managed<B>(8*W*K*D);
+        auto rk=managed<float>(N*K*D), rv=managed<float>(N*K*D);
+        for (int i=0;i<N*K*D;++i) {
+            rk[i]=float(B(k[i]));
+            rv[i]=float(B(v[i]));
+        }
+        auto turn=[&](unsigned begin,unsigned n,bool contiguous) {
+            check(muxrt::cuda::bf16_turn(pos+begin,ids,q+begin*H*D,k+begin*K*D,
+                v+begin*K*D,bk,bv,actual+begin*H*D,n,H,K,contiguous));
+        };
+        auto ref=managed<float>(N*H*D);
+        check(muxrt::cuda::paged_attention<D>(pos,ids,W,q,rk,rv,kp,vp,ref,N,H,K));
+        turn(0,48,false);
+        turn(48,12,true);
+        turn(60,1,true);
+        check(cudaDeviceSynchronize());
+        for (int j=0;j<N*H*D;++j) assert(float(B(ref[j]))==actual[j]);
+        for (int i=0;i<N;++i) {
+            auto offset=(ids[pos[i].table+pos[i].index/W]*W+pos[i].index%W)*K*D;
+            for(int j=0;j<K*D;++j) {
+                assert(float(bk[offset+j])==rk[i*K*D+j]);
+                assert(float(bv[offset+j])==rv[i*K*D+j]);
+            }
+        }
+        check(cudaFree(bk)); check(cudaFree(bv));
+        check(cudaFree(rk)); check(cudaFree(rv)); check(cudaFree(ref));
+    }
     check(cudaFree(actual));
     // Reset both pools and replay every token individually. This exercises
     // two independent page tables, including boundaries and odd tails.

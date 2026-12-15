@@ -29,6 +29,13 @@ need one extra copy of the weights. It uses hard links within the cache.
 If a previously cached object fails verification, remove the reported object
 from your private cache and retry.
 
+## Optional Qwen3-4B acceleration
+
+The BF16 Qwen3-4B worker can use a system installation of cuBLAS 13
+when the package was built with cuBLAS headers. Keep the library
+available during import and execution. Without it, new imports use
+the original CUDA path. The default Qwen3-0.6B model needs no cuBLAS.
+
 ## Use local files offline
 
 Pass a directory containing `config.json`, `tokenizer.json` and either

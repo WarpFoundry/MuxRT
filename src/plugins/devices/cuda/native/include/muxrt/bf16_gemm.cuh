@@ -1,0 +1,62 @@
+#pragma once
+#include <cublas_v2.h>
+#include <cuda_bf16.h>
+#include <dlfcn.h>
+#include <stdexcept>
+#include <type_traits>
+
+namespace muxrt::cuda {
+// Resolve one optional vendor ABI from the system loader. Inspection
+// checks symbols only and never creates a CUDA context or a handle.
+class Bf16Gemm {
+    struct Library {
+        void* module=dlopen("libcublas.so.13",RTLD_NOW|RTLD_LOCAL);
+        template<class T> T find(const char* name) const {
+            return module ? reinterpret_cast<T>(dlsym(module,name)) : nullptr;
+        }
+        decltype(&cublasCreate_v2) create=find<decltype(create)>("cublasCreate_v2");
+        decltype(&cublasDestroy_v2) destroy=find<decltype(destroy)>("cublasDestroy_v2");
+        decltype(&cublasSetStream_v2) stream=find<decltype(stream)>("cublasSetStream_v2");
+        decltype(&cublasSetWorkspace_v2) workspace=find<decltype(workspace)>("cublasSetWorkspace_v2");
+        using Gemm=cublasStatus_t (*)(cublasHandle_t,cublasOperation_t,cublasOperation_t,
+            int,int,int,const void*,const void*,cudaDataType_t,int,const void*,cudaDataType_t,int,
+            const void*,void*,cudaDataType_t,int,cublasComputeType_t,cublasGemmAlgo_t);
+        static_assert(std::is_same_v<Gemm,decltype(static_cast<Gemm>(&cublasGemmEx))>);
+        Gemm gemm=find<Gemm>("cublasGemmEx");
+        ~Library() { if (module) dlclose(module); }
+    };
+    static const Library& api() {
+        static const Library lib;
+        return lib;
+    }
+    cublasHandle_t handle=nullptr;
+    static void check(cublasStatus_t status) {
+        if (status!=CUBLAS_STATUS_SUCCESS)
+            throw std::runtime_error("cuBLAS BF16 operation failed, status "+std::to_string(int(status)));
+    }
+public:
+    static constexpr size_t workspace_bytes=4u<<20;
+    Bf16Gemm()=default;
+    Bf16Gemm(const Bf16Gemm&)=delete;
+    Bf16Gemm& operator=(const Bf16Gemm&)=delete;
+    ~Bf16Gemm() { if (handle) api().destroy(handle); }
+    static bool available() {
+        const auto& l=api();
+        return l.create && l.destroy && l.stream && l.workspace && l.gemm;
+    }
+    void prepare(void* workspace) {
+        if (!available() || !workspace || handle) throw std::runtime_error("invalid BF16 GEMM setup");
+        check(api().create(&handle));
+        check(api().stream(handle,cudaStreamPerThread));
+        check(api().workspace(handle,workspace,workspace_bytes));
+    }
+    // Activations [n,k], weights [m,k], output [n,m], all row-major.
+    void product(const __nv_bfloat16* w,const __nv_bfloat16* a,__nv_bfloat16* out,
+                 unsigned m,unsigned k,unsigned n) const {
+        const float one=1,zero=0;
+        check(api().gemm(handle,CUBLAS_OP_T,CUBLAS_OP_N,m,n,k,&one,w,CUDA_R_16BF,k,
+                         a,CUDA_R_16BF,k,&zero,out,CUDA_R_16BF,m,CUBLAS_COMPUTE_32F,
+                         CUBLAS_GEMM_DEFAULT_TENSOR_OP));
+    }
+};
+} // namespace muxrt::cuda

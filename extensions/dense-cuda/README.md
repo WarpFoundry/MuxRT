@@ -5,6 +5,39 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Full-window Qwen3-4B BF16
+
+The native dense worker can process the entire 1024-token window in
+one turn for the tied Qwen3-4B BF16 shape. Its two sessions share
+a 288 MiB BF16 KV pool of 16-token pages. The CUDA device plugin owns
+the optional cuBLAS API and the per-instance handle. The model plan
+owns projection order, activation rounding and the layer schedule.
+It requests 4 MiB of GEMM workspace from the same fixed pool as the
+other buffers. Decode keeps the CUDA graph and uses original-order
+weights. Short and packed turns use the position table for every row.
+
+Build with CUDA and cuBLAS headers. The script looks in
+`$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK
+prefix with `include/cublas_v2.h` for separate header installations.
+The worker uses the system dynamic loader for `libcublas.so.13` and
+its dependencies at inspection and execution. No build-machine
+library directory is embedded in the executable. The release archive
+does not redistribute these libraries. Use the same library environment
+when importing and running a deployment. Reimport after changing it.
+
+Without the headers at build time or the runtime library at inspection
+time, the worker selects the existing 256-token plan with FP32 KV.
+Other shapes and quantized checkpoints retain their previous paths.
+Check the selected plan before importing with the following command.
+
+```sh
+plugins/qk-norm/worker --inspect "$HOME/models/Qwen3-4B" plugins/qk-norm/plugin.json | jq .target
+```
+
+The full-window plan reports `chunk=1024` and the load receipt includes
+`projection_plan=full-window`. The FP32 KV fallback has a different
+numerical profile. Compare each with an appropriate reference.
+
 ## Native profile ABI 1
 
 An installed profile may supply a nonempty `matches` object instead of the

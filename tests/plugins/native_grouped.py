@@ -64,6 +64,21 @@ def verify_resume(root):
             assert step["telemetry"]["cached_tokens"] == 0
         assert finish("timed") == expected
 
+        # Independently paused requests must not alias. Replace the second
+        # session while the first remains paused, then resume in reverse order.
+        submit("ref", 191)
+        other = finish("ref")
+        submit("left", 129)
+        submit("cancelled", 191)
+        for key in ("left", "cancelled"):
+            assert ask("tick", id=key, budget_ms=0)["phase"] == "prefill_layers"
+        ask("cancel", id="cancelled")
+        submit("right", 191)
+        for key in ("right", "left", "right"):
+            assert ask("tick", id=key, budget_ms=0)["phase"] == "prefill_layers"
+        assert finish("right") == other
+        assert finish("left") == expected
+
         def pair(interrupt):
             keys = ["a", "b"]
             for key, length in zip(keys, (129, 47)):
@@ -91,6 +106,33 @@ def verify_resume(root):
 
         assert pair(False) == pair(True) == pair("budget")
         ask("unload")
+
+
+def verify_open_budget(binary, model, target):
+    catalog = json.loads(subprocess.check_output([binary, "resolve", target/"deploy.json"]))
+    plan, = catalog["plans"]
+    if "generate" not in plan.get("open_batch", []):
+        return
+    jobs = [dict(id=str(i), model=model.name, task="generate", trace=True,
+                 input=dict(input_ids=list(range(n)), max_new_tokens=4))
+            for i, n in enumerate((480, 513))]
+    path = target/"paired.json"
+    answers = []
+    for timed in (False, True):
+        path.write_text(json.dumps(dict(catalog, step_slice_ms=2) if timed else catalog))
+        raw = subprocess.check_output([binary, "run", path], input=json.dumps(jobs)+"\n", text=True)
+        rows = sorted(map(json.loads, raw.splitlines()), key=lambda r: r["id"])
+        assert len(rows) == len(jobs)
+        answers.append([r["ok"]["token_ids"] for r in rows])
+        for row in rows:
+            first = row["trace"][0]
+            assert first["batch_width"] == 2
+            if timed:
+                assert first["phase"] == "prefill_layers" and first["tokens"] == 0
+                assert first["resources"]["cached_tokens"] == 0
+            else:
+                assert first["phase"] == "prefill" and first["tokens"] == 1
+    assert answers[0] == answers[1]
 
 
 def verify(binary, model):
@@ -129,6 +171,7 @@ def verify(binary, model):
             if proc.wait(timeout=60):
                 raise RuntimeError("worker failed")
         verify_resume(target/"package")
+        verify_open_budget(binary, model, target)
 
 
 if __name__ == "__main__":

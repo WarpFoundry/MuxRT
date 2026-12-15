@@ -44,10 +44,38 @@ class Decoder : public llm::Generation {
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
     uint64_t continuation_id = 0;
+    // Full-window gate scratch holds BF16 activations or FP32 logits.
+    // Its unused tail has room for a residual per live session. The pool
+    // owns these bytes. Cancelling the session drops its slot lease.
+    struct Slot { float* data; };
+    std::weak_ptr<Slot> leases[Shape::sessions];
     struct Saved : llm::PrefillState {
-        std::vector<float> hidden;
-        Saved(unsigned layer, size_t elements) : PrefillState(layer), hidden(elements) {}
+        std::shared_ptr<Slot> slot;
+        std::vector<float> host;
+        size_t elements;
+        Saved(unsigned layer, size_t count, std::shared_ptr<Slot> device)
+            : PrefillState(layer), slot(std::move(device)), host(slot ? 0 : count), elements(count) {}
+        void restore(float* x) const {
+            if (slot) check(cudaMemcpyAsync(x,slot->data,elements*sizeof(float),cudaMemcpyDeviceToDevice));
+            else check(cudaMemcpy(x,host.data(),elements*sizeof(float),cudaMemcpyHostToDevice));
+        }
+        void save(const float* x) {
+            if (slot) check(cudaMemcpyAsync(slot->data,x,elements*sizeof(float),cudaMemcpyDeviceToDevice));
+            else check(cudaMemcpy(host.data(),x,elements*sizeof(float),cudaMemcpyDeviceToHost));
+        }
     };
+    std::shared_ptr<Slot> lease(const llm::Row& row) {
+        if (!s.full_window()) return {};
+        if (row.resume) return dynamic_cast<const Saved&>(*row.resume).slot;
+        for (unsigned i=0;i<Shape::sessions;++i) {
+            if (!leases[i].expired()) continue;
+            auto ptr=gate+size_t(batch)*s.inner/2+size_t(i)*s.window()*s.hidden;
+            auto slot=std::make_shared<Slot>(Slot{ptr});
+            leases[i]=slot;
+            return slot;
+        }
+        throw std::runtime_error("no free prefill residual slot");
+    }
     bool requested() {
         yield_hint.clear();
         yield_hint.seekg(0);
@@ -186,8 +214,11 @@ public:
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
         scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
-        require(!s.full_window() || size_t(batch)*s.inner>=s.sessions*s.vocab,
-                "insufficient vocabulary workspace");
+        if (s.full_window()) {
+            const size_t half=size_t(batch)*s.inner/2;
+            require(half>=size_t(s.sessions)*s.vocab && half>=size_t(batch)*s.hidden,
+                    "insufficient readout or prefill continuation workspace");
+        }
         scores = s.full_window() ? gate : buffer(s.vocab);
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
@@ -387,11 +418,10 @@ public:
                     for (const auto& row : rows) {
                         const auto& saved = dynamic_cast<const Saved&>(*row.resume);
                         require(layer < layers.size() && saved.layers == layer &&
-                                saved.hidden.size() == size_t(row.cache.pending)*s.hidden,
+                                saved.elements == size_t(row.cache.pending)*s.hidden,
                                 "invalid prefill state");
-                        check(cudaMemcpy(x+offset,saved.hidden.data(),saved.hidden.size()*sizeof(float),
-                                         cudaMemcpyHostToDevice));
-                        offset += saved.hidden.size();
+                        saved.restore(x+offset);
+                        offset += saved.elements;
                     }
                 } else initialize();
                 const auto start=rows.front().budget_start;
@@ -420,13 +450,13 @@ public:
                         ? "resume-" + std::to_string(++continuation_id) : std::string{};
                     size_t offset = 0;
                     for (const auto& row : rows) {
-                        auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden);
-                        check(cudaMemcpy(saved->hidden.data(),x+offset,saved->hidden.size()*sizeof(float),
-                                         cudaMemcpyDeviceToHost));
-                        offset += saved->hidden.size();
+                        auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden, lease(row));
+                        saved->save(x+offset);
+                        offset += saved->elements;
                         saved->batch_key = key;
                         *row.pause = std::move(saved);
                     }
+                    if (s.full_window()) check(cudaStreamSynchronize(cudaStreamPerThread));
                     return logits;
                 }
             }

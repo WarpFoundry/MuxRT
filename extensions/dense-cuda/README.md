@@ -350,7 +350,8 @@ for the original inputs, measured discrepancies and the two-session check.
 
 Set `input.prefill_chunk` on a generation request to give other models
 more frequent scheduling opportunities. The dense worker accepts integers
-from 33 to 256. Omitting the field keeps the 256-token turn limit.
+from 33 through the plan window (256 or 1,024). Omitting the field
+keeps the plan window.
 The value applies to this session only. It leaves decode, total context,
 reserved memory and the batch token ceiling unchanged.
 
@@ -358,7 +359,7 @@ reserved memory and the batch token ceiling unchanged.
 {"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":8,"prefill_chunk":64}
 ```
 
-Each original 256-token window is divided into the fewest turns that
+Each original prompt window is divided into the fewest turns that
 respect the cap, with lengths differing by at most one. A 156-token
 prompt with cap 64 uses three 52-token turns. A 58-token prompt still
 uses one turn. The minimum cap keeps subdivided windows above the scalar
@@ -366,21 +367,39 @@ projection threshold of 16. The scheduler may run a waiting speech job
 after each turn. Extra turns can increase first-token latency and reduce
 throughput. This option does not guarantee a time limit.
 
+## Timed prefill
+
+Set a positive `step_slice_ms` on the deployment to request cooperative
+time slices. The dispatcher sends a shared grant for opening and resuming
+a compatible batch. This also works for single requests. The generation
+runner records the tick start once, including when a batch has to run
+as two independent forwards. A missing grant leaves the timer disabled.
+An expired grant still permits one layer of progress.
+
+On a prefill above 16 total rows, a timed turn synchronizes after each
+layer. The decoder uses elapsed time per completed layer to estimate
+whether one more fits. This is a soft limit. A layer, final readout
+or state save may exceed the grant. Short inputs and decode remain
+indivisible. Smaller grants allow a competing decoder to make more
+frequent progress but can delay the incoming prompt's first token.
+
 ## Priority handoff
 
 Set `MUXRT_COOPERATIVE_YIELD=1` on the shared service to enable the
 [interactive scheduler hint](../../docs/interfaces.md#cooperative-response-to-a-competing-arrival).
 It works with the default prompt window or a smaller per-request cap.
-The decoder checks the hint after groups of four completed layers on
+Without a time grant the decoder checks the hint every four layers on
 prefill projections above the scalar threshold. Decode and small scalar
 turns finish normally. Polling adds stream synchronizations even if no
 request arrives. This feature is off by default.
 
-On a hint, each generation session keeps its pending KV append and a
-private host copy of its FP32 hidden rows. For Qwen3-4B this needs up to
-2.5 MiB per 256-token session per saved activation. Repeated suspension
-can temporarily retain the previous and replacement copies together.
-The GPU scratch area remains available to another request. Resumption
+At either suspension point the session keeps its pending KV append
+and its FP32 hidden rows. The full-window plan holds two independent
+10 MiB slots in the unused second half of the existing gate allocation.
+The first half covers both BF16 activations and FP32 vocabulary scores.
+The session owns the slot until completion or cancellation and can reuse
+it across repeated pauses. Smaller plans still use a private host copy.
+Resumption
 rebuilds page coordinates and restores the activation before the next
 layer. Neither KV length nor sampling advances until the full window
 finishes. Cancellation releases the pending pages and the saved rows.

@@ -1,6 +1,14 @@
 # 需求、实现与提交对照
 
-## On-demand and resident performance against vLLM
+## Three native checkpoints on one NVIDIA GPU
+
+The on-demand workload completed 83.8%, 67.8% and 20.0% sooner than vLLM
+on SmolLM2-135M-Instruct, Qwen3-0.6B and Qwen3-4B respectively. All three
+still trailed vLLM in resident throughput. The shared scheduler matched
+all 3,072 isolated output tokens with all three models resident on a single
+16 GiB RTX 5060 Ti. [Reproduction and per-model measurements](../replays/evidence/native-multi/README.md)
+
+## Earlier on-demand and resident performance against vLLM
 
 On an RTX 5060 Ti with stock Qwen3-0.6B, a fresh MuxRT process completed 16 sequential 64-token requests in 6.49 s versus 15.15 s for vLLM 0.35.0. Resident throughput was lower at 180 versus 280 tokens/s. [Protocol, raw outputs and independent numerical checks](../replays/evidence/native-stock/README.md)
 

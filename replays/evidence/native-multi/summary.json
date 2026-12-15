@@ -1,0 +1,104 @@
+[
+  {
+    "model": "Qwen3-0.6B",
+    "prompts": 16,
+    "first_matches": 15,
+    "full_matches": 12,
+    "earliest_matches_fp64": true,
+    "native": {
+      "session_s": 4.8824,
+      "first_response_s": 1.1375,
+      "one_ms": 17.0016,
+      "full_ms": 251.48,
+      "tokens_s": 255.8938,
+      "estimated_decode_tokens_s": 268.9707,
+      "sessions": [
+        4.9086,
+        4.8824,
+        4.8351
+      ]
+    },
+    "vllm": {
+      "session_s": 15.1531,
+      "first_response_s": 11.7164,
+      "one_ms": 8.3063,
+      "full_ms": 229.0584,
+      "tokens_s": 279.5802,
+      "estimated_decode_tokens_s": 285.6879,
+      "sessions": [
+        17.255,
+        14.6939,
+        15.1531
+      ]
+    },
+    "session_time_saved_pct": 67.78
+  },
+  {
+    "model": "Qwen3-4B",
+    "prompts": 16,
+    "first_matches": 16,
+    "full_matches": 8,
+    "earliest_matches_fp64": true,
+    "native": {
+      "session_s": 28.3023,
+      "first_response_s": 7.6152,
+      "one_ms": 100.1863,
+      "full_ms": 1387.5484,
+      "tokens_s": 46.3825,
+      "estimated_decode_tokens_s": 48.9661,
+      "sessions": [
+        28.8817,
+        26.6418,
+        28.3023
+      ]
+    },
+    "vllm": {
+      "session_s": 35.3596,
+      "first_response_s": 15.4091,
+      "one_ms": 35.8788,
+      "full_ms": 1331.5662,
+      "tokens_s": 48.1234,
+      "estimated_decode_tokens_s": 48.6276,
+      "sessions": [
+        34.1599,
+        37.2749,
+        35.3596
+      ]
+    },
+    "session_time_saved_pct": 19.96
+  },
+  {
+    "model": "SmolLM2-135M-Instruct",
+    "prompts": 16,
+    "first_matches": 15,
+    "full_matches": 7,
+    "earliest_matches_fp64": true,
+    "native": {
+      "session_s": 2.6389,
+      "first_response_s": 0.548,
+      "one_ms": 11.1834,
+      "full_ms": 137.3172,
+      "tokens_s": 460.5908,
+      "estimated_decode_tokens_s": 497.3082,
+      "sessions": [
+        2.8083,
+        2.6389,
+        2.5781
+      ]
+    },
+    "vllm": {
+      "session_s": 16.2691,
+      "first_response_s": 14.8148,
+      "one_ms": 6.4278,
+      "full_ms": 94.5946,
+      "tokens_s": 676.353,
+      "estimated_decode_tokens_s": 714.8273,
+      "sessions": [
+        16.4706,
+        16.2691,
+        16.2049
+      ]
+    },
+    "session_time_saved_pct": 83.78
+  }
+]

@@ -40,6 +40,13 @@ composition. A workspace build also builds the individual plugin crates.
 
 The CUDA archive targets compute capability 8.0 and newer. Only the GPU above has been measured. See [results](docs/acceptance.md).
 
+On a 16 GiB RTX 5060 Ti, the shared service ran three unmodified BF16
+checkpoints through two plugin profiles. In separate, single-model tests,
+MuxRT finished an on-demand session of 16 requests faster than vLLM 0.35.0
+on all three checkpoints. vLLM had higher resident throughput on each.
+See the [per-model measurements](replays/evidence/native-multi/README.md)
+and [two-model walkthrough](docs/first-chat.md#run-two-checkpoints-on-one-gpu).
+
 ## Native execution
 
 The SDK can drive one compiled model without the shared scheduler. Build it with

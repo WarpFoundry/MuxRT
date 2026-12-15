@@ -1,0 +1,1 @@
+{"requests": 48, "tokens": 3072, "seconds": 26.96678731800057, "max_batch_width": {"Qwen3-0.6B": 2, "Qwen3-4B": 2, "SmolLM2-135M-Instruct": 2}, "all_match": true}

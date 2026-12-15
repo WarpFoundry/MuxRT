@@ -99,11 +99,13 @@ inline void tiles(Matrix w, const float* x, float* y, unsigned in, unsigned out,
 }
 
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
-                   unsigned count, bool residual = false) {
-    if (count > 16 && in%32 == 0 && out%64 == 0) {
+                   unsigned count, bool residual = false, Weight* scratch = nullptr) {
+    if (scratch && count > 16 && in%32 == 0 && out%64 == 0) {
         dim3 grid(out/64, (count+63)/64);
-        if (packed(in)) prefill<true><<<grid,128>>>(w,x,y,in,out,count,residual);
-        else prefill<false><<<grid,128>>>(w,x,y,in,out,count,residual);
+        const unsigned padded = grid.y*64*in;
+        if (packed(in)) split<true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+        else split<false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+        prefill<<<grid,128>>>(w,scratch,y,in,out,count,residual);
         return;
     }
     if (packed(in)) tiles<true>(w,x,y,in,out,count,residual);

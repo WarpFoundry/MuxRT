@@ -18,6 +18,7 @@ int main() {
     constexpr unsigned out=128, count=257;
     double error = 0;
     for (unsigned in : {576u,1024u}) {
+        auto scratch = managed<Weight>(512*in);
         auto w = managed<Weight>(in*out);
         auto x = managed<float>(in*count);
         auto y = managed<float>(out*count);
@@ -32,7 +33,7 @@ int main() {
         for (unsigned n : {17u,63u,64u,65u,256u}) {
             for (bool residual : {false,true}) {
                 std::fill(y,y+out*count,-0.25f);
-                linear(w,x,y,in,out,n,residual);
+                linear(w,x,y,in,out,n,residual,scratch);
                 check(cudaDeviceSynchronize());
                 for (unsigned i=0; i<out*count; ++i) {
                     if (i>=out*n) {
@@ -48,6 +49,7 @@ int main() {
                 }
             }
         }
+        check(cudaFree(scratch));
         check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(w));
     }
     constexpr unsigned size = 151936;

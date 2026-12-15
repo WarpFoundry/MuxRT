@@ -19,8 +19,9 @@ class Decoder final : public llm::Generation {
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
     int* tokens;
     Choice* winner;
+    Weight* scratch;
     DecodeGraph graph[Shape::sessions];
-    cuda::Position* positions;
+    muxrt::cuda::Position* positions;
     uint32_t* pages;
     static constexpr unsigned batch = Shape::chunk * Shape::sessions;
 public:
@@ -70,10 +71,12 @@ public:
         attention = buffer(batch*s.q_size());
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
+        scratch = static_cast<Weight*>(pool.take(batch*std::max({s.hidden,s.q_size(),s.inner})*
+                                                  2*sizeof(Weight), "projection scratch"));
         scores = buffer(s.vocab);
         winner = static_cast<Choice*>(pool.take(sizeof(Choice), "greedy token"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
-        positions = static_cast<cuda::Position*>(pool.take(batch*sizeof(cuda::Position), "positions"));
+        positions = static_cast<muxrt::cuda::Position*>(pool.take(batch*sizeof(muxrt::cuda::Position), "positions"));
         pages = static_cast<uint32_t*>(pool.take(s.sessions*s.context/s.page*sizeof(uint32_t), "pages"));
     }
 
@@ -84,30 +87,30 @@ public:
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
-        linear(b.q, normalized, q, h, qd, n);
-        linear(b.k, normalized, k, h, kd, n);
-        linear(b.v, normalized, v, h, kd, n);
+        linear(b.q, normalized, q, h, qd, n, false, scratch);
+        linear(b.k, normalized, k, h, kd, n, false, scratch);
+        linear(b.v, normalized, v, h, kd, n, false, scratch);
         if (s.qk_norm) {
             rms<<<n*s.heads,128>>>(q, b.q_norm, q, s.dim, s.eps);
             rms<<<n*s.kv,128>>>(k, b.k_norm, k, s.dim, s.eps);
         }
         rotate<<<dim3(n,s.heads),s.dim/2>>>(q,positions,s.theta);
         rotate<<<dim3(n,s.kv),s.dim/2>>>(k,positions,s.theta);
-        auto attend = s.dim == 64 ? cuda::paged_attention<64> : cuda::paged_attention<128>;
+        auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
-        linear(b.o, attention, x, qd, h, n, true);
+        linear(b.o, attention, x, qd, h, n, true, scratch);
         rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
-        linear(b.gate, normalized, gate, h, s.inner, n);
-        linear(b.up, normalized, up, h, s.inner, n);
+        linear(b.gate, normalized, gate, h, s.inner, n, false, scratch);
+        linear(b.up, normalized, up, h, s.inner, n, false, scratch);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
-        linear(b.down, gate, x, s.inner, h, n, true);
+        linear(b.down, gate, x, s.inner, h, n, true, scratch);
         check(cudaGetLastError());
     }
 
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double) override {
         std::vector<int> input;
-        std::vector<cuda::Position> pos;
+        std::vector<muxrt::cuda::Position> pos;
         std::vector<uint32_t> ids;
         for (const auto& row : rows) {
             auto& c = row.cache;
@@ -121,7 +124,7 @@ public:
         unsigned n = input.size();
         require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
-        check(cudaMemcpy(positions, pos.data(), n*sizeof(cuda::Position), cudaMemcpyHostToDevice));
+        check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
         std::vector<std::vector<float>> logits(rows.size());
         try {

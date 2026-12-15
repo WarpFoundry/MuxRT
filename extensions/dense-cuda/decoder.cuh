@@ -7,6 +7,7 @@
 #include "greedy.cuh"
 #include "decode_graph.cuh"
 #include "prefill_tuning.cuh"
+#include <chrono>
 #include <cstdlib>
 #ifdef MUXRT_DENSE_CUBLAS
 #include "full_window.cuh"
@@ -393,17 +394,26 @@ public:
                         offset += saved.hidden.size();
                     }
                 } else initialize();
-                const bool cooperative = yield_hint.is_open() && n > scalar_limit &&
+                const auto start=rows.front().budget_start;
+                const bool cooperative = (start || yield_hint.is_open()) && n > scalar_limit &&
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
                 const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
                     block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,layer==initial_layer);
                     ++layer;
-                    if (!cooperative || layer % 4 || layer == layers.size()) continue;
-                    // Poll at completed layer groups, not while queueing the full
-                    // prompt. Scratch is shared and can be reused by the next job.
+                    if (!cooperative || layer == layers.size() || (!start && layer % 4)) continue;
+                    // Timed turns stop at layer boundaries. Include staging and
+                    // resume time, and always finish at least one layer. A hint
+                    // alone retains the four-layer polling cadence.
                     check(cudaStreamSynchronize(cudaStreamPerThread));
-                    if (!requested()) continue;
+                    bool stop=false;
+                    if (start) {
+                        const auto elapsed=std::chrono::steady_clock::now()-*start;
+                        const double ms=std::chrono::duration<double,std::milli>(elapsed).count();
+                        const double next=ms/(layer-initial_layer);
+                        stop=ms+next>=budget;
+                    }
+                    if (!stop && !(yield_hint.is_open() && requested())) continue;
                     // A new key for each interruption excludes fresh rows and
                     // survivors of a different, partially cancelled pair.
                     const auto key = rows.size()==2 && s.full_window()

@@ -4,6 +4,7 @@
 #include <muxrt/model_worker.hpp>
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
+#include <chrono>
 #include <optional>
 
 namespace muxrt::llm {
@@ -41,6 +42,9 @@ struct Row {
     const PrefillState* resume = nullptr;
     // Prefill only. Set to a fresh payload and return empty logits to pause.
     std::unique_ptr<PrefillState>* pause = nullptr;
+    // All rows share a start time, even if the model splits the batch.
+    // A present timestamp with zero milliseconds means the grant expired.
+    std::optional<std::chrono::steady_clock::time_point> budget_start = std::nullopt;
 };
 
 class Generation : public Model, public StepBatch {
@@ -136,7 +140,10 @@ class Generation : public Model, public StepBatch {
             reply["telemetry"]["next_batch_work"] = {{"units", work()}, {"limit", owner_.limits_.batch_tokens}};
             return reply;
         }
-        Json step() override { return step_with_budget(0); }
+        Json step() override {
+            auto results = owner_.step_batch({this});
+            return std::get<Json>(std::move(results.front()));
+        }
         Json step_with_budget(double ms) override {
             auto results = owner_.step_batch_with_budget({this}, ms);
             return std::get<Json>(std::move(results.front()));
@@ -157,10 +164,17 @@ public:
         return std::make_unique<Sequence>(*this, input);
     }
     BatchRows step_batch(const std::vector<Session*>& states) override {
-        return step_batch_with_budget(states, 0);
+        return advance(states, std::nullopt);
     }
     BatchRows step_batch_with_budget(const std::vector<Session*>& states, double ms) override {
+        return advance(states, ms);
+    }
+
+private:
+    BatchRows advance(const std::vector<Session*>& states, std::optional<double> budget) {
         if (states.empty()) throw std::invalid_argument("empty generation batch");
+        std::optional<std::chrono::steady_clock::time_point> start;
+        if (budget) start = std::chrono::steady_clock::now();
         std::vector<std::optional<PageTable::Append>> writes(states.size());
         std::vector<std::unique_ptr<PrefillState>> paused(states.size());
         std::vector<Row> rows;
@@ -178,13 +192,14 @@ public:
             if (!seq.held) writes[i].emplace(seq.table.append(n));
             rows.push_back(seq.row(seq.held ? seq.held->view() : writes[i]->view()));
             rows.back().resume = seq.state.get();
+            rows.back().budget_start = start;
             if (seq.prefill()) rows.back().pause = &paused[i];
         }
         std::vector<int32_t> picks(rows.size(), -1);
         for (size_t i = 0; i < rows.size(); ++i)
             if (rows[i].need_logits && static_cast<Sequence*>(states[i])->greedy())
                 rows[i].greedy_token = &picks[i];
-        auto logits = forward(rows, ms);
+        auto logits = forward(rows, budget.value_or(0));
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
         for (size_t i = 0; i < rows.size(); ++i) {
             if (paused[i]) {

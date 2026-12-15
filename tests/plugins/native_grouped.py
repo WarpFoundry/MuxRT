@@ -54,15 +54,28 @@ def verify_resume(root):
         finish("other")
         assert finish("long") == expected
 
+        # An expired grant still advances one complete layer. The hint is
+        # clear, so this path must be driven by the explicit budget alone.
+        submit("timed", 129)
+        for layer in (1, 2):
+            step = ask("tick", id="timed", budget_ms=0)
+            assert step["phase"] == "prefill_layers" and not step.get("tokens")
+            assert step["telemetry"]["completed_layers"] == layer
+            assert step["telemetry"]["cached_tokens"] == 0
+        assert finish("timed") == expected
+
         def pair(interrupt):
             keys = ["a", "b"]
             for key, length in zip(keys, (129, 47)):
                 submit(key, length)
             previous = None
             if interrupt:
-                hint.write_bytes(bytes([1]))
-                for layer in (4, 8):
-                    rows = [r["ok"] for r in ask("tick_batch", ids=keys)]
+                timed = interrupt == "budget"
+                if not timed:
+                    hint.write_bytes(bytes([1]))
+                for layer in ((1, 2) if timed else (4, 8)):
+                    extra = dict(budget_ms=0.001) if timed else {}
+                    rows = [r["ok"] for r in ask("tick_batch", ids=keys, **extra)]
                     for row in rows:
                         assert row["phase"] == "prefill_layers" and not row.get("tokens")
                         assert row["telemetry"]["cached_tokens"] == 0
@@ -76,7 +89,7 @@ def verify_resume(root):
                 rows = ask("tick_batch", ids=keys)
             return [r["ok"]["output"]["token_ids"] for r in rows]
 
-        assert pair(False) == pair(True)
+        assert pair(False) == pair(True) == pair("budget")
         ask("unload")
 
 

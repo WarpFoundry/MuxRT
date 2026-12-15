@@ -9,8 +9,11 @@ struct Counter : llm::Generation {
     unsigned pause_at = 0, expected_resume = 0;
     int device_pick = -1;
     double budget = 0;
+    bool timed = false;
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double ms) override {
         budget = ms;
+        timed = rows.front().budget_start.has_value();
+        for (const auto& row : rows) assert(row.budget_start == rows.front().budget_start);
         if (fail) throw std::runtime_error("device failed");
         std::vector<std::vector<float>> result;
         for (auto& row : rows) {
@@ -124,12 +127,14 @@ int main() {
     assert(model.free_pages() == 4);
     model.fail = false;
     auto pair = model.step_batch_with_budget({a.get(), b.get()}, 2.5);
-    assert(model.budget == 2.5 && model.free_pages() == 2);
+    assert(model.timed && model.budget == 2.5 && model.free_pages() == 2);
     assert(std::get<Json>(pair[0])["batch_key"] == "decode");
     a.reset();
     assert(model.free_pages() == 5);
     assert(b->step()["phase"] == "decode");
-    b->step();
+    assert(!model.timed && model.budget == 0);
+    b->step_with_budget(0);
+    assert(model.timed && model.budget == 0);
     assert(b->step()["output"]["token_ids"] == Json::array({6,7,0,1}));
     b.reset();
     assert(model.free_pages() == 8);

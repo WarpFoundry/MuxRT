@@ -10,6 +10,7 @@
 #include <cmath>
 #ifdef MUXRT_DENSE_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
+#include <muxrt/bf16_pair.cuh>
 #if CUBLAS_VER_MAJOR >= 13 && CUDART_VERSION >= 13000
 #define MUXRT_DENSE_NVFP4
 #include <muxrt/nvfp4.cuh>
@@ -83,6 +84,14 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
+    unsigned pair_layers=0;
+    size_t pair_bytes() const {
+#ifdef MUXRT_DENSE_CUBLAS
+        return pair_layers*muxrt::cuda::bf16_pair::bytes(2*inner,hidden);
+#else
+        return 0;
+#endif
+    }
     // Only the loader needs the names. Kernels dispatch on the loaded weights.
     std::set<std::string> bf16_projections;
     bool quantized(const std::string& name) const {
@@ -133,7 +142,7 @@ struct Shape {
 #endif
         // Full-window readout reuses the gate buffer after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return gemm + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
+        return gemm + pair_bytes() + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
 
@@ -150,6 +159,8 @@ struct Shape {
           fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
+        if (!fp4 && full_window() && plugin.contains("bf16_pair_layers"))
+            pair_layers=dimension(plugin.at("bf16_pair_layers"),layers);
         if (fp4) {
 #ifdef MUXRT_DENSE_NVFP4
             require(plugin.at("model_type")=="qwen3" && qk_norm && hidden==2560 && inner==9728 &&

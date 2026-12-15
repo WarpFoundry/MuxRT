@@ -26,6 +26,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         for source in ("tests/fixtures/native_pages/attention.cu",
                        "tests/fixtures/native_pages/bf16_prefill.cu",
+                       "tests/fixtures/native_pages/bf16_pair.cu",
                        "extensions/dense-cuda/tests/projection.cu",
                        "extensions/dense-cuda/tests/readout.cu",
                        "extensions/dense-cuda/tests/prefill.cu"):

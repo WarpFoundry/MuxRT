@@ -32,6 +32,7 @@ struct Block {
     Matrix q_norm, k_norm;
     LinearWeight gate, up, down;
     void *keys, *values; // Cache element type is fixed by the loaded plan.
+    unsigned* pair_gate=nullptr;
 };
 
 class Decoder : public llm::Generation {
@@ -131,6 +132,21 @@ public:
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) full.prepare(layers,pool);
+        if (s.pair_layers) {
+            int device,major,minor;
+            check(cudaGetDevice(&device));
+            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
+            check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
+            require(major==12 && minor==0,"BF16 pair cache requires SM120");
+            auto* base=static_cast<unsigned*>(pool.take(s.pair_bytes(),"BF16 paired gate cache"));
+            const unsigned tiles=2*s.inner*s.hidden/256;
+            for (unsigned i=0;i<s.pair_layers;++i) {
+                auto& b=layers[i];
+                b.pair_gate=base+size_t(i)*tiles*97;
+                muxrt::cuda::bf16_pair::encode<<<tiles/4,128>>>(b.gate.bf16,b.pair_gate,tiles,s.hidden);
+                check(cudaGetLastError());
+            }
+        }
 #endif
         if (s.readout_bytes()) {
             readout_masks=static_cast<unsigned*>(pool.take(s.readout_bytes(),"vocabulary masks"));
@@ -165,6 +181,10 @@ public:
         if (s.full_window()) {
             info["kv_dtype"]="BF16";
             info["projection_plan"]="full-window";
+            if (s.pair_layers) {
+                info["bf16_pair_layers"]=s.pair_layers;
+                info["bf16_pair_bytes"]=s.pair_bytes();
+            }
         }
         const auto& policy=attention_plan;
         if (policy.group>1) {

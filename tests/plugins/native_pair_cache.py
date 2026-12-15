@@ -1,0 +1,50 @@
+"""Check SM120 paired BF16 projection cache budgets without creating a device context."""
+from argparse import ArgumentParser
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def verify(worker, bf16, nvfp4):
+    profile = json.loads(worker.with_name("plugin.json").read_text())
+    profile.pop("bf16_pair_layers", None)
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp)/"plugin.json"
+
+        def inspect(model, count=None, invalid=False):
+            cfg = profile if count is None else dict(profile, bf16_pair_layers=count)
+            path.write_text(json.dumps(cfg))
+            result = subprocess.run([worker, "--inspect", model, path], capture_output=True, text=True)
+            if invalid:
+                if not result.returncode or "invalid model dimension" not in result.stderr:
+                    raise ValueError("invalid cache layer count accepted or unexpected error")
+                return
+            result.check_returncode()
+            return json.loads(result.stdout)["target"]
+
+        baseline = inspect(bf16)
+        if baseline["chunk"] != 1024:
+            raise ValueError("expected a full-window BF16 worker")
+        for count in (1, 18, 36):
+            cached = inspect(bf16, count)
+            increase = cached["resident_mib"]["$device"] - baseline["resident_mib"]["$device"]
+            # The total grant is rounded up to MiB, including the unchanged workspace.
+            size = count*19456*2560//256*388
+            if increase not in (size//2**20, (size+2**20-1)//2**20):
+                raise ValueError(f"unexpected cache reservation for {count} layers")
+            cached["resident_mib"]["$device"] -= increase
+            if cached != baseline:
+                raise ValueError("cache changed deployment limits")
+        for count in (0, -1, 37, True, 1.5, "36"):
+            inspect(bf16, count, invalid=True)
+        if inspect(nvfp4) != inspect(nvfp4, 36):
+            raise ValueError("NVFP4 cache reservation changed")
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for key in ("worker", "bf16", "nvfp4"):
+        parser.add_argument(key, type=Path)
+    args = parser.parse_args()
+    verify(args.worker, args.bf16, args.nvfp4)

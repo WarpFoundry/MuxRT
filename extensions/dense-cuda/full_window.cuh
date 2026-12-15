@@ -366,7 +366,9 @@ public:
         }
         project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
         post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
-        project(b.gate,norm,2*inner,h,probe);
+        if (decode && n==2 && b.pair_gate)
+            muxrt::cuda::bf16_pair::product<h,2*inner><<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
+        else project(b.gate,norm,2*inner,h,probe);
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
             // Packing consumes both halves of out before GEMM overwrites it.

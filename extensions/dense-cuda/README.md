@@ -360,3 +360,38 @@ nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_8
   extensions/dense-cuda/tests/upload.cu -o "$work/upload-test"
 "$work/upload-test" "$work/input.bin"
 ```
+
+### Optional paired BF16 projection cache
+
+For the full-window BF16 Qwen3-4B profile on SM120 with cuBLAS, the
+installed qk-norm plugin descriptor can set `"bf16_pair_layers": 36`.
+Use an integer from 1 to 36 to cache the first N layers. Omit the field
+for the default footprint. Set it before importing the model. The
+inspector includes this allocation in the device grant. The worker
+rejects a requested cache on a different compute capability. Other
+profiles including NVFP4 ignore this setting.
+
+The cache trades VRAM for less weight traffic during two-row decode.
+Each layer costs 194,560 tiles × 388 bytes, about 72 MiB. All 36 cost
+2,591.72 MiB. The checkpoint and original GEMM layout remain intact.
+Each tile stores three words per lane and one warp flag. When all
+exponents fit, those words encode the original BF16 values exactly.
+Otherwise the warp takes its fourth word from the original matrix.
+The CUDA graph reads the same cache for both sessions. Ordinary prefill
+and single-row decode retain the existing kernels. Grouped one-token
+prompts also use the two-row path.
+
+For a separate local profile, build from the repository root with the
+CUDA toolkit and cuBLAS headers available. Select the profile only for
+the new import.
+
+```sh
+sh extensions/dense-cuda/build.sh build/pair-plugins
+cp replays/evidence/agent-mix/bf16-pair-cache/plugin.json build/pair-plugins/qk-norm/
+MUXRT_MODEL_PLUGINS="$PWD/build/pair-plugins" muxrt import "$BF" paired-model
+muxrt run paired-model/deploy.json
+```
+
+Use grouped requests to exercise two-row decode. Run
+`python3 -m tests.plugins.native_pair_cache build/pair-plugins/qk-norm/worker "$BF" "$FP"`
+to verify memory accounting with both checkpoint directories.

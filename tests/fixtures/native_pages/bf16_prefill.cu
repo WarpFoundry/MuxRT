@@ -17,9 +17,9 @@ T* alloc(size_t n) {
     return p;
 }
 
-template<int D, bool Correct=false, bool Rounded=false, bool Span=false,bool Split=false>
+template<int D, bool Correct=false, bool Rounded=false, bool Span=false,bool Split=false,unsigned Group=4>
 void verify(unsigned start,unsigned n) {
-    constexpr unsigned H=8,K=2;
+    constexpr unsigned H=Group*2,K=2;
     unsigned pages=(start+n+15)/16;
     auto pos=alloc<Position>(n);
     auto ids=alloc<uint32_t>(pages+1);
@@ -117,9 +117,9 @@ void verify(unsigned start,unsigned n) {
 }
 // Compare one combined grid with isolated launches on disjoint, reversed
 // page tables. Include partial tiles at the row and causal boundaries.
-template<unsigned H=8>
+template<unsigned H=8,unsigned Group=4>
 void verify_pair(unsigned boundary, unsigned second) {
-    constexpr unsigned K=H/4,D=128,stride=H*D,pages=128;
+    constexpr unsigned K=H/Group,D=128,stride=H*D,pages=128;
     unsigned n=boundary+second;
     auto pos=alloc<Position>(n);
     auto ids=alloc<uint32_t>(pages);
@@ -216,6 +216,11 @@ void verify_decode_width() {
 
 int main() {
     verify_decode_width();
+    verify_pair<16,2>(1,17);
+    verify_pair<16,2>(31,721);
+    verify_pair<16,2>(721,31);
+    for (unsigned start:{0,15,127,128,255,901})
+        verify<128,false,false,true,false,2>(start,35);
     verify_pair(1,17);
     verify_pair(124,119);
     verify_pair(128,192);

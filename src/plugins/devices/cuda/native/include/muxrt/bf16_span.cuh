@@ -56,7 +56,7 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
         constexpr int Keys=decltype(size)::value;
         const unsigned table=start.table+base/16;
         // A half-warp loads eight channels per lane. Each active page
-        // needs two passes, using the same IDs for keys and values.
+        // needs 16/(2*Group) passes for each of keys and values.
         const unsigned within=threadIdx.x/16;
         const unsigned column=threadIdx.x%16*8;
         const unsigned last_page=(end-1-base)/16;
@@ -68,7 +68,7 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
             for(unsigned p=0;p<Keys/16;++p) {
                 size_t offset=((size_t(pages[p])*16+within)*heads+kh)*D+column;
                 #pragma unroll
-                for(unsigned t=0;t<16;t+=8) {
+                for(unsigned t=0;t<16;t+=2*Group) {
                     const unsigned r=p*16+within+t;
                     __pipeline_memcpy_async(cell(r,column),pool+offset+t*heads*D,16,base+r>=end?16u:0u);
                 }
@@ -175,11 +175,17 @@ inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* 
                                      uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
                                      cudaStream_t stream=nullptr, uint32_t boundary=0) {
     if (!positions || !pages || !query || !keys || !values || !output ||
-        !tokens || boundary>=tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4 ||
-        q_heads/4>65535) return cudaErrorInvalidValue;
+        !tokens || boundary>=tokens || !q_heads || !kv_heads || q_heads%kv_heads) return cudaErrorInvalidValue;
+    const unsigned ratio=q_heads/kv_heads;
+    const unsigned group=ratio%4==0 ? 4 : 2;
+    if (ratio%group || q_heads/group>65535) return cudaErrorInvalidValue;
     const unsigned tiles=(boundary/16+(boundary%16!=0))+1+(tokens-boundary-1)/16;
-    bf16_detail::span128<4><<<dim3(tiles,q_heads/4),128,0,stream>>>(
-        positions,pages,query,keys,values,output,tokens,kv_heads,boundary);
+    if (group==2)
+        bf16_detail::span128<2><<<dim3(tiles,q_heads/2),64,0,stream>>>(
+            positions,pages,query,keys,values,output,tokens,kv_heads,boundary);
+    else
+        bf16_detail::span128<4><<<dim3(tiles,q_heads/4),128,0,stream>>>(
+            positions,pages,query,keys,values,output,tokens,kv_heads,boundary);
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda

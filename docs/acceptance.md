@@ -12,6 +12,9 @@ repeated both serial panels with CUDA library path overrides removed.
 All 8,192 mixed NVFP4 quality tokens matched the previous deployment.
 FP64 RMS sums lost three previously correct independent answers and
 remain experimental. The six-control retention check remains open.
+The [NVFP4 rounding audit](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/direct/README.md)
+found 130 magnitude and scale combinations where reciprocal rounding
+changed a code. Direct division lost five previously correct items.
 
 ## Timed CUDA prefill during decode
 

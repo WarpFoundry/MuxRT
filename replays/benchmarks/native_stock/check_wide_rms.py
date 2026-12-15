@@ -16,7 +16,7 @@ WORKERS = {
 }
 
 
-def check(model, held):
+def check(model, held, *, candidate="wide", worker_hash=WORKERS["wide"]):
     path = Path("holdout") if held else Path()
     tok = Tokenizer.from_file(str(model/"tokenizer.json"))
     panel = schedule(model, True, holdout=held)
@@ -32,7 +32,7 @@ def check(model, held):
         return sorted({tasks[j][i]["id"] for j, i in indices})
 
     required = set().union(*(passed(pairs) for pairs in refs.values()))
-    for key, worker in WORKERS.items():
+    for key, worker in (("release", WORKERS["release"]), (candidate, worker_hash)):
         folder = DATA/key/path
         run = read(folder, "nvfp4-quality-final")
         if (run["version"] != "MuxRT math-preview"

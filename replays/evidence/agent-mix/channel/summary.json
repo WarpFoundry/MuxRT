@@ -1,0 +1,75 @@
+{
+  "bf16": {
+    "tokens_s": [
+      45.82679063670557
+    ],
+    "median_tokens_s": 45.82679063670557,
+    "resident_mib": 8612.0,
+    "plain": {
+      "correct": 136,
+      "invalid": 113,
+      "accuracy": 0.3541666666666667,
+      "mean_ms": 117.82185094974314
+    },
+    "first_ms": 93.77551432407927,
+    "split_full_ms": 1397.8976748185232,
+    "estimated_next_ms": 20.700351753880064,
+    "prefix": {
+      "correct": 168,
+      "invalid": 0,
+      "accuracy": 0.4375,
+      "mean_ms": 120.28199730290605
+    }
+  },
+  "native": {
+    "tokens_s": [
+      67.87840372299719,
+      67.93660475334066,
+      67.81380466863618
+    ],
+    "median_tokens_s": 67.87840372299719,
+    "resident_mib": 5124.0,
+    "plain": {
+      "correct": 135,
+      "invalid": 123,
+      "accuracy": 0.3515625,
+      "mean_ms": 208.5521922387367
+    },
+    "first_ms": 166.52383713517338,
+    "split_full_ms": 939.9230635754067,
+    "estimated_next_ms": 12.27617819746402,
+    "prefix": {
+      "correct": 168,
+      "invalid": 0,
+      "accuracy": 0.4375,
+      "mean_ms": 213.9523302867019,
+      "same_as_bf16": 364,
+      "same_as_vllm": 378
+    }
+  },
+  "vllm": {
+    "tokens_s": [
+      82.51043747551178,
+      82.41998504404178,
+      82.35914169210817
+    ],
+    "median_tokens_s": 82.41998504404178,
+    "resident_mib": 4922.0,
+    "plain": {
+      "correct": 136,
+      "invalid": 121,
+      "accuracy": 0.3541666666666667,
+      "mean_ms": 41.01185089408924
+    },
+    "first_ms": 33.79274070903193,
+    "split_full_ms": 775.8012015983695,
+    "estimated_next_ms": 11.777912077608534,
+    "prefix": {
+      "correct": 167,
+      "invalid": 0,
+      "accuracy": 0.4348958333333333,
+      "mean_ms": 41.66105098799259
+    }
+  },
+  "native_over_vllm": 0.8235672899810139
+}

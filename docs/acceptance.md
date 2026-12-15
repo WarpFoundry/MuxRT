@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Shared packed Qwen3-4B W8 checkpoint
+
+The [rc16 single-GPU replay](../replays/evidence/agent-mix/channel/README.md)
+compared the same compressed-tensors checkpoint on both engines. MuxRT
+reached 67.88 tok/s versus 82.42 on vLLM 0.35.0 (82.36%, below 95%).
+A separate one-token pass accounted for about 81% of the latency gap.
+On a prefixed 384-item MMLU-Pro subset, MuxRT W8 matched 364 BF16 answers
+and 378 vLLM W8 answers. Both MuxRT variants scored 168/384. General
+quality parity and the full mixed external comparison remain open.
+
 ## Qwen3 row-scaled INT8 artifacts
 
 The [rc15 native comparison](../replays/evidence/agent-mix/w8/README.md)

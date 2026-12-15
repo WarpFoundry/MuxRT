@@ -11,10 +11,12 @@ def chat(model):
     llm = vllm.LLM(model=str(model), dtype="bfloat16", max_model_len=1024,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=288 * 2**20, skip_tokenizer_init=True)
-    params = vllm.SamplingParams(temperature=0, max_tokens=64, ignore_eos=True, detokenize=False)
+    params = {n: vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True, detokenize=False)
+              for n in (1, 64)}
 
     def infer(data):
-        reply = llm.generate([{"prompt_token_ids": data["input_ids"]}], params, use_tqdm=False)
+        reply = llm.generate([{"prompt_token_ids": data["input_ids"]}],
+                             params[data.get("max_new_tokens", 64)], use_tqdm=False)
         return dict(token_ids=list(reply[0].outputs[0].token_ids))
 
     return infer, dict(vllm=vllm.__version__, kv_mib=288)

@@ -1,0 +1,85 @@
+"""Single outstanding request, same input IDs and identical checkpoint for both engines."""
+import argparse
+from hashlib import sha256, file_digest
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from time import perf_counter
+
+from dual import fixture
+from paired import Monitor
+
+
+def run(args, temp):
+    model = args.model
+    panel = json.loads(args.panel.read_bytes())
+    files = {}
+    for path in sorted(model.iterdir()):
+        if path.name.endswith((".json", ".safetensors")):
+            with path.open("rb") as f:
+                files[path.name] = file_digest(f, "sha256").hexdigest()
+    if panel["tokenizer"] != files["tokenizer.json"]:
+        raise ValueError("tokenizer mismatch")
+    if args.engine == "vllm":
+        command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model]
+    else:
+        deploy = temp/"installed"
+        subprocess.run([args.executable, "import", model, deploy], check=True, stdout=subprocess.DEVNULL)
+        command = [args.executable, "run", deploy/"deploy.json"]
+    monitor = Monitor()
+    result = dict(engine=args.engine, files=files, panel=sha256(args.panel.read_bytes()).hexdigest(),
+                  samples=[], quality=[], model=model.name)
+    if args.engine == "native":
+        result["version"] = subprocess.check_output([args.executable, "--version"], text=True).strip()
+        result["worker"] = sha256((deploy/"package/worker").read_bytes()).hexdigest()
+    with subprocess.Popen(command, start_new_session=True, text=True,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        def call(ids, length):
+            job = dict(id="sample", model=model.name, task="generate",
+                       input=dict(input_ids=ids, max_new_tokens=length))
+            start = perf_counter()
+            print(json.dumps(job), file=proc.stdin, flush=True)
+            reply = json.loads(proc.stdout.readline())
+            elapsed = perf_counter()-start
+            if args.engine == "vllm":
+                result["version"] = reply["versions"]
+            tokens = reply["ok"]["token_ids"]
+            if len(tokens) != length:
+                raise ValueError("incomplete generation")
+            return tokens, elapsed
+
+        prompts = fixture("native")
+        warm, _ = call(prompts[0][1], 64)
+        if args.split:
+            result["first"] = []
+            for key, ids, _ in prompts:
+                tokens, elapsed = call(ids, 1)
+                result["first"].append(dict(id=key, token=tokens[0], seconds=elapsed))
+        for trial in range(args.repeats):
+            rows = []
+            for key, ids, _ in prompts:
+                tokens, elapsed = call(ids, 64)
+                if (not rows and tokens != warm) or (trial and tokens != result["samples"][0][len(rows)]["tokens"]):
+                    raise ValueError("unstable output")
+                rows.append(dict(id=key, tokens=tokens, seconds=elapsed, resident_mib=monitor.sample(proc.pid)/2**20))
+            print(args.engine, trial, 1024/sum(r["seconds"] for r in rows), flush=True)
+            result["samples"].append(rows)
+        for item in panel["rows"]:
+            tokens, elapsed = call(item["tokens"], 1)
+            result["quality"].append(dict(id=item["id"], token=tokens[0], seconds=elapsed))
+        proc.stdin.close()
+        if proc.wait(timeout=120):
+            raise RuntimeError("worker failed")
+    args.out.write_text(json.dumps(result)+"\n")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", choices=["native", "vllm"])
+    for key in ("executable", "model", "panel", "out"):
+        parser.add_argument(key, type=Path)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--split", action="store_true")
+    with TemporaryDirectory() as d:
+        run(parser.parse_args(), Path(d))

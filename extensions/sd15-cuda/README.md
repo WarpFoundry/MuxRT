@@ -1,7 +1,9 @@
 # SD 1.5 CUDA components
 
-Work in progress. Only CLIP and the deterministic DDIM coefficients have
-passed independent checks. No image generation worker is packaged yet.
+The removable text-to-image worker serves a single active session. It yields
+after conditioning, after each UNet update and after VAE decoding. The worker
+owns FP16 parameters and a 1536 MiB reusable activation arena inside its
+fixed CUDA grant. See [CLI usage](../../docs/first-chat.md).
 
 Use the original Diffusers directory layout from
 `stable-diffusion-v1-5/stable-diffusion-v1-5` at
@@ -45,3 +47,18 @@ The [fixture manifest](../../replays/evidence/sd15/fixtures.json) pins
 three prompts and seeds, initial latents, first and final scheduler outputs
 and the SHA-256 of decoded RGB bytes. The callback runs only in this
 quality probe and must be omitted from performance measurements.
+
+For native image verification, use the same variables and reference directory
+as above. The check requires NumPy and Pillow.
+
+```sh
+nvcc -std=c++17 -arch=compute_80 -code=compute_80 -O3 -Iextensions/sd15-cuda \
+  "$tests/sd15_image.cu" -o /tmp/sd15-image
+python3 "$tests/sd15_quality.py" "$model" /tmp/sd15-reference /tmp/sd15-native \
+  --probe /tmp/sd15-image --muxrt "$HOME/.local/bin/muxrt"
+```
+
+The probe returns intermediate latents at steps 1 and 20. The service
+must match its decoded RGB bytes and yield exactly 22 phases. The RGB SSIM
+implementation uses an 11 × 11 Gaussian window with sigma 1.5, population
+covariance and a valid region averaged over channels.

@@ -1,0 +1,10 @@
+{
+  "abi": 1,
+  "matches": {
+    "_class_name": "StableDiffusionPipeline",
+    "text_encoder": ["transformers", "CLIPTextModel"],
+    "unet": ["diffusers", "UNet2DConditionModel"],
+    "vae": ["diffusers", "AutoencoderKL"]
+  },
+  "tasks": ["text-to-image"]
+}

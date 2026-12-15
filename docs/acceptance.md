@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Optional SM120 BF16 paired projection cache
+
+The [paired BF16 comparison](../replays/evidence/agent-mix/bf16-pair-cache/README.md)
+uses fresh vLLM timings and frozen quality controls. Chat and mixed-length
+decode improved by 9.74% and 10.05%, with prefill gains of 1.47% and 2.37%.
+All tested tokens matched. The full 36-layer profile increases reserved
+VRAM by 2,592 MiB, leaves NVFP4 unchanged and remains opt-in. These
+measurements do not establish a mixed-model capacity improvement.
+
 ## Decode graph and KV cache verification
 
 The [two-worker comparison](../replays/evidence/agent-mix/decode-pages/README.md)

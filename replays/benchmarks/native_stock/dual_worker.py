@@ -6,10 +6,11 @@ from pathlib import Path
 import sys
 
 
-def chat(model, dtype="bfloat16", kv_mib=288, block_size=None):
+def chat(model, dtype="bfloat16", kv_mib=288, block_size=None, reduction=None):
     kv_mib = int(kv_mib)
     import vllm
-    options = {"block_size":int(block_size)} if block_size is not None else {}
+    from vllm_runtime import engine_options
+    options = engine_options(block_size, reduction)
     llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024, **options,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
@@ -26,7 +27,7 @@ def chat(model, dtype="bfloat16", kv_mib=288, block_size=None):
         versions["dtype"] = dtype
     if block_size is not None:
         from vllm_runtime import runtime_settings
-        versions["runtime"] = runtime_settings(llm, params[1])
+        versions["runtime"] = runtime_settings(llm, params[1], reduction)
     return infer, versions
 
 

@@ -20,12 +20,13 @@ def file_digest_ids(prompts):
                              separators=(",",":")).encode()).hexdigest()
 
 
-def external(model, dtype, kv_mib, audit=False, block_size=None):
+def external(model, dtype, kv_mib, audit=False, block_size=None, reduction=None):
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
     import vllm
     from vllm.sampling_params import RequestOutputKind
-    options = {"block_size":block_size} if block_size is not None else {}
+    from vllm_runtime import engine_options
+    options = engine_options(block_size, reduction)
     llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024, **options,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
@@ -33,7 +34,7 @@ def external(model, dtype, kv_mib, audit=False, block_size=None):
                                  detokenize=False, output_kind=RequestOutputKind.DELTA)
     if audit:
         from vllm_runtime import runtime_settings
-        runtime = runtime_settings(llm, params)
+        runtime = runtime_settings(llm, params, reduction)
         print(json.dumps(runtime), file=pipe, flush=True)
     for line in sys.stdin:
         job = json.loads(line)
@@ -76,6 +77,8 @@ def run(args, temp):
             result["worker"] = file_digest(stream, "sha256").hexdigest()
     if args.vllm_block_size:
         command.extend(["--block-size",str(args.vllm_block_size)])
+    if args.vllm_bf16_reduction:
+        command.extend(["--reduction",args.vllm_bf16_reduction])
     if args.audit_config:
         result["gpu"] = subprocess.check_output(
             ["nvidia-smi","--query-gpu=uuid,name,driver_version","--format=csv,noheader"],
@@ -137,7 +140,8 @@ def run(args, temp):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["external"]:
         block = int(sys.argv[sys.argv.index("--block-size")+1]) if "--block-size" in sys.argv else None
-        external(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), "--audit-config" in sys.argv[5:], block)
+        reduction = sys.argv[sys.argv.index("--reduction")+1] if "--reduction" in sys.argv else None
+        external(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), "--audit-config" in sys.argv[5:], block, reduction)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("engine", choices=["native", "vllm"])
@@ -149,7 +153,12 @@ if __name__ == "__main__":
         parser.add_argument("--audit-config", action="store_true",
                             help="record GPU, token inputs and resolved vLLM settings")
         parser.add_argument("--vllm-block-size",type=int, help="KV page width in tokens")
+        from vllm_runtime import reduction_argument, check_reduction
+        reduction_argument(parser)
         args = parser.parse_args()
+        check_reduction(parser,args)
+        if args.vllm_bf16_reduction and not args.audit_config:
+            parser.error("use --audit-config to record the reduction profile")
         if args.vllm_block_size is not None and (args.engine!="vllm" or args.vllm_block_size<=0):
             parser.error("--vllm-block-size requires vllm and a positive token count")
         if args.vllm_kv_mib is not None and (args.engine != "vllm" or args.vllm_kv_mib <= 0):

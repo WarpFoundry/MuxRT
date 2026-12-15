@@ -32,6 +32,8 @@ def run(args, temp):
         command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model, args.vllm_dtype, str(args.vllm_kv_mib)]
         if args.vllm_block_size:
             command.append(str(args.vllm_block_size))
+            if args.vllm_bf16_reduction:
+                command.append(args.vllm_bf16_reduction)
     else:
         deploy = temp/"installed"
         subprocess.run([args.executable, "import", model, deploy], check=True, stdout=subprocess.DEVNULL)
@@ -120,7 +122,10 @@ if __name__ == "__main__":
     parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
     parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")
     parser.add_argument("--vllm-block-size", type=int, help="explicit KV page width in tokens")
+    from vllm_runtime import reduction_argument, check_reduction
+    reduction_argument(parser)
     args = parser.parse_args()
+    check_reduction(parser,args)
     if args.vllm_block_size is not None and (args.engine!="vllm" or args.vllm_block_size<=0):
         parser.error("--vllm-block-size requires vllm and a positive token count")
     if args.vllm_kv_mib is not None and (args.engine != "vllm" or args.vllm_kv_mib <= 0):

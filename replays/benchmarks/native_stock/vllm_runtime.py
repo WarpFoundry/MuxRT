@@ -1,11 +1,35 @@
 """Capture the resolved engine settings used by the benchmark process."""
 
 
-def runtime_settings(llm, params):
+def reduction_argument(parser):
+    parser.add_argument("--vllm-bf16-reduction",choices=("observe","full"),
+                        help="read worker matmul policy or also disable reduced BF16 reductions")
+
+
+def check_reduction(parser,args):
+    if args.vllm_bf16_reduction and (args.engine!="vllm" or not args.vllm_block_size
+                                     or args.vllm_dtype=="float16"):
+        parser.error("reduction audit requires vLLM BF16 and an explicit KV page size")
+
+
+def engine_options(block_size, reduction):
+    options = {"block_size":int(block_size)} if block_size is not None else {}
+    if reduction:
+        options["worker_cls"] = "reduction_worker."+{"observe":"Observe","full":"Full"}[reduction]
+    return options
+
+
+def runtime_settings(llm, params, reduction=None):
     from vllm.utils.torch_utils import kv_cache_dtype_str_to_dtype
     cfg = llm.llm_engine.vllm_config
     m, c, parallel = cfg.model_config, cfg.cache_config, cfg.parallel_config
-    return dict(dtype=str(m.dtype), head_dtype=str(m.head_dtype or m.dtype),
+    extra = {}
+    if reduction:
+        profile, = llm.collective_rpc("reduction_profile")
+        if reduction=="full" and profile["bf16_reduced"] is not False:
+            raise RuntimeError("worker did not disable reduced BF16 reductions")
+        extra["reduction"] = profile
+    return dict(**extra,dtype=str(m.dtype), head_dtype=str(m.head_dtype or m.dtype),
                 kv_dtype=str(kv_cache_dtype_str_to_dtype(c.cache_dtype, m)),
                 kv_bytes=c.kv_cache_memory_bytes, block_size=c.block_size,
                 blocks=c.num_gpu_blocks, prefix=c.enable_prefix_caching,

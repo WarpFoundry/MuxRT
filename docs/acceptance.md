@@ -10,6 +10,10 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [answer likelihood replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/likelihood/README.md)
+matched all 1,659 canonical-prefix winners per precision against the original
+vLLM build at its default budget. Mixed free generation remains a separate gate.
+
 The [short NVFP4 replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/packed/README.md)
 verified 438,681,600 live projection elements against cuBLASLt on SM120.
 The median sums of first-token latencies fell 3.61% for singles and

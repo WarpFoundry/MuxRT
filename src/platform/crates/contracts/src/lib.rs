@@ -638,6 +638,9 @@ pub struct Catalog {
     pub restart: RestartPolicy,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prewarm: Vec<String>,
+    /// Permit whole-instance retirement of idle fixed workers under demand pressure.
+    #[serde(default)]
+    pub evict_idle_fixed: bool,
     /// Optional soft wall-clock target for one shared-device batch under interactive scheduling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_slice_ms: Option<std::num::NonZeroU64>,

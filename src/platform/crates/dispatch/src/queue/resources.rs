@@ -9,12 +9,16 @@ enum Owner<'a> {
     Transfer(&'a str, &'a relocation::Reservation),
 }
 
-/// Only resident fixed grants remain unavailable for the lifetime of an instance.
+/// Project only capacity that cannot become available through retirement.
+/// Actual admission still charges every grant until the unload receipt.
 pub(super) fn fixed_grant_ledger<'a>(
     catalog: &'a Catalog,
     residents: &BTreeMap<usize, Resident>,
 ) -> Ledger<'a> {
     let mut ledger = Ledger::new(&catalog.devices);
+    if catalog.evict_idle_fixed {
+        return ledger;
+    }
     for (&index, resident) in residents {
         if catalog.plans[index].fixed_memory.is_some() {
             ledger.charge(&resident.charged);

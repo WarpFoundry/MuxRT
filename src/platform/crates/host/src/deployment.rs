@@ -58,6 +58,8 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct Deployment {
     models: Vec<Value>,
+    #[serde(default)]
+    evict_idle_fixed: bool,
     step_slice_ms: Option<std::num::NonZeroU64>,
     #[serde(default)]
     offline: bool,
@@ -100,6 +102,9 @@ fn resolve(
 ) -> Result<Value> {
     let deployment: Deployment = serde_json::from_value(input)?;
     ensure!(!deployment.models.is_empty(), "provide at least one model");
+    if deployment.evict_idle_fixed {
+        inventory["evict_idle_fixed"] = json!(true);
+    }
     if let Some(slice) = deployment.step_slice_ms {
         inventory["step_slice_ms"] = json!(slice);
     }

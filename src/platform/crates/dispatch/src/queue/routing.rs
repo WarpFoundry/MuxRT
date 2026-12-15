@@ -154,8 +154,8 @@ impl Dispatcher {
         bail!("no compatible plan fits physical device capacity")
     }
 
-    /// A cold fixed plan cannot borrow from any live fixed instance. Finish a request
-    /// that has no other route instead of waiting forever behind a lifetime grant.
+    /// Deny a cold plan blocked by lifetime grants. Opt-in idle retirement
+    /// allows waiting for a future unload, never borrowing a live grant.
     pub fn fixed_capacity_denials(&mut self) -> Vec<(String, Value)> {
         if self.entries.is_empty()
             || !self

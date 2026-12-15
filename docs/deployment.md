@@ -25,6 +25,26 @@ Model directories below refer to prepared packages. For raw reference checkpoint
 
 固定额度按**模型实例、物理内存域**分别计算，单位为 MiB。启动时一次扣除，空闲时继续保留，卸载完成或实例退出后释放。同一用户的共享服务与独立 SDK 共用这份预约记录。重启使用新的计划时重新核算。
 
+共享服务默认保留空闲实例。需要在单卡上轮换多个模型时，可在部署文件顶层开启
+`evict_idle_fixed`。例如以下配置先预热对话模型，等收到多模态请求后再加载 Omni。
+
+```json
+{
+  "evict_idle_fixed": true,
+  "models": [
+    {"path": "Qwen3-4B/package", "device": "gpu", "prewarm": true},
+    {"path": "Qwen2.5-Omni-3B/package", "device": "gpu", "prewarm": false}
+  ]
+}
+```
+
+该选项作用于整个部署。请求遇到容量不足时，调度器可卸载没有绑定会话且没有执行或维护任务的实例。
+排序优先考虑实例能补足多少缺口，补足量相同时沿用现有策略。调度器收到卸载确认后才归还额度，
+新实例仍须通过物理余量检查。预热本身不会触发驱逐。全部实例都在使用时，新请求可能需要等到
+会话结束。需要固定延迟的服务应评估冷加载开销，尤其要注意长时间等待输入的会话。
+使用 `{"instances":true}` 可查看各实例的 `state` 和加载回执。
+
+
 例如，将以下内容保存为 `deployment.json`。路径可以相对于这份配置。第一项省略设备后使用 GPU，第二项指定 NPU。也可以用目录发现的具体设备 ID 选择某一块卡。
 
 ```json

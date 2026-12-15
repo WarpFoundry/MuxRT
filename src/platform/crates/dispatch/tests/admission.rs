@@ -6073,3 +6073,104 @@ fn prewarm_rechecks_a_sample_taken_during_peer_activation() {
         }
     }
 }
+
+#[test]
+fn opt_in_retirement_waits_for_session_and_unload_receipt() {
+    let mut cat = catalog();
+    cat.evict_idle_fixed = true;
+    for p in &mut cat.plans[..2] {
+        p.max_sessions = std::num::NonZeroUsize::new(1);
+        p.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.add(job("running", "large", 0)).unwrap();
+    let active = step(&mut d, "running");
+    d.add(job("cold", "other", 4)).unwrap();
+    assert!(d.fixed_capacity_denials().is_empty());
+    assert!(d.next_action().is_none());
+    done(&mut d, &active, false);
+    let resume = step(&mut d, "running");
+    assert!(matches!(resume, Action::Step { cold: false, .. }));
+    done(&mut d, &resume, true);
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 0 }));
+    assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 90);
+    assert!(d.fixed_capacity_denials().is_empty());
+    assert!(d.next_action().is_none());
+    done(&mut d, &unload, true);
+    assert_eq!(d.resources()["domains"]["gpu"]["reserved_mib"], 0);
+    let cold = step(&mut d, "cold");
+    assert!(matches!(cold, Action::Step { cold: true, .. }));
+    done(&mut d, &cold, true);
+}
+
+#[test]
+fn one_sufficient_fixed_retirement_preserves_the_smaller_idle_peer() {
+    let mut cat = catalog();
+    cat.evict_idle_fixed = true;
+    cat.plans = [
+        plan("small", "gpu", 10),
+        plan("large", "gpu", 65),
+        plan("cold", "gpu", 65),
+    ]
+    .into_iter()
+    .map(|p| serde_json::from_value(p).unwrap())
+    .collect();
+    for p in &mut cat.plans {
+        p.max_sessions = std::num::NonZeroUsize::new(1);
+        p.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for name in ["small", "large"] {
+        d.add(job(name, name, 0)).unwrap();
+        let action = step(&mut d, name);
+        done(&mut d, &action, true);
+    }
+    d.add(job("third", "cold", 0)).unwrap();
+    let retire = d.next_action().unwrap();
+    assert!(matches!(retire, Action::Unload { plan: 1 }));
+    done(&mut d, &retire, true);
+    let run = step(&mut d, "third");
+    done(&mut d, &run, true);
+    assert_eq!(d.instances()["instances"]["small"]["state"], "ready");
+}
+
+#[test]
+fn multi_donor_retirement_keeps_a_small_peer_when_two_large_donors_suffice() {
+    let mut cat = catalog();
+    cat.evict_idle_fixed = true;
+    cat.plans = [
+        plan("small", "gpu", 5),
+        plan("large", "gpu", 40),
+        plan("mid", "gpu", 20),
+        plan("cold", "gpu", 70),
+    ]
+    .into_iter()
+    .map(|p| serde_json::from_value(p).unwrap())
+    .collect();
+    for p in &mut cat.plans {
+        p.max_sessions = std::num::NonZeroUsize::new(1);
+        p.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    for name in ["small", "large", "mid"] {
+        d.add(job(name, name, 0)).unwrap();
+        let action = step(&mut d, name);
+        done(&mut d, &action, true);
+    }
+    d.add(job("fourth", "cold", 0)).unwrap();
+    for expected in [1, 2] {
+        let retire = d.next_action().unwrap();
+        assert!(matches!(retire, Action::Unload { plan } if plan == expected));
+        done(&mut d, &retire, true);
+    }
+    let run = step(&mut d, "fourth");
+    done(&mut d, &run, true);
+    assert_eq!(d.instances()["instances"]["small"]["state"], "ready");
+}

@@ -12,22 +12,23 @@ ROOT = ANCHORS.parent / "nvfp4-decode-rms"
 WORKER = "463f350d5d8626018493105745456b2e52c347809395a2809dcd6789878a6c34"
 
 
-def check(model, panel):
+def check(model, panel, *, candidate=(ROOT, VERSION, WORKER), resident=4462, layout=None):
     profile = Path(__file__).resolve().parents[3]/"extensions/dense-cuda/qk-norm/plugin.json"
     digest = sha256(profile.read_bytes()).hexdigest()
-    candidate = ROOT, VERSION, WORKER
+    folder, version, worker = candidate
     chat = recipes(ANCHORS.parent/"recipe-pairs", "nvfp4", model, panel,
                    flashinfer=True, candidate=candidate)
     mixed = lengths(ANCHORS.parent/"length-pairs", "nvfp4", candidate=candidate)
     for name in ("group", "choices", "sequence", "lengths", "single"):
-        run = read(ROOT, "nvfp4-native-"+name)
-        if (run["worker"] != WORKER or run["version"] != VERSION or run["engine"] != "native"
-                or run["device_resident_mib"] != 4462 or run["plugin_sha256"] != digest):
+        run = read(folder, "nvfp4-native-"+name)
+        if (run["worker"] != worker or run["version"] != version or run["engine"] != "native"
+                or run["device_resident_mib"] != resident or run.get("resident_layout") != layout
+                or run["plugin_sha256"] != digest):
             raise ValueError(f"changed NVFP4 profile in {name}")
-    current = read(ROOT, "nvfp4-native-single")
+    current = read(folder, "nvfp4-native-single")
     ref = read(ANCHORS.parent/"long-prefill", "nvfp4-vllm-single")
     control = read(ANCHORS.parent/"recipe-pairs"/"flashinfer", "nvfp4-vllm-group")
-    paired = read(ROOT, "nvfp4-native-lengths")
+    paired = read(folder, "nvfp4-native-lengths")
     if (ref["runtime"] != control["runtime"] or ref["version"] != control["version"]
             or len(ref["trials"]) != 2 or ref["engine"] != "vllm"):
         raise ValueError("unexpected single-request control")

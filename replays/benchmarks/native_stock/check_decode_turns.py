@@ -14,9 +14,9 @@ WORKER = "f80795363624f8d2ccfffcf909769f27621f4c5ee2976d9f3f70a31fe382d87a"
 PROTOTYPE = "beb16214a740860a112f653d3072dbc1759a88c548687ea1b751cd9d5c6fc828"
 
 
-def sustained():
-    report = read(ROOT, "turns")
-    if report["workers"] != [BASE, WORKER] or len(report["results"]) != 16:
+def sustained(root=ROOT, base=BASE, worker=WORKER):
+    report = read(root, "turns")
+    if report["workers"] != [base, worker] or len(report["results"]) != 16:
         raise ValueError("unexpected builds or sample count")
     prompts = fixture("native")
     result = {}

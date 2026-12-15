@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## SM120 NVFP4 projection tiles
+
+The [tile replay](../replays/evidence/agent-mix/nvfp4-tiles/README.md)
+verifies optional 304 and 1,266 MiB layouts in addition to the base
+plan. With the larger layout, sustained decode throughput increased
+4.87% and 5.03% at widths one and two against the preceding worker.
+All 12,288 tokens matched. Single, paired chat and paired mixed rates
+exceeded archived NVFP4 vLLM controls in both phases. The two quality
+panels matched every control output.
+
 ## NVFP4 attention packing
 
 The [attention replay](../replays/evidence/agent-mix/nvfp4-attention/README.md)

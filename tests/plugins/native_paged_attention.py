@@ -28,6 +28,7 @@ if __name__ == "__main__":
                        "tests/fixtures/native_pages/bf16_prefill.cu",
                        "tests/fixtures/native_pages/bf16_pair.cu",
                        "extensions/dense-cuda/tests/projection.cu",
+                       "extensions/dense-cuda/tests/window_rotary.cu",
                        "extensions/dense-cuda/tests/readout.cu",
                        "extensions/dense-cuda/tests/prefill.cu"):
             exe = Path(tmp) / Path(source).stem

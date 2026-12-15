@@ -4,11 +4,11 @@
 #include <muxrt/bf16_span.cuh>
 #include <muxrt/bf16_split.cuh>
 #include "ops.cuh"
+#include "window_rotary.cuh"
 
 // Qwen3-4B BF16 and NVFP4 plans. The shape guard in Checkpoint fixes all block widths.
 // Keep the matrix reductions, RMS order and rotary rounding in one plan.
 namespace dense::window {
-__device__ inline float bf(float x) { return float(B(x)); }
 
 #ifdef MUXRT_DENSE_NVFP4
 // One warp merges a 128-channel head. Retain the BF16 boundary before
@@ -159,84 +159,6 @@ __global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=null
         *reinterpret_cast<uint2*>(y+t)=word;
     }
 }
-// Prefill appends values directly into paged storage, leaving the V
-// staging area available for a per-turn table shared by all layers.
-__global__ void coefficients(const muxrt::cuda::Position* pos,float theta,float2* table) {
-    unsigned d=threadIdx.x;
-    float s,c;
-    sincosf(pos[blockIdx.x].index*(1.f/powf(theta,float(d)/64)),&s,&c);
-    table[blockIdx.x*64+d]=make_float2(bf(c),bf(s));
-}
-
-// Four contiguous 32-channel stripes per warp. The two rows of
-// rotary coefficients also cover the two halves of each KV vector.
-template<bool Append>
-__global__ void rotate(const B* in, float* q, float* k, float* v, Matrix q_norm, Matrix k_norm,
-                       const muxrt::cuda::Position* pos, float eps, float theta,
-                       const uint32_t* pages,B* keys,B* values) {
-    const unsigned d=threadIdx.x, head=blockIdx.y*4+threadIdx.y, row=blockIdx.x;
-    const bool query=head<32;
-    const unsigned offset=row*(query ? 4096 : 1024)+(head%32)*128;
-    Matrix weight=query ? q_norm : k_norm;
-    const auto src=in+row*6144+head*128+d;
-    float data[4], squares[4];
-    #pragma unroll
-    for(int i=0;i<4;++i) {
-        data[i]=float(src[i*32]);
-        float t=data[i]*data[i];
-        #pragma unroll
-        for(int step : {2,4,1}) t+=__shfl_xor_sync(0xffffffff,t,step);
-        squares[i]=t;
-    }
-    float total=(squares[0]+squares[2])+(squares[1]+squares[3]);
-    total+=__shfl_xor_sync(0xffffffff,total,16);
-    total+=__shfl_xor_sync(0xffffffff,total,8);
-    const float scale=rsqrtf(total/128.f+eps);
-    #pragma unroll
-    for(int i=0;i<4;++i) data[i]=data[i]*scale*float(weight[d+i*32]);
-    const auto position=pos[row];
-    size_t slot=0;
-    if constexpr (Append) {
-        if (!query) slot=((size_t(pages[position.table+position.index/16])*16+position.index%16)
-                         *8+head-32)*128+d;
-    }
-    #pragma unroll
-    for(int i=0;i<2;++i) {
-        unsigned j=d+i*32;
-        float s,c;
-        if constexpr (Append) {
-            float2 coeff=reinterpret_cast<const float2*>(v)[row*64+j];
-            c=coeff.x;
-            s=coeff.y;
-        } else {
-            sincosf(position.index*(1.f/powf(theta,float(j)/64)),&s,&c);
-            c=bf(c); s=bf(s);
-        }
-        const float a=data[i],b=data[i+2];
-        float lo=__fmaf_rn(c,a,-__fmul_rn(s,b)),hi=__fmaf_rn(c,b,__fmul_rn(s,a));
-        if (query) {
-            if constexpr (Append) {
-                auto* packed=reinterpret_cast<B*>(q);
-                packed[offset+j]=B(lo);
-                packed[offset+j+64]=B(hi);
-            } else {
-                q[offset+j]=bf(lo);
-                q[offset+j+64]=bf(hi);
-            }
-        } else if constexpr (Append) {
-            keys[slot+i*32]=B(lo);
-            keys[slot+i*32+64]=B(hi);
-            values[slot+i*32]=src[1024+i*32];
-            values[slot+i*32+64]=src[1024+i*32+64];
-        } else {
-            k[offset+j]=bf(lo);
-            k[offset+j+64]=bf(hi);
-            v[offset+j]=float(src[1024+i*32]);
-            v[offset+j+64]=float(src[1024+i*32+64]);
-        }
-    }
-}
-
 __global__ void combine(const B* y,float* residual,unsigned count) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i<count) residual[i]+=__bfloat162float(y[i]);
@@ -397,9 +319,11 @@ public:
         }
         if (span && initialize)
             coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
-        auto rotary=span ? rotate<true> : rotate<false>;
-        rotary<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta,
-                                         pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
+        if (span)
+            append_rotary<<<dim3(n,10),dim3(32,4)>>>(out,reinterpret_cast<B*>(q),b.q_norm,b.k_norm,
+                positions,eps,reinterpret_cast<const float2*>(v),pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
+        else
+            rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta);
         if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);

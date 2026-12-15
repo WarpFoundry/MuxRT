@@ -55,10 +55,13 @@ impl Peer {
         if let Some(bytes) = program_bytes {
             super::program::check_pool_limit(bytes, &receipt)?;
         }
-        self.record_load_evidence(
-            "fixed_memory",
-            json!({"reserved_mib":peak,"device":domain,"receipt":receipt}),
-        );
+        let mut evidence = json!({"reserved_mib":peak,"device":domain,"receipt":receipt});
+        if let (Some(pool), Some(usage)) = (pool_domain, receipt["driver_mib"].as_u64()) {
+            // The cross-process lease protects the gap between the grant and
+            // actual usage. Publish that margin in the physical pool domain.
+            evidence["unbacked_mib"][pool] = json!(peak[pool].saturating_sub(usage));
+        }
+        self.record_load_evidence("fixed_memory", evidence);
         Ok(())
     }
 

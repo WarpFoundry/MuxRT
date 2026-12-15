@@ -205,6 +205,7 @@ impl ResidentPool {
 #[derive(Default)]
 struct Resident {
     load_confirmed: bool,
+    fixed_unbacked: Memory,
     load_report: Value,
     warmup_report: Value,
     prewarming: bool,
@@ -903,6 +904,15 @@ impl Dispatcher {
     pub fn loaded(&mut self, index: usize, ms: f64, report: Value) {
         let resident = self.residents.get_mut(&index).unwrap();
         resident.report_pools(&report);
+        if self.catalog.plans[index].fixed_memory.is_some() {
+            for (domain, &grant) in &resident.charged {
+                if let Some(mib) = report["fixed_memory"]["unbacked_mib"][domain].as_u64() {
+                    resident
+                        .fixed_unbacked
+                        .insert(domain.clone(), mib.min(grant));
+                }
+            }
+        }
         resident.load_report = report;
         resident.load_confirmed = true;
         self.lifecycle.entry(index).or_insert_with(|| json!({}))["last_load_ms"] = json!(ms);

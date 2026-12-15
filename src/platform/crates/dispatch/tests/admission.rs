@@ -6143,6 +6143,13 @@ fn one_sufficient_fixed_retirement_preserves_the_smaller_idle_peer() {
 fn multi_donor_retirement_keeps_a_small_peer_when_two_large_donors_suffice() {
     let mut cat = catalog();
     cat.evict_idle_fixed = true;
+    cat.live_probe = true;
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "driver":{"domains":["gpu"],"command":{"program":"sample"}}
+        }))
+        .unwrap(),
+    );
     cat.plans = [
         plan("small", "gpu", 5),
         plan("large", "gpu", 40),
@@ -6159,18 +6166,88 @@ fn multi_donor_retirement_keeps_a_small_peer_when_two_large_donors_suffice() {
         });
     }
     let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.begin_memory_probes().unwrap();
+    let sample = |d: &mut Dispatcher, n| {
+        d.observe_provider(
+            "driver",
+            std::time::Instant::now(),
+            Ok([("gpu".into(), n)].into()),
+        );
+    };
+    sample(&mut d, 100);
     for name in ["small", "large", "mid"] {
         d.add(job(name, name, 0)).unwrap();
         let action = step(&mut d, name);
         done(&mut d, &action, true);
     }
+    sample(&mut d, 5);
     d.add(job("fourth", "cold", 0)).unwrap();
-    for expected in [1, 2] {
+    for (expected, free) in [(1, 55), (2, 85)] {
         let retire = d.next_action().unwrap();
         assert!(matches!(retire, Action::Unload { plan } if plan == expected));
         done(&mut d, &retire, true);
+        // Even when a logical deficit remains, re-evaluate its physical size
+        // after the previous retirement reaches a driver sample.
+        d.take_memory_refreshes();
+        assert!(d.next_action().is_none());
+        assert!(d.take_memory_refreshes().contains_key("gpu"));
+        sample(&mut d, free);
     }
     let run = step(&mut d, "fourth");
+    done(&mut d, &run, true);
+    assert_eq!(d.instances()["instances"]["small"]["state"], "ready");
+}
+
+#[test]
+fn retirement_covers_physical_shortfall_including_unbacked_fixed_grants() {
+    let mut cat = catalog();
+    cat.evict_idle_fixed = true;
+    cat.live_probe = true;
+    cat.memory_probes = Some(
+        serde_json::from_value(json!({
+            "driver":{"domains":["gpu"],"command":{"program":"sample"}}
+        }))
+        .unwrap(),
+    );
+    cat.plans = [
+        plan("small", "gpu", 5),
+        plan("large", "gpu", 50),
+        plan("cold", "gpu", 25),
+    ]
+    .into_iter()
+    .map(|p| serde_json::from_value(p).unwrap())
+    .collect();
+    for p in &mut cat.plans {
+        p.max_sessions = std::num::NonZeroUsize::new(1);
+        p.fixed_memory = Some(contracts::FixedMemory {
+            outside_pool_mib: 0,
+        });
+    }
+    let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+    d.begin_memory_probes().unwrap();
+    let sample = |d: &mut Dispatcher, n| {
+        d.observe_provider(
+            "driver",
+            std::time::Instant::now(),
+            Ok([("gpu".into(), n)].into()),
+        );
+    };
+    sample(&mut d, 100);
+    for (i, name) in ["small", "large"].into_iter().enumerate() {
+        d.add(job(name, name, 0)).unwrap();
+        let run = step(&mut d, name);
+        d.loaded(i, 1., json!({"fixed_memory":{"unbacked_mib":{"gpu":4}}}));
+        done(&mut d, &run, true);
+    }
+    // Logical shortage is 10 MiB. With 24 free and 8 outstanding, the
+    // 35 MiB request needs 19 MiB. Evicting the 15 MiB peer cannot suffice.
+    sample(&mut d, 24);
+    d.add(job("fresh", "cold", 1)).unwrap();
+    let unload = d.next_action().unwrap();
+    assert!(matches!(unload, Action::Unload { plan: 1 }));
+    done(&mut d, &unload, true);
+    sample(&mut d, 80);
+    let run = step(&mut d, "fresh");
     done(&mut d, &run, true);
     assert_eq!(d.instances()["instances"]["small"]["state"], "ready");
 }

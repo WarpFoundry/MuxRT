@@ -74,7 +74,7 @@ impl<'a> GrantSamples<'a> {
             if pending_sample {
                 waiting_for_grant = true;
 
-                if e.job.deadline_ms.is_some() {
+                if e.job.deadline_ms.is_some() || self.core.catalog.evict_idle_fixed {
                     let release = self.core.unobserved_release(device);
                     let settlement = if extra <= eventual()[device] {
                         self.core.backing_refresh(device, e.submitted)
@@ -101,7 +101,10 @@ impl<'a> GrantSamples<'a> {
                 report_memory(domain, need, false);
             }
         }
-        if shortage.is_empty() && waiting_for_grant {
+        // A logical shortage alone can underestimate the next victim size.
+        // Let the previous unload reach the driver sample before choosing
+        // another fixed worker to retire.
+        if waiting_for_grant && (shortage.is_empty() || self.core.catalog.evict_idle_fixed) {
             return GrantDecision::Wait;
         }
         GrantDecision::Checked(shortage)

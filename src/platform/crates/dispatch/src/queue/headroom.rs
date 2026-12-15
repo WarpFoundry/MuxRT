@@ -555,7 +555,8 @@ impl Dispatcher {
                 *left = left.saturating_sub(
                     objects
                         .saturating_add(pool.unwrap_or(0))
-                        .max(slack.min(resident.charged.get(domain).copied().unwrap_or(0))),
+                        .max(slack.min(resident.charged.get(domain).copied().unwrap_or(0)))
+                        .max(resident.fixed_unbacked.get(domain).copied().unwrap_or(0)),
                 );
             }
         }
@@ -691,7 +692,12 @@ impl Dispatcher {
                 domain,
                 resident.pools.contains_key(domain).then_some(pending),
             );
-            reserve(&resident.charged, resident.first_ack, pending.max(slack));
+            let fixed = resident.fixed_unbacked.get(domain).copied().unwrap_or(0);
+            reserve(
+                &resident.charged,
+                resident.first_ack,
+                pending.max(slack).max(fixed),
+            );
             if let Some(workspace) = resident.active_workspace() {
                 reserve(workspace, None, 0);
             }

@@ -1,6 +1,6 @@
 #pragma once
 #include "weights.cuh"
-#include <mma.h>
+#include "../cuda-common/transformer.cuh"
 
 namespace sd15 {
 namespace clip {
@@ -12,29 +12,7 @@ __global__ void embed(half* x,const int* ids,const half* token,const half* pos) 
         x[row*width+i]=token[ids[row]*width+i]+pos[(row%77)*width+i];
 }
 
-__global__ void layernorm(const half* x,half* y,const half* w,const half* b,int channels,float eps) {
-    __shared__ float scratch[256];
-    int i=threadIdx.x,offset=blockIdx.x*channels;
-    float mean=0;
-    for (int pass=0;pass<2;++pass) {
-        float sum=0;
-        for (int c=i;c<channels;c+=256) {
-            float f=float(x[offset+c])-mean;
-            sum+=pass ? f*f : f;
-        }
-        scratch[i]=sum;
-        __syncthreads();
-        for (int stride=128;stride;stride/=2) {
-            if (i<stride) scratch[i]+=scratch[i+stride];
-            __syncthreads();
-        }
-        if (!pass) mean=scratch[0]/channels;
-        __syncthreads();
-    }
-    float inv=rsqrtf(scratch[0]/channels+eps);
-    for (int c=i;c<channels;c+=256)
-        y[offset+c]=__float2half((float(x[offset+c])-mean)*inv*float(w[c])+float(b[c]));
-}
+using muxrt_cuda::layernorm;
 
 // Each warp owns 16 rows by 16 channels. Input rows are padded to a
 // multiple of 16 in the encoder scratch, never in the returned context.

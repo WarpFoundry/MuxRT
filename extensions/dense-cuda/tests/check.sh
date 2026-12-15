@@ -13,9 +13,14 @@ unset MUXRT_MODEL_PLUGINS
 g++ -std=c++17 -O3 -fopenmp "$src/reference.cpp" -o "$work/reference"
 "$bin" import "$model" "$work/imported"
 name=$(jq -r .model "$work/imported/package/muxrt_model.json")
-job='{"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":8}'
-OMP_NUM_THREADS=${OMP_NUM_THREADS:-8} "$work/reference" "$model" "$profile/plugin.json" "$job" >"$work/cpu"
-jq -nc --arg model "$name" --argjson input "$job" '{id:"test",task:"generate",$model,$input}' |
-  "$bin" run "$work/imported/deploy.json" >"$work/result"
-jq -e --slurpfile cpu "$work/cpu" '.ok.token_ids == $cpu[0]' "$work/result"
-jq -c '.ok.token_ids' "$work/result"
+# Exercise both sides of the scalar/Tensor Core boundary in one service.
+for copies in 1 3; do
+    job=$(jq -nc --argjson n "$copies" '{input_ids:[range($n) | (9707,11,1879,358,646,1520)], max_new_tokens:8}')
+    OMP_NUM_THREADS=${OMP_NUM_THREADS:-8} "$work/reference" "$model" "$profile/plugin.json" "$job" >"$work/cpu-$copies"
+    jq -nc --arg model "$name" --arg id "$copies" --argjson input "$job" '{id:$id,task:"generate",$model,$input}' >>"$work/jobs"
+done
+"$bin" run "$work/imported/deploy.json" <"$work/jobs" >"$work/result"
+jq -es --slurpfile short "$work/cpu-1" --slurpfile long "$work/cpu-3" '
+    length == 2 and (map([.id, .ok.token_ids]) | sort) == [["1",$short[0]],["3",$long[0]]]
+' "$work/result"
+jq -c '[.id,.ok.token_ids]' "$work/result"

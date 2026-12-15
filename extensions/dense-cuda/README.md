@@ -357,6 +357,12 @@ layer. Neither KV length nor sampling advances until the full window
 finishes. Cancellation releases the pending pages and the saved rows.
 This mechanism stays inside a live instance and cannot evict the worker.
 
+When full-window projections pause two prompts together, the decoder
+offers the same continuation key and each prompt's pending token count.
+The scheduler can resume them together, even for unequal lengths. Each
+pause gets a new key. A surviving request can also resume alone after
+its partner is cancelled. Other projection paths resume individually.
+
 ## CUDA upload test
 
 From the repository root, with the CUDA toolkit and nlohmann/json available,

@@ -53,6 +53,30 @@ def verify_resume(root):
         submit("other", 191)
         finish("other")
         assert finish("long") == expected
+
+        def pair(interrupt):
+            keys = ["a", "b"]
+            for key, length in zip(keys, (129, 47)):
+                submit(key, length)
+            previous = None
+            if interrupt:
+                hint.write_bytes(bytes([1]))
+                for layer in (4, 8):
+                    rows = [r["ok"] for r in ask("tick_batch", ids=keys)]
+                    for row in rows:
+                        assert row["phase"] == "prefill_layers" and not row.get("tokens")
+                        assert row["telemetry"]["cached_tokens"] == 0
+                        assert row["telemetry"]["completed_layers"] == layer
+                    if "batch_key" in rows[0]:
+                        assert rows[0]["batch_key"] == rows[1]["batch_key"] != previous
+                        previous = rows[0]["batch_key"]
+                        assert [r["telemetry"]["next_batch_work"]["units"] for r in rows] == [129, 47]
+                hint.write_bytes(bytes([0]))
+            for _ in range(4):
+                rows = ask("tick_batch", ids=keys)
+            return [r["ok"]["output"]["token_ids"] for r in rows]
+
+        assert pair(False) == pair(True)
         ask("unload")
 
 

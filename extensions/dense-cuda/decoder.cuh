@@ -41,6 +41,7 @@ class Decoder : public llm::Generation {
     muxrt::cuda::AttentionPlan attention_plan;
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
+    uint64_t continuation_id = 0;
     struct Saved : llm::PrefillState {
         std::vector<float> hidden;
         Saved(unsigned layer, size_t elements) : PrefillState(layer), hidden(elements) {}
@@ -309,7 +310,11 @@ public:
         // throughout prefill and accept partial tiles on either side.
         if (rows.size() == 2) {
             unsigned a = rows[0].cache.pending, b = rows[1].cache.pending;
-            if (rows[0].resume || rows[1].resume ||
+            const auto* left = rows[0].resume;
+            const auto* right = rows[1].resume;
+            const bool paired = left && right && !left->batch_key.empty() &&
+                                left->batch_key == right->batch_key && left->layers == right->layers;
+            if (((left || right) && !paired) ||
                 (!s.full_window() && a+b > scalar_limit && std::min(a,b) <= scalar_limit)) {
                 auto result = forward({rows[0]}, budget);
                 result.push_back(std::move(forward({rows[1]}, budget).front()));
@@ -354,11 +359,17 @@ public:
             } else {
                 unsigned layer = 0;
                 if (rows.front().resume) {
-                    const auto& saved = dynamic_cast<const Saved&>(*rows.front().resume);
-                    layer = saved.layers;
-                    require(layer < layers.size() && saved.hidden.size() == size_t(n)*s.hidden,
-                            "invalid prefill state");
-                    check(cudaMemcpy(x,saved.hidden.data(),saved.hidden.size()*sizeof(float),cudaMemcpyHostToDevice));
+                    layer = rows.front().resume->layers;
+                    size_t offset = 0;
+                    for (const auto& row : rows) {
+                        const auto& saved = dynamic_cast<const Saved&>(*row.resume);
+                        require(layer < layers.size() && saved.layers == layer &&
+                                saved.hidden.size() == size_t(row.cache.pending)*s.hidden,
+                                "invalid prefill state");
+                        check(cudaMemcpy(x+offset,saved.hidden.data(),saved.hidden.size()*sizeof(float),
+                                         cudaMemcpyHostToDevice));
+                        offset += saved.hidden.size();
+                    }
                 } else initialize();
                 const bool cooperative = yield_hint.is_open() && n > scalar_limit &&
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
@@ -371,12 +382,17 @@ public:
                     // prompt. Scratch is shared and can be reused by the next job.
                     check(cudaStreamSynchronize(cudaStreamPerThread));
                     if (!requested()) continue;
+                    // A new key for each interruption excludes fresh rows and
+                    // survivors of a different, partially cancelled pair.
+                    const auto key = rows.size()==2 && s.full_window()
+                        ? "resume-" + std::to_string(++continuation_id) : std::string{};
                     size_t offset = 0;
                     for (const auto& row : rows) {
                         auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden);
                         check(cudaMemcpy(saved->hidden.data(),x+offset,saved->hidden.size()*sizeof(float),
                                          cudaMemcpyDeviceToHost));
                         offset += saved->hidden.size();
+                        saved->batch_key = key;
                         *row.pause = std::move(saved);
                     }
                     return logits;

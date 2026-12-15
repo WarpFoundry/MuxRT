@@ -26,6 +26,8 @@ struct Limits {
 struct PrefillState {
     explicit PrefillState(uint32_t completed) : layers(completed) {}
     virtual ~PrefillState() = default;
+    // Only compatible continuations may share a step. Empty means resume alone.
+    std::string batch_key;
     const uint32_t layers;
 };
 
@@ -107,9 +109,14 @@ class Generation : public Model, public StepBatch {
             const auto advanced = next->layers - (state ? state->layers : 0);
             if (!held) held.emplace(std::move(write));
             state = std::move(next);
-            return {{"phase", "prefill_layers"}, {"next_phase", "prefill"},
+            Json reply = {{"phase", "prefill_layers"}, {"next_phase", "prefill"},
                     {"work", {{"unit","layers"}, {"count",advanced}}},
                     {"telemetry", {{"cached_tokens", table.length()}, {"completed_layers",state->layers}}}};
+            if (!state->batch_key.empty()) {
+                reply["batch_key"] = state->batch_key;
+                reply["telemetry"]["next_batch_work"] = {{"units",work()}, {"limit",owner_.limits_.batch_tokens}};
+            }
+            return reply;
         }
         Json finish(const Row& input, const std::vector<float>& logits) {
             const auto& cache = input.cache;

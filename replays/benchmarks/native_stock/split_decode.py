@@ -1,4 +1,4 @@
-"""Check single-token CUDA attention against vLLM FA2 with a 1024-slot graph."""
+"""Check one-token-per-sequence CUDA attention against vLLM FA2 with a 1024-slot graph."""
 import argparse
 import ctypes
 import json
@@ -9,30 +9,31 @@ import vllm
 from vllm.vllm_flash_attn import flash_attn_varlen_func
 
 
-def verify(library):
+def verify(library, batch):
     decode = ctypes.CDLL(str(library.resolve())).decode
-    decode.argtypes = [ctypes.c_void_p]*10
+    decode.argtypes = [ctypes.c_void_p]*10+[ctypes.c_uint]
     stream = torch.cuda.current_stream().cuda_stream
     torch.manual_seed(130)
     torch.set_default_device("cuda")
-    parts = torch.full((8, 32, 132), float("nan"))
-    out = torch.empty((1, 32, 128))
-    cumulative = torch.tensor([0, 1], dtype=torch.int32)
+    parts = torch.full((batch, 8, 32, 132), float("nan"))
+    out = torch.empty((batch, 32, 128))
+    cumulative = torch.arange(batch+1, dtype=torch.int32)
     errors = torch.zeros(1024, dtype=torch.int64)
     for n in range(1, 1025):
-        q = torch.randn((1, 32, 128), dtype=torch.bfloat16)
-        k, v = [torch.randn((64, 16, 8, 128), dtype=torch.bfloat16) for _ in range(2)]
-        ids = torch.randperm(64, dtype=torch.int32).view(1, 64)
-        used = torch.tensor([n], dtype=torch.int32)
+        q = torch.randn((batch, 32, 128), dtype=torch.bfloat16)
+        k, v = [torch.randn((64*batch, 16, 8, 128), dtype=torch.bfloat16) for _ in range(2)]
+        ids = torch.randperm(batch*64, dtype=torch.int32).view(batch, 64)
+        used = torch.tensor([n, 1025-n][:batch], dtype=torch.int32)
         ref = flash_attn_varlen_func(q, k, v, 1, cumulative, 1024, seqused_k=used, block_table=ids,
                                      causal=True, fa_version=2, num_splits=0)
-        pos = torch.tensor([0, n-1], dtype=torch.int32)
-        page = ids[0, (n-1)//16]
-        row = (n-1)%16
+        tables = torch.arange(batch, dtype=torch.int32)*64
+        pos = torch.stack((tables, used-1), dim=1)
+        page = ids[torch.arange(batch), (used-1)//16]
+        row = (used-1)%16
         key, value = k[page, row].float(), v[page, row].float()
         k[page, row] = v[page, row] = float("nan")
         args = (pos, ids, q.float(), key, value, k, v, parts, out)
-        status = decode(*(x.data_ptr() for x in args), stream)
+        status = decode(*(x.data_ptr() for x in args), stream, batch)
         if status:
             raise ValueError(f"CUDA error {status} at length {n}")
         errors[n-1] = (out.bfloat16() != ref).sum()
@@ -44,7 +45,9 @@ def verify(library):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path)
-    result = verify(parser.parse_args().library)
+    parser.add_argument("--batch", type=int, choices=(1,2), default=1)
+    args = parser.parse_args()
+    result = verify(args.library, args.batch)
     print(json.dumps(result))
     if result["mismatches"]:
         raise SystemExit(1)

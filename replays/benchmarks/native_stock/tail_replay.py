@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from dual import fixture
 from length_panel import prepare
+from staggered_panel import reduction_receipt
 
 
 def prompts(tokenizer):
@@ -39,6 +40,7 @@ def run(model, binary, panel=prompts):
         path.write_bytes(catalog)
         worker = hashlib.sha256((target/"package/worker").read_bytes()).hexdigest()
         result = dict(worker=worker, layout=plan["options"]["muxrt_resident_layout"], trials=[])
+        result.update(reduction_receipt(target, plan))
         tokenizer = hashlib.sha256((model/"tokenizer.json").read_bytes()).hexdigest()
         with subprocess.Popen([binary, "run", path], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as proc:

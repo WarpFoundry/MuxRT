@@ -62,3 +62,53 @@ python3 "$T/check_serial.py" nvfp4 "$FP"
 The final commands audit committed receipts. BF16 returns nonzero
 on the eight sequence differences. The checker keeps the timing
 comparison separate from the labelled task accuracy gate.
+
+## Extending the cached BF16 gate projection
+
+With a 36-layer cache the previous full-reduction worker switched gate/up
+from a cached Tensor Core kernel at 16 rows to cuBLAS at 17 rows. On the
+serial forward pass this coincided with a TTFT increase from 19.38 ms
+to 23.18 ms. Different prompts alone cannot establish the cause.
+
+We compared three and four groups of eight activation rows per warp
+against both cuBLAS policies at widths 17 through 32. Inputs were seeded
+random BF16 values and all gate/up weights came from the actual 36 layers.
+All 274,563,072 output elements matched the full-reduction policy.
+Default cuBLAS differed at 18,612,389 elements, all at widths 17–20.
+The deployed extension therefore requires the full-reduction option.
+The default policy keeps its 16-row limit. The CUDA unit fixture also
+checks packed, mixed and raw tiles and untouched output padding at
+all widths 2 through 32.
+
+For service measurements we alternated fresh processes in old, new,
+new, old order. Both configurations used full reductions, 36 cached
+layers and the same device grant. Each process ran seven passes.
+Each pass measured 16 single requests and 16 pairs, one per total
+width. Every emitted token matched, including on the first pass.
+After dropping each first pass, the median of 12 sums of request
+latencies per arm was as follows.
+
+| Workload | Previous ms | Extended ms | Reduction |
+|---|---:|---:|---:|
+| Single | 370.31 | 345.82 | 6.61% |
+| Pair | 372.65 | 349.09 | 6.32% |
+
+The extended worker also reproduced all 32 full serial responses,
+including the existing differences from vLLM. This narrow latency gain
+does not establish an overall decode improvement.
+
+Use PREVIOUS and CURRENT for installations with the full-reduction
+descriptor before and after the change. The replay checker validates
+both the short inputs and the staggered controls.
+
+```sh
+I=src/plugins/devices/cuda/native/include
+nvcc -O3 -arch=sm_120f -std=c++17 --default-stream per-thread -I"$MUXRT_CUBLAS_ROOT/include" -I"$I" "$T/medium_gate.cu" -ldl -o "$work/medium"
+python3 "$T/medium_gate.py" "$BF" "$PREVIOUS" "$CURRENT" "$work/medium" "$work/medium.json"
+python3 "$T/prefill_slice.py" "$BF" "$CURRENT" "$work/bf16-wide.json" --serial --slice-ms 0
+python3 "$T/prefill_slice.py" "$BF" "$CURRENT" "$work/bf16-timing-final.json" --staggered --mixed --slice-ms 0
+python3 "$T/prefill_slice.py" "$BF" "$CURRENT" "$work/bf16-quality-final.json" --staggered --mixed --slice-ms 0 --quality
+python3 "$T/prefill_slice.py" "$BF" "$CURRENT" "$work/bf16-holdout-final.json" --staggered --mixed --slice-ms 0 --holdout
+python3 -m tests.plugins.native_grouped "$CURRENT" "$BF"
+python3 "$T/check_medium_gate.py" "$BF"
+```

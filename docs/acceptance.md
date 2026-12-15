@@ -10,6 +10,14 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [single-request replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/README.md)
+matched vLLM on all 2,048 NVFP4 output tokens. Four of 16 distinct BF16
+prompts diverged on both passes, so serial BF16 rates remain diagnostic.
+With full reductions, extending the BF16 gate cache to 17–32 rows
+lowered aggregate first-token latency by 6.61% for single requests and
+6.32% for pairs versus the previous MuxRT worker. All 32 serial responses
+and 128 quality streams matched that worker.
+
 The [shared activation workspace](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/README.md)
 lowered the combined resident grant by 242 MiB for co-resident Qwen3-4B
 BF16 and NVFP4 on RTX 5060 Ti. Both precisions matched the previous

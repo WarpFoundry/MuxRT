@@ -685,13 +685,22 @@ impl Dispatcher {
         Some(minimum)
     }
 
-    /// Resumed batches share one window selected by coalesce. Never charge
+    /// Cooperative batches share one window selected by coalesce. Never charge
     /// each member a separate slice or count a sibling as a competitor.
     pub fn step_budget(&self, action: &Action) -> Option<StepBudget> {
         if let Action::Batch {
-            plan, resume: true, ..
+            plan, jobs, resume, ..
         } = action
         {
+            // Opening independent sessions ends in the same tick_batch as
+            // a resume. A terminal batch has no cooperative step.
+            if !*resume
+                && !self.catalog.plans[*plan]
+                    .open_batch
+                    .contains(&jobs.first()?.task)
+            {
+                return None;
+            }
             let resident = self.residents.get(plan)?;
             let slice = self.catalog.step_slice_ms.map(|ms| ms.get() as f64);
             let window = resident.batch_window;

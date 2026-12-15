@@ -6275,6 +6275,32 @@ fn initial_steps_respect_session_slots_then_require_matching_offers() {
 }
 
 #[test]
+fn opening_sessions_share_one_slice_but_terminal_batches_have_none() {
+    for cooperative in [false, true] {
+        let mut cat = catalog();
+        cat.step_slice_ms = std::num::NonZeroU64::new(7);
+        let p = &mut cat.plans[0];
+        if cooperative {
+            p.open_batch.insert("test".into());
+            p.step_batch.insert("test".into(), 2);
+        } else {
+            p.batch.insert("test".into(), 2);
+        }
+        let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+        for id in ["a", "b"] {
+            d.add(job(id, "large", 0)).unwrap();
+        }
+        let first = step(&mut d, "a");
+        let batch = d.coalesce(first);
+        assert!(matches!(&batch, Action::Batch { resume: false, .. }));
+        assert_eq!(
+            d.step_budget(&batch).map(|b| b.remaining_ms()),
+            cooperative.then_some(7.)
+        );
+    }
+}
+
+#[test]
 fn initial_steps_require_a_distinct_step_contract() {
     let mut cat = catalog();
     cat.plans[0].open_batch.insert("test".into());

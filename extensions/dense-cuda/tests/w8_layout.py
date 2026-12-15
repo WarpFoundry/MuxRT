@@ -71,6 +71,35 @@ def test(plugin, root):
                   global_compression_ratio=None, moe_sparsity_config=None)
     cfg = dict(config, quantization_config=layout)
     inspect(plugin, root, cfg, packed, True)
+    # Mixed modules replace all three packed tensors with one BF16 weight.
+    qkv = [prefix+"self_attn."+key+"_proj" for key in "qkv"]
+    output = [prefix+"self_attn.o_proj"]
+    pair = [prefix+"mlp."+key+"_proj" for key in ("gate","up")]
+    down = [prefix+"mlp.down_proj"]
+
+    def mixed(names, valid):
+        weights = packed.copy()
+        for module in names:
+            key = module+".weight"
+            weights[key] = ("BF16", tensors[key][1])
+            for suffix in ("_packed","_scale","_shape"):
+                del weights[key+suffix]
+        mixed_cfg = dict(config, quantization_config=dict(layout, ignore=["lm_head", *names]))
+        inspect(plugin, root, mixed_cfg, weights, valid)
+        if valid:
+            inspect(plugin, root, cfg, weights, False)
+            inspect(plugin, root, mixed_cfg, packed, False)
+            key = names[0]+".weight"
+            inspect(plugin, root, mixed_cfg, {**weights,key: ("BF16",[1,1])}, False)
+            inspect(plugin, root, mixed_cfg, {**weights,key+"_scale": packed[key+"_scale"]}, False)
+
+    for names in (qkv, output, pair, down, pair+down, qkv+output):
+        mixed(names, True)
+    for names in (qkv[:1], qkv[1:], pair[:1], pair[1:], qkv+output+pair+down):
+        mixed(names, False)
+    for ignore in ([], "lm_head", ["lm_head", "lm_head"], ["lm_head", 42],
+                   ["lm_head", "model.layers.1.mlp.down_proj"], ["lm_head", "re:.*"]):
+        inspect(plugin, root, dict(config, quantization_config=dict(layout, ignore=ignore)), packed, False)
     inspect(plugin, root, cfg, packed, False, corrupt=True)
     inspect(plugin, root, cfg, {**packed, stem+"_scale": ("F32", [64, 1])}, False)
     for change in (dict(symmetric=False), dict(strategy="group"), dict(group_size=128), dict(num_bits=4)):

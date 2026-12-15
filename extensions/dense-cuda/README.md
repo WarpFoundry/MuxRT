@@ -147,7 +147,9 @@ order and BF16 values are unchanged. The benefit depends on the weight
 distribution and device bandwidth.
 
 Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
-header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
+header checks, `python3 extensions/dense-cuda/tests/mixed_layout.py "$ARCHIVE" "$MODEL"` for
+a three-layer mixed-precision GPU comparison against CPU FP64, and
+`extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
 for the CPU FP64 comparison with a real checkpoint.
 
 ### Compressed-tensors channel W8
@@ -175,14 +177,26 @@ following `quantization_config`. The single group name is arbitrary.
 }
 ```
 
-Each of the same seven projections stores I32 `weight_packed` [out, in/4],
+The ignore list must contain `lm_head`. It may also contain exact
+projection module names such as `model.layers.0.self_attn.o_proj`.
+Each ignored projection supplies a BF16 `weight` with its original shape.
+Q, K and V must all have the same storage type within a layer, as must
+gate and up. The attention output and down projections may be selected
+independently. At least one projection must remain W8. The inspector
+rejects unknown names, duplicates, patterns, and inconsistent storage.
+The decoder reports the BF16 exceptions under `bf16_projections` and
+only fuses SwiGLU packing into a W8 down projection when both sides
+use W8. The caller supplies the finished artifact.
+
+Each quantized projection stores I32 `weight_packed` [out, in/4],
 I64 `weight_shape` [2] containing the original output and input widths,
 and BF16 `weight_scale` [out, 1]. Input width must be divisible by four.
 The low byte holds the first code. Stored bytes represent signed values
 offset by 128. The inspector verifies the original shape contents against
 the model and the packed dimensions. The loader removes the bias and
 expands scales into FP32 in the existing staging buffers. Both W8 layouts
-use the same CUDA kernels and device memory budget. The runtime reports
+use the same CUDA kernels. Admission includes the actual BF16 and W8
+weight sizes and the expanded row scales. The runtime reports
 `compressed-tensors-w8-channel` for this layout. Group quantization,
 activation quantization and asymmetric zero points are unsupported.
 

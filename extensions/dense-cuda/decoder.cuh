@@ -74,7 +74,7 @@ public:
         };
         auto projection = [&](const std::string& name) -> LinearWeight {
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
-                if (s.w8) {
+                if (s.quantized(name)) {
                     const auto& tensor = cp.get(name);
                     const auto& scale = cp.row_scale(name);
                     auto* codes = static_cast<signed char*>(pool.take(tensor.bytes,name));
@@ -128,7 +128,12 @@ public:
     }
 
     Json load_report() const override {
-        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16"}};
+        Json info = Json::object();
+        info["layers"] = s.layers;
+        info["page_tokens"] = Shape::page;
+        info["weights"] = s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
+        if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
+        return info;
     }
 
     // Optional model-side conditioning. Hook launches may be captured by
@@ -145,7 +150,7 @@ public:
             auto launch = [&](bool four) {
                 linear(group,input,in,n,residual,scratch,correct_prefill,four);
             };
-            if (s.w8 && tensor_prefill(group,in,n))
+            if (group.first.codes && tensor_prefill(group,in,n))
                 tuning.run(site,launch);
             else launch(false);
         };
@@ -168,7 +173,7 @@ public:
         project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
         normalize(hidden,b.post,normalized,h,n,s.eps);
         Projections output{b.down.to(hidden,h),{},{}};
-        if (s.w8 && n>scalar_limit && packed(s.inner) && packed(h)) {
+        if (b.gate.codes && b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
             const unsigned padded=(n+31)/32*32*h;
             split<true,true><<<padded/256,256>>>(normalized,scratch,n*h,padded);
             auto* middle=reinterpret_cast<Weight*>(gate);

@@ -34,10 +34,12 @@ inline bool channel_pack(Json q) {
     const auto groups = q.at("config_groups");
     if (!groups.is_object() || groups.size()!=1) return false;
     q.erase("config_groups");
+    if (!q.contains("ignore") || !q.at("ignore").is_array()) return false;
+    q.erase("ignore");
     for (auto key : {"kv_cache_scheme","moe_sparsity_config","global_compression_ratio"})
         if (q.contains(key) && q.at(key).is_null()) q.erase(key);
     if (q != Json{{"quant_method","compressed-tensors"},{"format","pack-quantized"},
-                  {"quantization_status","compressed"},{"ignore",Json::array({"lm_head"})}}) return false;
+                  {"quantization_status","compressed"}}) return false;
     auto group = groups.begin().value();
     if (!group.is_object()) return false;
     if (!group.contains("weights") || !group.at("weights").is_object()) return false;
@@ -54,6 +56,11 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied, w8, compressed;
+    // Only the loader needs the names. Kernels dispatch on the loaded weights.
+    std::set<std::string> bf16_projections;
+    bool quantized(const std::string& name) const {
+        return w8 && !bf16_projections.count(name);
+    }
     static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
@@ -90,6 +97,26 @@ struct Shape {
         require(!w8 || (plugin.at("model_type") == "qwen3" &&
                 (compressed || config.at("quantization_config") == Json{{"quant_method","dense-w8-row-v1"}})),
                 "unsupported dense quantization layout");
+        if (compressed) {
+            for (const auto& entry : config.at("quantization_config").at("ignore")) {
+                require(entry.is_string() && bf16_projections.insert(entry.get<std::string>()).second,
+                        "expected unique ignored module names");
+            }
+            require(bf16_projections.erase("lm_head")==1, "expected BF16 lm_head");
+            // A shared projection launch has one operand type. Validate each
+            // fused group before reading weights or allocating GPU storage.
+            size_t matched = 0;
+            for (unsigned i=0; i<layers; ++i) {
+                const auto p = "model.layers."+std::to_string(i)+".";
+                const auto a = p+"self_attn.", m = p+"mlp.";
+                const bool q = quantized(a+"q_proj"), gate = quantized(m+"gate_proj");
+                require(q == quantized(a+"k_proj") && q == quantized(a+"v_proj") &&
+                        gate == quantized(m+"up_proj"), "inconsistent fused projection precision");
+                matched += 3*!q + 2*!gate + !quantized(a+"o_proj") + !quantized(m+"down_proj");
+            }
+            require(matched == bf16_projections.size() && matched < 7*layers,
+                    "expected exact projection names and at least one W8 projection");
+        }
         require(config.at("architectures") == Json::array({plugin.at("architecture")}) &&
                 config.at("model_type") == plugin.at("model_type"), "incompatible architecture");
         require(config.at("hidden_act") == "silu" &&
@@ -181,7 +208,7 @@ public:
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
         auto projection = [&](const std::string& name, Json dims) {
-            if (!s.w8) { get(name,dims); return; }
+            if (!s.quantized(name)) { get(name,dims); return; }
             const auto& scale = row_scale(name);
             if (s.compressed) {
                 const auto& t = tensors.at(name+".weight_packed");
@@ -219,7 +246,8 @@ public:
             projection(p+"mlp.gate_proj", {s.inner,s.hidden});
             projection(p+"mlp.down_proj", {s.hidden,s.inner});
         }
-        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm + 7*s.w8 + 7*s.compressed),
+        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm)
+                + (7*s.layers - s.bf16_projections.size()) * (s.w8 + s.compressed),
                 "unsupported extra tensors");
     }
     const Tensor& row_scale(const std::string& name) const {

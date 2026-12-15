@@ -1,5 +1,29 @@
 # 模型包与插件
 
+## Optional native resident layouts
+
+A native worker can offer equivalent layouts in the target's
+`worker_options.muxrt_resident_layouts` array. Each entry contains
+a nonempty unique string `id`, an unsigned `extra_mib` and a list of
+queue features in `requires`. Declare increasing positive costs relative
+to the base resident budget, in preference order from smaller to larger.
+Costs include the difference in allocator rounding. The base layout
+must work when the selected ID is absent. Layouts preserve weights,
+task semantics and all input, session and workspace limits.
+
+When resolving a local native deployment the host considers fixed plans
+with one compute queue and a declared pool domain. It takes the lower of
+physical availability after system reserve and outstanding unbacked
+grants, and logical capacity after existing grants. It deducts the fixed
+peaks of all deployed plans, including those without prewarm, then
+offers each plan one affordable upgrade per round in declaration order.
+Unknown free memory or unmet device requirements leave the base plan
+intact. The planner adds the selected cost to resident MiB and sends
+the opaque ID as `options.muxrt_resident_layout`. The offer list is
+removed from the resolved options. A pre-resolved catalog retains its
+selection. Normal admission and cross-process launch checks still apply.
+The host never adjusts an active instance's fixed pool in place.
+
 ## External model packages
 
 Pass a package directory containing `muxrt_model.json` directly to `src/products/muxrt/tools/catalog.py`. The catalog fingerprints its declared files. At launch MuxRT verifies and installs the release before starting the worker. A provider can expose a Python factory, a native worker or a standalone ABI 1 Python worker. For the latter, set `python_worker` on the target to a declared script and put its options in a `worker_options` object. Use `@release/...` for packaged assets. The script runs in the selected Python environment and can import sibling modules and the MuxRT worker SDK. A `native_worker` target may also carry a `worker_options` object; its keys are merged into the plan options, and platform-owned keys (`entry`, `revision`, `input_snapshot_codec`, `worker_timeout_ms`) take precedence.

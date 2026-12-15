@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Automatic layout selection
+
+The [packaged rc38 replay](../replays/evidence/agent-mix/auto-residency/README.md)
+selects 36 cached BF16 layers for a single model and 18 with NVFP4
+co-resident. Both models matched their isolated continuations. Paired
+BF16 chat prefill and decode improved by 1.61% and 9.75% against the
+archived control. Both quality panels matched. Mixed throughput and
+latency remain separate acceptance items.
+
 ## NVFP4 decode normalization
 
 The [NVFP4 replay](../replays/evidence/agent-mix/nvfp4-decode-rms/README.md)

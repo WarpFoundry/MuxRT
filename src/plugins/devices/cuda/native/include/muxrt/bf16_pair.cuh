@@ -76,6 +76,44 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     }
 }
 
+// A warp shares one decoded weight tile across one or two MMA groups.
+// Inactive columns repeat the last input and never store a result.
+template<unsigned K,unsigned Rows,int Blocks>
+__global__ void span_product(const unsigned* packed,const B* original,const B* x,B* y,unsigned n) {
+    static_assert(K%16==0 && Rows%64==0 && (Blocks==1 || Blocks==2));
+    constexpr int Unroll=8/Blocks;
+    unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
+    unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;
+    unsigned row=warp*16+g;
+    const unsigned* v[Blocks];
+    #pragma unroll
+    for(int j=0;j<Blocks;++j)
+        v[j]=reinterpret_cast<const unsigned*>(x+min(g+8*j,n-1u)*K)+c;
+    auto source=reinterpret_cast<const unsigned*>(original);
+    F acc[Blocks]={};
+    #pragma unroll Unroll
+    for(unsigned i=0;i<K/16;++i) {
+        A a=load<K,Rows>(packed,source,warp,row,lane,i);
+        #pragma unroll
+        for(int j=0;j<Blocks;++j) {
+            R b={{v[j][i*8],v[j][i*8+4]}};
+            dot(acc[j],a,b);
+        }
+    }
+    #pragma unroll
+    for(int j=0;j<Blocks;++j) {
+        unsigned token=j*8+2*c;
+        if(token<n) {
+            y[token*Rows+row]=B(acc[j].x[0]);
+            y[token*Rows+row+8]=B(acc[j].x[2]);
+        }
+        if(token+1<n) {
+            y[(token+1)*Rows+row]=B(acc[j].x[1]);
+            y[(token+1)*Rows+row+8]=B(acc[j].x[3]);
+        }
+    }
+}
+
 // Keep the same 16 independent FP32 accumulators per row as bf16_vector_product.
 // Each lane owns adjacent columns and their partners eight positions away.
 // Fold distances 8, 4, 2, 1 in that order to preserve single-request results.

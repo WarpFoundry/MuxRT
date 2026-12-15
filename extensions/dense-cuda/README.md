@@ -417,8 +417,19 @@ Otherwise the warp takes its fourth word from the original matrix.
 Both decode graphs read the same allocation. For a single row the warp
 keeps the original vector kernel's 16 FP32 accumulation streams per row
 and reduces columns at distances 8, 4, 2, 1. For two independent rows
-it uses BF16 tensor core instructions. Ordinary multi-token prefill
-retains the existing GEMM path.
+it uses BF16 tensor core instructions.
+
+A causal prefill with 2 to 16 total input rows also reads the cache
+on layers that have it. Each warp decodes one 16 by 16 weight tile and
+applies it to one or two groups of eight activation rows. Stores skip
+unused rows. The original span attention still enforces dependencies
+within each request. A single request of length two and two independent
+one-token requests therefore keep distinct attention paths.
+
+On SM120 the gate/up projection matched cuBLAS for each tested width
+from 2 through 16. At 17 rows the observed reduction differed. Larger
+prefills, compact terminal replays and layers without a cache keep the
+existing GEMM. The optimization needs no additional allocation.
 
 For a separate local profile, build from the repository root with the
 CUDA toolkit and cuBLAS headers available. Select the profile only for

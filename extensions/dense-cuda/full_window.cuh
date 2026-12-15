@@ -454,6 +454,12 @@ public:
                 auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
                                        : muxrt::cuda::bf16_pair::product<h,2*inner>;
                 gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
+            } else if (b.pair_gate && !compact && n<=16) {
+                // Larger cuBLAS shapes can change reduction order. Keep
+                // terminal probes and their compact replays on the same GEMM.
+                auto short_gate=n<=8 ? muxrt::cuda::bf16_pair::span_product<h,2*inner,1>
+                                     : muxrt::cuda::bf16_pair::span_product<h,2*inner,2>;
+                short_gate<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out,n);
             } else project(b.gate,norm,2*inner,h,probe);
         }
 #ifdef MUXRT_DENSE_NVFP4

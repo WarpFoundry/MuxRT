@@ -36,10 +36,10 @@ __global__ void direct(const B* w,const B* x,B* y) {
 }
 
 int main() {
-    auto w=managed<B>(rows*k),x=managed<B>(2*k);
-    auto actual=managed<B>(rows*2),expected=managed<B>(rows*2);
+    auto w=managed<B>(rows*k),x=managed<B>(16*k);
+    auto actual=managed<B>(rows*16+1),expected=managed<B>(rows*16+1);
     auto packed=managed<unsigned>(cache::bytes(rows,k)/sizeof(unsigned)+1);
-    for(unsigned i=0;i<2*k;++i) x[i]=B((int((i*73)%127)-63)/23.f);
+    for(unsigned i=0;i<16*k;++i) x[i]=B((int((i*73)%127)-63)/23.f);
     auto single=[&] {
         cache::vector_product<k,rows><<<rows/64,128>>>(packed,w,x,actual);
         muxrt::cuda::bf16_vector_product<k><<<rows/2,32>>>(w,x,expected);
@@ -67,6 +67,22 @@ int main() {
         if(packed[tiles*97]!=0xfeedface || memcmp(actual,expected,2*rows*sizeof(B)))
             throw std::runtime_error("invalid BF16 paired projection");
         single();
+        // Independent two-column products give the reference for each
+        // pair. For odd lengths the last column must leave padding intact.
+        for(unsigned i=0;i<16;i+=2)
+            direct<<<rows/16,32>>>(w,x+i*k,expected+i*rows);
+        check(cudaDeviceSynchronize());
+        for(unsigned n=2;n<=16;++n) {
+            auto span=n<=8 ? cache::span_product<k,rows,1> : cache::span_product<k,rows,2>;
+            memset(actual,0xff,(rows*16+1)*sizeof(B));
+            span<<<rows/64,128>>>(packed,w,x,actual,n);
+            check(cudaDeviceSynchronize());
+            if(memcmp(actual,expected,n*rows*sizeof(B)))
+                throw std::runtime_error("cached span projection changed");
+            for(unsigned i=n*rows;i<=16*rows;++i)
+                if(__bfloat16_as_ushort(actual[i])!=0xffff)
+                    throw std::runtime_error("cached span overwrote padding");
+        }
     }
     // A different intra-lane FMA order or an early adjacent-column sum
     // changes these cancellations. Include both halves of the MMA tile.
@@ -83,5 +99,5 @@ int main() {
     single();
     check(cudaFree(packed)); check(cudaFree(w)); check(cudaFree(x));
     check(cudaFree(actual)); check(cudaFree(expected));
-    puts("Cached BF16 vector and paired projections matched for packed, mixed and raw tiles");
+    puts("Cached BF16 vector, paired and short span projections matched for packed, mixed and raw tiles");
 }

@@ -252,6 +252,18 @@ fn load_executor(root: &Path, out: &Path) -> Result<(muxrt::Executor, String)> {
     ))
 }
 
+fn chat_tokenizer(checkpoint: &Path) -> Result<Tokenizer> {
+    let mut tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
+        .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
+    // An export-time length cap can silently drop the question or
+    // assistant suffix. The execution plan checks the entire request.
+    tokenizer
+        .with_truncation(None)
+        .map_err(|e| anyhow::anyhow!("invalid truncation policy: {e}"))?;
+    tokenizer.with_padding(None);
+    Ok(tokenizer)
+}
+
 fn infer(
     root: &Path,
     checkpoint: &Path,
@@ -305,8 +317,7 @@ fn infer(
             json!(data)
         };
     }
-    let tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
-        .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
+    let tokenizer = chat_tokenizer(checkpoint)?;
     let stops = profile
         .stops
         .iter()
@@ -444,6 +455,31 @@ pub fn dispatch() -> Result<bool> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn chat_preserves_prompt_beyond_export_cap() -> Result<()> {
+        use tokenizers::{models::bpe::BPE, AddedToken, TruncationParams};
+
+        let root = tempfile::tempdir()?;
+        let mut tokenizer = Tokenizer::new(BPE::default());
+        tokenizer.add_tokens(&[AddedToken::from("x", false), AddedToken::from("!", false)]);
+        tokenizer
+            .with_truncation(Some(TruncationParams {
+                max_length: 2048,
+                ..Default::default()
+            }))
+            .unwrap();
+        let text = format!("{}!", "x".repeat(2048));
+        assert_eq!(tokenizer.encode(text.as_str(), false).unwrap().len(), 2048);
+        tokenizer
+            .save(root.path().join("tokenizer.json"), false)
+            .unwrap();
+        let loaded = chat_tokenizer(root.path())?;
+        let encoded = loaded.encode(text, false).unwrap();
+        assert_eq!(encoded.len(), 2049);
+        assert_eq!(encoded.get_ids().last().copied(), loaded.token_to_id("!"));
+        Ok(())
+    }
 
     fn install(root: &Path, name: &str, abi: u32) -> Result<()> {
         let plugin = root.join(name);

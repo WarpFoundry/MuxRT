@@ -10,6 +10,13 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [short NVFP4 replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/packed/README.md)
+verified 438,681,600 live projection elements against cuBLASLt on SM120.
+The median sums of first-token latencies fell 3.61% for singles and
+3.75% for pairs through eight rows. The 9–17 row controls slowed by
+1.24% and 0.74%. All 128 mixed quality streams matched prior MuxRT.
+Six answers from the union of vLLM controls remain missing.
+
 The [full BF16 post-attention replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/post/README.md)
 matched all 2,048 serial vLLM tokens with gains of 9.91% for prompt
 throughput and 11.36% for decode on RTX 5060 Ti. Both mixed panels

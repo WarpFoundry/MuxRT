@@ -103,14 +103,20 @@ inline void tiles(Projections group, const float* x, unsigned in,
 inline constexpr unsigned scalar_limit = 16;
 
 inline void linear(Projections group, const float* x, unsigned in,
-                   unsigned count, bool residual = false, Weight* scratch = nullptr) {
+                   unsigned count, bool residual = false, Weight* scratch = nullptr, bool correct = true) {
     const unsigned alignment = group.first.channels | group.second.channels | group.third.channels;
     if (scratch && count > scalar_limit && in%32 == 0 && alignment%64 == 0) {
         dim3 grid(group.channels()/64, (count+63)/64);
         const unsigned padded = grid.y*64*in;
-        if (packed(in)) split<true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-        else split<false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-        prefill<<<grid,128>>>(group,scratch,in,count,residual);
+        if (correct) {
+            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
+        } else {
+            if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            else split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+            prefill<false><<<dim3(grid.y,grid.x),128>>>(group,scratch,in,count,residual);
+        }
         return;
     }
     if (packed(in)) tiles<true>(group,x,in,count,residual);
@@ -118,8 +124,8 @@ inline void linear(Projections group, const float* x, unsigned in,
 }
 
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
-                   unsigned count, bool residual = false, Weight* scratch = nullptr) {
-    linear({{w,y,out},{},{}},x,in,count,residual,scratch);
+                   unsigned count, bool residual = false, Weight* scratch = nullptr, bool correct = true) {
+    linear({{w,y,out},{},{}},x,in,count,residual,scratch,correct);
 }
 
 __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float eps) {

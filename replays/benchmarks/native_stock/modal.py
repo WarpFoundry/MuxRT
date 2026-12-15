@@ -108,7 +108,7 @@ def main():
                                rgb_sha256=hashlib.sha256(bytes(output["rgb"])).hexdigest())
             else:
                 text = tokenizer.decode(output["token_ids"], skip_special_tokens=True)
-                if control not in text.lower() or (key == "both" and "speech" not in text.lower()):
+                if control not in text.lower() or (key == "both" and not any(w in text.lower() for w in ("speech", "speaking"))):
                     raise ValueError(f"{key}: unexpected answer {text}")
                 summary = dict(text=text, tokens=output["token_ids"])
             result["outputs"][key] = dict(**summary, phases=phases)

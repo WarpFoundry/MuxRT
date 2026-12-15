@@ -5,6 +5,10 @@
 
 namespace omni {
 struct Encoders {
+    // The original 3420 channels miss both tensor-core tile boundaries.
+    // Extend the intermediate width at load. Zero rows, bias and columns
+    // make the extra channels inert through SwiGLU and the down projection.
+    static constexpr int image_inner=3456;
     struct Projection {
         Matrix w,b;
         int in,out;
@@ -37,6 +41,27 @@ struct Encoders {
             auto w=load(p+".weight",dims.is_null()?Json::array({out,in}):dims,in);
             projections[p]={w,bias?load(p+".bias",{out}):nullptr,in,out};
         };
+        auto visual_mlp=[&](const string& name,bool down) {
+            int in=down ? 3420 : 1280, out=down ? 1280 : 3420;
+            int stride=down ? image_inner : in, rows=down ? out : image_inner;
+            auto padded=[&](string key,Json shape,int width,int pitch)->Matrix {
+                const auto& tensor=cp.tensor(key,shape);
+                if(!pool) return nullptr;
+                size_t bytes=size_t(rows)*pitch*sizeof(Weight);
+                auto ptr=static_cast<Weight*>(pool->take(bytes,key));
+                check(cudaMemset(ptr,0,bytes));
+                staging.resize(std::max(staging.size(),size_t(tensor.bytes)));
+                std::ifstream file(tensor.file,std::ios::binary);
+                file.seekg(tensor.offset);
+                require(bool(file.read(staging.data(),tensor.bytes)),"short tensor "+key);
+                check(cudaMemcpy2D(ptr,pitch*2,staging.data(),width*2,width*2,out,cudaMemcpyHostToDevice));
+                if(packed(pitch)) pack<<<bytes/512,256>>>(ptr);
+                return ptr;
+            };
+            auto matrix=padded(name+".weight",{out,in},in,stride);
+            auto bias=padded(name+".bias",{out},1,1);
+            projections[name]={matrix,bias,stride,rows};
+        };
         auto norm=[&](string p,bool bias=false) {
             norms[p]=load(p+".weight",{1280});
             if (bias) norms[p+".bias"]=load(p+".bias",{1280});
@@ -59,9 +84,9 @@ struct Encoders {
             }
             fc(p+"attn.proj",1280,1280);
             fc(a+"self_attn.out_proj",1280,1280);
-            fc(p+"mlp.gate_proj",1280,3420);
-            fc(p+"mlp.up_proj",1280,3420);
-            fc(p+"mlp.down_proj",3420,1280);
+            visual_mlp(p+"mlp.gate_proj",false);
+            visual_mlp(p+"mlp.up_proj",false);
+            visual_mlp(p+"mlp.down_proj",true);
             fc(a+"fc1",1280,5120);
             fc(a+"fc2",5120,1280);
         }
@@ -82,7 +107,7 @@ struct Encoders {
     void project(const string& name, float* input, float* out, int n,
                  bool residual=false, bool gelu=false) {
         const auto& layer=projections.at(name);
-        linear(layer.w,input,out,layer.in,layer.out,n,residual,scratch);
+        linear(layer.w,input,out,layer.in,layer.out,n,residual,scratch,false);
         int size=n*layer.out;
         if (layer.b) affine<<<(size+255)/256,256>>>(out,layer.b,layer.out,size,gelu);
     }
@@ -106,7 +131,7 @@ struct Encoders {
             if (image) {
                 project(p+"mlp.gate_proj",h,wide,n);
                 project(p+"mlp.up_proj",h,other,n);
-                swiglu<<<(3420*n+255)/256,256>>>(wide,other,n*3420);
+                swiglu<<<(image_inner*n+255)/256,256>>>(wide,other,n*image_inner);
                 project(p+"mlp.down_proj",wide,x,n,true);
             } else {
                 project(p+"fc1",h,wide,n,false,true);

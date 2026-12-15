@@ -15,6 +15,7 @@ struct Block {
 
 class Decoder : public llm::Generation {
     Shape s;
+    bool correct_prefill;
     Matrix embedding, final_norm, head;
     std::vector<Block> layers;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
@@ -27,9 +28,9 @@ class Decoder : public llm::Generation {
     static constexpr unsigned batch = Shape::chunk * Shape::sessions;
 public:
     template<class Weights>
-    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan)
+    Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
         : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, Shape::chunk, batch}),
-          s(cp.shape) {
+          s(cp.shape), correct_prefill(correct) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.chunk, "unsupported deployment profile");
         std::vector<char> staging(8*1024*1024);
@@ -97,16 +98,16 @@ public:
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
-        linear({{b.q,q,qd},{b.k,k,kd},{b.v,v,kd}}, normalized, h, n, false, scratch);
+        linear({{b.q,q,qd},{b.k,k,kd},{b.v,v,kd}}, normalized, h, n, false, scratch, correct_prefill);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
-        linear(b.o, attention, x, qd, h, n, true, scratch);
+        linear(b.o, attention, x, qd, h, n, true, scratch, correct_prefill);
         rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
-        linear({{b.gate,gate,s.inner},{b.up,up,s.inner},{}}, normalized, h, n, false, scratch);
+        linear({{b.gate,gate,s.inner},{b.up,up,s.inner},{}}, normalized, h, n, false, scratch, correct_prefill);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
-        linear(b.down, gate, x, s.inner, h, n, true, scratch);
+        linear(b.down, gate, x, s.inner, h, n, true, scratch, correct_prefill);
         check(cudaGetLastError());
     }
 

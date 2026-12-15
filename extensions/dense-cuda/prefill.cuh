@@ -1,5 +1,5 @@
 // One block computes 64 tokens by 64 output channels. Stage activations
-// in the same column order as the decode weights. Split FP32 activations
+// in the same column order as the decode weights. Correct mode splits activations
 // into BF16 high and residual terms, with both products accumulated in FP32.
 #pragma once
 #include <mma.h>
@@ -33,7 +33,7 @@ struct Projections {
 
 // Convert each activation once. The scratch allocation rounds up to a whole
 // tile so the inner loop can issue aligned loads even on the final block.
-template<bool Packed>
+template<bool Packed,bool Correct>
 __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     const unsigned i = blockIdx.x*256 + threadIdx.x;
     if (i >= padded) return;
@@ -41,15 +41,17 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     const unsigned j = Packed ? i/256*256 + i%32*8 + i%256/32 : i;
     B high = __float2bfloat16(v);
     dest[j] = high;
-    dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
+    if constexpr (Correct) dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
 }
 
+template<bool Correct>
 __global__ void prefill(Projections group, const B* x,
                         unsigned in, unsigned count, bool residual) {
     using namespace nvcuda;
-    const unsigned padded = gridDim.y*64*in;
-    const unsigned row = blockIdx.y*64;
-    unsigned col = blockIdx.x*64;
+    // Visit adjacent token tiles for the same weights while they are hot in L2.
+    const unsigned padded = (Correct ? gridDim.y : gridDim.x)*64*in;
+    const unsigned row = (Correct ? blockIdx.y : blockIdx.x)*64;
+    unsigned col = (Correct ? blockIdx.x : blockIdx.y)*64;
     const auto projection = group.locate(col);
     const auto w = projection.weight;
     const auto y = projection.output;
@@ -63,7 +65,7 @@ __global__ void prefill(Projections group, const B* x,
     // transactions. Commit an empty last group to drain the previous tile.
     constexpr unsigned pitch = 40;
     struct alignas(32) Stage {
-        B high[64][pitch], low[64][pitch], weight[64][pitch];
+        B high[64][pitch], low[Correct ? 64 : 2][pitch], weight[64][pitch];
     };
     __shared__ Stage stages[2];
     auto submit = [&](unsigned k) {
@@ -73,7 +75,7 @@ __global__ void prefill(Projections group, const B* x,
             for (unsigned r=threadIdx.x/4; r<64; r+=32) {
                 const auto a = x + (row+r)*in + k+d;
                 __pipeline_memcpy_async(&next.high[r][d], a, 16);
-                __pipeline_memcpy_async(&next.low[r][d], a+padded, 16);
+                if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d], a+padded, 16);
                 __pipeline_memcpy_async(&next.weight[r][d], w+size_t(col+r)*in+k+d, 16);
             }
         }
@@ -94,10 +96,10 @@ __global__ void prefill(Projections group, const B* x,
             for (int i=0; i<2; ++i) {
                 wmma::fragment<wmma::matrix_a,16,16,16,B,wmma::row_major> a, correction;
                 wmma::load_matrix_sync(a, &current.high[m+i*16][d], pitch);
-                wmma::load_matrix_sync(correction, &current.low[m+i*16][d], pitch);
+                if constexpr (Correct) wmma::load_matrix_sync(correction, &current.low[m+i*16][d], pitch);
                 for (int j=0; j<2; ++j) {
                     wmma::mma_sync(acc[i][j], a, b[j], acc[i][j]);
-                    wmma::mma_sync(acc[i][j], correction, b[j], acc[i][j]);
+                    if constexpr (Correct) wmma::mma_sync(acc[i][j], correction, b[j], acc[i][j]);
                 }
             }
         }

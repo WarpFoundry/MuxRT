@@ -34,8 +34,10 @@ public:
     Encoders enc;
     Axis* axes;
     float* embeddings;
+    // Match BF16 projection inputs in the Thinker. Dense text models keep
+    // the extra BF16 correction pass. Both paths accumulate in FP32.
     Thinker(ProgramMemory& pool,const Weights& weights,const Json& plan)
-        : Decoder(pool,weights,plan), enc(weights,&pool) {
+        : Decoder(pool,weights,plan,false), enc(weights,&pool) {
         axes=static_cast<Axis*>(pool.take(1024*sizeof(Axis),"rotary coordinates"));
         embeddings=static_cast<float*>(pool.take(116*2048*4,"media embeddings"));
     }

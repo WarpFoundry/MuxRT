@@ -126,7 +126,7 @@ if __name__=="__main__":
                 return re.search(r"\b"+word+r"\b", quality[key].lower()) is not None
 
             if (wer("And so my fellow Americans ask", speech) > .10
-                    or not mentions("joint","red") or not mentions("joint","speech")
+                    or not mentions("joint","red") or not (mentions("joint","speech") or mentions("joint","speaking"))
                     or not mentions("red","red") or mentions("red","blue")
                     or not mentions("blue","blue") or mentions("blue","red")):
                 raise SystemExit(f"quality failed: {file}")

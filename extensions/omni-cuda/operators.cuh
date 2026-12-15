@@ -71,11 +71,15 @@ __global__ void full_attention(const float* q,const float* k,const float* v,floa
         prob[d]=score*rsqrtf(float(dim));
     }
     __syncthreads();
-    if (!d) {
-        float peak=prob[0],sum=0;
-        for (int i=1;i<n;++i) peak=fmaxf(peak,prob[i]);
-        for (int i=0;i<n;++i) sum+=(prob[i]=expf(prob[i]-peak));
-        for (int i=0;i<n;++i) prob[i]/=sum;
+    if (d<32) {
+        float peak=-CUDART_INF_F;
+        for (int i=d;i<n;i+=32) peak=fmaxf(peak,prob[i]);
+        for (int step=16;step;step/=2)
+            peak=fmaxf(peak,__shfl_xor_sync(0xffffffff,peak,step));
+        float sum=0;
+        for (int i=d;i<n;i+=32) sum+=(prob[i]=expf(prob[i]-peak));
+        sum=sum_warp(sum);
+        for (int i=d;i<n;i+=32) prob[i]/=sum;
     }
     __syncthreads();
     if (d<dim) {

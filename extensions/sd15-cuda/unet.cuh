@@ -41,62 +41,78 @@ class UNet : public Layers {
         y=add(linear(block+"ff.net.2",ff,x.c),y);
         return add(conv(name+".proj_out",y,x.c),x);
     }
-    Tensor predict(Tensor latent,Tensor context,int t) {
+    Tensor embedding(int t) {
         auto time=make(1,320);
         if(arena) ops::timestep<<<1,160>>>(time.ptr(),t);
         time=activate(linear("time_embedding.linear_1",time,1280));
-        time=activate(linear("time_embedding.linear_2",time,1280));
-        auto paired=make(8192,4);
-        if(arena) for(int i=0;i<2;++i)
-            check(cudaMemcpyAsync(paired.ptr()+i*16384,latent.ptr(),32768,cudaMemcpyDeviceToDevice));
-        int side=64;
-        auto x=conv("conv_in",paired,320,side);
-        std::vector<Tensor> skips{x};
+        return activate(linear("time_embedding.linear_2",time,1280));
+    }
+public:
+    UNet(Arena& a,const fs::path& root):Layers(a,root/"unet/diffusion_pytorch_model.fp16.safetensors") {}
+
+    // The request owns every live activation, including the skip stack.
+    // Only the final block commits the DDIM update to the latent.
+    struct State {
+        int block=0, side=64;
+        Tensor x{}, time{};
+        std::vector<Tensor> skips;
+    };
+    bool advance(State& state,Tensor latent,Tensor context,const Schedule& schedule,
+                 int index,int count,float guidance) {
+        auto& [block,side,x,time,skips]=state;
         constexpr int channels[]={320,640,1280,1280};
-        for(int i=0;i<4;i++) {
+        int t=schedule.at(index,count).t;
+        if(block==0) {
+            time=embedding(t);
+            auto paired=make(8192,4);
+            if(arena) for(int i=0;i<2;++i)
+                check(cudaMemcpyAsync(paired.ptr()+i*16384,latent.ptr(),32768,cudaMemcpyDeviceToDevice));
+            x=conv("conv_in",paired,320,side);
+            skips.push_back(x);
+        }
+        if(block<8) {
+            int i=block/2, j=block%2;
             string name="down_blocks."+std::to_string(i);
-            for(int j=0;j<2;j++) {
-                auto index=std::to_string(j);
-                x=residual(name+".resnets."+index,x,channels[i],side,time);
-                if(i!=3) x=transformer(name+".attentions."+index,x,side,context);
-                skips.push_back(x);
-            }
-            if(i<3) {
+            auto suffix=std::to_string(j);
+            x=residual(name+".resnets."+suffix,x,channels[i],side,time);
+            if(i!=3) x=transformer(name+".attentions."+suffix,x,side,context);
+            skips.push_back(x);
+            if(j==1 && i<3) {
                 x=conv(name+".downsamplers.0.conv",x,x.c,side,2);
                 skips.push_back(x);
                 side/=2;
             }
-        }
-        x=residual("mid_block.resnets.0",x,1280,side,time);
-        x=transformer("mid_block.attentions.0",x,side,context);
-        x=residual("mid_block.resnets.1",x,1280,side,time);
-        for(int i=0;i<4;i++) {
+        } else if(block==8) {
+            x=residual("mid_block.resnets.0",x,1280,side,time);
+            x=transformer("mid_block.attentions.0",x,side,context);
+            x=residual("mid_block.resnets.1",x,1280,side,time);
+        } else {
+            int i=(block-9)/3, j=(block-9)%3;
             string name="up_blocks."+std::to_string(i);
-            for(int j=0;j<3;j++) {
-                auto skip=skips.back();
-                skips.pop_back();
-                require(x.rows==skip.rows,"skip activation mismatch");
-                auto cat=make(x.rows,x.c+skip.c);
-                if(arena) ops::concat<<<ops::blocks(cat.size()),256>>>(
-                    x.ptr(),skip.ptr(),cat.ptr(),x.c,skip.c,cat.size());
-                auto index=std::to_string(j);
-                x=residual(name+".resnets."+index,cat,channels[3-i],side,time);
-                if(i) x=transformer(name+".attentions."+index,x,side,context);
-            }
-            if(i<3) {
+            auto skip=skips.back();
+            skips.pop_back();
+            require(x.rows==skip.rows,"skip activation mismatch");
+            auto cat=make(x.rows,x.c+skip.c);
+            if(arena) ops::concat<<<ops::blocks(cat.size()),256>>>(
+                x.ptr(),skip.ptr(),cat.ptr(),x.c,skip.c,cat.size());
+            auto suffix=std::to_string(j);
+            x=residual(name+".resnets."+suffix,cat,channels[3-i],side,time);
+            if(i) x=transformer(name+".attentions."+suffix,x,side,context);
+            if(j==2 && i<3) {
                 x=upsample(name+".upsamplers.0.conv",x,side);
                 side*=2;
             }
         }
-        return conv("conv_out",norm("conv_norm_out",x,64,1e-5f),4,64);
-    }
-public:
-    UNet(Arena& a,const fs::path& root):Layers(a,root/"unet/diffusion_pytorch_model.fp16.safetensors") {}
-    void step(Tensor latent,Tensor context,const Schedule& schedule,int index,int count,float guidance) {
-        int t=schedule.at(index,count).t;
-        auto eps=predict(latent,context,t);
+        if(++block<21) return false;
+        auto eps=conv("conv_out",norm("conv_norm_out",x,64,1e-5f),4,64);
         if(arena) ops::update<<<64,256>>>(latent.ptr(),eps.ptr(),guidance,
             schedule.alpha[t],schedule.alpha[std::max(0,t-1000/count)]);
+        state=State{};
+        return true;
+    }
+    void step(Tensor latent,Tensor context,const Schedule& schedule,int index,int count,float guidance) {
+        State state;
+        while(!advance(state,latent,context,schedule,index,count,guidance)) {}
     }
 };
 }

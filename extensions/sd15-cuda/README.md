@@ -62,3 +62,17 @@ The probe returns intermediate latents at steps 1 and 20. The service
 must match its decoded RGB bytes and yield exactly 22 phases. The RGB SSIM
 implementation uses an 11 × 11 Gaussian window with sigma 1.5, population
 covariance and a valid region averaged over channels.
+
+## Cooperative background images
+
+For the service task `text-to-image`, add `"cooperative": true` to the input
+to let the scheduler switch requests inside the UNet and decoder. The
+single image session owns the time embedding, skip stack, current activation
+and block cursor. Each yield synchronizes its stream. Closing the session
+releases those activation slices back to the same fixed arena.
+
+An update has 20 intermediate `unet_block` boundaries followed by one
+`denoise` that commits the latent. The decoder reports 13 `vae_block`
+boundaries followed by `decode_image`. The default remains one turn per
+denoising step and one decoder turn. Fine-grained turns add synchronization
+and IPC cost. They do not impose a hard deadline on individual CUDA kernels.

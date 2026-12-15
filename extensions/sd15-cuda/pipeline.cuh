@@ -43,10 +43,27 @@ public:
         check(cudaGetLastError());
         check(cudaStreamSynchronize(0));
     }
-    std::vector<uint8_t> decode(Tensor latent) {
+    bool denoise_block(UNet::State& state,Tensor latent,Tensor context,int index,int steps,float guidance) {
+        bool done=net.advance(state,latent,context,schedule,index,steps,guidance);
+        check(cudaGetLastError());
+        check(cudaStreamSynchronize(0));
+        return done;
+    }
+    Tensor scale(Tensor latent) {
         Tensor scaled{arena.take(16384),4096,4};
         ops::scale_latent<<<64,256>>>(latent.ptr(),scaled.ptr());
-        auto image=vae.decode(scaled);
+        return scaled;
+    }
+    bool decode_block(VAE::State& state,Tensor latent) {
+        bool done=vae.advance(state,state.block==0 ? scale(latent) : Tensor{});
+        check(cudaGetLastError());
+        check(cudaStreamSynchronize(0));
+        return done;
+    }
+    std::vector<uint8_t> decode(Tensor latent) {
+        return pixels(vae.decode(scale(latent)));
+    }
+    std::vector<uint8_t> pixels(Tensor image) {
         std::vector<half> cpu(image.size());
         check(cudaMemcpy(cpu.data(),image.ptr(),image.size()*2,cudaMemcpyDeviceToHost));
         std::vector<uint8_t> rgb(image.size());

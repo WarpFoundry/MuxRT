@@ -29,8 +29,15 @@ class Image final:public muxrt::Session {
     Tensor latent,context;
     int index=0,steps;
     float guidance;
+    bool cooperative;
+    UNet::State unet;
+    VAE::State vae;
+    static Json yielded(const char* phase,const char* next) {
+        return {{"phase",phase},{"work",{{"unit","blocks"},{"count",1}}},{"next_phase",next}};
+    }
 public:
     Image(Pipeline& model,const Json& input): pipeline(model),noise(16384) {
+        cooperative=input.value("cooperative",false);
         prompt=input.at("prompt").get<string>();
         negative=input.value("negative_prompt","");
         require(prompt.size()<=4096 && negative.size()<=4096,"prompt too long");
@@ -61,14 +68,19 @@ public:
         if(!context.data) {
             context=pipeline.condition(prompt,negative);
             latent=pipeline.noise(noise);
-            return {{"phase","condition"},{"work",work},{"next_phase","denoise"}};
+            return {{"phase","condition"},{"work",work},{"next_phase",cooperative?"unet_block":"denoise"}};
         }
         if(index<steps) {
-            pipeline.denoise(latent,context,index,steps,guidance);
+            if(cooperative) {
+                if(!pipeline.denoise_block(unet,latent,context,index,steps,guidance))
+                    return yielded("unet_block",unet.block==20 ? "denoise" : "unet_block");
+            } else pipeline.denoise(latent,context,index,steps,guidance);
             ++index;
-            return {{"phase","denoise"},{"work",work},{"next_phase",index==steps?"decode_image":"denoise"}};
+            return {{"phase","denoise"},{"work",work},{"next_phase",index==steps?(cooperative?"vae_block":"decode_image"):(cooperative?"unet_block":"denoise")}};
         }
-        auto pixels=pipeline.decode(latent);
+        if(cooperative && !pipeline.decode_block(vae,latent))
+            return yielded("vae_block",vae.block==13 ? "decode_image" : "vae_block");
+        auto pixels=cooperative ? pipeline.pixels(vae.x) : pipeline.decode(latent);
         return {{"phase","decode_image"},{"work",work},
                 {"output",{{"width",512},{"height",512},{"rgb",pixels}}}};
     }

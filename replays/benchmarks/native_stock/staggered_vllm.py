@@ -10,14 +10,14 @@ from staggered_panel import identity, schedule, schedule_digest
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality):
+async def run(model, cap, quality, *, holdout=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
     from vllm.v1.engine.async_llm import AsyncLLM
 
     result = identity(model)
-    panel = schedule(model, quality)
+    panel = schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "observe")
     if cap:
@@ -71,5 +71,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
+    parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality)))+"\n")
+    if args.holdout:
+        args.quality = True
+    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout)))+"\n")

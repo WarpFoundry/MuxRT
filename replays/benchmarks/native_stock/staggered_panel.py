@@ -1,6 +1,7 @@
 """Shared input schedule and identity for asynchronous arrivals."""
 from hashlib import file_digest, sha256
 import json
+import random
 import subprocess
 
 from length_panel import prepare
@@ -12,13 +13,36 @@ def inputs(tokenizer):
     return [rows[i]["tokens"] for i in (11, 10)]
 
 
-def schedule(model, quality):
+def quality_rows(model, *, holdout=False):
+    import sequence_panel
+    import warehouse
+    if not holdout:
+        return sequence_panel.prepare(model, warehouse.PROFILE)["rows"], warehouse.prepare(model)["rows"]*2
+
+    # Keep the original template and scoring, replace every problem instance.
+    from tokenizers import Tokenizer
+    short = sequence_panel.prepare(model, warehouse.PROFILE, seed=190731)["rows"]
+    template = json.loads(warehouse.PROFILE.read_text())
+    tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
+    rng = random.Random(190732)
+    long = []
+    for i, size in enumerate((48, 64, 80, 96)*8):
+        index = rng.randrange(size)
+        counts = rng.sample(range(1000), size)
+        body = "".join(f"仓库{j:02}有{n:03}箱。\n" for j, n in enumerate(counts))
+        text = f"以下是仓库库存记录。\n{body}仓库{index:02}有多少箱？只输出数字。 /no_think"
+        prompt = template["prefix"]+text+template["suffix"]
+        long.append(dict(id=f"lookup/{i}", answer=f"{counts[index]:03}",
+                         tokens=tokenizer.encode(prompt, add_special_tokens=False).ids))
+    return short, long
+
+
+def schedule(model, quality, *, holdout=False):
     if quality:
-        import sequence_panel
-        import warehouse
-        short = sequence_panel.prepare(model, warehouse.PROFILE)["rows"]
-        long = warehouse.prepare(model)["rows"]
-        return [[(a["tokens"], 64), (b["tokens"], 64)] for a,b in zip(short, long*2, strict=True)]
+        short, long = quality_rows(model, holdout=holdout)
+        return [[(a["tokens"], 64), (b["tokens"], 64)] for a, b in zip(short, long, strict=True)]
+    if holdout:
+        raise ValueError("holdout requires quality mode")
     prompts = inputs(sha256((model/"tokenizer.json").read_bytes()).hexdigest())
     return [[(prompts[0], 48), (prompts[1], 8)]]*5
 

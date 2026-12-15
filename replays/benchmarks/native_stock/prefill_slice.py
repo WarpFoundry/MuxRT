@@ -10,12 +10,12 @@ from time import sleep
 from staggered_panel import identity, inputs, schedule, schedule_digest
 
 
-def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False):
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False):
     if quality and not staggered:
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
-    panel = schedule(model, quality)
+    panel = schedule(model, quality, holdout=holdout)
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"model"
         subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
@@ -81,7 +81,10 @@ if __name__ == "__main__":
     parser.add_argument("--chunk", type=int, default=0)
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--quality", action="store_true")
+    parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     args = parser.parse_args()
+    if args.holdout:
+        args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          mixed=args.mixed, quality=args.quality))+"\n")
+                                          mixed=args.mixed, quality=args.quality, holdout=args.holdout))+"\n")

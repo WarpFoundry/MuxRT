@@ -8,11 +8,11 @@ import random
 from tokenizers import Tokenizer
 
 
-def prepare(model, profile):
+def prepare(model, profile, *, seed=7236):
     source = model/"tokenizer.json"
     tokenizer = Tokenizer.from_file(str(source))
     template = json.loads(profile.read_bytes())
-    rng = random.Random(7236)
+    rng = random.Random(seed)
     rows = []
     for i in range(8):
         digits = "".join(str(rng.randrange(10)) for _ in range(24))

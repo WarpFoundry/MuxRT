@@ -60,6 +60,10 @@ struct Shape {
     size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }
 
     static constexpr size_t batch = size_t(chunk) * sessions;
+    // The vocabulary readout can describe up to 32 groups per row.
+    size_t readout_bytes() const {
+        return w8 && hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
+    }
     size_t scratch_elements() const { return 2 * batch * std::max({hidden, q_size(), inner}); }
 
     // The decoder allocates every turn buffer at load, including both prefill rows.
@@ -68,7 +72,7 @@ struct Shape {
         const auto pages = sessions * context / page;
         // Each token has a token ID and a pair of page-table coordinates.
         return (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
-            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t);
+            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t) + readout_bytes();
     }
 
     Shape(const Json& config, const Json& plugin)

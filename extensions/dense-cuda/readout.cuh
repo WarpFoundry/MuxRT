@@ -1,0 +1,87 @@
+#pragma once
+#include "ops.cuh"
+
+namespace dense::readout {
+// A warp consumes 256 transposed BF16 weights per step. When all exponents
+// are in [108,123], each value needs just its low byte, three bits for
+// the upper exponent and a sign bit. Store 384 bytes in the original
+// 512-byte slot. One bit per step marks slots left entirely unmodified.
+__global__ void encode(Weight* table, unsigned* masks, unsigned hidden, unsigned rows) {
+    const unsigned row=blockIdx.x*blockDim.y+threadIdx.y, lane=threadIdx.x;
+    if (row>=rows) return;
+    unsigned raw=0;
+    for (unsigned col=0;col<hidden;col+=256) {
+        auto* slot=table+size_t(row)*hidden+col;
+        unsigned short bits[8];
+        memcpy(bits,slot+lane*8,16);
+        unsigned lo[2]={}, hi=0;
+        bool fits=true;
+        #pragma unroll
+        for (unsigned i=0;i<8;++i) {
+            const unsigned b=bits[i], exponent=(b>>7)&255;
+            fits &= exponent>=108 && exponent<=123;
+            lo[i/4] |= (b&255)<<(8*(i%4));
+            hi |= ((((b>>8)-54)&7) | ((b>>12)&8))<<(4*i);
+        }
+        if (!__all_sync(0xffffffff,fits)) {
+            raw |= 1u<<(col/256);
+            continue;
+        }
+        // Each lane may overwrite bytes owned by another lane.
+        __syncwarp();
+        memcpy(slot+lane*2,&lo[0],4);
+        memcpy(slot+64+lane*2,&lo[1],4);
+        memcpy(slot+128+lane*2,&hi,4);
+    }
+    if (!lane) masks[row]=raw;
+}
+
+struct Values { float v[8]; };
+
+__device__ inline Values unpack(const Weight* slot,unsigned lane,bool raw) {
+    Values values;
+    if (raw) {
+        Weight a[8];
+        memcpy(a,slot+lane*8,16);
+        for (unsigned i=0;i<8;++i) values.v[i]=__bfloat162float(a[i]);
+    } else {
+        unsigned lo[2],hi;
+        memcpy(&lo[0],slot+lane*2,4);
+        memcpy(&lo[1],slot+64+lane*2,4);
+        memcpy(&hi,slot+128+lane*2,4);
+        #pragma unroll
+        for (unsigned i=0;i<8;++i) {
+            const unsigned low=(lo[i/4]>>(8*(i%4)))&255;
+            const unsigned nibble=hi>>(4*i);
+            const unsigned bits=low+((nibble&7)<<8)+((nibble&8)<<12)+0x3600;
+            values.v[i]=__uint_as_float(bits<<16);
+        }
+    }
+    return values;
+}
+
+__global__ void lookup(Matrix table,const unsigned* masks,const int* tokens,float* x,unsigned hidden) {
+    const unsigned row=tokens[blockIdx.x], lane=threadIdx.x%32;
+    const unsigned mask=masks[row];
+    for (unsigned c=threadIdx.x/32*256;c<hidden;c+=blockDim.x/32*256) {
+        auto weights=unpack(table+size_t(row)*hidden+c,lane,(mask>>(c/256))&1);
+        for (unsigned j=0;j<8;++j) x[blockIdx.x*hidden+c+j*32+lane]=weights.v[j];
+    }
+}
+
+__global__ void logits(Matrix table,const unsigned* masks,const float* x,float* y,
+                       unsigned hidden,unsigned rows) {
+    const unsigned row=blockIdx.x*blockDim.y+threadIdx.y, lane=threadIdx.x;
+    if (row>=rows) return;
+    const unsigned mask=masks[row];
+    float sum=0;
+    #pragma unroll 2
+    for (unsigned c=0;c<hidden;c+=256) {
+        auto weights=unpack(table+size_t(row)*hidden+c,lane,(mask>>(c/256))&1);
+        #pragma unroll
+        for (unsigned j=0;j<8;++j) sum+=weights.v[j]*x[c+j*32+lane];
+    }
+    sum=sum_warp(sum);
+    if (!lane) y[row]=sum;
+}
+} // namespace dense::readout

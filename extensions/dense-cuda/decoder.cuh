@@ -3,6 +3,7 @@
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include "upload.cuh"
+#include "readout.cuh"
 #include "greedy.cuh"
 #include "decode_graph.cuh"
 #include "prefill_tuning.cuh"
@@ -42,6 +43,7 @@ class Decoder : public llm::Generation {
         return yield_hint.get() == 1;
     }
     Matrix embedding, final_norm, head;
+    unsigned* readout_masks=nullptr;
     std::vector<Block> layers;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
     int* tokens;
@@ -64,7 +66,7 @@ public:
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
             yield_hint.open(page, std::ios::binary);
         Uploads uploads;
-        auto load = [&](const std::string& name) -> Matrix {
+        auto load = [&](const std::string& name) -> Weight* {
             const auto& tensor = cp.get(name);
             auto* dst = static_cast<Weight*>(pool.take(tensor.bytes, name));
             uploads.add(tensor,dst,tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
@@ -88,8 +90,10 @@ public:
         auto buffer = [&](size_t n) {
             return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
         };
-        embedding = load("model.embed_tokens");
-        head = s.tied ? embedding : load("lm_head");
+        auto* table = load("model.embed_tokens");
+        auto* vocabulary = s.tied ? table : load("lm_head");
+        embedding = table;
+        head = vocabulary;
         final_norm = load("model.norm");
         for (unsigned i = 0; i < s.layers; ++i) {
             auto p = "model.layers." + std::to_string(i) + ".";
@@ -101,6 +105,12 @@ public:
                 buffer(s.cache_elements()), buffer(s.cache_elements())});
         }
         uploads.finish();
+        if (s.readout_bytes()) {
+            readout_masks=static_cast<unsigned*>(pool.take(s.readout_bytes(),"vocabulary masks"));
+            readout::encode<<<(s.vocab+3)/4,dim3(32,4)>>>(vocabulary,readout_masks,s.hidden,s.vocab);
+            check(cudaGetLastError());
+            check(cudaStreamSynchronize(cudaStreamPerThread));
+        }
         x = buffer(batch*s.hidden);
         normalized = buffer(batch*s.hidden);
         q = buffer(batch*s.q_size());
@@ -210,7 +220,9 @@ public:
         std::vector<std::vector<float>> logits(rows.size());
         try {
             auto initialize = [&] {
-                embed<<<n,256>>>(embedding,tokens,x,s.hidden);
+                if (readout_masks && s.tied)
+                    readout::lookup<<<n,256>>>(embedding,readout_masks,tokens,x,s.hidden);
+                else embed<<<n,256>>>(embedding,tokens,x,s.hidden);
                 condition(x,positions,n);
             };
             if (n <= Shape::sessions) {
@@ -252,7 +264,10 @@ public:
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
                 normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
-                linear(head, normalized, scores, s.hidden, s.vocab, 1);
+                if (readout_masks)
+                    readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
+                        head,readout_masks,normalized,scores,s.hidden,s.vocab);
+                else linear(head,normalized,scores,s.hidden,s.vocab,1);
                 if (rows[i].greedy_token) {
                     Choice pick;
                     check(cudaMemsetAsync(winner, 0, sizeof(Choice)));

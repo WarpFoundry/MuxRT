@@ -136,6 +136,16 @@ feed-forward projections when the turn exceeds 32 tokens. This keeps
 the same tensor arithmetic as the full turn. Batched sequences keep all
 rows because their readout positions differ.
 
+For W8 models with a hidden width divisible by 256 and at most 8192,
+the worker encodes the BF16 vocabulary matrix in place after upload.
+A warp can read 384 bytes per 256 weights when every biased exponent
+is between 108 and 123 inclusive. Other groups retain all 512 bytes.
+A four-byte mask per vocabulary row selects the representation. This
+reduces read traffic on eligible groups and keeps the full allocation.
+Shared embeddings use the same decoder. The checkpoint, FP32 reduction
+order and BF16 values are unchanged. The benefit depends on the weight
+distribution and device bandwidth.
+
 Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
 header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
 for the CPU FP64 comparison with a real checkpoint.

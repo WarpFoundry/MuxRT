@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## CUDA attention launch planning
+
+The [rc27 device plan](../replays/evidence/agent-mix/cuda-policy/README.md)
+uses compiled kernel occupancy, SM count and head geometry. All 100
+attention outputs matched bitwise. Of 46 changed launches, 44 improved.
+Qwen3-0.6B prompt throughput rose 10.33% over rc26 while decode fell
+1.00%. All 1,536 native first-token predictions and 16 continuations
+matched rc26. At equal KV token capacity both phase rates and one
+accuracy panel trailed vLLM. Qwen3-4B prefill was unchanged within 0.1%.
+
 ## Packed RMS normalization for CUDA prefill
 
 The [rc26 measurements](../replays/evidence/agent-mix/bf16-rounding/README.md)

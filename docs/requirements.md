@@ -409,3 +409,13 @@ Track interactive tail latency, validated work completed per second and
 peak device memory. Compare equal priorities, prioritized execution and
 independent deployments on identical inputs. Preserve isolated outputs.
 Keep workload-specific state and safe yield boundaries in model plugins.
+
+### Optional idle retirement
+
+A shared deployment may opt into unloading idle fixed-memory workers
+when a pending request cannot otherwise fit. Keep the default lifetime
+reservation. Preserve every active session and charge the entire grant
+until the worker has exited. Recheck physical headroom before starting
+the replacement. A later request must reload the original model and
+produce the same output. Exercise this with a working set larger than
+one CUDA device.

@@ -40,3 +40,12 @@ if __name__ == "__main__":
             subprocess.run([*nvcc(), "-I", sdk, ROOT / "tests/fixtures/native_pages/nvfp4_pack.cu",
                             "-o", exe], check=True)
             subprocess.run([exe], check=True)
+            # The fused path needs the same cuBLASLt and FP4 headers as the worker.
+            if (sdk / "cublas_v2.h").exists():
+                exe = Path(tmp) / "nvfp4_norm"
+                subprocess.run([*nvcc(), "-I", sdk, "-DMUXRT_DENSE_CUBLAS",
+                                "-I", ROOT / "src/platform/native/include",
+                                "-I", ROOT / "src/plugins/llm/execution/native/include",
+                                ROOT / "extensions/dense-cuda/tests/nvfp4_norm.cu",
+                                "-ldl", "-o", exe], check=True)
+                subprocess.run([exe], check=True)

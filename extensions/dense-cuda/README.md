@@ -37,6 +37,15 @@ the compatible image. This allows the CUDA FP4 conversion intrinsics to
 use native instructions. NVFP4 still requires the matching cuBLASLt
 runtime and an already quantized checkpoint.
 
+On the NVFP4 decode path, RMS normalization writes E2M1 activation
+codes and E4M3 scales straight into the projection scratch buffer.
+The first layer prepares its own QKV input. Later layers consume the
+previous layer's output with the next QKV scale. Post-attention RMS
+also packs the gate/up input. Both use the same BF16 rounding and
+scale conversion as separate packing. Ordinary span prefill keeps
+separate packing so a suspended prompt can rebuild its normalized
+input from the saved residual after other jobs use the scratch space.
+
 Build with CUDA and cuBLAS headers. The script looks in
 `$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK
 prefix with `include/cublas_v2.h` for separate header installations.

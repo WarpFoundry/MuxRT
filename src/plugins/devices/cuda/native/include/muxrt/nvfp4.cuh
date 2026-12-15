@@ -23,6 +23,31 @@ __device__ inline float reciprocal(float x) {
     return y;
 }
 
+// The producer passes already rounded BF16 values in lane order.
+template<unsigned Width>
+__device__ inline void store(unsigned char* codes,unsigned char* scales,float global,
+                             unsigned i,unsigned groups,const float (&values)[Width]) {
+    constexpr unsigned lanes=16/Width;
+    const unsigned idx=i/lanes,row=idx/groups;
+    float peak=0.f;
+    #pragma unroll
+    for(unsigned j=0;j<Width;++j) peak=fmaxf(peak,fabsf(values[j]));
+    #pragma unroll
+    for(unsigned step=1;step<lanes;step*=2)
+        peak=fmaxf(peak,__shfl_xor_sync(0xffffffffu,peak,step));
+    __nv_fp8_e4m3 scale((peak/6.f)*global);
+    if(i%lanes==0) scales[scale_slot(row,idx-row*groups,groups)]=scale.__x;
+    float factor=!scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
+    unsigned result=0;
+    #pragma unroll
+    for(unsigned j=0;j<Width/2;++j) {
+        auto pair=make_float2(values[2*j]*factor,values[2*j+1]*factor);
+        result|=unsigned(__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest))<<(8*j);
+    }
+    using Word=std::conditional_t<Width==8,unsigned,unsigned short>;
+    reinterpret_cast<Word*>(codes)[i]=Word(result);
+}
+
 // A scale covers 16 channels. Decode uses four lanes per group. On
 // longer BF16 turns each lane reads a full aligned 16-byte vector.
 template<bool Gated,unsigned Width=4,class T>
@@ -44,7 +69,7 @@ __global__ void pack(const T* in,unsigned char* codes,unsigned char* scales,
             memcpy(up,&word,16);
         }
     }
-    float values[Width],peak=0.f;
+    float values[Width];
     #pragma unroll
     for(unsigned j=0;j<Width;++j) {
         float a=float(Width==8 ? gate[j] : src[j]);
@@ -53,22 +78,8 @@ __global__ void pack(const T* in,unsigned char* codes,unsigned char* scales,
             a=__fdividef(a,1.f+expf(-a))*b;
         }
         values[j]=float(__nv_bfloat16(a));
-        peak=fmaxf(peak,fabsf(values[j]));
     }
-    #pragma unroll
-    for(unsigned step=1;step<lanes;step*=2)
-        peak=fmaxf(peak,__shfl_xor_sync(0xffffffffu,peak,step));
-    __nv_fp8_e4m3 scale((peak/6.f)*global);
-    if(i%lanes==0) scales[scale_slot(row,idx-row*groups,groups)]=scale.__x;
-    float factor=!scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
-    unsigned result=0;
-    #pragma unroll
-    for(unsigned j=0;j<Width/2;++j) {
-        auto pair=make_float2(values[2*j]*factor,values[2*j+1]*factor);
-        result|=unsigned(__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest))<<(8*j);
-    }
-    using Word=std::conditional_t<Width==8,unsigned,unsigned short>;
-    reinterpret_cast<Word*>(codes)[i]=Word(result);
+    store<Width>(codes,scales,global,i,groups,values);
 }
 
 struct Weight {
@@ -170,6 +181,11 @@ public:
                 pack<Gated,8><<<m*(k/512),64>>>(in,scratch,xs,m,k/16,w.global);
             else pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
         } else pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
+        packed_product(w,out,n,k,m,scratch);
+    }
+    void packed_product(const Weight& w,__nv_bfloat16* out,unsigned n,unsigned k,unsigned m,
+                        unsigned char* scratch) {
+        auto xs=scratch+size_t(m)*k/2;
         auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k));
         Plan& p=it->second;
         if(created) {

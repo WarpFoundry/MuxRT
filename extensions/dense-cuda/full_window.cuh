@@ -10,11 +10,23 @@
 namespace dense::window {
 __device__ inline float bf(float x) { return float(B(x)); }
 
+#ifdef MUXRT_DENSE_NVFP4
+template<unsigned Width>
+__device__ inline void pack_norm(B* storage,const B (&rounded)[Width],unsigned column,float global) {
+    auto codes=reinterpret_cast<unsigned char*>(storage);
+    float values[Width];
+    #pragma unroll
+    for(unsigned i=0;i<Width;++i) values[i]=float(rounded[i]);
+    muxrt::cuda::nvfp4::store<Width>(codes,codes+gridDim.x*1280,global,
+                                   (blockIdx.x*2560+column)/Width,160,values);
+}
+#endif
+
 // Reduce eight adjacent elements per lane. Explicitly round the squares
 // before addition for the input norm following an MLP residual.
 
-template<bool Add=false>
-__global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr) {
+template<bool Add=false,bool Pack=false>
+__global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr,float global=0.f) {
     unsigned lane=threadIdx.x;
     unsigned d=lane*8;
     unsigned offset=blockIdx.x*2560+d;
@@ -61,17 +73,20 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
         memcpy(weights,&packed,16);
         #pragma unroll
         for (int i=0;i<8;++i) values[i]=B(v[i]*scale*float(weights[i]));
+#ifdef MUXRT_DENSE_NVFP4
+        if constexpr(Pack) return pack_norm(y,values,d,global);
+#endif
         memcpy(&packed,values,16);
         *reinterpret_cast<uint4*>(y+offset)=packed;
     }
 }
 
 // The embedding and post-attention residual use three 1024-wide stripes.
-template<bool Add=false>
-__global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr) {
+template<bool Add=false,bool Pack=false>
+__global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr,float global=0.f) {
     const unsigned d=threadIdx.x*4;
     x+=blockIdx.x*2560;
-    y+=blockIdx.x*2560;
+    if constexpr(!Pack) y+=blockIdx.x*2560;
     if constexpr (Add) add+=blockIdx.x*2560;
     float vals[3][4]={};
     #pragma unroll
@@ -120,6 +135,12 @@ __global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=null
         memcpy(w,&word,8);
         #pragma unroll
         for(int i=0;i<4;++i) result[i]=B(vals[j][i]*scale*float(w[i]));
+#ifdef MUXRT_DENSE_NVFP4
+        if constexpr(Pack) {
+            pack_norm(y,result,t,global);
+            continue;
+        }
+#endif
         memcpy(&word,result,8);
         *reinterpret_cast<uint2*>(y+t)=word;
     }
@@ -331,9 +352,19 @@ public:
         // Only one token per independent session is a decode step.
         const bool decode=n==width;
         const bool span=!decode;
-        if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
-        else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
-        project(b.q,norm,qd+2*kd,h);
+#ifdef MUXRT_DENSE_NVFP4
+        const bool fused=decode && b.q.fp4.codes;
+        if (fused) {
+            if (first) post_rms<false,true><<<n,256>>>(x,b.input,scratch,eps,nullptr,b.q.fp4.global);
+            else if (initialize) grouped_rms<false,true><<<n,512>>>(x,b.input,scratch,eps,nullptr,b.q.fp4.global);
+            fp4.packed_product(b.q.fp4,out,qd+2*kd,h,n,reinterpret_cast<unsigned char*>(scratch));
+        } else
+#endif
+        {
+            if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
+            else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
+            project(b.q,norm,qd+2*kd,h);
+        }
         if (span && initialize)
             coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
         auto rotary=span ? rotate<true> : rotate<false>;
@@ -365,12 +396,20 @@ public:
             n=width;
         }
         project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
-        post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
-        if (decode && b.pair_gate) {
-            auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
-                                   : muxrt::cuda::bf16_pair::product<h,2*inner>;
-            gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
-        } else project(b.gate,norm,2*inner,h,probe);
+#ifdef MUXRT_DENSE_NVFP4
+        if (fused) {
+            post_rms<true,true><<<n,256>>>(x,b.post,scratch,eps,out,b.gate.fp4.global);
+            fp4.packed_product(b.gate.fp4,out,2*inner,h,n,reinterpret_cast<unsigned char*>(scratch));
+        } else
+#endif
+        {
+            post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
+            if (decode && b.pair_gate) {
+                auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
+                                       : muxrt::cuda::bf16_pair::product<h,2*inner>;
+                gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
+            } else project(b.gate,norm,2*inner,h,probe);
+        }
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
             // Packing consumes both halves of out before GEMM overwrites it.
@@ -390,6 +429,10 @@ public:
             policy=mismatch ? Tail::full : Tail::compact;
         }
         if (compact) finish_ends<<<dim3(h/256,width),256>>>(out,q,x,boundary,total);
+#ifdef MUXRT_DENSE_NVFP4
+        else if (fused && next)
+            grouped_rms<true,true><<<n,512>>>(x,next,scratch,eps,out,(&b+1)->q.fp4.global);
+#endif
         else if (next) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
         else combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());

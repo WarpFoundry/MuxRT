@@ -85,6 +85,12 @@ def run(args, temp):
         result["version"] = subprocess.check_output([args.executable, "--version"], text=True).strip()
         with (deploy/"package/worker").open("rb") as stream:
             result["worker"] = file_digest(stream, "sha256").hexdigest()
+        if args.audit_config:
+            # A worker binary can select different layouts from the same weights.
+            package = deploy/"package"
+            result["plugin_sha256"] = sha256((package/"plugin.json").read_bytes()).hexdigest()
+            target = json.loads((package/"muxrt_model.json").read_bytes())["targets"]["cuda"]
+            result["device_resident_mib"] = target["resident_mib"]["$device"]
     if args.pairs and args.engine == "vllm":
         result["multiprocessing"] = False
         command.append("--pairs")

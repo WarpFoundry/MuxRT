@@ -18,6 +18,9 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
     from vllm.v1.engine.async_llm import AsyncLLM
 
     result = identity(model)
+    config = json.loads((model/"config.json").read_text())
+    # Two 1024-token sequences, BF16 keys and values, no prefix sharing.
+    kv_bytes = 2*1024*2*2*config["num_hidden_layers"]*config["num_key_value_heads"]*config["head_dim"]
     if scores and not serial:
         raise ValueError("score capture requires --serial")
     if serial and (cap or quality or holdout or dispatch):
@@ -41,7 +44,7 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=2,
-        kv_cache_memory_bytes=288*2**20, enable_prefix_caching=False,
+        kv_cache_memory_bytes=kv_bytes, enable_prefix_caching=False,
         skip_tokenizer_init=True, **options))
 
     def params(n):

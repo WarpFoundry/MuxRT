@@ -43,7 +43,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         path.write_text(json.dumps(catalog))
         result = dict(worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                       device=sha256(device.encode()).hexdigest(), tokenizer=tokenizer,
-                      layout=plan["options"]["muxrt_resident_layout"], resident=plan["resident_mib"][device],
+                      layout=plan["options"].get("muxrt_resident_layout"), resident=plan["resident_mib"][device],
                       slice_ms=catalog.get("step_slice_ms"), prompts=prompts, trials=[])
         result.update(reduction_receipt(target, plan))
         if staggered or solo or serial:

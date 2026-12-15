@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-0.6B BF16
+
+The [SM120 row cache replay](../replays/evidence/agent-mix/small-window/README.md)
+exceeded vLLM prompt and decode rates in two serial runs. Both scored
+panels retained every correct vLLM response. The historical FP32 KV
+worker retained one additional holdout answer. Both 4B mixed panels
+matched the previous worker. The CUDA row test checked 12,288 projection
+outputs against CPU reductions including exception tiles.
+
 ## NVFP4 mixed decode
 
 The [mixed replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/fast/plan/attention/native/README.md)

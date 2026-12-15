@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Grouped prefill handoff
+
+The [mixed-priority replay](../replays/evidence/agent-mix/grouped-handoff/README.md)
+compares the optional scheduler hint on and off across 200 bursts.
+Foreground completion P99 fell 66.7% with identical outputs. Background
+P99 increased 1.8% and throughput fell 1.14%. External engine comparisons
+remain separate.
+
 ## Automatic layout selection
 
 The [packaged rc38 replay](../replays/evidence/agent-mix/auto-residency/README.md)

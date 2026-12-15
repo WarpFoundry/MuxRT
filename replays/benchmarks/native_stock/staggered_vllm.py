@@ -1,0 +1,75 @@
+"""Submit independent timed arrivals to vLLM's asynchronous generation API."""
+import argparse
+import asyncio
+import json
+from pathlib import Path
+from time import perf_counter_ns
+from types import SimpleNamespace
+
+from staggered_panel import identity, schedule, schedule_digest
+from vllm_runtime import engine_options, runtime_settings
+
+
+async def run(model, cap, quality):
+    import vllm
+    from vllm.engine.arg_utils import AsyncEngineArgs
+    from vllm.sampling_params import RequestOutputKind
+    from vllm.v1.engine.async_llm import AsyncLLM
+
+    result = identity(model)
+    panel = schedule(model, quality)
+    result["schedule"] = schedule_digest(panel)
+    options = engine_options(16, "observe")
+    if cap:
+        options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
+    engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
+        model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=2,
+        kv_cache_memory_bytes=288*2**20, enable_prefix_caching=False,
+        skip_tokenizer_init=True, **options))
+
+    def params(n):
+        return vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True,
+                                   detokenize=False, output_kind=RequestOutputKind.DELTA)
+
+    async def generate(key, ids, length, origin):
+        sampling = params(length)
+        tokens, times = [], []
+        accepted = (perf_counter_ns()-origin)//1000
+        async for packet in engine.generate({"prompt_token_ids": ids}, sampling, str(key)):
+            now = (perf_counter_ns()-origin)//1000
+            delta = packet.outputs[0].token_ids
+            if delta:
+                token, = delta
+                times.append(now)
+                tokens.append(token)
+        if len(tokens) != length:
+            raise ValueError("incomplete token stream")
+        return dict(id=key, accepted=accepted, tokens=tokens, times=times)
+
+    try:
+        cfg = engine.vllm_config.scheduler_config
+        settings = runtime_settings(SimpleNamespace(llm_engine=engine), params(panel[0][0][1]))
+        settings["reduction"], = await engine.collective_rpc("reduction_profile")
+        result.update(version=vllm.__version__, runtime=settings, cap=cfg.max_num_batched_tokens,
+                      chunked=cfg.enable_chunked_prefill, trials=[])
+        for i, (a,b) in enumerate([panel[0]]+panel, -1):
+            origin = perf_counter_ns()
+            first = asyncio.create_task(generate(2*i+1, *a, origin))
+            await asyncio.sleep(0.110)
+            second = generate(2*i+2, *b, origin)
+            pair = await asyncio.gather(first, second)
+            if i >= 0:
+                result["trials"].append(pair)
+        return result
+    finally:
+        engine.shutdown()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--cap", type=int, default=0)
+    parser.add_argument("--quality", action="store_true")
+    args = parser.parse_args()
+    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality)))+"\n")

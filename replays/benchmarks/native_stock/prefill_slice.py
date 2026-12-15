@@ -1,4 +1,4 @@
-"""Stagger two requests through a live CLI service under a 16 ms step slice."""
+"""Stagger two requests through a live CLI service with an optional step slice."""
 import argparse
 from hashlib import sha256
 import json
@@ -7,22 +7,21 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import sleep
 
-from length_panel import prepare
+from staggered_panel import identity, inputs, schedule, schedule_digest
 
 
-def inputs(tokenizer):
-    rows = prepare(tokenizer)["rows"]
-    return [rows[i]["tokens"] for i in (11, 10)]
-
-
-def run(model, binary):
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False):
+    if quality and not staggered:
+        raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
+    panel = schedule(model, quality)
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"model"
         subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
         catalog = json.loads(subprocess.check_output([binary, "resolve", target/"deploy.json"]))
-        catalog["step_slice_ms"] = 16
+        if slice_ms:
+            catalog["step_slice_ms"] = slice_ms
         plan, = catalog["plans"]
         device, = plan["compute"]
         path = target/"live.json"
@@ -30,12 +29,21 @@ def run(model, binary):
         result = dict(worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                       device=sha256(device.encode()).hexdigest(), tokenizer=tokenizer,
                       layout=plan["options"]["muxrt_resident_layout"], resident=plan["resident_mib"][device],
-                      slice_ms=catalog["step_slice_ms"], prompts=prompts, trials=[])
+                      slice_ms=catalog.get("step_slice_ms"), prompts=prompts, trials=[])
+        if staggered:
+            if quality:
+                del result["prompts"]
+            result.update(identity(model), chunk=chunk, mixed=mixed, schedule=schedule_digest(panel),
+                          version=subprocess.check_output([binary, "--version"], text=True).strip())
         with subprocess.Popen([binary, "run", path], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as proc:
             def send(key, ids, length):
                 job = dict(id=str(key), model=model.name, task="generate", trace=True,
                            input=dict(input_ids=ids, max_new_tokens=length))
+                if mixed:
+                    job["input"]["mix_prefill_decode"] = True
+                if chunk and len(ids) > chunk:
+                    job["input"]["prefill_chunk"] = chunk
                 print(json.dumps(job), file=proc.stdin, flush=True)
 
             def read():
@@ -46,13 +54,17 @@ def run(model, binary):
                 return dict(id=int(row["id"]), accepted=row["request_accepted_us"],
                             tokens=row["ok"]["token_ids"], trace=trace)
 
-            send(0, prompts[1], 4)
-            read()
-            for i in range(5):
-                send(2*i+1, prompts[0], 48)
+            if not staggered:
+                send(0, prompts[1], 4)
+                read()
+            cases = [panel[0]]+panel if staggered else panel
+            for i, (a,b) in enumerate(cases, -1 if staggered else 0):
+                send(2*i+1, *a)
                 sleep(0.110)
-                send(2*i+2, prompts[1], 8)
-                result["trials"].append(sorted([read(), read()], key=lambda r: r["id"]))
+                send(2*i+2, *b)
+                pair = sorted([read(), read()], key=lambda r: r["id"])
+                if i >= 0:
+                    result["trials"].append(pair)
             proc.stdin.close()
             if proc.wait(timeout=30):
                 raise RuntimeError("service failed")
@@ -63,5 +75,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("model", "binary", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--staggered", action="store_true",
+                        help="warm the full pair and record GPU and checkpoint hashes")
+    parser.add_argument("--slice-ms", type=int, default=16, help="zero disables the deployment slice")
+    parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--mixed", action="store_true")
+    parser.add_argument("--quality", action="store_true")
     args = parser.parse_args()
-    args.output.write_text(json.dumps(run(args.model, args.binary))+"\n")
+    args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
+                                          chunk=args.chunk, staggered=args.staggered,
+                                          mixed=args.mixed, quality=args.quality))+"\n")

@@ -8,6 +8,19 @@ decode gap fell from 170.58 to 32.31 ms in BF16 and from 48.33 to
 24.05 ms in NVFP4. The incoming prompt waited longer for its first
 token. All generated IDs matched. Default deployments omit this slice.
 
+## Mixed prefill and decode on a single GPU
+
+The [two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
+uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX
+5060 Ti. Each engine uses identical files within precision. Opt-in
+mixing reduced the median longest decode gap from 171.38 to 26.20 ms
+in BF16 and 48.46 to 17.71 ms in NVFP4 against unsliced MuxRT.
+Incoming BF16 TTFT was 207.54 ms against default vLLM at 204.61 ms.
+Against vLLM at 128 the two engines passed identical items within each
+precision. NVFP4 lookup scored 4/32 against 6/32 for vLLM at 320,
+so the strict accuracy gate failed. This replay measures
+overlap and leaves the isolated prefill and decode targets separate.
+
 ## Long attention grids and packed rotary prefill
 
 The [SM120 replay](../replays/evidence/agent-mix/long-grid/README.md)

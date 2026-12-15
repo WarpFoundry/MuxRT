@@ -10,7 +10,14 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
-The [single-request replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/README.md)
+The [full BF16 post-attention replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/post/README.md)
+matched all 2,048 serial vLLM tokens with gains of 9.91% for prompt
+throughput and 11.36% for decode on RTX 5060 Ti. Both mixed panels
+retained every vLLM success, with 57/64 identical streams per panel.
+The independent set lost one previous MuxRT success, lookup/9.
+The new response persisted at all three prefill budgets.
+
+The earlier [single-request replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/README.md)
 matched vLLM on all 2,048 NVFP4 output tokens. Four of 16 distinct BF16
 prompts diverged on both passes, so serial BF16 rates remain diagnostic.
 With full reductions, extending the BF16 gate cache to 17–32 rows

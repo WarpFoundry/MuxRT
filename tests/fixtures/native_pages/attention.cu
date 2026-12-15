@@ -14,8 +14,9 @@ T* managed(size_t n) {
     return ptr;
 }
 
-int main() {
-    constexpr int D = 64, H = 4, K = 2, N = 61, W = 12;
+template<int D, int W, int H=4>
+void verify() {
+    constexpr int K = 2, N = 61;
     auto pos = managed<muxrt::cuda::Position>(N);
     auto ids = managed<uint32_t>(8);
     auto q = managed<float>(N*H*D), out = managed<float>(N*H*D);
@@ -39,6 +40,25 @@ int main() {
     check(launch(0,48,H));
     check(launch(48,13,H));
     check(cudaDeviceSynchronize());
+    // Reset both pools and replay every token individually. This exercises
+    // two independent page tables, including boundaries and odd tails.
+    auto single = managed<float>(N*H*D);
+    check(cudaMemset(kp,0xff,8*W*K*D*sizeof(float)));
+    check(cudaMemset(vp,0xff,8*W*K*D*sizeof(float)));
+    for (int i=0; i<N; ++i) {
+        check(muxrt::cuda::paged_attention<D>(pos+i,ids,W,q+i*H*D,k+i*K*D,v+i*K*D,
+                                               kp,vp,single+i*H*D,1,H,K));
+    }
+    check(cudaDeviceSynchronize());
+    for (int i=0; i<N; ++i) {
+        unsigned at = (ids[pos[i].table+pos[i].index/W]*W+pos[i].index%W)*K*D;
+        for (int j=0; j<K*D; ++j) {
+            assert(kp[at+j] == k[i*K*D+j]);
+            assert(vp[at+j] == v[i*K*D+j]);
+        }
+        for (int j=0; j<H*D; ++j) assert(out[i*H*D+j] == single[i*H*D+j]);
+    }
+    check(cudaFree(single));
     double error = 0;
     for (int i=0; i<N; ++i) for (int h=0; h<H; ++h) {
         double denom=0, total[D]={};
@@ -59,4 +79,11 @@ int main() {
     printf("maximum absolute error %.9g\n",error);
     check(cudaFree(pos)); check(cudaFree(ids)); check(cudaFree(q)); check(cudaFree(out));
     check(cudaFree(k)); check(cudaFree(v)); check(cudaFree(kp)); check(cudaFree(vp));
+}
+
+int main() {
+    verify<64,12>();
+    verify<64,16>();
+    verify<128,16,8>();
+    verify<128,16,2>();
 }

@@ -36,10 +36,11 @@ inline constexpr unsigned attention_rows = Dim <= 512 ? 16 : Dim <= 1024 ? 8 : 1
 
 // Each warp accumulates a strided subset of the prefix. Rescale all
 // partial softmaxes to one maximum before merging their weighted sums.
-template<int Dim>
+template<int Dim, bool Single=false>
 __global__ void attend(const Position* positions, const uint32_t* pages, uint32_t width,
-                       const float* query, const float* keys, const float* values,
-                       uint32_t heads, float* output) {
+                       const float* query, float* keys, float* values,
+                       uint32_t heads, float* output, const float* last_k=nullptr,
+                       const float* last_v=nullptr) {
     constexpr unsigned tile = attention_rows<Dim>;
     __shared__ float peaks[tile], sums[tile], data[tile][Dim];
     const auto pos = positions[blockIdx.x];
@@ -50,19 +51,55 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
     float q[Dim / 32], acc[Dim / 32] = {};
     for (int i = 0; i < Dim / 32; ++i) q[i] = query[base + 32 * i];
     float peak = -CUDART_INF_F, sum = 0;
-    #pragma unroll 4
-    for (size_t t = warp; t <= pos.index; t += tile) {
-        const auto at = (slot(pages + pos.table, width, t) * heads + head) * Dim + lane;
+    auto accumulate = [&](const float* key, const float* value, int stride) {
         float score = 0;
-        for (int i = 0; i < Dim / 32; ++i) score += q[i] * keys[at + 32 * i];
+        for (int i = 0; i < Dim / 32; ++i) score += q[i] * key[stride*i];
         for (int step = 16; step; step /= 2) score += __shfl_xor_sync(0xffffffff, score, step);
         score *= rsqrtf(float(Dim));
         const float top = fmaxf(score, peak);
         const float scale = expf(peak - top), weight = expf(score - top);
         for (int i = 0; i < Dim / 32; ++i)
-            acc[i] = acc[i] * scale + weight * values[at + 32*i];
+            acc[i] = acc[i] * scale + weight * value[stride*i];
         sum = sum * scale + weight;
         peak = top;
+    };
+    if constexpr (Single) {
+        // One query block per KV group appends the new slot. Every block
+        // reads the new row directly from the input, so none depends on
+        // another block's writes. Older slots are immutable during a turn.
+        const size_t src = size_t(head)*Dim + lane;
+        if (!warp && blockIdx.y % (gridDim.y / heads) == 0) {
+            const auto dst = (slot(pages + pos.table, 16, pos.index)*heads + head)*Dim + lane;
+            for (int i=0; i<Dim/32; ++i) {
+                keys[dst+32*i] = last_k[src+32*i];
+                values[dst+32*i] = last_v[src+32*i];
+            }
+        }
+        // Issue two independent page reads before the dependent softmax.
+        for (size_t t=warp; t<=pos.index; t+=2*tile) {
+            float ks[2][Dim/32], vs[2][Dim/32];
+            #pragma unroll
+            for (int j=0; j<2; ++j) {
+                const auto u=t+tile*j;
+                if (u>pos.index) break;
+                const auto at=(slot(pages+pos.table,16,u)*heads+head)*Dim+lane;
+                for (int i=0; i<Dim/32; ++i) {
+                    ks[j][i] = u==pos.index ? last_k[src+32*i] : keys[at+32*i];
+                    vs[j][i] = u==pos.index ? last_v[src+32*i] : values[at+32*i];
+                }
+            }
+            #pragma unroll
+            for (int j=0; j<2; ++j) {
+                if (t+tile*j>pos.index) break;
+                accumulate(ks[j],vs[j],1);
+            }
+        }
+    } else {
+        #pragma unroll 4
+        for (size_t t = warp; t <= pos.index; t += tile) {
+            const auto at = (slot(pages + pos.table, width, t) * heads + head) * Dim + lane;
+            accumulate(keys+at,values+at,32);
+        }
     }
     if (!lane) {
         peaks[warp] = peak;
@@ -101,6 +138,13 @@ cudaError_t paged_attention(const Position* positions, const uint32_t* pages, ui
     if (!tokens || !width || !q_heads || !kv_heads || q_heads % kv_heads ||
         !positions || !pages || !query || !keys || !values || !k_pool || !v_pool || !output)
         return cudaErrorInvalidValue;
+    if constexpr (Dim == 64 || Dim == 128) {
+        if (tokens == 1 && width == 16) {
+            detail::attend<Dim,true><<<dim3(1,q_heads),dim3(32,detail::attention_rows<Dim>),0,stream>>>(
+                positions,pages,width,query,k_pool,v_pool,kv_heads,output,keys,values);
+            return cudaGetLastError();
+        }
+    }
     detail::append<Dim><<<dim3(tokens, kv_heads), 32, 0, stream>>>(
         positions, pages, width, keys, values, k_pool, v_pool);
     const auto status = cudaGetLastError();

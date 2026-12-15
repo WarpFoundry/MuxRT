@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B NVFP4 integration
+
+The [local checkpoint comparison](../replays/evidence/agent-mix/local-nvfp4/README.md)
+used identical compressed weights with BF16 KV on one RTX 5060 Ti.
+The three-trial prompt and decode medians improved by 7.55% and 1.90%
+over vLLM. Both clients scored 132/384 and 24/32. The BF16 scores
+were higher and all 16 timed continuations differed between engines.
+The published checkpoint and concurrent serving remain unverified.
+
 ## BF16 projection shape
 
 The [full-window experiment](../replays/evidence/agent-mix/bf16-order/README.md)

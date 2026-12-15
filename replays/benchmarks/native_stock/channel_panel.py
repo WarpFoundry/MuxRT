@@ -6,7 +6,7 @@ from pathlib import Path
 SUBJECTS = ("business", "economics", "history", "math", "philosophy", "psychology")
 
 
-def prepare(data, model, profile, prefill=True):
+def prepare(data, model, profile, prefill=True, exclude=()):
     import pyarrow.parquet as pq
     from tokenizers import Tokenizer
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
@@ -18,7 +18,7 @@ def prepare(data, model, profile, prefill=True):
         raise ValueError("expected one token per choice")
     rows = []
     for subject in SUBJECTS:
-        subset = [r for r in table if r["category"] == subject]
+        subset = [r for r in table if r["category"] == subject and r["question_id"] not in exclude]
         subset.sort(key=lambda r: sha256(f'muxrt-w8-v1/{r["question_id"]}'.encode()).digest())
         count = 0
         for item in subset:
@@ -62,5 +62,15 @@ if __name__ == "__main__":
     for key in ("data", "model", "profile"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--plain", action="store_true")
+    parser.add_argument("--exclude", type=Path, help="JSON panel whose question IDs are excluded")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.data, args.model, args.profile, not args.plain)))
+    exclude = set()
+    if args.exclude:
+        import gzip
+        read = gzip.open if args.exclude.suffix == ".gz" else open
+        with read(args.exclude, "rt") as f:
+            previous = json.load(f)
+        if previous["data"] != sha256(args.data.read_bytes()).hexdigest():
+            parser.error("excluded panel refers to another dataset")
+        exclude = {row["id"] for row in previous["rows"]}
+    print(json.dumps(prepare(args.data, args.model, args.profile, not args.plain, exclude)))

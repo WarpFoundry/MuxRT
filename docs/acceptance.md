@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [per-layer NVFP4 replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/causal/README.md)
+found 705 packed differences across 9,088 normalization sites. A single
+changed code altered the tenth generated token in a sorting problem.
+None of the 72 common prefixes of alternative reductions retained all
+production and vLLM successes.
+
 The [NVFP4 prefill packing replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/README.md)
 reduced median incoming TTFT from 52.64 to 50.58 ms on RTX 5060 Ti.
 Ongoing generation measured 118.16 tokens/s. All 192 quality streams

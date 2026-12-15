@@ -109,3 +109,28 @@ python3 "$T/check_bf16_policy.py" "$BF"
 The last command checks committed receipts. The default vLLM audit
 still requires the original worker reduction flag. A full-reduction
 audit requires an explicit control directory and a false flag.
+
+## Down-only follow-up
+
+We repeated the 48-prompt sweep with mask 8. The change in lookup/10
+disappeared, but original inventory item 55 became sensitive to the
+budget. Without a split the answer was 541. At 128 and 320 the answer
+became 041, which correctly preserved the leading zero. All remaining
+responses matched the production worker. This does not give a
+budget-independent fix. The comparison is diagnostic because only one
+projection enforces FP32 reductions and the worker switches cuBLAS
+math mode inside the request.
+
+```sh
+export MUXRT_BF16_REDUCTIONS=8
+mkdir "$work/down"
+python3 "$T/chunk_invariance.py" "$probe" "$BF" "$work/down/budget.json"
+python3 "$T/prefill_slice.py" "$BF" "$probe" "$work/down/bf16-timing-final.json" --staggered --mixed --slice-ms 0
+python3 "$T/prefill_slice.py" "$BF" "$probe" "$work/down/bf16-quality-final.json" --staggered --mixed --slice-ms 0 --quality
+```
+
+Under the actual BF16 mixed budget of 256, both repetitions of
+inventory item 55 still returned 541. The down-only trial solved
+add/0, moving short accuracy to 29/32 while inventory remained at
+26/32. Timing streams matched production. No inference path was
+selected using these items.

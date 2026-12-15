@@ -65,6 +65,25 @@ def budgets(model):
         print(mask, expected)
 
 
+def down_only(model):
+    old = receipt("bf16", BINARY, "bf16")
+    run = read(FOLDER/"down", "budget")
+    if run["worker"] != WORKER or any(run[k] != old[k] for k in ("files", "gpu")):
+        raise ValueError("different down-only setup")
+    base, _ = validate(model, old)
+    candidate, changed = validate(model, run)
+    diff = {(k, n) for k in base for n in base[k] if base[k][n] != candidate[k][n]}
+    if changed != ["55"] or diff != {("55", 128), ("55", 320), ("lookup/10", 320)}:
+        raise ValueError("unexpected down-only budget effect")
+    tok = Tokenizer.from_file(str(model/"tokenizer.json"))
+    target = next(row["answer"] for row in quality_rows(model)[1] if row["id"] == "55")
+    for limit in (0, 128, 320):
+        answer = tok.decode(candidate["55"][limit], skip_special_tokens=True).strip()
+        if (answer == target) != bool(limit):
+            raise ValueError("unexpected leading-zero answer")
+        print("down only, item 55", limit, answer)
+
+
 def compare(model):
     timing = schedule(model, False)
     items = schedule(model, True)
@@ -74,11 +93,19 @@ def compare(model):
     for name, options in (
             ("deployed", dict(candidate=SPAN, worker=BINARY, bf16_cap=256)),
             ("trial", dict(candidate=FOLDER, worker=WORKER, bf16_cap=256)),
-            ("vLLM full", dict(controls=FOLDER, full_reduction=True))):
+            ("vLLM full", dict(controls=FOLDER, full_reduction=True)),
+            ("down only", dict(candidate=FOLDER/"down", worker=WORKER, bf16_cap=256))):
         stock = "controls" in options
         rates, streams = audit("bf16", "vllm-0" if stock else "timing-final", timing, **options)
         _, pairs = audit("bf16", "quality-vllm-0" if stock else "quality-final", items, **options)
-        grades, _ = score(tokenizer, *tasks, pairs)
+        grades, answers = score(tokenizer, *tasks, pairs)
+        if name == "down only":
+            expected = [col.copy() for col in results[0][1]]
+            i = next(i for i, t in enumerate(tasks[0]) if t["id"] == "add/0")
+            expected[0][i] = True
+            item55 = [answers[1][i] for i, t in enumerate(tasks[1]) if t["id"] == "55"]
+            if grades != expected or item55 != ["541", "541"] or streams != results[0][0]:
+                raise ValueError("changed down-only staggered response")
         print(name, rates, [sum(group) for group in grades])
         results.append((streams, grades))
     if results[1] != results[2] or results[0][1] != results[1][1]:
@@ -91,4 +118,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     survey()
     budgets(args.model)
+    down_only(args.model)
     compare(args.model)

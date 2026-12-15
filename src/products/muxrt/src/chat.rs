@@ -1,0 +1,361 @@
+//! Product-side text adapter. Only installed plugins supply executable code.
+//! A checkpoint provides data, never a loader, command or executable template.
+use anyhow::{bail, ensure, Context, Result};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::{self, BufRead},
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tokenizers::Tokenizer;
+
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS]  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt import MODEL NEW_DIRECTORY";
+#[derive(Deserialize)]
+struct Profile {
+    abi: u32,
+    model_type: String,
+    architecture: String,
+    prefix: String,
+    suffix: String,
+    stops: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Recipe {
+    sources: BTreeMap<String, String>,
+    files: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Description {
+    files: Vec<String>,
+    target: Value,
+}
+
+fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    ensure!(fs::metadata(path)?.len() <= 16 << 20, "metadata too large");
+    serde_json::from_reader(fs::File::open(path)?)
+        .with_context(|| format!("invalid {}", path.display()))
+}
+
+fn filename(name: &str) -> Result<()> {
+    ensure!(
+        Path::new(name).file_name() == Some(name.as_ref()),
+        "invalid checkpoint filename {name:?}"
+    );
+    Ok(())
+}
+
+fn default_checkpoint(plugins: &Path, root: &Path, dest: &Path) -> Result<()> {
+    let recipe: Recipe = read(&plugins.join("default.json"))?;
+    let source = env::var("MUXRT_MODEL_SOURCE").unwrap_or_else(|_| "default".into());
+    let base = recipe
+        .sources
+        .get(&source)
+        .context("unknown MUXRT_MODEL_SOURCE")?;
+    fs::create_dir(dest)?;
+    for (name, hash) in recipe.files {
+        filename(&name)?;
+        let url = format!("{base}{name}");
+        eprintln!("Checking {url}");
+        let object = muxrt::prepare_data(root, &url, &hash).with_context(|| {
+            format!("could not fetch {name}. Supply a local checkpoint directory for offline use")
+        })?;
+        let mut digest = Sha256::new();
+        io::copy(&mut fs::File::open(&object)?, &mut digest)?;
+        ensure!(
+            format!("{:x}", digest.finalize()) == hash,
+            "cached file failed verification: {}",
+            object.display()
+        );
+        symlink(object.canonicalize()?, dest.join(name))?;
+    }
+    Ok(())
+}
+
+fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
+    let mut selected = None;
+    for entry in fs::read_dir(plugins)
+        .with_context(|| format!("missing native plugin directory {}", plugins.display()))?
+    {
+        let folder = entry?.path();
+        let file = folder.join("plugin.json");
+        if !file.is_file() {
+            continue;
+        }
+        let profile: Profile = read(&file)?;
+        if config["model_type"] == profile.model_type
+            && config["architectures"] == json!([profile.architecture])
+        {
+            ensure!(profile.abi == 1, "incompatible plugin ABI");
+            ensure!(
+                selected.is_none(),
+                "ambiguous model plugins for {}",
+                profile.architecture
+            );
+            selected = Some((folder, profile));
+        }
+    }
+    selected.with_context(|| {
+        format!(
+            "no installed native plugin for {} ({})",
+            config["model_type"], config["architectures"]
+        )
+    })
+}
+
+fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
+    let config: Value =
+        read(&checkpoint.join("config.json")).context("expected checkpoint config.json")?;
+    let (folder, profile) = select(plugins, &config)?;
+    let worker = folder.join("worker");
+    let result = Command::new(&worker)
+        .arg("--inspect")
+        .arg(checkpoint)
+        .arg(folder.join("plugin.json"))
+        .output()
+        .with_context(|| format!("inspect using {}", worker.display()))?;
+    ensure!(
+        result.status.success(),
+        "model plugin rejected checkpoint: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let Description {
+        mut files,
+        mut target,
+    } = serde_json::from_slice(&result.stdout)?;
+    ensure!(
+        target.is_object() && files.iter().any(|f| f == "config.json"),
+        "invalid plugin description"
+    );
+    let release = out.join("package");
+    fs::create_dir(&release)?;
+    for file in &files {
+        filename(file)?;
+        ensure!(checkpoint.join(file).is_file(), "missing {file}");
+        symlink(checkpoint.join(file).canonicalize()?, release.join(file))?;
+    }
+    for name in ["plugin.json", "worker"] {
+        fs::copy(folder.join(name), release.join(name))?;
+        files.push(name.into());
+    }
+    target["native_worker"] = json!("worker");
+    let model = checkpoint
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("invalid checkpoint name")?;
+    let manifest =
+        json!({"abi":1,"model":model,"tasks":["generate"],"files":files,"targets":{"cuda":target}});
+    fs::write(
+        release.join("muxrt_model.json"),
+        serde_json::to_vec_pretty(&manifest)?,
+    )?;
+    fs::write(
+        out.join("deploy.json"),
+        serde_json::to_vec_pretty(
+            &json!({"models":[{"path":"package","device":"gpu","prewarm":false}]}),
+        )?,
+    )?;
+    Ok(profile)
+}
+
+fn infer(
+    root: &Path,
+    checkpoint: &Path,
+    out: &Path,
+    profile: Profile,
+    prompt: &str,
+    limit: u32,
+) -> Result<()> {
+    ensure!(limit > 0, "MAX_TOKENS must be positive");
+    ensure!(
+        env::var_os("MUXRT_CATALOG_TOOL").is_none()
+            && env::var_os("MUXRT_CATALOG_ADAPTERS").is_none(),
+        "unset catalog adapter overrides for native chat"
+    );
+    let tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
+        .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
+    let stops = profile
+        .stops
+        .iter()
+        .map(|s| {
+            tokenizer
+                .token_to_id(s)
+                .with_context(|| format!("incompatible tokenizer, missing {s}"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
+    let [plan] = catalog.plans.as_slice() else {
+        bail!("expected a single eligible GPU plan")
+    };
+    let mut executor = muxrt::Executor::load(&catalog, &plan.id, root)?;
+    let mut generate = |line: &str| -> Result<()> {
+        let text = format!("{}{line}{}", profile.prefix, profile.suffix);
+        let input = tokenizer
+            .encode(text, false)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let request = json!({"id":"chat","task":"generate","model":plan.model,
+            "input":{"input_ids":input.get_ids(),"stop_ids":stops,"max_new_tokens":limit}});
+        let mut step = executor.start(serde_json::from_value(request)?)?;
+        while step.output.is_none() {
+            step = executor.step("chat")?;
+        }
+        let output = step.output.context("missing generation output")?;
+        let tokens: Vec<u32> = serde_json::from_value(output["token_ids"].clone())?;
+        let decoded = tokenizer
+            .decode(&tokens, true)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        println!("{}", decoded.trim_end_matches('\u{fffd}'));
+        Ok(())
+    };
+    if prompt == "-" {
+        for line in io::stdin().lock().lines() {
+            generate(&line?)?;
+        }
+        Ok(())
+    } else {
+        generate(prompt)
+    }
+}
+
+pub fn dispatch() -> Result<bool> {
+    let args: Vec<_> = env::args().collect();
+    let import = match args.get(1).map(String::as_str) {
+        Some("import") if args.len() == 4 => true,
+        Some("chat") if (4..=5).contains(&args.len()) => false,
+        Some("chat" | "import") if args.len() == 3 && args[2] == "--help" => {
+            println!("{USAGE}");
+            return Ok(true);
+        }
+        Some("chat" | "import") => bail!("{USAGE}"),
+        Some("--help" | "-h") => {
+            println!("{USAGE}");
+            return Ok(false);
+        }
+        _ => return Ok(false),
+    };
+    let plugins = match env::var_os("MUXRT_MODEL_PLUGINS") {
+        Some(dir) => PathBuf::from(dir),
+        None => env::current_exe()?
+            .parent()
+            .context("missing bin directory")?
+            .join("../plugins"),
+    };
+    let root = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .context("set XDG_CACHE_HOME or HOME")?
+        .join("muxrt");
+    fs::create_dir_all(&root)?;
+    let parent = if import {
+        let dest = Path::new(&args[3]);
+        ensure!(!dest.exists(), "output directory already exists");
+        dest.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+    } else {
+        &root
+    };
+    let stage = tempfile::tempdir_in(parent)?;
+    let checkpoint = if args[2] == "@default" {
+        let dir = stage.path().join("default");
+        default_checkpoint(&plugins, &root, &dir)?;
+        dir
+    } else {
+        Path::new(&args[2])
+            .canonicalize()
+            .context("missing local checkpoint")?
+    };
+    let profile = package(&plugins, &checkpoint, stage.path())?;
+    if import {
+        fs::rename(stage.path(), &args[3])?;
+        println!("{}/deploy.json", args[3]);
+    } else {
+        let limit = args
+            .get(4)
+            .map(|v| v.parse::<u32>())
+            .transpose()?
+            .unwrap_or(64);
+        infer(&root, &checkpoint, stage.path(), profile, &args[3], limit)?;
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn install(root: &Path, name: &str, abi: u32) -> Result<()> {
+        let plugin = root.join(name);
+        fs::create_dir(&plugin)?;
+        fs::write(
+            plugin.join("plugin.json"),
+            serde_json::to_vec(&json!({
+                "abi":abi,"architecture":"Example","model_type":"demo",
+                "prefix":"start","suffix":"end","stops":[]
+            }))?,
+        )?;
+        let worker = plugin.join("worker");
+        fs::write(&worker, "#!/bin/sh\ntest \"$1\" = --inspect || exit 2\necho '{\"files\":[\"config.json\"],\"target\":{\"context\":512}}'\n")?;
+        fs::set_permissions(worker, fs::Permissions::from_mode(0o755))?;
+        Ok(())
+    }
+
+    #[test]
+    fn selection_requires_exactly_one_compatible_installed_plugin() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = json!({"architectures":["Example"],"model_type":"demo"});
+        assert!(select(dir.path(), &config).is_err());
+        install(dir.path(), "first", 1)?;
+        assert_eq!(select(dir.path(), &config)?.1.prefix, "start");
+        assert!(select(
+            dir.path(),
+            &json!({"model_type":"demo","architectures":["Different"]})
+        )
+        .is_err());
+        install(dir.path(), "second", 1)?;
+        assert!(select(dir.path(), &config).is_err());
+        fs::remove_dir_all(dir.path().join("first"))?;
+        fs::remove_dir_all(dir.path().join("second"))?;
+        install(dir.path(), "next", 2)?;
+        assert!(select(dir.path(), &config).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn checkpoint_cannot_select_its_own_executable() -> Result<()> {
+        let plugins = tempfile::tempdir()?;
+        let data = tempfile::tempdir()?;
+        let out = tempfile::tempdir()?;
+        install(plugins.path(), "external", 1)?;
+        fs::write(data.path().join("worker"), "untrusted")?;
+        fs::write(
+            data.path().join("config.json"),
+            serde_json::to_vec(&json!({
+                "architectures":["Example"],"model_type":"demo","native_worker":"worker"
+            }))?,
+        )?;
+        package(plugins.path(), data.path(), out.path())?;
+        assert_eq!(
+            fs::read(out.path().join("package/worker"))?,
+            fs::read(plugins.path().join("external/worker"))?
+        );
+        let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
+        assert_eq!(manifest["targets"]["cuda"]["context"], 512);
+        Ok(())
+    }
+
+    #[test]
+    fn file_roles_are_flat() {
+        for name in ["", "..", ".", "/tmp/x", "x/", "a/b", "./a", "../weights"] {
+            assert!(filename(name).is_err(), "{name}");
+        }
+        assert!(filename("parts-1.safetensors").is_ok());
+    }
+}

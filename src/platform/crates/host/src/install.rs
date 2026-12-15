@@ -91,6 +91,23 @@ fn remote(source: &str) -> bool {
     source.starts_with("https://") || source.starts_with("http://")
 }
 
+/// Materialize a pinned data file in the same object store used by releases.
+/// Only the trusted distribution selects URLs. Never confer execute permission.
+pub fn prepare_data(root: &Path, source: &str, sha256: &str) -> Result<PathBuf> {
+    ensure!(source.starts_with("https://"), "expected HTTPS data URL");
+    let objects = crate::settings::cache_dir(root).join("objects");
+    fs::create_dir_all(&objects)?;
+    fetch(
+        root,
+        &objects,
+        &Object {
+            source: source.into(),
+            sha256: sha256.into(),
+            executable: false,
+        },
+    )
+}
+
 fn fetch(root: &Path, objects: &Path, item: &Object) -> Result<PathBuf> {
     let key = object_key(item)?;
     let name = objects.join(&key);

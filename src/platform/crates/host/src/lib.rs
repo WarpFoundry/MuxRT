@@ -14,7 +14,7 @@ mod launch_leases;
 pub mod probe;
 pub mod profile;
 mod recovery;
-pub use install::{prepare_release, prepare_worker, ReleaseProbe, ReleaseProbes};
+pub use install::{prepare_data, prepare_release, prepare_worker, ReleaseProbe, ReleaseProbes};
 pub mod journal;
 pub mod worker;
 mod worker_log;

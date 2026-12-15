@@ -324,11 +324,11 @@ public:
         const bool fused=b.q.fp4.codes;
         auto packed_input=[&](const auto& w,unsigned rows) {
 #ifdef MUXRT_DENSE_FP4_TILES
-            if (decode && w.tiles) { // Only decode tiles support one or two independent rows.
+            if (n<=8 && w.tiles) {
                 namespace tile=muxrt::cuda::nvfp4::decode;
-                auto launch=n==1 ? tile::product<h,1> : tile::product<h,2>;
+                auto launch=n==1 ? tile::product<h,1> : n==2 ? tile::product<h,2> : tile::product<h,8>;
                 auto codes=reinterpret_cast<const unsigned*>(scratch);
-                launch<<<rows/32,64>>>(w.tiles,codes,codes+n*h/8,w.fp4.alpha,out,rows);
+                launch<<<rows/32,64>>>(w.tiles,codes,codes+n*h/8,w.fp4.alpha,out,rows,n);
                 return;
             }
 #endif

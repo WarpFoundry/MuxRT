@@ -108,8 +108,9 @@ previous layer's output with the next QKV scale. Post-attention RMS
 also packs the gate/up input. Both use the same BF16 rounding and
 scale conversion as separate packing. A resumed prompt rebuilds packed
 input from its saved residual. The final compact span uses the gathered
-tail residuals. Span projections use cuBLASLt even when compacted to
-one or two rows. Only decode uses the specialized QKV and gate tiles.
+tail residuals. Cached QKV and gate/up projections use SM120 tiles for
+one through eight active rows, including compact gate/up inputs. A
+multi-token prompt still runs causal attention across the full span.
 
 Decode also packs the output projection input while merging attention
 partitions. Each lane accumulates four adjacent channels in the same
@@ -555,26 +556,27 @@ Use grouped requests to exercise two-row decode. Run
 `python3 -m tests.plugins.native_pair_cache build/pair-plugins/qk-norm/worker "$BF" "$FP"`
 to verify memory accounting with both checkpoint directories.
 
-### Optional NVFP4 decode layouts
+### Optional NVFP4 projection layouts
 
 The Qwen3-4B NVFP4 worker built with CUDA 13, cuBLASLt and the
 `compute_120f` image offers two SM120 layouts. The host accounts for
-the original 4,462 MiB resident plan and the existing work and runtime
+the base 4,323 MiB resident plan and the existing work and runtime
 grants before selecting any additional storage.
 
 | Layout | Cached projections | Total resident MiB |
 |---|---|---:|
-| Base | None | 4,462 |
-| `fp4-qkv` | Q, K and V | 4,766 |
-| `fp4-qkv-gate` | Q, K, V, gate and up | 5,728 |
+| Base | None | 4,323 |
+| `fp4-qkv` | Q, K and V | 4,627 |
+| `fp4-qkv-gate` | Q, K, V, gate and up | 5,589 |
 
 The CUDA plugin packs a second view of each selected matrix at load.
 One warp consumes a 16 by 64 tile with 512 bytes of unchanged FP4 codes
-and 64 bytes of unchanged group scales. The kernel broadcasts one or
-two activation rows into the eight columns of a block-scaled matrix
-instruction. Only the matching accumulator columns are written. Both
-graph widths share the same view. Ordinary prefill, output and down
-projections still use the original cuBLASLt plan. The checkpoint and
+and 64 bytes of unchanged group scales. The kernel assigns one activation
+row to each of the eight columns of a block-scaled matrix instruction.
+One or two rows repeat across columns. For three through seven rows,
+unused columns repeat the last row. Only active outputs are stored.
+Both decode graph widths and short prefills share the same cached view.
+Larger products, output and down projections use cuBLASLt. The checkpoint and
 its quantization parameters remain unchanged. When the worker has no
 tile grant it uses the original projections throughout.
 
@@ -582,4 +584,4 @@ The layout was checked against the operand mapping in CUTLASS 4.5.0
 `cute/atom/mma_traits_sm120.hpp` and the SM120 block-scaled instruction
 form in `cute/arch/mma_sm120.hpp`. The worker builds without CUTLASS.
 Run `python3 -m tests.plugins.native_paged_attention` to compare the
-resulting BF16 projection bits to cuBLASLt at both widths on SM120.
+resulting BF16 projection bits to cuBLASLt at all eight widths on SM120.

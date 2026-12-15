@@ -21,19 +21,20 @@ __global__ void arrange(const unsigned* codes,const unsigned* scales,unsigned* t
     if(c<2) dst[128+g+8*c]=scales[scale_slot(row+8*c,step*4,K/16)/4];
 }
 
-// The first pair of accumulator columns corresponds to the two independent
-// requests. Broadcast a single input across all columns for width one.
+// Each lane group loads one of eight activation rows. Short spans
+// duplicate the last available row and suppress inactive stores.
 template<unsigned K,unsigned Width>
 __global__ void product(const unsigned* tiles,const unsigned* x,const unsigned* scales,
-                        float alpha,__nv_bfloat16* out,unsigned rows) {
+                        float alpha,__nv_bfloat16* out,unsigned rows,unsigned active) {
 #if __CUDA_ARCH__ == 1200
-    static_assert((Width==1 || Width==2) && K%64==0);
+    static_assert((Width==1 || Width==2 || Width==8) && K%64==0);
     unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
     unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;
     unsigned row=warp*16+g;
     float d[4]={};
-    x+=(g%Width)*(K/8)+c;
-    scales+=(g%Width)*4;
+    const unsigned input=Width==8 ? min(g,active-1) : g%Width;
+    x+=input*(K/8)+c;
+    scales+=input*4;
     #pragma unroll
     for(unsigned i=0;i<K/64;++i) {
         auto p=tiles+(warp*(K/64)+i)*tile_words;
@@ -44,12 +45,16 @@ __global__ void product(const unsigned* tiles,const unsigned* x,const unsigned* 
             : "+f"(d[0]),"+f"(d[1]),"+f"(d[2]),"+f"(d[3])
             : "r"(a.x),"r"(a.y),"r"(a.z),"r"(a.w),"r"(x[i*8]),"r"(x[i*8+4]),"r"(sa),"r"(sb));
     }
-    if(!c) {
-        out[row]=__nv_bfloat16(d[0]*alpha);
-        out[row+8]=__nv_bfloat16(d[2]*alpha);
-        if constexpr(Width==2) {
-            out[row+rows]=__nv_bfloat16(d[1]*alpha);
-            out[row+8+rows]=__nv_bfloat16(d[3]*alpha);
+    // The warp owns a 16 by 8 output tile. Each lane writes a pair
+    // of adjacent input rows for the same two output channels.
+    if constexpr(Width!=8) active=Width;
+    const unsigned first=2*c;
+    if(first<active) {
+        out[first*rows+row]=__nv_bfloat16(d[0]*alpha);
+        out[first*rows+row+8]=__nv_bfloat16(d[2]*alpha);
+        if constexpr(Width>1) if(first+1<active) {
+            out[(first+1)*rows+row]=__nv_bfloat16(d[1]*alpha);
+            out[(first+1)*rows+row+8]=__nv_bfloat16(d[3]*alpha);
         }
     }
 #else

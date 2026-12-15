@@ -74,9 +74,10 @@ public:
                     const auto& tensor = cp.get(name);
                     const auto& scale = cp.row_scale(name);
                     auto* codes = static_cast<signed char*>(pool.take(tensor.bytes,name));
-                    auto* scales = static_cast<float*>(pool.take(scale.bytes,name+"_scale"));
-                    uploads.add(tensor,codes,packed(tensor.shape[1].template get<unsigned>()));
-                    uploads.add(scale,scales,false);
+                    auto* scales = static_cast<float*>(pool.take(tensor.shape[0].template get<size_t>()*sizeof(float),name+"_scale"));
+                    const auto columns = tensor.bytes/tensor.shape[0].template get<size_t>();
+                    uploads.add(tensor,codes,packed(columns));
+                    uploads.add_scale(scale,scales);
                     return {nullptr,codes,scales};
                 }
             }
@@ -115,7 +116,7 @@ public:
     }
 
     Json load_report() const override {
-        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", s.w8 ? "dense-w8-row-v1" : "BF16"}};
+        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16"}};
     }
 
     // Optional model-side conditioning. Hook launches may be captured by

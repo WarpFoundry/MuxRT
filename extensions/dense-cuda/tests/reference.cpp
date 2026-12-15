@@ -42,17 +42,26 @@ struct Weights {
     }
     Vec matmul(const std::string& name, const Vec& x) const {
         const auto& t = cp.get(name);
-        if (t.dtype == "I8") {
+        if (t.dtype == "I8" || t.dtype == "I32") {
             const auto& scale = cp.row_scale(name);
             auto codes = reinterpret_cast<const signed char*>(data.at(t.file)+t.offset);
             Vec y(t.bytes/x.size());
             #pragma omp parallel for
             for (size_t r = 0; r < y.size(); ++r) {
                 float factor;
-                std::memcpy(&factor,data.at(scale.file)+scale.offset+r*sizeof(float),sizeof(float));
+                auto ptr = data.at(scale.file)+scale.offset;
+                if (scale.dtype=="BF16") {
+                    uint16_t bits;
+                    std::memcpy(&bits,ptr+r*2,2);
+                    factor = fp(bits);
+                } else std::memcpy(&factor,ptr+r*sizeof(float),sizeof(float));
+                bool biased = t.dtype=="I32";
                 double sum = 0;
                 #pragma omp simd reduction(+:sum)
-                for (size_t i=0; i<x.size(); ++i) sum += codes[r*x.size()+i]*x[i];
+                for (size_t i=0; i<x.size(); ++i) {
+                    auto c = codes[r*x.size()+i];
+                    sum += (biased ? int(static_cast<unsigned char>(c))-128 : int(c))*x[i];
+                }
                 y[r] = sum * factor;
             }
             return y;

@@ -108,6 +108,42 @@ Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
 header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
 for the CPU FP64 comparison with a real checkpoint.
 
+### Compressed-tensors channel W8
+
+The Qwen3 plugin also accepts a shared SafeTensors layout with the
+following `quantization_config`. The single group name is arbitrary.
+
+```json
+{
+  "quant_method": "compressed-tensors",
+  "format": "pack-quantized",
+  "quantization_status": "compressed",
+  "ignore": ["lm_head"],
+  "config_groups": {
+    "group_0": {
+      "targets": ["Linear"],
+      "weights": {
+        "num_bits": 8, "type": "int", "symmetric": true,
+        "strategy": "channel", "dynamic": false
+      },
+      "input_activations": null,
+      "output_activations": null
+    }
+  }
+}
+```
+
+Each of the same seven projections stores I32 `weight_packed` [out, in/4],
+I64 `weight_shape` [2] containing the original output and input widths,
+and BF16 `weight_scale` [out, 1]. Input width must be divisible by four.
+The low byte holds the first code. Stored bytes represent signed values
+offset by 128. The inspector verifies the original shape contents against
+the model and the packed dimensions. The loader removes the bias and
+expands scales into FP32 in the existing staging buffers. Both W8 layouts
+use the same CUDA kernels and device memory budget. The runtime reports
+`compressed-tensors-w8-channel` for this layout. Group quantization,
+activation quantization and asymmetric zero points are unsupported.
+
 ### Execution paths
 
 * On load the worker rearranges 256-column aligned BF16 matrices in GPU

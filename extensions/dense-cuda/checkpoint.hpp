@@ -27,10 +27,33 @@ inline unsigned dimension(const Json& value, unsigned max = 65536) {
     return value.get<unsigned>();
 }
 
+// Only static symmetric W8 with one scale per output channel is executable.
+// Keep unsupported activation, grouping and zero-point policies out of the loader.
+inline bool channel_pack(Json q) {
+    if (!q.is_object() || !q.contains("config_groups")) return false;
+    const auto groups = q.at("config_groups");
+    if (!groups.is_object() || groups.size()!=1) return false;
+    q.erase("config_groups");
+    for (auto key : {"kv_cache_scheme","moe_sparsity_config","global_compression_ratio"})
+        if (q.contains(key) && q.at(key).is_null()) q.erase(key);
+    if (q != Json{{"quant_method","compressed-tensors"},{"format","pack-quantized"},
+                  {"quantization_status","compressed"},{"ignore",Json::array({"lm_head"})}}) return false;
+    auto group = groups.begin().value();
+    if (!group.is_object()) return false;
+    if (!group.contains("weights") || !group.at("weights").is_object()) return false;
+    auto& weights = group.at("weights");
+    if (weights.contains("group_size") && weights.at("group_size").is_null()) weights.erase("group_size");
+    for (auto key : {"input_activations","output_activations","format"})
+        if (group.contains(key) && group.at(key).is_null()) group.erase(key);
+    return group == Json{{"targets",Json::array({"Linear"})},
+                         {"weights",{{"num_bits",8},{"type","int"},{"strategy","channel"},
+                                     {"symmetric",true},{"dynamic",false}}}};
+}
+
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
-    bool qk_norm, tied, w8;
+    bool qk_norm, tied, w8, compressed;
     static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
@@ -58,9 +81,10 @@ struct Shape {
           dim(config.contains("head_dim") ? dimension(config.at("head_dim"), 128) : hidden / heads),
           eps(config.at("rms_norm_eps")), theta(config.at("rope_theta")),
           qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")),
-          w8(config.contains("quantization_config")) {
+          w8(config.contains("quantization_config")),
+          compressed(w8 && channel_pack(config.at("quantization_config"))) {
         require(!w8 || (plugin.at("model_type") == "qwen3" &&
-                config.at("quantization_config") == Json{{"quant_method","dense-w8-row-v1"}}),
+                (compressed || config.at("quantization_config") == Json{{"quant_method","dense-w8-row-v1"}})),
                 "unsupported dense quantization layout");
         require(config.at("architectures") == Json::array({plugin.at("architecture")}) &&
                 config.at("model_type") == plugin.at("model_type"), "incompatible architecture");
@@ -99,17 +123,18 @@ class Checkpoint {
             if (key == "__metadata__") continue;
             require(index.is_null() || index.at(key) == file.filename().string(), "wrong shard for " + key);
             const auto& range = entry.at("data_offsets");
-            const auto& shape = entry.at("shape");
+            const auto& dims = entry.at("shape");
             const std::string dtype = entry.at("dtype");
-            require((dtype == "BF16" || (this->shape.w8 && (dtype == "I8" || dtype == "F32"))) &&
+            require((dtype == "BF16" || (shape.w8 && (shape.compressed
+                        ? (dtype == "I32" || dtype == "I64") : (dtype == "I8" || dtype == "F32")))) &&
                     range.is_array() && range.size() == 2 &&
                     range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
-                    shape.is_array() && (shape.size() == 1 || shape.size() == 2), "invalid dense tensor " + key);
-            size_t start = range[0], end = range[1], size = dtype == "I8" ? 1 : dtype == "F32" ? 4 : 2;
-            for (const auto& d : shape) size *= dimension(d, 524288);
+                    dims.is_array() && (dims.size() == 1 || dims.size() == 2), "invalid dense tensor " + key);
+            size_t start = range[0], end = range[1], size = dtype == "I8" ? 1 : dtype == "BF16" ? 2 : dtype == "I64" ? 8 : 4;
+            for (const auto& d : dims) size *= dimension(d, 524288);
             require(end <= bytes - header - 8 && end > start && end - start == size &&
                     spans.emplace(start, end).second, "invalid tensor range " + key);
-            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, shape, dtype}).second,
+            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, dims, dtype}).second,
                     "duplicate tensor " + key);
         }
         size_t cursor = 0;
@@ -153,8 +178,25 @@ public:
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
         auto projection = [&](const std::string& name, Json dims) {
             if (!s.w8) { get(name,dims); return; }
-            const auto& t = get(name);
             const auto& scale = row_scale(name);
+            if (s.compressed) {
+                const auto& t = tensors.at(name+".weight_packed");
+                const auto& shape_tensor = tensors.at(name+".weight_shape");
+                const unsigned rows = dims.at(0), cols = dims.at(1);
+                require(t.dtype == "I32" && cols%4 == 0 && t.shape == Json::array({rows,cols/4}) &&
+                        scale.dtype == "BF16" && scale.shape == Json::array({rows,1}) &&
+                        shape_tensor.dtype == "I64" && shape_tensor.shape == Json::array({2}),
+                        "invalid compressed W8 projection " + name);
+                std::ifstream input(shape_tensor.file,std::ios::binary);
+                int64_t original[2];
+                input.seekg(shape_tensor.offset);
+                require(input.read(reinterpret_cast<char*>(original),sizeof(original)) &&
+                        original[0] == rows && original[1] == cols, "invalid original shape " + name);
+                // Only codes and expanded FP32 scales reside on device.
+                weight_bytes = weight_bytes - shape_tensor.bytes - scale.bytes + rows*sizeof(float);
+                return;
+            }
+            const auto& t = get(name);
             require(t.dtype == "I8" && t.shape == dims && scale.dtype == "F32" &&
                     scale.shape == Json::array({dims.at(0),1}), "invalid W8 projection " + name);
         };
@@ -173,7 +215,7 @@ public:
             projection(p+"mlp.gate_proj", {s.inner,s.hidden});
             projection(p+"mlp.down_proj", {s.hidden,s.inner});
         }
-        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm + 7*s.w8),
+        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm + 7*s.w8 + 7*s.compressed),
                 "unsupported extra tensors");
     }
     const Tensor& row_scale(const std::string& name) const {
@@ -181,6 +223,8 @@ public:
     }
     const Tensor& get(const std::string& name, Json expected = nullptr) const {
         auto it = tensors.find(name + ".weight");
+        if (it == tensors.end() && shape.compressed && expected.is_null())
+            it = tensors.find(name + ".weight_packed");
         require(it != tensors.end() && (expected.is_null() || (it->second.dtype == "BF16" && it->second.shape == expected)),
                 "missing or incompatible tensor " + name);
         return it->second;

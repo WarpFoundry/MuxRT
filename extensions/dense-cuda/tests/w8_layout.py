@@ -8,19 +8,25 @@ import sys
 from tempfile import TemporaryDirectory
 
 
-def inspect(plugin, root, config, tensors, valid):
+def inspect(plugin, root, config, tensors, valid, corrupt=False):
     (root/"config.json").write_text(json.dumps(config))
     entries = {}
     size = 0
     for name, (dtype, dims) in tensors.items():
-        end = size + math.prod(dims)*{"BF16": 2, "F32": 4, "I8": 1}[dtype]
+        end = size + math.prod(dims)*{"BF16": 2, "F32": 4, "I8": 1, "I32": 4, "I64": 8}[dtype]
         entries[name] = dict(dtype=dtype, shape=dims, data_offsets=[size, end])
         size = end
     header = json.dumps(entries).encode()
     with (root/"model.safetensors").open("wb") as f:
         f.write(struct.pack("<Q", len(header)))
         f.write(header)
-        f.truncate(f.tell()+size)
+        base = f.tell()
+        f.truncate(base+size)
+        for key, entry in entries.items():
+            if key.endswith("_shape"):
+                rows, width = tensors[key.removesuffix("_shape")+"_packed"][1]
+                f.seek(base+entry["data_offsets"][0])
+                f.write(struct.pack("<qq", rows, width*4+int(corrupt)))
     run = subprocess.run([plugin/"worker", "--inspect", root, plugin/"plugin.json"],
                          capture_output=True, text=True)
     if run.returncode != (0 if valid else 1):
@@ -51,6 +57,28 @@ def test(plugin, root):
     for key, replacement in [(stem, ("BF16", [64, 128])), (stem+"_scale", ("F32", [1, 64])),
                              (stem+"_scale", ("BF16", [64, 1])), ("model.norm.weight", ("I8", [64]))]:
         inspect(plugin, root, config, {**tensors, key: replacement}, False)
+    packed = {}
+    for key, (dtype, dims) in tensors.items():
+        if dtype == "I8":
+            packed[key+"_packed"] = ("I32", [dims[0], dims[1]//4])
+            packed[key+"_shape"] = ("I64", [2])
+        else:
+            packed[key] = ("BF16", dims)
+    weights = dict(num_bits=8, type="int", symmetric=True, strategy="channel", group_size=None, dynamic=False)
+    group = dict(targets=["Linear"], weights=weights, input_activations=None, output_activations=None, format=None)
+    layout = dict(quant_method="compressed-tensors", format="pack-quantized", quantization_status="compressed",
+                  ignore=["lm_head"], config_groups=dict(group_0=group), kv_cache_scheme=None,
+                  global_compression_ratio=None, moe_sparsity_config=None)
+    cfg = dict(config, quantization_config=layout)
+    inspect(plugin, root, cfg, packed, True)
+    inspect(plugin, root, cfg, packed, False, corrupt=True)
+    inspect(plugin, root, cfg, {**packed, stem+"_scale": ("F32", [64, 1])}, False)
+    for change in (dict(symmetric=False), dict(strategy="group"), dict(group_size=128), dict(num_bits=4)):
+        group["weights"] = dict(weights, **change)
+        inspect(plugin, root, cfg, packed, False)
+    group["weights"] = weights
+    group["input_activations"] = weights
+    inspect(plugin, root, cfg, packed, False)
     del tensors[stem+"_scale"]
     inspect(plugin, root, config, tensors, False)
 

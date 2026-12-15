@@ -26,13 +26,16 @@ def kernel():
         raise ValueError("unexpected decode sample")
 
 
-def compare(mode, model):
+def compare(mode, model, *, candidate=None):
     before, after = GRANTS[mode]
+    runs = [(DATA, BINARY, before), (TABLE, WORKER, after)]
+    if candidate:
+        runs.append(candidate)
     for quality, held in ((False, False), (True, False), (True, True)):
         panel = schedule(model, quality, holdout=held)
         name = "quality-final" if quality else "timing-final"
         outputs = []
-        for folder, binary, budget in ((DATA, BINARY, before), (TABLE, WORKER, after)):
+        for folder, binary, budget in runs:
             path = folder/"holdout" if held else folder
             data = read(path, mode+"-"+name)
             config = {k: v for k, v in data.items() if k not in ("worker", "resident", "trials")}
@@ -43,13 +46,13 @@ def compare(mode, model):
             metrics, tokens = audit(mode, name, panel, candidate=path, worker=binary,
                                     bf16_cap=256, resident=budget)
             outputs.append(tokens)
-        if outputs[0] != outputs[1]:
+        if any(stream != outputs[0] for stream in outputs[1:]):
             raise ValueError("changed token stream")
         if not quality:
             settings = dict(controls=FOLDER, full_reduction=True) if mode == "bf16" else {}
             rates, reference = audit(mode, "vllm-0", panel, **settings)
-            print(mode, "resident MiB", before, after, "cached", metrics, "vLLM", rates)
-            if outputs[1] != reference or any(metrics[k] <= rates[k] for k in
+            print(mode, "resident MiB", [run[2] for run in runs], "current", metrics, "vLLM", rates)
+            if outputs[-1] != reference or any(metrics[k] <= rates[k] for k in
                                              ("incoming_tokens_per_s", "ongoing_tokens_per_s")):
                 raise ValueError("timing tokens or throughput failed")
         else:

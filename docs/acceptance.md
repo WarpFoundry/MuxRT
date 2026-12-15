@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [shared activation workspace](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/README.md)
+lowered the combined resident grant by 242 MiB for co-resident Qwen3-4B
+BF16 and NVFP4 on RTX 5060 Ti. Both precisions matched the previous
+worker at 14 boundary sizes and on all 256 quality streams. Two
+full 1,024-token prompts also resumed together after a four-layer pause.
+
 The [shared rotary table replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/README.md)
 reduced isolated BF16 and NVFP4 resident grants by 15 and 16 MiB
 respectively. All 256 quality streams matched the prior worker.

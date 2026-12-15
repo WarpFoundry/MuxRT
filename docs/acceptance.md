@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## On-demand and resident performance against vLLM
+
+On an RTX 5060 Ti with stock Qwen3-0.6B, a fresh MuxRT process completed 16 sequential 64-token requests in 6.49 s versus 15.15 s for vLLM 0.35.0. Resident throughput was lower at 180 versus 280 tokens/s. [Protocol, raw outputs and independent numerical checks](../replays/evidence/native-stock/README.md)
+
 ## Native stock checkpoints
 
 The standalone archive ran three unmodified BF16 checkpoints through two removable profiles. The shared service reproduced 1,024 serial output tokens in batches. Seven of 16 continuations also matched the historical backend exactly. [Independent CPU checks and comparison](../replays/evidence/native-checkpoint/README.md)

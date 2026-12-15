@@ -1,0 +1,4 @@
+{"id": "MMLU-Pro/2147", "index": 19, "native": 14374, "external": 334, "fp64": 14374}
+{"id": "CMRC2018/TRAIN_2100_QUERY_1", "index": 22, "native": 151645, "external": 18493, "fp64": 151645}
+{"id": "CrossWOZ/7588", "index": 38, "native": 2303, "external": 70589, "fp64": 2303}
+{"id": "CrossWOZ/10917", "index": 0, "native": 22, "external": 12, "fp64": 22}

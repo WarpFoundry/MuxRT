@@ -53,7 +53,10 @@ a packed page-ID view. Decode batches can contain two requests. The shared
 scheduler owns admission and can reduce concurrency. The CUDA worker reserves
 weight bytes, both cache planes for every layer and 768 MiB of headroom. The
 CPU reservation describes the worker, excluding the client and disk cache.
-This is a portable reference path with no throughput target.
+Aligned BF16 matrices are rearranged in GPU memory during load. Each warp
+reads eight weights per lane at once and reuses the row for up to eight
+input tokens. Other widths retain the scalar path. Disk weights are unchanged.
+See the [session and resident benchmarks](../../replays/evidence/native-stock/README.md).
 
 ## Verification
 
@@ -64,6 +67,7 @@ using serial dense FP64 attention and an independent CPU forward. It shares
 the checked tensor reader with the worker.
 
 ```sh
+python3 -m tests.plugins.native_paged_attention  # optional development harness
 export MUXRT_CACHE="$HOME/.cache/muxrt/.muxrt-cache"
 extensions/dense-cuda/tests/check.sh "$APP" ~/models/Qwen3-0.6B qk-norm
 extensions/dense-cuda/tests/check.sh "$APP" ~/models/Qwen3-4B qk-norm

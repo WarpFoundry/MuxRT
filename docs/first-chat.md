@@ -98,7 +98,8 @@ For repeated requests, `muxrt transcribe MODEL -` holds the model in memory.
 Write a little-endian 32-bit byte count followed by that many raw PCM bytes
 per recording to standard input. Read one JSON line with `text` and
 `truncated` for each request. Each recording starts with fresh decoder
-state. Close the input stream to end the process.
+state. Exact all-zero PCM returns empty text. Other quiet or noisy
+recordings may still yield words. Close the input stream to end the process.
 
 ## Generate a 512 × 512 PNG from text
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "network.cuh"
 #include "../cuda-common/media.hpp"
 #include <muxrt/model_worker.hpp>
@@ -26,6 +27,11 @@ class Model final:public muxrt::Model {
         Json step() override {
             if(!pcm.empty()) {
                 owner.network.encode(pcm);
+                // Digital silence contains no speech. Preserve the encoder work
+                // record and avoid inventing words from the decoder prior.
+                if (std::all_of(pcm.begin(), pcm.end(), [](uint8_t b){ return b==0; }))
+                    return {{"phase","encode_audio"},{"work",{{"unit","frames"},{"count",3000}}},
+                            {"output",{{"token_ids",Json::array()},{"truncated",false}}}};
                 pcm.clear();
                 return {{"phase","encode_audio"},{"work",{{"unit","frames"},{"count",3000}}},
                         {"next_phase","decode"}};

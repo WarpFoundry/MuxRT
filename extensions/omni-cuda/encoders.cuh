@@ -22,19 +22,12 @@ struct Encoders {
     float* features=nullptr;
 
     Encoders(const Weights& cp, ProgramMemory* pool) {
-        std::vector<char> staging(8<<20);
+        Uploads uploads;
         auto load=[&](string key,Json dims,int width=0)->Matrix {
             const auto& tensor=cp.tensor(key,dims);
             if (!pool) return nullptr;
             auto ptr=static_cast<Weight*>(pool->take(tensor.bytes,key));
-            std::ifstream file(tensor.file,std::ios::binary);
-            file.seekg(tensor.offset);
-            for (size_t i=0;i<tensor.bytes;i+=staging.size()) {
-                size_t len=std::min(staging.size(),tensor.bytes-i);
-                require(bool(file.read(staging.data(),len)),"short tensor "+key);
-                check(cudaMemcpy(ptr+i/2,staging.data(),len,cudaMemcpyHostToDevice));
-            }
-            if (width && packed(width)) pack<<<tensor.bytes/512,256>>>(ptr);
+            uploads.add(tensor,ptr,width && packed(width));
             return ptr;
         };
         auto fc=[&](string p,int in,int out,bool bias=true,Json dims=nullptr) {
@@ -50,12 +43,7 @@ struct Encoders {
                 size_t bytes=size_t(rows)*pitch*sizeof(Weight);
                 auto ptr=static_cast<Weight*>(pool->take(bytes,key));
                 check(cudaMemset(ptr,0,bytes));
-                staging.resize(std::max(staging.size(),size_t(tensor.bytes)));
-                std::ifstream file(tensor.file,std::ios::binary);
-                file.seekg(tensor.offset);
-                require(bool(file.read(staging.data(),tensor.bytes)),"short tensor "+key);
-                check(cudaMemcpy2D(ptr,pitch*2,staging.data(),width*2,width*2,out,cudaMemcpyHostToDevice));
-                if(packed(pitch)) pack<<<bytes/512,256>>>(ptr);
+                uploads.add(tensor,ptr,packed(pitch),width*2,pitch*2);
                 return ptr;
             };
             auto matrix=padded(name+".weight",{out,in},in,stride);
@@ -95,6 +83,7 @@ struct Encoders {
         fc("visual.merger.mlp.2",5120,2048);
         fc("audio_tower.proj",1280,2048);
         if (!pool) return;
+        uploads.finish();
         auto buf=[&](size_t n) { return static_cast<float*>(pool->take(n*4,"encoder")); };
         spectrum.load([&](size_t n,const char* label){return pool->take(n,label);},mel_filters());
         features=buf(400*128);

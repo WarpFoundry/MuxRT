@@ -2,7 +2,7 @@
 #include "checkpoint.hpp"
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
-#include "ops.cuh"
+#include "upload.cuh"
 #include "greedy.cuh"
 #include "decode_graph.cuh"
 
@@ -35,23 +35,12 @@ public:
           s(cp.shape), correct_prefill(correct) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.chunk, "unsupported deployment profile");
-        std::vector<char> staging(8*1024*1024);
+        Uploads uploads;
         auto load = [&](const std::string& name) -> Matrix {
             const auto& tensor = cp.get(name);
-            std::ifstream stream(tensor.file, std::ios::binary);
-            stream.seekg(tensor.offset);
-            auto* dst = static_cast<char*>(pool.take(tensor.bytes, name));
-            for (size_t start = 0; start < tensor.bytes;) {
-                size_t n = std::min(staging.size(), tensor.bytes - start);
-                require(bool(stream.read(staging.data(), n)), "short tensor read " + name);
-                check(cudaMemcpy(dst+start, staging.data(), n, cudaMemcpyHostToDevice));
-                start += n;
-            }
-            if (tensor.shape.size() == 2 && packed(tensor.shape[1].template get<unsigned>())) {
-                pack<<<tensor.bytes/512,256>>>(reinterpret_cast<Weight*>(dst));
-                check(cudaGetLastError());
-            }
-            return reinterpret_cast<Matrix>(dst);
+            auto* dst = static_cast<Weight*>(pool.take(tensor.bytes, name));
+            uploads.add(tensor,dst,tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
+            return dst;
         };
         auto buffer = [&](size_t n) {
             return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
@@ -68,6 +57,7 @@ public:
                 load(p+"mlp.gate_proj"), load(p+"mlp.up_proj"), load(p+"mlp.down_proj"),
                 buffer(s.cache_elements()), buffer(s.cache_elements())});
         }
+        uploads.finish();
         x = buffer(batch*s.hidden);
         normalized = buffer(batch*s.hidden);
         q = buffer(batch*s.q_size());

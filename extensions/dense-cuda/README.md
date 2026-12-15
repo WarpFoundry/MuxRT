@@ -60,7 +60,12 @@ SmolLM2-Instruct's Llama layout and chat format. Do not infer compatibility
 with all Llama checkpoints from an architecture name. The loader requires
 BF16 rank-one and rank-two tensors, bias-free projections, standard split-half
 RoPE and SiLU. It checks offsets and exact required parameter shapes before
-loading weights through an 8 MiB staging buffer. Activations and the paged KV
+loading weights. Dense and Omni reserve destinations on the worker thread,
+then dispatch file ranges in offset order to at most four readers. Each
+reader uses up to 4 MiB of host staging memory. The loader falls back to
+pageable buffers if pinned allocation runs out of memory. After the readers
+finish, the worker packs tiles in place and releases the staging buffers.
+Activations and the paged KV
 cache are FP32. `model.embed_tokens` supplies the readout when embeddings are tied.
 
 The native generation runner owns two sessions, 1,024 positions per session,
@@ -113,3 +118,16 @@ extensions/dense-cuda/tests/check.sh "$APP" ~/models/SmolLM2-135M-Instruct plain
 
 See the [hardware replay](../../replays/evidence/native-checkpoint/README.md)
 for the original inputs, measured discrepancies and the two-session check.
+
+## CUDA upload test
+
+From the repository root, with the CUDA toolkit and nlohmann/json available,
+run the multi-chunk pitched copy, tile layout and truncated input checks.
+
+```sh
+work=$(mktemp -d)
+nvcc -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_80 \
+  -Isrc/plugins/devices/cuda/native/include -Isrc/platform/native/include \
+  extensions/dense-cuda/tests/upload.cu -o "$work/upload-test"
+"$work/upload-test" "$work/input.bin"
+```

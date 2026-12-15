@@ -232,7 +232,8 @@ class Plan {
     // cuBLAS may change the reduction order at small M. Compare each
     // shape on its first long prefill and retain the decision locally.
     enum class Tail : unsigned char { unknown, full, compact };
-    Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
+    Tail reductions[Shape::sessions][Shape::span*Shape::sessions+1]={};
+    unsigned cache_tokens=0;
     const float2* rotary=nullptr;
     bool full_bf16=false, dual_decode=false;
     muxrt::cuda::Bf16Gemm gemm;
@@ -242,8 +243,9 @@ class Plan {
 public:
     template<class Layers>
     void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
-        auto table=static_cast<float2*>(pool.take(Shape::rotary_bytes,"rotary coefficients"));
-        coefficients<<<Shape::context,64>>>(theta,table);
+        auto table=static_cast<float2*>(pool.take(shape.rotary_bytes(),"rotary coefficients"));
+        cache_tokens=shape.context;
+        coefficients<<<cache_tokens,64>>>(theta,table);
         check(cudaGetLastError());
         rotary=table;
         // cuBLAS can reduce partial sums in BF16 at widths 17-20.
@@ -304,7 +306,7 @@ public:
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
                 positions,eps,rotary);
             check(muxrt::cuda::bf16_split_decode<2>(positions,pages,q,k,v,keys,values,
-                context,8,Shape::context,stage,Shape::context*Shape::sessions*qd/2,nullptr,n,
+                context,8,cache_tokens,stage,Shape::span*Shape::sessions*qd/2,nullptr,n,
                 muxrt::cuda::bf16_detail::ScalarStore{},muxrt::cuda::DecodeSplit::fixed_eight));
         } else {
             append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
@@ -451,11 +453,11 @@ public:
         }
         if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
-            constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
+            constexpr size_t elements=Shape::span*Shape::sessions*qd*sizeof(B)/sizeof(float);
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
             auto split=[&](auto dest,auto... options) {
                 check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
-                      static_cast<B*>(b.values),dest,8,Shape::context,reinterpret_cast<float*>(scratch),
+                      static_cast<B*>(b.values),dest,8,cache_tokens,reinterpret_cast<float*>(scratch),
                       elements,nullptr,n,options...));
             };
 #ifdef MUXRT_DENSE_NVFP4
@@ -489,7 +491,7 @@ public:
             // The second output moves to slot one in a compact tail.
             const unsigned target=compact && single ? 1 : single;
             check(muxrt::cuda::bf16_split_decode(positions+single,pages,q,k,v,static_cast<B*>(b.keys),
-                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+target*qd,8,Shape::context,
+                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+target*qd,8,cache_tokens,
                   reinterpret_cast<float*>(scratch),muxrt::cuda::split_elements(8)));
         }
         if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));

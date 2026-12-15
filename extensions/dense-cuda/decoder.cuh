@@ -99,7 +99,7 @@ class Decoder : public llm::Generation {
 public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
-        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
+        : Generation({cp.shape.vocab, cp.shape.context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
           s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&

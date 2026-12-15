@@ -54,10 +54,10 @@ void verify(unsigned start,unsigned n) {
         auto launch=[&](unsigned context,size_t capacity) {
             return bf16_split_decode<Group>(pos,ids,q,keys+last,values+last,k,v,out,K,context,parts,capacity);
         };
-        if (launch(1025,elements)!=cudaErrorInvalidValue ||
+        if (launch(4097,elements)!=cudaErrorInvalidValue ||
             launch(1024,elements-1)!=cudaErrorInvalidValue)
             throw std::runtime_error("invalid split launch accepted");
-        check(launch(1024,elements));
+        check(launch(start<1024 ? 1024 : 4096,elements));
         check(cudaDeviceSynchronize());
         for (unsigned i=0;i<pages*16*K*D;++i)
             if ((std::isfinite(keys[i]) && float(k[i])!=keys[i]) ||
@@ -172,9 +172,9 @@ void verify_pair(unsigned boundary, unsigned second) {
 }
 
 // Peer completion must not change the attention reduction on a live row.
-template<unsigned Group>
+template<unsigned Group,unsigned T=1024>
 void verify_decode_width() {
-    constexpr unsigned K=2,H=Group*K,D=128,T=1024;
+    constexpr unsigned K=2,H=Group*K,D=128;
     constexpr size_t capacity=2*split_elements<Group>(K);
     auto pos=alloc<Position>(2);
     auto ids=alloc<uint32_t>(2*T/16);
@@ -218,6 +218,9 @@ void verify_decode_width() {
 int main() {
     verify_decode_width<4>();
     verify_decode_width<2>();
+    verify_decode_width<4,4096>();
+    verify_decode_width<2,4096>();
+    verify<128,false,false,true>(4063,33);
     verify_pair<16,2>(1,17);
     verify_pair<16,2>(31,721);
     verify_pair<16,2>(721,31);
@@ -234,7 +237,7 @@ int main() {
     verify_pair<32>(31,721);
     verify_pair<32>(721,31);
     verify_pair<32>(384,384);
-    for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
+    for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023,1024,1152,2047,2048,3072,4094,4095})
     {
         verify<128,false,true,false,true>(start,1);
         verify<128,false,true,false,true,2>(start,1);

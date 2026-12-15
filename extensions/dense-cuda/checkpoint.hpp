@@ -115,7 +115,8 @@ struct Shape {
     bool quantized(const std::string& name) const {
         return w8 && !bf16_projections.count(name);
     }
-    static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
+    static constexpr unsigned span = 1024, sessions = 2, chunk = 256, page = 16;
+    unsigned context = span;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
     size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }
@@ -146,9 +147,9 @@ struct Shape {
         if (fp4) return 320;
         return pair_layers == layers ? 256 : 128;
     }
-    unsigned window() const { return full_window() ? context : chunk; }
+    unsigned window() const { return full_window() ? span : chunk; }
     size_t rows() const { return size_t(window()) * sessions; }
-    static constexpr size_t rotary_bytes = size_t(context)*128*sizeof(float);
+    size_t rotary_bytes() const { return size_t(context)*128*sizeof(float); }
 
     // Capacities in float words, shared by inspection and the actual pool.
     // Only full-window shapes use this layout. Span Q and attention are
@@ -189,7 +190,7 @@ struct Shape {
 #endif
         // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return gemm + (full_window() ? rotary_bytes : 0) + tile_bytes() + pair_bytes()
+        return gemm + (full_window() ? rotary_bytes() : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
@@ -252,6 +253,11 @@ struct Shape {
             }
             require(matched == bf16_projections.size() && matched < 7*layers,
                     "expected exact projection names and at least one W8 projection");
+        }
+        if (plugin.contains("context_tokens")) {
+            context=dimension(plugin.at("context_tokens"),4096);
+            require(context==span || ((context==2048 || context==4096) && full_window()),
+                    "extended context requires the BF16 KV plan and 2048 or 4096 tokens");
         }
         require(config.at("architectures") == Json::array({plugin.at("architecture")}) &&
                 config.at("model_type") == plugin.at("model_type"), "incompatible architecture");
@@ -435,7 +441,7 @@ public:
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
         const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
         Json description={{"files", files}, {"target", {
-            {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", shape.window()},
+            {"max_sessions", Shape::sessions}, {"context", shape.context}, {"chunk", shape.window()},
             {"step_batch", {{"generate", Shape::sessions}}},
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}

@@ -12,11 +12,13 @@ def verify(plugin, bf16, fp4, small, folder):
     descriptor = json.loads(installed.read_text())
     assert descriptor["bf16_reduction"] == "auto"
 
-    def inspect(model, policy, error=None, env=None):
+    def inspect(model, policy, error=None, env=None, context=None):
         profile = installed
-        if policy != "auto":
+        if policy != "auto" or context is not None:
             profile = folder/"plugin.json"
             config = descriptor.copy()
+            if context is not None:
+                config["context_tokens"] = context
             if policy is None:
                 del config["bf16_reduction"]
             else:
@@ -29,6 +31,17 @@ def verify(plugin, bf16, fp4, small, folder):
             return
         result.check_returncode()
         return json.loads(result.stdout)["target"]
+
+    for model in (bf16, fp4, small):
+        original = inspect(model, "auto")
+        assert original == inspect(model, "auto", context=1024)
+        previous = original["resident_mib"]["$device"]
+        for size in (2048, 4096):
+            target = inspect(model, "auto", context=size)
+            assert target["context"] == size and target["chunk"] == 1024
+            assert target["resident_mib"]["$device"] > previous
+            previous = target["resident_mib"]["$device"]
+    inspect(bf16, "auto", "extended context requires", context=3072)
 
     full = inspect(bf16, "auto")
     assert full["worker_options"]["bf16_reduction"] == "full"

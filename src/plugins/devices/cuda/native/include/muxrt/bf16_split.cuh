@@ -7,7 +7,7 @@
 namespace muxrt::cuda::bf16_detail {
 // Each CTA handles one partition of a KV head. Two or four warps reuse its
 // staged pages. Only the final segment writes the current cache entry.
-template<unsigned Parts,unsigned Group=4>
+template<unsigned Parts,unsigned Group=4,bool MultiTile=(Parts==4)>
 __global__ void partial(const Position* pos,const uint32_t* ids,const float* query,
                         B* keys,B* values,const float* k,const float* v,float* parts) {
     constexpr unsigned D=128;
@@ -84,7 +84,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         A weights[8];
         const float factor=1.4426950408889634f*rsqrtf(float(D));
         const float shift=top*factor;
-        if constexpr (Parts==4) {
+        if constexpr (MultiTile) {
             const float scale=peak==-CUDART_INF_F ? 0.f : exp2f((peak-top)*factor);
             sum*=scale;
             for(auto& f:acc) for(int b=0;b<2;++b) f.x[b]*=scale;
@@ -105,7 +105,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
             auto value=read<true>(cell(i*16+lane%16,j*8));
             dot(acc[j],weights[i],value);
         }
-        if constexpr (Parts==4) __syncthreads();
+        if constexpr (MultiTile) __syncthreads();
     }
     for(int step=2;step;step/=2) sum+=__shfl_xor_sync(0xffffffff,sum,step);
     parts+=(blockIdx.x*gridDim.y*Group+h)*132;
@@ -190,20 +190,25 @@ inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,c
                                      unsigned sequences=1,Store store={},
                                      DecodeSplit policy=DecodeSplit::by_width) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||
-        !kv || kv>65535 || !context || context>1024 || !sequences || sequences>2 ||
+        !kv || kv>65535 || !context || context>4096 || !sequences || sequences>2 ||
         elements<sequences*split_elements<Group>(kv))
         return cudaErrorInvalidValue;
-    auto launch=[&](auto count) {
+    auto launch=[&](auto count,auto multi) {
         constexpr unsigned parts_count=decltype(count)::value;
-        bf16_detail::partial<parts_count,Group><<<dim3(std::min(parts_count,(context+127)/128),kv,sequences),Group*32,0,stream>>>(
+        bf16_detail::partial<parts_count,Group,decltype(multi)::value><<<dim3(std::min(parts_count,(context+127)/128),kv,sequences),Group*32,0,stream>>>(
             pos,pages,query,keys,values,k,v,parts);
         auto status=cudaGetLastError();
         if(status!=cudaSuccess) return status;
         bf16_detail::merge<parts_count><<<dim3(kv*Group,sequences),128/Store::width,0,stream>>>(pos,parts,out,store);
         return cudaGetLastError();
     };
-    if (sequences==1 || policy==DecodeSplit::fixed_eight)
-        return launch(std::integral_constant<unsigned,8>{});
-    return launch(std::integral_constant<unsigned,4>{});
+    if (sequences==1 || policy==DecodeSplit::fixed_eight) {
+        // Above eight tiles each partition can reuse shared staging.
+        // Rescale the running softmax and fence all warps between tiles.
+        using Eight=std::integral_constant<unsigned,8>;
+        if (context>1024) return launch(Eight{},std::true_type{});
+        return launch(Eight{},std::false_type{});
+    }
+    return launch(std::integral_constant<unsigned,4>{},std::true_type{});
 }
 } // namespace muxrt::cuda

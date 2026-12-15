@@ -5,6 +5,24 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Optional longer context
+
+For the Qwen3 BF16 KV plans, including 4B NVFP4, set
+`"context_tokens": 2048` or `"context_tokens": 4096` in the qk-norm
+plugin.json before import. To keep the installed profile unchanged,
+copy the qk-norm directory into an empty directory and point
+`MUXRT_MODEL_PLUGINS` at that parent. Reimport the model to recompute
+the memory plan. Omitting the field keeps 1024 tokens per session.
+Inspection rejects unsupported sizes and checks the checkpoint's
+maximum position count.
+
+The plugin owns the rotary table and KV storage for both sessions.
+Only those tables and page IDs grow with context. Each prefill span
+still holds at most 1024 rows per session. At 4096 the 4B KV pool
+uses 1152 MiB across two sessions. Decode reuses the same partial
+buffers and merges up to four 128-token tiles per partition with
+eight partitions (eight tiles with four partitions).
+
 ## Full-window Qwen3-0.6B BF16
 
 The tied 28-layer shape with 1024 hidden channels, a 3072-channel MLP

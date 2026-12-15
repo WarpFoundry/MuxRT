@@ -1,0 +1,30 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -70 +70 @@
+-        auto load = [&](const std::string& name) -> Weight* {
++        auto load = [&](const std::string& name, bool reorder=true) -> Weight* {
+@@ -73 +73 @@
+-            uploads.add(tensor,dst,tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
++            uploads.add(tensor,dst,reorder && tensor.shape.size()==2 && packed(tensor.shape[1].template get<unsigned>()));
+@@ -89 +89 @@
+-            return {load(name)};
++            return {load(name,false)};
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -69 +69 @@
+-                    sums[t] += a * x[t*in+i+k*32+threadIdx.x];
++                    sums[t] += a * x[t*in+i+(W8 ? k*32+threadIdx.x : threadIdx.x*8+k)];
+@@ -143 +143 @@
+-            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            if (packed(in)) split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+@@ -147 +147 @@
+-            if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            if (packed(in)) split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+@@ -163 +163 @@
+-    split<true,Correct><<<padded/256,256>>>(x,scratch,n*h,padded);
++    split<false,Correct><<<padded/256,256>>>(x,scratch,n*h,padded);
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -150 +150 @@
+-            const unsigned dest=t*inner+c/256*256+c%32*8+c%256/32;
++            const unsigned dest=t*inner+c;

@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 accumulation order
+
+The [column-order experiment](../replays/evidence/agent-mix/column-order/README.md)
+matched Torch BF16 outputs on all 24 projection arrays with reduced
+precision matmul reductions disabled. The same setting was verified
+inside the vLLM worker. MuxRT matched three development panel scores
+but trailed 180 to 181 on the fourth. BF16 acceptance remains open.
+
 ## Matched inference settings
 
 The [Qwen3-4B comparison](../replays/evidence/agent-mix/matched-bf16/README.md)

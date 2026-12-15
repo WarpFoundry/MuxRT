@@ -1,0 +1,367 @@
+{
+  "torch": "2.14.0+cu130",
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "reduced": true,
+  "results": [
+    {
+      "rows": 33,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 73137,
+        "max_error": 0.03125,
+        "mean_error": 0.0013963496312499046
+      },
+      "packed": {
+        "different": 73134,
+        "max_error": 0.03125,
+        "mean_error": 0.001396296313032508
+      }
+    },
+    {
+      "rows": 65,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 116,
+        "max_error": 0.015625,
+        "mean_error": 2.8698352139144845e-07
+      }
+    },
+    {
+      "rows": 128,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 207,
+        "max_error": 0.015625,
+        "mean_error": 2.6096876126757707e-07
+      }
+    },
+    {
+      "rows": 156,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 299,
+        "max_error": 0.0078125,
+        "mean_error": 3.0168186526680074e-07
+      }
+    },
+    {
+      "rows": 207,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 393,
+        "max_error": 0.015625,
+        "mean_error": 3.0276922302618914e-07
+      }
+    },
+    {
+      "rows": 256,
+      "cols": 6144,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 487,
+        "max_error": 0.015625,
+        "mean_error": 3.1175659387372434e-07
+      }
+    },
+    {
+      "rows": 33,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 38347,
+        "max_error": 0.0625,
+        "mean_error": 0.00234100129455328
+      },
+      "packed": {
+        "different": 38347,
+        "max_error": 0.0625,
+        "mean_error": 0.002341002691537142
+      }
+    },
+    {
+      "rows": 65,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 59839,
+        "max_error": 0.0625,
+        "mean_error": 0.0016577386995777488
+      },
+      "packed": {
+        "different": 59839,
+        "max_error": 0.0625,
+        "mean_error": 0.0016577687347307801
+      }
+    },
+    {
+      "rows": 128,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 118026,
+        "max_error": 0.0625,
+        "mean_error": 0.0016406768700107932
+      },
+      "packed": {
+        "different": 118025,
+        "max_error": 0.0625,
+        "mean_error": 0.00164063461124897
+      }
+    },
+    {
+      "rows": 156,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 143845,
+        "max_error": 0.0625,
+        "mean_error": 0.0016521213110536337
+      },
+      "packed": {
+        "different": 143848,
+        "max_error": 0.0625,
+        "mean_error": 0.0016521853394806385
+      }
+    },
+    {
+      "rows": 207,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 238214,
+        "max_error": 0.125,
+        "mean_error": 0.002308509312570095
+      },
+      "packed": {
+        "different": 238206,
+        "max_error": 0.125,
+        "mean_error": 0.0023084417916834354
+      }
+    },
+    {
+      "rows": 256,
+      "cols": 2560,
+      "width": 4096,
+      "original": {
+        "different": 235918,
+        "max_error": 0.0625,
+        "mean_error": 0.0016468979883939028
+      },
+      "packed": {
+        "different": 235923,
+        "max_error": 0.0625,
+        "mean_error": 0.0016468953108415008
+      }
+    },
+    {
+      "rows": 33,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 187,
+        "max_error": 0.015625,
+        "mean_error": 2.6462757318768126e-07
+      }
+    },
+    {
+      "rows": 65,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 401,
+        "max_error": 0.015625,
+        "mean_error": 3.128754428871616e-07
+      }
+    },
+    {
+      "rows": 128,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 790,
+        "max_error": 0.015625,
+        "mean_error": 3.2133840477399644e-07
+      }
+    },
+    {
+      "rows": 156,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 973,
+        "max_error": 0.015625,
+        "mean_error": 2.9049735417174816e-07
+      }
+    },
+    {
+      "rows": 207,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 1274,
+        "max_error": 0.015625,
+        "mean_error": 3.3104828389696195e-07
+      }
+    },
+    {
+      "rows": 256,
+      "cols": 19456,
+      "width": 2560,
+      "original": {
+        "different": 0,
+        "max_error": 0.0,
+        "mean_error": 0.0
+      },
+      "packed": {
+        "different": 1635,
+        "max_error": 0.015625,
+        "mean_error": 3.304374445178837e-07
+      }
+    },
+    {
+      "rows": 33,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 42811,
+        "max_error": 0.0625,
+        "mean_error": 0.004633932840079069
+      },
+      "packed": {
+        "different": 42811,
+        "max_error": 0.0625,
+        "mean_error": 0.004633919335901737
+      }
+    },
+    {
+      "rows": 65,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 83655,
+        "max_error": 0.125,
+        "mean_error": 0.004592461045831442
+      },
+      "packed": {
+        "different": 83661,
+        "max_error": 0.125,
+        "mean_error": 0.004592719487845898
+      }
+    },
+    {
+      "rows": 128,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 165345,
+        "max_error": 0.0625,
+        "mean_error": 0.004639938473701477
+      },
+      "packed": {
+        "different": 165339,
+        "max_error": 0.0625,
+        "mean_error": 0.004639823921024799
+      }
+    },
+    {
+      "rows": 156,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 142138,
+        "max_error": 0.0625,
+        "mean_error": 0.0026523193810135126
+      },
+      "packed": {
+        "different": 142149,
+        "max_error": 0.0625,
+        "mean_error": 0.002652616472914815
+      }
+    },
+    {
+      "rows": 207,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 238399,
+        "max_error": 0.125,
+        "mean_error": 0.003809388028457761
+      },
+      "packed": {
+        "different": 238418,
+        "max_error": 0.125,
+        "mean_error": 0.003809691173955798
+      }
+    },
+    {
+      "rows": 256,
+      "cols": 2560,
+      "width": 9728,
+      "original": {
+        "different": 294813,
+        "max_error": 0.125,
+        "mean_error": 0.0038090625312179327
+      },
+      "packed": {
+        "different": 294827,
+        "max_error": 0.125,
+        "mean_error": 0.0038094185292720795
+      }
+    }
+  ]
+}

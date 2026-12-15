@@ -48,7 +48,40 @@ void verify_tuning() {
     assert(pass(512,Site::GateUp,6)==probes);
 }
 
+void verify_gate() {
+    constexpr unsigned h=256, inner=512, rows=512;
+    auto x=managed<float>(rows*h);
+    auto scratch=managed<Weight>(2*rows*h);
+    auto gate=managed<float>(rows*inner);
+    auto up=managed<float>(rows*inner);
+    auto expected=managed<Weight>(2*rows*inner);
+    auto actual=managed<Weight>(2*rows*inner);
+    auto codes=managed<signed char>(2*inner*h);
+    auto scales=managed<float>(2*inner);
+    for (unsigned i=0;i<rows*h;++i) x[i]=sinf(i*0.037f);
+    for (unsigned i=0;i<2*inner*h;++i) codes[i]=int((i*71+i/h*13)%251)-125;
+    for (unsigned i=0;i<2*inner;++i) scales[i]=(i%37+1)*0.00019f;
+    Projections pair{{nullptr,gate,inner,codes,scales},
+                     {nullptr,up,inner,codes+inner*h,scales+inner},{}};
+    for (unsigned n:{17u,32u,33u,127u,256u,511u}) {
+        unsigned padded=(n+31)/32*32*inner;
+        linear(pair,x,h,n,false,scratch);
+        swiglu<<<n*inner/256,256>>>(gate,up,n*inner);
+        split<true,true><<<padded/256,256>>>(gate,expected,n*inner,padded);
+        for (bool four:{false,true}) {
+            check(cudaMemset(actual,0xff,2*padded*sizeof(Weight)));
+            channel::launch<true>(pair,scratch,h,n,false,four,actual);
+            check(cudaDeviceSynchronize());
+            if (std::memcmp(expected,actual,2*padded*sizeof(Weight)))
+                throw std::runtime_error("fused gate changed packed activation");
+        }
+    }
+    for (void* ptr:{(void*)x,(void*)scratch,(void*)gate,(void*)up,(void*)expected,
+                   (void*)actual,(void*)codes,(void*)scales}) check(cudaFree(ptr));
+}
+
 int main() {
+    verify_gate();
     verify_tuning();
     auto expanded = managed<Weight>(65536*2);
     pairs<<<256,256>>>(expanded);

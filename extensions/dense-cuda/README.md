@@ -122,6 +122,20 @@ and requires no extra model forward or projection scratch. Decode and
 BF16 weights bypass tuning. Both variants use identical FP32 accumulation
 order and the same low BF16 correction.
 
+When both hidden and intermediate widths are multiples of 256, the
+W8 prefill kernel pairs 32 gate channels with 32 up channels. Each
+warp applies SwiGLU to its own accumulators, rounds the product to
+FP32 and writes the high and low BF16 terms directly in the order
+consumed by the down projection. Both terms fit in the existing gate
+buffer. The unfused path remains available for other widths and decode.
+
+On a single W8 sequence, after all KV rows are appended in the last
+layer, only its last hidden row feeds the vocabulary projection.
+The decoder retains the final 32 rows for the attention output and
+feed-forward projections when the turn exceeds 32 tokens. This keeps
+the same tensor arithmetic as the full turn. Batched sequences keep all
+rows because their readout positions differ.
+
 Run `python3 extensions/dense-cuda/tests/w8_layout.py "$ARCHIVE"` for
 header tests and `extensions/dense-cuda/tests/check.sh "$ARCHIVE" "$MODEL" qk-norm`
 for the CPU FP64 comparison with a real checkpoint.

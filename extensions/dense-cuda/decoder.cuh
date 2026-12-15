@@ -129,7 +129,7 @@ public:
         prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta);
     }
 
-    void block(const Block& b, unsigned n) {
+    void block(const Block& b, unsigned n, bool single_sequence=false) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         auto project = [&](Site site, Projections group, const float* input, unsigned in, bool residual) {
             auto launch = [&](bool four) {
@@ -145,11 +145,35 @@ public:
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
-        project(Site::Output,{b.o.to(x,h),{},{}}, attention, qd, true);
-        normalize(x,b.post,normalized,h,n,s.eps);
-        project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}}, normalized, h, false);
-        swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
-        project(Site::Down,{b.down.to(x,h),{},{}}, gate, s.inner, true);
+        // KV is complete. In the final layer only the last hidden row
+        // feeds a single sequence's readout. Keep one full tensor tile
+        // so trimming cannot move a projection to scalar arithmetic.
+        float* hidden=x;
+        const float* attended=attention;
+        if (s.w8 && single_sequence && &b==&layers.back() && n>32) {
+            hidden+=(n-32)*h;
+            attended+=(n-32)*qd;
+            n=32;
+        }
+        project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
+        normalize(hidden,b.post,normalized,h,n,s.eps);
+        Projections output{b.down.to(hidden,h),{},{}};
+        if (s.w8 && n>scalar_limit && packed(s.inner) && packed(h)) {
+            const unsigned padded=(n+31)/32*32*h;
+            split<true,true><<<padded/256,256>>>(normalized,scratch,n*h,padded);
+            auto* middle=reinterpret_cast<Weight*>(gate);
+            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
+            tuning.run(Site::GateUp,[&](bool four) {
+                channel::launch<true>(pair,scratch,h,n,false,four,middle);
+            });
+            tuning.run(Site::Down,[&](bool four) {
+                channel::launch(output,middle,s.inner,n,true,four);
+            });
+        } else {
+            project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},normalized,h,false);
+            swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner);
+            project(Site::Down,output,gate,s.inner,true);
+        }
         check(cudaGetLastError());
     }
 
@@ -206,7 +230,7 @@ public:
                 const bool cooperative = yield_hint.is_open() && n > scalar_limit &&
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
                 while (layer < layers.size()) {
-                    block(layers[layer++],n);
+                    block(layers[layer++],n,rows.size()==1);
                     if (!cooperative || layer % 4 || layer == layers.size()) continue;
                     // Poll at completed layer groups, not while queueing the full
                     // prompt. Scratch is shared and can be reused by the next job.

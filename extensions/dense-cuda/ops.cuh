@@ -136,9 +136,7 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
             // Signed bytes are exact in BF16.
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            const dim3 blocks((count+31)/32,grid.x);
-            if (four_warps) channel::prefill<4><<<blocks,128>>>(group,scratch,in,count,residual);
-            else channel::prefill<2><<<blocks,64>>>(group,scratch,in,count,residual);
+            channel::launch(group,scratch,in,count,residual,four_warps);
         } else if (correct) {
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);

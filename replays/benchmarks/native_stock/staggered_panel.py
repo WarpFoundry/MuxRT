@@ -13,17 +13,17 @@ def inputs(tokenizer):
     return [rows[i]["tokens"] for i in (11, 10)]
 
 
-def quality_rows(model, *, holdout=False, validation=False):
+def quality_rows(model, *, holdout=False, validation=False, quality_seed=None):
     import sequence_panel
     import warehouse
-    if holdout and validation:
+    if sum((holdout, validation, quality_seed is not None)) > 1:
         raise ValueError("choose one quality panel")
-    if not (holdout or validation):
+    if not (holdout or validation or quality_seed is not None):
         return sequence_panel.prepare(model, warehouse.PROFILE)["rows"], warehouse.prepare(model)["rows"]*2
 
     # Keep the original template and scoring, replace every problem instance.
     from tokenizers import Tokenizer
-    seed = 20261216 if validation else 190731
+    seed = quality_seed if quality_seed is not None else (20261216 if validation else 190731)
     short = sequence_panel.prepare(model, warehouse.PROFILE, seed=seed)["rows"]
     template = json.loads(warehouse.PROFILE.read_text())
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
@@ -40,12 +40,12 @@ def quality_rows(model, *, holdout=False, validation=False):
     return short, long
 
 
-def schedule(model, quality, *, holdout=False, validation=False):
+def schedule(model, quality, *, holdout=False, validation=False, quality_seed=None):
     if quality:
-        short, long = quality_rows(model, holdout=holdout, validation=validation)
+        short, long = quality_rows(model, holdout=holdout, validation=validation, quality_seed=quality_seed)
         return [[(a["tokens"], 64), (b["tokens"], 64)] for a, b in zip(short, long, strict=True)]
-    if holdout or validation:
-        raise ValueError("holdout requires quality mode")
+    if holdout or validation or quality_seed is not None:
+        raise ValueError("seeded inputs require quality mode")
     prompts = inputs(sha256((model/"tokenizer.json").read_bytes()).hexdigest())
     return [[(prompts[0], 48), (prompts[1], 8)]]*5
 

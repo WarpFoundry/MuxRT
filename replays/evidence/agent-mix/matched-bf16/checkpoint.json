@@ -1,0 +1,15 @@
+{
+  "architectures": [
+    "Qwen3ForCausalLM"
+  ],
+  "num_hidden_layers": 36,
+  "hidden_size": 2560,
+  "intermediate_size": 9728,
+  "num_attention_heads": 32,
+  "num_key_value_heads": 8,
+  "head_dim": 128,
+  "torch_dtype": "bfloat16",
+  "tie_word_embeddings": true,
+  "tensors": 398,
+  "layout_sha256": "74e6ae0642fac366ce4b66e829bb74e1d5853ebe858b08cb40e580731f81f3b0"
+}

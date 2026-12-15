@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Matched inference settings
+
+The [Qwen3-4B comparison](../replays/evidence/agent-mix/matched-bf16/README.md)
+binds the BF16 model, graph worker, input IDs, GPU and vLLM configuration.
+Both use BF16 KV with 16-token pages and no speculative decoding.
+The experimental worker measured +2.13% prompt and +3.49% decode throughput
+in two runs each. It scored 179 against 181 on the fourth development
+panel. The comparison fails the accuracy requirement. Earlier unmatched
+timings remain diagnostic only.
+
 ## Rounded BF16 attention queries
 
 The [precision replay](../replays/evidence/agent-mix/bf16-output/README.md)

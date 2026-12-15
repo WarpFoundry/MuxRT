@@ -1,6 +1,6 @@
 """Measure first-token and subsequent-token intervals within each generation."""
 import argparse
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -10,16 +10,31 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 
-def external(model, dtype, kv_mib):
+def gpu_fingerprint(row):
+    uuid, name, driver = row.split(", ",2)
+    return dict(device_sha256=sha256(uuid.encode()).hexdigest(),name=name,driver=driver)
+
+
+def file_digest_ids(prompts):
+    return sha256(json.dumps([(key,ids) for key,ids,_ in prompts],
+                             separators=(",",":")).encode()).hexdigest()
+
+
+def external(model, dtype, kv_mib, audit=False, block_size=None):
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
     import vllm
     from vllm.sampling_params import RequestOutputKind
-    llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024,
+    options = {"block_size":block_size} if block_size is not None else {}
+    llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024, **options,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
     params = vllm.SamplingParams(temperature=0, max_tokens=64, ignore_eos=True,
                                  detokenize=False, output_kind=RequestOutputKind.DELTA)
+    if audit:
+        from vllm_runtime import runtime_settings
+        runtime = runtime_settings(llm, params)
+        print(json.dumps(runtime), file=pipe, flush=True)
     for line in sys.stdin:
         job = json.loads(line)
         ids = job["input"]["input_ids"]
@@ -59,6 +74,17 @@ def run(args, temp):
         result["version"] = subprocess.check_output([args.executable, "--version"], text=True).strip()
         with (deploy/"package/worker").open("rb") as stream:
             result["worker"] = file_digest(stream, "sha256").hexdigest()
+    if args.vllm_block_size:
+        command.extend(["--block-size",str(args.vllm_block_size)])
+    if args.audit_config:
+        result["gpu"] = subprocess.check_output(
+            ["nvidia-smi","--query-gpu=uuid,name,driver_version","--format=csv,noheader"],
+            text=True).strip().splitlines()
+        if len(result["gpu"])!=1:
+            raise ValueError("single-GPU audit requires one visible device")
+        result["gpu"] = [gpu_fingerprint(result["gpu"][0])]
+        if args.engine == "vllm":
+            command.append("--audit-config")
     monitor = Monitor()
     prompts = fixture("native")
     with subprocess.Popen(command, start_new_session=True, text=True,
@@ -86,6 +112,10 @@ def run(args, temp):
             return dict(id=key, inputs=len(ids), tokens=tokens, us=times, wall_us=wall,
                         resident_mib=monitor.sample(proc.pid)/2**20)
 
+        if args.audit_config:
+            if args.engine == "vllm":
+                result["runtime"] = json.loads(proc.stdout.readline())
+            result["input_sha256"] = file_digest_ids(prompts)
         warm = call(0, prompts[0])
         if args.engine == "native" and "MUXRT_CPU_PLACEMENT" in os.environ:
             result["placement"] = dict(mode=os.environ["MUXRT_CPU_PLACEMENT"],
@@ -106,7 +136,8 @@ def run(args, temp):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["external"]:
-        external(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+        block = int(sys.argv[sys.argv.index("--block-size")+1]) if "--block-size" in sys.argv else None
+        external(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]), "--audit-config" in sys.argv[5:], block)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("engine", choices=["native", "vllm"])
@@ -115,7 +146,12 @@ if __name__ == "__main__":
         parser.add_argument("--repeats", type=int, default=3)
         parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
         parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")
+        parser.add_argument("--audit-config", action="store_true",
+                            help="record GPU, token inputs and resolved vLLM settings")
+        parser.add_argument("--vllm-block-size",type=int, help="KV page width in tokens")
         args = parser.parse_args()
+        if args.vllm_block_size is not None and (args.engine!="vllm" or args.vllm_block_size<=0):
+            parser.error("--vllm-block-size requires vllm and a positive token count")
         if args.vllm_kv_mib is not None and (args.engine != "vllm" or args.vllm_kv_mib <= 0):
             parser.error("--vllm-kv-mib requires vllm and a positive number of MiB")
         args.vllm_kv_mib = args.vllm_kv_mib or 288

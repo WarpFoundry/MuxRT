@@ -45,3 +45,53 @@ The [omission records](omitted.json) use zero-based indices into the
 144 measurements. Removing one prompt at a time retained the full
 selection in 14 cases. The component scores omit interactions between
 groups. Check the combined artifact independently.
+
+## Combined artifact and service verification
+
+Run all groups together on the same 16 calibration requests and use
+FP64 log-softmax for this second distribution comparison. The [raw
+records](combined.json) show zero argmax changes on each artifact.
+The selected artifact reduced median divergence to 0.000124 from
+0.000704 on the boundary selection. Mean divergence increased to
+0.008773 from 0.006607. The 11th prompt accounted for 0.099 of the
+selected artifact's total divergence of 0.140. These results limit
+the value of summing single-group sensitivities.
+
+Use the [mixed replay](../bfprobe/replay.sh) with MIX pointing to this
+checkpoint and the same four panel files and CLI versions. Preserve
+the original BF16 traces in the boundary archive. The direct phase run
+used three passes on one RTX 5060 Ti with one outstanding request, 16
+prompts and 64 greedy tokens each. The FP16 experiment used the exact
+worker from the boundary replay. The native and external traces measure
+different engine events and arithmetic can differ.
+
+| Engine | First ms | Prompt tokens/s | Decode tokens/s | Wall output tokens/s |
+| --- | ---: | ---: | ---: | ---: |
+| FP16 experiment | 32.86 | 4,354 | 87.32 | 84.72 |
+| vLLM 0.35.0 FP16 | 34.04 | 4,203 | 84.29 | 81.85 |
+
+The experiment led on both phase rates by about 3.6%. The separate
+rc23 worker uses corrected BF16 operands and FP32 KV. It took 59.24 ms
+to return one token in a separate client measurement.
+
+| Worker | Plain | Prefix | Second plain | Second prefix |
+| --- | ---: | ---: | ---: | ---: |
+| Original BF16 | 136 | 168 | 155 | 180 |
+| Boundary groups, FP16 experiment | 138 | 168 | 149 | 183 |
+| Selected groups, FP16 experiment | 137 | 169 | 154 | 182 |
+| Selected groups, vLLM FP16 | 137 | 169 | 154 | 181 |
+| Selected groups, rc23 | 137 | 169 | 154 | 183 |
+
+Each column scores 384 first tokens. Native and external FP16 predictions
+differed once across 1,536 requests. The selected worker gained five
+answers over the boundary worker on the second plain panel but still
+missed the original BF16 floor by one. The second prefix panel also
+trails the earlier fitted W8 count by one. Neither panel is a new
+independent holdout. Do not infer general accuracy equivalence.
+
+Run the CPU audit with
+`python3 replays/benchmarks/native_stock/check_sensitivity.py replays/evidence/agent-mix/sensitivity`.
+It checks the archived group measurements, costs, omission counts,
+worker identities, phase records and labels. It does not regenerate
+the external weights or search for groups. The [summary](summary.json)
+includes invalid answers and changed predictions.

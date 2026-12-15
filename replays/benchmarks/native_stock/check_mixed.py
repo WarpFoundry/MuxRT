@@ -12,7 +12,7 @@ from check_phases import compare_wall, measure
 from dual import fixture
 
 
-def check(root):
+def check(root, *, restored=None):
     half = root.parent/"half"
     channel = root.parent/"channel"
     prior(half)
@@ -20,7 +20,9 @@ def check(root):
     bf_worker = json.loads(load(root.parent/"decode","rc22-plain"))["worker"]
     config = load(root,"config")
     q = json.loads(config)
-    names = ["lm_head"]+sorted(f"model.layers.{i}.self_attn.{k}_proj" for i in (0,35) for k in "qkvo")
+    if restored is None:
+        restored = [f"model.layers.{i}.self_attn.{k}_proj" for i in (0,35) for k in "qkvo"]
+    names = ["lm_head"]+sorted(restored)
     if q["quantization_config"]["ignore"] != names:
         raise ValueError("wrong projection list")
     q["quantization_config"]["ignore"] = ["lm_head"]
@@ -38,7 +40,8 @@ def check(root):
     for arm in ("native","vllm","mixed","external"):
         alt = arm in ("mixed","external")
         external = arm in ("external","vllm")
-        data = json.loads(load(root,arm+"-phase" if alt else arm))
+        folder = root if alt else root.parent/"bfprobe"
+        data = json.loads(load(folder,arm+"-phase" if alt else arm))
         engine = "vllm" if external else "native"
         worker = None if external else mixed["worker"] if alt else bf_worker
         version = "0.35.0" if external else "MuxRT 0.2.0-rc20" if alt else "MuxRT 0.2.0-rc22"

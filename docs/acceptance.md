@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Separate prefill and decode measurements
+
+The [rc18 replay](../replays/evidence/agent-mix/tiles/README.md) on an
+RTX 5060 Ti measured 2,120 prompt and 85.78 decode tokens/s against
+4,145 and 84.99 on vLLM 0.35.0 with identical Qwen3-4B W8 weights.
+Overall output reached 79.74 versus 82.46 tokens/s. KV precision and
+event boundaries differ. The small decode lead remains provisional.
+Both 384-question panels preserved rc16 predictions. The plain panel
+trailed vLLM by one correct answer. The strict joint goal remains open.
+
 ## Asynchronous channel W8 prefill
 
 The [rc17 replay](../replays/evidence/agent-mix/channel-prefill/README.md)

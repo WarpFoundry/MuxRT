@@ -1,0 +1,3 @@
+NVIDIA GeForce RTX 5060 Ti sm120, CUDA driver API 13020
+36 SM, 1536 threads/SM, 65536 registers/SM, 102400 shared bytes/SM
+33554432 L2 bytes, 16619667456 global bytes, 128 bit bus, 14001000 kHz memory clock

@@ -35,8 +35,8 @@ def deployment(binary, models, directory):
     return dest
 
 
-def main(binary, models, wav, ref, directory):
-    deploy = deployment(binary, models, directory)
+def main(binary, models, wav, ref, directory, catalog=None):
+    deploy = catalog or deployment(binary, models, directory)
     cases, validate = fixtures(models, wav, ref)
     with gzip.open(EVIDENCE/"native-multi"/SMALL/"a1.json.gz") as stream:
         run = json.load(stream)
@@ -56,8 +56,28 @@ def main(binary, models, wav, ref, directory):
     rows = []
     monitor = Monitor()
     grants, activations = {}, []
+    launched = perf_counter()
     with subprocess.Popen([binary, "run", deploy], text=True, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, start_new_session=True) as proc:
+        def read_bytes():
+            # Linux charges exited children to the waiting service. Add its
+            # live workers after each reply, outside the timed request.
+            root = Path(f"/proc/{proc.pid}")
+            children = set()
+            for path in (root/"task").glob("*/children"):
+                try:
+                    children.update(path.read_text().split())
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+            total = 0
+            for pid in [*children, str(proc.pid)]:
+                try:
+                    lines = Path(f"/proc/{pid}/io").read_text().splitlines()
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                total += int(dict(line.split(": ") for line in lines)["read_bytes"])
+            return total
+
         def call(command):
             print(json.dumps(command), file=proc.stdin, flush=True)
             reply = json.loads(proc.stdout.readline())
@@ -97,6 +117,7 @@ def main(binary, models, wav, ref, directory):
 
         def infer(role):
             task, payload, expected = cases[role][0]
+            before = read_bytes()
             start = perf_counter()
             result = call(dict(model=names[role], id=str(len(rows)), task=task, input=payload))["ok"]
             seconds = perf_counter()-start
@@ -111,7 +132,7 @@ def main(binary, models, wav, ref, directory):
             if not 0 < sampled <= sum(grants[n] for n in residents(state)):
                 raise ValueError(f"device usage outside ready grants {sampled} {state}")
             rows.append(dict(model=names[role], seconds=seconds, output=output,
-                             state=state, sampled_mib=sampled))
+                             state=state, sampled_mib=sampled, read_bytes=read_bytes()-before))
             print(role, round(seconds, 3), sorted(residents(state)), file=sys.stderr, flush=True)
             return state
 
@@ -122,6 +143,8 @@ def main(binary, models, wav, ref, directory):
                 raise RuntimeError(f"failed to warm five models {initial}")
             sleep(.1)
             initial = snapshot()
+        ready_seconds = perf_counter() - launched
+        ready_read_bytes = read_bytes()
         for role in cases:
             if role != "omni":
                 infer(role)
@@ -142,7 +165,9 @@ def main(binary, models, wav, ref, directory):
             raise RuntimeError("service failed")
     workers = {name: sha256((directory/name/"package/worker").read_bytes()).hexdigest()
                for name in names.values()}
-    print(json.dumps(dict(initial=initial, grants_mib=grants, retired=sorted(retired), rows=rows,
+    print(json.dumps(dict(initial=initial, ready_seconds=ready_seconds, ready_read_bytes=ready_read_bytes,
+                          resolved=catalog is not None,
+                          grants_mib=grants, retired=sorted(retired), rows=rows,
                           workers=workers, activations=activations,
                           binary_sha256=sha256(binary.read_bytes()).hexdigest()), indent=2))
 

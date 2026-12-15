@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Preparing releases before inference
+
+The [rc11 six-plan replay](../replays/evidence/agent-mix/preparation/README.md)
+spent 110.71 s populating an empty store. All four subsequent service runs
+reproduced the rc10 outputs and residency states. Five models were ready
+in 4.76–5.17 s from a saved catalog and 12.96–14.13 s from the deployment.
+First Omni latency ranged from 2.75 to 19.71 s. The [prepare command](deployment.md#在接收请求前准备模型文件)
+is optional and leaves prewarming under deployment control.
+
 ## CUDA weight loading and service re-entry
 
 The [rc10 replay](../replays/evidence/agent-mix/loading/README.md)

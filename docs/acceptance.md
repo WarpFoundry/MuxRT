@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 terminal projections
+
+The [two-row replay](../replays/evidence/agent-mix/bf16-terminal/README.md)
+reduced warm first-token time by 1.73% for long singles and 0.56% for
+paired chat versus the preceding worker. BF16 prefill and decode rates
+exceeded matched archived vLLM rates at both widths. The same binary
+passed paired NVFP4 timing and both precision-specific quality panels.
+
 ## Grouped prefill handoff
 
 The [mixed-priority replay](../replays/evidence/agent-mix/grouped-handoff/README.md)

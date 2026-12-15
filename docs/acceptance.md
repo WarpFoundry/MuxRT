@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B ordered vector decode
+
+The [single-request comparison](../replays/evidence/agent-mix/vector-decode/README.md)
+on RTX 5060 Ti used the same worker for BF16 and the local NVFP4 fixture.
+Against a fresh vLLM 0.35.0 run, paired prompt and decode rates rose
+4.94% and 1.51% on BF16, 5.24% and 1.57% on NVFP4. Separate per-token
+traces confirmed the direction of all four changes. Both precisions
+matched their respective references on 3072 first tokens and 48 full
+64-token outputs. FP4 quality remains below BF16. Local rc32 passed
+distribution smoke tests and chat with both model directories.
+
 ## Qwen3-4B single-token attention
 
 The [split decode replay](../replays/evidence/agent-mix/split-decode/README.md)

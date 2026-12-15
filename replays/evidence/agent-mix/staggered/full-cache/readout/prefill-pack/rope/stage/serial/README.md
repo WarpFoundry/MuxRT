@@ -213,3 +213,36 @@ python3 "$T/check_serial_cache.py" --capture "$d"
 "$VLLM_PY" "$T/check_serial_attention.py" --capture "$d" "$d/span.so"
 python3 -m unittest test_serial test_serial_scores test_serial_cache
 ```
+
+## First projection mismatch in the previous full-reduction worker
+
+The 8, 15, 16, 17 and 32 token prompts share a three-token prefix.
+In both orders, the first QKV and attention output projections matched
+at their inputs and outputs. The first gate input differed only at
+zero-based row 2, channel 1908. The gate/up, activated intermediate,
+down output, next normalized input and second QKV output differed in
+931, 810, 401, 186 and 1,306 components respectively. The 16-token
+case still emitted the same tokens.
+
+Reconstructing the residual from the checkpoint embedding and measured
+attention output projection, FP64 weighted RMSNorm gives approximately
+-0.08276366746 at that coordinate. Its nearest BF16 value matches the
+previous native output (bits 48553). The vLLM output (48554) is adjacent.
+Matching a reduction order establishes reproducibility on this control.
+It does not imply that vLLM is a higher-precision numerical oracle.
+
+Use the pre-change sources at 21b30da3 for the worker, with these replay
+scripts. The probe uses TorchDispatchMode on the installed vLLM worker
+during short prefills only. Both probes must reproduce all serial tokens
+before any intermediate results are accepted.
+
+```sh
+export MUXRT_PRODUCT_DIR=$(mktemp -d)
+d="$MUXRT_PRODUCT_DIR"
+python3 "$T/serial_products.py" "$CURRENT" "$d/probe"
+cp "$(dirname "$CURRENT")/../plugins/qk-norm/plugin.json" "$d/probe/plugins/qk-norm/"
+python3 "$T/prefill_slice.py" "$BF" "$d/probe/bin/muxrt" "$d/native.json" --serial --slice-ms 0
+VLLM_CACHE_ROOT="$work/cache" "$VLLM_PY" "$T/staggered_vllm.py" "$BF" "$d/stock.json" --serial --full-reduction --scores --products
+"$VLLM_PY" "$T/check_serial_products.py" --capture "$d" "$BF"
+python3 "$T/check_serial_products.py"
+```

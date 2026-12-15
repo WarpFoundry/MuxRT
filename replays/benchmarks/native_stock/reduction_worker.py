@@ -87,3 +87,38 @@ class Attention(Full):
         for i in range(3):
             impl = context[f"model.layers.{i}.self_attn.attn"].impl
             impl.forward = observe(impl.forward, i)
+
+
+class Products(Full):
+    """Read the first five BF16 projections of each short prefill."""
+    def start_capture(self):
+        import os
+        from pathlib import Path
+        from torch.utils._python_dispatch import TorchDispatchMode
+
+        folder = Path(os.environ["MUXRT_PRODUCT_DIR"])
+
+        class ObserveMM(TorchDispatchMode):
+            def __init__(self):
+                super().__init__()
+                self.index = 0
+
+            def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+                result = func(*args, **(kwargs or {}))
+                if self.index < 5 and func in (torch.ops.aten.mm.out, torch.ops.aten.mm.default):
+                    for side, tensor in (("in", args[0]), ("out", result)):
+                        if tensor.dtype != torch.bfloat16:
+                            raise ValueError("unexpected projection precision")
+                        path = folder/f"stock-{tensor.shape[0]}-{self.index}-{side}"
+                        with path.open("ab") as stream:
+                            stream.write(tensor.contiguous().view(torch.uint16).cpu().numpy().tobytes())
+                    self.index += 1
+                return result
+
+        self._mode = ObserveMM
+
+    def execute_model(self, scheduler_output):
+        if hasattr(self, "_mode") and 4 < scheduler_output.total_num_scheduled_tokens <= 32:
+            with self._mode():
+                return super().execute_model(scheduler_output)
+        return super().execute_model(scheduler_output)

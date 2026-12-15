@@ -111,6 +111,8 @@ if __name__ == "__main__":
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
     probes = parser.add_mutually_exclusive_group()
+    probes.add_argument("--products", dest="cache_dump", action="store_const", const="Products",
+                        help="write short BF16 projections to MUXRT_PRODUCT_DIR")
     probes.add_argument("--cache-dump", action="store_const", const="Cache", help="append KV to MUXRT_CACHE_FILE")
     probes.add_argument("--attention-dump", dest="cache_dump", action="store_const", const="Attention",
                         help="append attention inputs and outputs to MUXRT_CACHE_FILE")

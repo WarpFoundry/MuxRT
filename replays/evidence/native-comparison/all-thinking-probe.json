@@ -1,0 +1,42 @@
+[
+  {
+    "question": "What is the capital of France? Answer with only the city name.",
+    "assistant_prefix": "",
+    "answer": "Paris",
+    "expected": "paris",
+    "generated_tokens": 84,
+    "match": true
+  },
+  {
+    "question": "What is the capital of Japan? Answer with only the city name.",
+    "assistant_prefix": "",
+    "answer": "Tokyo",
+    "expected": "tokyo",
+    "generated_tokens": 62,
+    "match": true
+  },
+  {
+    "question": "What is 2 + 3? Reply with the number only.",
+    "assistant_prefix": "",
+    "answer": "5",
+    "expected": "5",
+    "generated_tokens": 140,
+    "match": true
+  },
+  {
+    "question": "What is 9 - 4? Reply with the number only.",
+    "assistant_prefix": "",
+    "answer": "5",
+    "expected": "5",
+    "generated_tokens": 147,
+    "match": true
+  },
+  {
+    "question": "Which planet is known as the Red Planet? Reply with the name only.",
+    "assistant_prefix": "",
+    "answer": "The Red Planet is the Moon.",
+    "expected": "mars",
+    "generated_tokens": 98,
+    "match": false
+  }
+]

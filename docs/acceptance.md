@@ -9,6 +9,9 @@ workflow checks for BF16 GEMM, NVFP4 and SM120 tile support. The local
 run used CUDA 13.0 and system NVML.
 The [private cuBLAS replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/README.md)
 repeated both serial panels with CUDA library path overrides removed.
+All 8,192 mixed NVFP4 quality tokens matched the previous deployment.
+FP64 RMS sums lost three previously correct independent answers and
+remain experimental. The six-control retention check remains open.
 
 ## Timed CUDA prefill during decode
 

@@ -357,9 +357,25 @@ public:
             else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
             project(b.q,norm,qd+2*kd,h);
         }
+
+        // A single NVFP4 row keeps its normal decode reduction. The
+        // other session can still share all four projection launches.
+        // For a KV-only tail, append both sessions without splitting.
+#ifdef MUXRT_DENSE_NVFP4
+        const bool mixed=fused && span && boundary && (boundary==1 || boundary+1==total)
+                         && (next || need_logits);
+#else
+        constexpr bool mixed=false;
+#endif
+        const unsigned single=boundary==1 ? 0 : total-1;
+        const unsigned start=mixed && boundary==1 ? 1 : 0;
+        const unsigned prompt_rows=mixed ? total-1 : total;
+        if (mixed)
+            rotate_decode<<<dim3(1,10),dim3(32,4)>>>(out+single*(qd+2*kd),q,k,v,b.q_norm,b.k_norm,
+                positions+single,eps,rotary);
         if (span)
-            append_rotary<<<dim3(n,10),dim3(32,4)>>>(out,span_queries,b.q_norm,b.k_norm,
-                positions,eps,rotary,pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
+            append_rotary<<<dim3(prompt_rows,10),dim3(32,4)>>>(out+start*(qd+2*kd),span_queries+start*qd,b.q_norm,b.k_norm,
+                positions+start,eps,rotary,pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
         else
             rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,rotary);
         // A nonterminal prompt chunk only commits KV. In the last
@@ -389,18 +405,28 @@ public:
                             muxrt::cuda::DecodeSplit::fixed_eight);
             else split(reinterpret_cast<B*>(attention));
         } else if (compact) {
-            // All K/V rows were appended by rotate. The final layer only
+            // Prompt K/V rows were appended by rotate. The final layer only
             // needs the last query of each session. Preserve the 128-key
             // attention reduction even when issuing just one query.
             for (unsigned i=0;i<width;++i) {
                 const unsigned last=(i || !boundary ? total : boundary)-1;
+                if (mixed && last==single) continue;
                 check(muxrt::cuda::bf16_span_prefill(positions+last,pages,
                       span_queries+last*qd,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+i*qd,1,32,8));
             }
         } else {
-            check(muxrt::cuda::bf16_span_prefill(positions,pages,span_queries,static_cast<B*>(b.keys),
-                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention),n,32,8,nullptr,boundary));
+            check(muxrt::cuda::bf16_span_prefill(positions+start,pages,span_queries+start*qd,static_cast<B*>(b.keys),
+                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+start*qd,
+                  prompt_rows,32,8,nullptr,mixed ? 0 : boundary));
+        }
+        if (mixed) {
+            // Span queries are dead, so split partials can reuse scratch.
+            // The second output moves to slot one in a compact tail.
+            const unsigned target=compact && single ? 1 : single;
+            check(muxrt::cuda::bf16_split_decode(positions+single,pages,q,k,v,static_cast<B*>(b.keys),
+                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+target*qd,8,Shape::context,
+                  reinterpret_cast<float*>(scratch),muxrt::cuda::split_elements(8)));
         }
         if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
         if (compact) {

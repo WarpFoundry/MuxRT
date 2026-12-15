@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## NVFP4 mixed decode
+
+The [mixed replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/fast/plan/attention/native/README.md)
+matched all 2,048 NVFP4 tokens against solo generation in both row
+orders. BF16 retained one mixed sequence difference. Both precisions
+exceeded the paired vLLM rates on the five-pair timing fixture.
+Six NVFP4 quality misses remain across the two reference panels.
+
 ## Native CUDA inventory and release checks
 
 The [offline archive replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/README.md)

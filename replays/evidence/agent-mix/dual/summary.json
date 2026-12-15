@@ -1,0 +1,110 @@
+{
+  "worst_native_speech": [
+    {
+      "trial": 1,
+      "speech_ms": 68.89557004906237,
+      "chat_id": "MBPP/521",
+      "prompt_tokens": 65,
+      "offset_ms": 19.866594998165965
+    },
+    {
+      "trial": 2,
+      "speech_ms": 94.24051088280976,
+      "chat_id": "MBPP/71",
+      "prompt_tokens": 118,
+      "offset_ms": 0.9199860040098429
+    },
+    {
+      "trial": 3,
+      "speech_ms": 128.2778010237962,
+      "chat_id": "CMRC2018/TRAIN_1604_QUERY_0",
+      "prompt_tokens": 207,
+      "offset_ms": 29.52284011989832
+    }
+  ],
+  "qwen_bf16_mib": 7672.2490234375,
+  "first_match": 16,
+  "full_match": 8,
+  "panels": {
+    "3000": {
+      "external": {
+        "chat_tokens_s": 47.86914237550342,
+        "requests_s": 1.0284386057237063,
+        "peak_mib": 8688.0,
+        "max_send_lag_ms": 0.1994709949940443,
+        "speech_count": 18,
+        "speech_p50_ms": 81.9626655196771,
+        "speech_p99_ms": 109.71814705990255,
+        "speech_max_ms": 109.71814705990255,
+        "worst_send_lag_ms": 0.27948208153247833
+      },
+      "native": {
+        "chat_tokens_s": 45.51509097107926,
+        "requests_s": 0.977863282581781,
+        "peak_mib": 8996.0,
+        "max_send_lag_ms": 0.23401514627039433,
+        "speech_count": 18,
+        "speech_p50_ms": 31.242746603675187,
+        "speech_p99_ms": 41.00981107912958,
+        "speech_max_ms": 41.00981107912958,
+        "worst_send_lag_ms": 0.3006119281053543
+      },
+      "delta_pct": {
+        "chat_tokens_s": -4.917680341874742,
+        "requests_s": -4.91768034187473,
+        "peak_mib": 3.5451197053407046,
+        "speech_p99_ms": -62.62258142516794
+      },
+      "target_peak_mib": 6950.400000000001,
+      "independent_once": {
+        "chat_tokens_s": 45.61201569078803,
+        "requests_s": 0.979945649606774,
+        "peak_mib": 8996.0,
+        "max_send_lag_ms": 0.2724550198763609,
+        "speech_count": 6,
+        "speech_p50_ms": 69.150396483019,
+        "speech_max_ms": 72.46955400332808
+      }
+    },
+    "300": {
+      "external": {
+        "chat_tokens_s": 45.834203047286444,
+        "requests_s": 3.4017572574157904,
+        "peak_mib": 8688.0,
+        "max_send_lag_ms": 0.3214031457901001,
+        "speech_count": 180,
+        "speech_p50_ms": 86.51751654688269,
+        "speech_p99_ms": 222.68968299031258,
+        "speech_max_ms": 229.1194450110197,
+        "worst_send_lag_ms": 2.4773591198027134
+      },
+      "native": {
+        "chat_tokens_s": 43.61509460462726,
+        "requests_s": 3.2370578026871795,
+        "peak_mib": 8996.0,
+        "max_send_lag_ms": 0.26359884068369865,
+        "speech_count": 180,
+        "speech_p50_ms": 31.92774555645883,
+        "speech_p99_ms": 94.24051088280976,
+        "speech_max_ms": 128.2778010237962,
+        "worst_send_lag_ms": 0.276801036670804
+      },
+      "delta_pct": {
+        "chat_tokens_s": -4.841599275479414,
+        "requests_s": -4.841599275479402,
+        "peak_mib": 3.5451197053407046,
+        "speech_p99_ms": -57.680791666082975
+      },
+      "target_peak_mib": 6950.400000000001,
+      "independent_once": {
+        "chat_tokens_s": 44.03911842595131,
+        "requests_s": 3.2685283206760736,
+        "peak_mib": 8996.0,
+        "max_send_lag_ms": 0.3204130567610264,
+        "speech_count": 60,
+        "speech_p50_ms": 70.31491051893681,
+        "speech_max_ms": 74.6210990473628
+      }
+    }
+  }
+}

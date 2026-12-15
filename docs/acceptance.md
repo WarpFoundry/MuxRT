@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B generation with concurrent Whisper-tiny requests
+
+In [three resident trial pairs](../replays/evidence/agent-mix/dual/README.md)
+on rc12, speech P99 at 300 ms intervals was 94.24 ms against 222.69 ms
+for vLLM plus faster-whisper. Chat throughput was 43.62 versus 45.83
+tokens/s and sampled memory was 8,996 versus 8,688 MiB. Both engines
+matched their own isolated outputs. Eight of sixteen text sequences
+matched across engines. Four-model qualification remains open.
+
 ## Referencing stable local data
 
 The [rc12 storage comparison](../replays/evidence/agent-mix/storage/README.md)

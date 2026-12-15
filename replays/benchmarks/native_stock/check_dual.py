@@ -48,6 +48,7 @@ def check(folder):
     if len(a) != 16 or [r[:2] for r in a] != [r[:2] for r in b]:
         raise ValueError("different prompt panels")
     data = defaultdict(list)
+    overlaps = []
     files = binary = versions = None
     fp16 = json.loads((EVIDENCE/"whisper-tiny/reference.json").read_text())["fp16"]
     for i in range(1, 4):
@@ -70,7 +71,23 @@ def check(folder):
                 raise ValueError("panel order mismatch")
             for panel in run["panels"]:
                 data[panel["period_ms"], engine].append(inspect(panel, profiles[engine]))
-    report = dict(first_match=sum(x[2][0] == y[2][0] for x, y in zip(a,b)),
+                if panel["period_ms"] == 300 and engine == "native":
+                    rows = panel["rows"]
+                    worst = max((r for r in rows if r["role"] == "speech"),
+                                key=lambda r: r["finish_ms"]-r["due_ms"])
+                    chat = next((r for r in rows if r["role"] == "chat"
+                                 and r["sent_ms"] <= worst["due_ms"] <= r["finish_ms"]), None)
+                    overlaps.append(dict(trial=i, speech_ms=worst["finish_ms"]-worst["due_ms"],
+                                         chat_id=a[chat["index"]][0] if chat else None,
+                                         prompt_tokens=len(a[chat["index"]][1]) if chat else None,
+                                         offset_ms=worst["due_ms"]-chat["sent_ms"] if chat else None))
+    weights = json.loads((folder/"weights.json").read_text())
+    for model in ("Qwen3-4B", "whisper-tiny"):
+        digests = {name: v["sha256"] for name, v in weights[model].items()}
+        if not digests or digests != {k:v for k,v in files[model].items() if k.endswith(".safetensors")}:
+            raise ValueError("different weight files")
+    resident = sum(v["tensor_bytes"] for v in weights["Qwen3-4B"].values())
+    report = dict(worst_native_speech=overlaps, qwen_bf16_mib=resident/2**20, first_match=sum(x[2][0] == y[2][0] for x, y in zip(a,b)),
                   full_match=sum(x[2] == y[2] for x, y in zip(a,b)), panels={})
     for period in (3000, 300):
         stats = {}
@@ -84,6 +101,7 @@ def check(folder):
             stats[engine] = metrics
         stats["delta_pct"] = {k: 100*(stats["native"][k]/stats["external"][k]-1)
                               for k in ("chat_tokens_s", "requests_s", "peak_mib", "speech_p99_ms")}
+        stats["target_peak_mib"] = .8*stats["external"]["peak_mib"]
         report["panels"][period] = stats
     with gzip.open(folder/"independent.json.gz") as f:
         control = json.load(f)

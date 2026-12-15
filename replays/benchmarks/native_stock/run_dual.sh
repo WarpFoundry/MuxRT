@@ -6,6 +6,7 @@ export HF_HUB_OFFLINE=1
 tools=$(dirname "$0")
 out=$8
 mkdir "$out"
+python3 "$tools/dual_weights.py" "$2" "$3" > "$out/weights.json"
 args=("${@:1:7}")
 run_dual_trial() {
     local engine=$1 key=$2

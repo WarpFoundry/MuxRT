@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Timed CUDA prefill during decode
+
+The [staggered replay](../replays/evidence/agent-mix/prefill-slice/README.md)
+uses a 16 ms cooperative grant. Compared with rc42 the median longest
+decode gap fell from 170.58 to 32.31 ms in BF16 and from 48.33 to
+24.05 ms in NVFP4. The incoming prompt waited longer for its first
+token. All generated IDs matched. Default deployments omit this slice.
+
 ## Long attention grids and packed rotary prefill
 
 The [SM120 replay](../replays/evidence/agent-mix/long-grid/README.md)

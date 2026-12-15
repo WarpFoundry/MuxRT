@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B packaged BF16 and public NVFP4
+
+The [rc34 recipe tests](../replays/evidence/agent-mix/recipe-pairs/README.md)
+matched fresh vLLM 0.35.0 runs with and without FlashInfer available on one
+RTX 5060 Ti. With FlashInfer available, paired prefill and decode gains
+were 0.71% and 0.35% on BF16 and 11.02% and 2.19% on public NVFP4.
+All tested tokens matched at equal precision. Both engines lost accuracy
+when switching to the public NVFP4 checkpoint.
+
 ## Qwen3-4B paired quality
 
 The [paired replay](../replays/evidence/agent-mix/paired-quality/README.md)

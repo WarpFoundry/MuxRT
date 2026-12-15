@@ -130,21 +130,17 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
                    bool residual = false, Weight* scratch = nullptr,
                    bool correct = true, bool four_warps = false) {
     if (scratch && tensor_prefill(group,in,count)) {
-        dim3 grid(group.channels()/64, (count+63)/64);
-        const unsigned padded = (group.first.codes ? (count+31)/32*32 : grid.y*64)*in;
-        if (group.first.codes) {
-            // Signed bytes are exact in BF16.
+        const dim3 grid((count+31)/32,group.channels()/64);
+        const unsigned padded = grid.x*32*in;
+        if (group.first.codes || correct) {
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            channel::launch(group,scratch,in,count,residual,four_warps);
-        } else if (correct) {
-            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
+            if (group.first.codes) channel::launch(group,scratch,in,count,residual,four_warps);
+            else prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
         } else {
             if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            prefill<false><<<dim3(grid.y,grid.x),128>>>(group,scratch,in,count,residual);
+            prefill<false><<<grid,128>>>(group,scratch,in,count,residual);
         }
         return;
     }

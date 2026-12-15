@@ -18,25 +18,12 @@ __device__ inline unsigned expand_pair(unsigned bytes) {
     return out;
 }
 
-// Explicit m16n8k16 register layout. Two or four warps cover a
-// 32-token by 64-channel block. Codes expand directly into the B operand registers.
 namespace channel {
-struct ARegs { unsigned v[4]; };
-struct BRegs { unsigned v[2]; };
-struct CRegs { float v[4]; };
-__device__ inline ARegs load_a(const B* address) {
-    ARegs a;
-    auto p=static_cast<unsigned>(__cvta_generic_to_shared(address));
-    asm ("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];"
-        : "=r"(a.v[0]),"=r"(a.v[1]),"=r"(a.v[2]),"=r"(a.v[3]) : "r"(p) : "memory");
-    return a;
-}
-__device__ inline void mma(CRegs& c, ARegs a, BRegs b) {
-    asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
-        "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
-        : "+f"(c.v[0]),"+f"(c.v[1]),"+f"(c.v[2]),"+f"(c.v[3])
-        : "r"(a.v[0]),"r"(a.v[1]),"r"(a.v[2]),"r"(a.v[3]),"r"(b.v[0]),"r"(b.v[1]));
-}
+using tile::BRegs;
+using tile::CRegs;
+using tile::load_a;
+using tile::mma;
+
 // Gated mode pairs equal-width gate and up matrices. A block computes
 // 32 channels of each and writes both BF16 terms in down-projection order.
 // packed_gate holds 2 * round_up(count,32) * inner elements.

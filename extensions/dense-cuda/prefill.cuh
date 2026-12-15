@@ -1,8 +1,8 @@
-// One block computes 64 tokens by 64 output channels. Stage activations
+// One block computes 32 tokens by 64 output channels. Stage activations
 // in the same column order as the decode weights. Correct mode splits activations
 // into BF16 high and residual terms, with both products accumulated in FP32.
 #pragma once
-#include <mma.h>
+#include <cstddef>
 #include <cuda_pipeline.h>
 #include <cuda_bf16.h>
 
@@ -46,81 +46,102 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     if constexpr (Correct) dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
 }
 
+// Shared BF16 m16n8k16 operands for full and channel-quantized weights.
+namespace tile {
+struct ARegs { unsigned v[4]; };
+struct BRegs { unsigned v[2]; };
+struct CRegs { float v[4]; };
+__device__ inline ARegs load_a(const B* address) {
+    ARegs a;
+    auto p=static_cast<unsigned>(__cvta_generic_to_shared(address));
+    asm ("ldmatrix.sync.aligned.m8n8.x4.shared.b16 {%0,%1,%2,%3}, [%4];"
+        : "=r"(a.v[0]),"=r"(a.v[1]),"=r"(a.v[2]),"=r"(a.v[3]) : "r"(p) : "memory");
+    return a;
+}
+__device__ inline void mma(CRegs& c, ARegs a, BRegs b) {
+    asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
+        "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+        : "+f"(c.v[0]),"+f"(c.v[1]),"+f"(c.v[2]),"+f"(c.v[3])
+        : "r"(a.v[0]),"r"(a.v[1]),"r"(a.v[2]),"r"(a.v[3]),"r"(b.v[0]),"r"(b.v[1]));
+}
+__device__ inline BRegs load_b(const B* address) {
+    BRegs b;
+    auto p=static_cast<unsigned>(__cvta_generic_to_shared(address));
+    asm ("ldmatrix.sync.aligned.m8n8.x2.shared.b16 {%0,%1}, [%2];"
+        : "=r"(b.v[0]),"=r"(b.v[1]) : "r"(p) : "memory");
+    return b;
+}
+} // namespace tile
+
+// Four warps each own a 16 x 32 rectangle. Stage 32 K columns at a
+// time, keeping adjacent token tiles on the same weight rows.
 template<bool Correct>
 __global__ void prefill(Projections group, const B* x,
                         unsigned in, unsigned count, bool residual) {
-    using namespace nvcuda;
-    // Visit adjacent token tiles for the same weights while they are hot in L2.
-    const unsigned padded = (Correct ? gridDim.y : gridDim.x)*64*in;
-    const unsigned row = (Correct ? blockIdx.y : blockIdx.x)*64;
-    unsigned col = (Correct ? blockIdx.x : blockIdx.y)*64;
-    const auto projection = group.locate(col);
-    const auto w = projection.weight;
-    const auto y = projection.output;
-    const unsigned out = projection.channels;
-    const unsigned warp = threadIdx.x/32;
-    const unsigned m = (warp/2)*32, n = (warp%2)*32;
-    wmma::fragment<wmma::accumulator,16,16,16,float> acc[2][2];
-    for (auto& pair : acc)
-        for (auto& item : pair) wmma::fill_fragment(item, 0.f);
-    // Double buffer 32 columns. Each copy uses aligned 16-byte
-    // transactions. Commit an empty last group to drain the previous tile.
-    constexpr unsigned pitch = 40;
+    const unsigned row=blockIdx.x*32, padded=gridDim.x*32*in;
+    unsigned col=blockIdx.y*64;
+    const auto proj=group.locate(col);
+    const unsigned lane=threadIdx.x%32, warp=threadIdx.x/32;
+    const unsigned m=warp/2*16, n=warp%2*32;
+    tile::CRegs acc[4]={};
     struct alignas(32) Stage {
-        B high[64][pitch], low[Correct ? 64 : 2][pitch], weight[64][pitch];
+        B high[32][32], low[Correct ? 32 : 1][32], weight[64][32];
     };
     __shared__ Stage stages[2];
-    auto submit = [&](unsigned k) {
-        if (k < in) {
-            Stage& next = stages[k/32%2];
-            const unsigned d = (threadIdx.x%4)*8;
-            for (unsigned r=threadIdx.x/4; r<64; r+=32) {
-                const auto a = x + (row+r)*in + k+d;
-                __pipeline_memcpy_async(&next.high[r][d], a, 16);
-                if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d], a+padded, 16);
-                const auto offset = size_t(col+r)*in+k+d;
-                __pipeline_memcpy_async(&next.weight[r][d], w+offset, 16);
+    auto submit=[&](unsigned k) {
+        if (k<in) {
+            auto& next=stages[k/32%2];
+            // Distribute aligned eight-element vectors over shared banks.
+            const unsigned r=threadIdx.x/4, off=threadIdx.x%4*8;
+            const unsigned d=off^((r%4)*8);
+            const auto* src=x+(row+r)*in+k+off;
+            __pipeline_memcpy_async(&next.high[r][d],src,16);
+            if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d],src+padded,16);
+            #pragma unroll
+            for (unsigned j=0;j<64;j+=32) {
+                auto* dst=&next.weight[r+j][d];
+                auto* w=proj.weight+size_t(col+r+j)*in+k+off;
+                asm volatile("cp.async.cg.shared.global.L2::128B [%0],[%1],16;" ::
+                    "r"(static_cast<unsigned>(__cvta_generic_to_shared(dst))),"l"(w) : "memory");
             }
         }
         __pipeline_commit();
     };
     submit(0);
-    for (unsigned k=0; k<in; k+=32) {
+    #pragma unroll 2
+    for (unsigned k=0;k<in;k+=32) {
         submit(k+32);
         __pipeline_wait_prior(1);
         __syncthreads();
-        const Stage& current = stages[k/32%2];
+        const auto& stage=stages[k/32%2];
         #pragma unroll
-        for (int d=0; d<32; d+=16) {
-            wmma::fragment<wmma::matrix_b,16,16,16,B,wmma::col_major> b[2];
-            for (int j=0; j<2; ++j)
-                wmma::load_matrix_sync(b[j], &current.weight[n+j*16][d], pitch);
+        for (unsigned d=0;d<32;d+=16) {
+            // Each eight-lane group addresses one 8 x 8 submatrix.
+            tile::BRegs b[4];
             #pragma unroll
-            for (int i=0; i<2; ++i) {
-                wmma::fragment<wmma::matrix_a,16,16,16,B,wmma::row_major> a, correction;
-                wmma::load_matrix_sync(a, &current.high[m+i*16][d], pitch);
-                if constexpr (Correct) wmma::load_matrix_sync(correction, &current.low[m+i*16][d], pitch);
-                for (int j=0; j<2; ++j) {
-                    wmma::mma_sync(acc[i][j], a, b[j], acc[i][j]);
-                    if constexpr (Correct) wmma::mma_sync(acc[i][j], correction, b[j], acc[i][j]);
-                }
+            for (unsigned j=0;j<4;++j) {
+                const unsigned r=n+j*8+lane%8;
+                b[j]=tile::load_b(&stage.weight[r][(d+lane%16/8*8)^((r%4)*8)]);
+            }
+            const unsigned r=m+lane%16, c=(d+lane/16*8)^((r%4)*8);
+            auto a=tile::load_a(&stage.high[r][c]);
+            #pragma unroll
+            for (unsigned j=0;j<4;++j) tile::mma(acc[j],a,b[j]);
+            if constexpr (Correct) {
+                auto low=tile::load_a(&stage.low[r][c]);
+                #pragma unroll
+                for (unsigned j=0;j<4;++j) tile::mma(acc[j],low,b[j]);
             }
         }
         __syncthreads();
     }
-    __shared__ __align__(32) float tile[4][16][16];
-    for (int i=0; i<2; ++i) for (int j=0; j<2; ++j) {
-        wmma::store_matrix_sync(&tile[warp][0][0], acc[i][j], 16, wmma::mem_row_major);
-        __syncwarp();
-        for (unsigned l=threadIdx.x%32; l<256; l+=32) {
-            unsigned t = row+m+i*16+l/16;
-            if (t<count) {
-                float& dest = y[t*out+col+n+j*16+l%16];
-                float v = tile[warp][l/16][l%16];
-                dest = residual ? dest+v : v;
-            }
+    for (unsigned j=0;j<4;++j) for (unsigned z=0;z<4;++z) {
+        const unsigned t=row+m+lane/4+z/2*8, c=col+n+j*8+lane%4*2+z%2;
+        if (t<count) {
+            auto& out=proj.output[t*proj.channels+c];
+            const float v=acc[j].v[z];
+            out=residual ? out+v : v;
         }
-        __syncwarp();
     }
 }
 } // namespace dense

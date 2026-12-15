@@ -207,7 +207,12 @@ activation quantization and asymmetric zero points are unsupported.
   weight row across up to eight tokens for small projections.
 * Above 16 tokens, compatible input and output widths use Tensor Cores.
   The worker stages FP32 activations as a BF16 value plus a BF16 correction
-  and accumulates both products in FP32. A shared input feeds the grouped
+  and accumulates both products in FP32. Each BF16 block covers 32
+  tokens and 64 output channels. Four warps read aligned vectors
+  through two alternating shared-memory buffers. An XOR permutation
+  distributes the vectors over shared banks. The warps write the FP32
+  results directly from registers, preserving the high then low product
+  order for each group of 16 input columns. A shared input feeds the grouped
   Q/K/V or gate/up projections. Unaligned shapes use the warp implementation.
   A mixed batch crossing the arithmetic threshold uses separate forwards
   so another prompt cannot change a row's arithmetic path.

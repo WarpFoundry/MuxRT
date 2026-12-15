@@ -376,8 +376,13 @@ public:
         if (width>2) {
             // Only independent one-token rows take this contiguous path.
             final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
-            auto logits=width==3 ? readout::logits<true,3> : readout::logits<true,4>;
-            logits<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+            if (width==4 && s.hidden==2560) {
+                readout::paired_logits<2560><<<(s.vocab+7)/8,dim3(32,4)>>>(
+                    head,readout_masks,normalized,scores,s.vocab);
+            } else {
+                auto logits=width==3 ? readout::logits<true,3> : readout::logits<true,4>;
+                logits<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+            }
         } else {
             final<<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps,1);
         }

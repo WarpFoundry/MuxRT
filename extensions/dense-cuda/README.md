@@ -25,6 +25,10 @@ each row. Vocabulary readout and greedy selection also cover the
 active width. Check an installation with
 `python extensions/dense-cuda/tests/four.py ROOT MODEL`.
 
+With four independent 2560-channel decode rows, one warp computes
+two vocabulary rows from the same normalized inputs. This preserves
+the per-output reduction order and uses no extra device allocation.
+
 ## Optional longer context
 
 For the Qwen3 BF16 KV plans, including 4B NVFP4, set

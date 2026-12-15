@@ -89,4 +89,35 @@ __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* 
         if (!lane) y[i*rows+row]=Round ? float(B(value)) : value;
     }
 }
+
+// Reuse each load of the four normalized vectors across two vocabulary
+// rows. All lanes retain the original per-logit multiply and fold order.
+template<unsigned Hidden>
+__global__ void paired_logits(Matrix table,const unsigned* masks,const float* x,float* y,unsigned rows) {
+    static_assert(Hidden%256==0 && Hidden<=8192);
+    const unsigned row=(blockIdx.x*blockDim.y+threadIdx.y)*2,lane=threadIdx.x;
+    if (row>=rows) return;
+    const unsigned other=min(row+1,rows-1);
+    unsigned mask[2]={masks[row],masks[other]};
+    float sum[2][4]={};
+    #pragma unroll 1
+    for (unsigned c=0;c<Hidden;c+=256) {
+        float inputs[4][8];
+        #pragma unroll
+        for (unsigned i=0;i<4;++i)
+            for (unsigned j=0;j<8;++j) inputs[i][j]=x[i*Hidden+c+j*32+lane];
+        #pragma unroll
+        for (unsigned r=0;r<2;++r) {
+            auto weights=unpack(table+size_t(r ? other : row)*Hidden+c,lane,(mask[r]>>(c/256))&1);
+            #pragma unroll
+            for (unsigned i=0;i<4;++i)
+                for (unsigned j=0;j<8;++j) sum[r][i]+=weights.v[j]*inputs[i][j];
+        }
+    }
+    #pragma unroll
+    for (unsigned r=0;r<2;++r) for (unsigned i=0;i<4;++i) {
+        float value=sum_warp(sum[r][i]);
+        if (!lane && row+r<rows) y[i*rows+row+r]=float(B(value));
+    }
+}
 } // namespace dense::readout

@@ -2,6 +2,12 @@
 
 ## Four concurrent Qwen3 sessions
 
+The [paired vocabulary kernel](../replays/evidence/agent-mix/four/readout/README.md)
+improved NVFP4 decode 1.35% and 1.99% over the previous worker and
+retained all native tokens. The fresh vLLM run still gained lookup/25.
+[Isolated Stream-K controls](../replays/evidence/agent-mix/four/stream/README.md)
+show sensitivity to the tuned prefill algorithm on these four queries.
+
 [Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
 cover BF16 and NVFP4. BF16 retained all vLLM successes with higher
 prefill and decode rates in both engine orders. NVFP4 four-way

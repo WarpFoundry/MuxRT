@@ -17,10 +17,10 @@ void verify(unsigned hidden) {
     auto table=managed<Weight>(n);
     auto ids=managed<int>(rows);
     auto masks=managed<unsigned>(rows);
-    auto x=managed<float>(2*hidden);
-    auto expected=managed<float>(n+2*rows);
-    auto actual=managed<float>(n+2*rows);
-    for (unsigned i=0;i<2*hidden;++i) x[i]=(int(i*71%137)-68)/19.3f;
+    auto x=managed<float>(4*hidden);
+    auto expected=managed<float>(n+4*rows);
+    auto actual=managed<float>(n+4*rows);
+    for (unsigned i=0;i<4*hidden;++i) x[i]=(int(i*71%137)-68)/19.3f;
     for (unsigned r=0;r<rows;++r) ids[r]=(r*13)%rows;
     for (unsigned mode=0;mode<3;++mode) {
         std::vector<unsigned> raw(rows);
@@ -59,6 +59,13 @@ void verify(unsigned hidden) {
             check(cudaDeviceSynchronize());
             if (memcmp(expected+n,actual+n,2*rows*sizeof(float)))
                 throw std::runtime_error("paired logits");
+            if (hidden==2560) {
+                readout::logits<true,4><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,expected+n,hidden,rows);
+                readout::paired_logits<2560><<<(rows+7)/8,dim3(32,4)>>>(table,masks,x,actual+n,rows);
+                check(cudaDeviceSynchronize());
+                if (memcmp(expected+n,actual+n,4*rows*sizeof(float)))
+                    throw std::runtime_error("four-way paired vocabulary rows");
+            }
         }
     }
     for (void* p:std::vector<void*>{table,ids,masks,x,expected,actual}) check(cudaFree(p));

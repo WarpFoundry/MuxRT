@@ -1,0 +1,169 @@
+// The plugin reads tensor metadata without allocating GPU storage. Validate
+// every required shape before any device launch, even for cached packages.
+#pragma once
+#include <nlohmann/json.hpp>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <cmath>
+
+namespace dense {
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+inline void require(bool ok, const std::string& message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+inline Json read_json(const fs::path& path) {
+    require(fs::file_size(path) <= 16 * 1024 * 1024, "metadata too large");
+    return Json::parse(std::ifstream(path));
+}
+
+inline unsigned dimension(const Json& value, unsigned max = 65536) {
+    require(value.is_number_unsigned() && value > 0 && value <= max, "invalid model dimension");
+    return value.get<unsigned>();
+}
+
+struct Shape {
+    unsigned hidden, inner, layers, vocab, heads, kv, dim;
+    float eps, theta;
+    bool qk_norm, tied;
+    static constexpr unsigned context = 1024, sessions = 2, chunk = 8, page = 16;
+    unsigned q_size() const { return heads * dim; }
+    unsigned kv_size() const { return kv * dim; }
+    size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }
+
+    Shape(const Json& config, const Json& plugin)
+        : hidden(dimension(config.at("hidden_size"))),
+          inner(dimension(config.at("intermediate_size"))),
+          layers(dimension(config.at("num_hidden_layers"), 256)),
+          vocab(dimension(config.at("vocab_size"), 524288)),
+          heads(dimension(config.at("num_attention_heads"), 256)),
+          kv(dimension(config.at("num_key_value_heads"), heads)),
+          dim(config.contains("head_dim") ? dimension(config.at("head_dim"), 128) : hidden / heads),
+          eps(config.at("rms_norm_eps")), theta(config.at("rope_theta")),
+          qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")) {
+        require(config.at("architectures") == Json::array({plugin.at("architecture")}) &&
+                config.at("model_type") == plugin.at("model_type"), "incompatible architecture");
+        require(config.at("hidden_act") == "silu" && !config.contains("quantization_config") &&
+                !config.value("attention_bias", false) && !config.value("mlp_bias", false) &&
+                !config.value("rope_interleaved", false) && !config.value("use_sliding_window", false) &&
+                (!config.contains("rope_scaling") || config.at("rope_scaling").is_null()) &&
+                dimension(config.at("max_position_embeddings"), 1u << 30) >= context &&
+                (dim == 64 || dim == 128) && heads % kv == 0 &&
+                (config.contains("head_dim") || hidden % heads == 0) &&
+                eps > 0 && std::isfinite(eps) && theta > 0 && std::isfinite(theta),
+                "unsupported decoder configuration (requires dense BF16, standard RoPE, head size 64 or 128)");
+    }
+};
+
+struct Tensor {
+    fs::path file;
+    size_t offset, bytes;
+    Json shape;
+};
+
+class Checkpoint {
+    std::map<std::string, Tensor> tensors;
+    void shard(const fs::path& file, const Json& index) {
+        const auto bytes = fs::file_size(file);
+        std::ifstream input(file, std::ios::binary);
+        uint64_t header = 0;
+        input.read(reinterpret_cast<char*>(&header), sizeof(header));
+        require(input && header && header <= 32*1024*1024 && header + 8 <= bytes, "invalid SafeTensors header");
+        std::string raw(header, ' ');
+        require(bool(input.read(raw.data(), header)), "truncated header");
+        auto meta = Json::parse(raw);
+        std::map<size_t, size_t> spans;
+        for (const auto& [key, entry] : meta.items()) {
+            if (key == "__metadata__") continue;
+            require(index.is_null() || index.at(key) == file.filename().string(), "wrong shard for " + key);
+            const auto& range = entry.at("data_offsets");
+            const auto& shape = entry.at("shape");
+            require(entry.at("dtype") == "BF16" && range.is_array() && range.size() == 2 &&
+                    range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
+                    shape.is_array() && (shape.size() == 1 || shape.size() == 2), "expected BF16 tensor " + key);
+            size_t start = range[0], end = range[1], size = 2;
+            for (const auto& d : shape) size *= dimension(d, 524288);
+            require(end <= bytes - header - 8 && end > start && end - start == size &&
+                    spans.emplace(start, end).second, "invalid tensor range " + key);
+            require(tensors.emplace(key, Tensor{file, 8 + header + start, size, shape}).second,
+                    "duplicate tensor " + key);
+        }
+        size_t cursor = 0;
+        for (const auto& [start, end] : spans) {
+            require(cursor == start, "overlapping or incomplete tensor data");
+            cursor = end;
+        }
+        require(cursor == bytes - header - 8, "unexpected trailing tensor data");
+        weight_bytes += cursor;
+    }
+public:
+    Shape shape;
+    std::set<std::string> files{"config.json"};
+    size_t weight_bytes = 0;
+    Checkpoint(const fs::path& root, const Json& plugin)
+        : shape(read_json(root / "config.json"), plugin) {
+        const std::string name = "model.safetensors.index.json";
+        if (fs::exists(root / name)) {
+            const Json index = read_json(root / name).at("weight_map");
+            require(index.is_object(), "invalid weight map");
+            std::set<std::string> parts;
+            for (const auto& entry : index) {
+                std::string part = entry.get<std::string>();
+                require(fs::path(part).filename() == part && fs::path(part).extension() == ".safetensors" &&
+                        part.find('\0') == std::string::npos, "invalid shard path");
+                parts.insert(part);
+            }
+            files.insert(name);
+            for (const auto& part : parts) {
+                shard(root / part, index);
+                files.insert(part);
+            }
+            require(index.size() == tensors.size(), "missing indexed tensor");
+        } else {
+            files.insert("model.safetensors");
+            shard(root / "model.safetensors", nullptr);
+        }
+        const auto& s = shape;
+        get("model.embed_tokens", {s.vocab, s.hidden});
+        get("model.norm", {s.hidden});
+        if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
+        for (unsigned i = 0; i < s.layers; ++i) {
+            auto p = "model.layers." + std::to_string(i) + ".";
+            get(p+"input_layernorm", {s.hidden});
+            get(p+"post_attention_layernorm", {s.hidden});
+            for (auto name : {"k_proj","v_proj"}) get(p+"self_attn."+name, {s.kv_size(), s.hidden});
+            get(p+"self_attn.q_proj", {s.q_size(), s.hidden});
+            get(p+"self_attn.o_proj", {s.hidden, s.q_size()});
+            if (s.qk_norm) {
+                get(p+"self_attn.q_norm", {s.dim});
+                get(p+"self_attn.k_norm", {s.dim});
+            }
+            get(p+"mlp.up_proj", {s.inner,s.hidden});
+            get(p+"mlp.gate_proj", {s.inner,s.hidden});
+            get(p+"mlp.down_proj", {s.hidden,s.inner});
+        }
+        require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm),
+                "unsupported extra tensors");
+    }
+    const Tensor& get(const std::string& name, Json expected = nullptr) const {
+        auto it = tensors.find(name + ".weight");
+        require(it != tensors.end() && (expected.is_null() || it->second.shape == expected),
+                "missing or incompatible tensor " + name);
+        return it->second;
+    }
+    Json describe() const {
+        const auto kv = shape.cache_elements() * 2 * sizeof(float) * shape.layers;
+        const auto mib = ((weight_bytes + kv + 1048575) >> 20) + 768;
+        return {{"files", files}, {"target", {
+            {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", Shape::chunk},
+            {"step_batch", {{"generate", Shape::sessions}}},
+            {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
+            {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
+        }}};
+    }
+};
+} // namespace dense

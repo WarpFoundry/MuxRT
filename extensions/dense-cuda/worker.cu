@@ -1,0 +1,154 @@
+#include "checkpoint.hpp"
+#include <muxrt/generation.hpp>
+#include <muxrt/cuda_fixed_pool.hpp>
+#include "ops.cuh"
+
+namespace dense {
+using namespace muxrt;
+struct Block {
+    Matrix input, post, q, k, v, o, q_norm, k_norm, gate, up, down;
+    float *keys, *values;
+};
+
+class Decoder final : public llm::Generation {
+    Shape s;
+    Matrix embedding, final_norm, head;
+    std::vector<Block> layers;
+    float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
+    int* tokens;
+    cuda::Position* positions;
+    uint32_t* pages;
+    static constexpr unsigned batch = Shape::chunk * Shape::sessions;
+public:
+    Decoder(ProgramMemory& pool, const Checkpoint& cp, const Json& plan)
+        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, Shape::chunk, batch}),
+          s(cp.shape) {
+        require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
+                plan.at("chunk") == s.chunk, "unsupported deployment profile");
+        std::vector<char> staging(8*1024*1024);
+        auto load = [&](const std::string& name) -> Matrix {
+            const auto& tensor = cp.get(name);
+            std::ifstream stream(tensor.file, std::ios::binary);
+            stream.seekg(tensor.offset);
+            auto* dst = static_cast<char*>(pool.take(tensor.bytes, name));
+            for (size_t start = 0; start < tensor.bytes;) {
+                size_t n = std::min(staging.size(), tensor.bytes - start);
+                require(bool(stream.read(staging.data(), n)), "short tensor read " + name);
+                check(cudaMemcpy(dst+start, staging.data(), n, cudaMemcpyHostToDevice));
+                start += n;
+            }
+            return reinterpret_cast<Matrix>(dst);
+        };
+        auto buffer = [&](size_t n) {
+            return static_cast<float*>(pool.take(n*sizeof(float), "decoder buffer"));
+        };
+        embedding = load("model.embed_tokens");
+        head = s.tied ? embedding : load("lm_head");
+        final_norm = load("model.norm");
+        for (unsigned i = 0; i < s.layers; ++i) {
+            auto p = "model.layers." + std::to_string(i) + ".";
+            auto a = p + "self_attn.";
+            layers.push_back({load(p+"input_layernorm"), load(p+"post_attention_layernorm"),
+                load(a+"q_proj"), load(a+"k_proj"), load(a+"v_proj"), load(a+"o_proj"),
+                s.qk_norm ? load(a+"q_norm") : nullptr, s.qk_norm ? load(a+"k_norm") : nullptr,
+                load(p+"mlp.gate_proj"), load(p+"mlp.up_proj"), load(p+"mlp.down_proj"),
+                buffer(s.cache_elements()), buffer(s.cache_elements())});
+        }
+        x = buffer(batch*s.hidden);
+        normalized = buffer(batch*s.hidden);
+        q = buffer(batch*s.q_size());
+        k = buffer(batch*s.kv_size());
+        v = buffer(batch*s.kv_size());
+        attention = buffer(batch*s.q_size());
+        gate = buffer(batch*s.inner);
+        up = buffer(batch*s.inner);
+        scores = buffer(s.vocab);
+        tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
+        positions = static_cast<cuda::Position*>(pool.take(batch*sizeof(cuda::Position), "positions"));
+        pages = static_cast<uint32_t*>(pool.take(s.sessions*s.context/s.page*sizeof(uint32_t), "pages"));
+    }
+
+    Json load_report() const override {
+        return {{"layers", s.layers}, {"page_tokens", s.page}, {"weights", "BF16"}};
+    }
+
+    void block(const Block& b, unsigned n) {
+        unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
+        rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
+        linear(b.q, normalized, q, h, qd, n);
+        linear(b.k, normalized, k, h, kd, n);
+        linear(b.v, normalized, v, h, kd, n);
+        if (s.qk_norm) {
+            rms<<<n*s.heads,128>>>(q, b.q_norm, q, s.dim, s.eps);
+            rms<<<n*s.kv,128>>>(k, b.k_norm, k, s.dim, s.eps);
+        }
+        rotate<<<dim3(n,s.heads),s.dim/2>>>(q,positions,s.theta);
+        rotate<<<dim3(n,s.kv),s.dim/2>>>(k,positions,s.theta);
+        auto attend = s.dim == 64 ? cuda::paged_attention<64> : cuda::paged_attention<128>;
+        check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
+                     n, s.heads, s.kv, nullptr));
+        linear(b.o, attention, x, qd, h, n, true);
+        rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
+        linear(b.gate, normalized, gate, h, s.inner, n);
+        linear(b.up, normalized, up, h, s.inner, n);
+        swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
+        linear(b.down, gate, x, s.inner, h, n, true);
+        check(cudaGetLastError());
+    }
+
+    std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double) override {
+        std::vector<int> input;
+        std::vector<cuda::Position> pos;
+        std::vector<uint32_t> ids;
+        for (const auto& row : rows) {
+            auto& c = row.cache;
+            unsigned start = ids.size();
+            ids.insert(ids.end(), c.ids, c.ids+c.count);
+            for (unsigned j = 0; j < c.pending; ++j) {
+                input.push_back(row.tokens[j]);
+                pos.push_back({start,c.committed+j});
+            }
+        }
+        unsigned n = input.size();
+        require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
+        check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
+        check(cudaMemcpy(positions, pos.data(), n*sizeof(cuda::Position), cudaMemcpyHostToDevice));
+        check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
+        std::vector<std::vector<float>> logits(rows.size());
+        try {
+            embed<<<n,256>>>(embedding,tokens,x,s.hidden);
+            for (const auto& b : layers) block(b,n);
+            size_t end = 0;
+            for (size_t i = 0; i < rows.size(); ++i) {
+                end += rows[i].cache.pending;
+                if (!rows[i].need_logits) continue;
+                rms<<<1,256>>>(x+(end-1)*s.hidden, final_norm, normalized, s.hidden, s.eps);
+                linear(head, normalized, scores, s.hidden, s.vocab, 1);
+                logits[i].resize(s.vocab);
+                check(cudaMemcpy(logits[i].data(), scores, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
+            }
+            check(cudaDeviceSynchronize());
+        } catch (...) {
+            cudaDeviceSynchronize();
+            throw;
+        }
+        return logits;
+    }
+};
+} // namespace dense
+
+int main(int argc, char** argv) try {
+    using namespace dense;
+    if (argc == 4 && std::string(argv[1]) == "--inspect") {
+        std::cout << Checkpoint(argv[2], read_json(argv[3])).describe() << '\n';
+        return 0;
+    }
+    require(argc == 1, "expected --inspect CHECKPOINT DESCRIPTOR");
+    muxrt::CudaFixedPool pool;
+    return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
+        return std::make_unique<Decoder>(pool, Checkpoint(root,read_json(root/"plugin.json")), plan);
+    }, &pool);
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

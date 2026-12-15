@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "architecture": "LlamaForCausalLM",
+  "model_type": "llama",
+  "qk_norm": false,
+  "prefix": "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\n",
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n",
+  "stops": ["<|im_end|>"]
+}

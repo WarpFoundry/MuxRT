@@ -1,0 +1,8 @@
+K=9728 rows=2560 matched=655360
+release 124.816 us
+shared 244.972 us
+dual 134.123 us
+K=2560 rows=19456 matched=4980736
+release 195.133 us
+shared 244.419 us
+dual 201.441 us

@@ -31,6 +31,10 @@ found 11 BF16 and zero NVFP4 sequences changed under default scheduling
 relative to solo. The experimental shared-weight BF16 path matched all
 32 default sequences with a longer paired decode interval. One sequence
 per precision still changed with mixed prefill enabled.
+The [paired BF16 down and gate kernels](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/fast/README.md)
+reduced the default paired interval from 25.090 to 19.208 ms while
+preserving all 2,048 solo tokens. The release measured 19.066 ms.
+The mixed peer divergence and historical lookup loss remain open.
 
 ## Timed CUDA prefill during decode
 

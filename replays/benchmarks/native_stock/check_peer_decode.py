@@ -63,8 +63,7 @@ def reference(mode, model):
     return serial, expected
 
 
-def compare(mode, serial, expected, route, worker, mixed=True):
-    folder = FOLDER if mixed else FOLDER/"default"
+def evaluate(mode, serial, expected, route, worker, mixed, folder):
     run = read(folder, mode+("-"+route if route else ""))
     panel = paired_lengths(serial["tokenizer"])
     if (run["worker"] != worker or run["mixed"] is not mixed or run["schedule"] != schedule_digest(panel)
@@ -87,6 +86,12 @@ def compare(mode, serial, expected, route, worker, mixed=True):
     print(mode, "mixed" if mixed else "default", route or "release", "shared prefill/decode", prefill, decode,
           "median paired interval us", median(intervals),
           "different", len(changed), "pair, role, length, first index", changed)
+    return changed, median(intervals)
+
+
+def compare(mode, serial, expected, route, worker, mixed=True):
+    folder = FOLDER if mixed else FOLDER/"default"
+    changed, _ = evaluate(mode, serial, expected, route, worker, mixed, folder)
     return changed
 
 

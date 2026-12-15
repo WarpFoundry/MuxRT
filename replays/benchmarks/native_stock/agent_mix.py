@@ -161,6 +161,31 @@ class Replies:
             self.queue.put((perf_counter(), raw))
         self.queue.put((perf_counter(), None))
 
+    def grants(self):
+        # All warm replies have been drained. Query each controller exactly once.
+        receipts = {}
+        seen = set()
+        for role, worker in self.workers.items():
+            if worker in seen:
+                continue
+            seen.add(worker)
+            self.send(role, b'{"instances":true}\n')
+            _, raw = self.queue.get(timeout=30)
+            if not raw:
+                raise RuntimeError("service closed during memory inspection")
+            for plan, state in json.loads(raw)["instances"].items():
+                receipt = state["load_report"]["fixed_memory"]["receipt"]
+                if not (0 < receipt["used_bytes"] <= receipt["high_water_bytes"]
+                        <= receipt["pool_limit_bytes"] <= receipt["backed_bytes"]
+                        <= receipt["peak_mib"] * 2**20):
+                    raise ValueError(f"invalid fixed pool receipt for {plan}")
+                if plan in receipts:
+                    raise ValueError(f"duplicate plan {plan}")
+                receipts[plan] = receipt
+        if len(receipts) != len(MODELS):
+            raise ValueError("missing resident worker")
+        return receipts
+
     def send(self, role, line):
         stream = self.workers[role].stdin
         stream.write(line)
@@ -227,6 +252,7 @@ def main():
         try:
             warm = run_panel("warm", [(0, r, 0) for r in MODELS], cases, validate, replies)
             report["warmup_s"] = warm["seconds"]
+            report["activation_grants"] = replies.grants()
             for mode in args.modes:
                 row = run_panel(mode, sorted(arrivals(args.cycles, args.stress)), cases, validate, replies)
                 report["panels"].append(row)

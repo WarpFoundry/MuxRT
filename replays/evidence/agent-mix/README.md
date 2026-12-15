@@ -78,3 +78,24 @@ run_mix comparison.json --reuse --stress --cycles 5 --modes equal priority slice
 run_mix regular.json --reuse --cycles 3 --modes grouped priority
 python3 "$T/check_agent_mix.py" control.json comparison.json
 ```
+
+## Fixed memory at activation
+
+An additional one-cycle run inspected the service's stored activation
+receipts after warm-up in [shared](grants.json.gz) and
+[independent](grants-control.json.gz) configurations. Reproduce with the
+same commands using one cycle, without `--stress`, and only `grouped` for
+the shared arm. Values below are MiB from the shared deployment.
+
+| Worker | Granted peak | CUDA pool backing | Live at activation | Unused backing |
+|---|---:|---:|---:|---:|
+| Qwen3-4B | 9033 | 8704 | 8335.8 | 368.2 |
+| SmolLM2 | 1131 | 800 | 361.0 | 439.0 |
+| SD 1.5 | 4368 | 4032 | 3571.1 | 460.9 |
+| Whisper | 784 | 448 | 127.4 | 320.6 |
+
+The 1,589 MiB gap between backing and live pool allocations is an upper
+bound on potentially unused backing at activation. Some blocks may be
+needed later. The grant also covers CUDA context and driver headroom.
+A smaller fixed grant needs full execution high-water measurements and
+a maximum-shape regression. See the [audit](../../../docs/native-execution-boundaries.md).

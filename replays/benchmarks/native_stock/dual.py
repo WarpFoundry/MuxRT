@@ -67,6 +67,7 @@ def run(args):
     tok = Tokenizer.from_file(str(args.models/MODELS["speech"]/"tokenizer.json"))
     monitor = Monitor()
     report = dict(engine=args.engine, versions={}, wav=JFK, panels=[])
+    report["cooperative_yield"] = os.getenv("MUXRT_COOPERATIVE_YIELD") == "1"
     if args.prefill_chunk is not None:
         report["prefill_chunk"] = args.prefill_chunk
     spec = json.loads(args.catalog.read_text())

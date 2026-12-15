@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Priority handoff during dense prefill
+
+The [rc14 replay](../replays/evidence/agent-mix/handoff/README.md)
+compared the optional scheduler hint on and off at the default prompt
+limit. Periodic speech P99 fell from 55.56 to 42.94 ms with 0.3% lower
+chat throughput and unchanged sampled peak memory. In a separate
+controlled test, prioritizing speech raised mean chat first-token
+latency from 94.08 to 111.62 ms. Both comparisons are internal.
+
 ## Session prefill limit
 
 The [rc13 replay](../replays/evidence/agent-mix/prefill/README.md)

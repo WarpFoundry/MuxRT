@@ -84,6 +84,9 @@ void verify() {
 int main() {
     verify<64,12>();
     verify<64,16>();
+    verify<64,16,8>();
+    verify<128,16,16>();
+    verify<128,16,6>();
     verify<128,16,8>();
     verify<128,16,2>();
 }

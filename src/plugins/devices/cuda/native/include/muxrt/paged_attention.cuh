@@ -34,6 +34,67 @@ __global__ void append(const Position* positions, const uint32_t* pages, uint32_
 template<int Dim>
 inline constexpr unsigned attention_rows = Dim <= 512 ? 16 : Dim <= 1024 ? 8 : 1;
 
+// Reuse one key and value across adjacent query heads of the same KV
+// group. Keep the same 16 prefix partitions and FP32 reduction order.
+template<int Dim,int Group>
+__global__ void grouped(const Position* positions, const uint32_t* pages,
+                        const float* query, const float* keys, const float* values,
+                        uint32_t heads, float* output) {
+    constexpr unsigned tile=attention_rows<Dim>, cols=Dim/32;
+    static_assert(tile==16 && Group*cols<=tile);
+    const auto pos=positions[blockIdx.x];
+    const auto lane=threadIdx.x, warp=threadIdx.y;
+    const unsigned head=blockIdx.y/(gridDim.y/heads);
+    const size_t base=(size_t(blockIdx.x)*gridDim.y+blockIdx.y)*Group*Dim+lane;
+    float q[Group][cols], acc[Group][cols]={}, peaks[Group], sums[Group]={};
+    for(int h=0;h<Group;++h) {
+        peaks[h]=-CUDART_INF_F;
+        for(int i=0;i<cols;++i) q[h][i]=query[base+h*Dim+32*i];
+    }
+    #pragma unroll 4
+    for(size_t t=warp;t<=pos.index;t+=tile) {
+        const auto at=(slot(pages+pos.table,16,t)*heads+head)*Dim+lane;
+        float k[cols],v[cols];
+        for(int i=0;i<cols;++i) {
+            k[i]=keys[at+32*i];
+            v[i]=values[at+32*i];
+        }
+        #pragma unroll
+        for(int h=0;h<Group;++h) {
+            float score=0;
+            for(int i=0;i<cols;++i) score+=q[h][i]*k[i];
+            for(int step=16;step;step/=2) score+=__shfl_xor_sync(0xffffffff,score,step);
+            score*=rsqrtf(float(Dim));
+            const float top=fmaxf(score,peaks[h]);
+            const float scale=expf(peaks[h]-top), weight=expf(score-top);
+            for(int i=0;i<cols;++i) acc[h][i]=acc[h][i]*scale+weight*v[i];
+            sums[h]=sums[h]*scale+weight;
+            peaks[h]=top;
+        }
+    }
+    __shared__ float maxima[Group][tile], totals[Group][tile], data[Group][tile][Dim];
+    for(int h=0;h<Group;++h) {
+        if(!lane) {
+            maxima[h][warp]=peaks[h];
+            totals[h][warp]=sums[h];
+        }
+        for(int i=0;i<cols;++i) data[h][warp][lane+32*i]=acc[h][i];
+    }
+    __syncthreads();
+    // Assign each remaining warp a disjoint 32-element output slice.
+    if(warp>=Group*cols) return;
+    const unsigned h=warp/cols, i=warp%cols;
+    float top=lane<tile ? maxima[h][lane] : -CUDART_INF_F;
+    for(int step=16;step;step/=2) top=fmaxf(top,__shfl_xor_sync(0xffffffff,top,step));
+    float scale=lane<tile ? expf(maxima[h][lane]-top) : 0.f;
+    float sum=lane<tile ? scale*totals[h][lane] : 0.f;
+    for(int step=16;step;step/=2) sum+=__shfl_xor_sync(0xffffffff,sum,step);
+    float total=0;
+    #pragma unroll
+    for(int j=0;j<tile;++j) total+=data[h][j][lane+32*i]*__shfl_sync(0xffffffff,scale,j);
+    output[base+warp*32]=total/sum;
+}
+
 // Each warp accumulates a strided subset of the prefix. Rescale all
 // partial softmaxes to one maximum before merging their weighted sums.
 template<int Dim, bool Single=false>
@@ -149,6 +210,13 @@ cudaError_t paged_attention(const Position* positions, const uint32_t* pages, ui
         positions, pages, width, keys, values, k_pool, v_pool);
     const auto status = cudaGetLastError();
     if (status != cudaSuccess) return status;
+    if constexpr (Dim==64 || Dim==128) {
+        if (tokens>=16 && width==16 && (q_heads/kv_heads)%4==0) {
+            detail::grouped<Dim,4><<<dim3(tokens,q_heads/4),dim3(32,16),0,stream>>>(
+                positions,pages,query,k_pool,v_pool,kv_heads,output);
+            return cudaGetLastError();
+        }
+    }
     detail::attend<Dim><<<dim3(tokens, q_heads), dim3(32, detail::attention_rows<Dim>), 0, stream>>>(
         positions, pages, width, query, k_pool, v_pool, kv_heads, output);
     return cudaGetLastError();

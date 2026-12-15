@@ -10,6 +10,11 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [aligned BF16 span writes](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/span/README.md)
+reduced CUDA time by 3.19% to 24.15% across 22 attention shapes.
+Single-request TTFT improved by less than a millisecond in BF16 and
+NVFP4. All 192 quality streams matched the previous worker.
+
 The [live projection replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/live/README.md)
 used identical NVFP4 activations and weights for 751-token prompts.
 Changing only the external down projection scheduler removed 1,583

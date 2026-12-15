@@ -9,13 +9,13 @@ DATA = STABLE.parent/"prefill-pack"
 WORKER = "9d42bcb98b2a63c720984bd3560dfb38b99acec7f5c172bfdac2b9033c96fc09"
 
 
-def standalone(panel):
+def standalone(panel, *, folder=DATA, mode="nvfp4", prefix="", baseline=CURRENT, candidate=WORKER):
     solo = [[b] for _, b in panel]
-    ref = read(DATA, "nvfp4-timing-final")
+    ref = read(folder, mode+"-timing-final")
     tokens = None
     for arm in ("base1", "trial1", "trial2", "base2"):
-        run = read(DATA, arm)
-        expected = CURRENT if arm.startswith("base") else WORKER
+        run = read(folder, prefix+arm)
+        expected = baseline if arm.startswith("base") else candidate
         if (run["worker"] != expected or run["schedule"] != schedule_digest(solo)
                 or run["mixed"] or run["chunk"] or run["slice_ms"]
                 or any(run[k] != ref[k] for k in ("files", "gpu", "device", "tokenizer", "layout", "resident"))):

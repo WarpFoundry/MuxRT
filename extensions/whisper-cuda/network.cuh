@@ -38,7 +38,8 @@ class Network {
         }
         ops::score<<<dim3((length+7)/8,6),256>>>(q,keys,scores,length);
         ops::softmax<<<6,256>>>(scores,length,length);
-        ops::weighted<<<48,256>>>(scores,values,z,length);
+        if (append) ops::weighted<false><<<48,256>>>(scores,values,z,length);
+        else ops::weighted<true><<<48,256>>>(scores,values,z,length);
         residual(z,layer.out,1);
     }
 public:
@@ -87,7 +88,9 @@ public:
         norm(x,w.enc_norm,tmp,m);
         for(int i=0;i<4;i++) {
             linear(tmp,w.decoder[i].cross.k,cache[i].cross_k,m);
-            linear(tmp,w.decoder[i].cross.v,cache[i].cross_v,m);
+            // Reuse channel-major cross values for coalesced reads on every token.
+            linear(tmp,w.decoder[i].cross.v,v,m);
+            ops::transpose<<<ops::blocks(m*c),256>>>(v,cache[i].cross_v,m,m,c,m*c);
         }
         check(cudaGetLastError());
         check(cudaStreamSynchronize(0));

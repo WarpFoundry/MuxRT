@@ -60,11 +60,12 @@ __global__ void score(const half* q,const half* k,half* out,int length) {
     if(threadIdx.x%32==0) out[h*length+time]=__float2half(s*.125f);
 }
 
+template<bool Transposed>
 __global__ void weighted(const half* probs,const half* value,half* out,int length) {
     int c=blockIdx.x*8+threadIdx.x/32;
     float s=0;
     for(int i=threadIdx.x%32;i<length;i+=32)
-        s+=float(probs[(c/64)*length+i])*float(value[i*384+c]);
+        s+=float(probs[(c/64)*length+i])*float(value[Transposed ? c*length+i : i*384+c]);
     s=sum(s);
     if(threadIdx.x%32==0) out[c]=__float2half(s);
 }

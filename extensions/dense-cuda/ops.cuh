@@ -2,7 +2,7 @@
 #pragma once
 #include <cuda_bf16.h>
 #include <type_traits>
-#include "prefill.cuh"
+#include "channel_prefill.cuh"
 #include <muxrt/paged_attention.cuh>
 
 namespace dense {
@@ -42,8 +42,9 @@ __global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden
 }
 
 // A warp loads one output row for all input tokens in this tile.
-template<unsigned Width, bool Packed, bool W8>
+template<unsigned Width, bool Packed, bool W8, unsigned Columns=0>
 __global__ void project(Projections group, const float* __restrict__ x, unsigned in, bool residual) {
+    if constexpr (Columns) in = Columns;
     unsigned row = blockIdx.x*4 + threadIdx.y;
     if (row >= group.channels()) return;
     auto [w, y, out, codes, scales] = group.locate(row);
@@ -56,7 +57,8 @@ __global__ void project(Projections group, const float* __restrict__ x, unsigned
                                : reinterpret_cast<const Word*>(w);
         #pragma unroll 2
         for (unsigned i = 0; i < in; i += 256) {
-            const Word word = words[i/8 + threadIdx.x];
+            const auto ptr = words+i/8+threadIdx.x;
+            const Word word = Columns ? __ldcs(ptr) : *ptr;
             Value weights[8];
             memcpy(weights, &word, sizeof(word));
             #pragma unroll
@@ -90,6 +92,17 @@ template<bool Packed, bool W8=false>
 inline void tiles(Projections group, const float* x, unsigned in,
                   unsigned count, bool residual) {
     const unsigned blocks = (group.channels()+3)/4;
+    // Decode reads the entire matrix once. For large, known strides the
+    // streaming load policy keeps hot activations from competing with codes.
+    if constexpr (Packed && W8) {
+        if (count == 1) {
+            switch (in) {
+            case 2560: project<1,true,true,2560><<<blocks,dim3(32,4)>>>(group,x,in,residual); return;
+            case 4096: project<1,true,true,4096><<<blocks,dim3(32,4)>>>(group,x,in,residual); return;
+            case 9728: project<1,true,true,9728><<<blocks,dim3(32,4)>>>(group,x,in,residual); return;
+            }
+        }
+    }
     while (count) {
         const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
         switch (width) {
@@ -113,12 +126,12 @@ inline void linear(Projections group, const float* x, unsigned in,
     const unsigned alignment = group.first.channels | group.second.channels | group.third.channels;
     if (scratch && count > scalar_limit && in%32 == 0 && alignment%64 == 0) {
         dim3 grid(group.channels()/64, (count+63)/64);
-        const unsigned padded = grid.y*64*in;
+        const unsigned padded = (group.first.codes ? (count+31)/32*32 : grid.y*64)*in;
         if (group.first.codes) {
             // Signed bytes are exact in BF16.
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            prefill<true,true><<<grid,128>>>(group,scratch,in,count,residual);
+            channel::prefill<<<dim3((count+31)/32,grid.x),64>>>(group,scratch,in,count,residual);
         } else if (correct) {
             if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
             else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
@@ -154,6 +167,42 @@ __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float e
     float scale = rsqrtf(total/n + eps);
     for (unsigned d = threadIdx.x; d < n; d += blockDim.x)
         y[d] = x[d] * scale * __bfloat162float(weight[d]);
+}
+
+// For common widths each thread can keep its columns and normalization
+// weights in registers. Keep the same 256-thread summation order as rms.
+template<int Items>
+__global__ void short_rms(const float* __restrict__ x,Matrix __restrict__ weight,float* __restrict__ y, float eps) {
+    x += blockIdx.x*256*Items;
+    y += blockIdx.x*256*Items;
+    float sum=0;
+    float values[Items];
+    Weight factors[Items];
+    #pragma unroll
+    for (unsigned i=0;i<Items;++i) {
+        unsigned d=i*256+threadIdx.x;
+        values[i]=x[d];
+        factors[i]=weight[d];
+        sum += values[i]*values[i];
+    }
+    __shared__ float partial[8];
+    sum = sum_warp(sum);
+    if (!(threadIdx.x % 32)) partial[threadIdx.x/32] = sum;
+    __syncthreads();
+    float total = sum_warp(threadIdx.x % 32 < 8 ? partial[threadIdx.x%32] : 0);
+    float scale = rsqrtf(total/(Items*256)+eps);
+    #pragma unroll
+    for (unsigned i=0;i<Items;++i)
+        y[i*256+threadIdx.x] = values[i]*scale*__bfloat162float(factors[i]);
+}
+
+inline void normalize(const float* x, Matrix weight, float* y, unsigned n, unsigned rows, float eps) {
+    switch(n) {
+    case 1024: short_rms<4><<<rows,256>>>(x,weight,y,eps); break;
+    case 2048: short_rms<8><<<rows,256>>>(x,weight,y,eps); break;
+    case 2560: short_rms<10><<<rows,256>>>(x,weight,y,eps); break;
+    default: rms<<<rows,256>>>(x,weight,y,n,eps);
+    }
 }
 
 // Q and K have the same head size. Normalize both in the same launch

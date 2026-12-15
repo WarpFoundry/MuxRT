@@ -60,5 +60,18 @@ int main() {
         }
         check(cudaFree(tokens)); check(cudaFree(w)); check(cudaFree(x)); check(cudaFree(y));
     }
-    puts("96 projection cases passed");
+    for (unsigned n : {576u,1024u,2048u,2560u}) {
+        constexpr unsigned rows=17;
+        auto weights=managed<Weight>(n);
+        auto x=managed<float>(rows*n), a=managed<float>(rows*n), b=managed<float>(rows*n);
+        for (unsigned i=0; i<n; ++i) weights[i]=__float2bfloat16(float(sin(0.31*i)));
+        for (unsigned i=0; i<rows*n; ++i) x[i]=float(cos(0.17*i))*(1+i%7);
+        rms<<<rows,256>>>(x,weights,a,n,1e-6f);
+        normalize(x,weights,b,n,rows,1e-6f);
+        check(cudaDeviceSynchronize());
+        for (unsigned i=0; i<rows*n; ++i)
+            if (a[i]!=b[i]) throw std::runtime_error("RMS reduction changed");
+        check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(a)); check(cudaFree(b));
+    }
+    puts("96 projection and four RMS width cases passed");
 }

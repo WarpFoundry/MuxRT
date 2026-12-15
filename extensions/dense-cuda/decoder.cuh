@@ -129,14 +129,14 @@ public:
 
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
-        rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
+        normalize(x,b.input,normalized,h,n,s.eps);
         linear({b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, n, false, scratch, correct_prefill);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
         linear({b.o.to(x,h),{},{}}, attention, qd, n, true, scratch, correct_prefill);
-        rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
+        normalize(x,b.post,normalized,h,n,s.eps);
         linear({b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}}, normalized, h, n, false, scratch, correct_prefill);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
         linear({b.down.to(x,h),{},{}}, gate, s.inner, n, true, scratch, correct_prefill);
@@ -216,7 +216,7 @@ public:
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
-                rms<<<1,256>>>(x+(end-1)*s.hidden, final_norm, normalized, s.hidden, s.eps);
+                normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
                 linear(head, normalized, scores, s.hidden, s.vocab, 1);
                 if (rows[i].greedy_token) {
                     Choice pick;

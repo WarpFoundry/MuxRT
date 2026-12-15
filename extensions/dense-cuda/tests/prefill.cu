@@ -83,7 +83,7 @@ int main() {
         for (unsigned r=0; r<out; ++r) scales[r] = (r+1)/16384.f;
         if (packed(in)) pack<<<in*out/256,256>>>(codes);
         check(cudaDeviceSynchronize());
-        for (unsigned n : {1u,2u,13u,16u,17u,65u,256u}) {
+        for (unsigned n : {1u,2u,13u,16u,17u,31u,32u,33u,65u,256u}) {
             std::fill(y,y+out*count,-0.25f);
             std::fill(k,k+64*count,-0.25f);
             std::fill(v,v+64*count,-0.25f);
@@ -108,6 +108,30 @@ int main() {
         check(cudaFree(k)); check(cudaFree(v));
         check(cudaFree(scratch));
         check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(w));
+    }
+    // The specialized streaming kernels must reproduce the generic
+    // packed single-token reduction exactly, including residual writes.
+    for (unsigned in : {2560u,4096u,9728u}) {
+        auto codes = managed<signed char>(in*out);
+        auto scales = managed<float>(out);
+        auto x = managed<float>(in);
+        auto y = managed<float>(out);
+        auto ref = managed<float>(out);
+        for (unsigned i=0; i<in*out; ++i) codes[i] = int((i*17+i/in)%256)-128;
+        for (unsigned i=0; i<in; ++i) x[i] = float(sin(0.17*i));
+        for (unsigned i=0; i<out; ++i) {
+            scales[i] = float(i+1)/8192;
+            y[i] = ref[i] = 0.25f;
+        }
+        Projections group{{nullptr,y,out,codes,scales},{},{}};
+        linear(group,x,in,1,true);
+        group.first.output=ref;
+        project<1,true,true><<<out/4,dim3(32,4)>>>(group,x,in,true);
+        check(cudaDeviceSynchronize());
+        for (unsigned i=0; i<out; ++i)
+            if (y[i]!=ref[i]) throw std::runtime_error("streaming W8 projection changed");
+        check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(ref));
+        check(cudaFree(codes)); check(cudaFree(scales));
     }
     constexpr unsigned size = 151936;
     auto scores = managed<float>(size);

@@ -42,22 +42,33 @@ class Network {
         else ops::weighted<true><<<48,256>>>(scores,values,z,length);
         residual(z,layer.out,1);
     }
-public:
-    explicit Network(const fs::path& root):w(root),features(root) {}
-    template<class Allocate> void load(Allocate alloc) {
+    static constexpr int mask_size=2*51865;
+    template<class Allocate> void allocate(Allocate alloc) {
         constexpr int size=1500*384;
         auto take=[&](size_t n){return static_cast<half*>(alloc(n*2,"activation"));};
         x=take(2*size);tmp=take(size);q=take(size);k=take(size);v=take(size);z=take(size);
         wide=take(4*size);scores=take(6*1500*1504);vt=take(1504*384);
-        w.load(alloc,reinterpret_cast<float*>(scores),1<<20);
-        features.load(alloc);
+        w.allocate(alloc);
+        features.allocate(alloc);
         for(auto& c:cache) c={take(448*384),take(448*384),take(size),take(size)};
-        std::vector<uint8_t> suppressed(2*51865);
+        mask=static_cast<uint8_t*>(alloc(mask_size,"vocabulary"));
+        best=static_cast<ops::Best*>(alloc(ops::tiles*sizeof(ops::Best),"selection"));
+    }
+public:
+    explicit Network(const fs::path& root):w(root),features(root) {}
+    size_t inspect_bytes() {
+        size_t total=0;
+        allocate([&](size_t n,const char*) -> void* {total+=n;return nullptr;});
+        return total;
+    }
+    template<class Allocate> void load(Allocate alloc) {
+        allocate(alloc);
+        w.upload(reinterpret_cast<float*>(scores),1<<20);
+        features.upload();
+        std::vector<uint8_t> suppressed(mask_size);
         for(int id:w.suppress) suppressed[id]=suppressed[51865+id]=1;
         for(int id:w.begin) suppressed[id]=1;
-        mask=static_cast<uint8_t*>(alloc(suppressed.size(),"vocabulary"));
         check(cudaMemcpy(mask,suppressed.data(),suppressed.size(),cudaMemcpyHostToDevice));
-        best=static_cast<ops::Best*>(alloc(ops::tiles*sizeof(ops::Best),"selection"));
     }
 
     void encode(const std::vector<uint8_t>& pcm) {

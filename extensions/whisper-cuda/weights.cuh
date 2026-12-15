@@ -109,8 +109,10 @@ public:
         header=Json::parse(raw);
         bind();
     }
-    template<class Allocate> void load(Allocate alloc,float* staging,int chunk) {
+    template<class Allocate> void allocate(Allocate alloc) {
         device=static_cast<half*>(alloc(count*2,"weights"));
+    }
+    void upload(float* staging,int chunk) {
         std::vector<float> host(chunk);
         std::ifstream file(path,std::ios::binary);
         file.seekg(offset);

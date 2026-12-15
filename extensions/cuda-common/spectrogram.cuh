@@ -69,7 +69,19 @@ class Spectrogram {
     short* pcm=nullptr;
     float *energy=nullptr,*bank=nullptr,*spec=nullptr,*peak=nullptr;
 public:
+    template<class Allocate> void allocate(Allocate alloc) {
+        basis=static_cast<float2*>(alloc(400*bins*sizeof(float2),"hann"));
+        pcm=static_cast<short*>(alloc(max_frames*160*2,"pcm"));
+        energy=static_cast<float*>(alloc(max_frames*bins*4,"power"));
+        bank=static_cast<float*>(alloc(bins*filters*4,"mel"));
+        spec=static_cast<float*>(alloc(max_frames*filters*4,"features"));
+        peak=static_cast<float*>(alloc(sizeof(float),"peak"));
+    }
     template<class Allocate> void load(Allocate alloc,const std::vector<float>& coefficients) {
+        allocate(alloc);
+        upload(coefficients);
+    }
+    void upload(const std::vector<float>& coefficients) {
         if(coefficients.size()!=bins*filters) throw std::runtime_error("invalid filter bank");
         std::vector<float2> host(400*bins);
         for(int i=0;i<400;i++) {
@@ -78,12 +90,6 @@ public:
             for(int k=0;k<bins;k++)
                 host[i*bins+k]=make_float2(window*std::cos(k*phase),window*std::sin(k*phase));
         }
-        basis=static_cast<float2*>(alloc(host.size()*sizeof(float2),"hann"));
-        pcm=static_cast<short*>(alloc(max_frames*160*2,"pcm"));
-        energy=static_cast<float*>(alloc(max_frames*bins*4,"power"));
-        bank=static_cast<float*>(alloc(bins*filters*4,"mel"));
-        spec=static_cast<float*>(alloc(max_frames*filters*4,"features"));
-        peak=static_cast<float*>(alloc(sizeof(float),"peak"));
         check(cudaMemcpy(basis,host.data(),host.size()*sizeof(float2),cudaMemcpyHostToDevice));
         check(cudaMemcpy(bank,coefficients.data(),coefficients.size()*4,cudaMemcpyHostToDevice));
     }

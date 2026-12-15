@@ -43,6 +43,8 @@ public:
             }
         }
     }
+    template<class Allocate> void allocate(Allocate alloc) { mel.allocate(alloc); }
+    void upload() { mel.upload(coefficients); }
     template<class Allocate> void load(Allocate alloc) { mel.load(alloc,coefficients); }
     void run(const std::vector<uint8_t>& bytes,half* out) {
         mel.run(bytes,out,frames,false);

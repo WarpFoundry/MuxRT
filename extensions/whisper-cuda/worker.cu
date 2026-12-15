@@ -67,7 +67,8 @@ int main(int argc,char** argv) try {
         Network inspect{argv[2]};
         Json files={"config.json","generation_config.json","preprocessor_config.json",
                     "tokenizer.json","model.safetensors"};
-        Json target={{"max_sessions",1},{"resident_mib",{{"$device",768},{"cpu:0",256}}},
+        auto mib=muxrt::CudaFixedPool::resident_mib(inspect.inspect_bytes());
+        Json target={{"max_sessions",1},{"resident_mib",{{"$device",mib},{"cpu:0",256}}},
                      {"work_mib",{{"$device",16}}},{"session_mib",Json::object()}};
         std::cout<<Json{{"files",files},{"target",target}}<<'\n';
         return 0;

@@ -13,7 +13,7 @@ import numpy as np
 from staggered_panel import identity, schedule, schedule_digest
 
 ROOT = Path(__file__).resolve().parents[3]
-MARK = "                Choice picks[Shape::sessions];"
+MARK = "                Choice picks[Shape::max_width];"
 PROBE = """
                 if (outputs && !replay) {
                     require(rows.size()==1 && outputs==1,"single prompt probe only");

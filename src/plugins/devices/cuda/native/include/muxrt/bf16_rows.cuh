@@ -39,7 +39,7 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     const unsigned row=tid/Lanes,lane=tid%Lanes;
     constexpr unsigned steps=K/(8*Lanes);
     const unsigned base=tid/32*steps;
-    static_assert(Inputs==1 || Inputs==2);
+    static_assert(Inputs>=1 && Inputs<=4);
     float sum[Inputs]={};
     #pragma unroll 4
     for(unsigned i=0;i<steps;++i) {

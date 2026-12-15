@@ -190,7 +190,7 @@ inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,c
                                      unsigned sequences=1,Store store={},
                                      DecodeSplit policy=DecodeSplit::by_width) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||
-        !kv || kv>65535 || !context || context>4096 || !sequences || sequences>2 ||
+        !kv || kv>65535 || !context || context>4096 || !sequences || sequences>4 ||
         elements<sequences*split_elements<Group>(kv))
         return cudaErrorInvalidValue;
     auto launch=[&](auto count,auto multi) {

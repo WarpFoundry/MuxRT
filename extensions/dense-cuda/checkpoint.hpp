@@ -115,13 +115,13 @@ struct Shape {
     bool quantized(const std::string& name) const {
         return w8 && !bf16_projections.count(name);
     }
-    static constexpr unsigned span = 1024, sessions = 2, chunk = 256, page = 16;
-    unsigned context = span;
+    static constexpr unsigned span = 1024, span_width = 2, max_width = 4, chunk = 256, page = 16;
+    unsigned context = span, sessions = span_width;
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
     size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }
 
-    static constexpr size_t batch = size_t(chunk) * sessions;
+    static constexpr size_t batch = size_t(chunk) * span_width;
     // The vocabulary readout can describe up to 32 groups per row.
     size_t readout_bytes() const {
         return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
@@ -148,22 +148,22 @@ struct Shape {
         return pair_layers == layers ? 256 : 128;
     }
     unsigned window() const { return full_window() ? span : chunk; }
-    size_t rows() const { return size_t(window()) * sessions; }
+    size_t rows() const { return size_t(window()) * span_width; }
     size_t rotary_bytes() const { return size_t(context)*128*sizeof(float); }
 
     // Capacities in float words, shared by inspection and the actual pool.
     // Only full-window shapes use this layout. Span Q and attention are
     // simultaneous BF16 views. The BF16 MLP later takes the whole stage.
     struct WindowWorkspace {
-        size_t residual, stage, attention_offset, terminal, kv, projection;
-        size_t words() const { return 2*residual + stage + terminal + 2*kv + projection; }
+        size_t residual, saved, stage, attention_offset, terminal, kv, projection;
+        size_t words() const { return residual + saved + stage + terminal + 2*kv + projection; }
     };
     WindowWorkspace window_workspace() const {
         const size_t n=rows(), half=n*q_size()/2;
         const size_t middle=fp4 ? 0 : n*inner/2;
         // One terminal row may hold a BF16 gate/up pair during the
         // compact-GEMM probe, a float decode query, or a saved last row.
-        return {n*hidden,std::max(2*half,middle),half,
+        return {n*hidden,size_t(window())*sessions*hidden,std::max(2*half,middle),half,
                 sessions*size_t(std::max({inner,q_size(),hidden})),
                 sessions*size_t(kv_size()),n*inner};
     }
@@ -253,6 +253,11 @@ struct Shape {
             }
             require(matched == bf16_projections.size() && matched < 7*layers,
                     "expected exact projection names and at least one W8 projection");
+        }
+        if (plugin.contains("max_sessions")) {
+            sessions=dimension(plugin.at("max_sessions"),max_width);
+            require(sessions==span_width || (sessions==max_width && full_window()),
+                    "four sessions require the BF16 KV plan");
         }
         if (plugin.contains("context_tokens")) {
             context=dimension(plugin.at("context_tokens"),4096);
@@ -441,8 +446,8 @@ public:
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
         const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
         Json description={{"files", files}, {"target", {
-            {"max_sessions", Shape::sessions}, {"context", shape.context}, {"chunk", shape.window()},
-            {"step_batch", {{"generate", Shape::sessions}}},
+            {"max_sessions", shape.sessions}, {"context", shape.context}, {"chunk", shape.window()},
+            {"step_batch", {{"generate", shape.sessions}}},
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};

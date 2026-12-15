@@ -232,7 +232,7 @@ class Plan {
     // cuBLAS may change the reduction order at small M. Compare each
     // shape on its first long prefill and retain the decision locally.
     enum class Tail : unsigned char { unknown, full, compact };
-    Tail reductions[Shape::sessions][Shape::span*Shape::sessions+1]={};
+    Tail reductions[Shape::span_width][Shape::span*Shape::span_width+1]={};
     unsigned cache_tokens=0;
     const float2* rotary=nullptr;
     bool full_bf16=false, dual_decode=false;
@@ -278,7 +278,7 @@ public:
     template<class Layer>
     void small(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
                float eps, const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
-               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits) {
+               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits, bool wide_decode=false) {
         constexpr unsigned h=1024, qd=2048, inner=3072;
         auto norm=reinterpret_cast<B*>(stage);
         auto out=reinterpret_cast<B*>(up);
@@ -286,14 +286,16 @@ public:
         auto keys=static_cast<B*>(b.keys), values=static_cast<B*>(b.values);
         // A two-token prompt has a causal dependency. Only independent
         // decode rows can reuse the one-row weight traversal.
-        const bool decode=n==(boundary ? 2 : 1);
+        const bool decode=wide_decode || n==(boundary ? 2 : 1);
         auto project=[&](const auto& w,const unsigned* cache,const B* input,auto shape) {
             constexpr unsigned rows=decltype(shape)::rows, columns=decltype(shape)::columns;
             constexpr unsigned lanes=columns==inner ? 32 : 16;
             if (decode && cache) {
                 namespace tiles=muxrt::cuda::bf16_rows;
                 auto launch=n==1 ? tiles::product<columns,rows,lanes,1>
-                                 : tiles::product<columns,rows,lanes,2>;
+                                 : n==2 ? tiles::product<columns,rows,lanes,2>
+                                 : n==3 ? tiles::product<columns,rows,lanes,3>
+                                        : tiles::product<columns,rows,lanes,4>;
                 launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
             } else if (n==1 && columns!=inner)
                 muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
@@ -306,7 +308,7 @@ public:
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
                 positions,eps,rotary);
             check(muxrt::cuda::bf16_split_decode<2>(positions,pages,q,k,v,keys,values,
-                context,8,cache_tokens,stage,Shape::span*Shape::sessions*qd/2,nullptr,n,
+                context,8,cache_tokens,stage,Shape::span*Shape::span_width*qd/2,nullptr,n,
                 muxrt::cuda::bf16_detail::ScalarStore{},muxrt::cuda::DecodeSplit::fixed_eight));
         } else {
             append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
@@ -333,7 +335,7 @@ public:
     void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* stage, float* q, float* k, float* v, float* attention,
-             float* up, bool need_logits) {
+             float* up, bool need_logits, bool wide_decode=false) {
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // Gate and up projections share the same BF16 output buffer.
         auto out=reinterpret_cast<B*>(up);
@@ -362,9 +364,9 @@ public:
         auto span_queries=norm;
         static_assert(h<=qd && inner*9/16<=qd*sizeof(B));
 
-        // Only independent one-token rows may use the dual projections.
+        // Only independent one-token rows may share the weight traversal.
         // A compacted prefill can also have two output rows.
-        const bool dual=dual_decode && boundary==1 && total==2;
+        const bool dual=dual_decode && (wide_decode || (boundary==1 && total==2));
         namespace paired=muxrt::cuda::bf16_dual;
         auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
@@ -372,9 +374,15 @@ public:
                 return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
 #endif
             if (dual) {
-                if (columns==h) paired::product<h,16><<<rows/2,32>>>(weight.bf16,input,out,rows);
-                else if (columns==qd) paired::product<qd,16><<<rows/2,32>>>(weight.bf16,input,out,rows);
-                else paired::product<inner,32><<<rows/4,128>>>(weight.bf16,input,out,rows);
+                auto launch=[&](auto count) {
+                    constexpr unsigned inputs=decltype(count)::value;
+                    if (columns==h) paired::product<h,16,inputs><<<rows/2,32>>>(weight.bf16,input,out,rows);
+                    else if (columns==qd) paired::product<qd,16,inputs><<<rows/2,32>>>(weight.bf16,input,out,rows);
+                    else paired::product<inner,32,inputs><<<rows/4,128>>>(weight.bf16,input,out,rows);
+                };
+                if (n==2) launch(std::integral_constant<unsigned,2>{});
+                else if (n==3) launch(std::integral_constant<unsigned,3>{});
+                else launch(std::integral_constant<unsigned,4>{});
                 return;
             }
             if (!compact && n==1 && columns==h) {
@@ -396,7 +404,7 @@ public:
 
         // A short prompt still has causal dependencies between tokens.
         // Only one token per independent session is a decode step.
-        const bool decode=n==width;
+        const bool decode=wide_decode || n==width;
         const bool span=!decode;
 #ifdef MUXRT_DENSE_NVFP4
         const bool fused=b.q.fp4.codes;
@@ -453,8 +461,8 @@ public:
         }
         if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
-            constexpr size_t elements=Shape::span*Shape::sessions*qd*sizeof(B)/sizeof(float);
-            static_assert(elements>=2*muxrt::cuda::split_elements(8));
+            constexpr size_t elements=Shape::span*Shape::span_width*qd*sizeof(B)/sizeof(float);
+            static_assert(elements>=Shape::max_width*muxrt::cuda::split_elements(8));
             auto split=[&](auto dest,auto... options) {
                 check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),dest,8,cache_tokens,reinterpret_cast<float*>(scratch),
@@ -518,8 +526,11 @@ public:
             if (full_bf16) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
             else post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
             if (dual) {
-                paired::cached_product<h,2*inner><<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
-            } else if (decode && b.pair_gate) {
+                auto gate_product=n==2 ? paired::cached_product<h,2*inner,2>
+                                 : n==3 ? paired::cached_product<h,2*inner,3>
+                                        : paired::cached_product<h,2*inner,4>;
+                gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
+            } else if (decode && !wide_decode && b.pair_gate) {
                 auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
                                        : muxrt::cuda::bf16_pair::product<h,2*inner>;
                 gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);

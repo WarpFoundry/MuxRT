@@ -1,0 +1,52 @@
+"""Verify four independent prompts and shrinking decode graph widths."""
+import json
+from argparse import ArgumentParser
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def verify(root, model, target):
+    cli = root/"bin/muxrt"
+    subprocess.run([cli, "import", model, target], check=True, stdout=subprocess.DEVNULL)
+    name = json.loads((target/"package/muxrt_model.json").read_text())["model"]
+    plan = json.loads(subprocess.check_output([cli, "resolve", target/"deploy.json"]))["plans"][0]
+    print(model.name, plan["max_sessions"], "sessions", flush=True)
+    assert plan["max_sessions"] == 4
+    with subprocess.Popen([cli, "run", target/"deploy.json"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True) as proc:
+        def send(i, offset):
+            ids = [9707, 11, 1879, 358, 646, 1520]*(3+i) + [16+i]
+            job = dict(model=name, id=str(offset+i), task="generate", trace=True,
+                       input=dict(input_ids=ids, max_new_tokens=16+8*i))
+            print(json.dumps(job), file=proc.stdin, flush=True)
+
+        def read():
+            row = json.loads(proc.stdout.readline())
+            assert "ok" in row, row
+            return row
+
+        solo = []
+        for i in range(4):
+            send(i, 0)
+            solo.append(read()["ok"]["token_ids"])
+        for i in range(4):
+            send(i, 4)
+        widths = set()
+        for _ in range(4):
+            row = read()
+            i = int(row["id"])-4
+            widths.update(t["batch_width"] for t in row["trace"] if t["phase"] == "decode")
+            tokens = row["ok"]["token_ids"]
+            assert tokens == solo[i], (i, tokens, solo[i])
+        proc.stdin.close()
+        assert proc.wait(timeout=30) == 0
+        assert widths == {1, 2, 3, 4}
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("model", type=Path)
+    with TemporaryDirectory() as work:
+        verify(**vars(parser.parse_args()), target=Path(work)/"model")

@@ -47,7 +47,7 @@ class Decoder : public llm::Generation {
     // Paused residuals outlive a turn. They never alias live activations.
     float* continuations=nullptr;
     struct Slot { float* data; };
-    std::weak_ptr<Slot> leases[Shape::sessions];
+    std::weak_ptr<Slot> leases[Shape::max_width];
     struct Saved : llm::PrefillState {
         std::shared_ptr<Slot> slot;
         std::vector<float> host;
@@ -66,7 +66,7 @@ class Decoder : public llm::Generation {
     std::shared_ptr<Slot> lease(const llm::Row& row) {
         if (!s.full_window()) return {};
         if (row.resume) return dynamic_cast<const Saved&>(*row.resume).slot;
-        for (unsigned i=0;i<Shape::sessions;++i) {
+        for (unsigned i=0;i<s.sessions;++i) {
             if (!leases[i].expired()) continue;
             auto ptr=continuations+size_t(i)*s.window()*s.hidden;
             auto slot=std::make_shared<Slot>(Slot{ptr});
@@ -87,7 +87,7 @@ class Decoder : public llm::Generation {
     int* tokens;
     Choice* winner;
     Weight* scratch;
-    DecodeGraph graph[Shape::sessions];
+    DecodeGraph graph[Shape::max_width];
     muxrt::cuda::Position* positions;
     uint32_t* pages;
     const unsigned batch;
@@ -99,7 +99,7 @@ class Decoder : public llm::Generation {
 public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
-        : Generation({cp.shape.vocab, cp.shape.context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
+        : Generation({cp.shape.vocab, cp.shape.context, cp.shape.sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
                       2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
           s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
@@ -220,7 +220,7 @@ public:
             auto layout=s.window_workspace();
             require(layout.projection>=size_t(s.sessions)*s.vocab,"insufficient readout workspace");
             x = buffer(layout.residual);
-            continuations = buffer(layout.residual);
+            continuations = buffer(layout.saved);
             normalized = buffer(layout.stage);
             attention = normalized+layout.attention_offset;
             q = buffer(layout.terminal);
@@ -284,15 +284,15 @@ public:
     }
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false,
-               bool need_logits=true) {
+               bool need_logits=true, bool wide_decode=false) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             if (s.hidden==1024)
                 return full.small(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits);
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                            positions,pages,x,normalized,q,k,v,attention,up,need_logits);
+                            positions,pages,x,normalized,q,k,v,attention,up,need_logits,wide_decode);
         }
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
@@ -369,16 +369,23 @@ public:
     }
 
     // Readout runs after the final block. Projection output is large enough
-    // for two score rows in the full-window profile. Capture both logits
+    // for all score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
     void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true) {
         auto final=s.hidden==1024 ? short_rms<4,false,true,float> : short_rms<10,false,true,float>;
-        final<<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps,1);
+        if (width>2) {
+            // Only independent one-token rows take this contiguous path.
+            final<<<width,256>>>(x,final_norm,normalized,s.eps,width);
+            auto logits=width==3 ? readout::logits<true,3> : readout::logits<true,4>;
+            logits<<<(s.vocab+3)/4,dim3(32,4)>>>(head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        } else {
+            final<<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps,1);
+        }
         if (width==2) {
             final<<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps,1);
             readout::logits<true,2><<<(s.vocab+3)/4,dim3(32,4)>>>(
                 head,readout_masks,normalized,scores,s.hidden,s.vocab);
-        } else {
+        } else if (width==1) {
             readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
                 head,readout_masks,normalized,scores,s.hidden,s.vocab);
         }
@@ -388,6 +395,17 @@ public:
     }
 
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
+        require(!rows.empty() && rows.size()<=s.sessions,"invalid session width");
+        // Span kernels describe at most two causal regions. Keep their
+        // working set bounded even when more independent sessions are live.
+        if (rows.size()>Shape::span_width && std::any_of(rows.begin(),rows.end(),
+            [](const auto& r){return r.cache.pending!=1 || r.resume || !r.need_logits;})) {
+            auto mid=rows.begin()+Shape::span_width;
+            auto result=forward({rows.begin(),mid},budget);
+            auto tail=forward({mid,rows.end()},budget);
+            for (auto& row:tail) result.push_back(std::move(row));
+            return result;
+        }
         // Preserve the projection arithmetic of each isolated request at
         // the scalar/tensor boundary. Full-window projections use GEMM
         // throughout prefill and accept partial tiles on either side.
@@ -439,11 +457,11 @@ public:
                 condition(x,positions,n);
             };
             // A two-token prompt has a causal dependency absent in two independent decode rows.
-            const bool replay=n<=Shape::sessions && (!s.full_window() || n==rows.size());
+            const bool replay=n<=s.sessions && (!s.full_window() || n==rows.size());
             if (replay) {
                 graph[n-1].run([&] {
                     initialize();
-                    for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0);
+                    for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0,false,true,rows.size()>2);
                     if (s.full_window()) window_readout(n,1,n);
                 });
             } else {
@@ -505,7 +523,7 @@ public:
                 const unsigned first=rows.front().need_logits ? 0 : 1;
                 if (!replay && outputs)
                     window_readout(outputs,first ? n : rows.front().cache.pending,n,pick);
-                Choice picks[Shape::sessions];
+                Choice picks[Shape::max_width];
                 if (pick) check(cudaMemcpy(picks,winner,outputs*sizeof(Choice),cudaMemcpyDeviceToHost));
                 for (size_t i=0;i<rows.size();++i) {
                     if (!rows[i].need_logits) continue;

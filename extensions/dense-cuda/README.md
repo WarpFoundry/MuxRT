@@ -5,6 +5,26 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Four concurrent Qwen3 sessions
+
+Set `"max_sessions": 4` in the qk-norm plugin.json before import to
+enable four independent sessions on the BF16 KV plans (0.6B BF16,
+4B BF16 and 4B NVFP4). The default is two. The plugin declares the
+same admission and generation batch limits. The generation runner
+owns page leases. Inspection budgets additional KV, page tables,
+suspended residuals and per-session terminal buffers. A 4B model
+with four 1024-token sessions needs 576 MiB for KV alone.
+
+Prefill keeps a 2048-row workspace and executes at most two causal
+spans together. A wider host dispatch with a prompt runs in groups
+of two. Independent one-token rows use one CUDA graph per active
+width, including three when one of four requests finishes. SM120
+BF16 cached projections reuse a weight traversal across the live
+rows. Split attention keeps separate partials and page IDs for
+each row. Vocabulary readout and greedy selection also cover the
+active width. Check an installation with
+`python extensions/dense-cuda/tests/four.py ROOT MODEL`.
+
 ## Optional longer context
 
 For the Qwen3 BF16 KV plans, including 4B NVFP4, set
@@ -16,7 +36,7 @@ the memory plan. Omitting the field keeps 1024 tokens per session.
 Inspection rejects unsupported sizes and checks the checkpoint's
 maximum position count.
 
-The plugin owns the rotary table and KV storage for both sessions.
+The plugin owns the rotary table and KV storage for all sessions.
 Only those tables and page IDs grow with context. Each prefill span
 still holds at most 1024 rows per session. At 4096 the 4B KV pool
 uses 1152 MiB across two sessions. Decode reuses the same partial
@@ -282,7 +302,7 @@ finish, the worker packs tiles in place and releases the staging buffers.
 Activations and the paged KV
 cache are FP32. `model.embed_tokens` supplies the readout when embeddings are tied.
 
-The native generation runner owns two sessions, 1,024 positions per session,
+The default native generation runner owns two sessions, 1,024 positions per session,
 16-token pages and up to 256 prompt tokens per session per step. The attention kernel receives
 a packed page-ID view. Decode batches can contain two requests. The shared
 scheduler owns admission and can reduce concurrency. The CUDA worker reserves

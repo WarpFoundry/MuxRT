@@ -4,42 +4,43 @@
 namespace muxrt::cuda::bf16_dual {
 using B=__nv_bfloat16;
 
-// Each group reads a weight once and keeps two independent FP32 sums.
+// Each group reads a weight once and keeps independent FP32 sums.
 // The lane count and fold order match the single-row reductions tested
 // on SM120. Launch with a multiple of 32 threads and complete rows.
-template<unsigned K,unsigned Lanes>
+template<unsigned K,unsigned Lanes,unsigned Inputs=2>
 __global__ void product(const B* w,const B* x,B* y,unsigned rows) {
     static_assert((Lanes==16 || Lanes==32) && K%Lanes==0);
     const unsigned lane=threadIdx.x%Lanes;
     const unsigned row=(blockIdx.x*blockDim.x+threadIdx.x)/Lanes;
     w+=row*K;
-    float a=0,b=0;
+    static_assert(Inputs>=2 && Inputs<=4);
+    float sums[Inputs]={};
     #pragma unroll 16
     for(unsigned i=lane;i<K;i+=Lanes) {
         float value=float(__ldcs(w+i));
-        a=__fmaf_rn(value,float(x[i]),a);
-        b=__fmaf_rn(value,float(x[K+i]),b);
+        #pragma unroll
+        for(unsigned r=0;r<Inputs;++r)
+            sums[r]=__fmaf_rn(value,float(x[r*K+i]),sums[r]);
     }
     #pragma unroll
-    for(int step=Lanes/2;step;step/=2) {
-        a+=__shfl_xor_sync(0xffffffff,a,step);
-        b+=__shfl_xor_sync(0xffffffff,b,step);
-    }
-    if(!lane) {
-        y[row]=B(a);
-        y[rows+row]=B(b);
+    for(unsigned r=0;r<Inputs;++r) {
+        #pragma unroll
+        for(int step=Lanes/2;step;step/=2)
+            sums[r]+=__shfl_xor_sync(0xffffffff,sums[r],step);
+        if(!lane) y[r*rows+row]=B(sums[r]);
     }
 }
 
-// Consume each cached tile once for both independent gate/up vectors.
-template<unsigned K,unsigned Rows>
+// Consume each cached tile once for independent gate/up vectors.
+template<unsigned K,unsigned Rows,unsigned Inputs=2>
 __global__ void cached_product(const unsigned* packed,const B* original,const B* x,B* y) {
     static_assert(K%16==0 && Rows%64==0);
     unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
     unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;
     unsigned row=warp*16+g;
     auto source=reinterpret_cast<const unsigned*>(original);
-    float acc[2][4][2]={};
+    static_assert(Inputs>=2 && Inputs<=4);
+    float acc[Inputs][4][2]={};
     #pragma unroll 8
     for(unsigned i=0;i<K/16;++i) {
         auto a=muxrt::cuda::bf16_pair::load<K,Rows>(packed,source,warp,row,lane,i);
@@ -49,7 +50,7 @@ __global__ void cached_product(const unsigned* packed,const B* original,const B*
             memcpy(&b,&a.x[j],4);
             float2 w=__bfloat1622float2(b);
             #pragma unroll
-            for(int r=0;r<2;++r) {
+            for(int r=0;r<Inputs;++r) {
                 auto v=__bfloat1622float2(reinterpret_cast<const __nv_bfloat162*>(x+r*K)[i*8+c+j/2*4]);
                 acc[r][j][0]=__fmaf_rn(w.x,v.x,acc[r][j][0]);
                 acc[r][j][1]=__fmaf_rn(w.y,v.y,acc[r][j][1]);
@@ -57,7 +58,7 @@ __global__ void cached_product(const unsigned* packed,const B* original,const B*
         }
     }
     #pragma unroll
-    for(int r=0;r<2;++r) {
+    for(int r=0;r<Inputs;++r) {
         #pragma unroll
         for(int j=0;j<2;++j) {
             float a=acc[r][j][0]+acc[r][j+2][0], b=acc[r][j][1]+acc[r][j+2][1];

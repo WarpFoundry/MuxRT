@@ -12,11 +12,13 @@ def verify(plugin, bf16, fp4, small, folder):
     descriptor = json.loads(installed.read_text())
     assert descriptor["bf16_reduction"] == "auto"
 
-    def inspect(model, policy, error=None, env=None, context=None):
+    def inspect(model, policy, error=None, env=None, context=None, sessions=None):
         profile = installed
-        if policy != "auto" or context is not None:
+        if policy != "auto" or context is not None or sessions is not None:
             profile = folder/"plugin.json"
             config = descriptor.copy()
+            if sessions is not None:
+                config["max_sessions"] = sessions
             if context is not None:
                 config["context_tokens"] = context
             if policy is None:
@@ -35,12 +37,17 @@ def verify(plugin, bf16, fp4, small, folder):
     for model in (bf16, fp4, small):
         original = inspect(model, "auto")
         assert original == inspect(model, "auto", context=1024)
+        assert original == inspect(model, "auto", sessions=2)
+        wide = inspect(model, "auto", sessions=4)
+        assert wide["max_sessions"] == wide["step_batch"]["generate"] == 4
+        assert wide["chunk"] == 1024 and wide["resident_mib"]["$device"] > original["resident_mib"]["$device"]
         previous = original["resident_mib"]["$device"]
         for size in (2048, 4096):
             target = inspect(model, "auto", context=size)
             assert target["context"] == size and target["chunk"] == 1024
             assert target["resident_mib"]["$device"] > previous
             previous = target["resident_mib"]["$device"]
+    inspect(bf16, "auto", "four sessions require", sessions=3)
     inspect(bf16, "auto", "extended context requires", context=3072)
 
     full = inspect(bf16, "auto")

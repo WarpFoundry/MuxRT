@@ -8,7 +8,7 @@ from rms_trees import replace
 def variant(src, route):
     # Isolate the historical probes when building against the newer dual plan.
     if "const bool dual=dual_decode" in src:
-        src = replace(src, "const bool dual=dual_decode && boundary==1 && total==2;", "const bool dual=false;")
+        src = replace(src, "const bool dual=dual_decode && (wide_decode || (boundary==1 && total==2));", "const bool dual=false;")
     src = replace(src, "split(reinterpret_cast<B*>(attention));",
                   """split(reinterpret_cast<B*>(attention),muxrt::cuda::bf16_detail::ScalarStore{},
                       muxrt::cuda::DecodeSplit::fixed_eight);""")
@@ -27,11 +27,11 @@ def variant(src, route):
                 return;
             }
             if (!compact && n==1 && columns==h)""")
-    src = replace(src, "if (decode && b.pair_gate) {", """if (decode && n==2 && b.pair_gate) {
+    src = replace(src, "if (decode && !wide_decode && b.pair_gate) {", """if (decode && n==2 && b.pair_gate) {
                 for(unsigned j=0;j<2;++j)
                     muxrt::cuda::bf16_pair::vector_product<h,2*inner><<<2*inner/64,128>>>(
                         b.pair_gate,b.gate.bf16,norm+j*h,out+j*2*inner);
-            } else if (decode && b.pair_gate) {""")
+            } else if (decode && !wide_decode && b.pair_gate) {""")
     if route == "shared":
         code = Path(__file__).with_name("peer_vector.cuh").read_text()
         src = replace(src, "class Plan {", code+"class Plan {")

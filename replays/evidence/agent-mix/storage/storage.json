@@ -1,0 +1,76 @@
+{
+  "mode": "reference",
+  "first": {
+    "seconds": 33.92164778104052,
+    "rows": [
+      {
+        "plan": "Qwen3-4B@1fd4a0257bcb51a457bdd52ba3b2981cdcfa9e17a5bfaf688708aab695e41c4e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      },
+      {
+        "plan": "SmolLM2-135M-Instruct@1ef86484d364e9177161645375d0f9c89e937fcf738012ded82ff0d41154a1d3@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      },
+      {
+        "plan": "stable-diffusion-v1-5@d45a50e2917c66df18ade4f5dcc71f2b2bbacb99f757b228a117525ecd5f00cf@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      },
+      {
+        "plan": "whisper-tiny@901cf327c5c58b2577176fe0021856b4b41ee9fea95fdb80ec9ab41b6eaa34a4@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      },
+      {
+        "plan": "Qwen3-0.6B@1db1e94a08580cfa3091051f09da0b045e67ac6b294aae30d16fb2a518054b85@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      },
+      {
+        "plan": "Qwen2.5-Omni-3B@180b21651cb8ed81073ceb489bef5ac62c81eae96b05899ac70bcf5448a3cb1e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "local",
+        "after": "installed"
+      }
+    ]
+  },
+  "repeat": {
+    "seconds": 0.0062030230183154345,
+    "rows": [
+      {
+        "plan": "Qwen3-4B@1fd4a0257bcb51a457bdd52ba3b2981cdcfa9e17a5bfaf688708aab695e41c4e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      },
+      {
+        "plan": "SmolLM2-135M-Instruct@1ef86484d364e9177161645375d0f9c89e937fcf738012ded82ff0d41154a1d3@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      },
+      {
+        "plan": "stable-diffusion-v1-5@d45a50e2917c66df18ade4f5dcc71f2b2bbacb99f757b228a117525ecd5f00cf@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      },
+      {
+        "plan": "whisper-tiny@901cf327c5c58b2577176fe0021856b4b41ee9fea95fdb80ec9ab41b6eaa34a4@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      },
+      {
+        "plan": "Qwen3-0.6B@1db1e94a08580cfa3091051f09da0b045e67ac6b294aae30d16fb2a518054b85@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      },
+      {
+        "plan": "Qwen2.5-Omni-3B@180b21651cb8ed81073ceb489bef5ac62c81eae96b05899ac70bcf5448a3cb1e@cuda:GPU-fa6ac507-b2c2-4f2a-8e1e-41ba34bdab6b",
+        "before": "installed",
+        "after": "installed"
+      }
+    ]
+  },
+  "links": 11,
+  "linked_bytes": 22095648390,
+  "store_bytes": 10682794
+}

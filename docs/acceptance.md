@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Referencing stable local data
+
+The [rc12 storage comparison](../replays/evidence/agent-mix/storage/README.md)
+on ext4 reduced additional store size from 20.59 GiB to 10.19 MiB for
+six packages. Three rotations matched all baseline responses and grants.
+The first Omni request took longer with references in this sample.
+Copy remains the default. A separate Qwen3-0.6B arithmetic check failed
+in both storage modes and the FP32 Transformers reference.
+
 ## Preparing releases before inference
 
 The [rc11 six-plan replay](../replays/evidence/agent-mix/preparation/README.md)

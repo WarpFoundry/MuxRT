@@ -101,7 +101,7 @@ public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
         : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, cp.shape.window(), unsigned(cp.shape.rows()),
-                      2 * scalar_limit + 1, cp.shape.full_window() ? (cp.shape.fp4 ? 320u : 128u) : 0u}),
+                      2 * scalar_limit + 1, cp.shape.mixed_chunk()}),
           s(cp.shape), correct_prefill(correct && !s.full_window()), batch(s.rows()) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.window(), "unsupported deployment profile");
@@ -234,6 +234,7 @@ public:
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
         if (s.full_window()) {
             info["kv_dtype"]="BF16";
+            info["mixed_chunk"]=s.mixed_chunk();
             info["projection_plan"]="full-window";
             if (s.tile_bytes()) info["fp4_tile_bytes"]=s.tile_bytes();
             if (s.pair_layers) {

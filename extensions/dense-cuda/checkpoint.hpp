@@ -133,6 +133,14 @@ struct Shape {
         return false;
 #endif
     }
+    // The full gate cache is an SM120-only layout. On this profile four
+    // 240-row turns amortize the layer launches for a 960-token prompt.
+    // A request can still lower the cap to prioritize decode cadence.
+    unsigned mixed_chunk() const {
+        if (!full_window()) return 0;
+        if (fp4) return 320;
+        return pair_layers == layers ? 256 : 128;
+    }
     unsigned window() const { return full_window() ? context : chunk; }
     size_t rows() const { return size_t(window()) * sessions; }
     size_t cache_bytes() const { return cache_elements() * (full_window() ? 2 : 4); }

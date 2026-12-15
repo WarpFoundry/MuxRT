@@ -56,6 +56,14 @@ int main() {
         auto bad=split;
         bad["mix_prefill_decode"]="yes";
         rejected([&] { mixed.open("generate", bad); });
+        {
+            auto smaller=split;
+            smaller["prefill_chunk"]=2;
+            auto capped=mixed.open("generate",smaller);
+            assert(capped->step()["telemetry"]["cached_tokens"]==2);
+            assert(capped->step()["telemetry"]["cached_tokens"]==3);
+            assert(capped->step()["tokens"]==1);
+        }
         auto decode=mixed.open("generate", {{"input_ids",{1}}, {"max_new_tokens",4},
                                            {"mix_prefill_decode",true}});
         auto first=decode->step();

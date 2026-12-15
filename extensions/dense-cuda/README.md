@@ -372,10 +372,18 @@ throughput. This option does not guarantee a time limit.
 Set `input.mix_prefill_decode` to `true` on both requests to let a new
 prompt and an ongoing decode share a forward pass. Only full-window
 plans accept this option. It caps each opted-in prompt even when running
-alone, at 128 tokens for BF16 or 320 for NVFP4. A smaller explicit
-`prefill_chunk` still applies. These experimental caps were measured on
-a single RTX 5060 Ti with Qwen3-4B. They trade prompt latency for shorter
-interruptions in the active stream. Different batch shapes can change
+alone. The worker reports the selected cap in `mixed_chunk` on load.
+
+| Resident layout | Prompt cap |
+|---|---:|
+| BF16 with all 36 gate layers cached on SM120 | 256 |
+| Other full-window BF16 layouts | 128 |
+| NVFP4 | 320 |
+
+On the RTX 5060 Ti with Qwen3-4B the full-cache plan processes a
+960-token prompt in four 240-token turns. Set `input.prefill_chunk`
+to 128 for eight shorter turns when the ongoing stream takes priority.
+A smaller explicit cap always wins. Different batch shapes can change
 greedy output. Leave the option off for the original execution order.
 
 With another live session, the worker can first report `reserve_pages`

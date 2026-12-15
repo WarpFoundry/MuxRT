@@ -12,7 +12,12 @@ from report import read
 def main(reference, model, descriptor, native, external):
     with gzip.open(PANEL, "rt") as f:
         prompts = {r["id"]: r["input_ids"][0] for r in map(json.loads, f) if r["repeat"] == 0}
-    left, right = (read(Path(path), prompts)[0]["rows"] for path in (native, external))
+    a_run, b_run = (read(Path(path), prompts)[0] for path in (native, external))
+    if (a_run["model"] != b_run["model"] or
+            a_run.get("prompts", prompts) != b_run.get("prompts", prompts)):
+        raise ValueError("expected matching checkpoints and prompt IDs")
+    prompts = a_run.get("prompts", prompts)
+    left, right = a_run["rows"], b_run["rows"]
     for key, a, b in zip(prompts, left, right):
         x, y = a["tokens"], b["tokens"]
         if x == y:

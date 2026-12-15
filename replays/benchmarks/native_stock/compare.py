@@ -52,10 +52,19 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--muxrt", default="target/release/muxrt")
     parser.add_argument("--sdk", default="target/release/examples/stream_input")
+    parser.add_argument("--retokenize-from", type=Path,
+                        help="source tokenizer.json when benchmarking another vocabulary")
     args = parser.parse_args()
     with gzip.open(PANEL, "rt") as f:
         samples = [(r["id"], r["input_ids"][0]) for r in map(json.loads, f) if r["repeat"] == 0]
-    assert len(samples) == 16
+    if args.retokenize_from:
+        from tokenizers import Tokenizer
+        source = Tokenizer.from_file(str(args.retokenize_from))
+        target = Tokenizer.from_file(str(args.model / "tokenizer.json"))
+        samples = [(key, target.encode(source.decode(ids, skip_special_tokens=False),
+                                       add_special_tokens=False).ids) for key, ids in samples]
+    if len(samples) != 16 or any(not ids or len(ids) + 64 > 1024 for _, ids in samples):
+        raise ValueError("invalid prompt panel")
     rows = []
     with TemporaryDirectory() as temp:
         start = perf_counter()
@@ -85,6 +94,7 @@ def main():
                 if proc.wait(timeout=30):
                     raise RuntimeError("native worker failed")
     result = dict(engine=args.engine, version=version, model=args.model.name, session=session, rows=rows)
+    result["prompts"] = dict(samples)
     args.output.write_text(json.dumps(result) + "\n")
     print(args.engine, version, session)
 

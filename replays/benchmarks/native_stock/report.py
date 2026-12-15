@@ -33,11 +33,16 @@ def main(paths):
     if len(samples) != 16:
         raise ValueError("expected 16 distinct prompts")
     groups = {}
+    prompts = None
     native = None
     runs = [(path, *read(path, samples)) for path in paths]
     runs.sort(key=lambda run: run[1]["engine"] != "native")
     print("run session_s first_response_s one_ms full_ms tok/s estimated_decode_tok/s")
     for path, result, metrics in runs:
+        panel = result.get("prompts", samples)
+        if list(panel) != list(samples) or (prompts is not None and prompts != panel):
+            raise ValueError(f"prompt mismatch in {path}")
+        prompts = panel
         key = result["model"], result["engine"], result["version"]
         groups.setdefault(key, []).append(metrics)
         print(path.name, *(round(x, 3) for x in metrics))

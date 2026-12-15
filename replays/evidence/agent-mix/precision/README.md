@@ -54,7 +54,7 @@ standalone workers from 80eb3587 in temporary trees. Its source patches
 are confined to the dense plugin build. The release stays unchanged.
 
 The CPU-only audit is
-`python3 replays/benchmarks/native_stock/check_precision.py replays/evidence/agent-mix/precision`.
+`python3 replays/benchmarks/native_stock/check_w8_arithmetic.py replays/evidence/agent-mix/precision`.
 The CUDA test `python3 -m tests.plugins.native_paged_attention` checks
 the current templated implementation against FP64 CPU and FP32 CUDA
 references, including partial pages, masked NaNs and long prefixes.

@@ -4,12 +4,18 @@ set -eu
 out=${1:?expected plugin install directory}
 src=extensions/dense-cuda
 mkdir -p "$out"
-set --
+nvcc=${CUDA_HOME:-/usr/local/cuda}/bin/nvcc
+set -- -gencode arch=compute_80,code=compute_80
+# CUDA's FP4 conversion intrinsics require a family-specific target.
+# Keep the portable PTX for other GPUs and older toolkits.
+if "$nvcc" -arch=compute_120f -E -x cu /dev/null >/dev/null 2>&1; then
+  set -- "$@" -gencode arch=compute_120f,code=compute_120f
+fi
 sdk=${MUXRT_CUBLAS_ROOT:-${CUDA_HOME:-/usr/local/cuda}}
 if [ -f "$sdk/include/cublas_v2.h" ]; then
-  set -- -DMUXRT_DENSE_CUBLAS -I"$sdk/include" -ldl
+  set -- "$@" -DMUXRT_DENSE_CUBLAS -I"$sdk/include" -ldl
 fi
-"${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -std=c++17 --default-stream per-thread -O3 -arch=compute_80 -code=compute_80 \
+"$nvcc" -std=c++17 --default-stream per-thread -O3 \
   --cudart static -Isrc/platform/native/include -Isrc/plugins/llm/execution/native/include \
   -Isrc/plugins/devices/cuda/native/include "$src/worker.cu" "$@" -o "$out/dense-worker"
 for profile in qk-norm plain; do

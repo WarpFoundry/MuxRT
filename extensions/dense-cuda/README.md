@@ -16,6 +16,13 @@ It requests 4 MiB of GEMM workspace from the same fixed pool as the
 other buffers. Decode keeps the CUDA graph and uses original-order
 weights. Short and packed turns use the position table for every row.
 
+The worker always ships compute_80 PTX. When nvcc accepts compute_120f
+the build includes a second PTX image with family-specific instructions
+for Blackwell GPUs such as the RTX 5060 Ti. The installed driver selects
+the compatible image. This allows the CUDA FP4 conversion intrinsics to
+use native instructions. NVFP4 still requires the matching cuBLASLt
+runtime and an already quantized checkpoint.
+
 Build with CUDA and cuBLAS headers. The script looks in
 `$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK
 prefix with `include/cublas_v2.h` for separate header installations.

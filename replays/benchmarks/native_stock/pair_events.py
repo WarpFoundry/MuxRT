@@ -25,8 +25,9 @@ def external_pair(llm, params, jobs):
 
 
 def call_pair(proc, engine, index, prompts):
+    length = 1 if engine.first_token else 64
     jobs = [dict(id=str(index+i), model=engine.model.name, task="generate", trace=True,
-                 input=dict(input_ids=ids, max_new_tokens=64))
+                 input=dict(input_ids=ids, max_new_tokens=length))
             for i, (_, ids, _) in enumerate(prompts)]
     native = engine.engine == "native"
     data = json.dumps(jobs)+"\n"
@@ -40,10 +41,10 @@ def call_pair(proc, engine, index, prompts):
         origin = min(r["request_accepted_us"] for r in replies)
         for row in replies:
             trace = row.pop("trace")
-            if [s["phase"] for s in trace[-63:]] != ["decode"]*63:
+            if length==64 and [s["phase"] for s in trace[-63:]] != ["decode"]*63:
                 raise ValueError("expected 63 decode steps")
             row.update(tokens=row.pop("ok")["token_ids"],
-                       us=[s["finish_us"]-origin for s in trace[-64:]],
+                       us=[s["finish_us"]-origin for s in trace[-length:]],
                        widths=[s["batch_width"] for s in trace],
                        accepted_us=row.pop("request_accepted_us")-origin)
     else:
@@ -55,8 +56,8 @@ def call_pair(proc, engine, index, prompts):
     for job, (key, ids, _) in zip(jobs, prompts, strict=True):
         row = by_id[job["id"]]
         times = row["us"]
-        if (len(times) != 64 or len(row["tokens"]) != 64 or times != sorted(times)
-                or not 0 < times[0] < times[-1] <= wall):
+        if (len(times) != length or len(row["tokens"]) != length or times != sorted(times)
+                or not 0 < times[0] <= times[-1] <= wall or (length>1 and times[0]==times[-1])):
             raise ValueError("invalid generation timeline")
         row.update(id=key, inputs=len(ids))
         rows.append(row)
@@ -78,6 +79,9 @@ def run_pairs(proc, args, prompts, result):
         if [r["tokens"] for r in pairs[0]["rows"]] != [r["tokens"] for r in warm["rows"]]:
             raise ValueError("warmup mismatch")
         result["trials"].append(pairs)
+        if args.first_token:
+            print(args.engine, trial, "first tokens", len(prompts), flush=True)
+            continue
         first = sum(max(r["us"][0] for r in p["rows"]) for p in pairs)
         last = sum(max(r["us"][-1] for r in p["rows"]) for p in pairs)
         count = sum(r["inputs"] for p in pairs for r in p["rows"])

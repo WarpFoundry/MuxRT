@@ -33,7 +33,8 @@ def external(model, dtype, kv_mib, audit=False, block_size=None, reduction=None)
     llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024, **options,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
-    params = vllm.SamplingParams(temperature=0, max_tokens=64, ignore_eos=True,
+    length = 1 if "--first-token" in sys.argv else 64
+    params = vllm.SamplingParams(temperature=0, max_tokens=length, ignore_eos=True,
                                  detokenize=False, output_kind=RequestOutputKind.DELTA)
     if audit:
         from vllm_runtime import runtime_settings
@@ -87,6 +88,8 @@ def run(args, temp):
     if args.pairs and args.engine == "vllm":
         result["multiprocessing"] = False
         command.append("--pairs")
+        if args.first_token:
+            command.append("--first-token")
     if args.vllm_block_size:
         command.extend(["--block-size",str(args.vllm_block_size)])
     if args.vllm_bf16_reduction:
@@ -101,7 +104,19 @@ def run(args, temp):
         if args.engine == "vllm":
             command.append("--audit-config")
     monitor = Monitor()
-    prompts = fixture("native")
+    if args.pair_panel:
+        result["output_length"] = 1 if args.first_token else 64
+        raw = args.pair_panel.read_bytes()
+        panel = json.loads(raw)
+        if panel["tokenizer"] != files["tokenizer.json"]:
+            raise ValueError("tokenizer mismatch")
+        prompts = [(item["id"],item["tokens"],None) for item in panel["rows"]]
+        if (not prompts or len(prompts)%2 or any(not 0<len(ids)<=1024-result["output_length"] for _,ids,_ in prompts)
+                or len({key for key,_,_ in prompts}) != len(prompts)):
+            raise ValueError("expected unique prompts in pairs within the 1024-token context")
+        result["panel"] = sha256(raw).hexdigest()
+    else:
+        prompts = fixture("native")
     with subprocess.Popen(command, start_new_session=True, text=True,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def call(index, prompt):
@@ -165,6 +180,9 @@ if __name__ == "__main__":
         for key in ("executable", "model", "out"):
             parser.add_argument(key, type=Path)
         parser.add_argument("--pairs", action="store_true", help="submit consecutive prompts in pairs")
+        parser.add_argument("--first-token", action="store_true", help="record only the first token of each panel item")
+        parser.add_argument("--pair-panel", type=Path,
+                            help="submit a tokenized sequence panel in pairs instead of the timing fixture")
         parser.add_argument("--repeats", type=int, default=3)
         parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
         parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")
@@ -175,6 +193,10 @@ if __name__ == "__main__":
         reduction_argument(parser)
         args = parser.parse_args()
         check_reduction(parser,args)
+        if args.first_token and not args.pair_panel:
+            parser.error("--first-token requires --pair-panel")
+        if args.pair_panel and not (args.pairs and args.audit_config):
+            parser.error("--pair-panel requires --pairs and --audit-config")
         if args.vllm_bf16_reduction and not args.audit_config:
             parser.error("use --audit-config to record the reduction profile")
         if args.vllm_block_size is not None and (args.engine!="vllm" or args.vllm_block_size<=0):

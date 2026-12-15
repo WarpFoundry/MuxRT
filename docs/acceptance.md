@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B paired quality
+
+The [paired replay](../replays/evidence/agent-mix/paired-quality/README.md)
+matched vLLM on 384 first tokens and 32 complete sequences per precision
+after restoring full final projection sizes. Median prefill and decode
+exceeded the archived reference by 1.39% and 0.38% in BF16 and 10.64%
+and 2.18% in local NVFP4. BF16 varied across trials. Both engines scored
+lower with the locally quantized weights.
+
 ## Qwen3-4B concurrent admission and decode
 
 The [two-request comparison](../replays/evidence/agent-mix/grouped-phases/README.md)

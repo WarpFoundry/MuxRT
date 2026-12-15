@@ -1,7 +1,8 @@
-//! Product-side text adapter. Only installed plugins supply executable code.
+//! Product-side task adapters. Only installed plugins supply executable code.
 //! A checkpoint provides data, never a loader, command or executable template.
 mod image;
 mod media;
+mod transcribe;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -16,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt import MODEL NEW_DIRECTORY";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE\nmuxrt import MODEL NEW_DIRECTORY";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -329,12 +330,15 @@ pub fn dispatch() -> Result<bool> {
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() == 4 => true,
         Some("chat") if args.len() >= 4 => false,
+        Some("transcribe") if args.len() == 4 => false,
         Some("image") if (5..=7).contains(&args.len()) => false,
-        Some("chat" | "image" | "import") if args.len() == 3 && args[2] == "--help" => {
+        Some("chat" | "image" | "transcribe" | "import")
+            if args.len() == 3 && args[2] == "--help" =>
+        {
             println!("{USAGE}");
             return Ok(true);
         }
-        Some("chat" | "image" | "import") => bail!("{USAGE}"),
+        Some("chat" | "image" | "transcribe" | "import") => bail!("{USAGE}"),
         Some("--help" | "-h") => {
             println!("{USAGE}");
             return Ok(false);
@@ -377,6 +381,14 @@ pub fn dispatch() -> Result<bool> {
     if import {
         fs::rename(stage.path(), &args[3])?;
         println!("{}/deploy.json", args[3]);
+    } else if args[1] == "transcribe" {
+        transcribe::run(
+            &root,
+            &checkpoint,
+            stage.path(),
+            &profile,
+            Path::new(&args[3]),
+        )?;
     } else if args[1] == "image" {
         image::generate(&root, stage.path(), &profile, &args[3..])?;
     } else {

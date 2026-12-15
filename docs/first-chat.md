@@ -75,6 +75,25 @@ Omit either attachment to run just the other modality. Use matching
 prompts. New imports use the installed plugin. Previously prepared packages
 retain their original worker.
 
+## Transcribe a short English recording
+
+Use the original multilingual OpenAI Whisper-tiny directory. Include
+`config.json`, `generation_config.json`, `preprocessor_config.json`,
+`tokenizer.json` and `model.safetensors`. The worker converts FP32 weights
+to FP16 once during loading. It accepts one recording of up to 30 seconds,
+greedy English transcription and plain text output without timestamps.
+
+```sh
+bin/muxrt transcribe ~/models/whisper-tiny recording.wav
+```
+
+WAV, FLAC and MP3 use FFmpeg on PATH. To run without FFmpeg, use a
+`.pcm` file containing mono signed 16 kHz PCM16LE. For the service, send
+task `transcribe` with input field `pcm_base64` containing standard padded
+Base64 of those same PCM bytes. The response includes `token_ids` for
+the original tokenizer and a `truncated` flag. Do not send a WAV header
+inside the raw payload. Longer recordings must be split before use.
+
 ## Generate a 512 × 512 PNG from text
 
 Use a local Stable Diffusion 1.5 directory with `model_index.json`, tokenizer

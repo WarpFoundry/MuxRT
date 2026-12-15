@@ -1,148 +1,74 @@
-# First chat with a real model
+# MuxRT native chat preview
 
-This walkthrough takes a public Hugging Face checkpoint and runs a chat through MuxRT on one NVIDIA
-GPU: build the binary, install the Python worker dependencies, download Qwen3.5-0.8B (1.7 GB),
-package it, then ask a question from the command line and over HTTP. Run every command from the
-repository root. With a normal connection it takes about 30 minutes, mostly downloads.
+Use a Linux x86-64 PC with a single NVIDIA GPU (compute capability 8.0 or newer),
+a compatible driver and `nvidia-smi` on PATH. The packaged worker contains the
+CUDA runtime and PTX. The driver compiles the PTX on first use. Allow 3 GiB of
+free GPU memory for the default model. Keep `bin/` and `plugins/` together.
+There is no Python environment or server to start.
 
-## 1. Prerequisites
+## Ask a question
 
-| Item | Requirement |
-|---|---|
-| OS | Linux x86_64 |
-| GPU | NVIDIA GPU whose driver supports CUDA 12.8 (`nvidia-smi` shows "CUDA Version: 12.8" or newer); about 3 GB free memory for this model |
-| Build | Rust 1.88 or newer with Cargo |
-| Python | 3.12 with `venv` |
-| Disk | about 9 GB: 1.7 GB model, about 6 GB Python packages, Rust build |
-
-## 2. Build the scheduler
+From the unpacked directory, run
 
 ```sh
-cargo build --release --locked --bin muxrt
+bin/muxrt chat @default 'What is the capital of France? Answer in one word.' 16
 ```
 
-## 3. Install the Python worker dependencies
+The first call uses curl to fetch about 1.52 GB of data from the
+[official Qwen3-0.6B checkpoint](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca).
+The manifest pins SHA-256 for the configuration, tokenizer and BF16 weights.
+No checkpoint code runs. For a different download route use
+`MUXRT_MODEL_SOURCE=modelscope bin/muxrt chat @default '中国的首都是哪里？' 16`.
+The same hashes apply. Weights are subject to their publisher's license.
 
-Model workers run in this interpreter. The requirements pin PyTorch 2.8 (CUDA 12.8 wheels),
-Transformers 5 and aiohttp for the HTTP gateway.
+Successful downloads are cached for offline reuse. The default object store
+is under `$XDG_CACHE_HOME/muxrt/.muxrt-cache` or `~/.cache/muxrt/.muxrt-cache`.
+Set `MUXRT_CACHE` to a private absolute directory on a disk with enough
+space to share the store with the service. For local imports the store can
+need one extra copy of the weights. It uses hard links within the cache.
+If a previously cached object fails verification, remove the reported object
+from your private cache and retry.
+
+## Use local files offline
+
+Pass a directory containing `config.json`, `tokenizer.json` and either
+`model.safetensors` or `model.safetensors.index.json` with all its shards.
 
 ```sh
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements/cuda.txt
-.venv/bin/python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+bin/muxrt chat ~/models/Qwen3-4B 'What is 2 + 3?' 16
+printf 'Hello\nWrite a haiku\n' | bin/muxrt chat ~/models/Qwen3-0.6B - 64
 ```
 
-The last line must print `True`. Behind a slow link, add a PyPI mirror with
-`-i https://pypi.tuna.tsinghua.edu.cn/simple` or any other mirror you trust.
+Each line starts an independent request on the same loaded instance. The
+optional final argument limits new tokens (default 64). Generation is greedy.
+Allow up to 1,024 positions for the formatted prompt and decoding. Long inputs
+are rejected. The command prints the decoded result after generation.
 
-## 4. Download a model
+The bundled profiles have been tested on Qwen3-0.6B, Qwen3-4B (allow 10 GiB)
+and SmolLM2-135M-Instruct. They require dense BF16 weights, standard RoPE,
+SiLU, head size 64 or 128 and compatible chat markers. Hybrid Qwen3.5,
+multimodal, quantized and MoE checkpoints require other plugins.
+Check the tokenizer and chat format before using a related model.
+
+## Use the scheduler
 
 ```sh
-.venv/bin/hf download Qwen/Qwen3.5-0.8B --local-dir models/Qwen3.5-0.8B
+bin/muxrt import ~/models/Qwen3-0.6B ./local
+echo '{"id":"demo","model":"Qwen3-0.6B","task":"generate","input":{"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":8}}' |
+  bin/muxrt run local/deploy.json
+bin/muxrt serve local/deploy.json ./muxrt.sock
 ```
 
-`hf` comes with the `huggingface_hub` package that Transformers installs. Set `HF_ENDPOINT` to use a
-Hugging Face mirror. Any local checkpoint directory with `config.json`, safetensors weights and a
-tokenizer works the same way.
+Import writes a deployment and a package into a new directory. It links to
+the original checkpoint, so keep that directory available. The SDK and
+scheduler accept token IDs and return token IDs. Use the matching tokenizer.
+Multiple deployment rows can share the service on one GPU. Stop the foreground
+service with Ctrl+C. Use a private socket directory.
 
-## 5. Package the model
+## Change plugins
 
-```sh
-.venv/bin/python src/products/muxrt/tools/prepare_model.py models/Qwen3.5-0.8B packages/Qwen3.5-0.8B --context 1024
-```
-
-The package holds the shipped Transformers worker as `model.py`, links to the checkpoint files under
-`checkpoint/` and a `muxrt_model.json` manifest. The weights are hard-linked, so keep the package on
-the same filesystem as the checkpoint; across filesystems they are copied. The model name clients
-use defaults to the checkpoint directory name; change it with `--model`.
-
-Supported architectures (`architectures` in `config.json`): `LlamaForCausalLM` (Llama, SmolLM2),
-`Qwen3ForCausalLM` and `Qwen3_5ForConditionalGeneration` (text chat only). Other checkpoints are
-refused with the list of supported names.
-
-## 6. Build a deployment catalog
-
-```sh
-.venv/bin/python src/products/muxrt/tools/catalog.py packages/Qwen3.5-0.8B --gpu-only --python .venv/bin/python > catalog.json
-```
-
-The catalog binds the package to the local GPU and records which interpreter starts the workers.
-Rebuild it after changing the package, the GPU or the virtual environment.
-
-## 7. Chat from the command line
-
-`muxrt run` reads one JSON request per line on standard input and prints one JSON result per line.
-
-```sh
-echo '{"id":"q1","model":"Qwen3.5-0.8B","task":"chat","input":{"messages":[{"role":"user","content":"What is 6 times 7? Answer with the number only."}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":16}}' \
-  | target/release/muxrt run catalog.json
-```
-
-The answer is in `ok.text`. Timings include loading the model on the first request (about 6 s for
-this model on an RTX 5060 Ti):
-
-```json
-{"elapsed_ms":6075.66,"first_dispatch_ms":57.92,"id":"q1","ok":{"text":"42\n","token_ids":[19,17,248046,198,248044]},"plan":"Qwen3.5-0.8B@de42…@cuda:GPU-…","trace":[],"work_ms":6016.44}
-```
-
-Decoding is greedy unless the input sets `temperature` above 0. The input also accepts `top_k`,
-`top_p`, `seed` and `stop` (a list of strings): a fixed seed repeats the same reply, and the reply
-ends before the first stop string it contains. `chat_template_kwargs` is passed to the checkpoint's chat template; Qwen3 and
-Qwen3.5 think before answering unless `enable_thinking` is false. Raise `max_tokens` for longer
-answers, up to the `--context` set in step 5.
-
-## 8. Chat over HTTP
-
-Start the shared service in one terminal:
-
-```sh
-target/release/muxrt serve catalog.json /tmp/muxrt.sock
-```
-
-Start the OpenAI-compatible gateway in a second terminal:
-
-```sh
-.venv/bin/python src/products/muxrt/tools/http_api.py /tmp/muxrt.sock --port 8080
-```
-
-Ask from a third terminal:
-
-```sh
-curl -s http://127.0.0.1:8080/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"Qwen3.5-0.8B","messages":[{"role":"user","content":"Name three primary colors."}],"temperature":0,"max_tokens":64,"chat_template_kwargs":{"enable_thinking":false}}'
-```
-
-The reply is a non-streaming Chat Completions object with `usage` and `finish_reason`. The
-Anthropic-style `POST /v1/messages` works the same way but takes no `chat_template_kwargs`.
-[docs/interfaces.md](interfaces.md) lists every route the gateway serves.
-
-## Memory budget
-
-`prepare_model.py` sets the GPU budget to the weight size times 1.1 plus 512 MiB for CUDA runtime
-state. The scheduler reserves this budget before loading and refuses requests that do not fit. If a
-long context or a large vocabulary runs out of memory, give a larger budget and rebuild the catalog:
-
-```sh
-.venv/bin/python src/products/muxrt/tools/prepare_model.py models/Qwen3.5-0.8B packages/Qwen3.5-0.8B-big --context 4096 --resident-mib 4096
-```
-
-Several packages can share one catalog: pass every package directory to `catalog.py`. The
-scheduler then loads and evicts them within the GPU's free memory. See
-[docs/deployment.md](deployment.md) for memory quotas.
-
-## Troubleshooting
-
-| Symptom | Cause and fix |
-|---|---|
-| `torch.cuda.is_available()` prints `False` | The driver is older than CUDA 12.8 or no GPU is visible. Update the driver and check `nvidia-smi`. |
-| `prepare_model.py` says the architecture is not supported | The checkpoint's `architectures` entry is not in the list in step 5. |
-| `prepare_model.py` says the output exists | Choose a new package directory or delete the old one. |
-| Disk fills while packaging | The package is on a different filesystem from the checkpoint, so the weights were copied. Put both on the same filesystem. |
-| Qwen3.5 logs "falling back to its reference PyTorch implementation" | Optional fused kernels (`causal_conv1d`, `flash-linear-attention`) are not installed. Output is correct, only slower. |
-| Out of memory while loading or generating | Another process uses the GPU, or the budget is too small. Free GPU memory or raise `--resident-mib`. |
-| The answer starts with `<think>` | Qwen3 thinking mode is on. Pass `"chat_template_kwargs":{"enable_thinking":false}`. |
-
-The Transformers worker is a generic path for trying models. It runs one session per model with
-eager attention and samples on the CPU with the same rules as the native packages. [docs/running-models.md](running-models.md) covers the native
-model packages with batching and device-specific operators.
+Each directory under `plugins/` contains a profile and an executable named
+`worker`. Only install trusted code. Set `MUXRT_MODEL_PLUGINS` to replace
+the discovery root. Move a profile outside that directory to disable it for
+new imports. Ambiguous profiles and unsupported architectures fail explicitly.
+Previously imported deployments keep their own worker copy.

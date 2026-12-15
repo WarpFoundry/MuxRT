@@ -7,10 +7,10 @@ Each model runs in its own worker process.
 The first release supports multiple models on **one NVIDIA CUDA GPU**. The device plugin
 interfaces leave room for future Ascend and AMD GPU backends. Neither backend is implemented.
 
-Model implementations ship separately. A model package supplies code, weights, operators
+Native model implementations are separately removable plugins. A model package supplies code, weights, operators
 and device requirements. Applications drive a model through the Rust SDK, or share one
 scheduler through a local service with native, OpenAI-compatible and Anthropic-compatible
-HTTP routes.
+HTTP routes in the optional source gateway.
 
 > **Status: 0.x preview.** Until 1.0, the catalog and manifest formats, the socket and
 > HTTP routes, the Rust SDK and the native step ABI may change between minor releases.
@@ -23,9 +23,9 @@ HTTP routes.
 | OS | Linux x86_64 |
 | Build | Rust 1.88 or newer, Cargo, a C++17 compiler for native model operators |
 | Native CUDA SDK and service | NVIDIA driver, device tools and the libraries required by the prepared executable |
-| Bundled CPU example | Python 3 standard library (3.12 is tested) |
-| HTTP gateway, test suite | `pip install -r requirements/service.txt` |
-| Optional Python CUDA workers | `pip install -r requirements/cuda.txt` (PyTorch 2.8, CUDA 12.8 driver) |
+| Source-only CPU example | Python 3 standard library (3.12 is tested) |
+| Source-only HTTP gateway, test suite | `pip install -r requirements/service.txt` |
+| Source-only Python CUDA workers | `pip install -r requirements/cuda.txt` (PyTorch 2.8, CUDA 12.8 driver) |
 
 | Device | State | Verified on |
 |---|---|---|
@@ -38,8 +38,7 @@ The `muxrt` crate registers CUDA by default. Build with
 provider. This flag controls the Rust product only. Python tools use their own plugin
 composition. A workspace build also builds the individual plugin crates.
 
-Other NVIDIA GPUs supported by PyTorch 2.8 are expected to work but have not been
-measured. Results are recorded in [docs/acceptance.md](docs/acceptance.md).
+The CUDA archive targets compute capability 8.0 and newer. Only the GPU above has been measured. See [results](docs/acceptance.md).
 
 ## Native execution
 
@@ -58,27 +57,32 @@ families can expose their own units or use a single forward call.
 
 ## Quick start
 
-With Rust, Cargo and Python 3 installed, run the bundled CPU example from the repository
-root. It projects two vectors and prints the normalized result `[[1, 0], [0, 1]]`.
-
-```sh
-cargo build --release --locked --bin muxrt
-target/release/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
-```
-
-Or, without Rust, use a Linux x86_64 archive from the GitHub Releases page (built on
-Ubuntu 24.04, glibc 2.39). Keep `bin/` and `src/` together: the binary finds its Python
-runtime through the `src/` tree beside it.
+On Linux x86-64 with a compatible NVIDIA driver, verify the Linux archive,
+extract it, and keep the two directories `bin/` and `plugins/` together.
+The first request downloads the official BF16 checkpoint through curl and
+checks its hashes. Subsequent requests work offline.
 
 ```sh
 sha256sum -c muxrt-VERSION-linux-x86_64.tar.gz.sha256
-tar -xzf muxrt-VERSION-linux-x86_64.tar.gz && cd muxrt-VERSION-linux-x86_64
-bin/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl
+tar -xzf muxrt-VERSION-linux-x86_64.tar.gz
+cd muxrt-VERSION-linux-x86_64
+bin/muxrt chat @default 'What is the capital of France?' 16
 ```
 
-Next steps: [chat with a Hugging Face model in 30 minutes](docs/first-chat.md), [run real
-models](docs/running-models.md), [deploy and set memory quotas](docs/deployment.md), [use the
-SDK and HTTP API](docs/interfaces.md).
+To build the archive from source with Rust 1.88+, a CUDA toolkit (tested
+with 13), jq, a C++17 compiler and nlohmann-json headers, run the following
+from the checkout. Set `CUDA_HOME` if the toolkit is outside /usr/local/cuda.
+
+```sh
+.github/scripts/package-release.sh local
+.github/scripts/smoke-release.sh local
+```
+
+The build writes the archive and checksum under `dist/`. The source smoke
+test needs jq. The optional `native-chat` feature keeps tokenizer dependencies
+out of the standalone SDK. [Offline use and shared service](docs/first-chat.md)
+· [Plugin interface](extensions/dense-cuda/README.md) · [Deployment](docs/deployment.md)
+· [SDK and optional HTTP adapters](docs/interfaces.md).
 
 ## Layout
 
@@ -89,6 +93,7 @@ src/
   platform/   the engine: Rust crates, Python runtime and plugin SDK, native SDK headers
   plugins/    plugin units: devices/, llm/, common/, protocols/
   products/   muxrt/: the shipped composition, crate, binaries, tools and examples
+extensions/   separately built native model plugins and validation tools
 tests/        automated tests, shared harness and fixtures
 replays/      hardware and model replays, benchmarks, recorded evidence
 docs/         guides, architecture and records

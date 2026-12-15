@@ -7,6 +7,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- Native chat and checkpoint import with removable CUDA plugins, a verified
+  default download, and an independent FP64 CPU check. Linux archives now
+  contain the native distribution. Python adapters stay in the source tree.
 - Native Rust resolution of local executable packages, shared by the SDK and service.
 - Independent instance batch selection with optional next-step work limits and shared
   time budgets. Workers that omit work limits can still batch together.

@@ -1,7 +1,6 @@
 name: Release
 
-# Pushing a tag vX.Y.Z builds the Linux x86_64 archive, checks it runs the CPU example outside
-# the checkout, and attaches the archive and its SHA-256 file to a draft GitHub release.
+# Build a native CUDA archive and exercise plugin discovery outside the checkout.
 on:
   push:
     tags: ["v*"]
@@ -28,25 +27,18 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != v$version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Build
-        run: cargo build --release --locked --bin muxrt
-
-      - name: Package
+      - name: Build host and native plugins
+        env:
+          MUXRT_BUILD_CONTAINER: nvidia/cuda:12.8.1-devel-ubuntu24.04
         run: .github/scripts/package-release.sh "$VERSION"
 
       - name: Smoke test the unpacked archive
-        run: |
-          work=$(mktemp -d)
-          (cd dist && sha256sum -c "muxrt-$VERSION-linux-x86_64.tar.gz.sha256")
-          tar -xzf "dist/muxrt-$VERSION-linux-x86_64.tar.gz" -C "$work"
-          cd "$work/muxrt-$VERSION-linux-x86_64"
-          bin/muxrt run tests/fixtures/linear/catalog.json < tests/fixtures/linear/requests.jsonl \
-            | grep -F '"ok":{"vectors":[[1.0,0.0],[0.0,1.0]]}'
+        run: .github/scripts/smoke-release.sh "$VERSION"
 
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "MuxRT $VERSION" \
-            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); unpack and run bin/muxrt from the archive root." \
+            --notes "See CHANGELOG.md. Linux x86_64 build (Ubuntu 24.04, glibc 2.39); keep bin and plugins together. Run bin/muxrt chat @default with a prompt. The first request downloads verified weights." \
             "dist/muxrt-$VERSION-linux-x86_64.tar.gz" "dist/muxrt-$VERSION-linux-x86_64.tar.gz.sha256"

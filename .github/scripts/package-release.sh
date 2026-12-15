@@ -1,20 +1,29 @@
 #!/bin/sh
-# Assemble dist/muxrt-VERSION-linux-x86_64.tar.gz and its .sha256 from a release build.
-# The binary locates its Python runtime and adapter tools through the src/ tree beside bin/,
-# so the archive carries the non-Rust files under src/ (crate sources are left out).
-# Usage: .github/scripts/package-release.sh VERSION   (run from the repository root after
-#        cargo build --release --locked --bin muxrt)
+# Build a standalone Linux distribution. A CUDA compiler is needed only here.
 set -eu
 version=${1:?usage: package-release.sh VERSION}
+case "$version" in *[!a-zA-Z0-9._-]*) echo 'invalid version' >&2; exit 2;; esac
 name=muxrt-$version-linux-x86_64
-stage=dist/$name
-rm -rf "$stage" "dist/$name.tar.gz" "dist/$name.tar.gz.sha256"
+mkdir -p dist
+work=$(mktemp -d dist/build.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+stage=$work/$name
 mkdir -p "$stage/bin"
-install -m 755 target/release/muxrt "$stage/bin/muxrt"
-git ls-files -z -- src tests/fixtures/linear requirements \
-    LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md docs \
-  | grep -zv -e '\.rs$' -e '^src/platform/crates/' -e '/Cargo\.toml$' \
-  | tar --null -cf - -T - | tar -xf - -C "$stage"
-tar -C dist --owner=0 --group=0 --numeric-owner -czf "dist/$name.tar.gz" "$name"
+cargo build --release --locked -p muxrt --features native-chat --bin muxrt
+install -m 755 "${CARGO_TARGET_DIR:-target}/release/muxrt" "$stage/bin/muxrt"
+strip --strip-debug "$stage/bin/muxrt"
+if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then
+    docker run --rm -v "$PWD:/src:ro" -v "$PWD/$stage:/stage" -w /src \
+        "$MUXRT_BUILD_CONTAINER" bash -ec 'mkdir -p /stage/plugins && chown --reference=/stage /stage/plugins && apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && extensions/dense-cuda/build.sh /stage/plugins && chown -R --reference=/stage /stage/plugins'
+else
+    extensions/dense-cuda/build.sh "$stage/plugins"
+fi
+cp extensions/dense-cuda/default.json "$stage/plugins/"
+cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
+.github/scripts/notices.sh > "$stage/THIRD-PARTY-NOTICES.txt"
+cp docs/first-chat.md "$stage/README.md"
+tar -C "$work" --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner \
+    -czf "$work/$name.tar.gz" "$name"
+mv "$work/$name.tar.gz" dist/
 (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "dist/$name.tar.gz"

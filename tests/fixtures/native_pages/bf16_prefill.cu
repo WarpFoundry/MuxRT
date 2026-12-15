@@ -1,4 +1,5 @@
 #include <muxrt/bf16_span.cuh>
+#include <muxrt/bf16_split.cuh>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -16,7 +17,7 @@ T* alloc(size_t n) {
     return p;
 }
 
-template<int D, bool Correct=false, bool Rounded=false, bool Span=false>
+template<int D, bool Correct=false, bool Rounded=false, bool Span=false,bool Split=false>
 void verify(unsigned start,unsigned n) {
     constexpr unsigned H=8,K=2;
     unsigned pages=(start+n+15)/16;
@@ -42,7 +43,28 @@ void verify(unsigned start,unsigned n) {
         keys[i]=float(k[i]);
         values[i]=float(v[i]);
     }
-    if constexpr (Span) {
+    if constexpr (Split) {
+        static_assert(D==128 && !Correct && Rounded && H==4*K);
+        if (n!=1) throw std::runtime_error("split fixture needs one token");
+        constexpr size_t elements=split_elements(K);
+        auto parts=alloc<float>(elements);
+        std::fill(parts,parts+elements,NAN);
+        auto last=(ids[1+start/16]*16+start%16)*K*D;
+        for (unsigned i=0;i<K*D;++i) k[last+i]=v[last+i]=B(NAN);
+        auto launch=[&](unsigned context,size_t capacity) {
+            return bf16_split_decode(pos,ids,q,keys+last,values+last,k,v,out,K,context,parts,capacity);
+        };
+        if (launch(1025,elements)!=cudaErrorInvalidValue ||
+            launch(1024,elements-1)!=cudaErrorInvalidValue)
+            throw std::runtime_error("invalid split launch accepted");
+        check(launch(1024,elements));
+        check(cudaDeviceSynchronize());
+        for (unsigned i=0;i<pages*16*K*D;++i)
+            if ((std::isfinite(keys[i]) && float(k[i])!=keys[i]) ||
+                (std::isfinite(values[i]) && float(v[i])!=values[i]))
+                throw std::runtime_error("unexpected KV write");
+        check(cudaFree(parts));
+    } else if constexpr (Span) {
         static_assert(D==128 && !Correct);
         if (bf16_span_prefill(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue ||
             bf16_span_prefill(pos,ids,q,k,v,out,0,H,K)!=cudaErrorInvalidValue)
@@ -94,6 +116,8 @@ void verify(unsigned start,unsigned n) {
     for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)out,(void*)reference,(void*)keys,(void*)values,(void*)k,(void*)v}) check(cudaFree(p));
 }
 int main() {
+    for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
+        verify<128,false,true,false,true>(start,1);
     verify<128,false,false,true>(0,1);
     verify<128,false,false,true>(0,192);
     // The newest span has no visible keys for the first seven rows.

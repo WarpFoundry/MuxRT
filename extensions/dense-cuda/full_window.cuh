@@ -1,6 +1,7 @@
 #pragma once
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_span.cuh>
+#include <muxrt/bf16_split.cuh>
 #include "ops.cuh"
 
 // Qwen3-4B BF16 and NVFP4 plans. The shape guard in Checkpoint fixes all block widths.
@@ -200,7 +201,13 @@ public:
             tiles<true,false,true>({b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},normalized,h,n,false);
         }
         rotate<<<dim3(n,40),128>>>(q,k,b.q_norm,b.k_norm,positions,32,eps,theta);
-        check(muxrt::cuda::bf16_turn(positions,pages,q,k,v,static_cast<B*>(b.keys),
+        if (n==1) {
+            // Projection scratch is idle between QKV scatter and output packing.
+            constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
+            static_assert(elements>=muxrt::cuda::split_elements(8));
+            check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
+                  static_cast<B*>(b.values),attention,8,Shape::context,reinterpret_cast<float*>(scratch),elements));
+        } else check(muxrt::cuda::bf16_turn(positions,pages,q,k,v,static_cast<B*>(b.keys),
               static_cast<B*>(b.values),attention,n,32,8,contiguous));
         if (n>scalar_limit || !b.q.bf16) {
             project(b.o,attention,h,qd);

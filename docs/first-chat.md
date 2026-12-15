@@ -46,6 +46,13 @@ Unset `MUXRT_MODEL_SOURCE` for these Hugging Face recipes.
 You can also use either name with `muxrt import`. For a local path starting
 with an @ sign, prefix the path with `./`.
 
+Both recipes use the same installed plugin. For Qwen3-4B BF16, new
+imports select full intermediate reductions when the full-window
+plan and cuBLAS math-mode support are available. Look for
+`options.bf16_reduction` set to `full` in the resolved plan.
+NVFP4 and the smaller default model omit this option. Existing
+imports keep their packaged policy. Reimport to pick up this change.
+
 On SM120 with cuBLAS, new BF16 imports advertise an optional lossless
 decode cache. When opening a deployment, MuxRT selects 0, 18 or 36
 cached layers after budgeting for the other models. The extra device

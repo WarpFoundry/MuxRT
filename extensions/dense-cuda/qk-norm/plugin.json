@@ -1,5 +1,6 @@
 {
   "abi": 1,
+  "bf16_reduction": "auto",
   "architecture": "Qwen3ForCausalLM",
   "model_type": "qwen3",
   "qk_norm": true,

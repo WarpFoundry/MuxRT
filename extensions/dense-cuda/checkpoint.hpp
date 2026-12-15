@@ -204,11 +204,15 @@ struct Shape {
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
         if (plugin.contains("bf16_reduction")) {
-            require(plugin.at("bf16_reduction")=="full","expected bf16_reduction full");
-            require(!fp4 && full_window(),"full reduction requires full-window BF16 weights");
+            const auto& policy=plugin.at("bf16_reduction");
+            require(policy=="auto" || policy=="full","expected bf16_reduction auto or full");
+            // Only a BF16 full-window plan owns a cuBLAS reduction policy.
+            const bool eligible=!fp4 && full_window();
+            if (policy=="full")
+                require(eligible,"full reduction requires full-window BF16 weights");
 #ifdef MUXRT_DENSE_CUBLAS
-            require(muxrt::cuda::Bf16Gemm::supports_full_reduction(),"missing cublasSetMathMode");
-            full_reduction=true;
+            full_reduction=eligible && muxrt::cuda::Bf16Gemm::supports_full_reduction();
+            if (policy=="full") require(full_reduction,"missing cublasSetMathMode");
 #endif
         }
         if (!fp4 && full_window() && plugin.contains("bf16_pair_layers") && plugin.at("bf16_pair_layers")!="off")

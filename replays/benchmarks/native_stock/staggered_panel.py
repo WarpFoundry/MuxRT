@@ -71,6 +71,11 @@ def identity(model):
 def reduction_receipt(target, plan):
     descriptor = (target/"package/plugin.json").read_bytes()
     policy = json.loads(descriptor).get("bf16_reduction")
+    if policy == "auto":
+        package = json.loads((target/"package/muxrt_model.json").read_bytes())
+        policy = package["targets"]["cuda"].get("worker_options", {}).get("bf16_reduction")
+        if policy not in (None, "full"):
+            raise ValueError("unexpected automatic reduction policy")
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
     return dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())

@@ -16,15 +16,28 @@ It requests 4 MiB of GEMM workspace from the same fixed pool as the
 other buffers. Decode keeps the CUDA graph and uses original-order
 weights. Short and packed turns use the position table for every row.
 
-To disallow reduced-precision intermediate reductions in cuBLAS BF16
-projection GEMMs, add `"bf16_reduction": "full"` to the installed
-`qk-norm/plugin.json` before importing the checkpoint. Omit the key for
-the vendor default. Reimport to change an existing package. Inspection
-rejects unsupported values, missing math-mode support and incompatible
-weights (including NVFP4). Use a separate plugin directory for NVFP4.
-The worker checks the resolved option against the packaged descriptor
-and sets the handle once before graph capture. This leaves the BF16
-output type, KV storage, workspace size and cache layout unchanged.
+The shipped `qk-norm/plugin.json` uses `"bf16_reduction": "auto"`.
+One installation can import both Qwen3-4B BF16 and Qwen3-4B-NVFP4.
+Inspection resolves the policy before the model is loaded.
+
+| Descriptor | Resolved behavior |
+| --- | --- |
+| `auto` | Use full reductions for eligible full-window BF16 projections when cuBLAS exports `cublasSetMathMode`. Otherwise retain the original plan. |
+| `full` | Require that BF16 plan and math-mode support. Reject NVFP4, smaller models and incompatible libraries. |
+| Key omitted | Preserve the vendor default for existing descriptors. |
+
+The resolved plan carries `bf16_reduction=full` only when enabled.
+The worker checks the concrete option against the packaged checkpoint
+and descriptor before loading and sets the handle once before graph
+capture. This disallows reduced-precision intermediate reductions in
+cuBLAS BF16 projection GEMMs. Output type, KV storage, workspace size
+and cache layout are unchanged. Reimport to apply a new policy.
+For the CUDA 13 inspection test use the installed plugin and three
+local checkpoint paths.
+
+```sh
+python3 extensions/dense-cuda/tests/reduction_policy.py "$root/plugins/qk-norm" "$BF" "$FP" "$SMALL"
+```
 
 The full BF16 plan also uses a 512-thread post-attention RMSNorm.
 Each lane reads eight contiguous elements. It rounds the incoming
@@ -32,7 +45,7 @@ residual to BF16 before adding the attention projection in FP32. The
 first reduction combines two squares with a fused multiply-add, followed
 by sums at distances four and one. This order applies to both prefill
 and decode. The normalization after the MLP keeps its existing order
-with separately rounded squares. The default and NVFP4 plans retain
+with separately rounded squares. The vendor-default and NVFP4 plans retain
 the 256-thread post-attention path. Reduction order can change token
 selection even when the model, data types and decoding policy agree.
 
@@ -527,7 +540,7 @@ and reduces columns at distances 8, 4, 2, 1. For two independent rows
 it uses BF16 tensor core instructions.
 
 A causal prefill with 2 to 16 total input rows also reads the cache
-on layers that have it. With `"bf16_reduction": "full"`, this extends
+on layers that have it. When inspection selects full reductions, this extends
 through 32 total rows. Each warp decodes one 16 by 16 weight tile and
 applies it to up to four groups of eight activation rows. Stores skip
 unused rows. The original span attention still enforces dependencies

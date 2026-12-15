@@ -1,0 +1,60 @@
+"""Check one installed Qwen3 descriptor with BF16, NVFP4 and a smaller model."""
+from argparse import ArgumentParser
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def verify(plugin, bf16, fp4, small, folder):
+    installed = plugin/"plugin.json"
+    descriptor = json.loads(installed.read_text())
+    assert descriptor["bf16_reduction"] == "auto"
+
+    def inspect(model, policy, error=None, env=None):
+        profile = installed
+        if policy != "auto":
+            profile = folder/"plugin.json"
+            config = descriptor.copy()
+            if policy is None:
+                del config["bf16_reduction"]
+            else:
+                config["bf16_reduction"] = policy
+            profile.write_text(json.dumps(config))
+        result = subprocess.run([plugin/"worker", "--inspect", model, profile],
+                                capture_output=True, text=True, env=env)
+        if error:
+            assert result.returncode and error in result.stderr, result
+            return
+        result.check_returncode()
+        return json.loads(result.stdout)["target"]
+
+    full = inspect(bf16, "auto")
+    assert full["worker_options"]["bf16_reduction"] == "full"
+    assert full == inspect(bf16, "full")
+    del full["worker_options"]["bf16_reduction"]
+    assert full == inspect(bf16, None)
+    for model in (fp4, small):
+        target = inspect(model, "auto")
+        assert "bf16_reduction" not in target.get("worker_options", {})
+        assert target == inspect(model, None)
+        inspect(model, "full", "full reduction requires full-window BF16 weights")
+    inspect(bf16, "unknown", "expected bf16_reduction")
+    # Inspection needs symbol availability only. Abort if it calls any stub.
+    symbols = ("cublasCreate_v2", "cublasDestroy_v2", "cublasSetStream_v2",
+               "cublasSetWorkspace_v2", "cublasGemmEx")
+    source = "#include <stdlib.h>\n"+"".join(f"void {s}(void) {{abort();}}\n" for s in symbols)
+    subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", folder/"libcublas.so.13"],
+                   input=source, text=True, check=True)
+    env = dict(os.environ, LD_LIBRARY_PATH=str(folder)+":"+os.environ.get("LD_LIBRARY_PATH", ""))
+    assert inspect(bf16, "auto", env=env) == full
+    inspect(bf16, "full", "missing cublasSetMathMode", env)
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    for name in ("plugin", "bf16", "fp4", "small"):
+        parser.add_argument(name, type=Path)
+    with TemporaryDirectory() as folder:
+        verify(**vars(parser.parse_args()), folder=Path(folder))

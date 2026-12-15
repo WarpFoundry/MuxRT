@@ -12,7 +12,12 @@ def verify_resume(root):
     entry = root/"muxrt_model.json"
     plan = json.loads(entry.read_text())["targets"]["cuda"]
     policy = json.loads((root/"plugin.json").read_text()).get("bf16_reduction")
-    assert plan.get("worker_options", {}).get("bf16_reduction") == policy
+    resolved = plan.get("worker_options", {}).get("bf16_reduction")
+    if policy == "auto":
+        assert resolved in (None, "full")
+        policy = resolved
+    else:
+        assert resolved == policy
     plan["options"] = dict(entry=str(entry))
     # A stale resolution must fail before allocating the model pool.
     wrong = dict(plan["options"])

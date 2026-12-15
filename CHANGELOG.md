@@ -40,6 +40,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 - CI lint job: `cargo fmt --check` and `cargo clippy -D warnings`.
 
 ### Changed
+- The bundled Qwen3 CUDA plugin automatically selects full BF16 reductions
+  for eligible new Qwen3-4B imports. The same installation accepts NVFP4
+  weights without editing the plugin. Existing imports retain their policy.
 - The dense CUDA plugin now handles up to 256 prompt tokens per session per
   step, groups projections, uses Tensor Cores for aligned prompt batches and
   replays one- and two-token CUDA graphs. New reduction orders can affect

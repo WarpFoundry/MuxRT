@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Corrected BF16 prefill tile selection
+
+The [rc29 tile measurements](../replays/evidence/agent-mix/bf16-depth/README.md)
+showed bitwise agreement in 88 projection cases. In alternating fresh
+services the 16-prompt first-token throughput rose 1.32% on Qwen3-4B
+and 1.12% on Qwen3-0.6B over rc28. The four eligible prompts improved
+5.03% and 4.93%. All 112 full completions matched. Prefill still trails
+vLLM and 0.6B P99 token spacing increased in the full generation run.
+
 ## Optional compact CPU placement
 
 The [rc28 service comparison](../replays/evidence/agent-mix/host-affinity/README.md)

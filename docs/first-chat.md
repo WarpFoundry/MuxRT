@@ -75,6 +75,29 @@ Omit either attachment to run just the other modality. Use matching
 prompts. New imports use the installed plugin. Previously prepared packages
 retain their original worker.
 
+## Generate a 512 × 512 PNG from text
+
+Use a local Stable Diffusion 1.5 directory with `model_index.json`, tokenizer
+files, scheduler, UNet, VAE and CLIP configs, and the three original
+`*.fp16.safetensors` component files. The tested checkpoint revision is
+`stable-diffusion-v1-5/stable-diffusion-v1-5@451f4fe16113bff5a5d2269ed5ad43b0592e9a14`.
+Run this from the extracted archive with about 4.5 GiB of GPU memory free.
+
+```sh
+bin/muxrt image ~/models/stable-diffusion-v1-5 \
+  "A watercolor of a lighthouse beside the sea" lighthouse.png 20 43
+```
+
+The last two arguments are optional DDIM step count (1–100, default 20)
+and unsigned 32-bit seed (default 42). The CLI preserves existing files.
+The seed sets the native random stream. To compare engines use the same
+initial noise array, since generators differ. The plugin accepts the
+`text-to-image` task through import/run with `prompt`, optional
+`negative_prompt`, `guidance` (1–30, default 7.5), `steps` and either
+`seed` or 16,384 CHW `noise` values. Prompt tokens after the first 75
+are truncated. The output is unfiltered RGB. This profile has no image
+safety classifier and runs one session per instance.
+
 ## Generate an unconditional 32 × 32 image
 
 The DDPM plugin runs Google's original ddpm-cifar10-32 UNet with deterministic

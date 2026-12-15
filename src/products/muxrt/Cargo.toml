@@ -10,7 +10,7 @@ workspace = true
 [features]
 default = ["scheduler"]
 scheduler = ["muxrt-host/scheduler"]
-native-chat = ["dep:tokenizers", "dep:tempfile", "dep:serde", "dep:sha2"]
+native-chat = ["dep:png", "dep:tokenizers", "dep:tempfile", "dep:serde", "dep:sha2"]
 intel-npu = ["dep:muxrt-device-intel-npu"]
 
 [[bin]]
@@ -33,6 +33,7 @@ name = "snapshot_directory_limit"
 required-features = ["scheduler"]
 
 [dependencies]
+png = { version = "0.18", optional = true }
 tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"], optional = true }
 tempfile = { version = "3", optional = true }
 serde = { workspace = true, optional = true }

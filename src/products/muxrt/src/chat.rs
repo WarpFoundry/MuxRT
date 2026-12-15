@@ -1,5 +1,6 @@
 //! Product-side text adapter. Only installed plugins supply executable code.
 //! A checkpoint provides data, never a loader, command or executable template.
+mod image;
 mod media;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -15,7 +16,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt import MODEL NEW_DIRECTORY";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt import MODEL NEW_DIRECTORY";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -213,6 +214,25 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
     Ok(profile)
 }
 
+fn load_executor(root: &Path, out: &Path) -> Result<(muxrt::Executor, String)> {
+    ensure!(
+        env::var_os("MUXRT_CATALOG_TOOL").is_none()
+            && env::var_os("MUXRT_CATALOG_ADAPTERS").is_none(),
+        "unset catalog adapter overrides for native inference"
+    );
+    let mut catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
+    for plan in &mut catalog.plans {
+        muxrt::pin_local_release(plan, root)?;
+    }
+    let [plan] = catalog.plans.as_slice() else {
+        bail!("expected a single eligible GPU plan")
+    };
+    Ok((
+        muxrt::Executor::load(&catalog, &plan.id, root)?,
+        plan.model.clone(),
+    ))
+}
+
 fn infer(
     root: &Path,
     checkpoint: &Path,
@@ -227,11 +247,6 @@ fn infer(
         "this plugin requires muxrt import and run"
     );
     ensure!(limit > 0, "MAX_TOKENS must be positive");
-    ensure!(
-        env::var_os("MUXRT_CATALOG_TOOL").is_none()
-            && env::var_os("MUXRT_CATALOG_ADAPTERS").is_none(),
-        "unset catalog adapter overrides for native chat"
-    );
     let mut media = BTreeMap::new();
     let mut bytes = 0;
     for args in attachments.chunks(3) {
@@ -278,20 +293,13 @@ fn infer(
                 .with_context(|| format!("incompatible tokenizer, missing {s}"))
         })
         .collect::<Result<Vec<_>>>()?;
-    let mut catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
-    for plan in &mut catalog.plans {
-        muxrt::pin_local_release(plan, root)?;
-    }
-    let [plan] = catalog.plans.as_slice() else {
-        bail!("expected a single eligible GPU plan")
-    };
-    let mut executor = muxrt::Executor::load(&catalog, &plan.id, root)?;
+    let (mut executor, model) = load_executor(root, out)?;
     let mut generate = |line: &str| -> Result<()> {
         let text = format!("{}{markers}{line}{}", profile.prefix, profile.suffix);
         let input = tokenizer
             .encode(text, false)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
-        let mut request = json!({"id":"chat","task":"generate","model":plan.model,
+        let mut request = json!({"id":"chat","task":"generate","model":model,
             "input":{"input_ids":input.get_ids(),"stop_ids":stops,"max_new_tokens":limit}});
         request["input"]["attachments"] = extras.clone();
         let mut step = executor.start(serde_json::from_value(request)?)?;
@@ -321,11 +329,12 @@ pub fn dispatch() -> Result<bool> {
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() == 4 => true,
         Some("chat") if args.len() >= 4 => false,
-        Some("chat" | "import") if args.len() == 3 && args[2] == "--help" => {
+        Some("image") if (5..=7).contains(&args.len()) => false,
+        Some("chat" | "image" | "import") if args.len() == 3 && args[2] == "--help" => {
             println!("{USAGE}");
             return Ok(true);
         }
-        Some("chat" | "import") => bail!("{USAGE}"),
+        Some("chat" | "image" | "import") => bail!("{USAGE}"),
         Some("--help" | "-h") => {
             println!("{USAGE}");
             return Ok(false);
@@ -368,6 +377,8 @@ pub fn dispatch() -> Result<bool> {
     if import {
         fs::rename(stage.path(), &args[3])?;
         println!("{}/deploy.json", args[3]);
+    } else if args[1] == "image" {
+        image::generate(&root, stage.path(), &profile, &args[3..])?;
     } else {
         let limit = args
             .get(4)

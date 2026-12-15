@@ -10,13 +10,15 @@ from staggered_panel import identity, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False, serial=False):
+async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False, serial=False, scores=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
     from vllm.v1.engine.async_llm import AsyncLLM
 
     result = identity(model)
+    if scores and not serial:
+        raise ValueError("score capture requires --serial")
     if serial and (cap or quality or holdout or dispatch):
         raise ValueError("serial timing requires the unmodified length panel")
     panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
@@ -34,11 +36,13 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
 
     def params(n):
         return vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True,
+                                   logprobs=5 if scores else None,
                                    detokenize=False, output_kind=RequestOutputKind.DELTA)
 
     async def generate(key, ids, length, origin):
         sampling = params(length)
         tokens, times = [], []
+        margins = []
         accepted = (perf_counter_ns()-origin)//1000
         async for packet in engine.generate({"prompt_token_ids": ids}, sampling, str(key)):
             now = (perf_counter_ns()-origin)//1000
@@ -47,8 +51,13 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
                 token, = delta
                 times.append(now)
                 tokens.append(token)
+                if scores:
+                    distribution, = packet.outputs[0].logprobs
+                    margins.append([[i, v.logprob] for i, v in distribution.items()])
         if len(tokens) != length:
             raise ValueError("incomplete token stream")
+        if scores:
+            return dict(id=key, tokens=tokens, margins=margins)
         return dict(id=key, accepted=accepted, tokens=tokens, times=times)
 
     try:
@@ -61,7 +70,8 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
             for i, (case,) in enumerate([panel[0]]+panel, -1):
                 origin = perf_counter_ns()
                 row = await generate(i+1, *case, origin)
-                row["wall_us"] = (perf_counter_ns()-origin)//1000
+                if not scores:
+                    row["wall_us"] = (perf_counter_ns()-origin)//1000
                 if i >= 0:
                     result["trials"].append([row])
             return result
@@ -93,6 +103,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
+    parser.add_argument("--scores", action="store_true", help="record top five log probabilities without timing")
     parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     group = parser.add_mutually_exclusive_group()
@@ -102,5 +113,5 @@ if __name__ == "__main__":
     if args.holdout:
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
-                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial))
+                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores))
     args.output.write_text(json.dumps(result)+"\n")

@@ -32,14 +32,14 @@ PROBE = """
 """
 
 
-def build(folder, binary):
+def build(folder, binary, probe=PROBE):
     plugin = folder/"extensions/dense-cuda"
     shutil.copytree(ROOT/"extensions/dense-cuda", plugin)
     header = plugin/"decoder.cuh"
     src = header.read_text()
     if src.count(MARK) != 1:
         raise ValueError("unexpected readout")
-    header.write_text(src.replace(MARK, PROBE+MARK))
+    header.write_text(src.replace(MARK, probe+MARK))
     (folder/"src").symlink_to(ROOT/"src", target_is_directory=True)
     (folder/"bin").mkdir()
     shutil.copy2(binary, folder/"bin/muxrt")

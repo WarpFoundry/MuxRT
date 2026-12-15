@@ -112,3 +112,48 @@ python3 "$T/prefill_slice.py" "$BF" "$CURRENT" "$work/bf16-holdout-final.json" -
 python3 -m tests.plugins.native_grouped "$CURRENT" "$BF"
 python3 "$T/check_medium_gate.py" "$BF"
 ```
+
+## BF16 scores at the first split
+
+Both instrumented runs reproduced every token of their respective
+unmodified serial runs. Compare only predictions with identical inputs,
+including the first different token. Forward and reverse runs gave the
+same results. Steps below start at one. Each gap subtracts the score of
+the vLLM winner from that of the MuxRT winner within the same engine.
+Subtracting log probabilities cancels the common log normalizer.
+
+| Prompt length | Step | MuxRT ID | vLLM ID | MuxRT gap | vLLM gap |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 7 | 17 | 16 | 0.125 | 0 |
+| 15 | 3 | 13 | 382 | 0 | -0.125 |
+| 17 | 38 | 3407 | 1773 | 0.125 | 0 |
+| 32 | 21 | 33 | 5066 | 0 | -0.250 |
+
+Across 1,674 shared steps including both orders, MuxRT had 18 tied
+maxima and vLLM had 14. Replaying the MuxRT normalized inputs with
+PyTorch 2.14.0 single-vector BF16 linear and full reductions changed
+37,614 individual logits across the vocabulary. All five candidates
+reported by vLLM had identical scores between the two projections of
+the native input at every shared step. No winner changed.
+
+Recomputing final RMSNorm from the MuxRT residual in FP64, then casting
+to BF16, changed 24 activation elements and no winners. At each split
+the entire normalized vector was identical to the native vector.
+These substitutions leave the mismatch open. They do not establish
+that the two engines produced identical residuals. The next comparison
+needs the hidden state before the final norm. The FP64 computation and
+score collection are offline diagnostics and excluded from timings.
+
+Use a fresh directory and the full-reduction worker from the gate replay.
+The raw file includes one warm request and uses about 1.24 GiB.
+
+```sh
+d=$(mktemp -d)
+python3 "$T/serial_scores.py" "$CURRENT" "$d/probe"
+cp "$(dirname "$CURRENT")/../plugins/qk-norm/plugin.json" "$d/probe/plugins/qk-norm/"
+MUXRT_SCORE_FILE="$d/raw" python3 "$T/prefill_slice.py" "$BF" "$d/probe/bin/muxrt" "$d/native.json" --serial --slice-ms 0
+VLLM_CACHE_ROOT="$work/cache" "$VLLM_PY" "$T/staggered_vllm.py" "$BF" "$d/stock.json" --serial --full-reduction --scores
+"$VLLM_PY" "$T/check_serial_scores.py" --capture "$BF" "$d/native.json" "$d/stock.json" "$d/raw" --output "$d/summary.json"
+python3 "$T/check_serial_scores.py"
+python3 -m unittest test_serial test_serial_scores
+```

@@ -58,17 +58,18 @@ index. Allow 10 GiB of GPU memory. One request per instance can include
 one image, one recording or both. Replies are text. Video and speech
 synthesis are outside this profile.
 
-The worker accepts packed RGB8 at 112 × 112 and mono signed PCM16LE at
-16 kHz, from 40 ms to four seconds in multiples of 40 ms. To convert
-ordinary media with optional FFmpeg, run these commands from the archive.
-The audio command pads a short recording with silence and trims a longer
-one to four seconds.
+With FFmpeg on PATH the CLI accepts a PNG or JPEG and a WAV, FLAC or
+MP3 file directly. It scales to 112 × 112, resamples to 16 kHz mono and
+pads the last incomplete 40 ms of audio with silence. Recordings longer
+than four seconds are rejected. For example, from the archive run
 
 ```sh
-ffmpeg -i photo.jpg -vf scale=112:112 -frames:v 1 -pix_fmt rgb24 -f rawvideo photo.rgb
-ffmpeg -i voice.wav -af apad -t 4 -ac 1 -ar 16000 -f s16le voice.pcm
-bin/muxrt chat ~/models/Qwen2.5-Omni-3B 'Describe the image and recording.' 64 --attach rgb photo.rgb --attach pcm voice.pcm
+bin/muxrt chat ~/models/Qwen2.5-Omni-3B 'Describe the image and recording.' 64 --attach image photo.jpg --attach audio voice.wav
 ```
+
+Without FFmpeg, use `--attach rgb photo.rgb` for packed RGB8 at 112 × 112
+and `--attach pcm voice.pcm` for mono signed PCM16LE at 16 kHz, from 40 ms
+to four seconds in multiples of 40 ms. Use each input slot only once.
 
 Omit either attachment to run just the other modality. Use matching
 prompts. New imports use the installed plugin. Previously prepared packages

@@ -1,5 +1,6 @@
 //! Product-side text adapter. Only installed plugins supply executable code.
 //! A checkpoint provides data, never a loader, command or executable template.
+mod media;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -24,6 +25,8 @@ struct Profile {
     tasks: Vec<String>,
     #[serde(default)]
     attachments: BTreeMap<String, String>,
+    #[serde(default)]
+    decoders: BTreeMap<String, media::Decoder>,
     #[serde(default)]
     model_type: String,
     #[serde(default)]
@@ -233,7 +236,8 @@ fn infer(
     let mut bytes = 0;
     for args in attachments.chunks(3) {
         ensure!(args.len() == 3 && args[0] == "--attach", "{USAGE}");
-        let name = &args[1];
+        let decoder = profile.decoders.get(&args[1]);
+        let name = decoder.map_or(args[1].as_str(), media::Decoder::slot);
         let marker = profile
             .attachments
             .get(name)
@@ -243,13 +247,17 @@ fn infer(
             "duplicate or empty attachment"
         );
         use std::io::Read;
-        let mut data = Vec::new();
-        fs::File::open(&args[2])?
-            .take(1_048_577)
-            .read_to_end(&mut data)?;
+        let file = fs::File::open(&args[2])?;
+        let data = if let Some(decoder) = decoder {
+            decoder.decode(file)?
+        } else {
+            let mut data = Vec::new();
+            file.take(1_048_577).read_to_end(&mut data)?;
+            data
+        };
         bytes += data.len();
         ensure!(bytes <= 1_048_576, "attachments exceed 1 MiB");
-        media.insert(name.clone(), (marker, data));
+        media.insert(name.to_owned(), (marker, data));
     }
     let markers = media
         .values()

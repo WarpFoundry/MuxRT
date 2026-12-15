@@ -8,6 +8,10 @@
     "<|im_end|>",
     "<|endoftext|>"
   ],
+  "decoders": {
+    "image": {"format":"rgb24","slot":"rgb","width":112,"height":112},
+    "audio": {"format":"pcm16le","slot":"pcm","rate":16000,"quantum":640,"max_samples":64000}
+  },
   "attachments": {
     "rgb": "<|vision_bos|><|IMAGE|><|vision_eos|>",
     "pcm": "<|audio_bos|><|AUDIO|><|audio_eos|>"

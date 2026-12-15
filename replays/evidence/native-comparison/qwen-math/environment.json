@@ -1,0 +1,15 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 595.112.07",
+  "poll_interval_s": 0.02,
+  "model": "Qwen3-0.6B",
+  "quality_panel": "reason-math",
+  "precision": "BF16",
+  "vllm": "0.35.0",
+  "torch": "2.14.0",
+  "revision": "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/",
+  "prompt": "<|im_start|>user\nCount how many times the following word appears in the list: apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple apple\nExplain how you counted and how you would verify the result step by step.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "tokens": 256,
+  "prompt_sha256": "c021482660bc1b61008dccb5f99ff767f4ac17e836e2f424fbcb052d0d34a063",
+  "binary_sha256": "ad0f983576b19b7985d1c399a871f874ab98782367d3940d6ebf2c0aa5719253",
+  "plugin_sha256": "ae1edd261e9fc41597b813082784e50529d1bf97ebfb6fe1b4240469f23d48c1"
+}

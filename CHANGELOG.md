@@ -37,6 +37,14 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 - CI lint job: `cargo fmt --check` and `cargo clippy -D warnings`.
 
 ### Changed
+- The dense CUDA plugin now handles up to 256 prompt tokens per session per
+  step, groups projections, uses Tensor Cores for aligned prompt batches and
+  replays one- and two-token CUDA graphs. New reduction orders can affect
+  token choices. Re-import checkpoints to select the updated worker.
+- Native generation workers may supply a greedy token instead of transferring
+  a vocabulary-sized score vector. The full logits path remains available.
+- Local package resolution hashes large shards in parallel with up to four
+  buffers. Content identity and validation rules are unchanged.
 - MuxRT is licensed under the Apache License 2.0.
 - The platform layer may not import or link an inference engine; a boundary test enforces it.
 - Tests that need a missing toolkit, GPU or header report a skip instead of failing; tests that

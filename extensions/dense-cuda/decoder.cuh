@@ -161,6 +161,17 @@ public:
             auto launch=correct ? normalize_packed<true> : normalize_packed<false>;
             launch(input,norm,scratch,normalized,width,n,s.eps);
         };
+        // W8 uses the tuning slots for warp count. Pure BF16 uses them
+        // only when 16-row blocks save half a tile in this 32-row bucket.
+        using Variant=PrefillVariant;
+        auto dispatch=[&](Site site, Projections group, auto launch) {
+            const unsigned alignment=group.first.channels | group.second.channels | group.third.channels;
+            if (group.first.codes)
+                tuning.run(site,[&](bool four){ launch(four ? Variant::FourWarps : Variant::Standard); });
+            else if (!s.w8 && correct_prefill && half_tile(n) && alignment%128==0)
+                tuning.run(site,[&](bool standard){ launch(standard ? Variant::Standard : Variant::Wide); });
+            else launch(Variant::Standard);
+        };
         auto project = [&](Site site, Projections group, const float* input, unsigned in,
                            bool residual, Matrix norm=nullptr) {
             const bool direct=norm && packed(in) && tensor_prefill(group,in,n);
@@ -169,13 +180,12 @@ public:
                 normalize(input,norm,normalized,in,n,s.eps);
                 input=normalized;
             }
-            auto launch = [&](bool four) {
-                if (direct) project_packed(group,scratch,in,n,residual,correct_prefill,four);
-                else linear(group,input,in,n,residual,scratch,correct_prefill,four);
+            auto launch = [&](Variant variant) {
+                if (direct) project_packed(group,scratch,in,n,residual,correct_prefill,variant);
+                else linear(group,input,in,n,residual,scratch,correct_prefill,variant);
             };
-            if (group.first.codes && tensor_prefill(group,in,n))
-                tuning.run(site,launch);
-            else launch(false);
+            if (tensor_prefill(group,in,n)) dispatch(site,group,launch);
+            else launch(Variant::Standard);
         };
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
@@ -207,9 +217,9 @@ public:
         } else if (!b.gate.codes && !b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
             Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
             auto* middle=reinterpret_cast<Weight*>(gate);
-            auto launch=correct_prefill ? bf16_mlp<true> : bf16_mlp<false>;
             prepare(hidden,b.post,h,correct_prefill);
-            launch(pair,output,scratch,middle,h,s.inner,n);
+            if (correct_prefill) bf16_mlp<true>(pair,output,scratch,middle,h,s.inner,n,dispatch);
+            else bf16_mlp<false>(pair,output,scratch,middle,h,s.inner,n,dispatch);
         } else {
             project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},hidden,h,false,b.post);
             swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner);
@@ -244,7 +254,8 @@ public:
         }
         unsigned n = input.size();
         require(n && n <= batch && ids.size() <= s.context*s.sessions/s.page, "batch overflow");
-        if (s.w8 && n>scalar_limit) tuning.begin(n);
+        const bool tune=s.w8 ? n>scalar_limit : correct_prefill && half_tile(n);
+        if (tune) tuning.begin(n);
         check(cudaMemcpy(tokens, input.data(), n*sizeof(int), cudaMemcpyHostToDevice));
         check(cudaMemcpy(positions, pos.data(), n*sizeof(muxrt::cuda::Position), cudaMemcpyHostToDevice));
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
@@ -311,7 +322,7 @@ public:
                 check(cudaMemcpy(logits[i].data(), scores, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
             }
             check(cudaDeviceSynchronize());
-            if (s.w8 && n>scalar_limit) tuning.finish();
+            if (tune) tuning.finish();
         } catch (...) {
             cudaDeviceSynchronize();
             throw;

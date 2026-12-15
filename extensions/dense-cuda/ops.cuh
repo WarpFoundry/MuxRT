@@ -3,6 +3,7 @@
 #include <cuda_bf16.h>
 #include <type_traits>
 #include "channel_prefill.cuh"
+#include "prefill_tuning.cuh"
 #include <muxrt/paged_attention.cuh>
 
 namespace dense {
@@ -126,17 +127,22 @@ inline bool tensor_prefill(Projections group, unsigned in, unsigned count) {
     return count > scalar_limit && in%32 == 0 && alignment%64 == 0;
 }
 
+enum class PrefillVariant { Standard, FourWarps, Wide };
+
 inline void project_packed(Projections group, const B* scratch, unsigned in, unsigned count,
-                           bool residual, bool correct, bool four_warps) {
+                           bool residual, bool correct, PrefillVariant variant) {
     const dim3 grid((count+31)/32,group.channels()/64);
-    if (group.first.codes) channel::launch(group,scratch,in,count,residual,four_warps);
+    if (group.first.codes) channel::launch(group,scratch,in,count,residual,variant==PrefillVariant::FourWarps);
+    else if (variant==PrefillVariant::Wide && correct)
+        prefill<true,false,true><<<dim3((count+15)/16,group.channels()/128),128>>>(
+            group,scratch,in,count,residual);
     else if (correct) prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
     else prefill<false><<<grid,128>>>(group,scratch,in,count,residual);
 }
 
 inline void linear(Projections group, const float* x, unsigned in, unsigned count,
                    bool residual = false, Weight* scratch = nullptr,
-                   bool correct = true, bool four_warps = false) {
+                   bool correct = true, PrefillVariant variant = PrefillVariant::Standard) {
     if (scratch && tensor_prefill(group,in,count)) {
         const unsigned padded=(count+31)/32*32*in;
         const unsigned blocks=(padded+255)/256;
@@ -147,7 +153,7 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
             if (packed(in)) split<true,false><<<blocks,256>>>(x,scratch,count*in,padded);
             else split<false,false><<<blocks,256>>>(x,scratch,count*in,padded);
         }
-        project_packed(group,scratch,in,count,residual,correct,four_warps);
+        project_packed(group,scratch,in,count,residual,correct,variant);
         return;
     }
     if (group.first.codes && packed(in)) tiles<true,true>(group,x,in,count,residual);
@@ -156,12 +162,18 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
     else tiles<false>(group,x,in,count,residual);
 }
 
-template<bool Correct>
+template<bool Correct, class Dispatch>
 inline void bf16_mlp(Projections pair, Projections output, const B* scratch,
-                     B* middle, unsigned h, unsigned inner, unsigned n) {
-    const unsigned tiles=(n+31)/32;
-    prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
-    prefill<Correct><<<dim3(tiles,h/64),128>>>(output,middle,inner,n,true);
+                     B* middle, unsigned h, unsigned inner, unsigned n, Dispatch dispatch) {
+    dispatch(Site::GateUp,pair,[&](PrefillVariant variant) {
+        if (variant==PrefillVariant::Wide && Correct)
+            prefill<true,true,true><<<dim3((n+15)/16,inner/64),128>>>(pair,scratch,h,n,false,middle);
+        else
+            prefill<Correct,true><<<dim3((n+31)/32,inner/32),128>>>(pair,scratch,h,n,false,middle);
+    });
+    dispatch(Site::Down,output,[&](PrefillVariant variant) {
+        project_packed(output,middle,inner,n,true,Correct,variant);
+    });
 }
 
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,

@@ -1,4 +1,4 @@
-// One block computes 32 tokens by 64 output channels. Stage activations
+// One block computes 32 x 64 or 16 x 128 output elements. Stage activations
 // in the same column order as the decode weights. Correct mode splits activations
 // into BF16 high and residual terms, with both products accumulated in FP32.
 #pragma once
@@ -75,17 +75,20 @@ __device__ inline BRegs load_b(const B* address) {
 
 // Four warps each own a 16 x 32 rectangle. Stage 32 K columns at a
 // time, keeping adjacent token tiles on the same weight rows.
-template<bool Correct, bool Gated=false>
+template<bool Correct, bool Gated=false, bool Wide=false>
 __global__ void prefill(Projections group, const B* x,
                         unsigned in, unsigned count, bool residual, B* middle=nullptr) {
-    const unsigned row=blockIdx.x*32, padded=gridDim.x*32*in;
-    unsigned col=blockIdx.y*(Gated ? 32 : 64);
+    constexpr unsigned rows=Wide ? 16 : 32, cols=Wide ? 128 : 64;
+    // Both shapes share the same packed input and padded correction plane.
+    const unsigned row=blockIdx.x*rows, padded_rows=Wide ? (count+31)/32*32 : gridDim.x*32;
+    const unsigned padded=padded_rows*in;
+    unsigned col=blockIdx.y*(Gated ? cols/2 : cols);
     const auto proj=group.locate(col);
     const unsigned lane=threadIdx.x%32, warp=threadIdx.x/32;
-    const unsigned m=warp/2*16, n=warp%2*32;
+    const unsigned m=Wide ? 0 : warp/2*16, n=Wide ? warp*32 : warp%2*32;
     tile::CRegs acc[4]={};
     struct alignas(32) Stage {
-        B high[32][32], low[Correct ? 32 : 1][32], weight[64][32];
+        B high[rows][32], low[Correct ? rows : 1][32], weight[cols][32];
     };
     __shared__ Stage stages[2];
     auto submit=[&](unsigned k) {
@@ -94,16 +97,18 @@ __global__ void prefill(Projections group, const B* x,
             // Distribute aligned eight-element vectors over shared banks.
             const unsigned r=threadIdx.x/4, off=threadIdx.x%4*8;
             const unsigned d=off^((r%4)*8);
-            const auto* src=x+(row+r)*in+k+off;
-            __pipeline_memcpy_async(&next.high[r][d],src,16);
-            if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d],src+padded,16);
+            if (r<rows) {
+                const auto* src=x+(row+r)*in+k+off;
+                __pipeline_memcpy_async(&next.high[r][d],src,16);
+                if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d],src+padded,16);
+            }
             #pragma unroll
-            for (unsigned j=0;j<64;j+=32) {
-                // Pair 16 gate and 16 up rows in each warp's rectangle.
-                const unsigned line=Gated ? r/16*32+j/2+r%16 : r+j;
+            for (unsigned j=0;j<cols;j+=32) {
+                // Each pair of 32-row loads covers two adjacent gate/up pairs.
+                const unsigned line=Gated ? j/64*64+r/16*32+j%64/2+r%16 : r+j;
                 auto* dst=&next.weight[line][d];
-                auto* weights=Gated && j ? group.second.weight : proj.weight;
-                auto* w=weights+size_t(col+r+(Gated ? 0 : j))*in+k+off;
+                auto* weights=Gated && j%64 ? group.second.weight : proj.weight;
+                auto* w=weights+size_t(col+r+(Gated ? j/64*32 : j))*in+k+off;
                 asm volatile("cp.async.cg.shared.global.L2::128B [%0],[%1],16;" ::
                     "r"(static_cast<unsigned>(__cvta_generic_to_shared(dst))),"l"(w) : "memory");
             }
@@ -111,7 +116,8 @@ __global__ void prefill(Projections group, const B* x,
         __pipeline_commit();
     };
     submit(0);
-    #pragma unroll 2
+    constexpr unsigned unroll=Wide ? 4 : 2;
+    #pragma unroll unroll
     for (unsigned k=0;k<in;k+=32) {
         submit(k+32);
         __pipeline_wait_prior(1);
@@ -149,7 +155,12 @@ __global__ void prefill(Projections group, const B* x,
             const B high=__float2bfloat16(v);
             middle[dest]=high;
             if constexpr (Correct)
-                middle[gridDim.x*32*inner+dest]=__float2bfloat16(v-__bfloat162float(high));
+                middle[padded_rows*inner+dest]=__float2bfloat16(v-__bfloat162float(high));
+            // A 16-row grid can omit the last half of the scratch tile.
+            if (Wide && row+16<padded_rows && row+16>=count) {
+                middle[dest+16*inner]=B(0.f);
+                if constexpr (Correct) middle[(padded_rows+16)*inner+dest]=B(0.f);
+            }
         }
     } else for (unsigned j=0;j<4;++j) for (unsigned z=0;z<4;++z) {
         const unsigned t=row+m+lane/4+z/2*8, c=col+n+j*8+lane%4*2+z%2;

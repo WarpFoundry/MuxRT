@@ -24,6 +24,8 @@ __global__ void pairs(Weight* output) {
 }
 
 void verify_tuning() {
+    for (unsigned n=1;n<=512;++n)
+        assert(half_tile(n)==(n>32 && (n+15)/16<2*((n+31)/32)));
     PrefillTuning<512> tuning;
     auto pass = [&](unsigned n, Site site, int layers) {
         tuning.begin(n);
@@ -81,7 +83,7 @@ void verify_gate() {
     auto result=managed<float>(rows*h);
     for (unsigned i=0;i<3*inner*h;++i) weights[i]=sinf(i*0.013f)*0.03f;
     pair={{weights,gate,inner},{weights+inner*h,up,inner},{}};
-    for (unsigned n:{17u,31u,32u,33u,129u,511u,512u}) for (bool correct:{false,true}) {
+    for (unsigned n:{17u,31u,32u,33u,48u,49u,65u,129u,144u,145u,511u,512u}) for (bool correct:{false,true}) {
         const unsigned padded=(n+31)/32*32*inner;
         std::copy(x,x+rows*h,ref);
         std::copy(x,x+rows*h,result);
@@ -91,8 +93,11 @@ void verify_gate() {
         linear(down,gate,inner,n,true,expected,correct);
         down.first.output=result;
         check(cudaMemset(actual,0xff,2*padded*sizeof(Weight)));
-        auto launch=correct ? bf16_mlp<true> : bf16_mlp<false>;
-        launch(pair,down,scratch,actual,h,inner,n);
+        auto dispatch=[&](Site,Projections,auto launch) {
+            launch(correct && half_tile(n) ? PrefillVariant::Wide : PrefillVariant::Standard);
+        };
+        if (correct) bf16_mlp<true>(pair,down,scratch,actual,h,inner,n,dispatch);
+        else bf16_mlp<false>(pair,down,scratch,actual,h,inner,n,dispatch);
         check(cudaDeviceSynchronize());
         if (std::memcmp(expected,actual,(1+correct)*padded*sizeof(Weight)) ||
             std::memcmp(ref,result,rows*h*sizeof(float)))
@@ -151,6 +156,21 @@ int main() {
                 }
             }
         }
+        // Each projection keeps its own base pointer and channel stride.
+        auto triple=managed<float>(3*out*count);
+        for (unsigned n : {33u,48u,65u,144u,240u}) {
+            Projections group{{w,triple,out},{w,triple+out*count,out},{w,triple+2*out*count,out}};
+            std::fill(triple,triple+3*out*count,-0.25f);
+            linear(group,x,in,n,true,scratch);
+            check(cudaDeviceSynchronize());
+            std::vector<float> expected(triple,triple+3*out*count);
+            std::fill(triple,triple+3*out*count,-0.25f);
+            linear(group,x,in,n,true,scratch,true,PrefillVariant::Wide);
+            check(cudaDeviceSynchronize());
+            if (std::memcmp(expected.data(),triple,expected.size()*sizeof(float)))
+                throw std::runtime_error("wide grouped projection changed output or tail");
+        }
+        check(cudaFree(triple));
         // Compare the two narrow outputs with slices of the wider one.
         auto k = managed<float>(64*count), v = managed<float>(64*count);
         for (unsigned n : {1u,2u,13u,16u,17u,129u,256u}) {
@@ -181,7 +201,7 @@ int main() {
                 std::fill(y,y+out*count,-0.25f);
                 std::fill(k,k+64*count,-0.25f);
                 std::fill(v,v+64*count,-0.25f);
-                linear(group,x,in,n,true,scratch,true,true);
+                linear(group,x,in,n,true,scratch,true,PrefillVariant::FourWarps);
                 check(cudaDeviceSynchronize());
                 if (std::memcmp(reference.data(),y,reference.size()*sizeof(float)))
                     throw std::runtime_error("warp count changed W8 output");

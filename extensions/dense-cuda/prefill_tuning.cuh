@@ -5,15 +5,22 @@
 #include <stdexcept>
 
 namespace dense {
-// Per decoder, hence per device and model. Each projection site has
-// invariant matrix dimensions across layers. The grid rounds rows up to 32.
+// A wide block saves work only in the first half of a 32-row bucket.
+// Keep the one-tile path for final-layer trimming and short requests.
+inline bool half_tile(unsigned rows) {
+    return rows>32 && (rows-1)%32<16;
+}
+
 enum class Site : unsigned { Qkv, Output, GateUp, Down };
 
+// Per decoder, hence per device and model. Each projection site has
+// invariant matrix dimensions across layers. Only eligible rows enter
+// the BF16 comparison, so its two grids are constant within a bucket.
 template<unsigned MaxRows>
 class PrefillTuning {
     static constexpr unsigned sites=4, samples=6;
     struct Choice {
-        bool ready=false, four=true;
+        bool ready=false, primary=true;
     };
     std::array<std::array<Choice,sites>,(MaxRows+31)/32> choices{};
     struct Pair {
@@ -47,7 +54,7 @@ public:
         const auto i=static_cast<unsigned>(site);
         const auto choice=choices[bucket][i];
         auto& count=counts[i];
-        if (choice.ready || count==samples) return launch(choice.four);
+        if (choice.ready || count==samples) return launch(choice.primary);
         // Alternate over actual layers. No synthetic forward or extra sync.
         auto& pair=events[i][count];
         if (!pair.start) checked(cudaEventCreate(&pair.start));

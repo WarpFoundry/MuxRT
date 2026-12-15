@@ -1,0 +1,148 @@
+[
+  {
+    "models": [
+      "stable-diffusion-v1-5",
+      "whisper-tiny",
+      "Qwen3-0.6B"
+    ],
+    "seconds": 8.564708129037172,
+    "outputs": {
+      "asr": {
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "phases": [
+          "encode_audio",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode"
+        ]
+      },
+      "llm": {
+        "text": "Paris",
+        "phases": [
+          "prefill",
+          "decode"
+        ]
+      },
+      "sd": {
+        "rgb_sha256": "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+        "phases": [
+          "condition",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "denoise",
+          "decode_image"
+        ]
+      }
+    }
+  },
+  {
+    "models": [
+      "Qwen2.5-Omni-3B",
+      "whisper-tiny",
+      "Qwen3-0.6B"
+    ],
+    "seconds": 16.17512003518641,
+    "outputs": {
+      "asr": {
+        "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+        "phases": [
+          "encode_audio",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode"
+        ]
+      },
+      "llm": {
+        "text": "Paris",
+        "phases": [
+          "prefill",
+          "decode"
+        ]
+      },
+      "omni": {
+        "text": "The image is red and I hear a male speaking in English with a neutral mood.",
+        "phases": [
+          "audio",
+          "vision",
+          "prefill",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode",
+          "decode"
+        ]
+      }
+    }
+  }
+]

@@ -13,7 +13,8 @@ __device__ inline float bf(float x) { return float(B(x)); }
 // Reduce eight adjacent elements per lane. Explicitly round the squares
 // before addition for the input norm following an MLP residual.
 
-__global__ void grouped_rms(const float* x,Matrix weight,B* y,float eps) {
+template<bool Add=false>
+__global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr) {
     unsigned lane=threadIdx.x;
     unsigned d=lane*8;
     unsigned offset=blockIdx.x*2560+d;
@@ -23,6 +24,18 @@ __global__ void grouped_rms(const float* x,Matrix weight,B* y,float eps) {
         float4 lo=src[0], hi=src[1];
         memcpy(v,&lo,16);
         memcpy(v+4,&hi,16);
+        if constexpr(Add) {
+            B residual[8];
+            uint4 word=*reinterpret_cast<const uint4*>(add+offset);
+            memcpy(residual,&word,16);
+            #pragma unroll
+            for(int i=0;i<8;++i) v[i]+=float(residual[i]);
+            memcpy(&lo,v,16);
+            memcpy(&hi,v+4,16);
+            auto dest=reinterpret_cast<float4*>(x+offset);
+            dest[0]=lo;
+            dest[1]=hi;
+        }
     }
     float a[8];
     #pragma unroll
@@ -241,7 +254,7 @@ public:
     }
 
     template<class Layer>
-    void run(const Layer& b, bool first, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
+    void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
              float* gate, float* up, B* scratch) {
@@ -268,13 +281,14 @@ public:
                 gemm.product(weight.bf16,scratch,out,rows,columns,n);
             }
         };
-        // Keep normalization output in BF16 through projection or activation packing.
+        // Each prefill layer leaves its residual in x and prepares the next
+        // normalized input in scratch. A resumed turn owns only x, so it
+        // must regenerate that input even in the middle of a prompt.
+        const bool span=n>=16;
         auto norm=reinterpret_cast<B*>(normalized);
         if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
-        else grouped_rms<<<n,512>>>(x,b.input,norm,eps);
+        else if (initialize || !span) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
-        // The span kernel masks the partial tile of each session independently.
-        const bool span=n>=16;
         if (span && initialize)
             coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
         auto rotary=span ? rotate<true> : rotate<false>;
@@ -319,7 +333,8 @@ public:
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
             project(b.down,middle,h,inner);
         }
-        combine<<<n*h/256,256>>>(out,x,n*h);
+        if (next && span) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
+        else combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }
 };

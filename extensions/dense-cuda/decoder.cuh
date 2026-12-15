@@ -187,9 +187,11 @@ public:
 
     void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false) {
 #ifdef MUXRT_DENSE_CUBLAS
-        if (s.full_window())
-            return full.run(b,&b==layers.data(),initialize,boundary,n,s.eps,s.theta,positions,pages,
-                            x,normalized,q,k,v,attention,gate,up,scratch);
+        if (s.full_window()) {
+            const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
+            return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,s.theta,
+                            positions,pages,x,normalized,q,k,v,attention,gate,up,scratch);
+        }
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         auto prepare = [&](const float* input, Matrix norm, unsigned width, bool correct) {

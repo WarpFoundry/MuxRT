@@ -1,9 +1,59 @@
 """Exercise grouped stdin admission, failed opens and decode graph reuse."""
 from argparse import ArgumentParser
 import json
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+
+
+def verify_resume(root):
+    """Overwrite the next layer input while one session is suspended."""
+    entry = root/"muxrt_model.json"
+    plan = json.loads(entry.read_text())["targets"]["cuda"]
+    plan["options"] = dict(entry=str(entry))
+    peak = sum(plan[k]["$device"] for k in ("resident_mib", "work_mib"))
+    gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"],
+                                  text=True).splitlines()[0]
+    hint = root.parent/"yield"
+    hint.write_bytes(bytes([0]))
+    with subprocess.Popen([root/"worker"], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          env=dict(os.environ, MUXRT_WORKER_YIELD_PAGE=str(hint))) as proc:
+        def ask(op, **args):
+            print(json.dumps(dict(op=op, **args)), file=proc.stdin, flush=True)
+            reply = json.loads(proc.stdout.readline())
+            if "ok" not in reply:
+                raise RuntimeError(reply)
+            return reply["ok"]
+
+        def submit(key, length):
+            ask("open", request=dict(id=key, task="generate",
+                                     input=dict(input_ids=list(range(1, length+1)), max_new_tokens=4)))
+
+        def finish(key):
+            for _ in range(4):
+                row = ask("tick", id=key)
+                if "output" in row:
+                    return row["output"]["token_ids"]
+            raise AssertionError("missing output")
+
+        ask("prepare_fixed_pool", domain="cuda:"+gpu, peak_mib=peak, outside_pool_mib=192)
+        ask("load", plan=plan)
+        submit("control", 129)
+        expected = finish("control")
+        submit("long", 129)
+        submit("short", 15)
+        hint.write_bytes(bytes([1]))
+        paused = ask("tick_batch", ids=["long", "short"])
+        assert len(paused) == 2
+        for row in paused:
+            assert row["ok"]["telemetry"]["completed_layers"] == 4
+        ask("cancel", id="short")
+        hint.write_bytes(bytes([0]))
+        submit("other", 191)
+        finish("other")
+        assert finish("long") == expected
+        ask("unload")
 
 
 def verify(binary, model):
@@ -41,6 +91,7 @@ def verify(binary, model):
             proc.stdin.close()
             if proc.wait(timeout=60):
                 raise RuntimeError("worker failed")
+        verify_resume(target/"package")
 
 
 if __name__ == "__main__":

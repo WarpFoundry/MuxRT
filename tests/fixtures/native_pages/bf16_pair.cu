@@ -1,5 +1,6 @@
 // Compare every cached tile with the original MMA operand order.
 #include <muxrt/bf16_pair.cuh>
+#include <muxrt/bf16_vector.cuh>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -39,6 +40,13 @@ int main() {
     auto actual=managed<B>(rows*2),expected=managed<B>(rows*2);
     auto packed=managed<unsigned>(cache::bytes(rows,k)/sizeof(unsigned)+1);
     for(unsigned i=0;i<2*k;++i) x[i]=B((int((i*73)%127)-63)/23.f);
+    auto single=[&] {
+        cache::vector_product<k,rows><<<rows/64,128>>>(packed,w,x,actual);
+        muxrt::cuda::bf16_vector_product<k><<<rows/2,32>>>(w,x,expected);
+        check(cudaDeviceSynchronize());
+        if(memcmp(actual,expected,rows*sizeof(B)))
+            throw std::runtime_error("cached single-row reduction changed");
+    };
     for(unsigned mode=0;mode<3;++mode) {
         for(unsigned i=0;i<rows*k;++i) {
             unsigned code=i*1117%4096;
@@ -58,8 +66,22 @@ int main() {
                 throw std::runtime_error("unexpected BF16 tile flag");
         if(packed[tiles*97]!=0xfeedface || memcmp(actual,expected,2*rows*sizeof(B)))
             throw std::runtime_error("invalid BF16 paired projection");
+        single();
     }
+    // A different intra-lane FMA order or an early adjacent-column sum
+    // changes these cancellations. Include both halves of the MMA tile.
+    check(cudaMemset(w,0,rows*k*sizeof(B)));
+    check(cudaDeviceSynchronize());
+    for(unsigned i=0;i<k;++i) x[i]=B(1.f);
+    for(unsigned r=0;r<rows;++r) {
+        auto p=w+r*k;
+        p[0]=B(0x1p32f);
+        p[r%2 ? 16 : 8]=B(-0x1p32f);
+        p[r%2 ? 8 : 1]=B(1.f);
+    }
+    cache::encode<<<tiles/4,128>>>(w,packed,tiles,k);
+    single();
     check(cudaFree(packed)); check(cudaFree(w)); check(cudaFree(x));
     check(cudaFree(actual)); check(cudaFree(expected));
-    puts("BF16 paired projections matched direct MMA for packed, mixed and raw tiles");
+    puts("Cached BF16 vector and paired projections matched for packed, mixed and raw tiles");
 }

@@ -37,6 +37,23 @@ __device__ inline unsigned restore(unsigned word) {
 }
 
 template<unsigned K,unsigned Rows>
+__device__ inline A load(const unsigned* packed,const unsigned* source,
+                         unsigned warp,unsigned row,unsigned lane,unsigned i) {
+    unsigned c=lane%4;
+    A a;
+    unsigned tile=warp*(K/16)+i;
+    auto p=packed+tile*96+lane;
+    unsigned u=p[0],v=p[32],s=p[64];
+    if(packed[Rows*K/256*96+tile]) {
+        a={{u,v,s,source[(row+8)*K/2+i*8+4+c]}};
+    } else {
+        unsigned d=((u>>12)&0x000f000f)|((v>>8)&0x00f000f0)|((s>>4)&0x0f000f00);
+        a={{restore(u),restore(v),restore(s),restore(d)}};
+    }
+    return a;
+}
+
+template<unsigned K,unsigned Rows>
 __global__ void product(const unsigned* packed,const B* original,const B* x,B* y) {
     static_assert(K%16==0 && Rows%64==0);
     unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
@@ -47,16 +64,7 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
     F acc={};
     #pragma unroll 8
     for(unsigned i=0;i<K/16;++i) {
-        A a;
-        unsigned tile=warp*(K/16)+i;
-        auto p=packed+tile*96+lane;
-        unsigned u=p[0],v=p[32],s=p[64];
-        if(packed[Rows*K/256*96+tile]) {
-            a={{u,v,s,source[(row+8)*K/2+i*8+4+c]}};
-        } else {
-            unsigned d=((u>>12)&0x000f000f)|((v>>8)&0x00f000f0)|((s>>4)&0x0f000f00);
-            a={{restore(u),restore(v),restore(s),restore(d)}};
-        }
+        A a=load<K,Rows>(packed,source,warp,row,lane,i);
         R b={{vec[i*8],vec[i*8+4]}};
         dot(acc,a,b);
     }
@@ -65,6 +73,42 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
         y[Rows+row]=B(acc.x[1]);
         y[row+8]=B(acc.x[2]);
         y[Rows+row+8]=B(acc.x[3]);
+    }
+}
+
+// Keep the same 16 independent FP32 accumulators per row as bf16_vector_product.
+// Each lane owns adjacent columns and their partners eight positions away.
+// Fold distances 8, 4, 2, 1 in that order to preserve single-request results.
+template<unsigned K,unsigned Rows>
+__global__ void vector_product(const unsigned* packed,const B* original,const B* x,B* y) {
+    static_assert(K%16==0 && Rows%64==0);
+    unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
+    unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;
+    unsigned row=warp*16+g;
+    auto source=reinterpret_cast<const unsigned*>(original);
+    float acc[4][2]={};
+    #pragma unroll 8
+    for(unsigned i=0;i<K/16;++i) {
+        A a=load<K,Rows>(packed,source,warp,row,lane,i);
+        #pragma unroll
+        for(int j=0;j<4;++j) {
+            __nv_bfloat162 b;
+            memcpy(&b,&a.x[j],4);
+            float2 w=__bfloat1622float2(b);
+            auto v=__bfloat1622float2(reinterpret_cast<const __nv_bfloat162*>(x)[i*8+c+j/2*4]);
+            acc[j][0]=__fmaf_rn(w.x,v.x,acc[j][0]);
+            acc[j][1]=__fmaf_rn(w.y,v.y,acc[j][1]);
+        }
+    }
+    #pragma unroll
+    for(int j=0;j<2;++j) {
+        float a=acc[j][0]+acc[j+2][0], b=acc[j][1]+acc[j+2][1];
+        #pragma unroll
+        for(int step=2;step;step/=2) {
+            a+=__shfl_xor_sync(0xffffffff,a,step);
+            b+=__shfl_xor_sync(0xffffffff,b,step);
+        }
+        if(!c) y[row+j*8]=B(a+b);
     }
 }
 } // namespace muxrt::cuda::bf16_pair

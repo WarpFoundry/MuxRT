@@ -371,15 +371,17 @@ inspector includes this allocation in the device grant. The worker
 rejects a requested cache on a different compute capability. Other
 profiles including NVFP4 ignore this setting.
 
-The cache trades VRAM for less weight traffic during two-row decode.
+The cache trades VRAM for less weight traffic at both decode widths.
 Each layer costs 194,560 tiles × 388 bytes, about 72 MiB. All 36 cost
 2,591.72 MiB. The checkpoint and original GEMM layout remain intact.
 Each tile stores three words per lane and one warp flag. When all
 exponents fit, those words encode the original BF16 values exactly.
 Otherwise the warp takes its fourth word from the original matrix.
-The CUDA graph reads the same cache for both sessions. Ordinary prefill
-and single-row decode retain the existing kernels. Grouped one-token
-prompts also use the two-row path.
+Both decode graphs read the same allocation. For a single row the warp
+keeps the original vector kernel's 16 FP32 accumulation streams per row
+and reduces columns at distances 8, 4, 2, 1. For two independent rows
+it uses BF16 tensor core instructions. Ordinary multi-token prefill
+retains the existing GEMM path.
 
 For a separate local profile, build from the repository root with the
 CUDA toolkit and cuBLAS headers available. Select the profile only for

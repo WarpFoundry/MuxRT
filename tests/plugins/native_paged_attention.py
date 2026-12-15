@@ -32,3 +32,10 @@ if __name__ == "__main__":
             exe = Path(tmp) / Path(source).stem
             subprocess.run([*nvcc(), ROOT / source, "-o", exe], check=True)
             subprocess.run([exe], check=True)
+        sdk = Path(os.environ.get("MUXRT_CUBLAS_ROOT",
+                                  os.environ.get("CUDA_HOME", "/usr/local/cuda"))) / "include"
+        if (sdk / "cuda_fp4.h").exists() and (sdk / "cublasLt.h").exists():
+            exe = Path(tmp) / "nvfp4_pack"
+            subprocess.run([*nvcc(), "-I", sdk, ROOT / "tests/fixtures/native_pages/nvfp4_pack.cu",
+                            "-o", exe], check=True)
+            subprocess.run([exe], check=True)

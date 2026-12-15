@@ -2,6 +2,8 @@
 #include <cublasLt.h>
 #include <dlfcn.h>
 #include <map>
+#include <cstring>
+#include <type_traits>
 #include <tuple>
 #include <stdexcept>
 #include <cuda_bf16.h>
@@ -21,42 +23,52 @@ __device__ inline float reciprocal(float x) {
     return y;
 }
 
-// Four neighboring lanes pack one group, sharing its peak via shuffles.
-// Every supported width is a multiple of 128, so all active warps are full.
-template<bool Gated,class T>
+// A scale covers 16 channels. Decode uses four lanes per group. On
+// longer BF16 turns each lane reads a full aligned 16-byte vector.
+template<bool Gated,unsigned Width=4,class T>
 __global__ void pack(const T* in,unsigned char* codes,unsigned char* scales,
                      unsigned rows,unsigned groups,float global) {
-    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    unsigned idx=i/4;
+    static_assert(Width==4 || (Width==8 && std::is_same_v<T,__nv_bfloat16>));
+    constexpr unsigned lanes=16/Width;
+    const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    const unsigned idx=i/lanes;
     if(idx>=rows*groups) return;
-    unsigned row=idx/groups, base=i*4;
-    float values[4],peak=0.f;
-    #pragma unroll
-    for(unsigned j=0;j<4;++j) {
-        float value;
-        if constexpr (Gated) {
-            unsigned offset=base+row*groups*16+j;
-            float a=float(in[offset]);
-            value=__fdividef(a,1.f+expf(-a))*float(in[offset+groups*16]);
-        } else {
-            value=float(in[base+j]);
+    const unsigned row=idx/groups;
+    const T* src=in+i*Width+(Gated ? row*groups*16 : 0);
+    T gate[Width],up[Width];
+    if constexpr(Width==8) {
+        uint4 word=*reinterpret_cast<const uint4*>(src);
+        memcpy(gate,&word,16);
+        if constexpr(Gated) {
+            word=*reinterpret_cast<const uint4*>(src+groups*16);
+            memcpy(up,&word,16);
         }
-        values[j]=float(__nv_bfloat16(value));
+    }
+    float values[Width],peak=0.f;
+    #pragma unroll
+    for(unsigned j=0;j<Width;++j) {
+        float a=float(Width==8 ? gate[j] : src[j]);
+        if constexpr(Gated) {
+            float b=float(Width==8 ? up[j] : src[groups*16+j]);
+            a=__fdividef(a,1.f+expf(-a))*b;
+        }
+        values[j]=float(__nv_bfloat16(a));
         peak=fmaxf(peak,fabsf(values[j]));
     }
-    constexpr unsigned mask=0xffffffffu;
-    peak=fmaxf(peak,__shfl_xor_sync(mask,peak,1));
-    peak=fmaxf(peak,__shfl_xor_sync(mask,peak,2));
-    __nv_fp8_e4m3 scale((peak/6.f)*global);
-    if(i%4==0) scales[scale_slot(row,idx%groups,groups)]=scale.__x;
-    float factor=!scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
-    unsigned short result=0;
     #pragma unroll
-    for(unsigned j=0;j<2;++j) {
+    for(unsigned step=1;step<lanes;step*=2)
+        peak=fmaxf(peak,__shfl_xor_sync(0xffffffffu,peak,step));
+    __nv_fp8_e4m3 scale((peak/6.f)*global);
+    if(i%lanes==0) scales[scale_slot(row,idx-row*groups,groups)]=scale.__x;
+    float factor=!scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
+    unsigned result=0;
+    #pragma unroll
+    for(unsigned j=0;j<Width/2;++j) {
         auto pair=make_float2(values[2*j]*factor,values[2*j+1]*factor);
-        result|=__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest)<<(8*j);
+        result|=unsigned(__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest))<<(8*j);
     }
-    reinterpret_cast<unsigned short*>(codes)[i]=result;
+    using Word=std::conditional_t<Width==8,unsigned,unsigned short>;
+    reinterpret_cast<Word*>(codes)[i]=Word(result);
 }
 
 struct Weight {
@@ -153,7 +165,11 @@ public:
     void product(const Weight& w,const T* in,__nv_bfloat16* out,unsigned n,unsigned k,unsigned m,
                  unsigned char* scratch) {
         auto xs=scratch+size_t(m)*k/2;
-        pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
+        if constexpr(std::is_same_v<T,__nv_bfloat16>) {
+            if(m>=16 && k%512==0 && reinterpret_cast<uintptr_t>(in)%16==0)
+                pack<Gated,8><<<m*(k/512),64>>>(in,scratch,xs,m,k/16,w.global);
+            else pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
+        } else pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
         auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k));
         Plan& p=it->second;
         if(created) {

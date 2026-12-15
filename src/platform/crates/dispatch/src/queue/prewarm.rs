@@ -226,7 +226,23 @@ impl Dispatcher {
                 .collect();
             let compatible = p.compatible(&self.catalog);
             let pending = if compatible && !shortage.is_empty() {
-                self.pending_capacity(&shortage, &ledger, &required)
+                // The driver may already see an allocation in a sample taken
+                // before its acknowledgement. Keep the charge, but recheck
+                // with a fresh sample before permanently skipping this start.
+                let now = Instant::now();
+                let stale = self.catalog.live_probe
+                    && shortage.iter().all(|domain| {
+                        ledger.deficit(domain, &required) == 0
+                            && (self.domain_probes.contains_key(domain)
+                                || self.builtin_memory_domain(domain))
+                            && self.unsampled_commitments_mib(domain)
+                                > self.commitments_at(domain, now)
+                    });
+                if stale {
+                    Some(headroom::CapacityWait::Sample)
+                } else {
+                    self.pending_capacity(&shortage, &ledger, &required)
+                }
             } else {
                 None
             };

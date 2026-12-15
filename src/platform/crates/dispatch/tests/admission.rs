@@ -6026,3 +6026,50 @@ fn cancelling_the_inflight_wake_owner_keeps_the_next_request_timer() {
     assert!(d.cancel("queued").unwrap());
     assert!(d.next_deadline_in().is_none());
 }
+
+#[test]
+fn prewarm_rechecks_a_sample_taken_during_peer_activation() {
+    for (free, admitted) in [(40, true), (35, false)] {
+        let mut cat = catalog();
+        cat.plans[0].resident_mib.insert("gpu".into(), 60);
+        cat.plans[1].resident_mib.insert("gpu".into(), 31);
+        cat.live_probe = true;
+        cat.prewarm = vec!["large".into(), "other".into()];
+        cat.memory_probes = Some(
+            serde_json::from_value(json!({
+                "driver":{"domains":["gpu"], "command":{"program":"sample"}}
+            }))
+            .unwrap(),
+        );
+        let mut d = Dispatcher::new(cat, Box::new(Interactive)).unwrap();
+        d.begin_memory_probes().unwrap();
+        let sample = |d: &mut Dispatcher, n| {
+            d.observe_provider(
+                "driver",
+                std::time::Instant::now(),
+                Ok([("gpu".into(), n)].into()),
+            );
+        };
+        sample(&mut d, 100);
+        assert!(matches!(d.next_action(), Some(Action::Prewarm { plan: 0 })));
+        // Driver already sees the 60 MiB allocation before the worker acknowledges it.
+        sample(&mut d, 40);
+        d.ready(0, json!({}));
+        d.take_memory_refreshes();
+        assert!(d.next_action().is_none());
+        assert!(d.take_memory_refreshes().contains_key("gpu"));
+        assert!(d.next_action().is_none());
+        assert!(d.take_memory_refreshes().is_empty());
+        sample(&mut d, free);
+        assert_eq!(
+            matches!(d.next_action(), Some(Action::Prewarm { plan: 1 })),
+            admitted
+        );
+        if !admitted {
+            assert_eq!(
+                d.instances()["instances"]["other"]["lifecycle"]["prewarm"]["status"],
+                "skipped_capacity"
+            );
+        }
+    }
+}

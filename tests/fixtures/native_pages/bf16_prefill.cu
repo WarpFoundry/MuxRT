@@ -1,4 +1,4 @@
-#include <muxrt/bf16_prefill.cuh>
+#include <muxrt/bf16_span.cuh>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -16,7 +16,7 @@ T* alloc(size_t n) {
     return p;
 }
 
-template<int D, bool Correct=false, bool Rounded=false>
+template<int D, bool Correct=false, bool Rounded=false, bool Span=false>
 void verify(unsigned start,unsigned n) {
     constexpr unsigned H=8,K=2;
     unsigned pages=(start+n+15)/16;
@@ -42,20 +42,28 @@ void verify(unsigned start,unsigned n) {
         keys[i]=float(k[i]);
         values[i]=float(v[i]);
     }
-    if (bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
-        throw std::runtime_error("invalid head ratio accepted");
-    check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H,K));
-    // Force the alternate grid even for the small offset fixtures.
-    check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
-    check(cudaDeviceSynchronize());
-    if (std::memcmp(out,reference,n*H*D*sizeof(float)))
-        throw std::runtime_error("attention grid order changed output");
-    if constexpr (Rounded) {
-        static_assert(Correct);
-        check(bf16_paged_prefill<D,true,true>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
+    if constexpr (Span) {
+        static_assert(D==128 && !Correct);
+        if (bf16_span_prefill(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue ||
+            bf16_span_prefill(pos,ids,q,k,v,out,0,H,K)!=cudaErrorInvalidValue)
+            throw std::runtime_error("invalid span configuration accepted");
+        check(bf16_span_prefill(pos,ids,q,k,v,out,n,H,K));
+    } else {
+        if (bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
+            throw std::runtime_error("invalid head ratio accepted");
+        check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H,K));
+        // Force the alternate grid even for the small offset fixtures.
+        check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
         check(cudaDeviceSynchronize());
         if (std::memcmp(out,reference,n*H*D*sizeof(float)))
-            throw std::runtime_error("skipping the zero query correction changed output");
+            throw std::runtime_error("attention grid order changed output");
+        if constexpr (Rounded) {
+            static_assert(Correct);
+            check(bf16_paged_prefill<D,true,true>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
+            check(cudaDeviceSynchronize());
+            if (std::memcmp(out,reference,n*H*D*sizeof(float)))
+                throw std::runtime_error("skipping the zero query correction changed output");
+        }
     }
     // Compare to the original CUDA reduction using FP32 queries and the same KV values.
     detail::attend<D><<<dim3(n,H),dim3(32,16)>>>(pos,ids,16,q,keys,values,K,reference);
@@ -82,10 +90,15 @@ void verify(unsigned start,unsigned n) {
             maximum=std::max(maximum,err);
         }
     }
-    printf("D=%d start=%u rows=%u corrected=%d rounded=%d max=%.8f\n",D,start,n,Correct,Rounded,maximum);
+    printf("D=%d start=%u rows=%u corrected=%d rounded=%d span=%d max=%.8f\n",D,start,n,Correct,Rounded,Span,maximum);
     for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)out,(void*)reference,(void*)keys,(void*)values,(void*)k,(void*)v}) check(cudaFree(p));
 }
 int main() {
+    verify<128,false,false,true>(0,1);
+    verify<128,false,false,true>(0,192);
+    // The newest span has no visible keys for the first seven rows.
+    verify<128,false,false,true>(121,19);
+    verify<128,false,false,true>(901,29);
     verify<64>(0,1);
     verify<64>(0,16);
     verify<64>(7,33);

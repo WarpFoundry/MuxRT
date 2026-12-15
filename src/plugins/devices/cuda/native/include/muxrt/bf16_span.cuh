@@ -1,0 +1,121 @@
+#pragma once
+#include "bf16_prefill.cuh"
+
+namespace muxrt::cuda::bf16_detail {
+// Normalize eight logical KV pages together. Stage keys and values
+// successively in the same shared tile, preserving arbitrary page IDs.
+template<int Group>
+__global__ void span128(const Position* pos, const uint32_t* ids,
+                        const float* query, const B* keys, const B* values,
+                        float* output, unsigned count, unsigned heads) {
+    constexpr int D=128;
+    const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
+    const unsigned h=blockIdx.y*Group+threadIdx.x/32;
+    const unsigned row=blockIdx.x*16;
+    const size_t stride=size_t(gridDim.y)*Group*D;
+    const unsigned kh=blockIdx.y/(gridDim.y/heads);
+    const auto start=pos[row];
+    const unsigned valid=min(count-row,16u);
+    const unsigned end=start.index+valid;
+    A q[8];
+    F acc[16]={};
+    #pragma unroll
+    for(int i=0;i<8;++i) for(int j=0;j<4;++j) {
+        const unsigned t=g+j%2*8;
+        const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
+        q[i].x[j]=pair(query[offset],query[offset+1]);
+    }
+    __shared__ B tile[128][D+8];
+    float peak[2]={-CUDART_INF_F,-CUDART_INF_F}, sum[2]={};
+    for(unsigned remaining=(end-1)/128+1;remaining;--remaining) {
+        const unsigned base=(remaining-1)*128;
+        auto stage=[&](const B* pool) {
+            #pragma unroll
+            for(unsigned i=threadIdx.x;i<128*D/8;i+=Group*32) {
+                const unsigned r=i/16, d=i%16*8, t=base+r;
+                const size_t page=ids[start.table+min(t,end-1)/16];
+                const size_t offset=((page*16+t%16)*heads+kh)*D+d;
+                __pipeline_memcpy_async(&tile[r][d],pool+offset,16,t>=end ? 16u : 0u);
+            }
+            __pipeline_commit();
+        };
+        stage(keys);
+        __pipeline_wait_prior(0);
+        __syncthreads();
+        F scores[16]={};
+        #pragma unroll
+        for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
+            auto key=read<false>(&tile[j*8+lane%8][i*16+(lane/8%2)*8]);
+            dot(scores[j],q[i],key);
+        }
+        __syncthreads();
+        stage(values);
+        A weights[8];
+        #pragma unroll
+        for(int r=0;r<2;++r) {
+            const unsigned last=start.index+g+r*8;
+            float top=peak[r];
+            #pragma unroll
+            for(int j=0;j<16;++j) for(int b=0;b<2;++b) {
+                auto& s=scores[j].x[2*r+b];
+                if (base+j*8+c+b>last) s=-CUDART_INF_F;
+                top=fmaxf(top,s);
+            }
+            for(int step=2;step;step/=2) top=fmaxf(top,__shfl_xor_sync(0xffffffff,top,step));
+            // Rows before the first visible key in this span have zero mass.
+            const float factor=1.4426950408889634f*rsqrtf(float(D));
+            const float shift=top==-CUDART_INF_F ? 0.f : top*factor;
+            const float scale=peak[r]==-CUDART_INF_F ? 0.f : exp2f((peak[r]-top)*factor);
+            // Rescale the previous normalizer before accumulating this span.
+            float add=sum[r]*scale;
+            #pragma unroll
+            for(int j=0;j<16;++j) {
+                float a=exp2f(scores[j].x[2*r]*factor-shift);
+                float b=exp2f(scores[j].x[2*r+1]*factor-shift);
+                weights[j/2].x[j%2*2+r]=pair(a,b);
+                add+=a;
+                add+=b;
+            }
+            sum[r]=add;
+            peak[r]=top;
+            for(auto& f:acc) {
+                f.x[2*r]*=scale;
+                f.x[2*r+1]*=scale;
+            }
+        }
+        __pipeline_wait_prior(0);
+        __syncthreads();
+        #pragma unroll
+        for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
+            auto value=read<true>(&tile[i*16+lane%16][j*8]);
+            dot(acc[j],weights[i],value);
+        }
+        __syncthreads();
+    }
+    for(auto& s:sum)
+        for(int step=2;step;step/=2) s+=__shfl_xor_sync(0xffffffff,s,step);
+    for(int i=0;i<16;++i) for(int b=0;b<4;++b) {
+        const unsigned t=g+b/2*8;
+        if(t<valid) output[(row+t)*stride+h*D+i*8+c+b%2]=acc[i].x[b]*__fdividef(1.f,sum[b/2]);
+    }
+}
+} // namespace muxrt::cuda::bf16_detail
+
+namespace muxrt::cuda {
+// Single contiguous turn with 128-wide heads and 16-token pages.
+// K/V already contain the turn. Query and output buffers are FP32.
+// Dot products consume BF16 queries and BF16 unnormalized probabilities.
+// The 128-key reduction order differs from the page-at-a-time kernel.
+inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* pages,
+                                     const float* query, const __nv_bfloat16* keys,
+                                     const __nv_bfloat16* values, float* output,
+                                     uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
+                                     cudaStream_t stream=nullptr) {
+    if (!positions || !pages || !query || !keys || !values || !output ||
+        !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4 ||
+        q_heads/4>65535) return cudaErrorInvalidValue;
+    bf16_detail::span128<4><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
+        positions,pages,query,keys,values,output,tokens,kv_heads);
+    return cudaGetLastError();
+}
+} // namespace muxrt::cuda

@@ -16,6 +16,20 @@ It requests 4 MiB of GEMM workspace from the same fixed pool as the
 other buffers. Decode keeps the CUDA graph and uses original-order
 weights. Short and packed turns use the position table for every row.
 
+The full-window path stores rotary queries in BF16 during span prefill.
+For long prompts all layers still append every KV row. Only the terminal
+query of each session feeds the final readout. The worker can therefore
+skip earlier queries and unused final-layer projections. The NVFP4 path
+uses this for batches of at least 128 tokens with split-K disabled.
+For BF16 batches of at least 512 tokens, cuBLAS can choose a different
+reduction when the row count changes. On the first use of each total
+length and session count, the worker also projects the first one or
+two rows in isolation at the first layer. It compares the output,
+gate/up and down projections bit for bit. Any difference keeps the full
+projection dimensions. The decision lives in the worker and expires
+at unload. This checks representative rows and cannot prove numerical
+equivalence on every input. Shorter BF16 turns keep full projections.
+
 The worker always ships compute_80 PTX. When nvcc accepts compute_120f
 the build includes a second PTX image with family-specific instructions
 for Blackwell GPUs such as the RTX 5060 Ti. The installed driver selects

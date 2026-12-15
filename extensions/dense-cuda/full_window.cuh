@@ -180,8 +180,14 @@ __global__ void rotate(const B* in, float* q, float* k, float* v, Matrix q_norm,
         const float a=data[i],b=data[i+2];
         float lo=__fmaf_rn(c,a,-__fmul_rn(s,b)),hi=__fmaf_rn(c,b,__fmul_rn(s,a));
         if (query) {
-            q[offset+j]=bf(lo);
-            q[offset+j+64]=bf(hi);
+            if constexpr (Append) {
+                auto* packed=reinterpret_cast<B*>(q);
+                packed[offset+j]=B(lo);
+                packed[offset+j+64]=B(hi);
+            } else {
+                q[offset+j]=bf(lo);
+                q[offset+j+64]=bf(hi);
+            }
         } else if constexpr (Append) {
             keys[slot+i*32]=B(lo);
             keys[slot+i*32+64]=B(hi);
@@ -228,7 +234,32 @@ __global__ void packed_activate(const uint4* input,uint4* output) {
     output[i]=a;
 }
 
+// Compare the projected prefix against the same rows of a full GEMM.
+__global__ void compare_projection(const B* full,const B* reduced,unsigned* changed) {
+    const unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    if (__bfloat16_as_ushort(full[i])!=__bfloat16_as_ushort(reduced[i]))
+        atomicExch(changed,1u);
+}
+
+__global__ void select_ends(const float* x,float* residual,unsigned boundary,unsigned n) {
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    const unsigned row=blockIdx.y;
+    const unsigned src=(row || !boundary ? n : boundary)-1;
+    residual[row*2560+i]=x[src*2560+i];
+}
+
+__global__ void finish_ends(const B* add,const float* residual,float* x,unsigned boundary,unsigned n) {
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    const unsigned row=blockIdx.y;
+    const unsigned dst=(row || !boundary ? n : boundary)-1;
+    x[dst*2560+i]=residual[row*2560+i]+float(add[row*2560+i]);
+}
+
 class Plan {
+    // cuBLAS may change the reduction order at small M. Compare each
+    // shape on its first long prefill and retain the decision locally.
+    enum class Tail : unsigned char { unknown, full, compact };
+    Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
@@ -261,21 +292,36 @@ public:
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // Gate and up projections share the same BF16 output buffer.
         auto out=reinterpret_cast<B*>(up);
-        auto project=[&](const auto& weight,const auto* input,unsigned rows,unsigned columns) {
+        const unsigned total=n, width=boundary ? 2 : 1;
+        auto& policy=reductions[width-1][total];
+        bool compact=!next && policy==Tail::compact;
+#ifdef MUXRT_DENSE_NVFP4
+        // The NVFP4 plan already excludes split-K reductions.
+        if (!next && total>=128 && b.o.fp4.codes) compact=true;
+#endif
+        const bool probe=first && total>=512 && policy==Tail::unknown && b.o.bf16;
+        auto changed=reinterpret_cast<unsigned*>(k);
+        auto project=[&](const auto& weight,const auto* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
             if (weight.fp4.codes)
                 return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
 #endif
-            if (n==1 && columns==h) {
+            if (!compact && n==1 && columns==h) {
                 muxrt::cuda::bf16_vector_product<h><<<rows/2,32>>>(weight.bf16,input,out);
                 return;
             }
-            if (n==1 && columns==qd) {
+            if (!compact && n==1 && columns==qd) {
                 muxrt::cuda::bf16_vector_product<qd><<<rows/2,32>>>(weight.bf16,input,out);
                 return;
             }
             if constexpr (std::is_same_v<decltype(input),const B*>) {
                 gemm.product(weight.bf16,input,out,rows,columns,n);
+                if (test) {
+                    // Query storage is dead after attention and fits the largest probe.
+                    auto reduced=reinterpret_cast<B*>(q);
+                    gemm.product(weight.bf16,input,reduced,rows,columns,width);
+                    compare_projection<<<width*rows/256,256>>>(out,reduced,changed);
+                }
             } else {
                 split<false,false><<<n*columns/256,256>>>(input,scratch,n*columns,n*columns);
                 gemm.product(weight.bf16,scratch,out,rows,columns,n);
@@ -301,8 +347,18 @@ public:
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
             check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention),8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
+        } else if (compact) {
+            // All K/V rows were appended by rotate. The final layer only
+            // needs the last query of each session. Preserve the 128-key
+            // attention reduction even when issuing just one query.
+            for (unsigned i=0;i<width;++i) {
+                const unsigned last=(i || !boundary ? total : boundary)-1;
+                check(muxrt::cuda::bf16_span_prefill(positions+last,pages,
+                      reinterpret_cast<B*>(q)+last*qd,static_cast<B*>(b.keys),
+                      static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+i*qd,1,32,8));
+            }
         } else if (span) {
-            check(muxrt::cuda::bf16_span_prefill(positions,pages,q,static_cast<B*>(b.keys),
+            check(muxrt::cuda::bf16_span_prefill(positions,pages,reinterpret_cast<B*>(q),static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention),n,32,8,nullptr,boundary));
         } else {
             // Projections use all rows. Attention sees only contiguous rows
@@ -314,12 +370,15 @@ public:
             if (boundary) attend(0,boundary);
             attend(boundary,n-boundary);
         }
-        // Keep projection dimensions unchanged through the final MLP.
-        // Shrinking to two outputs can change the GEMM reduction order.
-        if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd);
+        if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
+        if (compact) {
+            select_ends<<<dim3(h/256,width),256>>>(x,q,boundary,total);
+            n=width;
+        }
+        if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
         else project(b.o,attention,h,qd);
-        post_rms<true><<<n,256>>>(x,b.post,norm,eps,out);
-        project(b.gate,norm,2*inner,h);
+        post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
+        project(b.gate,norm,2*inner,h,probe);
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
             // Packing consumes both halves of out before GEMM overwrites it.
@@ -328,12 +387,18 @@ public:
 #endif
         {
             auto middle=reinterpret_cast<B*>(gate);
-            if (span) packed_activate<inner><<<n*(inner/512),64>>>(
+            if (span && !compact) packed_activate<inner><<<n*(inner/512),64>>>(
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
-            project(b.down,middle,h,inner);
+            project(b.down,middle,h,inner,probe);
         }
-        if (next && span) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
+        if (probe) {
+            unsigned mismatch;
+            check(cudaMemcpy(&mismatch,changed,sizeof(mismatch),cudaMemcpyDeviceToHost));
+            policy=mismatch ? Tail::full : Tail::compact;
+        }
+        if (compact) finish_ends<<<dim3(h/256,width),256>>>(out,q,x,boundary,total);
+        else if (next && span) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
         else combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }

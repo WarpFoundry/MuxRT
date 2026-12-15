@@ -117,6 +117,30 @@ def verify_resume(root):
 
         assert pair(False) == pair(True) == pair("budget")
         if plan.get("chunk") == 1024:
+            # Fill both residual leases and exercise the full 2048-row
+            # workspace. Resume after four layers and force both logits
+            # through the host sampler instead of the greedy readout.
+            def saturated(pause):
+                keys = ["first", "second"]
+                for i, key in enumerate(keys):
+                    options = dict(input_ids=[1+(j+101*i)%257 for j in range(1024)], max_new_tokens=1)
+                    if pause:
+                        options.update(temperature=0.7, top_k=1, seed=111)
+                    ask("open", request=dict(id=key, task="generate", input=options))
+                if pause:
+                    hint.write_bytes(bytes([1]))
+                    paused = ask("tick_batch", ids=keys)
+                    assert len(paused) == 2
+                    for row in paused:
+                        assert row["ok"]["telemetry"]["completed_layers"] == 4
+                        assert row["ok"]["telemetry"]["cached_tokens"] == 0
+                    hint.write_bytes(bytes([0]))
+                rows = ask("tick_batch", ids=keys)
+                assert len(rows) == 2
+                return [row["ok"]["output"]["token_ids"] for row in rows]
+
+            assert saturated(False) == saturated(True)
+
             def chunks(lengths, sample=False):
                 keys = ["left", "right"]
                 for i, (key, length) in enumerate(zip(keys, lengths)):

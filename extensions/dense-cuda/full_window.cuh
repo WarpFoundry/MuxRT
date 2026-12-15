@@ -249,8 +249,8 @@ public:
     template<class Layer>
     void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
-             float* normalized, float* q, float* k, float* v, float* attention,
-             float* gate, float* up, B* scratch, bool need_logits) {
+             float* stage, float* q, float* k, float* v, float* attention,
+             float* up, bool need_logits) {
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // Gate and up projections share the same BF16 output buffer.
         auto out=reinterpret_cast<B*>(up);
@@ -267,6 +267,18 @@ public:
         const bool probe=first && total>=(boundary ? 288u : 512u) &&
                          policy==Tail::unknown && b.o.bf16;
         auto changed=reinterpret_cast<unsigned*>(k);
+        // Each nonterminal layer leaves its residual in x and prepares the next
+        // normalized input in scratch. A resumed turn owns only x, so it
+        // must regenerate that input even in the middle of a prompt.
+        // The first 16 MiB holds one of QKV input, span queries, split
+        // decode partials or packed projections. The adjacent attention
+        // output survives packing the O input. Only the later BF16 MLP
+        // spans both regions. Compact residuals and probes stay in q.
+        auto norm=reinterpret_cast<B*>(stage);
+        auto scratch=norm;
+        auto span_queries=norm;
+        static_assert(h<=qd && inner*9/16<=qd*sizeof(B));
+
         auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
             if (weight.fp4.codes)
@@ -282,16 +294,12 @@ public:
             }
             gemm.product(weight.bf16,input,out,rows,columns,n);
             if (test) {
-                // Query storage is dead after attention and fits the largest probe.
+                // The dedicated decode buffer fits the largest two-row probe.
                 auto reduced=reinterpret_cast<B*>(q);
                 gemm.product(weight.bf16,input,reduced,rows,columns,tail_rows);
                 compare_projection<<<tail_rows*rows/256,256>>>(out,reduced,changed);
             }
         };
-        // Each nonterminal layer leaves its residual in x and prepares the next
-        // normalized input in scratch. A resumed turn owns only x, so it
-        // must regenerate that input even in the middle of a prompt.
-        auto norm=reinterpret_cast<B*>(normalized);
 
         // A short prompt still has causal dependencies between tokens.
         // Only one token per independent session is a decode step.
@@ -323,7 +331,7 @@ public:
             project(b.q,norm,qd+2*kd,h);
         }
         if (span)
-            append_rotary<<<dim3(n,10),dim3(32,4)>>>(out,reinterpret_cast<B*>(q),b.q_norm,b.k_norm,
+            append_rotary<<<dim3(n,10),dim3(32,4)>>>(out,span_queries,b.q_norm,b.k_norm,
                 positions,eps,rotary,pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
         else
             rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,rotary);
@@ -358,11 +366,11 @@ public:
             for (unsigned i=0;i<width;++i) {
                 const unsigned last=(i || !boundary ? total : boundary)-1;
                 check(muxrt::cuda::bf16_span_prefill(positions+last,pages,
-                      reinterpret_cast<B*>(q)+last*qd,static_cast<B*>(b.keys),
+                      span_queries+last*qd,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),reinterpret_cast<B*>(attention)+i*qd,1,32,8));
             }
         } else {
-            check(muxrt::cuda::bf16_span_prefill(positions,pages,reinterpret_cast<B*>(q),static_cast<B*>(b.keys),
+            check(muxrt::cuda::bf16_span_prefill(positions,pages,span_queries,static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention),n,32,8,nullptr,boundary));
         }
         if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
@@ -406,7 +414,7 @@ public:
         } else
 #endif
         {
-            auto middle=reinterpret_cast<B*>(gate);
+            auto middle=reinterpret_cast<B*>(stage);
             if (span && !compact) packed_activate<inner><<<n*(inner/512),64>>>(
                 reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
             else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);

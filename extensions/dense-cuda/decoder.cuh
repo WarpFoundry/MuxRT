@@ -44,9 +44,8 @@ class Decoder : public llm::Generation {
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
     uint64_t continuation_id = 0;
-    // Full-window gate scratch holds BF16 activations or FP32 logits.
-    // Its unused tail has room for a residual per live session. The pool
-    // owns these bytes. Cancelling the session drops its slot lease.
+    // Paused residuals outlive a turn. They never alias live activations.
+    float* continuations=nullptr;
     struct Slot { float* data; };
     std::weak_ptr<Slot> leases[Shape::sessions];
     struct Saved : llm::PrefillState {
@@ -69,7 +68,7 @@ class Decoder : public llm::Generation {
         if (row.resume) return dynamic_cast<const Saved&>(*row.resume).slot;
         for (unsigned i=0;i<Shape::sessions;++i) {
             if (!leases[i].expired()) continue;
-            auto ptr=gate+size_t(batch)*s.inner/2+size_t(i)*s.window()*s.hidden;
+            auto ptr=continuations+size_t(i)*s.window()*s.hidden;
             auto slot=std::make_shared<Slot>(Slot{ptr});
             leases[i]=slot;
             return slot;
@@ -205,21 +204,32 @@ public:
             check(cudaGetLastError());
             check(cudaStreamSynchronize(cudaStreamPerThread));
         }
-        x = buffer(batch*s.hidden);
-        normalized = buffer(batch*s.hidden);
-        q = buffer(batch*s.q_size());
-        k = buffer(s.kv_staging_rows()*s.kv_size());
-        v = buffer(s.kv_staging_rows()*s.kv_size());
-        attention = buffer(batch*s.q_size());
-        gate = buffer(batch*s.inner);
-        up = buffer(batch*s.inner);
-        scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
         if (s.full_window()) {
-            const size_t half=size_t(batch)*s.inner/2;
-            require(half>=size_t(s.sessions)*s.vocab && half>=size_t(batch)*s.hidden,
-                    "insufficient readout or prefill continuation workspace");
+            auto layout=s.window_workspace();
+            require(layout.projection>=size_t(s.sessions)*s.vocab,"insufficient readout workspace");
+            x = buffer(layout.residual);
+            continuations = buffer(layout.residual);
+            normalized = buffer(layout.stage);
+            attention = normalized+layout.attention_offset;
+            q = buffer(layout.terminal);
+            k = buffer(layout.kv);
+            v = buffer(layout.kv);
+            up = buffer(layout.projection);
+            scores = up;
+            gate = nullptr;
+            scratch = nullptr;
+        } else {
+            x = buffer(batch*s.hidden);
+            normalized = buffer(batch*s.hidden);
+            q = buffer(batch*s.q_size());
+            k = buffer(batch*s.kv_size());
+            v = buffer(batch*s.kv_size());
+            attention = buffer(batch*s.q_size());
+            gate = buffer(batch*s.inner);
+            up = buffer(batch*s.inner);
+            scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
+            scores = buffer(s.vocab);
         }
-        scores = s.full_window() ? gate : buffer(s.vocab);
         winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
         positions = static_cast<muxrt::cuda::Position*>(pool.take(batch*sizeof(muxrt::cuda::Position), "positions"));
@@ -267,7 +277,7 @@ public:
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
-                            positions,pages,x,normalized,q,k,v,attention,gate,up,scratch,need_logits);
+                            positions,pages,x,normalized,q,k,v,attention,up,need_logits);
         }
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
@@ -343,7 +353,7 @@ public:
         check(cudaGetLastError());
     }
 
-    // Readout runs after the final block. Its gate scratch is large enough
+    // Readout runs after the final block. Projection output is large enough
     // for two score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
     void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true) {

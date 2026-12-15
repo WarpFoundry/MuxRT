@@ -48,10 +48,10 @@ def verify(binary, bf16, nvfp4):
         a, b = bf16.name, nvfp4.name
         for path, name in ((bf16, "bf"), (nvfp4, "fp")):
             subprocess.run([binary, "import", path, root/name], check=True, stdout=subprocess.DEVNULL)
-        full = ("gate-cache-36", 11278, 16)
-        half = ("gate-cache-18", 9982, 16)
-        fp = ("fp4-qkv-gate", 5712, 16)
-        small = ("fp4-qkv", 4751, 16)
+        full = ("gate-cache-36", 11160, 16)
+        half = ("gate-cache-18", 9864, 16)
+        fp = ("fp4-qkv-gate", 5589, 16)
+        small = ("fp4-qkv", 4627, 16)
         first, = run(binary, root/"bf/deploy.json", {a: full}, [a])
         second, = run(binary, root/"fp/deploy.json", {b: fp}, [b])
         mixed = root/"mixed.json"

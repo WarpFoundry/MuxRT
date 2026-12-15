@@ -35,6 +35,17 @@ BF16 and represented as floats. Only decode stages K and V before
 attention, so each staging buffer holds two rows. Span prefill writes
 directly into paged storage. The fallback path retains full staging.
 
+The full-window decoder allocates one workspace for successive operations.
+Span queries and attention results use adjacent 16 MiB regions. During
+decode the query occupies a separate small buffer, so split attention
+can use the first region for partial results. After attention, the
+NVFP4 path packs the attention output into the first region while the
+source stays in the second. The BF16 MLP later uses 38 MiB for its
+intermediate activation. The shared allocation therefore totals 32 MiB
+for NVFP4 or 38 MiB for BF16. The projection output, live residual
+and suspended sessions all have separate storage. Inspection uses the
+same buffer sizes as the allocator.
+
 The full-window path stores rotary queries in BF16 during span prefill.
 The rotary kernel processes two adjacent channels and their partners
 64 channels away in each lane. This keeps paired BF16 loads and stores
@@ -351,7 +362,7 @@ activation quantization and asymmetric zero points are unsupported.
   their instance before the fixed pool is released.
 * Full-window decode captures final normalization, vocabulary projection
   and per-row argmax in the same graph as the layers. The last MLP releases
-  its gate scratch for use by the vocabulary scores. A graph replay always
+  its projection output for use by the vocabulary scores. A graph replay always
   produces scores and winners, so it can safely serve a different mix of
   greedy and sampled requests each time.
 * Full-window greedy rows share one device-to-host copy of their 64-bit winners with
@@ -451,12 +462,11 @@ request arrives. This feature is off by default.
 
 At either suspension point the session keeps its pending KV append
 and its FP32 hidden rows. The full-window plan holds two independent
-10 MiB slots in the unused second half of the existing gate allocation.
-The first half covers both BF16 activations and FP32 vocabulary scores.
+10 MiB slots in a dedicated allocation. Neither slot overlaps the
+current turn or the readout.
 The session owns the slot until completion or cancellation and can reuse
 it across repeated pauses. Smaller plans still use a private host copy.
-Resumption
-rebuilds page coordinates and restores the activation before the next
+Resumption rebuilds page coordinates and restores the activation before the next
 layer. Neither KV length nor sampling advances until the full window
 finishes. Cancellation releases the pending pages and the saved rows.
 This mechanism stays inside a live instance and cannot evict the worker.

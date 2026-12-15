@@ -144,21 +144,35 @@ struct Shape {
     }
     unsigned window() const { return full_window() ? context : chunk; }
     size_t rows() const { return size_t(window()) * sessions; }
-    // Span prefill appends K/V directly to pages. Only independent
-    // decode rows need staging before split attention.
-    size_t kv_staging_rows() const { return full_window() ? sessions : rows(); }
     static constexpr size_t rotary_bytes = size_t(context)*128*sizeof(float);
+
+    // Capacities in float words, shared by inspection and the actual pool.
+    // Only full-window shapes use this layout. Span Q and attention are
+    // simultaneous BF16 views. The BF16 MLP later takes the whole stage.
+    struct WindowWorkspace {
+        size_t residual, stage, attention_offset, terminal, kv, projection;
+        size_t words() const { return 2*residual + stage + terminal + 2*kv + projection; }
+    };
+    WindowWorkspace window_workspace() const {
+        const size_t n=rows(), half=n*q_size()/2;
+        const size_t middle=fp4 ? 0 : n*inner/2;
+        // One terminal row may hold a BF16 gate/up pair during the
+        // compact-GEMM probe, a float decode query, or a saved last row.
+        return {n*hidden,std::max(2*half,middle),half,
+                sessions*size_t(std::max({inner,q_size(),hidden})),
+                sessions*size_t(kv_size()),n*inner};
+    }
     size_t cache_bytes() const { return cache_elements() * (full_window() ? 2 : 4); }
     size_t scratch_elements() const {
-        if (full_window()) return rows()*q_size();
+        if (full_window()) return 0; // Packed inputs use the shared stage.
         return 2 * batch * std::max({hidden, q_size(), inner});
     }
 
     // The decoder allocates every turn buffer at load, including both prefill rows.
     size_t workspace_bytes() const {
         const auto batch = rows();
-        const auto activations = 2 * batch * (hidden + q_size() + inner)
-                               + 2 * kv_staging_rows() * kv_size();
+        const auto activations = full_window() ? window_workspace().words()
+            : 2 * batch * (hidden + q_size() + kv_size() + inner);
         const auto pages = sessions * context / page;
         // Each token has a token ID and a pair of page-table coordinates.
         size_t gemm=0;
@@ -169,7 +183,7 @@ struct Shape {
 #endif
         if (full_window()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
 #endif
-        // Full-window readout reuses the gate buffer after the last MLP.
+        // Full-window readout reuses projection output after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
         return gemm + (full_window() ? rotary_bytes : 0) + tile_bytes() + pair_bytes()
             + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)

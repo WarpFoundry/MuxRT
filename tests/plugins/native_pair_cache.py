@@ -33,7 +33,7 @@ def verify(worker, bf16, nvfp4):
             expected = manual["resident_mib"]["$device"] - baseline["resident_mib"]["$device"]
             if item["extra_mib"] != expected or item["requires"] != ["sm_120"]:
                 raise ValueError("incorrect layout budget or requirements")
-        if baseline["chunk"] != 1024 or baseline["resident_mib"]["$device"] != 8686:
+        if baseline["chunk"] != 1024 or baseline["resident_mib"]["$device"] != 8568:
             raise ValueError("expected a full-window BF16 worker")
         for count in (1, 18, 36):
             cached = inspect(bf16, count)
@@ -50,9 +50,9 @@ def verify(worker, bf16, nvfp4):
         fp = inspect(nvfp4)
         if fp["worker_options"]["muxrt_resident_layouts"] != [
                 dict(id="fp4-qkv", extra_mib=304, requires=["sm_120"]),
-                dict(id="fp4-qkv-gate", extra_mib=1265, requires=["sm_120"])]:
+                dict(id="fp4-qkv-gate", extra_mib=1266, requires=["sm_120"])]:
             raise ValueError("incorrect NVFP4 layout offers")
-        if fp["resident_mib"]["$device"] != 4447 or fp != inspect(nvfp4, 36):
+        if fp["resident_mib"]["$device"] != 4323 or fp != inspect(nvfp4, 36):
             raise ValueError("NVFP4 cache reservation changed")
 
 

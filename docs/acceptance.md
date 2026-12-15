@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Four concurrent Qwen3 sessions
+
+[Four-way 4B comparison and isolated controls](../replays/evidence/agent-mix/four/README.md)
+cover BF16 and NVFP4. BF16 retained all vLLM successes with higher
+prefill and decode rates in both engine orders. NVFP4 four-way
+retention remains open. The optional profile uses `max_sessions=4`.
+Run `python extensions/dense-cuda/tests/four.py ROOT MODEL` with this
+profile to exercise graph widths four through one against solo requests.
+
 ## Extended Qwen3 context
 
 [Serial 4096-token comparisons](../replays/evidence/agent-mix/extended/README.md)

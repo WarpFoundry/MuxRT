@@ -7,11 +7,16 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns, sleep
 
-from staggered_panel import extended_panel, reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
+from staggered_panel import four_panel, extended_panel, reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
 
 
-def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None, extended=False,
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None,
+        extended=False, four=False, first_token=False, isolated=False,
         solo=False, serial=False, peers=False):
+    if first_token and isolated:
+        raise ValueError("choose one isolated control")
+    if (first_token or isolated) and not four:
+        raise ValueError("isolated controls require --four")
     if extended and not serial:
         raise ValueError("extended context requires serial timing")
     if (quality_seed is not None or validation) and not quality:
@@ -28,7 +33,16 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
-    if extended:
+    if four:
+        if not quality or mixed or chunk or slice_ms:
+            raise ValueError("four-way replay needs unsliced quality mode")
+        if validation or holdout:
+            raise ValueError("four-way replay uses a seed only")
+        panel = four_panel(model, quality_seed)
+        if first_token or isolated:
+            panel = [[(ids, 1 if first_token else count)] for group in panel for ids, count in group]
+            serial = True
+    elif extended:
         panel = extended_panel(model)
     elif peers:
         from staggered_panel import paired_lengths
@@ -82,6 +96,14 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
             warm = staggered or solo or serial
             cases = [panel[0]]+panel if warm else panel
             for i, case in enumerate(cases, -1 if warm else 0):
+                if four and not serial:
+                    origin = perf_counter_ns()
+                    for j, item in enumerate(case):
+                        send(4*i+j+1, *item)
+                    group = sorted([read() for _ in case], key=lambda r: r["id"])
+                    if i >= 0:
+                        result["trials"].append(dict(wall_us=(perf_counter_ns()-origin)//1000, rows=group))
+                    continue
                 if solo or serial:
                     origin = perf_counter_ns()
                     send(i+1, *case[0])
@@ -121,10 +143,15 @@ if __name__ == "__main__":
     parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     parser.add_argument("--quality-seed", type=int, help="seed for short tasks, seed+1 for long tasks")
     parser.add_argument("--extended", action="store_true", help="4096-token serial lookup panel")
+    parser.add_argument("--four", action="store_true", help="simultaneous groups of four")
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--isolated", action="store_true", help="run each burst request separately")
+    controls.add_argument("--first-token", action="store_true", help="replay four-way inputs one at a time")
     args = parser.parse_args()
     if args.holdout or args.validation or args.quality_seed is not None:
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          solo=args.solo, serial=args.serial, extended=args.extended, peers=args.peers, mixed=args.mixed,
+                                          solo=args.solo, serial=args.serial, extended=args.extended, four=args.four,
+                                          first_token=args.first_token, isolated=args.isolated, peers=args.peers, mixed=args.mixed,
                                           quality=args.quality, holdout=args.holdout, validation=args.validation, quality_seed=args.quality_seed))+"\n")

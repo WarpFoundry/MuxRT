@@ -122,3 +122,10 @@ def extended_rows(model):
 def extended_panel(model):
     rows = extended_rows(model)
     return [[(r["tokens"], 64)] for r in rows+rows[::-1]]
+
+
+def four_panel(model, quality_seed):
+    if quality_seed is None:
+        raise ValueError("four-way replay needs a quality seed")
+    pairs = schedule(model, True, quality_seed=quality_seed)
+    return [a+b for a, b in zip(pairs[::2], pairs[1::2], strict=True)]

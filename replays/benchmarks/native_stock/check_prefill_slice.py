@@ -13,12 +13,12 @@ WORKERS = {
 }
 
 
-def events(row, prompt, count):
+def events(row, prompt, count, *, max_width=2):
     previous = row["accepted"]
     times = []
     layer = 0
     for phase, tokens, width, start, end, completed, cached in row["trace"]:
-        if not (previous <= start < end and width in (1, 2)):
+        if not (previous <= start < end and 1 <= width <= max_width):
             raise ValueError("invalid event timeline")
         previous = end
         if phase == "prefill_layers":

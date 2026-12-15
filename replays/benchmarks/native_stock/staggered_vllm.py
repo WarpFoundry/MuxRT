@@ -6,12 +6,17 @@ from pathlib import Path
 from time import perf_counter_ns
 from types import SimpleNamespace
 
-from staggered_panel import extended_panel, identity, paired_lengths, schedule, schedule_digest, serial_panel
+from staggered_panel import four_panel, extended_panel, identity, paired_lengths, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, validation=False, quality_seed=None, extended=False, dispatch=False, full=False,
+async def run(model, cap, quality, *, holdout=False, validation=False, quality_seed=None,
+        extended=False, four=False, first_token=False, isolated=False, dispatch=False, full=False,
               serial=False, peers=False, scores=False, cache_dump=None):
+    if first_token and isolated:
+        raise ValueError("choose one isolated control")
+    if (first_token or isolated) and not four:
+        raise ValueError("isolated controls require --four")
     if extended and not serial:
         raise ValueError("extended context requires serial timing")
     if (quality_seed is not None or validation) and not quality:
@@ -23,14 +28,24 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
 
     result = identity(model)
     config = json.loads((model/"config.json").read_text())
-    # Two sequences, BF16 keys and values, no prefix sharing.
+    # BF16 keys and values, no prefix sharing.
     context = 4096 if extended else 1024
-    kv_bytes = 2*context*2*2*config["num_hidden_layers"]*config["num_key_value_heads"]*config["head_dim"]
+    sequences = 4 if four else 2
+    kv_bytes = sequences*context*2*2*config["num_hidden_layers"]*config["num_key_value_heads"]*config["head_dim"]
     if scores and not serial:
         raise ValueError("score capture requires --serial")
     if serial and (cap or quality or holdout or dispatch):
         raise ValueError("serial timing requires the unmodified length panel")
-    if extended and not peers:
+    if four:
+        if not quality or cap or peers or dispatch:
+            raise ValueError("four-way replay needs default quality mode")
+        if validation or holdout:
+            raise ValueError("four-way replay uses a seed only")
+        panel = four_panel(model, quality_seed)
+        if first_token or isolated:
+            panel = [[(ids, 1 if first_token else count)] for group in panel for ids, count in group]
+            serial = True
+    elif extended and not peers:
         panel = extended_panel(model)
     elif peers:
         if serial or cap or quality or holdout or dispatch:
@@ -50,7 +65,7 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
     if cap:
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
-        model=str(model), dtype="bfloat16", max_model_len=context, max_num_seqs=2,
+        model=str(model), dtype="bfloat16", max_model_len=context, max_num_seqs=sequences,
         kv_cache_memory_bytes=kv_bytes, enable_prefix_caching=False,
         skip_tokenizer_init=True, **options))
 
@@ -97,6 +112,14 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
                 if i >= 0:
                     result["trials"].append([row])
             return result
+        if four:
+            for i, case in enumerate([panel[0]]+panel, -1):
+                origin = perf_counter_ns()
+                group = await asyncio.gather(*(generate(4*i+j+1, *item, origin)
+                                               for j, item in enumerate(case)))
+                if i >= 0:
+                    result["trials"].append(dict(wall_us=(perf_counter_ns()-origin)//1000, rows=group))
+            return result
         for i, (a,b) in enumerate([panel[0]]+panel, -1):
             origin = perf_counter_ns()
             first = asyncio.create_task(generate(2*i+1, *a, origin))
@@ -141,10 +164,15 @@ if __name__ == "__main__":
     parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     parser.add_argument("--quality-seed", type=int, help="seed for short tasks, seed+1 for long tasks")
     parser.add_argument("--extended", action="store_true", help="4096-token serial lookup panel")
+    parser.add_argument("--four", action="store_true", help="simultaneous groups of four")
+    controls = parser.add_mutually_exclusive_group()
+    controls.add_argument("--isolated", action="store_true", help="run each burst request separately")
+    controls.add_argument("--first-token", action="store_true", help="replay four-way inputs one at a time")
     args = parser.parse_args()
     if args.holdout or args.validation or args.quality_seed is not None:
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout, validation=args.validation, quality_seed=args.quality_seed,
-                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, extended=args.extended, scores=args.scores,
+                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, extended=args.extended, four=args.four,
+                             first_token=args.first_token, isolated=args.isolated, scores=args.scores,
                              peers=args.peers, cache_dump=args.cache_dump))
     args.output.write_text(json.dumps(result)+"\n")

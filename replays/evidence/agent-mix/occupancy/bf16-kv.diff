@@ -1,0 +1,66 @@
+--- a/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
+@@ -4,0 +5 @@
++#include <cuda_bf16.h>
+@@ -23 +24 @@
+-                       const float* keys, const float* values, float* k_pool, float* v_pool) {
++                       const float* keys, const float* values, __nv_bfloat16* k_pool, __nv_bfloat16* v_pool) {
+@@ -41 +42 @@
+-                        const float* query, const float* keys, const float* values,
++                        const float* query, const __nv_bfloat16* keys, const __nv_bfloat16* values,
+@@ -102 +103 @@
+-                       const float* query, float* keys, float* values,
++                       const float* query, __nv_bfloat16* keys, __nv_bfloat16* values,
+@@ -115 +116 @@
+-    auto accumulate = [&](const float* key, const float* value, int stride) {
++    auto accumulate = [&](const auto* key, const auto* value, int stride) {
+@@ -117 +118 @@
+-        for (int i = 0; i < Dim / 32; ++i) score += q[i] * key[stride*i];
++        for (int i = 0; i < Dim / 32; ++i) score += q[i] * float(key[stride*i]);
+@@ -123 +124 @@
+-            acc[i] = acc[i] * scale + weight * value[stride*i];
++            acc[i] = acc[i] * scale + weight * float(value[stride*i]);
+@@ -148,2 +149,2 @@
+-                    ks[j][i] = u==pos.index ? last_k[src+32*i] : keys[at+32*i];
+-                    vs[j][i] = u==pos.index ? last_v[src+32*i] : values[at+32*i];
++                    ks[j][i] = u==pos.index ? __float2bfloat16(last_k[src+32*i]) : keys[at+32*i];
++                    vs[j][i] = u==pos.index ? __float2bfloat16(last_v[src+32*i]) : values[at+32*i];
+@@ -195 +196 @@
+-                            float* k_pool, float* v_pool, float* output,
++                            __nv_bfloat16* k_pool, __nv_bfloat16* v_pool, float* output,
+--- a/extensions/dense-cuda/channel_prefill.cuh
++++ b/extensions/dense-cuda/channel_prefill.cuh
+@@ -43 +42,0 @@
+-    const unsigned padded = gridDim.x*32*in;
+@@ -56 +55 @@
+-        B high[32][pitch], low[32][pitch];
++        B high[32][pitch];
+@@ -59 +58 @@
+-    static_assert(sizeof(Stage)==6144);
++    static_assert(sizeof(Stage)==4096);
+@@ -69 +67,0 @@
+-                __pipeline_memcpy_async(&next.low[r][d^((r%4)*8)],a+padded,16);
+@@ -111 +108,0 @@
+-                auto low=load_a(&current.low[r][c^((r%4)*8)]);
+@@ -115 +111,0 @@
+-                    mma(acc[i][j],low,b[j]);
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -27 +27 @@
+-    float *keys, *values;
++    Weight *keys, *values;
+@@ -101 +101 @@
+-                buffer(s.cache_elements()), buffer(s.cache_elements())});
++                static_cast<Weight*>(pool.take(s.cache_elements()*2,"KV")), static_cast<Weight*>(pool.take(s.cache_elements()*2,"KV"))});
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -137,2 +137,2 @@
+-            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+-            else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            else split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+--- a/extensions/dense-cuda/checkpoint.hpp
++++ b/extensions/dense-cuda/checkpoint.hpp
+@@ -233 +233 @@
+-        const auto kv = shape.cache_elements() * 2 * sizeof(float) * shape.layers;
++        const auto kv = shape.cache_elements() * 2 * sizeof(uint16_t) * shape.layers;

@@ -137,11 +137,13 @@ def check(folder, candidate="rc18"):
             if wall["changed_sequences"]:
                 raise ValueError("release continuation changed")
             summary[style+"_wall"] = wall
-        if candidate == "rc19":
-            # The experimental binary uses the rc18 CLI with a custom worker.
+        if candidate in ("rc19", "rc20"):
+            # Standalone workers with changed arithmetic. Never feed their
+            # timings or quality into the release gates.
+            cli = "rc18" if candidate == "rc19" else "rc20"
             trial = json.loads(load(folder, "experimental-"+name))
             if (trial["files"] != files or trial["engine"] != "native" or trial["panel"] != ref["panel"]
-                    or trial["worker"] in workers.values() or trial["version"] != "MuxRT 0.2.0-rc18"
+                    or trial["worker"] in workers.values() or trial["version"] != "MuxRT 0.2.0-"+cli
                     or trial["worker"] != json.loads(load(folder, "experimental-plain"))["worker"]):
                 raise ValueError("unexpected experimental deployment")
             stats = compare_wall(trial, ref["samples"][0])
@@ -154,6 +156,8 @@ def check(folder, candidate="rc18"):
                     changed.append(a["id"])
                 correct += a["token"] == labels["letters"][question["answer"]]
             stats.update(correct=correct, changed_answers=changed)
+            if candidate == "rc20":
+                stats["resident_mib"] = max(r["resident_mib"] for r in trial["samples"][0])
             summary[style+"_experimental"] = stats
         if (run["panel"] != ref["panel"] or any((a["id"], a["token"]) != (b["id"], b["token"])
                 for a, b in zip(run["quality"], ref["quality"], strict=True))):

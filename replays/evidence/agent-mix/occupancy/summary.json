@@ -213,6 +213,23 @@
     "estimated_decode_tokens_s": 85.71871489951124,
     "wall_tokens_s": 80.4390295299865
   },
+  "plain_experimental": {
+    "changed_sequences": [
+      "MMLU-Pro/2258",
+      "MBPP/144",
+      "CMRC2018/TRAIN_1695_QUERY_3"
+    ],
+    "first_ms": 37.953316714265384,
+    "estimated_decode_tokens_s": 85.24707303390018,
+    "wall_tokens_s": 82.37003052008806,
+    "correct": 135,
+    "changed_answers": [
+      8126,
+      11241,
+      11122
+    ],
+    "resident_mib": 4836.0
+  },
   "plain_correct": {
     "bf16": 136,
     "vllm": 136,
@@ -228,6 +245,22 @@
     "first_ms": 60.87852155906148,
     "estimated_decode_tokens_s": 86.0180562102853,
     "wall_tokens_s": 80.67739885949183
+  },
+  "prefix_experimental": {
+    "changed_sequences": [
+      "MMLU-Pro/2258",
+      "MBPP/144",
+      "CMRC2018/TRAIN_1695_QUERY_3"
+    ],
+    "first_ms": 37.92216042347718,
+    "estimated_decode_tokens_s": 85.41599323988656,
+    "wall_tokens_s": 82.52857750635033,
+    "correct": 168,
+    "changed_answers": [
+      7152,
+      4972
+    ],
+    "resident_mib": 4836.0
   },
   "prefix_correct": {
     "bf16": 168,

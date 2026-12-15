@@ -64,3 +64,32 @@ gzip -n {rc20,plain,quality,profiled}.json launches.txt
 
 Audit the archive from the repository root with
 `python3 replays/benchmarks/native_stock/check_phases.py replays/evidence/agent-mix/occupancy --candidate rc20`.
+
+## Separate BF16 KV experiment
+
+The [experimental patch](bf16-kv.diff) rounds cached and directly read
+KV rows to BF16 and omits the low BF16 activation term in W8 prefill.
+Other intermediate values and accumulation remain FP32. The two changes
+were measured together.
+
+Both one-token wall runs took about 38 ms versus 60.67 and 60.88 ms on
+rc20 and 33.79 ms on the archived vLLM split run. Maximum sampled process
+memory fell from 5,124 to 4,836 MiB. The scores stayed at 135 and 168.
+Three plain and two prefixed first tokens changed, as did three of the
+16 continuations. The plain deficit persisted. This worker is excluded
+from the release and phase comparisons.
+
+Reproduce with an absolute BIN20 path in a disposable tree. Apply the
+patch only to the standalone dense worker.
+
+```bash
+work=$(mktemp -d)
+git archive 6d03d1db | tar -x -C "$work"
+git -C "$work" apply --unidiff-zero "$PWD/replays/evidence/agent-mix/occupancy/bf16-kv.diff"
+mkdir -p "$work/bin"
+cp "$BIN20" "$work/bin/muxrt"
+(cd "$work" && sh extensions/dense-cuda/build.sh "$work/plugins")
+python3 "$T/channel_bench.py" native "$work/bin/muxrt" "$W8" panel.json experimental-plain.json --split --repeats 1
+python3 "$T/channel_bench.py" native "$work/bin/muxrt" "$W8" prefix.json experimental-quality.json --split --repeats 1
+gzip -n experimental-{plain,quality}.json
+```

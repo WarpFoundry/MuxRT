@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B single-token attention
+
+The [split decode replay](../replays/evidence/agent-mix/split-decode/README.md)
+matched all 3072 NVFP4 first tokens and all 48 complete 64-token
+continuations against vLLM. The native medians exceeded the prior
+external rates by 8.34% for prompt and 1.18% for decode. The same local
+FP4 fixture remained below BF16 on all eight panels. The attention
+check matched BF16 outputs at every supported single-token position.
+
 ## Qwen3-4B NVFP4 integration
 
 The [local checkpoint comparison](../replays/evidence/agent-mix/local-nvfp4/README.md)

@@ -23,6 +23,9 @@ def file_digest_ids(prompts):
 def external(model, dtype, kv_mib, audit=False, block_size=None, reduction=None):
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
+    if "--pairs" in sys.argv:
+        # Keep the scheduler idle until both requests have been submitted.
+        os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
     import vllm
     from vllm.sampling_params import RequestOutputKind
     from vllm_runtime import engine_options
@@ -38,6 +41,12 @@ def external(model, dtype, kv_mib, audit=False, block_size=None, reduction=None)
         print(json.dumps(runtime), file=pipe, flush=True)
     for line in sys.stdin:
         job = json.loads(line)
+        if isinstance(job, list):
+            from pair_events import external_pair
+            packet = external_pair(llm, params, job)
+            packet["version"] = vllm.__version__
+            print(json.dumps(packet), file=pipe, flush=True)
+            continue
         ids = job["input"]["input_ids"]
         tokens, times = [], []
         start = perf_counter_ns()
@@ -75,6 +84,9 @@ def run(args, temp):
         result["version"] = subprocess.check_output([args.executable, "--version"], text=True).strip()
         with (deploy/"package/worker").open("rb") as stream:
             result["worker"] = file_digest(stream, "sha256").hexdigest()
+    if args.pairs and args.engine == "vllm":
+        result["multiprocessing"] = False
+        command.append("--pairs")
     if args.vllm_block_size:
         command.extend(["--block-size",str(args.vllm_block_size)])
     if args.vllm_bf16_reduction:
@@ -119,18 +131,23 @@ def run(args, temp):
             if args.engine == "vllm":
                 result["runtime"] = json.loads(proc.stdout.readline())
             result["input_sha256"] = file_digest_ids(prompts)
-        warm = call(0, prompts[0])
-        if args.engine == "native" and "MUXRT_CPU_PLACEMENT" in os.environ:
-            result["placement"] = dict(mode=os.environ["MUXRT_CPU_PLACEMENT"],
-                                       launcher=sorted(os.sched_getaffinity(0)),
-                                       service=sorted(os.sched_getaffinity(proc.pid)))
-        for trial in range(args.repeats):
-            rows = [call(1+trial*len(prompts)+i, p) for i, p in enumerate(prompts)]
-            if rows[0]["tokens"] != warm["tokens"]:
-                raise ValueError("warmup mismatch")
-            result["trials"].append(rows)
-            print(args.engine, trial, "first ms", sum(r["us"][0] for r in rows)/16000,
-                  "decode tok/s", 1008e6/sum(r["us"][-1]-r["us"][0] for r in rows), flush=True)
+        if args.pairs:
+            from pair_events import run_pairs
+            result["concurrency"] = 2
+            run_pairs(proc, args, prompts, result)
+        else:
+            warm = call(0, prompts[0])
+            if args.engine == "native" and "MUXRT_CPU_PLACEMENT" in os.environ:
+                result["placement"] = dict(mode=os.environ["MUXRT_CPU_PLACEMENT"],
+                                           launcher=sorted(os.sched_getaffinity(0)),
+                                           service=sorted(os.sched_getaffinity(proc.pid)))
+            for trial in range(args.repeats):
+                rows = [call(1+trial*len(prompts)+i, p) for i, p in enumerate(prompts)]
+                if rows[0]["tokens"] != warm["tokens"]:
+                    raise ValueError("warmup mismatch")
+                result["trials"].append(rows)
+                print(args.engine, trial, "first ms", sum(r["us"][0] for r in rows)/16000,
+                      "decode tok/s", 1008e6/sum(r["us"][-1]-r["us"][0] for r in rows), flush=True)
         proc.stdin.close()
         if proc.wait(timeout=120):
             raise RuntimeError("worker failed")
@@ -147,6 +164,7 @@ if __name__ == "__main__":
         parser.add_argument("engine", choices=["native", "vllm"])
         for key in ("executable", "model", "out"):
             parser.add_argument(key, type=Path)
+        parser.add_argument("--pairs", action="store_true", help="submit consecutive prompts in pairs")
         parser.add_argument("--repeats", type=int, default=3)
         parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
         parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")

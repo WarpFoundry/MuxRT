@@ -1,0 +1,40 @@
+# SD 1.5 CUDA components
+
+Work in progress. Only CLIP and the deterministic DDIM coefficients have
+passed independent checks. No image generation worker is packaged yet.
+
+Use the original Diffusers directory layout from
+`stable-diffusion-v1-5/stable-diffusion-v1-5` at
+`451f4fe16113bff5a5d2269ed5ad43b0592e9a14`. Keep the model index,
+tokenizer, scheduler and component configs. The three FP16 parameters
+have the following SHA-256 digests.
+
+```
+77795e2023adcf39bc29a884661950380bd093cf0750a966d473d1718dc9ef4e  text_encoder/model.fp16.safetensors
+c83908253f9a64d08c25fc90874c9c8aef9a329ce1ca5fb909d73b0c83d1ea21  unet/diffusion_pytorch_model.fp16.safetensors
+4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c  vae/diffusion_pytorch_model.fp16.safetensors
+```
+
+The encoder takes two sequences of 77 IDs. It writes the empty prompt
+followed by the positive prompt as two contiguous 77 × 768 FP16 matrices.
+The calling instance supplies its allocator. Only the standalone test
+allocates directly. Input text should already be normalized UTF-8.
+The tokenizer does not repair mojibake or expand HTML entities.
+
+From the repository root with a CUDA compiler, nlohmann JSON headers and
+an external test environment containing Transformers, Diffusers and Torch
+
+```sh
+model=$HOME/models/stable-diffusion-v1-5
+tests=replays/benchmarks/native_stock
+python3 "$tests/sd15_conditioning.py" "$model"
+nvcc -std=c++17 -arch=compute_80 -code=compute_80 -O3 -Iextensions/sd15-cuda \
+  "$tests/sd15_clip.cu" -o /tmp/sd15-clip
+python3 "$tests/sd15_clip.py" "$model" /tmp/sd15-clip
+```
+
+On an RTX 5060 Ti the seven token sequences matched exactly. Both DDIM
+coefficients matched within 5e-6 at each of 20 steps. With the three
+prompts in the test, minimum context cosine similarity was 0.9999955 and
+maximum mean absolute error per pair was 0.000984. These checks do not
+establish output image quality or end-to-end performance.

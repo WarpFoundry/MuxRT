@@ -21,6 +21,12 @@ The [compilation cache replay](../replays/evidence/agent-mix/staggered/nvfp4-red
 found 23 changed first tokens across 64 vLLM outputs after recompiling
 with the same 128-token budget. The accuracy gate includes both builds.
 
+An [isolated NVFP4 RMSNorm experiment](../replays/evidence/agent-mix/staggered/rms-oracle/README.md)
+reduced post-attention E2M1 differences from 463 to 308 against a
+high-precision normalization reference. Lookup rose from 4/32 to
+10/32, with three distinct missed items across vLLM controls. The
+production worker remains unchanged.
+
 The [earlier two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
 uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX
 5060 Ti. Each engine uses identical files within precision. Opt-in

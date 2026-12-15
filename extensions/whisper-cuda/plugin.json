@@ -1,0 +1,9 @@
+{
+  "abi": 1,
+  "model_type": "whisper",
+  "architecture": "WhisperForConditionalGeneration",
+  "tasks": ["transcribe"],
+  "decoders": {
+    "audio": {"format":"pcm16le","slot":"pcm","rate":16000,"quantum":1,"max_samples":480000}
+  }
+}

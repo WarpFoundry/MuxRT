@@ -16,7 +16,7 @@ tar -xzf "dist/$name.tar.gz" -C "$work"
         deps=$(ldd "$file")
         if echo "$deps" | grep -Ei 'not found|libpython|libtorch|libcudart|libcublas'; then exit 1; fi
     done
-    for profile in qk-norm plain omni ddpm sd15; do
+    for profile in qk-norm plain omni ddpm sd15 whisper; do
         test -x "$name/plugins/$profile/worker"
         test -s "$name/plugins/$profile/plugin.json"
     done

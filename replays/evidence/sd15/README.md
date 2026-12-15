@@ -53,3 +53,21 @@ cargo build --locked --release -p muxrt --example stream_input
 python3 replays/benchmarks/native_stock/sd15_bench.py \
   ~/models/stable-diffusion-v1-5 ~/.local/bin/muxrt /tmp/sd15-reference /tmp/sd15-pairs
 ```
+
+## Installed regression panels
+
+The three text checkpoints passed the [48-request shared
+run](previous-text.json), matching the 3,072 isolated tokens at batch
+widths up to two. The [Omni and DDPM service](previous-modal.json)
+returned all seven replies with maximum DDPM byte error one. The two
+panels run separately. Use a temporary filesystem large enough for cached
+packages. Earlier attempts using the local /tmp tmpfs failed during
+staging, including an explicit out-of-space error on the Qwen3-4B job.
+
+```sh
+export TMPDIR=$HOME/.cache
+archive=$HOME/.local/share/muxrt/muxrt-0.2.0-sd-linux-x86_64
+tests=replays/benchmarks/native_stock
+python3 "$tests/shared.py" "$archive/bin/muxrt" ~/models replays/evidence/native-multi/*/a1.json.gz
+python3 "$tests/modal.py" "$archive" ~/models/Qwen2.5-Omni-3B ~/models/ddpm-cifar10-32 /path/to/jfk.wav
+```

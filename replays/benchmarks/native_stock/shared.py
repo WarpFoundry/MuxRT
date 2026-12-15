@@ -48,6 +48,8 @@ def main():
         for line in out.splitlines():
             reply = json.loads(line)
             key = reply["id"]
+            if "ok" not in reply:
+                raise RuntimeError(f"{key}: {reply.get('error', 'missing output')}")
             target = expected.pop(key)
             if len(target) != 64 or target != reply["ok"]["token_ids"]:
                 raise ValueError(f"serial and shared output differ on {key}")

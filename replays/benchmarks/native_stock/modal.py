@@ -93,6 +93,8 @@ def main():
         result["service_seconds"] = perf_counter()-before
         for row in map(json.loads, raw.splitlines()):
             key = row["id"]
+            if "ok" not in row:
+                raise RuntimeError(f"{key}: {row.get('error', 'missing output')}")
             control = expected.pop(key)
             output = row["ok"]
             phases = [step["phase"] for step in row["trace"]]

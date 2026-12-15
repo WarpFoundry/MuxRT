@@ -1,0 +1,219 @@
+{
+  "outputs": {
+    "audio": {
+      "phases": [
+        "audio",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "text": "The transcription of the recording is: 'And so my fellow Americans, ask.'",
+      "tokens": [
+        785,
+        45840,
+        315,
+        279,
+        14633,
+        374,
+        25,
+        364,
+        3036,
+        773,
+        847,
+        12357,
+        8877,
+        11,
+        2548,
+        3159,
+        151645
+      ]
+    },
+    "blue": {
+      "phases": [
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "text": "The dominant color in the image is blue.",
+      "tokens": [
+        785,
+        24456,
+        1894,
+        304,
+        279,
+        2168,
+        374,
+        6303,
+        13,
+        151645
+      ]
+    },
+    "both": {
+      "phases": [
+        "audio",
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "text": "The image is red and I hear a speech.",
+      "tokens": [
+        785,
+        2168,
+        374,
+        2518,
+        323,
+        358,
+        6723,
+        264,
+        8806,
+        13,
+        151645
+      ]
+    },
+    "red": {
+      "phases": [
+        "vision",
+        "prefill",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode",
+        "decode"
+      ],
+      "text": "The dominant color in the image is red.",
+      "tokens": [
+        785,
+        24456,
+        1894,
+        304,
+        279,
+        2168,
+        374,
+        2518,
+        13,
+        151645
+      ]
+    },
+    "steps-1": {
+      "max_abs": 0,
+      "mean_abs": 0.0,
+      "phases": [
+        "denoise"
+      ],
+      "rgb_sha256": "c0061360002e485021a182a2ae2ba9985dd42e00c4c3a1fa1993f209369cce58"
+    },
+    "steps-50": {
+      "max_abs": 1,
+      "mean_abs": 0.048828125,
+      "phases": [
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise"
+      ],
+      "rgb_sha256": "fcf4efe7a666700e3525b40e6110435a03c151cfb732ca9a597bf1d387dd604a"
+    },
+    "steps-8": {
+      "max_abs": 1,
+      "mean_abs": 0.05859375,
+      "phases": [
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise",
+        "denoise"
+      ],
+      "rgb_sha256": "8b8a3fb75e8fea9a979e619bacd97da3c156d2e11383e54582441ba56fbf9d13"
+    }
+  },
+  "pcm_sha256": "c938465227d05ea0d579939a96f0f65e65c345213bcef25e8b2ef1e0f5be3cbd",
+  "service_seconds": 52.932514210930094,
+  "versions": {
+    "diffusers": "0.43.0",
+    "torch": "2.15.0+cu132"
+  }
+}

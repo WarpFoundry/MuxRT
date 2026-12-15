@@ -10,6 +10,14 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [peer lifetime replay](../replays/evidence/agent-mix/staggered/full-cache/readout/stable/README.md)
+keeps prefill identical and changes when a second request ends. The
+NVFP4 plugin now uses eight attention partitions in both decode graphs.
+Changed 64-token sequences fell from 16/16 to 0/16. BF16 kept its
+width-dependent kernels and still had 4/16 differing continuations.
+The mixed replay retained every previously correct answer. NVFP4 still
+missed items solved by some vLLM controls, all from the first token.
+
 The [CUDA readout replay](../replays/evidence/agent-mix/staggered/full-cache/readout/README.md)
 reduced standalone 960-token TTFT by 2.3% BF16 and 2.4% NVFP4 with
 64-token chunks. All 192 quality responses matched the prior worker

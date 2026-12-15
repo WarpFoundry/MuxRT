@@ -283,11 +283,12 @@ public:
 
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
         // Preserve the projection arithmetic of each isolated request at
-        // the scalar/tensor boundary. Sessions still commit as one batch.
+        // the scalar/tensor boundary. Full-window projections use GEMM
+        // throughout prefill and accept partial tiles on either side.
         if (rows.size() == 2) {
             unsigned a = rows[0].cache.pending, b = rows[1].cache.pending;
             if (rows[0].resume || rows[1].resume ||
-                (a+b > scalar_limit && std::min(a,b) <= scalar_limit)) {
+                (!s.full_window() && a+b > scalar_limit && std::min(a,b) <= scalar_limit)) {
                 auto result = forward({rows[0]}, budget);
                 result.push_back(std::move(forward({rows[1]}, budget).front()));
                 return result;

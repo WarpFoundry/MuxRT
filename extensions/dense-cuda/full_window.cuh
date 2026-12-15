@@ -273,7 +273,8 @@ public:
         if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
         else grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
-        const bool span=boundary ? boundary>=16 && n-boundary>=16 : n>=16;
+        // The span kernel masks the partial tile of each session independently.
+        const bool span=n>=16;
         if (span && initialize)
             coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
         auto rotary=span ? rotate<true> : rotate<false>;

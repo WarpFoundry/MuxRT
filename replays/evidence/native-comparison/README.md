@@ -65,3 +65,98 @@ native response says "a male speaking in English with a neutral mood".
 The joint check accepts "speech" or "speaking". The fixture does not
 evaluate mood. Transformers emitted token-range configuration warnings for
 the unused audio output model. The benchmark loads the Thinker only.
+
+## Shared service and local installation
+
+The [mixed run](mixed.json) prewarms three workers in each deployment.
+One combines Qwen3-0.6B and Whisper-tiny with SD 1.5, the other with Omni.
+Both share one card. The service returns Paris and the full transcript on
+each run. The SD image matches the isolated RGB digest after 20 denoising
+steps. The other run reports audio, vision, prefill and text generation.
+These tests exercise co-residency and scheduler steps. They do not claim
+simultaneous execution of CUDA kernels or a mixed-workload speedup.
+
+The [first file check](files-before-silence-fix.json) exposed the word
+"you" on a one-second all-zero recording. The revised Whisper plugin
+finishes after audio encoding for exactly zero PCM. This rule does not
+filter low-level noise or other nonzero recordings.
+
+For a local installation, build in the environment used for the native
+archive with CUDA 13, Rust 1.95 and nlohmann JSON headers. Keep the
+extracted plugins next to the executable. Choose an unused installation
+directory and allow ample staging space on disk for model copies.
+
+```sh
+version=0.2.0-rc3
+.github/scripts/package-release.sh "$version"
+.github/scripts/smoke-release.sh "$version"
+mkdir -p "$HOME/.local/share/muxrt"
+tar -C "$HOME/.local/share/muxrt" -xzf "dist/muxrt-$version-linux-x86_64.tar.gz"
+archive=$HOME/.local/share/muxrt/muxrt-$version-linux-x86_64
+binary=$archive/bin/muxrt
+export TMPDIR=$HOME/.cache
+tests=replays/benchmarks/native_stock
+wav=/path/to/jfk.wav
+ref=/tmp/sd15-reference
+python3 "$tests/file_inputs.py" "$binary" ~/models "$wav"
+python3 "$tests/mixed_modal.py" "$binary" ~/models "$wav" "$ref"
+python3 "$tests/shared.py" "$binary" ~/models replays/evidence/native-multi/*/a1.json.gz
+python3 "$tests/modal.py" "$archive" ~/models/Qwen2.5-Omni-3B ~/models/ddpm-cifar10-32 "$wav"
+python3 "$tests/sd15_quality.py" ~/models/stable-diffusion-v1-5 "$ref" /tmp/sd-check --muxrt "$binary"
+```
+
+Use the [SD reproduction steps](../sd15/README.md) to prepare the reference
+directory first. The file test needs Pillow and FFmpeg. The controller uses
+NumPy and tokenizers. The DDPM comparison also uses Torch and Diffusers
+in the external environment.
+
+The rc1 [text service](text.json) matched 3,072 isolated tokens across
+48 requests with batch widths up to two for SmolLM2-135M-Instruct,
+Qwen3-0.6B and Qwen3-4B. The [Omni and DDPM service](modal.json) passed
+all seven jobs with a maximum RGB byte difference of one. Running the SD
+quality probe and service on rc1 reproduced [the earlier report](../sd15/quality.json)
+byte for byte. The rc1 archive SHA-256 was
+`acdea5f31b66cf019fd6ffbf2963ec1a4dac932d05438c06e0bf2313be0d1996`.
+The rc2 archive with the silent audio fix and CLI diagnostic cleanup has
+SHA-256 `e73667e8f284ce480c77acae9ea900236964bc7e825054da7cf1b39a18f37dc2`.
+
+## Additional checks in the installed candidate
+
+The local `0.2.0-rc3` archive (native source at 072e9e83) has SHA-256
+`5c61096053826789fb7d14e3e6fe2ed4415a484f2d9ff0b1c725bc2579e9adca`.
+The smoke check verifies extraction, plugin removal, corrupt checkpoint
+rejection and runtime dependencies. The package contains no model data.
+
+The [additional unassisted Qwen panel](qwen-facts) at rc1 failed in both
+engines. On each of the five runs both said Verona, Berlin, Mercury,
+Au and O₂. The original ASCII-only scorer discarded the subscript on O₂,
+which inflated the score to 3/5. Raw rows retain the original match flags.
+The corrected scorer normalizes Unicode before token comparison and gives
+2/5. The separate [all-thinking probe](all-thinking-probe.json) in the
+native engine answered both arithmetic questions with the requested
+numbers but missed Mars. The command below reruns the separate facts check
+and is expected to return nonzero with this checkpoint.
+
+```sh
+python3 "$tests/qwen_bench.py" "$binary" ~/models/Qwen3-0.6B /tmp/qwen-facts --facts
+```
+
+The [rc2 speech comparison](whisper-rc2) passed transcription quality and
+missed the speed gate at 16.87 vs 18.64 ms (9.49%). The rc3 worker
+bulk-copies long printable ASCII strings into the parsed JSON command,
+decodes complete Base64 groups together and transposes cross-attention
+values once per recording. It still encodes every recording independently.
+The [rc3 run](whisper-rc3) took 14.32 vs 17.60 ms (18.63% lower)
+and won all five pairs. Both engines had zero WER in all ten processes.
+Short runs vary, especially for faster-whisper. The only speed fixture
+is the 11-second English JFK excerpt. See [conversion and execution
+commands](../whisper-tiny/README.md). The [rc2 file test](files-rc2.json)
+also shows the empty silent transcript and identical first and last outputs.
+
+The C++ protocol check compares fast and standard parsing, including
+duplicate keys, escaped values, malformed input and Base64 padding.
+
+```sh
+g++ -std=c++17 -Isrc/platform/native/include "$tests/command_json.cpp" -o /tmp/check-command
+/tmp/check-command
+```

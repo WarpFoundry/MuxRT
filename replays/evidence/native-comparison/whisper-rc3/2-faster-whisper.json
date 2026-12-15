@@ -1,0 +1,17 @@
+{
+  "resident_s": [
+    0.01681366702541709,
+    0.01685164007358253,
+    0.01667132810689509
+  ],
+  "median_s": 0.01681366702541709,
+  "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country",
+  "wer": 0.0,
+  "units": 11.0,
+  "engine": "faster-whisper",
+  "pair": 2,
+  "position": 1,
+  "cold_s": 0.5609121299348772,
+  "peak_mib": 300.0,
+  "units_s": 654.2296801388648
+}

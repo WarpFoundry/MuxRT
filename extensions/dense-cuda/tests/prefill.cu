@@ -92,7 +92,7 @@ void verify_gate() {
         down.first.output=result;
         check(cudaMemset(actual,0xff,2*padded*sizeof(Weight)));
         auto launch=correct ? bf16_mlp<true> : bf16_mlp<false>;
-        launch(pair,down,x,scratch,actual,h,inner,n);
+        launch(pair,down,scratch,actual,h,inner,n);
         check(cudaDeviceSynchronize());
         if (std::memcmp(expected,actual,(1+correct)*padded*sizeof(Weight)) ||
             std::memcmp(ref,result,rows*h*sizeof(float)))

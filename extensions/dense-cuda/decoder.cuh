@@ -146,16 +146,27 @@ public:
 
     void block(const Block& b, unsigned n, bool single_sequence=false) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
-        auto project = [&](Site site, Projections group, const float* input, unsigned in, bool residual) {
+        auto prepare = [&](const float* input, Matrix norm, unsigned width, bool correct) {
+            auto launch=correct ? normalize_packed<true> : normalize_packed<false>;
+            launch(input,norm,scratch,normalized,width,n,s.eps);
+        };
+        auto project = [&](Site site, Projections group, const float* input, unsigned in,
+                           bool residual, Matrix norm=nullptr) {
+            const bool direct=norm && packed(in) && tensor_prefill(group,in,n);
+            if (direct) prepare(input,norm,in,group.first.codes || correct_prefill);
+            else if (norm) {
+                normalize(input,norm,normalized,in,n,s.eps);
+                input=normalized;
+            }
             auto launch = [&](bool four) {
-                linear(group,input,in,n,residual,scratch,correct_prefill,four);
+                if (direct) project_packed(group,scratch,in,n,residual,correct_prefill,four);
+                else linear(group,input,in,n,residual,scratch,correct_prefill,four);
             };
             if (group.first.codes && tensor_prefill(group,in,n))
                 tuning.run(site,launch);
             else launch(false);
         };
-        normalize(x,b.input,normalized,h,n,s.eps);
-        project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, false);
+        project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
@@ -171,11 +182,9 @@ public:
             n=32;
         }
         project(Site::Output,{b.o.to(hidden,h),{},{}},attended,qd,true);
-        normalize(hidden,b.post,normalized,h,n,s.eps);
         Projections output{b.down.to(hidden,h),{},{}};
         if (b.gate.codes && b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
-            const unsigned padded=(n+31)/32*32*h;
-            split<true,true><<<padded/256,256>>>(normalized,scratch,n*h,padded);
+            prepare(hidden,b.post,h,true);
             auto* middle=reinterpret_cast<Weight*>(gate);
             Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
             tuning.run(Site::GateUp,[&](bool four) {
@@ -188,9 +197,10 @@ public:
             Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
             auto* middle=reinterpret_cast<Weight*>(gate);
             auto launch=correct_prefill ? bf16_mlp<true> : bf16_mlp<false>;
-            launch(pair,output,normalized,scratch,middle,h,s.inner,n);
+            prepare(hidden,b.post,h,correct_prefill);
+            launch(pair,output,scratch,middle,h,s.inner,n);
         } else {
-            project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},normalized,h,false);
+            project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},hidden,h,false,b.post);
             swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner);
             project(Site::Down,output,gate,s.inner,true);
         }

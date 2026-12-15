@@ -4,6 +4,7 @@
 #include "../ops.cuh"
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 using namespace dense;
@@ -73,5 +74,31 @@ int main() {
             if (a[i]!=b[i]) throw std::runtime_error("RMS reduction changed");
         check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(a)); check(cudaFree(b));
     }
-    puts("96 projection and four RMS width cases passed");
+    for (unsigned width : {1024u,2048u,2560u,3072u}) {
+        constexpr unsigned capacity=512;
+        const unsigned size=capacity*width;
+        auto weights=managed<Weight>(width);
+        auto x=managed<float>(size), temp=managed<float>(size);
+        auto expected=managed<B>(2*size), actual=managed<B>(2*size);
+        for (unsigned i=0;i<width;++i) weights[i]=float(sin(0.31*i));
+        for (unsigned i=0;i<size;++i) x[i]=float(cos(0.17*i))*(1+i%7);
+        for (unsigned n : {17u,31u,32u,33u,129u,255u,511u,512u}) {
+            const unsigned padded=(n+31)/32*32*width;
+            for (bool correct : {false,true}) {
+                check(cudaMemset(expected,0x55,2*size*sizeof(B)));
+                check(cudaMemset(actual,0x55,2*size*sizeof(B)));
+                normalize(x,weights,temp,width,n,1e-6f);
+                if (correct) split<true,true><<<padded/256,256>>>(temp,expected,n*width,padded);
+                else split<true,false><<<padded/256,256>>>(temp,expected,n*width,padded);
+                auto run=correct ? normalize_packed<true> : normalize_packed<false>;
+                run(x,weights,actual,temp,width,n,1e-6f);
+                check(cudaDeviceSynchronize());
+                if (std::memcmp(expected,actual,2*size*sizeof(B)))
+                    throw std::runtime_error("packed normalization changed output or padding");
+            }
+        }
+        check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(temp));
+        check(cudaFree(expected)); check(cudaFree(actual));
+    }
+    puts("96 projection, four RMS and 64 packed RMS cases passed");
 }

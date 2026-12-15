@@ -126,22 +126,28 @@ inline bool tensor_prefill(Projections group, unsigned in, unsigned count) {
     return count > scalar_limit && in%32 == 0 && alignment%64 == 0;
 }
 
+inline void project_packed(Projections group, const B* scratch, unsigned in, unsigned count,
+                           bool residual, bool correct, bool four_warps) {
+    const dim3 grid((count+31)/32,group.channels()/64);
+    if (group.first.codes) channel::launch(group,scratch,in,count,residual,four_warps);
+    else if (correct) prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
+    else prefill<false><<<grid,128>>>(group,scratch,in,count,residual);
+}
+
 inline void linear(Projections group, const float* x, unsigned in, unsigned count,
                    bool residual = false, Weight* scratch = nullptr,
                    bool correct = true, bool four_warps = false) {
     if (scratch && tensor_prefill(group,in,count)) {
-        const dim3 grid((count+31)/32,group.channels()/64);
-        const unsigned padded = grid.x*32*in;
+        const unsigned padded=(count+31)/32*32*in;
+        const unsigned blocks=(padded+255)/256;
         if (group.first.codes || correct) {
-            if (packed(in)) split<true,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            else split<false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            if (group.first.codes) channel::launch(group,scratch,in,count,residual,four_warps);
-            else prefill<true><<<grid,128>>>(group,scratch,in,count,residual);
+            if (packed(in)) split<true,true><<<blocks,256>>>(x,scratch,count*in,padded);
+            else split<false,true><<<blocks,256>>>(x,scratch,count*in,padded);
         } else {
-            if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            else split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-            prefill<false><<<grid,128>>>(group,scratch,in,count,residual);
+            if (packed(in)) split<true,false><<<blocks,256>>>(x,scratch,count*in,padded);
+            else split<false,false><<<blocks,256>>>(x,scratch,count*in,padded);
         }
+        project_packed(group,scratch,in,count,residual,correct,four_warps);
         return;
     }
     if (group.first.codes && packed(in)) tiles<true,true>(group,x,in,count,residual);
@@ -151,10 +157,9 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
 }
 
 template<bool Correct>
-inline void bf16_mlp(Projections pair, Projections output, const float* x,
-                     B* scratch, B* middle, unsigned h, unsigned inner, unsigned n) {
-    const unsigned tiles=(n+31)/32, padded=tiles*32*h;
-    split<true,Correct><<<padded/256,256>>>(x,scratch,n*h,padded);
+inline void bf16_mlp(Projections pair, Projections output, const B* scratch,
+                     B* middle, unsigned h, unsigned inner, unsigned n) {
+    const unsigned tiles=(n+31)/32;
     prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
     prefill<Correct><<<dim3(tiles,h/64),128>>>(output,middle,inner,n,true);
 }
@@ -181,10 +186,22 @@ __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float e
 
 // For common widths each thread can keep its columns and normalization
 // weights in registers. Keep the same 256-thread summation order as rms.
-template<int Items>
-__global__ void short_rms(const float* __restrict__ x,Matrix __restrict__ weight,float* __restrict__ y, float eps) {
-    x += blockIdx.x*256*Items;
+template<int Items,bool Correct=false,class Output>
+__global__ void short_rms(const float* __restrict__ x, Matrix __restrict__ weight,
+                          Output* __restrict__ y, float eps, unsigned rows=0) {
+    constexpr bool pack=std::is_same_v<Output,B>;
+    const unsigned plane=gridDim.x*256*Items;
     y += blockIdx.x*256*Items;
+    if constexpr (pack) {
+        if (blockIdx.x>=rows) {
+            for (unsigned d=threadIdx.x;d<256*Items;d+=256) {
+                y[d]=B(0.f);
+                if constexpr (Correct) y[plane+d]=B(0.f);
+            }
+            return;
+        }
+    }
+    x += blockIdx.x*256*Items;
     float sum=0;
     float values[Items];
     Weight factors[Items];
@@ -201,9 +218,28 @@ __global__ void short_rms(const float* __restrict__ x,Matrix __restrict__ weight
     __syncthreads();
     float total = sum_warp(threadIdx.x % 32 < 8 ? partial[threadIdx.x%32] : 0);
     float scale = rsqrtf(total/(Items*256)+eps);
-    #pragma unroll
-    for (unsigned i=0;i<Items;++i)
-        y[i*256+threadIdx.x] = values[i]*scale*__bfloat162float(factors[i]);
+    if constexpr (pack) {
+        // Keep the reduction order. A stride of 36 lets a warp read
+        // four columns from each of eight rows without bank conflicts.
+        __shared__ float tile[Items][8][36];
+        const unsigned tid=threadIdx.x;
+        #pragma unroll
+        for (unsigned i=0;i<Items;++i)
+            tile[i][tid/32][tid%32]=values[i]*scale*__bfloat162float(factors[i]);
+        __syncthreads();
+        #pragma unroll
+        for (unsigned i=0;i<Items;++i) {
+            const float v=tile[i][tid%8][tid/8];
+            const unsigned d=i*256+tid;
+            const B high=__float2bfloat16(v);
+            y[d]=high;
+            if constexpr (Correct) y[plane+d]=__float2bfloat16(v-__bfloat162float(high));
+        }
+    } else {
+        #pragma unroll
+        for (unsigned i=0;i<Items;++i)
+            y[i*256+threadIdx.x]=values[i]*scale*__bfloat162float(factors[i]);
+    }
 }
 
 inline void normalize(const float* x, Matrix weight, float* y, unsigned n, unsigned rows, float eps) {
@@ -212,6 +248,22 @@ inline void normalize(const float* x, Matrix weight, float* y, unsigned n, unsig
     case 2048: short_rms<8><<<rows,256>>>(x,weight,y,eps); break;
     case 2560: short_rms<10><<<rows,256>>>(x,weight,y,eps); break;
     default: rms<<<rows,256>>>(x,weight,y,n,eps);
+    }
+}
+
+// The caller guarantees a width divisible by 256 and a whole tile
+// of scratch per 32 rows. Other widths keep the existing two launches.
+template<bool Correct>
+inline void normalize_packed(const float* x, Matrix weight, B* out, float* temp,
+                             unsigned width, unsigned rows, float eps) {
+    const unsigned padded=(rows+31)/32*32;
+    switch (width) {
+    case 1024: short_rms<4,Correct><<<padded,256>>>(x,weight,out,eps,rows); break;
+    case 2048: short_rms<8,Correct><<<padded,256>>>(x,weight,out,eps,rows); break;
+    case 2560: short_rms<10,Correct><<<padded,256>>>(x,weight,out,eps,rows); break;
+    default:
+        normalize(x,weight,temp,width,rows,eps);
+        split<true,Correct><<<padded*width/256,256>>>(temp,out,rows*width,padded*width);
     }
 }
 

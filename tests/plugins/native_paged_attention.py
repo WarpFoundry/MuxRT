@@ -1,4 +1,4 @@
-"""Compare interleaved CUDA paged attention to a dense double-precision reference."""
+"""Check interleaved CUDA paged attention and dense projection arithmetic."""
 import os
 from pathlib import Path
 import shutil
@@ -24,6 +24,8 @@ def nvcc():
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        exe = Path(tmp) / "attention"
-        subprocess.run([*nvcc(), ROOT / "tests/fixtures/native_pages/attention.cu", "-o", exe], check=True)
-        subprocess.run([exe], check=True)
+        for source in ("tests/fixtures/native_pages/attention.cu",
+                       "extensions/dense-cuda/tests/projection.cu"):
+            exe = Path(tmp) / Path(source).stem
+            subprocess.run([*nvcc(), ROOT / source, "-o", exe], check=True)
+            subprocess.run([exe], check=True)

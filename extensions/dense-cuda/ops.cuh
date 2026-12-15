@@ -41,10 +41,10 @@ __global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden
 
 // A warp loads one output row for all input tokens in this tile.
 template<unsigned Width, bool Packed>
-__global__ void project(Matrix __restrict__ w, const float* __restrict__ x, float* y,
-                        unsigned in, unsigned out, bool residual) {
-    const unsigned row = blockIdx.x*4 + threadIdx.y;
-    if (row >= out) return;
+__global__ void project(Projections group, const float* __restrict__ x, unsigned in, bool residual) {
+    unsigned row = blockIdx.x*4 + threadIdx.y;
+    if (row >= group.channels()) return;
+    auto [w, y, out] = group.locate(row);
     float sums[Width] = {};
     w += size_t(row)*in;
     if constexpr (Packed) {
@@ -81,35 +81,45 @@ __global__ void project(Matrix __restrict__ w, const float* __restrict__ x, floa
 }
 
 template<bool Packed>
-inline void tiles(Matrix w, const float* x, float* y, unsigned in, unsigned out,
+inline void tiles(Projections group, const float* x, unsigned in,
                   unsigned count, bool residual) {
-    const unsigned blocks = (out+3)/4;
+    const unsigned blocks = (group.channels()+3)/4;
     while (count) {
         const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
         switch (width) {
-        case 8: project<8,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
-        case 4: project<4,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
-        case 2: project<2,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
-        case 1: project<1,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
+        case 8: project<8,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 4: project<4,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 2: project<2,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
+        case 1: project<1,Packed><<<blocks,dim3(32,4)>>>(group,x,in,residual); break;
         }
         count -= width;
         x += width*in;
-        y += width*out;
+        group.first.output += width*group.first.channels;
+        if (group.second.output) group.second.output += width*group.second.channels;
+        if (group.third.output) group.third.output += width*group.third.channels;
     }
+}
+
+inline constexpr unsigned scalar_limit = 16;
+
+inline void linear(Projections group, const float* x, unsigned in,
+                   unsigned count, bool residual = false, Weight* scratch = nullptr) {
+    const unsigned alignment = group.first.channels | group.second.channels | group.third.channels;
+    if (scratch && count > scalar_limit && in%32 == 0 && alignment%64 == 0) {
+        dim3 grid(group.channels()/64, (count+63)/64);
+        const unsigned padded = grid.y*64*in;
+        if (packed(in)) split<true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+        else split<false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+        prefill<<<grid,128>>>(group,scratch,in,count,residual);
+        return;
+    }
+    if (packed(in)) tiles<true>(group,x,in,count,residual);
+    else tiles<false>(group,x,in,count,residual);
 }
 
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
                    unsigned count, bool residual = false, Weight* scratch = nullptr) {
-    if (scratch && count > 16 && in%32 == 0 && out%64 == 0) {
-        dim3 grid(out/64, (count+63)/64);
-        const unsigned padded = grid.y*64*in;
-        if (packed(in)) split<true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-        else split<false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
-        prefill<<<grid,128>>>(w,scratch,y,in,out,count,residual);
-        return;
-    }
-    if (packed(in)) tiles<true>(w,x,y,in,out,count,residual);
-    else tiles<false>(w,x,y,in,out,count,residual);
+    linear({{w,y,out},{},{}},x,in,count,residual,scratch);
 }
 
 __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float eps) {
@@ -127,14 +137,36 @@ __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float e
         y[d] = x[d] * scale * __bfloat162float(weight[d]);
 }
 
-__global__ void rotate(float* x, const muxrt::cuda::Position* pos, float theta) {
-    const unsigned d = threadIdx.x, half_dim = blockDim.x;
-    x += (blockIdx.x*gridDim.y + blockIdx.y)*half_dim*2;
-    float s, c;
-    sincosf(pos[blockIdx.x].index * powf(theta, -float(d)/half_dim), &s, &c);
-    const float a = x[d], b = x[d+half_dim];
-    x[d] = c*a - s*b;
-    x[d+half_dim] = s*a + c*b;
+// Q and K have the same head size. Normalize both in the same launch
+// as split-half rotation while retaining the original warp reduction order.
+__global__ void prepare_heads(float* q, float* k, Matrix q_norm, Matrix k_norm,
+                              const muxrt::cuda::Position* pos, unsigned heads,
+                              float eps, float theta) {
+    const unsigned d = threadIdx.x, dim = blockDim.x;
+    const bool query = blockIdx.y < heads;
+    const unsigned stride = query ? heads : gridDim.y-heads;
+    const unsigned head = query ? blockIdx.y : blockIdx.y-heads;
+    float* x = (query ? q : k) + (blockIdx.x*stride+head)*dim;
+    Matrix weight = query ? q_norm : k_norm;
+    float value = x[d];
+    __shared__ float data[128], partial[4];
+    if (weight) {
+        float sum = sum_warp(value*value);
+        if (!(d%32)) partial[d/32] = sum;
+        __syncthreads();
+        float total = sum_warp(d%32 < dim/32 ? partial[d%32] : 0);
+        value = value * rsqrtf(total/dim + eps) * __bfloat162float(weight[d]);
+    }
+    data[d] = value;
+    __syncthreads();
+    const unsigned half_dim = dim/2;
+    if (d < half_dim) {
+        float s, c;
+        sincosf(pos[blockIdx.x].index * powf(theta, -float(d)/half_dim), &s, &c);
+        const float a = data[d], b = data[d+half_dim];
+        x[d] = c*a - s*b;
+        x[d+half_dim] = s*a + c*b;
+    }
 }
 
 __global__ void swiglu(float* gate, const float* up, unsigned n) {

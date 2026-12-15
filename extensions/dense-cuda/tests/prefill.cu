@@ -49,6 +49,17 @@ int main() {
                 }
             }
         }
+        // Compare the two narrow outputs with slices of the wider one.
+        auto k = managed<float>(64*count), v = managed<float>(64*count);
+        for (unsigned n : {1u,2u,13u,16u,17u,129u,256u}) {
+            linear({{w,y,out},{w,k,64},{w+64*in,v,64}}, x,in,n,false,scratch);
+            check(cudaDeviceSynchronize());
+            for (unsigned t=0; t<n; ++t)
+                for (unsigned d=0; d<64; ++d)
+                    if (k[t*64+d] != y[t*out+d] || v[t*64+d] != y[t*out+64+d])
+                        throw std::runtime_error("grouped projection mismatch");
+        }
+        check(cudaFree(k)); check(cudaFree(v));
         check(cudaFree(scratch));
         check(cudaFree(x)); check(cudaFree(y)); check(cudaFree(w));
     }

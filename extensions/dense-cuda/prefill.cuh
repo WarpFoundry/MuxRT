@@ -9,6 +9,28 @@
 namespace dense {
 using B = __nv_bfloat16;
 
+// Kernels can cover up to three projections of one input. Only the
+// output channel coordinate is combined. Each tensor keeps its own stride.
+struct Projection {
+    const B* weight = nullptr;
+    float* output = nullptr;
+    unsigned channels = 0;
+};
+struct Projections {
+    Projection first, second, third;
+
+    __host__ __device__ unsigned channels() const {
+        return first.channels + second.channels + third.channels;
+    }
+    __device__ Projection locate(unsigned& channel) const {
+        if (channel < first.channels) return first;
+        channel -= first.channels;
+        if (channel < second.channels) return second;
+        channel -= second.channels;
+        return third;
+    }
+};
+
 // Convert each activation once. The scratch allocation rounds up to a whole
 // tile so the inner loop can issue aligned loads even on the final block.
 template<bool Packed>
@@ -22,11 +44,16 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
 }
 
-__global__ void prefill(const B* w, const B* x, float* y,
-                        unsigned in, unsigned out, unsigned count, bool residual) {
+__global__ void prefill(Projections group, const B* x,
+                        unsigned in, unsigned count, bool residual) {
     using namespace nvcuda;
     const unsigned padded = gridDim.y*64*in;
-    const unsigned row = blockIdx.y*64, col = blockIdx.x*64;
+    const unsigned row = blockIdx.y*64;
+    unsigned col = blockIdx.x*64;
+    const auto projection = group.locate(col);
+    const auto w = projection.weight;
+    const auto y = projection.output;
+    const unsigned out = projection.channels;
     const unsigned warp = threadIdx.x/32;
     const unsigned m = (warp/2)*32, n = (warp%2)*32;
     wmma::fragment<wmma::accumulator,16,16,16,float> acc[2][2];

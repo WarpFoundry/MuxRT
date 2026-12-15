@@ -87,28 +87,31 @@ public:
     void block(const Block& b, unsigned n) {
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
         rms<<<n,256>>>(x, b.input, normalized, h, s.eps);
-        linear(b.q, normalized, q, h, qd, n, false, scratch);
-        linear(b.k, normalized, k, h, kd, n, false, scratch);
-        linear(b.v, normalized, v, h, kd, n, false, scratch);
-        if (s.qk_norm) {
-            rms<<<n*s.heads,128>>>(q, b.q_norm, q, s.dim, s.eps);
-            rms<<<n*s.kv,128>>>(k, b.k_norm, k, s.dim, s.eps);
-        }
-        rotate<<<dim3(n,s.heads),s.dim/2>>>(q,positions,s.theta);
-        rotate<<<dim3(n,s.kv),s.dim/2>>>(k,positions,s.theta);
+        linear({{b.q,q,qd},{b.k,k,kd},{b.v,v,kd}}, normalized, h, n, false, scratch);
+        prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,b.q_norm,b.k_norm,positions,
+                                                        s.heads,s.eps,s.theta);
         auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
                      n, s.heads, s.kv, nullptr));
         linear(b.o, attention, x, qd, h, n, true, scratch);
         rms<<<n,256>>>(x, b.post, normalized, h, s.eps);
-        linear(b.gate, normalized, gate, h, s.inner, n, false, scratch);
-        linear(b.up, normalized, up, h, s.inner, n, false, scratch);
+        linear({{b.gate,gate,s.inner},{b.up,up,s.inner},{}}, normalized, h, n, false, scratch);
         swiglu<<<(n*s.inner+255)/256,256>>>(gate, up, n*s.inner);
         linear(b.down, gate, x, s.inner, h, n, true, scratch);
         check(cudaGetLastError());
     }
 
-    std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double) override {
+    std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
+        // Preserve the projection arithmetic of each isolated request at
+        // the scalar/tensor boundary. Sessions still commit as one batch.
+        if (rows.size() == 2) {
+            unsigned a = rows[0].cache.pending, b = rows[1].cache.pending;
+            if (a+b > scalar_limit && std::min(a,b) <= scalar_limit) {
+                auto result = forward({rows[0]}, budget);
+                result.push_back(std::move(forward({rows[1]}, budget).front()));
+                return result;
+            }
+        }
         std::vector<int> input;
         std::vector<muxrt::cuda::Position> pos;
         std::vector<uint32_t> ids;

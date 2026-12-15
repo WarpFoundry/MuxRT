@@ -32,10 +32,19 @@ fn input_chunk(mut envelope: Value) -> Result<contracts::InputChunk> {
     Ok(chunk)
 }
 
-fn request(text: String, tx: &Sender<Event>, reply: Reply) -> Result<()> {
+fn request(text: String, tx: &Sender<Event>, reply: Reply, grouped: bool) -> Result<()> {
     let mut v: Value = serde_json::from_str(&text)?;
     drop(text);
-    let event = if v["models"] == true {
+    let event = if let Value::Array(rows) = v {
+        anyhow::ensure!(
+            grouped && (1..=super::EVENTS_PER_TURN).contains(&rows.len()),
+            "expected a bounded, nonempty stdin request group"
+        );
+        Event::Group(
+            rows.into_iter().map(inference).collect::<Result<_>>()?,
+            reply,
+        )
+    } else if v["models"] == true {
         Event::Models(reply)
     } else if let Some(id) = v["stop_model"].as_str() {
         Event::StopModel(id.into(), reply)
@@ -78,7 +87,7 @@ fn connection(mut conn: UnixStream, events: &Sender<Event>) -> Result<()> {
     let mut line = String::new();
     BufReader::new(&conn).read_line(&mut line)?;
     let (reply, answer) = mpsc::channel();
-    let out = match request(line, events, reply) {
+    let out = match request(line, events, reply, false) {
         Ok(()) => answer.recv()?,
         Err(e) => json!({"error":e.to_string()}),
     };
@@ -150,7 +159,7 @@ pub(super) fn start(
         });
         thread::spawn(move || {
             for line in io::stdin().lock().lines().map_while(Result::ok) {
-                if let Err(e) = request(line, &events, reply.clone()) {
+                if let Err(e) = request(line, &events, reply.clone(), true) {
                     let _ = reply.send(json!({"error":e.to_string()}));
                 }
             }
@@ -164,6 +173,20 @@ pub(super) fn start(
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn stdin_groups_are_one_event_with_independent_replies() -> Result<()> {
+        let (tx, rx) = mpsc::channel();
+        let (reply, _) = mpsc::channel();
+        let job = json!({"id":"a","task":"test"});
+        let line = json!([job,{"id":"b","task":"test"}]).to_string();
+        assert!(request(line.clone(), &tx, reply.clone(), false).is_err());
+        assert!(request(json!([job, {}]).to_string(), &tx, reply.clone(), true).is_err());
+        assert!(rx.try_recv().is_err());
+        request(line, &tx, reply, true)?;
+        assert!(matches!(rx.try_recv()?, Event::Group(jobs,_) if jobs.len()==2 && jobs[1].id=="b"));
+        Ok(())
+    }
 
     #[test]
     fn inference_preserves_the_package_input_and_checks_request_metadata() -> Result<()> {

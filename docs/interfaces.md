@@ -6,6 +6,16 @@ Rust SDK 的包名和导入名均为 `muxrt`，C++ SDK 使用 `#include <muxrt/f
 
 使用旧 Rust 包名的应用应将路径依赖改到 `src/platform/crates/host`，并将导入改为 `muxrt::`。已有部署仍可使用旧 CLI、环境变量、HTTP 路径和模型包声明。同时配置新旧环境变量时以新变量为准。`MUXRT_LOG_DIR` 写入 `muxrt.jsonl`，仅配置 `EDGE_LOG_DIR` 时沿用旧日志命名。全机启动锁、固定额度租约和 ABI 1 快照标识保持跨版本兼容，以便新旧进程共享同一本资源账。
 
+## 同时提交多个请求
+
+`muxrt run` 的标准输入支持每行一个请求，也支持一行包含 1 到 64 个推理请求的 JSON 数组。服务在下一次调度前处理同一数组内的所有请求。数组格式或请求结构解析失败时整行报错。解析成功后，每条请求独立准入、执行并按 ID 返回，完成顺序可能与提交顺序不同。Unix 套接字仍然每次接收一个请求。
+
+```json
+[{"id":"a","model":"Qwen3-4B","task":"generate","input":{"input_ids":[1,2],"max_new_tokens":8}},{"id":"b","model":"Qwen3-4B","task":"generate","input":{"input_ids":[3,4],"max_new_tokens":8}}]
+```
+
+插件可在部署计划的 `open_batch` 中列出允许首步合批的任务。声明该能力表示任意通过 `open` 的同类请求都能在 `step_batch` 指定的宽度内一起执行首步，包括部分请求打开失败后剩下的单条请求。调度器还会检查会话数、内存和时限。后续步骤继续使用插件返回的 `batch_key` 与工作量。首步合批任务不能同时声明终结型 `batch`，对应计划不能使用分级执行或按批宽追加常驻显存。
+
 ## 离线 SDK 与本机 HTTP
 
 只嵌入单应用执行器时，可使用 `cargo build --release -p muxrt --no-default-features --lib`。依赖该 crate 的应用设置 `default-features = false` 即可独立编译 SDK。已有脚本可以继续使用 `edge` 命令。默认构建启用 `scheduler`，同时提供 `muxrt serve` 和 `muxrt run`。

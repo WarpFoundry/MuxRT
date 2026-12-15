@@ -59,6 +59,7 @@ enum Event {
     Relocate(relocation::Move),
     Moved(relocation::Finished),
     Submit(Request, Reply, bool),
+    Group(Vec<Request>, Reply),
     Append(String, InputChunk, Option<std::num::NonZeroU64>, Reply),
     Cancel(String, Reply),
     Prepared(usize, Result<(), String>, f64),
@@ -183,7 +184,16 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                 Err(e) => return Err(e.into()),
             }
         };
-        for mut ev in first.into_iter().chain(rx.try_iter()).take(EVENTS_PER_TURN) {
+        let mut consumed = 0;
+        // A grouped stdin line is admitted before dispatch. Charge each
+        // member against the per-turn budget without splitting the line.
+        let mut incoming = first.into_iter().chain(rx.try_iter());
+        while consumed < EVENTS_PER_TURN {
+            let Some(mut ev) = incoming.next() else { break };
+            consumed += match &ev {
+                Event::Group(jobs, _) => jobs.len(),
+                _ => 1,
+            };
             if !ev.current(&actors) {
                 if let Event::Moved(done) = ev {
                     if let Some(reply) = done.request.reply {
@@ -205,20 +215,27 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                 }
             }
             match &ev {
-                Event::Submit(job, ..) => {
-                    let pinned;
-                    let candidates = if let Some(id) = &job.plan {
-                        pinned = core.plan_position(id);
-                        pinned.as_slice()
-                    } else {
-                        release_routes.candidates(job)
+                Event::Submit(..) | Event::Group(..) => {
+                    let jobs = match &ev {
+                        Event::Submit(job, ..) => std::slice::from_ref(job),
+                        Event::Group(jobs, _) => jobs.as_slice(),
+                        _ => unreachable!(),
                     };
-                    cold_routes.extend(
-                        candidates
-                            .iter()
-                            .copied()
-                            .filter(|&i| core.needs_release_observation(i, job)),
-                    );
+                    for job in jobs {
+                        let pinned;
+                        let candidates = if let Some(id) = &job.plan {
+                            pinned = core.plan_position(id);
+                            pinned.as_slice()
+                        } else {
+                            release_routes.candidates(job)
+                        };
+                        cold_routes.extend(
+                            candidates
+                                .iter()
+                                .copied()
+                                .filter(|&i| core.needs_release_observation(i, job)),
+                        );
+                    }
                     probes.observe(cold_routes.drain(..), |i, state| {
                         core.observe_release(i, state)
                     });

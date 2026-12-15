@@ -290,6 +290,19 @@ pub(super) fn event(
             }
         }
         Event::Drain => *draining = true,
+        Event::Group(jobs, reply) => {
+            for job in jobs {
+                event(
+                    Event::Submit(job, reply.clone(), false),
+                    core,
+                    clients,
+                    actors,
+                    pending,
+                    draining,
+                    journal,
+                );
+            }
+        }
         Event::Submit(job, reply, acknowledge) => {
             let id = job.id.clone();
             match core.add(job) {

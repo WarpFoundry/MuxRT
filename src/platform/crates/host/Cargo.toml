@@ -7,7 +7,7 @@ license.workspace = true
 workspace = true
 [features]
 default = ["scheduler"]
-scheduler = ["dep:dispatch"]
+scheduler = ["dep:dispatch", "rustix/thread"]
 
 [dependencies]
 anyhow.workspace = true

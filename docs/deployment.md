@@ -227,6 +227,18 @@ launcher's affinity. Select IDs from the CPUs available to the deployment host.
 Inspect the resolved list in the models response and the worker PID in the
 instances response to verify placement using `taskset -pc PID`.
 
+On Linux, try `MUXRT_CPU_PLACEMENT=compact muxrt run deploy.json` for a
+single stream of short accelerator turns. The shared service picks one CPU
+from its inherited affinity mask with the highest reported maximum frequency.
+It prefers the current CPU on ties or when frequency data is unavailable.
+New transport threads and workers inherit that mask. Explicit `worker_cpus`
+still overrides it for individual workers. The service restores its thread's
+mask on exit. This leaves system settings and direct SDK calls unchanged.
+
+The default `inherit` keeps the original mask. Measure both throughput and
+P99 token intervals before using compact placement. Parallel workers sharing
+one CPU can contend, and even a single stream may see higher tail latency.
+
 ## Placement for external accelerator plugins
 
 A device provider may advertise `device_class` as `"gpu"` or `"npu"` in

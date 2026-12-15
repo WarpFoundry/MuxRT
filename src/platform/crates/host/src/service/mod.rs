@@ -1,5 +1,6 @@
 //! Shared-service orchestration. The SDK uses the instance runtime directly.
 mod actor;
+mod affinity;
 mod events;
 mod host_cpu;
 mod model_directory;
@@ -94,6 +95,7 @@ impl Event {
 
 pub(super) fn run(catalog: &Path, socket: Option<&Path>, policy: Box<dyn Policy>) -> Result<()> {
     let prepared = startup::prepare(catalog, policy)?;
+    let _placement = affinity::enter()?;
     let (tx, rx) = mpsc::channel();
     let printer = transport::start(socket, tx.clone())?;
     drive(prepared, rx, tx)?;

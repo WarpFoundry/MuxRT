@@ -10,7 +10,7 @@ from time import perf_counter_ns, sleep
 from staggered_panel import reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
 
 
-def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False,
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False,
         solo=False, serial=False, peers=False):
     if peers:
         if serial or solo or quality or holdout or chunk or slice_ms:
@@ -28,7 +28,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         from staggered_panel import paired_lengths
         panel = paired_lengths(tokenizer)
     else:
-        panel = serial_panel(tokenizer) if serial else schedule(model, quality, holdout=holdout)
+        panel = serial_panel(tokenizer) if serial else schedule(model, quality, holdout=holdout, validation=validation)
     if solo:
         panel = [[b] for _, b in panel]
     with TemporaryDirectory() as tmp:
@@ -112,10 +112,11 @@ if __name__ == "__main__":
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--quality", action="store_true")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
+    parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     args = parser.parse_args()
-    if args.holdout:
+    if args.holdout or args.validation:
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
                                           solo=args.solo, serial=args.serial, peers=args.peers, mixed=args.mixed,
-                                          quality=args.quality, holdout=args.holdout))+"\n")
+                                          quality=args.quality, holdout=args.holdout, validation=args.validation))+"\n")

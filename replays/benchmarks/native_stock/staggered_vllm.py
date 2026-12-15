@@ -10,7 +10,7 @@ from staggered_panel import identity, paired_lengths, schedule, schedule_digest,
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
+async def run(model, cap, quality, *, holdout=False, validation=False, dispatch=False, full=False,
               serial=False, peers=False, scores=False, cache_dump=None):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
@@ -30,7 +30,7 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
             raise ValueError("paired lengths require the default scheduler and fixed generation lengths")
         panel = paired_lengths(result["files"]["tokenizer.json"])
     else:
-        panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
+        panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout, validation=validation)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "full" if full else "observe")
     if cache_dump:
@@ -131,10 +131,11 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--full-reduction", action="store_true", help="disable reduced BF16 matmul reductions")
     group.add_argument("--dispatch", action="store_true", help="audit token assignments and solo first tokens")
+    parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     args = parser.parse_args()
-    if args.holdout:
+    if args.holdout or args.validation:
         args.quality = True
-    result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
+    result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout, validation=args.validation,
                              dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores,
                              peers=args.peers, cache_dump=args.cache_dump))
     args.output.write_text(json.dumps(result)+"\n")

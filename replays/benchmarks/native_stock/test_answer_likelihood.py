@@ -63,3 +63,22 @@ class Likelihood(unittest.TestCase):
         b[1][2] += 2e-5
         with self.assertRaises(ValueError):
             parity(a, b)
+
+    def test_artifact(self):
+        from hashlib import sha256
+        from check_likelihood_caps import verified
+        raw = b'{}'
+        expected = dict(artifact_sha256="original", run_sha256="previous")
+        profile = dict(expected, run_sha256=sha256(raw).hexdigest())
+        self.assertEqual(verified(raw, profile, expected), {})
+        with self.assertRaises(ValueError):
+            verified(raw, dict(profile, artifact_sha256="fresh"), expected)
+        with self.assertRaises(ValueError):
+            verified(raw+b' ', profile, expected)
+
+    def test_changed(self):
+        from check_likelihood_caps import compare
+        self.b["rows"][0][0] = 1
+        self.b["rows"][1][0] = 4
+        self.assertEqual(compare(self.a["rows"], self.b["rows"]),
+                         dict(changed=2, native_only=1, stock_only=1))

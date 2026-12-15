@@ -23,7 +23,9 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
     if(first>=tiles) return;
     unsigned lane=threadIdx.x%32,c=lane%4*2;
     unsigned h=blockIdx.y*4+threadIdx.x/32;
-    __shared__ B tile[128][D+8];
+    // XOR eight-channel groups within each row to keep aligned 16-byte copies without padding.
+    __shared__ B tile[128][D];
+    auto cell=[&](unsigned r,unsigned d){return &tile[r][d^((r%8)*8)];};
     A q[8];
     #pragma unroll
     for(int i=0;i<8;++i) for(int j=0;j<2;++j) {
@@ -34,14 +36,18 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
     float peak=-CUDART_INF_F,sum=0;
     for(unsigned tile_end=min(tiles,first+width);tile_end>first;--tile_end) {
         const unsigned base=(tile_end-1)*128;
+        // Both K and V read the same eight pages. Clamp unused rows to a valid page.
+        unsigned page_ids[8];
+        #pragma unroll
+        for(unsigned i=0;i<8;++i) page_ids[i]=ids[pos->table+min(base+i*16,end-1)/16];
         auto stage=[&](B* pool,const float* current) {
             #pragma unroll
             for(unsigned i=threadIdx.x;i<128*D/8;i+=128) {
                 unsigned r=i/16,d=i%16*8,t=base+r;
-                size_t page=ids[pos->table+min(t,end-1)/16];
+                size_t page=page_ids[r/16];
                 size_t offset=((page*16+t%16)*gridDim.y+blockIdx.y)*D+d;
                 if(t==end-1) continue;
-                __pipeline_memcpy_async(&tile[r][d],pool+offset,16,t>=end?16u:0u);
+                __pipeline_memcpy_async(cell(r,d),pool+offset,16,t>=end?16u:0u);
             }
             __pipeline_commit();
             if(end-1-base<128) {
@@ -49,7 +55,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
                 size_t page=ids[pos->table+t/16];
                 B x=B(current[blockIdx.y*D+d]);
                 pool[((page*16+t%16)*gridDim.y+blockIdx.y)*D+d]=x;
-                tile[t-base][d]=x;
+                *cell(t-base,d)=x;
             }
         };
         stage(keys,k);
@@ -58,7 +64,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         __syncthreads();
         #pragma unroll
         for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
-            auto key=read<false>(&tile[j*8+lane%8][i*16+(lane/8%2)*8]);
+            auto key=read<false>(cell(j*8+lane%8,i*16+(lane/8%2)*8));
             dot(scores[j],q[i],key);
         }
         __syncthreads();
@@ -92,7 +98,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         __syncthreads();
         #pragma unroll
         for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
-            auto value=read<true>(&tile[i*16+lane%16][j*8]);
+            auto value=read<true>(cell(i*16+lane%16,j*8));
             dot(acc[j],weights[i],value);
         }
         if constexpr (Parts==4) __syncthreads();

@@ -8,7 +8,7 @@ from rms_oracle import ROOT
 from rms_trees import replace
 
 
-def build(binary, folder, *, zero_workspace=False):
+def build(binary, folder, *, zero_workspace=False, tile_rows=False):
     include = Path("src/plugins/devices/cuda/native/include")
     shutil.copytree(ROOT/include, folder/include)
     shutil.copytree(ROOT/"extensions/dense-cuda", folder/"extensions/dense-cuda")
@@ -25,6 +25,26 @@ def build(binary, folder, *, zero_workspace=False):
             check(api().MatmulPreferenceSetAttribute(pref,CUBLASLT_MATMUL_PREF_REDUCTION_SCHEME_MASK,
                                                     &reduction,sizeof(reduction)));
             int count=0;""")
+        if tile_rows:
+            # Input and output alias. Pack every row first, then slice codes
+            # and the trailing scale array on whole 128-row tile boundaries.
+            src = replace(src, "        packed_product(w,out,n,k,m,scratch);", """        if constexpr(Gated) {
+            if (m>2 && k==9728 && n==2560) {
+                for (unsigned i=0;i<m;i+=128)
+                    multiply(w,out+i*n,n,k,m-i>128 ? 128 : m-i,
+                             scratch+i*k/2,xs+i*k/16,true);
+                return;
+            }
+        }
+        packed_product(w,out,n,k,m,scratch);""")
+            src = replace(src, "        auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k));",
+                          """        multiply(w,out,n,k,m,scratch,xs,false);
+    }
+    void multiply(const Weight& w,__nv_bfloat16* out,unsigned n,unsigned k,unsigned m,
+                  unsigned char* scratch,unsigned char* xs,bool tiled) {
+        auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k,tiled));""")
+            src = replace(src, "std::tuple<unsigned,unsigned,unsigned>", "std::tuple<unsigned,unsigned,unsigned,bool>")
+            src = replace(src, "reduction=(k==9728 && n==2560 && m>2)", "reduction=tiled")
     header.write_text(src)
     (folder/"bin").mkdir()
     shutil.copy2(binary, folder/"bin/muxrt")
@@ -39,7 +59,9 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--zero-workspace", action="store_true",
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--tile-rows", action="store_true", help="bound NVFP4 down projections to one scale tile")
+    variant.add_argument("--zero-workspace", action="store_true",
                         help="test BF16 cuBLAS workspace size instead of NVFP4 down reduction")
     args = parser.parse_args()
-    build(args.binary, args.output.resolve(), zero_workspace=args.zero_workspace)
+    build(args.binary, args.output.resolve(), zero_workspace=args.zero_workspace, tile_rows=args.tile_rows)

@@ -63,9 +63,13 @@ def check(model):
     print("changed with budget", len(changed), changed)
     print("changed first tokens", sum(len({t[0] for t in group.values()}) > 1 for group in trial.values()))
     projections(model, base, trial)
+    return compare(model, ROOT, TRIAL, changed)
+
+
+def compare(model, folder, worker, changed):
     panel = schedule(model, False)
     _, reference = audit("nvfp4", "vllm-0", panel)
-    metrics, streams = audit("nvfp4", "timing-final", panel, candidate=ROOT, worker=TRIAL, bf16_cap=256)
+    metrics, streams = audit("nvfp4", "timing-final", panel, candidate=folder, worker=worker, bf16_cap=256)
     print("diagnostic only", metrics)
     first = [[next((i for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y), None)
               for a, b in zip(pair, ref, strict=True)] for pair, ref in zip(streams, reference, strict=True)]
@@ -89,7 +93,7 @@ def check(model):
             return [items[j][i]["id"] for j, i in sorted(keys)]
 
         previous = answers(SPAN, BINARY)
-        current = answers(ROOT, TRIAL)
+        current = answers(folder, worker)
         required = set().union(*(correct(pairs) for _, _, pairs in controls(panel, independent)))
         print("holdout" if independent else "original", "gained", ids(current-previous),
               "lost", ids(previous-current), "missed", ids(required-current))

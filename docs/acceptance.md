@@ -6,7 +6,14 @@ The [mixed replay](../replays/evidence/agent-mix/staggered/full-cache/readout/pr
 matched all 2,048 NVFP4 tokens against solo generation in both row
 orders. BF16 retained one mixed sequence difference. Both precisions
 exceeded the paired vLLM rates on the five-pair timing fixture.
-Six NVFP4 quality misses remain across the two reference panels.
+The [same-arrival vLLM replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/fast/plan/attention/mlp/README.md)
+found 13 BF16 and 12 NVFP4 changes from solo output for stock vLLM
+across 32 requests per precision. The two engines agree on the one
+BF16 sequence where MuxRT changed. Both scored 54/64 on each BF16
+quality panel. Historical MuxRT retained one additional answer.
+Across six NVFP4 reference configurations, nine missed requests
+cover six distinct tasks. The original default control and MuxRT
+passed the same NVFP4 items on both panels.
 
 ## Native CUDA inventory and release checks
 

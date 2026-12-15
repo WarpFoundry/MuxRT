@@ -6,12 +6,12 @@ from pathlib import Path
 from time import perf_counter_ns
 from types import SimpleNamespace
 
-from staggered_panel import identity, schedule, schedule_digest, serial_panel
+from staggered_panel import identity, paired_lengths, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
 async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
-              serial=False, scores=False, cache_dump=None):
+              serial=False, peers=False, scores=False, cache_dump=None):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -22,7 +22,12 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
         raise ValueError("score capture requires --serial")
     if serial and (cap or quality or holdout or dispatch):
         raise ValueError("serial timing requires the unmodified length panel")
-    panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
+    if peers:
+        if serial or cap or quality or holdout or dispatch:
+            raise ValueError("paired lengths require the default scheduler and fixed generation lengths")
+        panel = paired_lengths(result["files"]["tokenizer.json"])
+    else:
+        panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "full" if full else "observe")
     if cache_dump:
@@ -85,7 +90,7 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
         for i, (a,b) in enumerate([panel[0]]+panel, -1):
             origin = perf_counter_ns()
             first = asyncio.create_task(generate(2*i+1, *a, origin))
-            await asyncio.sleep(0.110)
+            await asyncio.sleep(0.250 if peers else 0.110)
             second = generate(2*i+2, *b, origin)
             pair = await asyncio.gather(first, second)
             if dispatch:
@@ -117,6 +122,7 @@ if __name__ == "__main__":
     probes.add_argument("--attention-dump", dest="cache_dump", action="store_const", const="Attention",
                         help="append attention inputs and outputs to MUXRT_CACHE_FILE")
     parser.add_argument("--scores", action="store_true", help="record top five log probabilities without timing")
+    parser.add_argument("--peers", action="store_true", help="paired length panel with 250 ms arrivals")
     parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     group = parser.add_mutually_exclusive_group()
@@ -127,5 +133,5 @@ if __name__ == "__main__":
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
                              dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores,
-                             cache_dump=args.cache_dump))
+                             peers=args.peers, cache_dump=args.cache_dump))
     args.output.write_text(json.dumps(result)+"\n")

@@ -322,7 +322,7 @@ public:
                 compare_projection<<<width*rows/256,256>>>(out,reduced,changed);
             }
         };
-        // Each prefill layer leaves its residual in x and prepares the next
+        // Each nonterminal layer leaves its residual in x and prepares the next
         // normalized input in scratch. A resumed turn owns only x, so it
         // must regenerate that input even in the middle of a prompt.
         auto norm=reinterpret_cast<B*>(normalized);
@@ -332,7 +332,7 @@ public:
         const bool decode=n==width;
         const bool span=!decode;
         if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
-        else if (initialize || !span) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
+        else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
         if (span && initialize)
             coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
@@ -386,7 +386,7 @@ public:
             policy=mismatch ? Tail::full : Tail::compact;
         }
         if (compact) finish_ends<<<dim3(h/256,width),256>>>(out,q,x,boundary,total);
-        else if (next && span) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
+        else if (next) grouped_rms<true><<<n,512>>>(x,next,norm,eps,out);
         else combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }

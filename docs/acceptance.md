@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [packed NVFP4 replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/likelihood/widths/README.md)
+matched all 1,659 winners and 128 mixed grades against fresh vLLM at
+128 using 16/8-warp reductions. Six deployed successes were lost.
+At 320, 21 winner differences disappeared only in a separate projection
+diagnostic. The deployment and all original controls remain unchanged.
+
 The [answer likelihood replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/likelihood/README.md)
 matched all 1,659 canonical-prefix winners per precision against the original
 vLLM build at its default budget. Mixed free generation remains a separate gate.

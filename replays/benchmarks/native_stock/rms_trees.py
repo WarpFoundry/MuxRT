@@ -11,10 +11,14 @@ def replace(src, old, new):
     return src.replace(old, new)
 
 
-def variant(src, post, following, contract):
+def variant(src, post, following, contract, *, packed=False):
+    add = "<true,true>" if packed else "<true>"
+    resume = "<false,true>" if packed else ""
     # Both kernels implement the same weighted normalization but the
     # residual entering the post-attention add must be rounded first.
     start = src.index("// Reduce eight")
+    if packed:
+        start = src.index("template<bool Add", start)
     middle = src.index("// The embedding and post-attention")
     end = src.index("__global__ void combine")
     group, stripe = src[start:middle], src[middle:end]
@@ -24,7 +28,7 @@ def variant(src, post, following, contract):
         # The isolated NVFP4 probe also packs and can disable contraction.
         kernel = replace(kernel, "if constexpr(Post) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
         kernel = replace(kernel, "if constexpr(Post) a[i]=", f"if constexpr({str(contract).lower()}) a[i]=")
-        src = replace(src, "post_rms<true><<<n,256>>>", "grouped_post<true><<<n,512>>>")
+        src = replace(src, f"post_rms{add}<<<n,256>>>", f"grouped_post{add}<<<n,512>>>")
         src = replace(src, "__global__ void combine", kernel+"__global__ void combine")
     if following == 8:
         kernel = replace(stripe, "void post_rms(", "void striped_following(")
@@ -32,8 +36,8 @@ def variant(src, post, following, contract):
         if contract:
             kernel = replace(kernel, "__fmaf_rn(first,first,__fmul_rn(second,second))",
                              "__fmaf_rn(second,second,__fmul_rn(first,first))")
-        src = replace(src, "grouped_rms<true><<<n,512>>>", "striped_following<true><<<n,256>>>")
-        src = replace(src, "grouped_rms<<<n,512>>>", "post_rms<<<n,256>>>")
+        src = replace(src, f"grouped_rms{add}<<<n,512>>>", f"striped_following{add}<<<n,256>>>")
+        src = replace(src, f"grouped_rms{resume}<<<n,512>>>", f"post_rms{resume}<<<n,256>>>")
         src = replace(src, "__global__ void combine", kernel+"__global__ void combine")
     return src
 

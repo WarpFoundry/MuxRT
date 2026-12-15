@@ -13,7 +13,7 @@ FOLDER = ROOT/"likelihood"
 WORKER = "3844168c2c98659be8cff0f2f837a4eb4293e82f5bc52189b5a379c06cbde920"
 
 
-def validate(mode, panel, native, stock, cap=0):
+def validate(mode, panel, native, stock, cap=0, *, worker=WORKER):
     before = read(ROOT, mode+"-native")
     control = read(ROOT, mode+"-vllm")
     for run in (native, stock):
@@ -25,7 +25,7 @@ def validate(mode, panel, native, stock, cap=0):
                     or not isfinite(loss) or not isfinite(best) or not 0 <= best <= loss
                     or (winner == target and best != loss)):
                 raise ValueError("invalid target probability")
-    if native["worker"] != WORKER or any(native[k] != before[k] for k in ("plugin", "bf16_reduction", "layout")):
+    if native["worker"] != worker or any(native[k] != before[k] for k in ("plugin", "bf16_reduction", "layout")):
         raise ValueError("different native score probe")
     if native.get("cap", 0) != cap or stock["cap"] != (cap or control["cap"]):
         raise ValueError("different budget")

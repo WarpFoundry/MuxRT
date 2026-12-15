@@ -52,3 +52,31 @@ For fresh trials use prefill_slice.py MODEL CLI OUT --quality-seed
 MODEL OUT --quality-seed 2082451485 in the vLLM environment and add
 --full-reduction for BF16 with a separate VLLM_CACHE_ROOT. The audit
 pins the original math-preview deployment. Keep fresh output separate.
+
+## Reverse-order repeat
+
+After the package build finished, repeat both 4B comparisons with
+vLLM first, retaining the initial data above. These runs reuse the
+same prompts and worker. They check sensitivity to order and the
+concurrent build, without increasing the independent sample size.
+
+| Model | Incoming TTFT ms | Incoming prefill | Ongoing decode |
+| --- | ---: | ---: | ---: |
+| 4B BF16 | 155.58 → 139.63 | 4364 → 4863 (+11.4% [8.2,15.1]) | 44.63 → 49.69 (+11.3% [11.1,11.6]) |
+| 4B NVFP4 | 45.84 → 38.56 | 14812 → 17607 (+18.9% [14.48,23.75]) | 108.46 → 120.56 (+11.2% [10.96,11.36]) |
+
+Both engines reproduced the same task totals in both orders.
+
+| 4B | Copy /8 | Count /8 | Sort /8 | Add /8 | Lookup /32 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BF16 | 8 | 8 | 8 | 5 | 30 |
+| NVFP4 | 8 | 8 | 4 | 2 | 18 |
+
+The checker prints the exact lost IDs between precisions separately
+from the matched-engine gate. Within each precision it rejects a
+single lost reference success even if another answer improves.
+
+The local paired-preview package passed release smoke checks, both
+offline 4B recipe checks and the 0.6B qk-norm check. Its qk-norm
+worker and the timed worker have identical objcopy -O binary images
+(SHA-256 8941d65b9326e6564a0fe28d7a927b5573ea18a0c3d5b6b87877f2bcf304a84b).

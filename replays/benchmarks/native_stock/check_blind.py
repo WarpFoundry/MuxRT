@@ -1,5 +1,6 @@
 """Independent staggered quality and phase audit frozen at fca9ea9a."""
 from argparse import ArgumentParser
+from collections import Counter
 from pathlib import Path
 from random import Random
 
@@ -89,33 +90,57 @@ def gains(stock, native):
         yield tuple(round(100*(samples[i]-1), 2) for i in (75, 2924))
 
 
-def check(mode, model):
+def check(mode, model, folders):
     panel = frozen_panel(model)
     checkpoint = identity(model)
     tasks = quality_rows(model, quality_seed=SEED)
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
+    results = []
+    for folder in folders:
+        print(folder.name, mode)
+        results.append(compare(folder, mode, panel, checkpoint, tasks, tokenizer))
+    return results
+
+
+def retained_and_faster(baseline, actual, required, correct):
+    faster = all(a > b for a, b in zip(actual[1:], baseline[1:], strict=True))
+    return faster and required <= correct
+
+
+def compare(folder, mode, panel, checkpoint, tasks, tokenizer):
     runs = []
     for engine in ("vllm", "native"):
-        run = read(FOLDER, mode+"-"+engine)
+        run = read(folder, mode+"-"+engine)
         stock = engine == "vllm"
         deployment(mode, stock, run, checkpoint)
         cap = None if stock else {"small": 0, "bf16": 256, "nvfp4": 320}[mode]
         pairs, metrics = summarize(panel, run["trials"], cap)
         answers = [[r["tokens"] for r in trial] for trial in run["trials"]]
-        grades, _ = score(tokenizer, *tasks, answers)
+        grades, normalized = score(tokenizer, *tasks, answers)
         passed = {tasks[j][i]["id"] for j, col in enumerate(grades) for i, ok in enumerate(col) if ok}
-        print(mode, engine, "TTFT ms, prefill, decode", tuple(round(x, 2) for x in metrics), "short and lookup", list(map(sum, grades)))
-        runs.append((pairs, metrics, passed))
-    (ref, baseline, required), (candidate, actual, correct) = runs
+        counts = Counter(item.split("/")[0] for item in passed)
+        print(mode, engine, "TTFT ms, prefill, decode", tuple(round(x, 2) for x in metrics),
+              "short and lookup", list(map(sum, grades)), sorted(counts.items()))
+        runs.append((pairs, metrics, passed, normalized))
+    (ref, baseline, required, expected), (candidate, actual, correct, observed) = runs
+    print("different normalized answers", [sum(a != b for a, b in zip(x, y, strict=True))
+                                           for x, y in zip(expected, observed, strict=True)])
     print("paired intervals %", list(gains(ref, candidate)), "lost", sorted(required-correct),
           "gained", sorted(correct-required))
-    return not required-correct and all(a > b for a, b in zip(actual[1:], baseline[1:], strict=True))
+    return retained_and_faster(baseline, actual, required, correct), required, correct
 
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     for key in ("small", "bf16", "nvfp4"):
         parser.add_argument(key, type=Path)
-    results = [check(mode, model) for mode, model in vars(parser.parse_args()).items()]
-    if not all(results):
+    args = parser.parse_args()
+    both = (FOLDER, FOLDER/"reverse")
+    results = [check("small", args.small, (FOLDER,)), check("bf16", args.bf16, both),
+               check("nvfp4", args.nvfp4, both)]
+    for folder, bf, fp in zip(both, *results[1:], strict=True):
+        for engine, base, quant in zip(("vllm", "native"), bf[1:], fp[1:], strict=True):
+            print(folder.name, engine, "NVFP4 vs BF16 lost", sorted(base-quant),
+                  "gained", sorted(quant-base))
+    if not all(ok for group in results for ok, _, _ in group):
         raise SystemExit("Independent validation remains open")

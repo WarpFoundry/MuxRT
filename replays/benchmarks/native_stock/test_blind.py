@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from check_blind import clock_pair, gains
+from check_blind import clock_pair, gains, retained_and_faster
 from prefill_slice import run as native
 from staggered_vllm import run as stock
 
@@ -34,6 +34,14 @@ class BlindTest(unittest.TestCase):
     def test_paired_draw(self):
         self.assertEqual(list(gains([(12, 9), (24, 18)], [(8, 12), (16, 24)])),
                          [(50, 50), (-25, -25)])
+
+    def test_retention_and_strict_speed(self):
+        baseline = (5, 100, 10)
+        faster = (4, 101, 10.001)
+        self.assertTrue(retained_and_faster(baseline, faster, {"a"}, {"a", "b"}))
+        self.assertFalse(retained_and_faster(baseline, faster, {"a"}, {"b"}))
+        for tied in ((4, 100, 11), (4, 101, 10)):
+            self.assertFalse(retained_and_faster(baseline, tied, {"a"}, {"a"}))
 
     def test_serial_cannot_ignore_seed(self):
         with self.assertRaisesRegex(ValueError, "quality mode"):

@@ -49,3 +49,19 @@ input tokens and generate 32 tokens with EOS ignored. Text after the first
 EOS can diverge. Separate EOS-enabled calls check red, blue, transcription
 and joint understanding. For WER, remove only the fixed introductory phrase
 observed on the Transformers side and normalize punctuation and case.
+
+The [0.2.0-rc1 series](omni-final) took 575.22 ms against 664.60 ms,
+13.45% lower latency. Native won all five pairs. Peak memory increased by
+82 MiB and launch through first output took 2.66 s longer. The worker
+zero-pads the visual MLP width from 3420 to 3456 during load, uses BF16
+projection inputs with FP32 accumulation for tiled prefill and schedules
+neighboring token tiles against the same weight block. One warp normalizes
+each encoder attention row. The dense text profiles retain two-term
+activation splitting. There is no cross-request media cache.
+
+All ten processes correctly named the red and blue images, transcribed
+the six reference words and identified red and speech together. The new
+native response says "a male speaking in English with a neutral mood".
+The joint check accepts "speech" or "speaking". The fixture does not
+evaluate mood. Transformers emitted token-range configuration warnings for
+the unused audio output model. The benchmark loads the Thinker only.

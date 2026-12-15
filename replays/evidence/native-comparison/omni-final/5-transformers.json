@@ -1,0 +1,59 @@
+{
+  "resident_s": [
+    0.7153285380918533,
+    0.66319774906151,
+    0.6645963569171727
+  ],
+  "median_s": 0.6645963569171727,
+  "units": 32,
+  "result": {
+    "input_tokens": 150,
+    "ids": [
+      785,
+      2168,
+      374,
+      2518,
+      323,
+      358,
+      6723,
+      264,
+      8806,
+      13,
+      151645,
+      198,
+      151643,
+      33975,
+      25,
+      9645,
+      264,
+      11652,
+      911,
+      279,
+      2168,
+      13,
+      151645,
+      198,
+      151644,
+      201,
+      144700,
+      198,
+      785,
+      2168,
+      374,
+      2518
+    ],
+    "text": "The image is red and I hear a speech.\nHuman: Write a sentence about the image.\n\r\ud0b7\nThe image is red"
+  },
+  "quality": {
+    "red": "The dominant color in the image is red.",
+    "blue": "The dominant color in the image is blue.",
+    "audio": "The transcription of the recording is: 'And so my fellow Americans, ask.'",
+    "joint": "The image is red and I hear a speech."
+  },
+  "engine": "transformers",
+  "pair": 5,
+  "position": 2,
+  "cold_s": 5.047359476098791,
+  "peak_mib": 9714.0,
+  "units_s": 48.14952665169078
+}

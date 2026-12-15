@@ -1,0 +1,14 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 595.112.07",
+  "poll_interval_s": 0.02,
+  "model": "Qwen2.5-Omni-3B",
+  "checkpoint_manifest_sha256": "5f1b0577810fa6cb30de6f9ae83e8b190d8dc8e573abc6307ceab72ca0a69476",
+  "precision": "BF16",
+  "prompt": "What color is the image and what do you hear?",
+  "pcm_sha256": "c938465227d05ea0d579939a96f0f65e65c345213bcef25e8b2ef1e0f5be3cbd",
+  "rgb_sha256": "1f0c5d01ff9c4145bb159c00d4d664263c6ae5f73ca33b0b39c988f50318ca3f",
+  "transformers": "5.25.1",
+  "torch": "2.14.0",
+  "binary_sha256": "e2dcdd045766aeac79c6cd1d7331d4cb2ec819b78d4914d8688fc02381d8dc9c",
+  "plugin_sha256": "e57b435f0a0a78116ea5f46645af76688c16831348acb938ff45da4ebf3061b6"
+}

@@ -47,10 +47,14 @@ on all three checkpoints. vLLM had higher resident throughput on each.
 See the [per-model measurements](replays/evidence/native-multi/README.md)
 and [two-model walkthrough](docs/first-chat.md#run-two-checkpoints-on-one-gpu).
 
-The same archive includes native plugins for
-[Qwen2.5-Omni-3B image and audio questions](docs/first-chat.md#ask-about-an-image-or-audio)
+The native archive also supports
+[Qwen2.5-Omni-3B image and audio questions](docs/first-chat.md#ask-about-an-image-or-audio),
+[English Whisper-tiny transcription](docs/first-chat.md#transcribe-a-short-english-recording),
+[Stable Diffusion 1.5 text-to-image](docs/first-chat.md#generate-a-512--512-png-from-text)
 and [unconditional DDPM image generation](docs/first-chat.md#generate-an-unconditional-32--32-image).
-See the [shared-device checks and diffusion timings](replays/evidence/native-modal/README.md).
+Supply the corresponding checkpoint directories. FFmpeg enables common media
+formats. The runtime requires neither Python nor PyTorch.
+See the [paired measurements and limitations](replays/evidence/native-comparison/README.md).
 
 ## Native execution
 

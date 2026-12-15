@@ -7,6 +7,10 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- Paired BF16 decode on SM120 can reuse each weight across two independent
+  reductions in the full Qwen3-4B plan with all gate/up layers cached.
+  This improves agreement with single-request generation. Mixed prefill
+  can still change tokens.
 - Native CUDA workers can locate cuBLAS 13 under a toolkit or a user
   installation without LD_LIBRARY_PATH. Check available GEMM support
   with `plugins/qk-norm/worker --check-libraries`.

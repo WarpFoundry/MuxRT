@@ -12,16 +12,16 @@ from check_peer_fast import DUAL, FAST, evaluate, reference
 MIXED = FAST/"mixed"
 
 
-def generation(model, quality, held=False):
+def generation(model, quality, held=False, *, folder=MIXED, worker=DUAL["cached"]):
     path = Path("holdout") if held else Path()
     name = "quality-final" if quality else "timing-final"
-    run = read(MIXED/path, "bf16-"+name)
+    run = read(folder/path, "bf16-"+name)
     previous = read(RESULT/path, "bf16-"+name)
     if (run["version"] != "MuxRT math-preview" or
             any(run[k] != v for k, v in previous.items() if k not in ("worker", "version", "trials"))):
         raise ValueError("changed deployment")
     panel = schedule(model, quality, holdout=held)
-    perf, actual = audit("bf16", name, panel, candidate=MIXED/path, worker=DUAL["cached"],
+    perf, actual = audit("bf16", name, panel, candidate=folder/path, worker=worker,
                          bf16_cap=256, resident=GRANTS["bf16"])
     control, expected = audit("bf16", "quality-vllm-0" if quality else "vllm-0", panel,
                               controls=DATA/path if held else FOLDER, full_reduction=True)

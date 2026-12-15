@@ -26,6 +26,15 @@ phase rates moved less than 0.1% and 24 of 32 serial streams changed.
 
 ## Output consistency when a peer arrives
 
+The [native paired plan](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/fast/plan/README.md)
+now uses independent reductions on SM120 with full BF16 reductions
+and all gate layers cached. All 32 sequences per precision matched solo with
+default scheduling. Each precision still had one changed sequence when
+mixing prefill and decode. Running those rows separately recovered the
+solo sequences but lost the prefill advantage over vLLM.
+
+### Earlier experiments
+
 The [paired length replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/peers/README.md)
 found 11 BF16 and zero NVFP4 sequences changed under default scheduling
 relative to solo. The experimental shared-weight BF16 path matched all

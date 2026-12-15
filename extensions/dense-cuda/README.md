@@ -39,6 +39,16 @@ local checkpoint paths.
 python3 extensions/dense-cuda/tests/reduction_policy.py "$root/plugins/qk-norm" "$BF" "$FP" "$SMALL"
 ```
 
+On SM120 with full BF16 reductions and a gate/up cache for every
+layer, two independent one-token rows share weight reads. Each row
+keeps its own FP32 accumulator. QKV, attention output and cached
+gate/up keep the single-row 16-lane order. Down uses a 32-lane tree
+tested against single-row cuBLAS on RTX 5060 Ti. Decode attention
+uses eight partitions at either width. This plan needs no additional
+workspace. A two-token prompt and a compacted prefill stay on the
+span path. Mixed prefill and decode can still change generated tokens.
+Reimport into a new directory to pick up the new worker.
+
 The full BF16 plan also uses a 512-thread post-attention RMSNorm.
 Each lane reads eight contiguous elements. It rounds the incoming
 residual to BF16 before adding the attention projection in FP32. The

@@ -1,6 +1,7 @@
 #pragma once
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_vector.cuh>
+#include <muxrt/bf16_dual.cuh>
 #include <muxrt/bf16_span.cuh>
 #include <muxrt/bf16_split.cuh>
 #include "ops.cuh"
@@ -229,14 +230,14 @@ class Plan {
     enum class Tail : unsigned char { unknown, full, compact };
     Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
     const float2* rotary=nullptr;
-    bool full_bf16=false;
+    bool full_bf16=false, dual_decode=false;
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
 public:
     template<class Layers>
-    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
+    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
         auto table=static_cast<float2*>(pool.take(Shape::rotary_bytes,"rotary coefficients"));
         coefficients<<<Shape::context,64>>>(theta,table);
         check(cudaGetLastError());
@@ -244,6 +245,7 @@ public:
         // cuBLAS can reduce partial sums in BF16 at widths 17-20.
         // The widened cached kernel always combines them in FP32.
         full_bf16=full_reduction && layers.front().q.bf16;
+        dual_decode=full_bf16 && cached_all;
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -294,11 +296,21 @@ public:
         auto span_queries=norm;
         static_assert(h<=qd && inner*9/16<=qd*sizeof(B));
 
+        // Only independent one-token rows may use the dual projections.
+        // A compacted prefill can also have two output rows.
+        const bool dual=dual_decode && boundary==1 && total==2;
+        namespace paired=muxrt::cuda::bf16_dual;
         auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
             if (weight.fp4.codes)
                 return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
 #endif
+            if (dual) {
+                if (columns==h) paired::product<h,16><<<rows/2,32>>>(weight.bf16,input,out,rows);
+                else if (columns==qd) paired::product<qd,16><<<rows/2,32>>>(weight.bf16,input,out,rows);
+                else paired::product<inner,32><<<rows/4,128>>>(weight.bf16,input,out,rows);
+                return;
+            }
             if (!compact && n==1 && columns==h) {
                 muxrt::cuda::bf16_vector_product<h><<<rows/2,32>>>(weight.bf16,input,out);
                 return;
@@ -373,7 +385,9 @@ public:
                              muxrt::cuda::DecodeSplit::fixed_eight);
             else
 #endif
-                split(reinterpret_cast<B*>(attention));
+            if (dual) split(reinterpret_cast<B*>(attention),muxrt::cuda::bf16_detail::ScalarStore{},
+                            muxrt::cuda::DecodeSplit::fixed_eight);
+            else split(reinterpret_cast<B*>(attention));
         } else if (compact) {
             // All K/V rows were appended by rotate. The final layer only
             // needs the last query of each session. Preserve the 128-key
@@ -411,7 +425,9 @@ public:
         {
             if (full_bf16) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
             else post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
-            if (decode && b.pair_gate) {
+            if (dual) {
+                paired::cached_product<h,2*inner><<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
+            } else if (decode && b.pair_gate) {
                 auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
                                        : muxrt::cuda::bf16_pair::product<h,2*inner>;
                 gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);

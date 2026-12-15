@@ -7,8 +7,12 @@
 #include <cstring>
 using B=__nv_bfloat16;
 #include "peer_vector.cuh"
+#ifdef TEST_NATIVE_DUAL
+#include <muxrt/bf16_dual.cuh>
+#else
 #include "peer_down.cuh"
 #include "peer_gate.cuh"
+#endif
 namespace pair=muxrt::cuda::bf16_pair;
 using Gemm=muxrt::cuda::Bf16Gemm;
 
@@ -59,8 +63,14 @@ void verify(Gemm& gemm) {
         }
     };
     auto dual=[&](){
+#ifdef TEST_NATIVE_DUAL
+        namespace dual=muxrt::cuda::bf16_dual;
+        if constexpr(K==9728) dual::product<K,32><<<Rows/4,128>>>(w,x,y,Rows);
+        else dual::cached_product<K,Rows><<<Rows/64,128>>>(cache,w,x,y);
+#else
         if constexpr(K==9728) peer_down<K><<<Rows,32>>>(w,x,y,Rows);
         else peer_gate<K,Rows><<<Rows/64,128>>>(cache,w,x,y);
+#endif
     };
     for(unsigned trial=0;trial<128;++trial) {
         for(auto& v:input) v=B(sample()*(trial+1));

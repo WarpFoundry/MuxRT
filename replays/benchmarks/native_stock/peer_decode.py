@@ -6,6 +6,9 @@ from rms_trees import replace
 
 
 def variant(src, route):
+    # Isolate the historical probes when building against the newer dual plan.
+    if "const bool dual=dual_decode" in src:
+        src = replace(src, "const bool dual=dual_decode && boundary==1 && total==2;", "const bool dual=false;")
     src = replace(src, "split(reinterpret_cast<B*>(attention));",
                   """split(reinterpret_cast<B*>(attention),muxrt::cuda::bf16_detail::ScalarStore{},
                       muxrt::cuda::DecodeSplit::fixed_eight);""")

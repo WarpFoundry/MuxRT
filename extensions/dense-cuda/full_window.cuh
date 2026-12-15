@@ -320,7 +320,11 @@ public:
         // The NVFP4 plan already excludes split-K reductions.
         if (!next && total>=128 && b.o.fp4.codes) compact=true;
 #endif
-        const bool probe=first && total>=512 && policy==Tail::unknown && b.o.bf16;
+        // A one-row BF16 product can select GEMV with a different reduction.
+        // Use the same two-row GEMM for the comparison and terminal work.
+        const unsigned tail_rows=b.o.bf16 ? 2 : width;
+        const bool probe=first && total>=(boundary ? 288u : 512u) &&
+                         policy==Tail::unknown && b.o.bf16;
         auto changed=reinterpret_cast<unsigned*>(k);
         auto project=[&](const auto& weight,const B* input,unsigned rows,unsigned columns,bool test=false) {
 #ifdef MUXRT_DENSE_NVFP4
@@ -339,8 +343,8 @@ public:
             if (test) {
                 // Query storage is dead after attention and fits the largest probe.
                 auto reduced=reinterpret_cast<B*>(q);
-                gemm.product(weight.bf16,input,reduced,rows,columns,width);
-                compare_projection<<<width*rows/256,256>>>(out,reduced,changed);
+                gemm.product(weight.bf16,input,reduced,rows,columns,tail_rows);
+                compare_projection<<<tail_rows*rows/256,256>>>(out,reduced,changed);
             }
         };
         // Each nonterminal layer leaves its residual in x and prepares the next
@@ -392,8 +396,12 @@ public:
         }
         if (probe) check(cudaMemsetAsync(changed,0,sizeof(unsigned)));
         if (compact) {
-            select_ends<<<dim3(h/256,width),256>>>(x,q,boundary,total);
-            n=width;
+            // A single prompt needs just one attention result. Give the
+            // unused GEMM row defined inputs and commit only the real row.
+            if (tail_rows>width)
+                check(cudaMemsetAsync(reinterpret_cast<B*>(attention)+qd,0,qd*sizeof(B)));
+            select_ends<<<dim3(h/256,tail_rows),256>>>(x,q,boundary,total);
+            n=tail_rows;
         }
         project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
 #ifdef MUXRT_DENSE_NVFP4

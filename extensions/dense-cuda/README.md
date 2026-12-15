@@ -21,14 +21,18 @@ For long prompts all layers still append every KV row. Only the terminal
 query of each session feeds the final readout. The worker can therefore
 skip earlier queries and unused final-layer projections. The NVFP4 path
 uses this for batches of at least 128 tokens with split-K disabled.
-For BF16 batches of at least 512 tokens, cuBLAS can choose a different
-reduction when the row count changes. On the first use of each total
-length and session count, the worker also projects the first one or
-two rows in isolation at the first layer. It compares the output,
-gate/up and down projections bit for bit. Any difference keeps the full
-projection dimensions. The decision lives in the worker and expires
-at unload. This checks representative rows and cannot prove numerical
-equivalence on every input. Shorter BF16 turns keep full projections.
+The BF16 path checks for a smaller final projection at 512 tokens
+for one prompt and 288 total tokens for two prompts. At the first
+layer it compares the first two rows of the output, gate/up and down
+projections against a separate two-row GEMM, bit for bit. Any mismatch
+keeps full dimensions. The worker caches that choice per total length
+and session count until unload. Shorter batches keep full projections.
+
+Even for a single prompt, two rows keep cuBLAS from selecting the
+one-row matrix-vector reduction. Only the final query runs attention.
+A zero attention vector and a copy of the last residual fill the unused
+row. Only the real result is written back. The first-layer check samples
+representative data and cannot prove equivalence on every input.
 
 The worker always ships compute_80 PTX. When nvcc accepts compute_120f
 the build includes a second PTX image with family-specific instructions

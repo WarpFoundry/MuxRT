@@ -15,16 +15,16 @@ T* managed(size_t n) {
 }
 
 int main() {
-    constexpr int D = 64, H = 4, K = 2, N = 13, W = 3;
+    constexpr int D = 64, H = 4, K = 2, N = 61, W = 12;
     auto pos = managed<muxrt::cuda::Position>(N);
-    auto ids = managed<uint32_t>(5);
+    auto ids = managed<uint32_t>(8);
     auto q = managed<float>(N*H*D), out = managed<float>(N*H*D);
     auto k = managed<float>(N*K*D), v = managed<float>(N*K*D);
-    auto kp = managed<float>(5*W*K*D), vp = managed<float>(5*W*K*D);
-    for (int i=0; i<5; ++i) ids[i] = (2*i + 1) % 5;
-    // Two sequences of 8 and 5 tokens, interleaved in the first launch.
+    auto kp = managed<float>(8*W*K*D), vp = managed<float>(8*W*K*D);
+    for (int i=0; i<8; ++i) ids[i] = (3*i + 1) % 8;
+    // Two sequences of 37 and 24 tokens, interleaved in the first launch.
     for (unsigned i=0; i<N; ++i) {
-        pos[i] = i < 10 ? muxrt::cuda::Position{3*(i%2), i/2} : muxrt::cuda::Position{0,i-5};
+        pos[i] = i < 48 ? muxrt::cuda::Position{4*(i%2), i/2} : muxrt::cuda::Position{0,i-24};
         for (int j=0; j<H*D; ++j) q[i*H*D+j] = sin(0.1*(i*13+j));
         for (int j=0; j<K*D; ++j) {
             k[i*K*D+j] = cos(0.15*(i*7+j));
@@ -35,9 +35,9 @@ int main() {
         return muxrt::cuda::paged_attention<D>(pos+begin, ids, W, q+begin*H*D, k+begin*K*D,
                 v+begin*K*D, kp, vp, out+begin*H*D, count, heads, K);
     };
-    assert(launch(0,10,3) == cudaErrorInvalidValue);
-    check(launch(0,10,H));
-    check(launch(10,3,H));
+    assert(launch(0,48,3) == cudaErrorInvalidValue);
+    check(launch(0,48,H));
+    check(launch(48,13,H));
     check(cudaDeviceSynchronize());
     double error = 0;
     for (int i=0; i<N; ++i) for (int h=0; h<H; ++h) {

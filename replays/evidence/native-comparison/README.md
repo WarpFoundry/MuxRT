@@ -1,4 +1,7 @@
-# Native CUDA qualification on RTX 5060 Ti
+# Historical CUDA measurements on RTX 5060 Ti
+
+The [current protocol](../../../docs/native-comparison.md) requires SGLang-Omni
+and SGLang Diffusion. Neither was measured in this report.
 
 Each cell lists MuxRT first, then its comparator. Cold time runs through
 the first result. The last column uses the ratio of resident medians.
@@ -30,7 +33,7 @@ The arithmetic mode was added after observing direct-answer failures.
 Recompute scores and medians from the committed data without CUDA.
 
 ```sh
-python3 replays/benchmarks/native_stock/check_pairs.py
+python3 replays/benchmarks/native_stock/check_pairs.py --historical
 ```
 
 ## Method and history

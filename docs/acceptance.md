@@ -1,11 +1,17 @@
 # 需求、实现与提交对照
 
-## Native release comparison on RTX 5060 Ti 16 GB
+## Current native release qualification
+
+Pending the [required comparisons](native-comparison.md) against
+SGLang-Omni and SGLang Diffusion. Only Whisper currently clears the
+10% speed threshold against its designated baseline.
+
+## Historical native comparison on RTX 5060 Ti 16 GB
 
 The installed seven-checkpoint distribution passed the four workload
 checks with arithmetic reasoning enabled for the two Qwen3 calculations.
-Default direct replies failed both number-only instructions. Omni and
-Whisper cleared the 10% resident latency threshold. Qwen3 and SD 1.5
+Default direct replies failed both number-only instructions. Omni against Transformers and
+Whisper against faster-whisper cleared the 10% resident latency threshold. Qwen3 and SD 1.5
 trailed their baselines. Two three-model service panels passed on one GPU.
 [Results, earlier failures, commands and raw pairs](../replays/evidence/native-comparison/README.md)
 

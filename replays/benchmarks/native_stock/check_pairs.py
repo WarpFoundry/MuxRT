@@ -1,4 +1,5 @@
 """Recompute the four reported medians from raw process rows without a GPU."""
+import argparse
 import json
 from pathlib import Path
 from statistics import median
@@ -75,6 +76,13 @@ def check_series(baseline, folder):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--historical", action="store_true",
+                        help="audit the archived Transformers and Diffusers comparisons")
+    if not parser.parse_args().historical:
+        raise SystemExit("Qualification pending SGLang-Omni and SGLang Diffusion pairs. "
+                         "Use --historical to audit the archived report.")
+    print("Historical comparison only. Current release qualification remains pending.")
     if not __debug__:
         raise RuntimeError("run without Python optimization flags")
     for series, items in [("qwen-pairs", QUESTIONS), ("qwen-facts", FACTS)]:

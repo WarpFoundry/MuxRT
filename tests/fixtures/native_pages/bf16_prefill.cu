@@ -1,0 +1,79 @@
+#include <muxrt/bf16_prefill.cuh>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+#include <algorithm>
+using namespace muxrt::cuda;
+using B=__nv_bfloat16;
+void check(cudaError_t rc) {
+    if (rc!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(rc));
+}
+template<class T>
+T* alloc(size_t n) {
+    T* p=nullptr;
+    check(cudaMallocManaged(&p,n*sizeof(T)));
+    return p;
+}
+
+template<int D>
+void verify(unsigned start,unsigned n) {
+    constexpr unsigned H=8,K=2;
+    unsigned pages=(start+n+15)/16;
+    auto pos=alloc<Position>(n);
+    auto ids=alloc<uint32_t>(pages+1);
+    auto q=alloc<float>(n*H*D);
+    auto out=alloc<float>(n*H*D);
+    auto reference=alloc<float>(n*H*D);
+    auto keys=alloc<float>(pages*16*K*D);
+    auto values=alloc<float>(pages*16*K*D);
+    auto k=alloc<B>(pages*16*K*D);
+    auto v=alloc<B>(pages*16*K*D);
+    for(unsigned i=0;i<n;++i) pos[i]={1,start+i};
+    for(unsigned i=0;i<pages;++i) ids[1+i]=pages-1-i;
+    for(unsigned i=0;i<n*H*D;++i) q[i]=float(B(sinf(i*0.0243f)));
+    for(unsigned i=0;i<pages*16*K*D;++i) {
+        // The reversed page table maps the final partial page to page zero.
+        const bool unused=(n+start)%16 && i/(K*D)<16 && i/(K*D)>=(n+start)%16;
+        k[i]=B(unused ? NAN : cosf(i*0.0103f));
+        v[i]=B(unused ? NAN : sinf(i*0.0391f));
+        keys[i]=float(k[i]);
+        values[i]=float(v[i]);
+    }
+    if (bf16_paged_prefill<D>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
+        throw std::runtime_error("invalid head ratio accepted");
+    check(bf16_paged_prefill<D>(pos,ids,q,k,v,out,n,H,K));
+    // Compare to the original CUDA reduction on the very same rounded inputs.
+    detail::attend<D><<<dim3(n,H),dim3(32,16)>>>(pos,ids,16,q,keys,values,K,reference);
+    check(cudaGetLastError());
+    check(cudaDeviceSynchronize());
+    // Recompute every causal row from the stored values in FP64.
+    double maximum=0;
+    for(unsigned i=0;i<n;++i) for(unsigned h=0;h<H;++h) {
+        auto base=(i*H+h)*D;
+        double total=0,sum[D]={};
+        for(unsigned t=0;t<=start+i;++t) {
+            unsigned offset=((ids[1+t/16]*16+t%16)*K+h/(H/K))*D;
+            double dot=0;
+            for(int j=0;j<D;++j) dot+=q[base+j]*float(k[offset+j]);
+            double weight=exp(dot/sqrt(double(D)));
+            for(int j=0;j<D;++j) sum[j]+=weight*float(v[offset+j]);
+            total+=weight;
+        }
+        for(int j=0;j<D;++j) {
+            auto err=fabs(sum[j]/total-out[base+j]);
+            if (!(fabs(sum[j]/total-reference[base+j])<2e-5) ||
+                !(fabs(reference[base+j]-out[base+j])<0.004) || !(err<0.004)) throw std::runtime_error("inaccurate attention");
+            maximum=std::max(maximum,err);
+        }
+    }
+    printf("D=%d start=%u rows=%u max=%.8f\n",D,start,n,maximum);
+    for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)out,(void*)reference,(void*)keys,(void*)values,(void*)k,(void*)v}) check(cudaFree(p));
+}
+int main() {
+    verify<64>(0,1);
+    verify<64>(0,16);
+    verify<64>(7,33);
+    verify<128>(0,65);
+    verify<128>(17,128);
+    verify<128>(901,29);
+}

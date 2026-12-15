@@ -1,0 +1,141 @@
+#pragma once
+#include "paged_attention.cuh"
+#include <cuda_pipeline.h>
+#include <cuda_bf16.h>
+
+namespace muxrt::cuda {
+namespace bf16_detail {
+using B = __nv_bfloat16;
+struct A { unsigned x[4]; };
+struct R { unsigned x[2]; };
+struct F { float x[4]; };
+
+__device__ inline unsigned pair(float a,float b) {
+    auto v=__floats2bfloat162_rn(a,b);
+    unsigned result;
+    memcpy(&result,&v,sizeof(result));
+    return result;
+}
+__device__ inline void dot(F& c,A a,R b) {
+    asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
+        "{%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3};"
+        : "+f"(c.x[0]),"+f"(c.x[1]),"+f"(c.x[2]),"+f"(c.x[3])
+        : "r"(a.x[0]),"r"(a.x[1]),"r"(a.x[2]),"r"(a.x[3]),"r"(b.x[0]),"r"(b.x[1]));
+}
+
+template<bool Transpose>
+__device__ inline R read(const B* src) {
+    R b;
+    auto p=static_cast<unsigned>(__cvta_generic_to_shared(src));
+    if constexpr (Transpose)
+        asm("ldmatrix.sync.aligned.m8n8.x2.trans.shared.b16 {%0,%1},[%2];"
+            : "=r"(b.x[0]),"=r"(b.x[1]) : "r"(p) : "memory");
+    else
+        asm("ldmatrix.sync.aligned.m8n8.x2.shared.b16 {%0,%1},[%2];"
+            : "=r"(b.x[0]),"=r"(b.x[1]) : "r"(p) : "memory");
+    return b;
+}
+
+// Each warp covers 16 consecutive queries from the same sequence.
+// All warps in a block share one KV page across adjacent query heads.
+template<int D,int Group>
+__global__ void forward(const Position* pos, const uint32_t* ids,
+                        const float* query, const B* keys, const B* values,
+                        float* output, unsigned count, unsigned heads) {
+    const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
+    const unsigned h=blockIdx.y*Group+threadIdx.x/32;
+    const unsigned row=blockIdx.x*16;
+    const size_t stride=size_t(gridDim.y)*Group*D;
+    const unsigned kh=blockIdx.y/(gridDim.y/heads);
+    const auto start=pos[row];
+    const unsigned valid=min(count-row,16u);
+    const unsigned end=start.index+valid;
+    // An m16n8 fragment assigns two adjacent columns to each lane,
+    // with rows separated by eight. Duplicate a valid query for padding.
+    A q[D/16];
+    F acc[D/8]={};
+    for(int i=0;i<D/16;++i) for(int j=0;j<4;++j) {
+        const unsigned t=g+j%2*8;
+        const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
+        q[i].x[j]=pair(query[offset],query[offset+1]);
+    }
+    // Pad the shared stride by one 16-byte vector for ldmatrix.
+    __shared__ B k[16][D+8], v[16][D+8];
+    float peak[2]={-CUDART_INF_F,-CUDART_INF_F}, sum[2]={};
+    for(size_t base=0;base<end;base+=16) {
+        const size_t page=ids[start.table+base/16];
+        #pragma unroll
+        for(unsigned i=threadIdx.x;i<16*D/8;i+=Group*32) {
+            const unsigned r=i/(D/8), d=i%(D/8)*8;
+            const auto offset=((page*16+r)*heads+kh)*D+d;
+            const auto zero=(base+r>=end) ? 16u : 0u;
+            __pipeline_memcpy_async(&k[r][d],keys+offset,16,zero);
+            __pipeline_memcpy_async(&v[r][d],values+offset,16,zero);
+        }
+        __pipeline_commit();
+        __pipeline_wait_prior(0);
+        __syncthreads();
+        F scores[2]={};
+        #pragma unroll
+        for(int i=0;i<D/16;++i) for(int j=0;j<2;++j)
+            dot(scores[j],q[i],read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]));
+        // The four lanes holding a row reduce across both 8-key halves.
+        // Rescale previous contributions when a new page raises the peak.
+        A weights;
+        #pragma unroll
+        for(int r=0;r<2;++r) {
+            float top=peak[r];
+            const size_t last=size_t(start.index)+g+r*8;
+            for(int j=0;j<2;++j) for(int b=0;b<2;++b) {
+                auto& s=scores[j].x[2*r+b];
+                s=base+j*8+c+b<=last ? s*rsqrtf(float(D)) : -CUDART_INF_F;
+                top=fmaxf(top,s);
+            }
+            for(int step=2;step;step/=2) top=fmaxf(top,__shfl_xor_sync(0xffffffff,top,step));
+            const float scale=expf(peak[r]-top);
+            float add=0;
+            for(int j=0;j<2;++j) {
+                float a=expf(scores[j].x[2*r]-top), b=expf(scores[j].x[2*r+1]-top);
+                weights.x[j*2+r]=pair(a,b);
+                add+=a+b;
+            }
+            for(int step=2;step;step/=2) add+=__shfl_xor_sync(0xffffffff,add,step);
+            sum[r]=sum[r]*scale+add;
+            peak[r]=top;
+            for(auto& f:acc) {
+                f.x[2*r]*=scale;
+                f.x[2*r+1]*=scale;
+            }
+        }
+        // Round probabilities only for the BF16 value product. Maintain
+        // the running denominator and output accumulators in FP32.
+        #pragma unroll
+        for(int j=0;j<D/8;++j)
+            dot(acc[j],weights,read<true>(&v[lane%16][j*8]));
+        __syncthreads();
+    }
+    for(int i=0;i<D/8;++i) for(int b=0;b<4;++b) {
+        const unsigned t=g+b/2*8;
+        if(t<valid) output[(row+t)*stride+h*D+i*8+c+b%2]=acc[i].x[b]/sum[b/2];
+    }
+}
+}
+// Single contiguous turn, 16-token pages. The caller has appended K/V
+// and supplies one page table with successive absolute positions.
+// Query and output are FP32 [tokens, q_heads, Dim]. Pools are BF16
+// [pages, 16, kv_heads, Dim]. Packed sequences use paged_attention.
+template<int Dim>
+cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
+                               const float* query, const __nv_bfloat16* keys,
+                               const __nv_bfloat16* values, float* output,
+                               uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
+                               cudaStream_t stream=nullptr) {
+    static_assert(Dim==64 || Dim==128);
+    if (!positions || !pages || !query || !keys || !values || !output ||
+        !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4)
+        return cudaErrorInvalidValue;
+    bf16_detail::forward<Dim,4><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
+        positions,pages,query,keys,values,output,tokens,kv_heads);
+    return cudaGetLastError();
+}
+} // namespace muxrt::cuda

@@ -20,6 +20,9 @@ answers. Five of six misses persisted across all four rounding policies.
 The [projection order replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/order/README.md)
 recovered two of the six items by reversing both projections. All three
 variants lost release answers and remain experimental.
+The [first five down projections](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/order/early/README.md)
+used in-place weight reordering and fused activation packing. Pooled
+phase rates moved less than 0.1% and 24 of 32 serial streams changed.
 
 ## Timed CUDA prefill during decode
 

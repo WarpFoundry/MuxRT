@@ -112,7 +112,7 @@ def inspect(model, held, runs=site_runs):
               "misses", names(required-solved), "lost", names(grades[0]-solved), "gained", names(solved-grades[0]))
     patterns = transitions(grades)
     print("missed by every arm", names(required-set(patterns)))
-    for pattern in sorted(set(patterns.values())-{"1111"}):
+    for pattern in sorted(set(patterns.values())-{"1"*len(grades)}):
         print(pattern, names(k for k, v in patterns.items() if v == pattern))
     return [(required | grades[0])-arm for arm in grades[1:]]
 

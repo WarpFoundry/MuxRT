@@ -36,7 +36,7 @@ impl Dispatcher {
         let limit = if resume {
             p.step_batch_limit(&first.job.task)
         } else {
-            let declared = p.batch.get(&first.job.task).copied().unwrap_or(1);
+            let declared = p.initial_batch_limit(&first.job.task);
             if declared > 1 {
                 declared.min(self.free_session_slots(plan).saturating_add(1))
             } else {

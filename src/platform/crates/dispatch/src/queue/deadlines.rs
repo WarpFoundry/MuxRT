@@ -471,7 +471,7 @@ impl Dispatcher {
                 return None;
             }
             let batchable = if e.bound.is_none() {
-                p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
+                p.initial_batch_limit(&e.job.task) > 1
             } else {
                 e.batch_offer.is_some()
                     && e.pending_input.is_none()
@@ -515,7 +515,7 @@ impl Dispatcher {
                 };
                 if busy.contains(queue)
                     || self.free_session_slots(i) == 0
-                    || p.batch.get(&e.job.task).copied().unwrap_or(1) > 1
+                    || p.initial_batch_limit(&e.job.task) > 1
                     || !can_open(p)
                 {
                     return None;

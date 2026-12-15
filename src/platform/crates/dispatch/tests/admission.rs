@@ -6251,3 +6251,35 @@ fn retirement_covers_physical_shortfall_including_unbacked_fixed_grants() {
     done(&mut d, &run, true);
     assert_eq!(d.instances()["instances"]["small"]["state"], "ready");
 }
+
+#[test]
+fn initial_steps_respect_session_slots_then_require_matching_offers() {
+    let mut cat = catalog();
+    let p = &mut cat.plans[0];
+    p.open_batch.insert("test".into());
+    p.step_batch.insert("test".into(), 4);
+    p.max_sessions = std::num::NonZeroUsize::new(2);
+    let mut d = Dispatcher::new(cat, Box::new(RoundRobin)).unwrap();
+    for id in ["a", "b", "c"] {
+        d.add(job(id, "large", 0)).unwrap();
+    }
+    let first = step(&mut d, "a");
+    let open = d.coalesce(first);
+    assert!(matches!(&open, Action::Batch{resume:false, jobs,..} if jobs.len()==2));
+    let next = |key| Ok(serde_json::from_value(json!({"phase":"start","batch_key":key})).unwrap());
+    assert!(d
+        .finish_batch(&open, vec![next("x"), next("y")], 3.)
+        .is_empty());
+    let next = d.next_action().unwrap();
+    assert!(matches!(d.coalesce(next), Action::Step { start: None, .. }));
+}
+
+#[test]
+fn initial_steps_require_a_distinct_step_contract() {
+    let mut cat = catalog();
+    cat.plans[0].open_batch.insert("test".into());
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+    cat.plans[0].step_batch.insert("test".into(), 2);
+    cat.plans[0].batch.insert("test".into(), 2);
+    assert!(cat.plans[0].validate_stage_placement(&cat).is_err());
+}

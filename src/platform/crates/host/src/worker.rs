@@ -80,6 +80,8 @@ pub(crate) struct Peer {
     stdout: BufReader<ChildStdout>,
     timeout: Duration,
     start_mode: RequestStart,
+    #[cfg(feature = "scheduler")]
+    open_batch: std::collections::BTreeSet<String>,
     open_tick: bool,
     timed_turns: bool,
     tick_deadline: bool,
@@ -126,6 +128,8 @@ impl Peer {
             stdout,
             timeout,
             start_mode: RequestStart::Open,
+            #[cfg(feature = "scheduler")]
+            open_batch: plan.open_batch.clone(),
             open_tick: false,
             timed_turns: false,
             tick_deadline: false,

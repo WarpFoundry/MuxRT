@@ -205,6 +205,10 @@ pub struct Plan {
     /// Compatible next steps per task. The plugin chooses an opaque key at each safe point.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub step_batch: BTreeMap<String, usize>,
+    /// Tasks whose newly opened sessions can always share their first step
+    /// up to the declared step width, even before they return batch offers.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub open_batch: BTreeSet<String>,
     #[serde(default)]
     pub requires: BTreeMap<String, Vec<String>>,
     pub compute: Vec<String>,
@@ -433,6 +437,14 @@ impl Plan {
                         .iter()
                         .all(|(domain, size)| larger.get(domain).is_some_and(|next| size <= next))
             })
+    }
+
+    pub fn initial_batch_limit(&self, task: &str) -> usize {
+        if self.open_batch.contains(task) {
+            self.step_batch_limit(task)
+        } else {
+            self.batch.get(task).copied().unwrap_or(1)
+        }
     }
 
     pub fn step_batch_limit(&self, task: &str) -> usize {

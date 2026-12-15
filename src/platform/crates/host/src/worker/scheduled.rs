@@ -23,6 +23,51 @@ impl io::Write for BoundaryOutput {
     }
 }
 
+impl Peer {
+    // Reuse the existing open and tick_batch protocol. Keep invalid rows
+    // in submission order without handing their IDs to the step callback.
+    fn open_sessions(
+        &mut self,
+        jobs: &[std::sync::Arc<Request>],
+        budget: Option<StepBudget>,
+    ) -> Result<(Value, Option<Value>)> {
+        ensure!(
+            self.start_mode == RequestStart::Open,
+            "session batching requires open"
+        );
+        let mut live = Vec::new();
+        let mut slots = Vec::new();
+        let mut replies = vec![Value::Null; jobs.len()];
+        for (i, job) in jobs.iter().enumerate() {
+            let mut meta = ReplyMetadata::default();
+            match self.start_request(job, "open", None, &mut meta)? {
+                Ok(_) => {
+                    live.push(job.clone());
+                    slots.push(i);
+                }
+                Err(error) => {
+                    replies[i] = json!({"id":job.id,"error":error});
+                }
+            }
+        }
+        if live.is_empty() {
+            return Ok((Value::Array(replies), None));
+        }
+        let (raw, report) = self.resume_batch(&live, None, budget)?;
+        let Value::Array(rows) = raw else {
+            return Err(anyhow!("expected initial step replies"));
+        };
+        ensure!(
+            rows.len() == slots.len(),
+            "invalid initial step batch length"
+        );
+        for (i, row) in slots.into_iter().zip(rows) {
+            replies[i] = row;
+        }
+        Ok((Value::Array(replies), report))
+    }
+}
+
 impl Instance {
     /// The directory lives only for this export; transfer ownership of the verified image to the scheduler.
     pub fn capture_service_boundary(
@@ -197,7 +242,14 @@ impl Instance {
                 ..
             } => {
                 let grant = (!resident_grant.is_empty()).then_some(resident_grant);
-                let (mut raw, batch_report) = if *resume {
+                let opening = !resume && p.open_batch.contains(&jobs[0].task);
+                let (mut raw, batch_report) = if opening {
+                    ensure!(
+                        grant.is_none(),
+                        "initial steps cannot acquire resident grants"
+                    );
+                    p.open_sessions(jobs, budget)?
+                } else if *resume {
                     p.resume_batch(jobs, grant, budget)?
                 } else {
                     p.start_batch(jobs, jobs.iter().map(|job| job.id.as_str()), grant)?
@@ -226,7 +278,10 @@ impl Instance {
                         }))
                     } else {
                         let p = decode_progress(reply["ok"].take())?;
-                        ensure!(*resume || p.output.is_some(), "batch work must be terminal");
+                        ensure!(
+                            *resume || opening || p.output.is_some(),
+                            "batch work must be terminal"
+                        );
                         items.push(Ok(p))
                     }
                 }

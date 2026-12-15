@@ -171,6 +171,7 @@ fn envelope(
         "max_sessions",
         "batch",
         "step_batch",
+        "open_batch",
         "step_ms",
         "load_ms",
         "fetch_ms",

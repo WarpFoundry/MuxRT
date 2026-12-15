@@ -7,6 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Plan {
     /// Resolve package constraints before invoking device or profiler code.
     pub fn validate_stage_placement(&self, catalog: &Catalog) -> Result<()> {
+        for task in &self.open_batch {
+            ensure!(self.tasks.contains(task) && self.step_batch.get(task).is_some_and(|width| *width > 1)
+                && !self.batch.contains_key(task) && self.execution_tiers.is_empty()
+                && self.batch_resident_mib.is_empty(),
+                "open_batch requires independent step batching without terminal tiers or resident grants");
+        }
         self.validate_state_spec()?;
         self.placed_composition(catalog).map(drop)
     }

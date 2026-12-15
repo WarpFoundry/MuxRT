@@ -36,7 +36,7 @@ impl Peer {
         self.timed_turns || !budget.is_some_and(|b| b.has_competitor())
     }
 
-    fn start_request(
+    pub(super) fn start_request(
         &mut self,
         job: &Request,
         op: &'static str,

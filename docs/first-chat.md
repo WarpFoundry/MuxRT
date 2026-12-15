@@ -1,9 +1,11 @@
 # MuxRT native chat preview
 
 Use a Linux x86-64 PC with a single NVIDIA GPU (compute capability 8.0 or newer),
-a compatible driver and `nvidia-smi`, `timeout`, `sh` and `awk` on PATH.
-The packaged worker contains the
-CUDA runtime and PTX. The driver compiles the PTX on first use. Allow 3 GiB of
+a compatible driver and its NVIDIA Management Library (`libnvidia-ml.so.1`).
+Keep `bin/muxrt-cuda-probe` beside `bin/muxrt`. The probe reads device
+inventory and available memory directly from the driver. An offline chat
+with a cached recipe needs no command-line GPU tools. Initial downloads
+still use curl. The packaged worker contains the CUDA runtime and PTX. The driver compiles the PTX on first use. Allow 3 GiB of
 free GPU memory for the default model. Keep `bin/` and `plugins/` together.
 There is no Python environment or server to start.
 

@@ -7,6 +7,8 @@ use device_api::DeviceProvider;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, process::Command};
 
+mod probe;
+
 pub const ID: &str = "cuda";
 pub const FAMILY: &str = "cuda";
 
@@ -25,6 +27,12 @@ impl DeviceProvider for Cuda {
     }
     fn discover(&self, inventory: &mut Value) -> Result<()> {
         discover(inventory)
+    }
+    fn compute_health(
+        &self,
+        command: &Plugin,
+    ) -> Option<Result<BTreeMap<String, contracts::QueueHealth>>> {
+        probe::health(&probe::installed()?, command)
     }
     fn has_fixed_pool(&self) -> bool {
         true
@@ -54,6 +62,11 @@ impl DeviceFingerprint for Cuda {
         let uuid = domain
             .strip_prefix("cuda:")
             .context("invalid CUDA domain")?;
+        if let Some(path) = probe::installed() {
+            let fields: BTreeMap<String, String> =
+                serde_json::from_value(probe::run(&path, &["fingerprint", uuid])?)?;
+            return Fingerprint::new(fields);
+        }
         let row = smi(&[
             "-i",
             uuid,
@@ -105,7 +118,25 @@ fn fingerprint_from(row: &str, summary: &str) -> Result<Fingerprint> {
         ("memory_mib", memory.to_string()),
     ])
 }
+fn register_device(
+    inventory: &mut Value,
+    uuid: &str,
+    capacity: u64,
+    arch: &str,
+    driver: &str,
+) -> String {
+    let id = format!("cuda:{uuid}");
+    let features = json!(["cuda", arch, format!("driver_{driver}")]);
+    inventory["devices"][&id] = json!(capacity);
+    inventory["features"][&id] = features.clone();
+    inventory["compute_devices"][&id] = json!({"provider":"cuda","device_class":"gpu","ready":true,"worker_env":{"CUDA_VISIBLE_DEVICES":uuid},"memory_domains":[id,"cpu:0"],"pool_domain":id,"features":features});
+    id
+}
+
 fn discover(inventory: &mut Value) -> Result<()> {
+    if let Some(path) = probe::installed() {
+        return probe::register(inventory, &path, probe::run(&path, &["inventory"])?);
+    }
     let out = Command::new("timeout")
         .args([
             "3s",
@@ -122,18 +153,15 @@ fn discover(inventory: &mut Value) -> Result<()> {
             anyhow::bail!("invalid NVIDIA inventory row")
         };
         ensure!(uuid.starts_with("GPU-"), "missing CUDA UUID");
-        let id = format!("cuda:{uuid}");
-        let features = json!([
-            "cuda",
-            format!("sm_{}", cc.replace('.', "")),
-            format!("driver_{driver}")
-        ]);
         let used = used.parse::<u64>().context("GPU used memory")?;
         let free = free.parse::<u64>().context("GPU free memory")?;
-        inventory["devices"][&id] = json!(used + free);
-        inventory["features"][&id] = features.clone();
-        inventory["compute_devices"][&id] = json!({"provider":"cuda","device_class":"gpu","ready":true,"worker_env":{"CUDA_VISIBLE_DEVICES":uuid},"memory_domains":[id,"cpu:0"],"pool_domain":id,"features":features});
-        queues.push(id);
+        queues.push(register_device(
+            inventory,
+            uuid,
+            used + free,
+            &format!("sm_{}", cc.replace('.', "")),
+            driver,
+        ));
     }
     if !queues.is_empty() {
         inventory["compute_probes"]["cuda"] = json!({"queues":queues,"command":{"program":"sh","args":["-ec",r#"rows=$(nvidia-smi --query-gpu=uuid --format=csv,noheader,nounits)
@@ -158,6 +186,18 @@ fn configure_pool(command: &mut Plugin, domain: &str) -> Result<()> {
 }
 
 fn free_memory(devices: &Memory, result: &mut Memory) {
+    if let Some(path) = probe::installed() {
+        if let Ok(sample) =
+            probe::run(&path, &["free"]).and_then(|v| Ok(serde_json::from_value::<Memory>(v)?))
+        {
+            result.extend(
+                sample
+                    .into_iter()
+                    .filter(|(id, _)| devices.contains_key(id)),
+            );
+        }
+        return;
+    }
     let Ok(out) = Command::new("timeout")
         .args(["--kill-after=0.2s", "--", "2s", "nvidia-smi"])
         .args([
@@ -184,6 +224,12 @@ fn process_usage(domain: &str) -> Result<BTreeMap<u32, u64>> {
     let uuid = domain
         .strip_prefix("cuda:")
         .context("invalid CUDA domain")?;
+    if let Some(path) = probe::installed() {
+        return Ok(serde_json::from_value(probe::run(
+            &path,
+            &["usage", uuid],
+        )?)?);
+    }
     let out = Command::new("nvidia-smi")
         .args([
             "-i",

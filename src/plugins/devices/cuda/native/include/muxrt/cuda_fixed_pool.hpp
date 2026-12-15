@@ -3,9 +3,9 @@
 #include <muxrt/step_program.hpp>
 #include <cuda_runtime_api.h>
 #include <algorithm>
-#include <array>
+#include "nvml.hpp"
 #include <unordered_set>
-#include <sstream>
+#include <unistd.h>
 
 namespace muxrt {
 class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
@@ -23,20 +23,10 @@ class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
         return n;
     }
     uint64_t process_mib() const {
-        using Pipe = std::unique_ptr<FILE, decltype(&pclose)>;
-        Pipe pipe(popen("nvidia-smi --query-compute-apps=gpu_uuid,pid,used_gpu_memory --format=csv,noheader,nounits", "r"), pclose);
-        if (!pipe) throw std::runtime_error("cannot query CUDA context usage");
-        std::array<char, 512> buf{};
-        while (fgets(buf.data(), buf.size(), pipe.get())) {
-            std::string row(buf.data());
-            std::replace(row.begin(), row.end(), ',', ' ');
-            std::istringstream fields(row);
-            std::string uuid;
-            long pid;
-            uint64_t mib;
-            if (fields >> uuid >> pid >> mib && pid == getpid() && domain == "cuda:" + uuid)
-                return mib;
-        }
+        if (domain.compare(0,5,"cuda:")!=0) throw std::runtime_error("invalid CUDA domain");
+        const auto usage=cuda::nvml::Driver().processes(domain.substr(5));
+        auto current=usage.find(std::to_string(getpid()));
+        if (current!=usage.end()) return current->get<uint64_t>();
         throw std::runtime_error("missing CUDA worker memory reading on " + domain);
     }
 

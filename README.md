@@ -73,7 +73,7 @@ families can expose their own units or use a single forward call.
 
 ## Quick start
 
-On Linux x86-64 with a compatible NVIDIA driver, verify the Linux archive,
+On Linux x86-64 with a compatible NVIDIA driver and its NVML library, verify the Linux archive,
 extract it, and keep the two directories `bin/` and `plugins/` together.
 The first request downloads the official BF16 checkpoint through curl and
 checks its hashes. Subsequent requests work offline.

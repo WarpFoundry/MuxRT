@@ -13,9 +13,11 @@ def check(root, bf16, nvfp4, store):
     # installed recipe before it discovers the checkpoint plugin.
     objects = store/"objects"
     objects.mkdir()
-    # Device discovery uses nvidia-smi. Keep curl and Python off PATH.
-    for tool in ("nvidia-smi", "timeout", "sh", "awk", "grep"):
-        (store/tool).symlink_to(shutil.which(tool) or "/usr/bin/"+tool)
+    # A current archive carries its own driver probe. Allow the legacy
+    # command fallback only when testing an older distribution.
+    if not (root/"bin/muxrt-cuda-probe").is_file():
+        for tool in ("nvidia-smi", "timeout", "sh", "awk", "grep"):
+            (store/tool).symlink_to(shutil.which(tool) or "/usr/bin/"+tool)
     env = dict(os.environ, MUXRT_CACHE=str(store), PATH=str(store))
     for key in ("MUXRT_MODEL_SOURCE", "MUXRT_MODEL_PLUGINS"):
         env.pop(key, None)

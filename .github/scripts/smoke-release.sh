@@ -6,11 +6,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 (cd dist && sha256sum -c "$name.tar.gz.sha256")
 tar -xzf "dist/$name.tar.gz" -C "$work"
+sh src/plugins/devices/cuda/native/tests/probe.sh "$work/$name/bin/muxrt-cuda-probe"
 (
     cd "$work"
     unset MUXRT_MODEL_PLUGINS
     export XDG_CACHE_HOME="$work/cache"
     if find "$name" \( -name '*.py' -o -name '*.pyc' -o -name '*.safetensors' \) | grep .; then exit 1; fi
+    test -x "$name/bin/muxrt-cuda-probe"
     test "$("$name/bin/muxrt" --version)" = "MuxRT $1"
     "$name/bin/muxrt" chat --help | grep -F 'muxrt chat MODEL'
     for recipe in qwen3-4b-bf16 qwen3-4b-nvfp4; do

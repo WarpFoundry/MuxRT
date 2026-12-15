@@ -46,6 +46,14 @@ pub trait DeviceProvider: Send + Sync {
     fn class(&self) -> &'static str;
     /// Adds this family's devices, features and probes to the inventory.
     fn discover(&self, inventory: &mut Value) -> Result<()>;
+    /// Handle a provider-owned, internally time-bounded readiness command.
+    /// Return None to use the host's external command runner.
+    fn compute_health(
+        &self,
+        _command: &Plugin,
+    ) -> Option<Result<BTreeMap<String, contracts::QueueHealth>>> {
+        None
+    }
     /// The native worker contract for `target`, when this provider executes its format.
     fn native_target(&self, _target: &Value) -> Option<NativeTarget> {
         None

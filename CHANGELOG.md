@@ -7,6 +7,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- A native CUDA probe for the Linux archive. The installed CLI and CUDA
+  workers read GPU identity, readiness and memory from the driver NVML
+  library. Cached chat no longer needs nvidia-smi or shell utilities.
 - Optional native Qwen2.5-Omni-3B Thinker and DDPM CIFAR-10 plugins in
   the CUDA archive. The CLI accepts plugin-defined byte attachments.
   Local import supports non-text task names and exact metadata fields.

@@ -21,6 +21,8 @@
   "native": [
     "native/Cargo.toml",
     "native/include/muxrt/cuda_fixed_pool.hpp",
+    "native/include/muxrt/nvml.hpp",
+    "native/probe.cpp",
     "native/include/muxrt/paged_attention.cuh",
     "native/step_so_worker.cpp"
   ],

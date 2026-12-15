@@ -126,8 +126,12 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                 (owner.clone(), cat.clone(), root.clone(), tx.clone());
             thread::spawn(move || loop {
                 let command = &catalog.compute_probes[&owner].command;
-                let sample =
-                    probe::provider_sample(command, "compute", &root).map_err(|e| format!("{e:#}"));
+                let sample = device_api::installed()
+                    .iter()
+                    .find(|provider| provider.id() == owner)
+                    .and_then(|provider| provider.compute_health(command))
+                    .unwrap_or_else(|| probe::provider_sample(command, "compute", &root))
+                    .map_err(|e| format!("{e:#}"));
                 if events
                     .send(Event::QueueHealth(owner.clone(), sample))
                     .is_err()

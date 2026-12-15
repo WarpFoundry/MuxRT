@@ -46,11 +46,14 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
     const unsigned lane = threadIdx.x%32, warp = threadIdx.x/32;
     const unsigned n=warp*32;
     CRegs acc[2][4]={};
-    constexpr unsigned pitch=48;
+    // XOR the 16-byte vector index with low row bits. The paired
+    // loads undo the permutation without padding the shared rows.
+    constexpr unsigned pitch=32;
     struct alignas(32) Stage {
         B high[32][pitch], low[32][pitch];
         unsigned short codes[64][pitch/2];
     };
+    static_assert(sizeof(Stage)==6144);
     __shared__ Stage stages[2];
     auto submit=[&](unsigned k) {
         if (k<in) {
@@ -59,13 +62,18 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
             #pragma unroll
             for(unsigned r=threadIdx.x/4; r<32; r+=16) {
                 const auto a=x+(row+r)*in+k+d;
-                __pipeline_memcpy_async(&next.high[r][d],a,16);
-                __pipeline_memcpy_async(&next.low[r][d],a+padded,16);
+                __pipeline_memcpy_async(&next.high[r][d^((r%4)*8)],a,16);
+                __pipeline_memcpy_async(&next.low[r][d^((r%4)*8)],a+padded,16);
             }
+            // Each step takes 32 bytes of a row. Hint the next sectors
+            // into L2 while copying only the requested 16 bytes per lane.
             #pragma unroll
             for(unsigned r=threadIdx.x/2; r<64; r+=32) {
                 unsigned off=threadIdx.x%2*16;
-                __pipeline_memcpy_async(&next.codes[r][off/2],proj.codes+size_t(col+r)*in+k+off,16);
+                auto* dst=&next.codes[r][(off/2)^((r%2)*8)];
+                const auto* src=proj.codes+size_t(col+r)*in+k+off;
+                asm volatile ("cp.async.cg.shared.global.L2::128B [%0],[%1],16;" ::
+                    "r"(static_cast<unsigned>(__cvta_generic_to_shared(dst))), "l"(src) : "memory");
             }
         }
         __pipeline_commit();
@@ -83,7 +91,7 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
             for(int j=0;j<4;++j) {
                 // Four lanes share one output channel. Each lane reads
                 // a pair of consecutive codes from both halves of K.
-                const auto* p=&current.codes[n+j*8+lane/4][d/2+lane%4];
+                const auto* p=&current.codes[n+j*8+lane/4][(d/2+lane%4)^((lane/4%2)*8)];
                 #pragma unroll
                 for(int z=0;z<2;++z) {
                     unsigned short v=p[z*4];
@@ -95,8 +103,8 @@ __global__ void prefill(Projections group, const B* x, unsigned in, unsigned cou
                 // x4 loads the top and bottom 8x8 blocks of the left
                 // half of A followed by the two blocks of the right half.
                 unsigned r=i*16+lane%16,c=d+lane/16*8;
-                auto a=load_a(&current.high[r][c]);
-                auto low=load_a(&current.low[r][c]);
+                auto a=load_a(&current.high[r][c^((r%4)*8)]);
+                auto low=load_a(&current.low[r][c^((r%4)*8)]);
                 #pragma unroll
                 for(int j=0;j<4;++j) {
                     mma(acc[i][j],a,b[j]);

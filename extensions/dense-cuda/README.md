@@ -102,8 +102,9 @@ eight signed bytes per lane for 256-column aligned inputs. Single-token
 projections at widths 2560, 4096 and 9728 use streaming loads to limit
 cache pollution from weight rows. Prefill assigns two warps to a tile of
 32 tokens and 64 channels. Adjacent blocks reuse the same weight rows
-through L2. Two alternating shared-memory buffers occupy 18 KiB per block,
-including 6 KiB for signed codes. The warps expand pairs of codes directly
+through L2. Each 16-byte code copy hints a 128-byte L2 fetch for
+subsequent columns. XOR addressing permutes aligned vectors within rows
+so two alternating buffers fit in 12 KiB per block, including 4 KiB for codes. The warps expand pairs of codes directly
 into BF16 operand registers for m16n8k16 Tensor Core instructions.
 It adds no persistent device allocation. Both paths apply the
 scale to the FP32 dot product before residual addition. The model package
@@ -163,7 +164,9 @@ activation quantization and asymmetric zero points are unsupported.
   so another prompt cannot change a row's arithmetic path.
 * The worker combines optional head normalization with rotation. Warps
   process disjoint subsets of the KV prefix, rescale the partial softmaxes
-  to one maximum and merge their sums. Different summation orders can
+  to one maximum and merge their sums. With at least 16 tokens, 16-token
+  pages, 64- or 128-wide heads and a query-to-KV ratio divisible by four,
+  each block shares key and value reads across four adjacent query heads. Different summation orders can
   change numerical results. Verify new checkpoints independently.
 * The decoder owns a CUDA graph per one- or two-token width. It captures
   layer launches on the per-thread default stream. Tokens, positions and

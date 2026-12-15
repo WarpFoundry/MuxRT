@@ -94,6 +94,12 @@ Base64 of those same PCM bytes. The response includes `token_ids` for
 the original tokenizer and a `truncated` flag. Do not send a WAV header
 inside the raw payload. Longer recordings must be split before use.
 
+For repeated requests, `muxrt transcribe MODEL -` holds the model in memory.
+Write a little-endian 32-bit byte count followed by that many raw PCM bytes
+per recording to standard input. Read one JSON line with `text` and
+`truncated` for each request. Each recording starts with fresh decoder
+state. Close the input stream to end the process.
+
 ## Generate a 512 × 512 PNG from text
 
 Use a local Stable Diffusion 1.5 directory with `model_index.json`, tokenizer

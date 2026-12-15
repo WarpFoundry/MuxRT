@@ -67,6 +67,8 @@ int main(int argc,char** argv) try {
         return 0;
     }
     require(argc==1,"invalid arguments");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
     muxrt::CudaFixedPool pool;
     return muxrt::serve_model([&](const fs::path& root,const Json&) {
         return std::make_unique<Model>(pool,root);

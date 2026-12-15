@@ -75,11 +75,11 @@ __device__ inline BRegs load_b(const B* address) {
 
 // Four warps each own a 16 x 32 rectangle. Stage 32 K columns at a
 // time, keeping adjacent token tiles on the same weight rows.
-template<bool Correct>
+template<bool Correct, bool Gated=false>
 __global__ void prefill(Projections group, const B* x,
-                        unsigned in, unsigned count, bool residual) {
+                        unsigned in, unsigned count, bool residual, B* middle=nullptr) {
     const unsigned row=blockIdx.x*32, padded=gridDim.x*32*in;
-    unsigned col=blockIdx.y*64;
+    unsigned col=blockIdx.y*(Gated ? 32 : 64);
     const auto proj=group.locate(col);
     const unsigned lane=threadIdx.x%32, warp=threadIdx.x/32;
     const unsigned m=warp/2*16, n=warp%2*32;
@@ -99,8 +99,11 @@ __global__ void prefill(Projections group, const B* x,
             if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d],src+padded,16);
             #pragma unroll
             for (unsigned j=0;j<64;j+=32) {
-                auto* dst=&next.weight[r+j][d];
-                auto* w=proj.weight+size_t(col+r+j)*in+k+off;
+                // Pair 16 gate and 16 up rows in each warp's rectangle.
+                const unsigned line=Gated ? r/16*32+j/2+r%16 : r+j;
+                auto* dst=&next.weight[line][d];
+                auto* weights=Gated && j ? group.second.weight : proj.weight;
+                auto* w=weights+size_t(col+r+(Gated ? 0 : j))*in+k+off;
                 asm volatile("cp.async.cg.shared.global.L2::128B [%0],[%1],16;" ::
                     "r"(static_cast<unsigned>(__cvta_generic_to_shared(dst))),"l"(w) : "memory");
             }
@@ -135,7 +138,20 @@ __global__ void prefill(Projections group, const B* x,
         }
         __syncthreads();
     }
-    for (unsigned j=0;j<4;++j) for (unsigned z=0;z<4;++z) {
+    if constexpr (Gated) {
+        // Store SwiGLU directly in the packed input order of the down projection.
+        const unsigned inner=proj.channels;
+        for (unsigned j=0;j<2;++j) for (unsigned z=0;z<4;++z) {
+            const unsigned t=row+m+lane/4+z/2*8, c=col+n/2+j*8+lane%4*2+z%2;
+            const float a=acc[j].v[z], b=acc[j+2].v[z];
+            const float v=t<count ? (a/(1+expf(-a)))*b : 0.f;
+            const unsigned dest=t*inner+c/256*256+c%32*8+c%256/32;
+            const B high=__float2bfloat16(v);
+            middle[dest]=high;
+            if constexpr (Correct)
+                middle[gridDim.x*32*inner+dest]=__float2bfloat16(v-__bfloat162float(high));
+        }
+    } else for (unsigned j=0;j<4;++j) for (unsigned z=0;z<4;++z) {
         const unsigned t=row+m+lane/4+z/2*8, c=col+n+j*8+lane%4*2+z%2;
         if (t<count) {
             auto& out=proj.output[t*proj.channels+c];

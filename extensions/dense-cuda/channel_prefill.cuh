@@ -143,8 +143,8 @@ template<bool Gated=false>
 inline void launch(Projections group, const B* input, unsigned in, unsigned count,
                    bool residual, bool four, B* packed_gate=nullptr) {
     const dim3 grid((count+31)/32,group.channels()/64);
-    if (four) prefill<4,Gated><<<grid,128>>>(group,input,in,count,residual,packed_gate);
-    else prefill<2,Gated><<<grid,64>>>(group,input,in,count,residual,packed_gate);
+    if (four) channel::prefill<4,Gated><<<grid,128>>>(group,input,in,count,residual,packed_gate);
+    else channel::prefill<2,Gated><<<grid,64>>>(group,input,in,count,residual,packed_gate);
 }
 } // namespace channel
 } // namespace dense

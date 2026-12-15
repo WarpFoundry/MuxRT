@@ -76,6 +76,29 @@ void verify_gate() {
                 throw std::runtime_error("fused gate changed packed activation");
         }
     }
+    auto weights=managed<Weight>(3*inner*h);
+    auto ref=managed<float>(rows*h);
+    auto result=managed<float>(rows*h);
+    for (unsigned i=0;i<3*inner*h;++i) weights[i]=sinf(i*0.013f)*0.03f;
+    pair={{weights,gate,inner},{weights+inner*h,up,inner},{}};
+    for (unsigned n:{17u,31u,32u,33u,129u,511u,512u}) for (bool correct:{false,true}) {
+        const unsigned padded=(n+31)/32*32*inner;
+        std::copy(x,x+rows*h,ref);
+        std::copy(x,x+rows*h,result);
+        linear(pair,x,h,n,false,scratch,correct);
+        swiglu<<<n*inner/256,256>>>(gate,up,n*inner);
+        Projections down{{weights+2*inner*h,ref,h},{},{}};
+        linear(down,gate,inner,n,true,expected,correct);
+        down.first.output=result;
+        check(cudaMemset(actual,0xff,2*padded*sizeof(Weight)));
+        auto launch=correct ? bf16_mlp<true> : bf16_mlp<false>;
+        launch(pair,down,x,scratch,actual,h,inner,n);
+        check(cudaDeviceSynchronize());
+        if (std::memcmp(expected,actual,(1+correct)*padded*sizeof(Weight)) ||
+            std::memcmp(ref,result,rows*h*sizeof(float)))
+            throw std::runtime_error("fused BF16 MLP changed activation or residual");
+    }
+    check(cudaFree(weights)); check(cudaFree(ref)); check(cudaFree(result));
     for (void* ptr:{(void*)x,(void*)scratch,(void*)gate,(void*)up,(void*)expected,
                    (void*)actual,(void*)codes,(void*)scales}) check(cudaFree(ptr));
 }

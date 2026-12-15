@@ -150,6 +150,15 @@ inline void linear(Projections group, const float* x, unsigned in, unsigned coun
     else tiles<false>(group,x,in,count,residual);
 }
 
+template<bool Correct>
+inline void bf16_mlp(Projections pair, Projections output, const float* x,
+                     B* scratch, B* middle, unsigned h, unsigned inner, unsigned n) {
+    const unsigned tiles=(n+31)/32, padded=tiles*32*h;
+    split<true,Correct><<<padded/256,256>>>(x,scratch,n*h,padded);
+    prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
+    prefill<Correct><<<dim3(tiles,h/64),128>>>(output,middle,inner,n,true);
+}
+
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
                    unsigned count, bool residual = false, Weight* scratch = nullptr, bool correct = true) {
     linear({{w,y,out},{},{}},x,in,count,residual,scratch,correct);

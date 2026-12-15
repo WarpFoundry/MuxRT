@@ -165,7 +165,7 @@ public:
         // so trimming cannot move a projection to scalar arithmetic.
         float* hidden=x;
         const float* attended=attention;
-        if (s.w8 && single_sequence && &b==&layers.back() && n>32) {
+        if (single_sequence && &b==&layers.back() && n>32) {
             hidden+=(n-32)*h;
             attended+=(n-32)*qd;
             n=32;
@@ -184,6 +184,11 @@ public:
             tuning.run(Site::Down,[&](bool four) {
                 channel::launch(output,middle,s.inner,n,true,four);
             });
+        } else if (!b.gate.codes && !b.down.codes && n>scalar_limit && packed(s.inner) && packed(h)) {
+            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
+            auto* middle=reinterpret_cast<Weight*>(gate);
+            auto launch=correct_prefill ? bf16_mlp<true> : bf16_mlp<false>;
+            launch(pair,output,normalized,scratch,middle,h,s.inner,n);
         } else {
             project(Site::GateUp,{b.gate.to(gate,s.inner),b.up.to(up,s.inner),{}},normalized,h,false);
             swiglu<<<(n*s.inner+255)/256,256>>>(gate,up,n*s.inner);

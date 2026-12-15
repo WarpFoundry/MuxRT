@@ -2,7 +2,9 @@
 
 初稿日期为 2026-11-26，产品需求基线于 2026-11-27 确认。本文是本项目产品范围、架构职责和验收口径的权威记录。新增、缩小或移除产品要求，以用户明确变更和对应 Git 提交为准。实现进度、实验结果与候选优化分别记入验收记录、实测记录和方案讨论。
 
-Production model implementations, model-specific operators and checkpoint adapters ship in independent repositories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
+For the first open-source distribution, a standard unmodified checkpoint must work without an optimization project, a Python interpreter or a Torch installation. The product may bundle independently removable native model plugins and pinned download recipes. Plugin descriptors select compatible checkpoints and provide the execution entry point. Neither the host nor the command line may dispatch on model family. Existing Python workers remain source-only experiments outside this distribution.
+
+Production model implementations, model-specific operators and checkpoint adapters are independently packaged. They can live in external repositories or standalone extension directories. The engine repository owns the package ABI, device and runtime plugins, minimal protocol examples and regression evidence.
 
 MuxRT primarily executes hardware-specific releases produced by an independent optimization framework. Each release binds the model architecture implementation, matching weights and operators as one versioned unit. Given a logical model, a configured release source and device constraints, the edge loader selects a compatible optimized release, reuses verified local artifacts and fetches missing ones from the cloud. The default native deployment must support inference without Python, PyTorch or Transformers.
 

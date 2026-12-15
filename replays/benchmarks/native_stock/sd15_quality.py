@@ -36,13 +36,16 @@ def scores(rgb, reference):
                 ssim=float(np.mean(luminance*contrast)))
 
 
-def service(binary, model, prompts, inputs):
+def service(binary, model, prompts, inputs, cooperative):
     with tempfile.TemporaryDirectory() as tmp:
         deploy = Path(tmp) / "sd"
         subprocess.run([binary, "import", model, deploy], check=True, stdout=subprocess.DEVNULL)
         jobs = [dict(id=str(i), trace=True, model=model.name, task="text-to-image",
                      input=dict(prompt=p, steps=20, guidance=7.5, noise=x.flatten().tolist()))
                 for i, (p, x) in enumerate(zip(prompts, inputs))]
+        if cooperative:
+            for job in jobs:
+                job["input"]["cooperative"] = True
         results = subprocess.check_output([binary, "run", deploy/"deploy.json"], text=True,
                                           input="".join(json.dumps(j)+"\n" for j in jobs))
         return {int(row["id"]): row for row in map(json.loads, results.splitlines())}
@@ -55,7 +58,10 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--probe", type=Path)
     p.add_argument("--muxrt", type=Path)
+    p.add_argument("--cooperative", action="store_true")
     args = p.parse_args()
+    if args.cooperative and not args.muxrt:
+        p.error("cooperative checks require the installed worker")
     if not (args.probe or args.muxrt):
         p.error("supply --probe or --muxrt")
     args.out.mkdir(exist_ok=True, parents=True)
@@ -73,7 +79,7 @@ def main():
                                        input=b"".join(x.tobytes() for x in inputs))
         stream = io.BytesIO(data)
     if args.muxrt:
-        responses = service(args.muxrt, args.model, prompts, inputs)
+        responses = service(args.muxrt, args.model, prompts, inputs, args.cooperative)
     report = []
     for i, c in enumerate(cases):
         ref = Image.open(args.reference/f"{i}.png").convert("RGB")
@@ -94,7 +100,10 @@ def main():
                 raise ValueError("service and probe disagree")
             raw = pixels
             row["phases"] = [s["phase"] for s in reply["trace"]]
-            if row["phases"] != ["condition"] + ["denoise"]*20 + ["decode_image"]:
+            update = ["unet_block"]*20 if args.cooperative else []
+            decoder = ["vae_block"]*13 if args.cooperative else []
+            expected = ["condition"] + (update+["denoise"])*20 + decoder + ["decode_image"]
+            if row["phases"] != expected:
                 raise ValueError("wrong scheduler phases")
         image = Image.frombytes("RGB", (512, 512), raw)
         image.save(args.out/f"{i}.png")

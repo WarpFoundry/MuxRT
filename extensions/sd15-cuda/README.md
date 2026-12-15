@@ -76,3 +76,11 @@ An update has 20 intermediate `unet_block` boundaries followed by one
 boundaries followed by `decode_image`. The default remains one turn per
 denoising step and one decoder turn. Fine-grained turns add synchronization
 and IPC cost. They do not impose a hard deadline on individual CUDA kernels.
+
+With `cooperative: true`, set `slice_ms` to a positive value up to 100 to
+group consecutive blocks. After each synchronized block the worker checks
+the smaller of this target and any host step budget. It returns after at
+least one block, always before the latent update and final image. The
+reported block count covers the work completed in that turn. Omit the
+target or use zero for one block per turn. A single block can exceed the
+target. See the four-model replay for a 50 ms example.

@@ -2,6 +2,7 @@
 #include <muxrt/model_worker.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include <random>
+#include <chrono>
 
 namespace sd15 {
 void validate(const fs::path& root) {
@@ -30,14 +31,18 @@ class Image final:public muxrt::Session {
     int index=0,steps;
     float guidance;
     bool cooperative;
+    double slice_ms;
     UNet::State unet;
     VAE::State vae;
-    static Json yielded(const char* phase,const char* next) {
-        return {{"phase",phase},{"work",{{"unit","blocks"},{"count",1}}},{"next_phase",next}};
+    static Json yielded(const char* phase,const char* next,int blocks=1) {
+        return {{"phase",phase},{"work",{{"unit","blocks"},{"count",blocks}}},{"next_phase",next}};
     }
 public:
     Image(Pipeline& model,const Json& input): pipeline(model),noise(16384) {
         cooperative=input.value("cooperative",false);
+        slice_ms=input.value("slice_ms",0.);
+        require(slice_ms>=0 && slice_ms<=100 && (!slice_ms || cooperative),
+                "slice_ms requires cooperative mode and must be in [0,100]");
         prompt=input.at("prompt").get<string>();
         negative=input.value("negative_prompt","");
         require(prompt.size()<=4096 && negative.size()<=4096,"prompt too long");
@@ -63,7 +68,10 @@ public:
             for(auto& v:noise) v=__float2half(normal(rng));
         }
     }
-    Json step() override {
+    Json step() override { return step_with_budget(slice_ms); }
+    Json step_with_budget(double budget_ms) override {
+        using Clock=std::chrono::steady_clock;
+        auto until=Clock::now()+std::chrono::duration<double,std::milli>(std::min(slice_ms,budget_ms));
         Json work={{"unit","steps"},{"count",1}};
         if(!context.data) {
             context=pipeline.condition(prompt,negative);
@@ -72,14 +80,25 @@ public:
         }
         if(index<steps) {
             if(cooperative) {
-                if(!pipeline.denoise_block(unet,latent,context,index,steps,guidance))
-                    return yielded("unet_block",unet.block==20 ? "denoise" : "unet_block");
+                int blocks=0;
+                while(!pipeline.denoise_block(unet,latent,context,index,steps,guidance)) {
+                    ++blocks;
+                    // Keep the final latent update a separate, predictable phase.
+                    if(unet.block==20 || Clock::now()>=until)
+                        return yielded("unet_block",unet.block==20 ? "denoise" : "unet_block",blocks);
+                }
             } else pipeline.denoise(latent,context,index,steps,guidance);
             ++index;
             return {{"phase","denoise"},{"work",work},{"next_phase",index==steps?(cooperative?"vae_block":"decode_image"):(cooperative?"unet_block":"denoise")}};
         }
-        if(cooperative && !pipeline.decode_block(vae,latent))
-            return yielded("vae_block",vae.block==13 ? "decode_image" : "vae_block");
+        if(cooperative) {
+            int blocks=0;
+            while(!pipeline.decode_block(vae,latent)) {
+                ++blocks;
+                if(vae.block==13 || Clock::now()>=until)
+                    return yielded("vae_block",vae.block==13 ? "decode_image" : "vae_block",blocks);
+            }
+        }
         auto pixels=cooperative ? pipeline.pixels(vae.x) : pipeline.decode(latent);
         return {{"phase","decode_image"},{"work",work},
                 {"output",{{"width",512},{"height",512},{"rgb",pixels}}}};

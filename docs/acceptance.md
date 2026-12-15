@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 projection shape
+
+The [full-window experiment](../replays/evidence/agent-mix/bf16-order/README.md)
+matched 2304 development responses from default vLLM on Qwen3-4B.
+The new CUDA span entry also passed reversed-page, unaligned and
+partial-page tests. External client timing, unseen accuracy and
+release integration remain separate checks.
+
 ## BF16 rotary frequency comparison
 
 The [reciprocal RoPE experiment](../replays/evidence/agent-mix/layer-trace/README.md)

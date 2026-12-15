@@ -7,12 +7,15 @@ from check_layer_trace import audit, check, fixture, read, score
 
 
 def compare(root):
+    return compare_worker(root, "e60cbe72ad47291f24c296b6cb1fb2f8a1ec877e81ab28c7b911be5a45e4313d")
+
+
+def compare_worker(root, worker, prefix=""):
     trace = root.parent/"layer-trace"
     previous = check(trace)
-    phase = read(root, "phase")
-    panel = read(root, "panel")
+    phase = read(root, prefix+"phase")
+    panel = read(root, prefix+"panel")
     native = read(trace, "native-a")
-    worker = "e60cbe72ad47291f24c296b6cb1fb2f8a1ec877e81ab28c7b911be5a45e4313d"
     ref = dict(native, worker=worker, trials=phase["trials"])
     rates = audit(phase, False, ref, native["gpu"], fixture("native"))
     if (panel["worker"] != worker or panel["files"] != native["files"]

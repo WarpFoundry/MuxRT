@@ -1,0 +1,57 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -38,0 +39,17 @@
++__global__ void scatter_qkv(const B* in,float* q,float* k,float* v,unsigned qd,unsigned kd) {
++    unsigned col=blockIdx.y*256+threadIdx.x;
++    unsigned row=blockIdx.x;
++    float value=__bfloat162float(in[row*(qd+2*kd)+col]);
++    if(col<qd) q[row*qd+col]=value;
++    else if(col<qd+kd) k[row*kd+col-qd]=value;
++    else v[row*kd+col-qd-kd]=value;
++}
++
++__global__ void activate(const B* in,B* out,unsigned width) {
++    unsigned col=blockIdx.y*256+threadIdx.x;
++    unsigned row=blockIdx.x;
++    auto src=in+row*2*width+col;
++    float a=__bfloat162float(src[0]);
++    out[row*width+col]=__float2bfloat16(__fdividef(a,1.f+expf(-a))*__bfloat162float(src[width]));
++}
++
+@@ -41 +58 @@
+-    void gemm(const B* w,const B* a,float* residual,unsigned m,unsigned k,unsigned n,bool carry) {
++    B* product(const B* w,const B* a,unsigned m,unsigned k,unsigned n) {
+@@ -46,0 +64,4 @@
++        return out;
++    }
++    void gemm(const B* w,const B* a,float* residual,unsigned m,unsigned k,unsigned n,bool carry) {
++        auto out=product(w,a,m,k,n);
+@@ -126,0 +148,5 @@
++        require(s.q_size()==4096 && s.kv_size()==1024, "unsupported heads");
++        for(const auto& b:layers) {
++            require(b.q.bf16+s.q_size()*s.hidden==b.k.bf16 && b.k.bf16+s.kv_size()*s.hidden==b.v.bf16 &&
++                    b.gate.bf16+s.inner*s.hidden==b.up.bf16,"non-contiguous weights");
++        }
+@@ -177 +203,5 @@
+-        project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, false);
++        if(n>scalar_limit) {
++            split<false,false><<<n*h/256,256>>>(normalized,scratch,n*h,n*h);
++            auto out=product(b.q.bf16,scratch,qd+2*kd,h,n);
++            scatter_qkv<<<dim3(n,(qd+2*kd)/256),256>>>(out,q,k,v,qd,kd);
++        } else project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)}, normalized, h, false);
+@@ -211,3 +240,0 @@
+-            Projections output{b.down.to(hidden,h),{},{}};
+-            output.carry=true;
+-            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
+@@ -215,3 +242,3 @@
+-            unsigned tiles=(n+31)/32,padded=tiles*32*h;
+-            split<false,false><<<padded/256,256>>>(normalized,scratch,n*h,padded);
+-            prefill<false,true><<<dim3(tiles,s.inner/32),128>>>(pair,scratch,h,n,false,middle);
++            split<false,false><<<n*h/256,256>>>(normalized,scratch,n*h,n*h);
++            auto out=product(b.gate.bf16,scratch,2*s.inner,h,n);
++            activate<<<dim3(n,s.inner/256),256>>>(out,middle,s.inner);
+--- a/extensions/dense-cuda/checkpoint.hpp
++++ b/extensions/dense-cuda/checkpoint.hpp
+@@ -57 +57 @@
+-    static constexpr unsigned context = 1024, sessions = 2, chunk = 256, page = 16;
++    static constexpr unsigned context = 1024, sessions = 2, chunk = 1024, page = 16;

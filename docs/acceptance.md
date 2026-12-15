@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Qwen3 row-scaled INT8 artifacts
+
+The [rc15 native comparison](../replays/evidence/agent-mix/w8/README.md)
+measured 44.04 to 64.14 chat tokens/s alongside Whisper-tiny. Four-model
+sampled peak memory fell from 12,394 to 8,906 MiB when only Qwen3-4B
+changed precision. Both checkpoints passed ten short questions. Five of
+16 long generations matched across precisions. Broader quality and
+external engine comparisons remain open.
+
 ## Priority handoff during dense prefill
 
 The [rc14 replay](../replays/evidence/agent-mix/handoff/README.md)

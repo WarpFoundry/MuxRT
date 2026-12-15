@@ -5,6 +5,7 @@ from contextlib import ExitStack
 import gzip
 from hashlib import sha256
 import json
+import os
 from math import ceil
 from pathlib import Path
 from queue import Queue
@@ -37,7 +38,17 @@ def prepare(binary, models, directory):
     return deploy
 
 
-def fixtures(models, wav, ref):
+def isolated_tokens(raw, keys):
+    report = json.loads(raw)
+    if report["model"] != MODELS["chat"] or [r["id"] for r in report["rows"]] != keys:
+        raise ValueError("invalid isolated generation reference")
+    outputs = [r["tokens"] for r in report["rows"]]
+    if any(len(row) != 64 for row in outputs):
+        raise ValueError("incomplete isolated generation")
+    return outputs
+
+
+def fixtures(models, wav, ref, isolated=None):
     cases = {}
     for role, count in [("chat", 64), ("decision", 8)]:
         path = EVIDENCE/"native-multi"/MODELS[role]/"a1.json.gz"
@@ -47,6 +58,10 @@ def fixtures(models, wav, ref):
             ("generate", dict(input_ids=run["prompts"][r["id"]], max_new_tokens=count),
              r["tokens"][:count]) for r in run["rows"] if r["repeat"] == -1
         ]
+        if role == "chat" and isolated is not None:
+            tokens = isolated_tokens(isolated, [r["id"] for r in run["rows"] if r["repeat"] == -1])
+            cases[role] = [(task, payload, output) for (task, payload, _), output
+                           in zip(cases[role], tokens, strict=True)]
     sd = EVIDENCE/"sd15"
     image = json.loads((sd/"quality.json").read_text())[0]
     noise = ref/"0-initial.npy"
@@ -216,6 +231,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("binary", "models", "wav", "reference", "directory", "output"):
         p.add_argument(arg, type=Path)
+    p.add_argument("--isolated", type=Path)
     p.add_argument("--reuse", action="store_true")
     p.add_argument("--cycles", type=int, default=1)
     p.add_argument("--stress", action="store_true")
@@ -225,12 +241,16 @@ def main():
     args = p.parse_args()
     if args.cycles < 1:
         p.error("expected positive cycles")
-    cases, validate = fixtures(args.models, args.wav, args.reference)
+    isolated = args.isolated.read_bytes() if args.isolated else None
+    cases, validate = fixtures(args.models, args.wav, args.reference, isolated)
     deploy = args.directory/"deploy.json" if args.reuse else prepare(args.binary, args.models, args.directory)
     monitor = Monitor()
     report = dict(cycles=args.cycles, stress=args.stress, priority=PRIORITY, panels=[],
                   workers={name: sha256((args.directory/name/"package/worker").read_bytes()).hexdigest()
                            for name in MODELS.values()})
+    if isolated is not None:
+        report["isolated_sha256"] = sha256(isolated).hexdigest()
+    report["cooperative_yield"] = os.getenv("MUXRT_COOPERATIVE_YIELD") == "1"
     report["independent"] = args.independent
     report["binary_sha256"] = sha256(args.binary.read_bytes()).hexdigest()
     with ExitStack() as stack:

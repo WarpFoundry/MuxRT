@@ -10,9 +10,9 @@ import sys
 from dual import fixture, JFK, TEXT, wer, EVIDENCE
 
 
-def inspect(panel, prompts):
+def inspect(panel, prompts, *, window_ms=18000, minimum_mib=8192):
     period = panel["period_ms"]
-    schedule = list(range(225, 18000, period))
+    schedule = list(range(225, window_ms, period))
     chats, speech, lag = [], [], []
     end = 0.
     for row in panel["rows"]:
@@ -36,7 +36,7 @@ def inspect(panel, prompts):
             raise ValueError("unknown task")
     if len(chats) != 16 or len(speech) != len(schedule) or chats[-1] < schedule[-1]:
         raise ValueError("incomplete mixed panel")
-    if panel["samples"] < end/40 or panel["peak_bytes"] < 8 * 2**30:
+    if panel["samples"] < end/40 or panel["peak_bytes"] < minimum_mib * 2**20:
         raise ValueError("insufficient memory coverage")
     return dict(chat_tokens_s=1024000/chats[-1], requests_s=len(panel["rows"])*1000/end,
                 peak_mib=panel["peak_bytes"]/2**20, max_send_lag_ms=max(lag)), speech

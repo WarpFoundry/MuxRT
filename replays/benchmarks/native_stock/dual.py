@@ -12,7 +12,7 @@ from threading import Event, Thread
 from time import perf_counter
 
 from tokenizers import Tokenizer
-from agent_mix import EVIDENCE, MODELS, Replies
+from agent_mix import EVIDENCE, MODELS, Replies, isolated_tokens
 from paired import Monitor
 from whisper_bench import wer
 from whisper_reference import audio, TEXT, JFK
@@ -59,7 +59,13 @@ def launch(stack, args):
 
 def run(args):
     prompts = fixture(args.engine)
-    if len(prompts) != 16 or any(period <= 0 for period in args.period):
+    isolated = args.isolated.read_bytes() if args.isolated is not None else None
+    if isolated is not None:
+        if args.engine != "native":
+            raise ValueError("expected native engine for isolated generation reference")
+        tokens = isolated_tokens(isolated, [p[0] for p in prompts])
+        prompts = [(p[0], p[1], output) for p, output in zip(prompts, tokens, strict=True)]
+    if args.window_ms <= 225 or len(prompts) != 16 or any(period <= 0 for period in args.period):
         raise ValueError("invalid panel")
     if args.prefill_chunk is not None and args.engine == "external":
         raise ValueError("prefill_chunk is a native generation option")
@@ -68,6 +74,10 @@ def run(args):
     monitor = Monitor()
     report = dict(engine=args.engine, versions={}, wav=JFK, panels=[])
     report["cooperative_yield"] = os.getenv("MUXRT_COOPERATIVE_YIELD") == "1"
+    if isolated is not None:
+        report["isolated_sha256"] = sha256(isolated).hexdigest()
+    if args.window_ms != 18000:
+        report["window_ms"] = args.window_ms
     if args.prefill_chunk is not None:
         report["prefill_chunk"] = args.prefill_chunk
     spec = json.loads(args.catalog.read_text())
@@ -124,8 +134,8 @@ def run(args):
             receive()
         for period in args.period:
             jobs = [request("chat", i) for i in range(16)]
-            # Same 18 s arrival window regardless of the arm's completion time.
-            due = list(range(225, 18000, period))
+            # Same fixed arrival window regardless of the arm's completion time.
+            due = list(range(225, args.window_ms, period))
             speech = [request("speech", i) for i in range(len(due))]
             sent, samples, rows = {}, [], []
             stopped = Event()
@@ -185,4 +195,6 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--period", nargs="+", type=int, default=[3000, 300])
     parser.add_argument("--prefill-chunk", type=int)
+    parser.add_argument("--isolated", type=Path)
+    parser.add_argument("--window-ms", type=int, default=18000)
     run(parser.parse_args())

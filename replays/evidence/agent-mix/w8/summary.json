@@ -1,0 +1,46 @@
+{
+  "bf16": {
+    "exact_bf16_sequences": 16,
+    "short_answers": 10,
+    "isolated_tokens_s": 45.80966742076086,
+    "mixed_tokens_s": [
+      44.017658340298766,
+      44.065218411556664
+    ],
+    "mixed_mean_tokens_s": 44.04143837592771,
+    "mixed_peak_mib": 8996.0,
+    "speech_p99_ms": 46.89988107420504,
+    "four": {
+      "peak_mib": 12394.0,
+      "requests_s": 5.449679495539585,
+      "p99_ms": {
+        "chat": 4318.497815029696,
+        "decision": 104.18314798735082,
+        "image": 5696.565470192581,
+        "speech": 81.69607813470066
+      }
+    }
+  },
+  "w8": {
+    "exact_bf16_sequences": 5,
+    "short_answers": 10,
+    "isolated_tokens_s": 68.07918706716698,
+    "mixed_tokens_s": [
+      64.20433162544721,
+      64.06748783508984
+    ],
+    "mixed_mean_tokens_s": 64.13590973026852,
+    "mixed_peak_mib": 5508.0,
+    "speech_p99_ms": 43.29478098079562,
+    "four": {
+      "peak_mib": 8906.0,
+      "requests_s": 5.506747385653475,
+      "p99_ms": {
+        "chat": 3943.0164108984172,
+        "decision": 101.8602498807013,
+        "image": 5060.07887609303,
+        "speech": 72.89315802045166
+      }
+    }
+  }
+}

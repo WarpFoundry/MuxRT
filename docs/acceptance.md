@@ -15,6 +15,9 @@ reduced median incoming TTFT from 52.64 to 50.58 ms on RTX 5060 Ti.
 Ongoing generation measured 118.16 tokens/s. All 192 quality streams
 matched the previous worker. BF16 passed the strict control comparison.
 NVFP4 still missed answers solved by some vLLM configurations.
+A separate [activation packing comparison](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/midpoints/README.md)
+matched vLLM on 701,546,496 E2M1 codes and 43,846,656 E4M3 scales
+with identical synthetic inputs across both CUDA lane widths.
 
 The [320-token projection replay](../replays/evidence/agent-mix/staggered/rms-trees/shape/gemm/ablation/README.md)
 held the experimental MuxRT worker fixed. Reproducing vLLM's actual

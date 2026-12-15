@@ -17,10 +17,10 @@ void verify(unsigned hidden) {
     auto table=managed<Weight>(n);
     auto ids=managed<int>(rows);
     auto masks=managed<unsigned>(rows);
-    auto x=managed<float>(hidden);
-    auto expected=managed<float>(n+rows);
-    auto actual=managed<float>(n+rows);
-    for (unsigned i=0;i<hidden;++i) x[i]=(int(i*71%137)-68)/19.3f;
+    auto x=managed<float>(2*hidden);
+    auto expected=managed<float>(n+2*rows);
+    auto actual=managed<float>(n+2*rows);
+    for (unsigned i=0;i<2*hidden;++i) x[i]=(int(i*71%137)-68)/19.3f;
     for (unsigned r=0;r<rows;++r) ids[r]=(r*13)%rows;
     for (unsigned mode=0;mode<3;++mode) {
         std::vector<unsigned> raw(rows);
@@ -51,6 +51,15 @@ void verify(unsigned hidden) {
         if (memcmp(expected,actual,n*sizeof(float))) throw std::runtime_error("embedding");
         if (mode!=2 && memcmp(expected+n,actual+n,rows*sizeof(float)))
             throw std::runtime_error("logits");
+        if (mode!=2) {
+            for (unsigned i=0;i<2;++i)
+                readout::logits<true><<<(rows+3)/4,dim3(32,4)>>>(
+                    table,masks,x+i*hidden,expected+n+i*rows,hidden,rows);
+            readout::logits<true,2><<<(rows+3)/4,dim3(32,4)>>>(table,masks,x,actual+n,hidden,rows);
+            check(cudaDeviceSynchronize());
+            if (memcmp(expected+n,actual+n,2*rows*sizeof(float)))
+                throw std::runtime_error("paired logits");
+        }
     }
     for (void* p:std::vector<void*>{table,ids,masks,x,expected,actual}) check(cudaFree(p));
 }

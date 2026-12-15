@@ -4,10 +4,10 @@
 namespace muxrt::cuda::bf16_detail {
 // Normalize eight logical KV pages together. Stage keys and values
 // successively in the same shared tile, preserving arbitrary page IDs.
-template<int Group>
+template<int Group, class Output>
 __global__ void span128(const Position* pos, const uint32_t* ids,
                         const float* query, const B* keys, const B* values,
-                        float* output, unsigned count, unsigned heads) {
+                        Output* output, unsigned count, unsigned heads) {
     constexpr int D=128;
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
     const unsigned h=blockIdx.y*Group+threadIdx.x/32;
@@ -103,12 +103,13 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
 
 namespace muxrt::cuda {
 // Single contiguous turn with 128-wide heads and 16-token pages.
-// K/V already contain the turn. Query and output buffers are FP32.
+// K/V already contain the turn. Queries are FP32. Outputs may round directly to BF16.
 // Dot products consume BF16 queries and BF16 unnormalized probabilities.
 // The 128-key reduction order differs from the page-at-a-time kernel.
+template<class Output=float>
 inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* pages,
                                      const float* query, const __nv_bfloat16* keys,
-                                     const __nv_bfloat16* values, float* output,
+                                     const __nv_bfloat16* values, Output* output,
                                      uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
                                      cudaStream_t stream=nullptr) {
     if (!positions || !pages || !query || !keys || !values || !output ||

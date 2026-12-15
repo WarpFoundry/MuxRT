@@ -19,8 +19,10 @@ __global__ void grouped_rms(const float* x,Matrix weight,B* y,float eps) {
     unsigned offset=blockIdx.x*2560+d;
     float v[8]={};
     if (d<2560) {
-        #pragma unroll
-        for (int i=0;i<8;++i) v[i]=x[offset+i];
+        const auto src=reinterpret_cast<const float4*>(x+offset);
+        float4 lo=src[0], hi=src[1];
+        memcpy(v,&lo,16);
+        memcpy(v+4,&hi,16);
     }
     float a[8];
     #pragma unroll
@@ -41,9 +43,13 @@ __global__ void grouped_rms(const float* x,Matrix weight,B* y,float eps) {
     for(int step=8;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
     float scale=rsqrtf(__fdividef(total,2560.f)+eps);
     if (d<2560) {
+        B weights[8], values[8];
+        uint4 packed=*reinterpret_cast<const uint4*>(weight+d);
+        memcpy(weights,&packed,16);
         #pragma unroll
-        for (int i=0;i<8;++i)
-            y[offset+i]=bf(v[i]*scale*__bfloat162float(weight[d+i]));
+        for (int i=0;i<8;++i) values[i]=B(v[i]*scale*float(weights[i]));
+        memcpy(&packed,values,16);
+        *reinterpret_cast<uint4*>(y+offset)=packed;
     }
 }
 
@@ -53,21 +59,31 @@ __global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=null
     const unsigned d=threadIdx.x*4;
     x+=blockIdx.x*2560;
     y+=blockIdx.x*2560;
-    if constexpr (Add) {
-        add+=blockIdx.x*2560;
-        #pragma unroll
-        for(int j=0;j<3;++j) for(int i=0;i<4;++i) {
-            unsigned t=j*1024+d+i;
-            if(t<2560) x[t]=bf(x[t])+float(add[t]);
+    if constexpr (Add) add+=blockIdx.x*2560;
+    float vals[3][4]={};
+    #pragma unroll
+    for(int j=0;j<3;++j) {
+        unsigned t=j*1024+d;
+        if(t>=2560) continue;
+        float4 chunk=*reinterpret_cast<const float4*>(x+t);
+        memcpy(vals[j],&chunk,16);
+        if constexpr (Add) {
+            uint2 word=*reinterpret_cast<const uint2*>(add+t);
+            B inc[4];
+            memcpy(inc,&word,8);
+            #pragma unroll
+            for(int i=0;i<4;++i) vals[j][i]=bf(vals[j][i])+float(inc[i]);
+            memcpy(&chunk,vals[j],16);
+            *reinterpret_cast<float4*>(x+t)=chunk;
         }
     }
     float a[4];
     #pragma unroll
     for(int i=0;i<4;++i) {
-        float first=x[d+i],second=x[d+i+1024];
+        float first=vals[0][i],second=vals[1][i];
         float sum=__fmaf_rn(first,first,__fmul_rn(second,second));
         if(d<512) {
-            float last=x[d+i+2048];
+            float last=vals[2][i];
             sum=__fmaf_rn(last,last,sum);
         }
         a[i]=sum;
@@ -83,50 +99,87 @@ __global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=null
     for(int step=4;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
     float scale=rsqrtf(__fdividef(total,2560.f)+eps);
     #pragma unroll
-    for (int j=0;j<3;++j) for(int i=0;i<4;++i) {
-        unsigned t=j*1024+d+i;
-        if(t<2560) y[t]=bf(x[t]*scale*__bfloat162float(weight[t]));
+    for (int j=0;j<3;++j) {
+        unsigned t=j*1024+d;
+        if (t>=2560) continue;
+        uint2 word=*reinterpret_cast<const uint2*>(weight+t);
+        B w[4],result[4];
+        memcpy(w,&word,8);
+        #pragma unroll
+        for(int i=0;i<4;++i) result[i]=B(vals[j][i]*scale*float(w[i]));
+        memcpy(&word,result,8);
+        *reinterpret_cast<uint2*>(y+t)=word;
     }
 }
+// Prefill appends values directly into paged storage, leaving the V
+// staging area available for a per-turn table shared by all layers.
+__global__ void coefficients(const muxrt::cuda::Position* pos,float theta,float2* table) {
+    unsigned d=threadIdx.x;
+    float s,c;
+    sincosf(pos[blockIdx.x].index*(1.f/powf(theta,float(d)/64)),&s,&c);
+    table[blockIdx.x*64+d]=make_float2(bf(c),bf(s));
+}
+
+// Four contiguous 32-channel stripes per warp. The two rows of
+// rotary coefficients also cover the two halves of each KV vector.
+template<bool Append>
 __global__ void rotate(const B* in, float* q, float* k, float* v, Matrix q_norm, Matrix k_norm,
-                              const muxrt::cuda::Position* pos, unsigned heads,
-                              float eps, float theta) {
-    const unsigned d = threadIdx.x, dim = blockDim.x;
-    const bool query = blockIdx.y < heads;
-    const unsigned stride = query ? heads : gridDim.y-heads;
-    const unsigned head = query ? blockIdx.y : blockIdx.y-heads;
-    float* x = (query ? q : k) + (blockIdx.x*stride+head)*dim;
-    Matrix weight = query ? q_norm : k_norm;
-    const unsigned kv_heads=gridDim.y-heads;
-    const auto src=in+blockIdx.x*(heads+2*kv_heads)*dim;
-    float value=float(src[blockIdx.y*dim+d]);
-    if(!query) v[(blockIdx.x*stride+head)*dim+d]=float(src[(gridDim.y+head)*dim+d]);
-    __shared__ float data[128];
-    {
-        float total=value*value;
-        // Reduce eight adjacent dimensions before combining the 16 groups.
+                       const muxrt::cuda::Position* pos, float eps, float theta,
+                       const uint32_t* pages,B* keys,B* values) {
+    const unsigned d=threadIdx.x, head=blockIdx.y*4+threadIdx.y, row=blockIdx.x;
+    const bool query=head<32;
+    const unsigned offset=row*(query ? 4096 : 1024)+(head%32)*128;
+    Matrix weight=query ? q_norm : k_norm;
+    const auto src=in+row*6144+head*128+d;
+    float data[4], squares[4];
+    #pragma unroll
+    for(int i=0;i<4;++i) {
+        data[i]=float(src[i*32]);
+        float t=data[i]*data[i];
         #pragma unroll
-        for (int step : {2,4,1})
-            total+=__shfl_xor_sync(0xffffffff,total,step);
-        if (d%8==0) data[d/8]=total;
-        __syncthreads();
-        total=data[d%16];
-        __syncthreads();
-        #pragma unroll
-        for (int step=8;step;step/=2)
-            total+=__shfl_xor_sync(0xffffffff,total,step);
-        value=value*rsqrtf(total/dim+eps)*__bfloat162float(weight[d]);
+        for(int step : {2,4,1}) t+=__shfl_xor_sync(0xffffffff,t,step);
+        squares[i]=t;
     }
-    data[d] = value;
-    __syncthreads();
-    const unsigned half_dim = dim/2;
-    if (d < half_dim) {
-        float s, c;
-        sincosf(pos[blockIdx.x].index * (1.f/powf(theta, float(d)/half_dim)), &s, &c);
-        c=bf(c); s=bf(s);
-        const float a = data[d], b = data[d+half_dim];
-        x[d] = bf(__fmaf_rn(c,a,-__fmul_rn(s,b)));
-        x[d+half_dim] = bf(__fmaf_rn(c,b,__fmul_rn(s,a)));
+    float total=(squares[0]+squares[2])+(squares[1]+squares[3]);
+    total+=__shfl_xor_sync(0xffffffff,total,16);
+    total+=__shfl_xor_sync(0xffffffff,total,8);
+    const float scale=rsqrtf(total/128.f+eps);
+    #pragma unroll
+    for(int i=0;i<4;++i) data[i]=data[i]*scale*float(weight[d+i*32]);
+    const auto position=pos[row];
+    size_t slot=0;
+    if constexpr (Append) {
+        if (!query) slot=((size_t(pages[position.table+position.index/16])*16+position.index%16)
+                         *8+head-32)*128+d;
+    }
+    #pragma unroll
+    for(int i=0;i<2;++i) {
+        unsigned j=d+i*32;
+        float s,c;
+        if constexpr (Append) {
+            float2 coeff=reinterpret_cast<const float2*>(v)[row*64+j];
+            c=coeff.x;
+            s=coeff.y;
+        } else {
+            sincosf(position.index*(1.f/powf(theta,float(j)/64)),&s,&c);
+            c=bf(c); s=bf(s);
+        }
+        const float a=data[i],b=data[i+2];
+        float lo=__fmaf_rn(c,a,-__fmul_rn(s,b)),hi=__fmaf_rn(c,b,__fmul_rn(s,a));
+        if (query) {
+            q[offset+j]=bf(lo);
+            q[offset+j+64]=bf(hi);
+        } else if constexpr (Append) {
+            keys[slot+i*32]=B(lo);
+            keys[slot+i*32+64]=B(hi);
+            values[slot+i*32]=src[1024+i*32];
+            values[slot+i*32+64]=src[1024+i*32+64];
+        } else {
+            k[offset+j]=bf(lo);
+            k[offset+j+64]=bf(hi);
+            v[offset+j]=float(src[1024+i*32]);
+            v[offset+j+64]=float(src[1024+i*32+64]);
+        }
     }
 }
 
@@ -143,6 +196,23 @@ __global__ void activate(const B* in,B* out,unsigned width) {
     out[row*width+col]=__float2bfloat16(__fdividef(a,1.f+expf(-a))*__bfloat162float(src[width]));
 }
 
+
+// After the last KV update only the final state of each prompt is read.
+__global__ void select_ends(const B* attention,const float* x,B* selected,float* residual,
+                            unsigned boundary,unsigned n) {
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    const unsigned row=blockIdx.y;
+    const unsigned src=(row ? n : boundary)-1;
+    selected[row*4096+i]=attention[src*4096+i];
+    if (i<2560) residual[row*2560+i]=x[src*2560+i];
+}
+
+__global__ void finish_ends(const B* add,const float* residual,float* x,unsigned boundary,unsigned n) {
+    const unsigned i=blockIdx.x*256+threadIdx.x;
+    const unsigned row=blockIdx.y;
+    const unsigned dst=(row ? n : boundary)-1;
+    x[dst*2560+i]=residual[row*2560+i]+float(add[row*2560+i]);
+}
 
 class Plan {
     muxrt::cuda::Bf16Gemm gemm;
@@ -170,7 +240,7 @@ public:
     }
 
     template<class Layer>
-    void run(const Layer& b, bool first, unsigned boundary, unsigned n, float eps, float theta,
+    void run(const Layer& b, bool first, bool last, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
              float* gate, float* up, B* scratch) {
@@ -202,25 +272,47 @@ public:
         if (first) post_rms<<<n,256>>>(x,b.input,norm,eps);
         else grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
-        rotate<<<dim3(n,40),128>>>(out,q,k,v,b.q_norm,b.k_norm,positions,32,eps,theta);
-        if (n==1 || (n==2 && boundary)) {
+        const bool span=boundary ? boundary>=16 && n-boundary>=16 : n>=16;
+        if (span && initialize)
+            coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
+        auto rotary=span ? rotate<true> : rotate<false>;
+        rotary<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta,
+                                         pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
+        const bool decode=n==1 || (n==2 && boundary);
+        if (decode) {
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
             check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
-                  static_cast<B*>(b.values),attention,8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
+                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention),8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
         } else {
             // Projections use all rows. Attention sees only contiguous rows
             // of one session and indexes its own page table.
             auto attend=[&](unsigned start,unsigned count) {
+                if (span) {
+                    check(muxrt::cuda::bf16_span_prefill(positions+start,pages,q+start*qd,
+                          static_cast<B*>(b.keys),static_cast<B*>(b.values),
+                          reinterpret_cast<B*>(attention)+start*qd,count,32,8));
+                    return;
+                }
                 check(muxrt::cuda::bf16_turn(positions+start,pages,q+start*qd,k+start*kd,v+start*kd,
                       static_cast<B*>(b.keys),static_cast<B*>(b.values),attention+start*qd,count,32,8,true));
             };
             if (boundary) attend(0,boundary);
             attend(boundary,n-boundary);
         }
-        project(b.o,attention,h,qd);
-        post_rms<true><<<n,256>>>(x,b.post,norm,eps,out);
+        const unsigned total=n;
+        const bool ends=last && boundary && span && b.o.bf16;
+        if (ends) {
+            // K and Q scratch are idle after attention. Keep both reductions
+            // on the tensor-core path, including when the prompts differ in length.
+            auto selected=reinterpret_cast<B*>(k);
+            select_ends<<<dim3(qd/256,2),256>>>(reinterpret_cast<B*>(attention),x,selected,q,boundary,n);
+            n=2;
+            project(b.o,selected,h,qd);
+        } else if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd);
+        else project(b.o,attention,h,qd);
+        post_rms<true><<<n,256>>>(ends ? q : x,b.post,norm,eps,out);
         project(b.gate,norm,2*inner,h);
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
@@ -233,7 +325,8 @@ public:
             activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
             project(b.down,middle,h,inner);
         }
-        combine<<<n*h/256,256>>>(out,x,n*h);
+        if (ends) finish_ends<<<dim3(h/256,2),256>>>(out,q,x,boundary,total);
+        else combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }
 };

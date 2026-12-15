@@ -109,8 +109,8 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
 
 // Keep a fixed tree for each graph width. Only active
 // segments contribute to the normalizer, in ascending segment order.
-template<unsigned Parts>
-__global__ void merge(const Position* pos,const float* parts,float* out) {
+template<unsigned Parts, class Output>
+__global__ void merge(const Position* pos,const float* parts,Output* out) {
     const unsigned h=blockIdx.x,d=threadIdx.x;
     pos+=blockIdx.y;
     out+=blockIdx.y*gridDim.x*128;
@@ -148,9 +148,10 @@ namespace muxrt::cuda {
 // pages. Position indices must be within the provisioned context.
 inline constexpr size_t split_elements(unsigned kv) { return size_t(kv)*4*8*132; }
 
+template<class Output=float>
 inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,const float* query,
                                      const float* k,const float* v,__nv_bfloat16* keys,
-                                     __nv_bfloat16* values,float* out,unsigned kv,unsigned context,
+                                     __nv_bfloat16* values,Output* out,unsigned kv,unsigned context,
                                      float* parts,size_t elements,cudaStream_t stream=nullptr,
                                      unsigned sequences=1) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||

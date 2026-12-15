@@ -183,10 +183,10 @@ public:
         prepare_heads<<<dim3(n,s.heads+s.kv),s.dim>>>(q,k,q_norm,k_norm,pos,s.heads,s.eps,s.theta);
     }
 
-    void block(const Block& b, unsigned n, unsigned boundary=0) {
+    void block(const Block& b, unsigned n, unsigned boundary=0, bool initialize=false) {
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window())
-            return full.run(b,&b==layers.data(),boundary,n,s.eps,s.theta,positions,pages,
+            return full.run(b,&b==layers.data(),&b==&layers.back(),initialize,boundary,n,s.eps,s.theta,positions,pages,
                             x,normalized,q,k,v,attention,gate,up,scratch);
 #endif
         unsigned h = s.hidden, qd = s.q_size(), kd = s.kv_size();
@@ -318,8 +318,10 @@ public:
                 } else initialize();
                 const bool cooperative = yield_hint.is_open() && n > scalar_limit &&
                     std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
+                const unsigned initial_layer=layer;
                 while (layer < layers.size()) {
-                    block(layers[layer++],n,rows.size()==2 ? rows[0].cache.pending : 0);
+                    block(layers[layer],n,rows.size()==2 ? rows[0].cache.pending : 0,layer==initial_layer);
+                    ++layer;
                     if (!cooperative || layer % 4 || layer == layers.size()) continue;
                     // Poll at completed layer groups, not while queueing the full
                     // prompt. Scratch is shared and can be reused by the next job.

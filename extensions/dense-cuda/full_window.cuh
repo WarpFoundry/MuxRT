@@ -335,13 +335,16 @@ public:
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
-            auto split=[&](auto dest,auto... store) {
+            auto split=[&](auto dest,auto... options) {
                 check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
                       static_cast<B*>(b.values),dest,8,Shape::context,reinterpret_cast<float*>(scratch),
-                      elements,nullptr,n,store...));
+                      elements,nullptr,n,options...));
             };
 #ifdef MUXRT_DENSE_NVFP4
-            if (fused) split(reinterpret_cast<unsigned char*>(attention),AttentionPack{b.o.fp4.global});
+            // Preserve the single-row reduction when a peer joins or exits.
+            // A BF16 rounding change here can flip a packed E2M1 code.
+            if (fused) split(reinterpret_cast<unsigned char*>(attention),AttentionPack{b.o.fp4.global},
+                             muxrt::cuda::DecodeSplit::fixed_eight);
             else
 #endif
                 split(reinterpret_cast<B*>(attention));

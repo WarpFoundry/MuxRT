@@ -172,12 +172,16 @@ namespace muxrt::cuda {
 // pages. Position indices must be within the provisioned context.
 inline constexpr size_t split_elements(unsigned kv) { return size_t(kv)*4*8*132; }
 
+// The same eight scratch slots per head support both policies.
+enum class DecodeSplit { by_width, fixed_eight };
+
 template<class Output=float,class Store=bf16_detail::ScalarStore>
 inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,const float* query,
                                      const float* k,const float* v,__nv_bfloat16* keys,
                                      __nv_bfloat16* values,Output* out,unsigned kv,unsigned context,
                                      float* parts,size_t elements,cudaStream_t stream=nullptr,
-                                     unsigned sequences=1,Store store={}) {
+                                     unsigned sequences=1,Store store={},
+                                     DecodeSplit policy=DecodeSplit::by_width) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||
         !kv || kv>65535 || !context || context>1024 || !sequences || sequences>2 ||
         elements<sequences*split_elements(kv))
@@ -191,7 +195,8 @@ inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,c
         bf16_detail::merge<parts_count><<<dim3(kv*4,sequences),128/Store::width,0,stream>>>(pos,parts,out,store);
         return cudaGetLastError();
     };
-    return sequences==1 ? launch(std::integral_constant<unsigned,8>{})
-                        : launch(std::integral_constant<unsigned,4>{});
+    if (sequences==1 || policy==DecodeSplit::fixed_eight)
+        return launch(std::integral_constant<unsigned,8>{});
+    return launch(std::integral_constant<unsigned,4>{});
 }
 } // namespace muxrt::cuda

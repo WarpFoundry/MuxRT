@@ -72,8 +72,14 @@ partition order. The CUDA backend supplies the reduction and the model
 plugin supplies the four-channel store. It rounds to BF16 before forming
 E2M1 codes and per-16-channel E4M3 scales. The output uses the existing
 attention buffer, separate from the partition scratch. This saves one
-packing launch per layer at both decode widths. BF16 uses the default
-scalar store.
+packing launch per layer at both decode widths.
+
+NVFP4 keeps eight attention partitions at both widths. Each active
+partition covers one 128-token tile. A peer leaving a long generation
+therefore preserves the single-row reduction before E2M1 packing.
+BF16 retains the scalar store and the width-dependent policy of eight
+partitions for one row and four for two. Both policies reserve the same
+scratch. Other projections and mixed prefill can still depend on shape.
 
 Build with CUDA and cuBLAS headers. The script looks in
 `$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK

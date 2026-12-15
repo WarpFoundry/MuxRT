@@ -163,7 +163,51 @@ void verify_pair(unsigned boundary, unsigned second) {
         check(cudaFree(p));
 }
 
+// Peer completion must not change the attention reduction on a live row.
+void verify_decode_width() {
+    constexpr unsigned K=2,H=4*K,D=128,T=1024;
+    constexpr size_t capacity=2*split_elements(K);
+    auto pos=alloc<Position>(2);
+    auto ids=alloc<uint32_t>(2*T/16);
+    auto q=alloc<float>(2*H*D);
+    auto key=alloc<float>(2*K*D);
+    auto value=alloc<float>(2*K*D);
+    auto k=alloc<B>(2*T*K*D);
+    auto v=alloc<B>(2*T*K*D);
+    auto parts=alloc<float>(capacity);
+    auto out=alloc<float>(2*H*D);
+    auto single=alloc<float>(2*H*D);
+    for(unsigned i=0;i<2*T/16;++i) ids[i]=2*T/16-i-1;
+    for(unsigned i=0;i<2*H*D;++i) q[i]=float(B(sinf(i*0.0243f)));
+    for(unsigned i=0;i<2*K*D;++i) {
+        key[i]=cosf(i*0.013f);
+        value[i]=sinf(i*0.051f);
+    }
+    for(unsigned i=0;i<2*T*K*D;++i) {
+        k[i]=B(cosf(i*0.0103f));
+        v[i]=B(sinf(i*0.0391f));
+    }
+    for(unsigned start:{0,127,128,511,512,639,640,767,768,895,896,1023}) {
+        pos[0]={0,start};
+        pos[1]={T/16,T-1-start};
+        check(bf16_split_decode(pos,ids,q,key,value,k,v,out,K,T,parts,capacity,nullptr,2,
+                                bf16_detail::ScalarStore{},DecodeSplit::fixed_eight));
+        for(unsigned r=0;r<2;++r)
+            check(bf16_split_decode(pos+r,ids,q+r*H*D,key+r*K*D,value+r*K*D,
+                                    k,v,single+r*H*D,K,T,parts,capacity));
+        check(cudaDeviceSynchronize());
+        if(std::memcmp(out,single,2*H*D*sizeof(float)))
+            throw std::runtime_error("decode attention changed with batch width");
+    }
+    for(auto ptr:{q,key,value,parts,out,single}) check(cudaFree(ptr));
+    check(cudaFree(k));
+    check(cudaFree(v));
+    check(cudaFree(pos));
+    check(cudaFree(ids));
+}
+
 int main() {
+    verify_decode_width();
     verify_pair(1,17);
     verify_pair(124,119);
     verify_pair(128,192);

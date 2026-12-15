@@ -14,6 +14,10 @@
 #if CUBLAS_VER_MAJOR >= 13 && CUDART_VERSION >= 13000
 #define MUXRT_DENSE_NVFP4
 #include <muxrt/nvfp4.cuh>
+#ifdef MUXRT_SM120_FP4
+#include <muxrt/nvfp4_decode.cuh>
+#define MUXRT_DENSE_FP4_TILES
+#endif
 #endif
 #endif
 
@@ -84,6 +88,17 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
+    enum class Tiles { none, qkv, both };
+    Tiles tiles=Tiles::none;
+    size_t tile_bytes() const {
+#ifdef MUXRT_DENSE_FP4_TILES
+        if (tiles!=Tiles::none) {
+            unsigned rows=q_size()+2*kv_size()+(tiles==Tiles::both ? 2*inner : 0);
+            return layers*muxrt::cuda::nvfp4::decode::bytes(rows,hidden);
+        }
+#endif
+        return 0;
+    }
     unsigned pair_layers=0;
     size_t pair_bytes() const {
 #ifdef MUXRT_DENSE_CUBLAS
@@ -142,7 +157,7 @@ struct Shape {
 #endif
         // Full-window readout reuses the gate buffer after the last MLP.
         const size_t scores = full_window() ? 0 : vocab;
-        return gemm + pair_bytes() + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
+        return gemm + tile_bytes() + pair_bytes() + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
             + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
 

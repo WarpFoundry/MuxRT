@@ -430,3 +430,32 @@ muxrt run paired-model/deploy.json
 Use grouped requests to exercise two-row decode. Run
 `python3 -m tests.plugins.native_pair_cache build/pair-plugins/qk-norm/worker "$BF" "$FP"`
 to verify memory accounting with both checkpoint directories.
+
+### Optional NVFP4 decode layouts
+
+The Qwen3-4B NVFP4 worker built with CUDA 13, cuBLASLt and the
+`compute_120f` image offers two SM120 layouts. The host accounts for
+the original 4,462 MiB resident plan and the existing work and runtime
+grants before selecting any additional storage.
+
+| Layout | Cached projections | Total resident MiB |
+|---|---|---:|
+| Base | None | 4,462 |
+| `fp4-qkv` | Q, K and V | 4,766 |
+| `fp4-qkv-gate` | Q, K, V, gate and up | 5,728 |
+
+The CUDA plugin packs a second view of each selected matrix at load.
+One warp consumes a 16 by 64 tile with 512 bytes of unchanged FP4 codes
+and 64 bytes of unchanged group scales. The kernel broadcasts one or
+two activation rows into the eight columns of a block-scaled matrix
+instruction. Only the matching accumulator columns are written. Both
+graph widths share the same view. Ordinary prefill, output and down
+projections still use the original cuBLASLt plan. The checkpoint and
+its quantization parameters remain unchanged. When the worker has no
+tile grant it uses the original projections throughout.
+
+The layout was checked against the operand mapping in CUTLASS 4.5.0
+`cute/atom/mma_traits_sm120.hpp` and the SM120 block-scaled instruction
+form in `cute/arch/mma_sm120.hpp`. The worker builds without CUTLASS.
+Run `python3 -m tests.plugins.native_paged_attention` to compare the
+resulting BF16 projection bits to cuBLASLt at both widths on SM120.

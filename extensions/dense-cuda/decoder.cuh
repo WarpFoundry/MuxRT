@@ -20,6 +20,7 @@ struct LinearWeight {
     const float* scales = nullptr;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Weight fp4{};
+    const unsigned* tiles=nullptr;
 #endif
     Projection to(float* output, unsigned channels) const {
         return {bf16,output,channels,codes,scales};
@@ -133,12 +134,32 @@ public:
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) full.prepare(layers,pool);
-        if (s.pair_layers) {
+        if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
             check(cudaGetDevice(&device));
             check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
             check(cudaDeviceGetAttribute(&minor,cudaDevAttrComputeCapabilityMinor,device));
-            require(major==12 && minor==0,"BF16 pair cache requires SM120");
+            require(major==12 && minor==0,"decode cache requires SM120");
+        }
+#ifdef MUXRT_DENSE_FP4_TILES
+        if (s.tile_bytes()) {
+            namespace tile=muxrt::cuda::nvfp4::decode;
+            auto* dst=static_cast<unsigned*>(pool.take(s.tile_bytes(),"NVFP4 decode tiles"));
+            auto cache=[&](LinearWeight& w,unsigned rows) {
+                w.tiles=dst;
+                tile::arrange<2560><<<rows*40/64,128>>>(
+                    reinterpret_cast<const unsigned*>(w.fp4.codes),
+                    reinterpret_cast<const unsigned*>(w.fp4.scales),dst);
+                check(cudaGetLastError());
+                dst+=tile::bytes(rows,s.hidden)/sizeof(unsigned);
+            };
+            for(auto& b:layers) {
+                cache(b.q,s.q_size()+2*s.kv_size());
+                if (s.tiles==Shape::Tiles::both) cache(b.gate,2*s.inner);
+            }
+        }
+#endif
+        if (s.pair_layers) {
             auto* base=static_cast<unsigned*>(pool.take(s.pair_bytes(),"BF16 paired gate cache"));
             const unsigned tiles=2*s.inner*s.hidden/256;
             for (unsigned i=0;i<s.pair_layers;++i) {
@@ -182,6 +203,7 @@ public:
         if (s.full_window()) {
             info["kv_dtype"]="BF16";
             info["projection_plan"]="full-window";
+            if (s.tile_bytes()) info["fp4_tile_bytes"]=s.tile_bytes();
             if (s.pair_layers) {
                 info["bf16_pair_layers"]=s.pair_layers;
                 info["bf16_pair_bytes"]=s.pair_bytes();

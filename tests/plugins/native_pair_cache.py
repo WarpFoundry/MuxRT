@@ -47,7 +47,12 @@ def verify(worker, bf16, nvfp4):
                 raise ValueError("cache changed deployment limits")
         for count in (0, -1, 37, True, 1.5, "36"):
             inspect(bf16, count, invalid=True)
-        if inspect(nvfp4) != inspect(nvfp4, 36):
+        fp = inspect(nvfp4)
+        if fp["worker_options"]["muxrt_resident_layouts"] != [
+                dict(id="fp4-qkv", extra_mib=304, requires=["sm_120"]),
+                dict(id="fp4-qkv-gate", extra_mib=1266, requires=["sm_120"])]:
+            raise ValueError("incorrect NVFP4 layout offers")
+        if fp["resident_mib"]["$device"] != 4462 or fp != inspect(nvfp4, 36):
             raise ValueError("NVFP4 cache reservation changed")
 
 

@@ -372,10 +372,22 @@ public:
         const bool span=!decode;
 #ifdef MUXRT_DENSE_NVFP4
         const bool fused=decode && b.q.fp4.codes;
+        auto packed_input=[&](const auto& w,unsigned rows) {
+#ifdef MUXRT_DENSE_FP4_TILES
+            if (w.tiles) {
+                namespace tile=muxrt::cuda::nvfp4::decode;
+                auto launch=n==1 ? tile::product<h,1> : tile::product<h,2>;
+                auto codes=reinterpret_cast<const unsigned*>(scratch);
+                launch<<<rows/32,64>>>(w.tiles,codes,codes+n*h/8,w.fp4.alpha,out,rows);
+                return;
+            }
+#endif
+            fp4.packed_product(w.fp4,out,rows,h,n,reinterpret_cast<unsigned char*>(scratch));
+        };
         if (fused) {
             if (first) post_rms<false,true><<<n,256>>>(x,b.input,scratch,eps,nullptr,b.q.fp4.global);
             else if (initialize) grouped_rms<false,true><<<n,512>>>(x,b.input,scratch,eps,nullptr,b.q.fp4.global);
-            fp4.packed_product(b.q.fp4,out,qd+2*kd,h,n,reinterpret_cast<unsigned char*>(scratch));
+            packed_input(b.q,qd+2*kd);
         } else
 #endif
         {
@@ -433,7 +445,7 @@ public:
 #ifdef MUXRT_DENSE_NVFP4
         if (fused) {
             post_rms<true,true><<<n,256>>>(x,b.post,scratch,eps,out,b.gate.fp4.global);
-            fp4.packed_product(b.gate.fp4,out,2*inner,h,n,reinterpret_cast<unsigned char*>(scratch));
+            packed_input(b.gate,2*inner);
         } else
 #endif
         {

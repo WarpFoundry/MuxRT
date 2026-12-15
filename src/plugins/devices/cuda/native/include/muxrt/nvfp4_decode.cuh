@@ -1,0 +1,59 @@
+#pragma once
+#include "nvfp4.cuh"
+
+namespace muxrt::cuda::nvfp4::decode {
+// One 16x64 tile holds 512 bytes of E2M1 codes in MMA register order
+// and four E4M3 scales per output row. No values are requantized.
+inline constexpr unsigned tile_words=144;
+inline constexpr size_t bytes(unsigned rows,unsigned k) {
+    return size_t(rows)*k/(16*64)*tile_words*sizeof(unsigned);
+}
+
+template<unsigned K>
+__global__ void arrange(const unsigned* codes,const unsigned* scales,unsigned* tiles) {
+    static_assert(K%64==0);
+    unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4;
+    unsigned tile=(blockIdx.x*blockDim.x+threadIdx.x)/32;
+    unsigned step=tile%(K/64), row=tile/(K/64)*16+g;
+    auto p=codes+row*(K/8)+step*8+c;
+    auto dst=tiles+tile*tile_words;
+    reinterpret_cast<uint4*>(dst)[lane]=make_uint4(p[0],p[K],p[4],p[K+4]);
+    if(c<2) dst[128+g+8*c]=scales[scale_slot(row+8*c,step*4,K/16)/4];
+}
+
+// The first pair of accumulator columns corresponds to the two independent
+// requests. Broadcast a single input across all columns for width one.
+template<unsigned K,unsigned Width>
+__global__ void product(const unsigned* tiles,const unsigned* x,const unsigned* scales,
+                        float alpha,__nv_bfloat16* out,unsigned rows) {
+#if __CUDA_ARCH__ == 1200
+    static_assert((Width==1 || Width==2) && K%64==0);
+    unsigned lane=threadIdx.x%32,c=lane%4,g=lane/4;
+    unsigned warp=(blockIdx.x*blockDim.x+threadIdx.x)/32;
+    unsigned row=warp*16+g;
+    float d[4]={};
+    x+=(g%Width)*(K/8)+c;
+    scales+=(g%Width)*4;
+    #pragma unroll
+    for(unsigned i=0;i<K/64;++i) {
+        auto p=tiles+(warp*(K/64)+i)*tile_words;
+        uint4 a=reinterpret_cast<const uint4*>(p)[lane];
+        unsigned sa=p[128+g+8*(c%2)],sb=scales[i*128];
+        asm volatile("mma.sync.aligned.m16n8k64.row.col.kind::mxf4nvf4.block_scale.scale_vec::4X.f32.e2m1.e2m1.f32.ue4m3 "
+            "{%0,%1,%2,%3},{%4,%5,%6,%7},{%8,%9},{%0,%1,%2,%3},{%10},{0,0},{%11},{0,0};"
+            : "+f"(d[0]),"+f"(d[1]),"+f"(d[2]),"+f"(d[3])
+            : "r"(a.x),"r"(a.y),"r"(a.z),"r"(a.w),"r"(x[i*8]),"r"(x[i*8+4]),"r"(sa),"r"(sb));
+    }
+    if(!c) {
+        out[row]=__nv_bfloat16(d[0]*alpha);
+        out[row+8]=__nv_bfloat16(d[2]*alpha);
+        if constexpr(Width==2) {
+            out[row+rows]=__nv_bfloat16(d[1]*alpha);
+            out[row+8+rows]=__nv_bfloat16(d[3]*alpha);
+        }
+    }
+#else
+    asm volatile("trap;");
+#endif
+}
+} // namespace muxrt::cuda::nvfp4::decode

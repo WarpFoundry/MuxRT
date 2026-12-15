@@ -49,3 +49,17 @@ if __name__ == "__main__":
                                 ROOT / "extensions/dense-cuda/tests/nvfp4_norm.cu",
                                 "-ldl", "-o", exe], check=True)
                 subprocess.run([exe], check=True)
+                # Block-scaled MMA needs the family-specific PTX target.
+                capability = subprocess.check_output(
+                    ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
+                    text=True).splitlines()
+                probe = subprocess.run([nvcc()[0], "-arch=compute_120f", "-E", "-x", "cu",
+                                        os.devnull], capture_output=True)
+                if capability == ["12.0"] and probe.returncode == 0:
+                    exe = Path(tmp) / "nvfp4_decode"
+                    flags = [arg for arg in nvcc() if arg != "-arch=native"]
+                    subprocess.run([*flags, "-gencode", "arch=compute_120f,code=compute_120f",
+                                    "--default-stream", "per-thread", "-I", sdk,
+                                    ROOT / "tests/fixtures/native_pages/nvfp4_decode.cu",
+                                    "-ldl", "-o", exe], check=True)
+                    subprocess.run([exe], check=True)

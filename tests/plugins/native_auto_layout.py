@@ -50,19 +50,20 @@ def verify(binary, bf16, nvfp4):
             subprocess.run([binary, "import", path, root/name], check=True, stdout=subprocess.DEVNULL)
         full = ("gate-cache-36", 11293, 16)
         half = ("gate-cache-18", 9997, 16)
-        fp = (None, 4462, 16)
+        fp = ("fp4-qkv-gate", 5728, 16)
+        small = ("fp4-qkv", 4766, 16)
         first, = run(binary, root/"bf/deploy.json", {a: full}, [a])
         second, = run(binary, root/"fp/deploy.json", {b: fp}, [b])
         mixed = root/"mixed.json"
         mixed.write_text(json.dumps(dict(models=[
             dict(path=name+"/package", device="gpu", prewarm=False) for name in ("bf", "fp")
         ])))
-        outputs = run(binary, mixed, {a: half, b: fp}, [a, b, a, b])
+        outputs = run(binary, mixed, {a: half, b: small}, [a, b, a, b])
         if outputs != [first, second, first, second]:
             raise ValueError("co-residency changed generated tokens")
         return dict(version=subprocess.check_output([binary, "--version"], text=True).strip(),
                     worker=sha256((root/"bf/package/worker").read_bytes()).hexdigest(),
-                    isolated={a: full, b: fp}, mixed={a: half, b: fp}, tokens=outputs)
+                    isolated={a: full, b: fp}, mixed={a: half, b: small}, tokens=outputs)
 
 
 if __name__ == "__main__":

@@ -3,38 +3,50 @@
 namespace dense {
 // Inspection has no CUDA context. Advertise only equivalent optional
 // layouts, with the same rounding as the fixed-pool admission budget.
-static constexpr unsigned levels[]={18,36};
-static std::string layout(unsigned n) {
-    return "gate-cache-"+std::to_string(n);
-}
+struct Layout {
+    const char* id;
+    unsigned pair_layers;
+    Shape::Tiles tiles;
+    void apply(Shape& s) const {
+        s.pair_layers=pair_layers;
+        s.tiles=tiles;
+    }
+};
 
-static bool automatic(const Shape& shape,const Json& plugin) {
-    return !plugin.contains("bf16_pair_layers") && !shape.fp4 && shape.full_window();
+static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
+    using Tiles=Shape::Tiles;
+    if (!shape.full_window()) return {};
+    if (shape.fp4) {
+#ifdef MUXRT_DENSE_FP4_TILES
+        return {{"fp4-qkv",0,Tiles::qkv},{"fp4-qkv-gate",0,Tiles::both}};
+#else
+        return {};
+#endif
+    }
+    if (plugin.contains("bf16_pair_layers")) return {};
+    return {{"gate-cache-18",18,Tiles::none},{"gate-cache-36",36,Tiles::none}};
 }
 
 static Json inspect(const fs::path& root,const Json& plugin) {
     Checkpoint cp(root,plugin);
     auto result=cp.describe(muxrt::CudaFixedPool::resident_mib);
-    if (automatic(cp.shape,plugin)) {
+    for (auto layout:layouts(cp.shape,plugin)) {
         auto& target=result["target"];
         auto base=target.at("resident_mib").at("$device").get<uint64_t>();
-        for(unsigned n:levels) {
-            cp.shape.pair_layers=n;
-            auto cached=cp.describe(muxrt::CudaFixedPool::resident_mib);
-            auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
-            target["worker_options"]["muxrt_resident_layouts"].push_back({
-                {"id",layout(n)},{"extra_mib",total-base},{"requires",{"sm_120"}}});
-        }
+        layout.apply(cp.shape);
+        auto cached=cp.describe(muxrt::CudaFixedPool::resident_mib);
+        auto total=cached.at("target").at("resident_mib").at("$device").get<uint64_t>();
+        target["worker_options"]["muxrt_resident_layouts"].push_back({
+            {"id",layout.id},{"extra_mib",total-base},{"requires",{"sm_120"}}});
     }
     return result;
 }
 
 static void select_layout(Shape& shape,const Json& plugin,const Json& options) {
     if (!options.contains("muxrt_resident_layout")) return;
-    require(automatic(shape,plugin),"unexpected resident layout for this checkpoint");
-    for(unsigned n:levels) {
-        if (options.at("muxrt_resident_layout")==layout(n)) {
-            shape.pair_layers=n;
+    for(auto layout:layouts(shape,plugin)) {
+        if (options.at("muxrt_resident_layout")==layout.id) {
+            layout.apply(shape);
             return;
         }
     }

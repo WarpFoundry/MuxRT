@@ -32,14 +32,15 @@ __global__ void encode(const B* original,unsigned* packed,unsigned tiles,unsigne
         packed[tile*96+lane+j*32]=raw ? a[j] : code[j]|(((code[3]>>(j*4))&0x000f000f)<<12);
 }
 
-template<unsigned K,unsigned Rows,unsigned Lanes=16>
+template<unsigned K,unsigned Rows,unsigned Lanes=16,unsigned Inputs=1>
 __global__ void product(const unsigned* packed,const B* original,const B* x,B* y) {
     static_assert((Lanes==16 || Lanes==32) && K%(8*Lanes)==0);
     const unsigned tid=blockIdx.x*blockDim.x+threadIdx.x;
     const unsigned row=tid/Lanes,lane=tid%Lanes;
     constexpr unsigned steps=K/(8*Lanes);
     const unsigned base=tid/32*steps;
-    float sum=0;
+    static_assert(Inputs==1 || Inputs==2);
+    float sum[Inputs]={};
     #pragma unroll 4
     for(unsigned i=0;i<steps;++i) {
         unsigned col=i*8*Lanes+lane;
@@ -55,12 +56,21 @@ __global__ void product(const unsigned* packed,const B* original,const B* x,B* y
         }
         #pragma unroll
         for(unsigned j=0;j<4;++j) {
-            sum=__fmaf_rn(__uint_as_float(a[j]<<16),float(x[col+2*j*Lanes]),sum);
-            sum=__fmaf_rn(__uint_as_float(a[j]&0xffff0000),float(x[col+(2*j+1)*Lanes]),sum);
+            float lo=__uint_as_float(a[j]<<16),hi=__uint_as_float(a[j]&0xffff0000);
+            #pragma unroll
+            for(unsigned r=0;r<Inputs;++r) {
+                auto v=x+r*K+col+2*j*Lanes;
+                sum[r]=__fmaf_rn(lo,float(v[0]),sum[r]);
+                sum[r]=__fmaf_rn(hi,float(v[Lanes]),sum[r]);
+            }
         }
     }
     #pragma unroll
-    for(int step=Lanes/2;step;step/=2) sum+=__shfl_xor_sync(0xffffffff,sum,step);
-    if(!lane) y[row]=B(sum);
+    for(unsigned r=0;r<Inputs;++r) {
+        #pragma unroll
+        for(int step=Lanes/2;step;step/=2)
+            sum[r]+=__shfl_xor_sync(0xffffffff,sum[r],step);
+        if(!lane) y[r*Rows+row]=B(sum[r]);
+    }
 }
 } // namespace muxrt::cuda::bf16_rows

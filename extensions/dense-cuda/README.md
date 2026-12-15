@@ -19,6 +19,12 @@ The device kernels retain original BF16 matrices for GEMM and cache
 can be reconstructed from 12 bits. Other tiles read the last pair per
 lane from the original weights. This preserves all BF16 weight bits.
 The 16-lane and 32-lane reductions can differ numerically from GEMM.
+Two independent decode rows share each loaded tile with separate FP32
+sums. Both batch widths use eight attention partitions. A two-token
+prompt still uses causal span attention. Grouped RMSNorm rounds the
+normalized value to BF16 before applying its learned weight. See the
+[paired validation](../../replays/evidence/agent-mix/small-window/validation/README.md)
+for the current quality and performance limits.
 See the [local comparison](../../replays/evidence/agent-mix/small-window/README.md)
 for memory, speed and answer changes. Reimport local weights to update
 the checkpoint's plan and worker.

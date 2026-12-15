@@ -22,28 +22,32 @@ template<class T> T* allocate(size_t n) {
 template<unsigned K,unsigned N,unsigned Lanes>
 void verify() {
     constexpr unsigned count=N*K/256;
-    auto w=allocate<B>(N*K),x=allocate<B>(K),y=allocate<B>(N);
+    auto w=allocate<B>(N*K),x=allocate<B>(2*K),y=allocate<B>(2*N),solo=allocate<B>(2*N);
     auto cache=allocate<unsigned>(count*97);
     std::mt19937 rng(148);
     for(unsigned i=0;i<N*K;++i) {
         unsigned short bits=0x3600+(rng()%2048)+(rng()%2)*32768;
         std::memcpy(w+i,&bits,2);
     }
-    for(unsigned i=0;i<K;++i) x[i]=B(std::sin(i*0.7f));
+    for(unsigned i=0;i<2*K;++i) x[i]=B(std::sin(i*0.7f));
     for(unsigned r=0;r<N;r+=11) {
         w[r*K+3]=B(0.f);
         w[(r+1)*K-1]=B(-1.f);
     }
     rows::encode<Lanes><<<count/4,128>>>(w,cache,count,K);
-    rows::product<K,N,Lanes><<<N*Lanes/128,128>>>(cache,w,x,y);
+    for(unsigned r=0;r<2;++r)
+        rows::product<K,N,Lanes><<<N*Lanes/128,128>>>(cache,w,x+r*K,solo+r*N);
+    rows::product<K,N,Lanes,2><<<N*Lanes/128,128>>>(cache,w,x,y);
     check(cudaDeviceSynchronize());
+    if (std::memcmp(solo,y,2*N*sizeof(B)))
+        throw std::runtime_error("paired reduction differs from solo");
     unsigned raw=0;
     for(unsigned i=0;i<count;++i) raw+=cache[count*96+i];
     if (!raw || raw>=count) throw std::runtime_error("missing tile category");
-    for(unsigned r=0;r<N;++r) {
+    for(unsigned r=0;r<2*N;++r) {
         float sum[Lanes]={};
         for(unsigned i=0;i<K;++i)
-            sum[i%Lanes]=std::fma(float(w[r*K+i]),float(x[i]),sum[i%Lanes]);
+            sum[i%Lanes]=std::fma(float(w[(r%N)*K+i]),float(x[(r/N)*K+i]),sum[i%Lanes]);
         for(unsigned step=Lanes/2;step;step/=2)
             for(unsigned j=0;j<step;++j) sum[j]+=sum[j+step];
         B expected=B(sum[0]);
@@ -52,7 +56,7 @@ void verify() {
     }
     std::printf("%u x %u lanes=%u raw=%u/%u\n",N,K,Lanes,raw,count);
     check(cudaFree(cache));
-    for(auto ptr:{w,x,y}) check(cudaFree(ptr));
+    for(auto ptr:{w,x,y,solo}) check(cudaFree(ptr));
 }
 
 int main() {

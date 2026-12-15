@@ -98,9 +98,10 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     if (d<Hidden) {
         B weights[8], values[8];
         uint4 packed=*reinterpret_cast<const uint4*>(weight+d);
+        // The 0.6B plan casts the normalized activation before the learned BF16 scale.
         memcpy(weights,&packed,16);
         #pragma unroll
-        for (int i=0;i<8;++i) values[i]=B(v[i]*scale*float(weights[i]));
+        for (int i=0;i<8;++i) values[i]=B((Hidden==1024 ? bf(v[i]*scale) : v[i]*scale)*float(weights[i]));
 #ifdef MUXRT_DENSE_NVFP4
         if constexpr(Pack) return pack_norm(y,values,d,global);
 #endif
@@ -266,6 +267,11 @@ public:
         gemm.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace"),full_reduction);
     }
 
+    template<unsigned Rows,unsigned Columns>
+    struct ProjectionSize {
+        static constexpr unsigned rows=Rows, columns=Columns;
+    };
+
     // BF16 Qwen3-0.6B. Two query heads share each KV head.
     template<class Layer>
     void small(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
@@ -276,24 +282,30 @@ public:
         auto out=reinterpret_cast<B*>(up);
         auto context=reinterpret_cast<B*>(attention);
         auto keys=static_cast<B*>(b.keys), values=static_cast<B*>(b.values);
-        auto product=[&](const auto& w,const B* input,unsigned rows,unsigned columns) {
-            if (n==1 && columns==h)
-                muxrt::cuda::bf16_vector_product<h><<<rows/2,32>>>(w.bf16,input,out);
-            else if (n==1 && columns==qd)
-                muxrt::cuda::bf16_vector_product<qd><<<rows/2,32>>>(w.bf16,input,out);
+        // A two-token prompt has a causal dependency. Only independent
+        // decode rows can reuse the one-row weight traversal.
+        const bool decode=n==(boundary ? 2 : 1);
+        auto project=[&](const auto& w,const unsigned* cache,const B* input,auto shape) {
+            constexpr unsigned rows=decltype(shape)::rows, columns=decltype(shape)::columns;
+            constexpr unsigned lanes=columns==inner ? 32 : 16;
+            if (decode && cache) {
+                namespace tiles=muxrt::cuda::bf16_rows;
+                auto launch=n==1 ? tiles::product<columns,rows,lanes,1>
+                                 : tiles::product<columns,rows,lanes,2>;
+                launch<<<rows*lanes/128,128>>>(cache,w.bf16,input,out);
+            } else if (n==1 && columns!=inner)
+                muxrt::cuda::bf16_vector_product<columns><<<rows/2,32>>>(w.bf16,input,out);
             else gemm.product(w.bf16,input,out,rows,columns,n);
         };
         if (first || initialize)
             grouped_rms<false,false,false,h><<<n,128>>>(x,b.input,norm,eps);
-        namespace tiles=muxrt::cuda::bf16_rows;
-        if (n==1 && b.pair_q)
-            tiles::product<h,4096><<<4096/8,128>>>(b.pair_q,b.q.bf16,norm,out);
-        else product(b.q,norm,4096,h);
-        if (n==(boundary ? 2 : 1)) {
+        project(b.q,b.pair_q,norm,ProjectionSize<4096,h>{});
+        if (decode) {
             rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
                 positions,eps,rotary);
             check(muxrt::cuda::bf16_split_decode<2>(positions,pages,q,k,v,keys,values,
-                context,8,Shape::context,stage,Shape::context*Shape::sessions*qd/2,nullptr,n));
+                context,8,Shape::context,stage,Shape::context*Shape::sessions*qd/2,nullptr,n,
+                muxrt::cuda::bf16_detail::ScalarStore{},muxrt::cuda::DecodeSplit::fixed_eight));
         } else {
             append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
                 positions,eps,rotary,pages,keys,values);
@@ -304,19 +316,12 @@ public:
             check(muxrt::cuda::bf16_span_prefill(positions,pages,norm,keys,values,
                                                  context,n,16,8,nullptr,boundary));
         }
-        if (n==1 && b.pair_o)
-            tiles::product<qd,h><<<h/8,128>>>(b.pair_o,b.o.bf16,context,out);
-        else product(b.o,context,h,qd);
+        project(b.o,b.pair_o,context,ProjectionSize<h,qd>{});
         grouped_rms<true,false,false,h><<<n,128>>>(x,b.post,norm,eps,out);
-        if (n==1 && b.pair_gate)
-            tiles::product<h,2*inner><<<2*inner/8,128>>>(
-                b.pair_gate,b.gate.bf16,norm,out);
-        else product(b.gate,norm,2*inner,h);
+        project(b.gate,b.pair_gate,norm,ProjectionSize<2*inner,h>{});
         packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
                                                       reinterpret_cast<uint4*>(norm));
-        if (n==1 && b.pair_down)
-            tiles::product<inner,h,32><<<h/4,128>>>(b.pair_down,b.down.bf16,norm,out);
-        else product(b.down,norm,h,inner);
+        project(b.down,b.pair_down,norm,ProjectionSize<h,inner>{});
         if (next) grouped_rms<true,false,false,h><<<n,128>>>(x,next,norm,eps,out);
         else combine<true><<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());

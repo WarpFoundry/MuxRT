@@ -2,6 +2,12 @@
 
 ## Qwen3-0.6B BF16
 
+The [paired row cache results](../replays/evidence/agent-mix/small-window/validation/README.md)
+show higher incoming prefill and ongoing decode rates than vLLM on
+three paired panels. MuxRT retained all 64 vLLM successes across 192
+requests. Compared with c14e0df9 it gained two answers on the third
+panel and lost lookup/8 on the second. The third panel informed tuning.
+
 The [residual rounding replay](../replays/evidence/agent-mix/small-window/residual/README.md)
 recovered lookup/8 and retained all correct answers from both earlier
 workers and vLLM. Both 0.6B serial runs exceeded vLLM prefill and decode

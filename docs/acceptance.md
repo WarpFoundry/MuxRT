@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [live projection replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/live/README.md)
+used identical NVFP4 activations and weights for 751-token prompts.
+Changing only the external down projection scheduler removed 1,583
+BF16 differences. Applying Stream-K results gained one answer and lost
+another. The production plan and strict accuracy gate remain unchanged.
+
 The [per-layer NVFP4 replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/causal/README.md)
 found 705 packed differences across 9,088 normalization sites. A single
 changed code altered the tenth generated token in a sorting problem.

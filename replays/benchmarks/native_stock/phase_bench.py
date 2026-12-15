@@ -104,16 +104,21 @@ def run(args, temp):
         if args.engine == "vllm":
             command.append("--audit-config")
     monitor = Monitor()
-    if args.pair_panel:
+    if args.pair_panel or args.single_panel:
         result["output_length"] = 1 if args.first_token else 64
-        raw = args.pair_panel.read_bytes()
+        raw = (args.pair_panel or args.single_panel).read_bytes()
         panel = json.loads(raw)
         if panel["tokenizer"] != files["tokenizer.json"]:
             raise ValueError("tokenizer mismatch")
         prompts = [(item["id"],item["tokens"],None) for item in panel["rows"]]
-        if (not prompts or len(prompts)%2 or any(not 0<len(ids)<=1024-result["output_length"] for _,ids,_ in prompts)
+        if (not prompts or (args.pairs and len(prompts)%2)
+                or any(not 0<len(ids)<=1024-result["output_length"] for _,ids,_ in prompts)
                 or len({key for key,_,_ in prompts}) != len(prompts)):
-            raise ValueError("expected unique prompts in pairs within the 1024-token context")
+            raise ValueError("expected unique prompts within the 1024-token context and complete pairs when paired")
+        if args.single_panel:
+            if len(prompts) != 16:
+                raise ValueError("single-session timing expects 16 prompts")
+            result["concurrency"] = 1
         result["panel"] = sha256(raw).hexdigest()
     else:
         prompts = fixture("native")
@@ -181,6 +186,8 @@ if __name__ == "__main__":
             parser.add_argument(key, type=Path)
         parser.add_argument("--pairs", action="store_true", help="submit consecutive prompts in pairs")
         parser.add_argument("--first-token", action="store_true", help="record only the first token of each panel item")
+        parser.add_argument("--single-panel", type=Path,
+                            help="replay a 16-prompt timing panel one request at a time")
         parser.add_argument("--pair-panel", type=Path,
                             help="submit a tokenized sequence panel in pairs instead of the timing fixture")
         parser.add_argument("--repeats", type=int, default=3)
@@ -193,6 +200,8 @@ if __name__ == "__main__":
         reduction_argument(parser)
         args = parser.parse_args()
         check_reduction(parser,args)
+        if args.single_panel and (args.pairs or args.pair_panel or not args.audit_config):
+            parser.error("--single-panel requires --audit-config and single-session execution")
         if args.first_token and not args.pair_panel:
             parser.error("--first-token requires --pair-panel")
         if args.pair_panel and not (args.pairs and args.audit_config):

@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Single and paired Qwen3-4B inference
+
+The [rc37 comparison](../replays/evidence/agent-mix/long-prefill/README.md)
+closes the rc35 latency gap for two 960-token prompts and verifies the
+short-prompt fix against single-session vLLM outputs. All six measured
+prefill and decode medians improved on this GPU. Paired BF16 decode
+gains of 0.14–0.38% remain too small to establish a stable advantage.
+Quality scores match within each precision and fall with NVFP4.
+
 ## Blackwell prefill and mixed prompt lengths
 
 The [rc35 comparison](../replays/evidence/agent-mix/blackwell-pairs/README.md)

@@ -65,6 +65,33 @@ scheduler accept token IDs and return token IDs. Use the matching tokenizer.
 Multiple deployment rows can share the service on one GPU. Stop the foreground
 service with Ctrl+C. Use a private socket directory.
 
+### Run two checkpoints on one GPU
+
+From the extracted archive, start with a new directory and two local
+checkpoints. This example keeps both models resident while processing
+two requests. Each input encodes “The capital of France is” with the
+corresponding tokenizer.
+
+```sh
+mkdir -m 700 pair
+bin/muxrt import ~/models/Qwen3-0.6B pair/first
+bin/muxrt import ~/models/SmolLM2-135M-Instruct pair/second
+cat > pair/deploy.json <<'JSON'
+{"models":[
+  {"path":"first/package","device":"gpu","prewarm":true},
+  {"path":"second/package","device":"gpu","prewarm":true}
+]}
+JSON
+bin/muxrt run pair/deploy.json <<'JOBS'
+{"id":"a","model":"Qwen3-0.6B","task":"generate","input":{"input_ids":[785,6722,315,9625,374],"max_new_tokens":8}}
+{"id":"b","model":"SmolLM2-135M-Instruct","task":"generate","input":{"input_ids":[504,3575,282,4649,314],"max_new_tokens":8}}
+JOBS
+```
+
+Match replies by request ID. To keep both instances available after the
+input stream closes, start `bin/muxrt serve pair/deploy.json pair/muxrt.sock`
+instead of the one-shot run. Use a private directory for the socket.
+
 ## Change plugins
 
 Each directory under `plugins/` contains a profile and an executable named

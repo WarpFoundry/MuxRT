@@ -43,7 +43,7 @@ def mixed_times(row, prompt, cap, incoming):
     return times
 
 
-def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None):
+def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None, request_cap=0):
     replacement = name.endswith(("final", "vllm-256"))
     folder = candidate if candidate and replacement else ROOT.parent/"staggered"
     if controls and "vllm" in name:
@@ -60,7 +60,7 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, con
         raise ValueError("different prompts")
     stock = "vllm" in name
     mixed = name.endswith("final") or name == "timing-128"
-    chunk = 128 if name == "timing-128" else 0
+    chunk = 128 if name == "timing-128" else request_cap if mixed else 0
     if stock:
         suffix = name.split("vllm")[-1]
         cap = {"-0": 2048, "": 128, "-128": 128, "-256": 256, "-320": 320}[suffix]
@@ -88,7 +88,7 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, con
             if stock:
                 times = row["times"]
             elif mixed:
-                times = mixed_times(row, len(ids), bf16_cap if mode == "bf16" else chunk or 320, j)
+                times = mixed_times(row, len(ids), chunk or (bf16_cap if mode == "bf16" else 320), j)
             else:
                 times = events(row, len(ids), length)
             if (row["id"] != 2*i+j+1 or len(row["tokens"]) != length or len(times) != length

@@ -10,12 +10,17 @@ from time import sleep
 from staggered_panel import identity, inputs, schedule, schedule_digest
 
 
-def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False):
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False,
+        solo=False):
+    if solo and (mixed or quality or staggered or holdout):
+        raise ValueError("solo requires a standalone timing run")
     if quality and not staggered:
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
     panel = schedule(model, quality, holdout=holdout)
+    if solo:
+        panel = [[b] for _, b in panel]
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"model"
         subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
@@ -30,7 +35,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                       device=sha256(device.encode()).hexdigest(), tokenizer=tokenizer,
                       layout=plan["options"]["muxrt_resident_layout"], resident=plan["resident_mib"][device],
                       slice_ms=catalog.get("step_slice_ms"), prompts=prompts, trials=[])
-        if staggered:
+        if staggered or solo:
             if quality:
                 del result["prompts"]
             result.update(identity(model), chunk=chunk, mixed=mixed, schedule=schedule_digest(panel),
@@ -54,11 +59,19 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                 return dict(id=int(row["id"]), accepted=row["request_accepted_us"],
                             tokens=row["ok"]["token_ids"], trace=trace)
 
-            if not staggered:
+            if not (staggered or solo):
                 send(0, prompts[1], 4)
                 read()
-            cases = [panel[0]]+panel if staggered else panel
-            for i, (a,b) in enumerate(cases, -1 if staggered else 0):
+            warm = staggered or solo
+            cases = [panel[0]]+panel if warm else panel
+            for i, case in enumerate(cases, -1 if warm else 0):
+                if solo:
+                    send(i+1, *case[0])
+                    row = read()
+                    if i >= 0:
+                        result["trials"].append([row])
+                    continue
+                a, b = case
                 send(2*i+1, *a)
                 sleep(0.110)
                 send(2*i+2, *b)
@@ -79,6 +92,7 @@ if __name__ == "__main__":
                         help="warm the full pair and record GPU and checkpoint hashes")
     parser.add_argument("--slice-ms", type=int, default=16, help="zero disables the deployment slice")
     parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--solo", action="store_true", help="only run the long prompt, with warmup")
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--quality", action="store_true")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
@@ -87,4 +101,5 @@ if __name__ == "__main__":
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          mixed=args.mixed, quality=args.quality, holdout=args.holdout))+"\n")
+                                          solo=args.solo, mixed=args.mixed,
+                                          quality=args.quality, holdout=args.holdout))+"\n")

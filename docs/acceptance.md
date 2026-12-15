@@ -10,6 +10,13 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [CUDA readout replay](../replays/evidence/agent-mix/staggered/full-cache/readout/README.md)
+reduced standalone 960-token TTFT by 2.3% BF16 and 2.4% NVFP4 with
+64-token chunks. All 192 quality responses matched the prior worker
+through the first stop. Four NVFP4 continuations changed after the stop.
+The default mixed replay reached 5266.19 input and 47.98 ongoing tokens/s
+in BF16, and 18733.17 and 117.93 in NVFP4. Strict NVFP4 parity remains open.
+
 The [full-cache replay](../replays/evidence/agent-mix/staggered/full-cache/README.md)
 uses the 36-layer BF16 gate cache with 256-token mixed prefill turns.
 Against default vLLM, incoming TTFT fell from 204.61 to 181.75 ms and

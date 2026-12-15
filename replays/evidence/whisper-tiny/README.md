@@ -17,3 +17,18 @@ test=replays/benchmarks/native_stock/whisper_reference.py
 python3 "$test" /tmp/ct2-tiny --convert ~/models/whisper-tiny
 python3 "$test" /tmp/ct2-tiny --check /path/to/jfk.wav
 ```
+
+## Native log-Mel comparison
+
+The CUDA frontend consumes up to 30 seconds of mono PCM16, pads with
+silence and uses the 80-band filter bank in the original checkpoint.
+The [feature probe](features.json) compares 3,000 frames of FP16 input
+to faster-whisper before either encoder runs. To reproduce with the same
+clip and the external test environment
+
+```sh
+tests=replays/benchmarks/native_stock
+nvcc -std=c++17 -O3 -arch=compute_80 -code=compute_80 -Iextensions/whisper-cuda \
+  "$tests/whisper_features.cu" -o /tmp/whisper-features
+python3 "$tests/whisper_features.py" /tmp/whisper-features ~/models/whisper-tiny /path/to/jfk.wav
+```

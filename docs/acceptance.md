@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## NVFP4 attention packing
+
+The [attention replay](../replays/evidence/agent-mix/nvfp4-attention/README.md)
+checks fused output packing at both graph widths against separate launches.
+The CUDA graphs took less time in isolation. All 12,288 sustained output
+tokens matched. Short and long runs did not demonstrate a consistent
+engine-level throughput gain from the change.
+
 ## BF16 terminal projections
 
 The [two-row replay](../replays/evidence/agent-mix/bf16-terminal/README.md)

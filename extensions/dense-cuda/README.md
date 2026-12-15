@@ -50,6 +50,15 @@ scale conversion as separate packing. Ordinary span prefill keeps
 separate packing so a suspended prompt can rebuild its normalized
 input from the saved residual after other jobs use the scratch space.
 
+Decode also packs the output projection input while merging attention
+partitions. Each lane accumulates four adjacent channels in the same
+partition order. The CUDA backend supplies the reduction and the model
+plugin supplies the four-channel store. It rounds to BF16 before forming
+E2M1 codes and per-16-channel E4M3 scales. The output uses the existing
+attention buffer, separate from the partition scratch. This saves one
+packing launch per layer at both decode widths. BF16 uses the default
+scalar store.
+
 Build with CUDA and cuBLAS headers. The script looks in
 `$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK
 prefix with `include/cublas_v2.h` for separate header installations.

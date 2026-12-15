@@ -39,7 +39,43 @@ void verify(unsigned n) {
     for(void* p:std::vector<void*>{x,ref,w,add,norm,a,b}) check(cudaFree(p));
 }
 
+// Exercise the actual four- and eight-part graph reductions including
+// unequal contexts, empty channel groups and sentinel scale padding.
+template<unsigned Parts>
+void verify_attention(unsigned n) {
+    constexpr unsigned heads=32, channels=4096;
+    const unsigned count=n*channels, bytes=count/2+128*channels/16;
+    auto pos=managed<muxrt::cuda::Position>(n);
+    auto parts=managed<float>(n*muxrt::cuda::split_elements(8));
+    auto attention=managed<B>(count);
+    auto a=managed<unsigned char>(bytes),b=managed<unsigned char>(bytes);
+    for(unsigned i=0;i<n*heads*8;++i) {
+        for(unsigned d=0;d<128;++d)
+            parts[132*i+d]=d<16 ? 0.f : 10.f*sinf(i*.17f+d*.7f);
+        parts[132*i+128]=cosf(i*.311f)*9.f;
+    }
+    for(unsigned end : {0,127,128,255,256,511,512,768,1023}) {
+        pos[0]={0,end};
+        if(n==2) pos[1]={0,1023-end};
+        for(float global : {0.25f,1.f,47.f,256.f}) {
+            check(cudaMemset(a,0xbd,bytes));
+            check(cudaMemset(b,0xbd,bytes));
+            muxrt::cuda::bf16_detail::merge<Parts><<<dim3(heads,n),128>>>(
+                pos,parts,attention,muxrt::cuda::bf16_detail::ScalarStore{});
+            muxrt::cuda::nvfp4::pack<false><<<count/512,128>>>(attention,b,b+count/2,n,channels/16,global);
+            muxrt::cuda::bf16_detail::merge<Parts><<<dim3(heads,n),32>>>(
+                pos,parts,a,window::AttentionPack{global});
+            check(cudaDeviceSynchronize());
+            if(memcmp(a,b,bytes)) throw std::runtime_error("NVFP4 attention changed codes or scales");
+        }
+    }
+    for(void* p:std::vector<void*>{pos,parts,attention,a,b}) check(cudaFree(p));
+}
+
 int main() {
+    verify_attention<8>(1);
+    verify_attention<4>(2);
+    puts("NVFP4 attention packing matched 72 separate kernel cases");
     for(unsigned n : {1,2}) {
         verify<true,false>(n);
         verify<true,true>(n);

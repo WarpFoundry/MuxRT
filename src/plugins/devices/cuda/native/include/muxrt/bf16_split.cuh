@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cstring>
 #include "bf16_prefill.cuh"
 #include <type_traits>
 
@@ -113,13 +114,20 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
     }
 }
 
+struct ScalarStore {
+    static constexpr unsigned width=1;
+    template<class T>
+    __device__ void operator()(T* out,unsigned i,const float (&v)[1]) const { out[i]=v[0]; }
+};
+
 // Keep a fixed tree for each graph width. Only active
 // segments contribute to the normalizer, in ascending segment order.
-template<unsigned Parts, class Output>
-__global__ void merge(const Position* pos,const float* parts,Output* out) {
+template<unsigned Parts, class Output, class Store=ScalarStore>
+__global__ void merge(const Position* pos,const float* parts,Output* out,Store store={}) {
     const unsigned h=blockIdx.x,d=threadIdx.x;
     pos+=blockIdx.y;
-    out+=blockIdx.y*gridDim.x*128;
+    constexpr unsigned channels=Store::width;
+    static_assert(channels==1 || channels==4);
     parts+=blockIdx.y*gridDim.x*8*132;
     const unsigned tiles=pos->index/128+1;
     const unsigned width=(tiles+Parts-1)/Parts;
@@ -140,11 +148,21 @@ __global__ void merge(const Position* pos,const float* parts,Output* out) {
     for (int step=Parts/2;step;step/=2)
         for(int i=0;i<step;++i) mass[i]+=mass[i+step];
     float lse=top+__logf(mass[0]);
-    float value=0;
+    float value[channels]={};
     #pragma unroll
-    for(unsigned i=0;i<Parts;++i)
-        if(i<n) value=__fmaf_rn(__expf(logs[i]-lse),parts[i*stride+d],value);
-    out[h*128+d]=value;
+    for(unsigned i=0;i<Parts;++i) {
+        if(i>=n) continue;
+        float weight=__expf(logs[i]-lse);
+        const float* src=parts+i*stride+d*channels;
+        float v[channels];
+        if constexpr(channels==4) {
+            const float4 packed=*reinterpret_cast<const float4*>(src);
+            memcpy(v,&packed,sizeof(packed));
+        } else v[0]=*src;
+        #pragma unroll
+        for(unsigned j=0;j<channels;++j) value[j]=__fmaf_rn(weight,v[j],value[j]);
+    }
+    store(out,(blockIdx.y*gridDim.x+h)*(128/channels)+d,value);
 }
 } // namespace muxrt::cuda::bf16_detail
 
@@ -154,12 +172,12 @@ namespace muxrt::cuda {
 // pages. Position indices must be within the provisioned context.
 inline constexpr size_t split_elements(unsigned kv) { return size_t(kv)*4*8*132; }
 
-template<class Output=float>
+template<class Output=float,class Store=bf16_detail::ScalarStore>
 inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,const float* query,
                                      const float* k,const float* v,__nv_bfloat16* keys,
                                      __nv_bfloat16* values,Output* out,unsigned kv,unsigned context,
                                      float* parts,size_t elements,cudaStream_t stream=nullptr,
-                                     unsigned sequences=1) {
+                                     unsigned sequences=1,Store store={}) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||
         !kv || kv>65535 || !context || context>1024 || !sequences || sequences>2 ||
         elements<sequences*split_elements(kv))
@@ -170,7 +188,7 @@ inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,c
             pos,pages,query,keys,values,k,v,parts);
         auto status=cudaGetLastError();
         if(status!=cudaSuccess) return status;
-        bf16_detail::merge<parts_count><<<dim3(kv*4,sequences),128,0,stream>>>(pos,parts,out);
+        bf16_detail::merge<parts_count><<<dim3(kv*4,sequences),128/Store::width,0,stream>>>(pos,parts,out,store);
         return cudaGetLastError();
     };
     return sequences==1 ? launch(std::integral_constant<unsigned,8>{})

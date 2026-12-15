@@ -11,6 +11,20 @@ namespace dense::window {
 __device__ inline float bf(float x) { return float(B(x)); }
 
 #ifdef MUXRT_DENSE_NVFP4
+// One warp merges a 128-channel head. Retain the BF16 boundary before
+// E2M1 quantization and keep scale bytes after all rows of packed codes.
+struct AttentionPack {
+    static constexpr unsigned width=4;
+    float global;
+    __device__ void operator()(unsigned char* codes,unsigned i,const float (&v)[width]) const {
+        float rounded[width];
+        #pragma unroll
+        for(unsigned j=0;j<width;++j) rounded[j]=bf(v[j]);
+        const unsigned channels=gridDim.x*128;
+        muxrt::cuda::nvfp4::store<width>(codes,codes+gridDim.y*channels/2,global,i,channels/16,rounded);
+    }
+};
+
 template<unsigned Width>
 __device__ inline void pack_norm(B* storage,const B (&rounded)[Width],unsigned column,float global) {
     auto codes=reinterpret_cast<unsigned char*>(storage);
@@ -378,8 +392,16 @@ public:
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
-            check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
-                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention),8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
+            auto split=[&](auto dest,auto... store) {
+                check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
+                      static_cast<B*>(b.values),dest,8,Shape::context,reinterpret_cast<float*>(scratch),
+                      elements,nullptr,n,store...));
+            };
+#ifdef MUXRT_DENSE_NVFP4
+            if (fused) split(reinterpret_cast<unsigned char*>(attention),AttentionPack{b.o.fp4.global});
+            else
+#endif
+                split(reinterpret_cast<B*>(attention));
         } else if (compact) {
             // All K/V rows were appended by rotate. The final layer only
             // needs the last query of each session. Preserve the 128-key
@@ -403,7 +425,11 @@ public:
             select_ends<<<dim3(h/256,tail_rows),256>>>(x,q,boundary,total);
             n=tail_rows;
         }
-        project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
+#ifdef MUXRT_DENSE_NVFP4
+        if (fused) fp4.packed_product(b.o.fp4,out,h,qd,n,reinterpret_cast<unsigned char*>(attention));
+        else
+#endif
+            project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
 #ifdef MUXRT_DENSE_NVFP4
         if (fused) {
             post_rms<true,true><<<n,256>>>(x,b.post,scratch,eps,out,b.gate.fp4.global);

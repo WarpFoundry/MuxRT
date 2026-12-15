@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Native CUDA inventory and release checks
+
+The [offline archive replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/README.md)
+verified BF16 and NVFP4 recipe execution without tools on PATH. Both
+serial panels matched all 2,048 tokens per precision. The Linux release
+workflow checks for BF16 GEMM, NVFP4 and SM120 tile support. The local
+run used CUDA 13.0 and system NVML.
+
 ## Timed CUDA prefill during decode
 
 The [staggered replay](../replays/evidence/agent-mix/prefill-slice/README.md)

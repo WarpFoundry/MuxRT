@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Short BF16 causal prefill on SM120
+
+The [short-input replay](../replays/evidence/agent-mix/bf16-short/README.md)
+checks the 16-row limit, including decode and 17-row controls. Warm
+first-token latency sums fell by 8.76% for singles and 8.55% for pairs.
+All 2,048 generated tokens on a separate input panel matched both
+vLLM runs and the rc41 worker. This result covers short prompts only.
+
 ## SM120 causal span attention
 
 The [span replay](../replays/evidence/agent-mix/span-tiles/README.md)

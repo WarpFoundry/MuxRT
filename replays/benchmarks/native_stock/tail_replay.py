@@ -19,7 +19,17 @@ def prompts(tokenizer):
             yield [row["tokens"]]
 
 
-def run(model, binary):
+def short_prompts(tokenizer):
+    # Include decode and the first GEMM width outside the optimized range.
+    chat = fixture("native")
+    for n in range(1, 18):
+        yield [chat[n % len(chat)][1][-n:]]
+        if n >= 2:
+            left = n // 2
+            yield [chat[0][1][-left:], chat[1][1][-(n-left):]]
+
+
+def run(model, binary, panel=prompts):
     with TemporaryDirectory() as tmp:
         target = Path(tmp)/"deployment"
         subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
@@ -34,7 +44,7 @@ def run(model, binary):
                               stdout=subprocess.PIPE, text=True) as proc:
             for _ in range(7):
                 rows = []
-                for pair in prompts(tokenizer):
+                for pair in panel(tokenizer):
                     jobs = [dict(id=str(i), task="generate", model=model.name, trace=True,
                                  input=dict(input_ids=ids, max_new_tokens=1))
                             for i, ids in enumerate(pair)]
@@ -56,8 +66,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("model", "base", "candidate", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--short", action="store_true")
     args = parser.parse_args()
     runs = []
     for binary in (args.base, args.candidate, args.candidate, args.base):
-        runs.append(run(args.model, binary))
+        runs.append(run(args.model, binary, short_prompts if args.short else prompts))
         args.output.write_text(json.dumps(runs)+"\n")

@@ -21,10 +21,10 @@ whole-engine differences can be sensitive to timing noise.
 ## Paired throughput and quality
 
 The rc40 host with the new worker ran BF16 first, then NVFP4. Each row
-uses its own [archived vLLM 0.35.0 FlashInfer control](../recipe-pairs/README.md)
+uses its own [archived vLLM 0.35.0 control with FlashInfer available](../recipe-pairs/README.md)
 on the same GPU with matching checkpoint hashes and token IDs, 288 MiB
 BF16 KV, 16-token pages, no pruning, prefix reuse or speculative decoding.
-Rates are tokens/s over eight chat pairs generating 64 greedy tokens each,
+Attention used FlashAttention. Rates are tokens/s over eight chat pairs generating 64 greedy tokens each,
 reported as medians of three trials. Gains include earlier optimizations.
 
 | Precision | MuxRT prefill | vLLM prefill | Gain | MuxRT decode | vLLM decode | Gain |

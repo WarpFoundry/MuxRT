@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [NVFP4 prefill packing replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/README.md)
+reduced median incoming TTFT from 52.64 to 50.58 ms on RTX 5060 Ti.
+Ongoing generation measured 118.16 tokens/s. All 192 quality streams
+matched the previous worker. BF16 passed the strict control comparison.
+NVFP4 still missed answers solved by some vLLM configurations.
+
 The [320-token projection replay](../replays/evidence/agent-mix/staggered/rms-trees/shape/gemm/ablation/README.md)
 held the experimental MuxRT worker fixed. Reproducing vLLM's actual
 chunk boundaries left 18/128 first-token differences. In private copies

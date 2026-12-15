@@ -170,6 +170,10 @@ int main() {
     verify_pair(960,960);
     for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
         verify<128,false,true,false,true>(start,1);
+    // Cross each 16-key dispatch boundary within a later 128-key span.
+    // The preceding cached prefix is deliberately not page aligned.
+    for(unsigned end=144;end<=256;end+=16)
+        for(unsigned n:{16,17}) verify<128,false,false,true>(end-15,n);
     verify<128,false,false,true>(0,1);
     verify<128,false,false,true>(0,192);
     // The newest span has no visible keys for the first seven rows.

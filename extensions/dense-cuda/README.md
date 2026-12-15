@@ -17,6 +17,10 @@ other buffers. Decode keeps the CUDA graph and uses original-order
 weights. Short and packed turns use the position table for every row.
 
 The full-window path stores rotary queries in BF16 during span prefill.
+Each block computes attention for up to 16 queries. The newest 128-key
+span reads only the 16-token pages visible to at least one query in the
+block. Earlier spans retain all eight pages. The original softmax order
+and per-query causal mask apply, including for unaligned resumed windows.
 For long prompts all layers still append every KV row. Only the terminal
 query of each session feeds the final readout. The worker can therefore
 skip earlier queries and unused final-layer projections. The NVFP4 path

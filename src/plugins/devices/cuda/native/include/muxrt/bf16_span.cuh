@@ -39,20 +39,23 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
     // spreads ldmatrix accesses across banks without padding each row.
     auto cell=[&](unsigned r,unsigned d){return &tile[r][d^((r%8)*8)];};
     float peak[2]={-CUDART_INF_F,-CUDART_INF_F}, sum[2]={};
-    for(unsigned remaining=(end-1)/128+1;remaining;--remaining) {
-        const unsigned base=(remaining-1)*128;
+    // Only the newest span can have fewer than 128 visible keys. Keep
+    // the original softmax boundaries and skip complete 16-key groups
+    // masked for every query in this block. All lanes take the same path.
+    auto span=[&](unsigned base,auto size) {
+        constexpr int Keys=decltype(size)::value;
         const unsigned table=start.table+base/16;
-        // A half-warp loads eight channels per lane. Cover each page in
-        // two passes and reuse the same page IDs for keys and values.
+        // A half-warp loads eight channels per lane. Each active page
+        // needs two passes, using the same IDs for keys and values.
         const unsigned within=threadIdx.x/16;
         const unsigned column=threadIdx.x%16*8;
         const unsigned last_page=(end-1-base)/16;
-        unsigned pages[8];
+        unsigned pages[Keys/16];
         #pragma unroll
-        for(unsigned p=0;p<8;++p) pages[p]=ids[table+min(p,last_page)];
+        for(unsigned p=0;p<Keys/16;++p) pages[p]=ids[table+min(p,last_page)];
         auto stage=[&](const B* pool) {
             #pragma unroll
-            for(unsigned p=0;p<8;++p) {
+            for(unsigned p=0;p<Keys/16;++p) {
                 size_t offset=((size_t(pages[p])*16+within)*heads+kh)*D+column;
                 #pragma unroll
                 for(unsigned t=0;t<16;t+=8) {
@@ -65,21 +68,21 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
         stage(keys);
         __pipeline_wait_prior(0);
         __syncthreads();
-        F scores[16]={};
+        F scores[Keys/8]={};
         #pragma unroll
-        for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
+        for(int i=0;i<8;++i) for(int j=0;j<Keys/8;++j) {
             auto key=read<false>(cell(j*8+lane%8,i*16+(lane/8%2)*8));
             dot(scores[j],q[i],key);
         }
         __syncthreads();
         stage(values);
-        A weights[8];
+        A weights[Keys/16];
         #pragma unroll
         for(int r=0;r<2;++r) {
             const unsigned last=start.index+g+r*8;
             float top=peak[r];
             #pragma unroll
-            for(int j=0;j<16;++j) for(int b=0;b<2;++b) {
+            for(int j=0;j<Keys/8;++j) for(int b=0;b<2;++b) {
                 auto& s=scores[j].x[2*r+b];
                 if (base+j*8+c+b>last) s=-CUDART_INF_F;
                 top=fmaxf(top,s);
@@ -92,7 +95,7 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
             // Rescale the previous normalizer before accumulating this span.
             float add=sum[r]*scale;
             #pragma unroll
-            for(int j=0;j<16;++j) {
+            for(int j=0;j<Keys/8;++j) {
                 float a=exp2f(scores[j].x[2*r]*factor-shift);
                 float b=exp2f(scores[j].x[2*r+1]*factor-shift);
                 weights[j/2].x[j%2*2+r]=pair(a,b);
@@ -109,11 +112,22 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
         __pipeline_wait_prior(0);
         __syncthreads();
         #pragma unroll
-        for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
+        for(int i=0;i<Keys/16;++i) for(int j=0;j<16;++j) {
             auto value=read<true>(cell(i*16+lane%16,j*8));
             dot(acc[j],weights[i],value);
         }
         __syncthreads();
+    };
+    for(unsigned remaining=(end-1)/128+1;remaining;--remaining) {
+        const unsigned base=(remaining-1)*128;
+        if(end-base<=16) span(base,std::integral_constant<int,16>{});
+        else if(end-base<=32) span(base,std::integral_constant<int,32>{});
+        else if(end-base<=48) span(base,std::integral_constant<int,48>{});
+        else if(end-base<=64) span(base,std::integral_constant<int,64>{});
+        else if(end-base<=80) span(base,std::integral_constant<int,80>{});
+        else if(end-base<=96) span(base,std::integral_constant<int,96>{});
+        else if(end-base<=112) span(base,std::integral_constant<int,112>{});
+        else span(base,std::integral_constant<int,128>{});
     }
     for(auto& s:sum)
         for(int step=2;step;step/=2) s+=__shfl_xor_sync(0xffffffff,s,step);

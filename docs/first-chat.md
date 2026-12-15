@@ -36,6 +36,15 @@ when the package was built with cuBLAS headers. Keep the library
 available during import and execution. Without it, new imports use
 the original CUDA path. The default Qwen3-0.6B model needs no cuBLAS.
 
+An experimental Qwen3-4B NVFP4 profile accepts prepacked compressed-tensors
+weights with 16-value scale groups, local activation quantization, matching
+global scales for fused projections and a BF16 output head. KV stays BF16.
+Use a CUDA 13 build with cuBLASLt headers on a compatible GPU (tested on
+an RTX 5060 Ti). Keep `libcublasLt.so.13` on the library path during import
+and execution. Missing support fails explicitly. Supply the complete local
+checkpoint directory to the same chat command. The engine does not quantize
+BF16 checkpoints.
+
 ## Use local files offline
 
 Pass a directory containing `config.json`, `tokenizer.json` and either
@@ -52,9 +61,9 @@ Allow up to 1,024 positions for the formatted prompt and decoding. Long inputs
 are rejected. The command prints the decoded result after generation.
 
 The dense text profiles have been tested on Qwen3-0.6B, Qwen3-4B (allow 10 GiB)
-and SmolLM2-135M-Instruct. They require dense BF16 weights, standard RoPE,
+and SmolLM2-135M-Instruct. The BF16 profiles use standard RoPE,
 SiLU, head size 64 or 128 and compatible chat markers. Hybrid Qwen3.5,
-quantized and MoE checkpoints require other plugins.
+MoE and unsupported quantization formats require other plugins.
 Check the tokenizer and chat format before using a related model.
 
 ## Ask about an image or audio

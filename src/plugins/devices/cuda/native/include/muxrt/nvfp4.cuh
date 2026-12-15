@@ -21,28 +21,42 @@ __device__ inline float reciprocal(float x) {
     return y;
 }
 
-template<class T>
+// Four neighboring lanes pack one group, sharing its peak via shuffles.
+// Every supported width is a multiple of 128, so all active warps are full.
+template<bool Gated,class T>
 __global__ void pack(const T* in,unsigned char* codes,unsigned char* scales,
                      unsigned rows,unsigned groups,float global) {
-    unsigned idx=blockIdx.x*blockDim.x+threadIdx.x;
+    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    unsigned idx=i/4;
     if(idx>=rows*groups) return;
-    float values[16],peak=0.f;
+    unsigned row=idx/groups, base=i*4;
+    float values[4],peak=0.f;
     #pragma unroll
-    for(unsigned j=0;j<16;++j) {
-        values[j]=float(__nv_bfloat16(in[idx*16+j]));
+    for(unsigned j=0;j<4;++j) {
+        float value;
+        if constexpr (Gated) {
+            unsigned offset=base+row*groups*16+j;
+            float a=float(in[offset]);
+            value=__fdividef(a,1.f+expf(-a))*float(in[offset+groups*16]);
+        } else {
+            value=float(in[base+j]);
+        }
+        values[j]=float(__nv_bfloat16(value));
         peak=fmaxf(peak,fabsf(values[j]));
     }
+    constexpr unsigned mask=0xffffffffu;
+    peak=fmaxf(peak,__shfl_xor_sync(mask,peak,1));
+    peak=fmaxf(peak,__shfl_xor_sync(mask,peak,2));
     __nv_fp8_e4m3 scale((peak/6.f)*global);
-    scales[scale_slot(idx/groups,idx%groups,groups)]=scale.__x;
-    float factor=peak==0 || !scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
-    unsigned long long result=0;
+    if(i%4==0) scales[scale_slot(row,idx%groups,groups)]=scale.__x;
+    float factor=!scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
+    unsigned short result=0;
     #pragma unroll
-    for(unsigned j=0;j<8;++j) {
+    for(unsigned j=0;j<2;++j) {
         auto pair=make_float2(values[2*j]*factor,values[2*j+1]*factor);
-        auto byte=__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest);
-        result|=static_cast<unsigned long long>(byte)<<(8*j);
+        result|=__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest)<<(8*j);
     }
-    reinterpret_cast<unsigned long long*>(codes)[idx]=result;
+    reinterpret_cast<unsigned short*>(codes)[i]=result;
 }
 
 struct Weight {
@@ -135,11 +149,11 @@ public:
         check(api().MatmulPreferenceSetAttribute(pref,CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
                                                 &bytes,sizeof(bytes)));
     }
-    template<class T>
+    template<bool Gated=false,class T>
     void product(const Weight& w,const T* in,__nv_bfloat16* out,unsigned n,unsigned k,unsigned m,
                  unsigned char* scratch) {
         auto xs=scratch+size_t(m)*k/2;
-        pack<<<(m*k/16+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
+        pack<Gated><<<(m*k/4+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
         auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k));
         Plan& p=it->second;
         if(created) {

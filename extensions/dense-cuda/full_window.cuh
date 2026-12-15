@@ -3,7 +3,7 @@
 #include <muxrt/bf16_span.cuh>
 #include "ops.cuh"
 
-// Qwen3-4B BF16 plan. The shape guard in Checkpoint fixes all block widths.
+// Qwen3-4B BF16 and NVFP4 plans. The shape guard in Checkpoint fixes all block widths.
 // Keep the matrix reductions, RMS order and rotary rounding in one plan.
 namespace dense::window {
 __device__ inline float bf(float x) { return float(B(x)); }
@@ -207,9 +207,17 @@ public:
             combine<<<n*h/256,256>>>(out,x,false,n*h);
             post_rms<<<n,256>>>(x,b.post,normalized,eps);
             project(b.gate,normalized,2*inner,h);
-            auto middle=reinterpret_cast<B*>(gate);
-            activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
-            project(b.down,middle,h,inner);
+#ifdef MUXRT_DENSE_NVFP4
+            if (b.down.fp4.codes) {
+                // Packing consumes both halves of out before GEMM overwrites it.
+                fp4.product<true>(b.down.fp4,out,out,h,inner,n,reinterpret_cast<unsigned char*>(scratch));
+            } else
+#endif
+            {
+                auto middle=reinterpret_cast<B*>(gate);
+                activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
+                project(b.down,middle,h,inner);
+            }
             combine<<<n*h/256,256>>>(out,x,true,n*h);
         } else {
             tiles<true,false,true>({b.o.to(x,h),{},{}},attention,qd,n,true);

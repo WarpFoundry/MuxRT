@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Optional compact CPU placement
+
+The [rc28 service comparison](../replays/evidence/agent-mix/host-affinity/README.md)
+measured 12.46% higher decode throughput on Qwen3-0.6B and 1.87% on
+Qwen3-4B against inherited placement. All 224 timed outputs matched rc27.
+P99 token intervals increased on both models, so compact placement remains
+opt-in. The comparison does not establish a win over vLLM.
+
 ## CUDA attention launch planning
 
 The [rc27 device plan](../replays/evidence/agent-mix/cuda-policy/README.md)

@@ -87,6 +87,10 @@ def run(args, temp):
                         resident_mib=monitor.sample(proc.pid)/2**20)
 
         warm = call(0, prompts[0])
+        if args.engine == "native" and "MUXRT_CPU_PLACEMENT" in os.environ:
+            result["placement"] = dict(mode=os.environ["MUXRT_CPU_PLACEMENT"],
+                                       launcher=sorted(os.sched_getaffinity(0)),
+                                       service=sorted(os.sched_getaffinity(proc.pid)))
         for trial in range(args.repeats):
             rows = [call(1+trial*len(prompts)+i, p) for i, p in enumerate(prompts)]
             if rows[0]["tokens"] != warm["tokens"]:

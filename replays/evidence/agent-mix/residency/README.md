@@ -61,3 +61,28 @@ python3 "$T/residency.py" "$ARCHIVE/bin/muxrt" "$MODELS" "$JFK" "$REF" "$DEPLOY"
 python3 "$T/modal.py" "$ARCHIVE" "$MODELS/Qwen2.5-Omni-3B" "$MODELS/ddpm-cifar10-32" "$JFK" > modal.json
 cargo test --locked -p contracts -p dispatch -p muxrt-host
 ```
+
+## Four-model regression on the installed build
+
+The [independent](control.json.gz) and [shared](mix.json.gz) arms used
+the rc9 archive with identical package hashes. Both kept the default
+fixed-worker retention policy. The shared arm used 50 ms cooperative
+image groups and interactive priorities. This checks the earlier
+[scheduling workload](../README.md) after the retirement changes.
+
+| Metric | Four independent controllers | Shared controller |
+|---|---:|---:|
+| Speech P99, 100 requests | 130.0 ms | 75.6 ms |
+| Maximum decision latency, 50 requests | 266.6 ms | 94.6 ms |
+| Maximum chat latency, 10 requests | 3896.3 ms | 4251.7 ms |
+| Maximum image latency, 5 requests | 7145.9 ms | 5698.3 ms |
+| Validated completions per second | 5.306 | 5.452 |
+
+These are single runs with fixed arrivals. Both arms use MuxRT.
+The independent arm measures the effect of a shared controller and its
+scheduling configuration. External engine qualification remains open.
+
+```bash
+D=replays/evidence/agent-mix/residency
+python3 replays/benchmarks/native_stock/check_agent_mix.py "$D/control.json.gz" "$D/mix.json.gz"
+```

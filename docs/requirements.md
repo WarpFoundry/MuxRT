@@ -394,3 +394,8 @@ checkpoint acquisition, including a shared-device replay. The
 and resident performance gates before measurement. All four must pass
 quality. At least two must improve resident performance by 10% or more,
 including image synthesis or multimodal understanding.
+
+Use SGLang-Omni for multimodal understanding and SGLang Diffusion for
+image synthesis. Retain vLLM for text generation and faster-whisper for
+transcription. Historical Transformers and Diffusers measurements remain
+reference data and cannot qualify either SGLang comparison.

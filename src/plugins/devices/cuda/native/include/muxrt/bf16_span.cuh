@@ -141,6 +141,20 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
     }
     for(auto& s:sum)
         for(int step=2;step;step/=2) s+=__shfl_xor_sync(0xffffffff,s,step);
+    if constexpr(std::is_same_v<Output,B>) {
+        // Each MMA lane owns adjacent channels. Even row and head strides
+        // preserve word alignment. Sliced buffers can start one BF16 later.
+        if (reinterpret_cast<uintptr_t>(output)%alignof(unsigned)==0) {
+            #pragma unroll
+            for(int i=0;i<16;++i) for(int r=0;r<2;++r) {
+                const unsigned t=g+r*8;
+                const float inv=__fdividef(1.f,sum[r]);
+                if(t<valid) *reinterpret_cast<unsigned*>(output+(row+t)*stride+h*D+i*8+c)=
+                    pair(acc[i].x[2*r]*inv,acc[i].x[2*r+1]*inv);
+            }
+            return;
+        }
+    }
     for(int i=0;i<16;++i) for(int b=0;b<4;++b) {
         const unsigned t=g+b/2*8;
         if(t<valid) output[(row+t)*stride+h*D+i*8+c+b%2]=acc[i].x[b]*__fdividef(1.f,sum[b/2]);

@@ -128,7 +128,7 @@ void verify_pair(unsigned boundary, unsigned second) {
     auto v=alloc<B>(pages*16*K*D);
     auto packed=alloc<B>(n*stride);
     auto expected=alloc<B>(n*stride);
-    auto actual=alloc<B>(n*stride);
+    auto actual=alloc<B>(n*stride+2);
     for(unsigned i=0;i<pages;++i) ids[i]=pages-i-1;
     for(unsigned i=0;i<n;++i)
         pos[i]=i<boundary ? Position{0,17+i} : Position{pages/2,31+i-boundary};
@@ -153,6 +153,14 @@ void verify_pair(unsigned boundary, unsigned second) {
     check(cudaDeviceSynchronize());
     if(std::memcmp(expected,actual,n*stride*sizeof(B)))
         throw std::runtime_error("packed queries changed attention");
+    // Exercise the scalar fallback with a two-byte offset and guards.
+    actual[0]=B(17.f);
+    actual[n*stride+1]=B(23.f);
+    check(bf16_span_prefill(pos,ids,packed,k,v,actual+1,n,H,K,nullptr,boundary));
+    check(cudaDeviceSynchronize());
+    if(float(actual[0])!=17.f || float(actual[n*stride+1])!=23.f ||
+       std::memcmp(expected,actual+1,n*stride*sizeof(B)))
+        throw std::runtime_error("misaligned BF16 output changed attention or guard bytes");
     for (unsigned last : {boundary-1,n-1}) {
         check(bf16_span_prefill(pos+last,ids,packed+last*stride,k,v,actual,1,H,K));
         check(cudaDeviceSynchronize());

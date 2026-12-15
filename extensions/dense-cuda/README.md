@@ -29,6 +29,11 @@ the two inputs at equal tile depth. The host launch geometry, session
 boundaries and KV page table stay unchanged. These thresholds were
 measured on an RTX 5060 Ti. Smaller grids retain head-local ordering.
 
+For aligned BF16 attention output, each lane rounds two neighbouring
+channels together and writes one 32-bit word. The CUDA kernel keeps
+scalar stores for FP32 output and BF16 views offset by two bytes. This
+path also prepares BF16 attention values for NVFP4 prefill.
+
 Each block computes attention for up to 16 queries. The newest 128-key
 span reads only the 16-token pages visible to at least one query in the
 block. Earlier spans retain all eight pages. The original softmax order

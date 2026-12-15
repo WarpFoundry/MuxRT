@@ -13,7 +13,7 @@ from phase_bench import file_digest_ids
 CANDIDATE = "def26724e658b1d733f46bdf651930a017511fbca6c8a5ddd3af4a69c1b618e0"
 
 
-def check(root, mode):
+def check(root, mode, *, candidate=None):
     anchors = ANCHORS.parent / "recipe-pairs"
     baseline = read(anchors, mode + "-native-group")
     ref = read(anchors / "flashinfer", mode + "-vllm-group")
@@ -23,10 +23,13 @@ def check(root, mode):
     # One block is reserved by vLLM. The two 1024-token sequences
     # require all 128 writable pages in the last pair.
     runtime = dict(ref["runtime"], kv_bytes=291*2**20, blocks=129)
+    folder, version, worker = candidate or (root, baseline["version"], CANDIDATE)
     result = {}
     for name in ("vllm", "previous", "native"):
-        run = read(root, f"{mode}-{name}-lengths")
+        run = read(folder if name == "native" else root, f"{mode}-{name}-lengths")
         anchor = ref if name == "vllm" else baseline
+        if name == "native":
+            anchor = dict(anchor, version=version)
         if (any(run[k] != anchor[k] for k in ("engine", "version", "files", "gpu", "concurrency"))
                 or run["panel"] != digest or run["output_length"] != 64
                 or len(run["trials"]) != 3 or run["input_sha256"] != file_digest_ids(prompts)):
@@ -35,7 +38,7 @@ def check(root, mode):
             if run["runtime"] != runtime or run["multiprocessing"] is not False:
                 raise ValueError("unexpected vLLM configuration")
             reference = run["trials"][0]
-        elif run["worker"] != (WORKER if name == "previous" else CANDIDATE):
+        elif run["worker"] != (WORKER if name == "previous" else worker):
             raise ValueError("unexpected native worker")
 
         first = run["trials"][0]

@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Blackwell prefill and mixed prompt lengths
+
+The [rc35 comparison](../replays/evidence/agent-mix/blackwell-pairs/README.md)
+matches every tested vLLM token on both public checkpoints. Paired chat
+and mixed-length prefill improved by 1.50% and 0.15% in BF16 and 22.81%
+and 3.77% in NVFP4. Decode improved by 0.19% and 0.34% in BF16 and 3.28%
+and 3.62% in NVFP4. The two longest prompts still took longer to prefill
+together than on vLLM. Both profiles passed pause and scratch reuse checks.
+
 ## Qwen3-4B packaged BF16 and public NVFP4
 
 The [rc34 recipe tests](../replays/evidence/agent-mix/recipe-pairs/README.md)

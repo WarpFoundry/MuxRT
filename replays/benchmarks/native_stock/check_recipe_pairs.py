@@ -18,7 +18,7 @@ ANCHORS = REPO / "replays/evidence/agent-mix/grouped-phases"
 WORKER = "3d3e1fac9a7f798b2505ee41acb6834722f2a7505da8ccc1c2fbb9134c6079f5"
 
 
-def check(root, mode, model, choices, flashinfer=False):
+def check(root, mode, model, choices, flashinfer=False, *, candidate=None):
     recipe = json.loads((DENSE / f"recipes/qwen3-4b-{mode}.json").read_text())["files"]
     reference = read(ANCHORS, mode + "-vllm-group")
     labels = read(ANCHORS.parent / "channel", "labels")
@@ -33,20 +33,23 @@ def check(root, mode, model, choices, flashinfer=False):
     stops = {tokenizer.token_to_id(s) for s in json.loads(profile.read_text())["stops"]}
     if None in stops:
         raise ValueError("missing stop token")
-    files = read(root, mode + "-native-group")["files"]
+    native_root, version, worker = candidate or (root, "MuxRT 0.2.0-rc34", WORKER)
+    files = read(native_root, mode + "-native-group")["files"]
     weights = {k for k in files if k.endswith(".safetensors")}
     if (not recipe.items() <= files.items()
             or weights != {k for k in recipe if k.endswith(".safetensors")}):
         raise ValueError("unexpected checkpoint")
 
     def load(engine, name, length):
-        folder = root / "flashinfer" if flashinfer and engine == "vllm" else root
+        folder = root / "flashinfer" if flashinfer else root
+        if engine == "native":
+            folder = native_root
         run = read(folder, f"{mode}-{engine}-{name}")
         if (run["engine"] != engine or run["files"] != files
                 or run["gpu"] != reference["gpu"] or run["concurrency"] != 2):
             raise ValueError("engine, files, GPU or concurrency differ")
         if engine == "native":
-            if run["worker"] != WORKER or run["version"] != "MuxRT 0.2.0-rc34":
+            if run["worker"] != worker or run["version"] != version:
                 raise ValueError("different package")
         elif (run["runtime"] != dict(reference["runtime"], max_tokens=length)
               or run["version"] != reference["version"] or run["multiprocessing"] is not False):

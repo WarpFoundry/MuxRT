@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## Qwen3-4B concurrent admission and decode
+
+The [two-request comparison](../replays/evidence/agent-mix/grouped-phases/README.md)
+uses the same RTX 5060 Ti, checkpoints and generation options for MuxRT
+and vLLM 0.35.0. Each engine returned both streams together for all
+64 token steps. Three warm trials showed gains of 0.54% prefill and
+0.37% decode in BF16 and 8.43% prefill and 2.06% decode with locally
+quantized NVFP4. The BF16 margin needs independent repetitions.
+All 16 paired continuations per precision matched. Separate single-session
+regressions retained 3,072 first-token responses and 32 complete answers
+per precision. The NVFP4 checkpoint scored below BF16 in both engines.
+
 ## Qwen3-4B ordered vector decode
 
 The [single-request comparison](../replays/evidence/agent-mix/vector-decode/README.md)

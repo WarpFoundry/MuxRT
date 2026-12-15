@@ -6,11 +6,12 @@ from pathlib import Path
 import sys
 
 
-def chat(model, dtype="bfloat16"):
+def chat(model, dtype="bfloat16", kv_mib=288):
+    kv_mib = int(kv_mib)
     import vllm
     llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024,
                    max_num_seqs=2, enable_prefix_caching=False,
-                   kv_cache_memory_bytes=288 * 2**20, skip_tokenizer_init=True)
+                   kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
     params = {n: vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True, detokenize=False)
               for n in (1, 64)}
 
@@ -19,7 +20,7 @@ def chat(model, dtype="bfloat16"):
                              params[data.get("max_new_tokens", 64)], use_tqdm=False)
         return dict(token_ids=list(reply[0].outputs[0].token_ids))
 
-    versions = dict(vllm=vllm.__version__, kv_mib=288)
+    versions = dict(vllm=vllm.__version__, kv_mib=kv_mib)
     if dtype != "bfloat16":
         versions["dtype"] = dtype
     return infer, versions

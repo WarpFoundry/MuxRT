@@ -29,7 +29,7 @@ def run(args, temp):
             raise ValueError("inconsistent tokenizer or dataset")
         extra.append((sha256(data).hexdigest(), questions["rows"]))
     if args.engine == "vllm":
-        command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model, args.vllm_dtype]
+        command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model, args.vllm_dtype, str(args.vllm_kv_mib)]
     else:
         deploy = temp/"installed"
         subprocess.run([args.executable, "import", model, deploy], check=True, stdout=subprocess.DEVNULL)
@@ -116,7 +116,11 @@ if __name__ == "__main__":
     modes.add_argument("--paired", action="store_true",
                        help="time paired one- and 64-token requests in alternating order, skip quality")
     parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
+    parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")
     args = parser.parse_args()
+    if args.vllm_kv_mib is not None and (args.engine != "vllm" or args.vllm_kv_mib <= 0):
+        parser.error("--vllm-kv-mib requires vllm and a positive number of MiB")
+    args.vllm_kv_mib = args.vllm_kv_mib or 288
     if args.paired and args.extra_panel:
         parser.error("--extra-panel cannot be used with --paired")
     if args.vllm_dtype and args.engine != "vllm":

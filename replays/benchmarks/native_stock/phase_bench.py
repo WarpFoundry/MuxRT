@@ -10,14 +10,14 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 
-def external(model, dtype):
+def external(model, dtype, kv_mib):
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
     import vllm
     from vllm.sampling_params import RequestOutputKind
     llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024,
                    max_num_seqs=2, enable_prefix_caching=False,
-                   kv_cache_memory_bytes=288 * 2**20, skip_tokenizer_init=True)
+                   kv_cache_memory_bytes=kv_mib * 2**20, skip_tokenizer_init=True)
     params = vllm.SamplingParams(temperature=0, max_tokens=64, ignore_eos=True,
                                  detokenize=False, output_kind=RequestOutputKind.DELTA)
     for line in sys.stdin:
@@ -50,7 +50,8 @@ def run(args, temp):
     result = dict(engine=args.engine, files=files, trials=[])
     if args.engine == "vllm":
         result["dtype"] = args.vllm_dtype
-        command = [args.executable, __file__, "external", args.model, args.vllm_dtype]
+        result["kv_mib"] = args.vllm_kv_mib
+        command = [args.executable, __file__, "external", args.model, args.vllm_dtype, str(args.vllm_kv_mib)]
     else:
         deploy = temp/"installed"
         subprocess.run([args.executable, "import", args.model, deploy], check=True, stdout=subprocess.DEVNULL)
@@ -101,7 +102,7 @@ def run(args, temp):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["external"]:
-        external(Path(sys.argv[2]), sys.argv[3])
+        external(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("engine", choices=["native", "vllm"])
@@ -109,7 +110,11 @@ if __name__ == "__main__":
             parser.add_argument(key, type=Path)
         parser.add_argument("--repeats", type=int, default=3)
         parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
+        parser.add_argument("--vllm-kv-mib", type=int, help="explicit KV cache size in MiB (default 288)")
         args = parser.parse_args()
+        if args.vllm_kv_mib is not None and (args.engine != "vllm" or args.vllm_kv_mib <= 0):
+            parser.error("--vllm-kv-mib requires vllm and a positive number of MiB")
+        args.vllm_kv_mib = args.vllm_kv_mib or 288
         if args.vllm_dtype and args.engine != "vllm":
             parser.error("--vllm-dtype requires the vllm engine")
         args.vllm_dtype = args.vllm_dtype or "bfloat16"

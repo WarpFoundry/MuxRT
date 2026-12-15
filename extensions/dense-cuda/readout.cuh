@@ -69,20 +69,24 @@ __global__ void lookup(Matrix table,const unsigned* masks,const int* tokens,floa
     }
 }
 
-template<bool Round=false>
+template<bool Round=false,unsigned Inputs=1>
 __global__ void logits(Matrix table,const unsigned* masks,const float* x,float* y,
                        unsigned hidden,unsigned rows) {
     const unsigned row=blockIdx.x*blockDim.y+threadIdx.y, lane=threadIdx.x;
     if (row>=rows) return;
     const unsigned mask=masks[row];
-    float sum=0;
+    float sum[Inputs]={};
     #pragma unroll 2
     for (unsigned c=0;c<hidden;c+=256) {
         auto weights=unpack(table+size_t(row)*hidden+c,lane,(mask>>(c/256))&1);
         #pragma unroll
-        for (unsigned j=0;j<8;++j) sum+=weights.v[j]*x[c+j*32+lane];
+        for (unsigned i=0;i<Inputs;++i)
+            for (unsigned j=0;j<8;++j) sum[i]+=weights.v[j]*x[i*hidden+c+j*32+lane];
     }
-    sum=sum_warp(sum);
-    if (!lane) y[row]=Round ? float(B(sum)) : sum;
+    #pragma unroll
+    for (unsigned i=0;i<Inputs;++i) {
+        float value=sum_warp(sum[i]);
+        if (!lane) y[i*rows+row]=Round ? float(B(value)) : value;
+    }
 }
 } // namespace dense::readout

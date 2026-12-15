@@ -170,7 +170,7 @@ public:
     }
 
     template<class Layer>
-    void run(const Layer& b, bool first, bool contiguous, unsigned n, float eps, float theta,
+    void run(const Layer& b, bool first, unsigned boundary, unsigned n, float eps, float theta,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
              float* gate, float* up, B* scratch) {
@@ -203,14 +203,22 @@ public:
         else grouped_rms<<<n,512>>>(x,b.input,norm,eps);
         project(b.q,norm,qd+2*kd,h);
         rotate<<<dim3(n,40),128>>>(out,q,k,v,b.q_norm,b.k_norm,positions,32,eps,theta);
-        if (n==1) {
+        if (n==1 || (n==2 && boundary)) {
             // Projection scratch is idle between rotary embedding and output packing.
             constexpr size_t elements=Shape::context*Shape::sessions*qd*sizeof(B)/sizeof(float);
-            static_assert(elements>=muxrt::cuda::split_elements(8));
+            static_assert(elements>=2*muxrt::cuda::split_elements(8));
             check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
-                  static_cast<B*>(b.values),attention,8,Shape::context,reinterpret_cast<float*>(scratch),elements));
-        } else check(muxrt::cuda::bf16_turn(positions,pages,q,k,v,static_cast<B*>(b.keys),
-              static_cast<B*>(b.values),attention,n,32,8,contiguous));
+                  static_cast<B*>(b.values),attention,8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
+        } else {
+            // Projections use all rows. Attention sees only contiguous rows
+            // of one session and indexes its own page table.
+            auto attend=[&](unsigned start,unsigned count) {
+                check(muxrt::cuda::bf16_turn(positions+start,pages,q+start*qd,k+start*kd,v+start*kd,
+                      static_cast<B*>(b.keys),static_cast<B*>(b.values),attention+start*qd,count,32,8,true));
+            };
+            if (boundary) attend(0,boundary);
+            attend(boundary,n-boundary);
+        }
         project(b.o,attention,h,qd);
         post_rms<true><<<n,256>>>(x,b.post,norm,eps,out);
         project(b.gate,norm,2*inner,h);

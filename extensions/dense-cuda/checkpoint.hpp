@@ -361,12 +361,14 @@ public:
         // aliases the embedding in that case and never allocates the copy.
         const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
         const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
-        return {{"files", files}, {"target", {
+        Json description={{"files", files}, {"target", {
             {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", shape.window()},
             {"step_batch", {{"generate", Shape::sessions}}},
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.full_window()) description["target"]["open_batch"]={"generate"};
+        return description;
     }
 };
 } // namespace dense

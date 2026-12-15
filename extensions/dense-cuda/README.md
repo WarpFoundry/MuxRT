@@ -16,6 +16,17 @@ It requests 4 MiB of GEMM workspace from the same fixed pool as the
 other buffers. Decode keeps the CUDA graph and uses original-order
 weights. Short and packed turns use the position table for every row.
 
+To disallow reduced-precision intermediate reductions in cuBLAS BF16
+projection GEMMs, add `"bf16_reduction": "full"` to the installed
+`qk-norm/plugin.json` before importing the checkpoint. Omit the key for
+the vendor default. Reimport to change an existing package. Inspection
+rejects unsupported values, missing math-mode support and incompatible
+weights (including NVFP4). Use a separate plugin directory for NVFP4.
+The worker checks the resolved option against the packaged descriptor
+and sets the handle once before graph capture. This leaves the BF16
+outputs, KV storage, workspace size and cache layout selection unchanged.
+It does not guarantee identical tokens for arbitrary batch shapes.
+
 The full-window path stores rotary queries in BF16 during span prefill.
 The rotary kernel processes two adjacent channels and their partners
 64 channels away in each lane. This keeps paired BF16 loads and stores

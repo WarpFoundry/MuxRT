@@ -65,7 +65,11 @@ int main(int argc, char** argv) try {
     return muxrt::serve_model([&](const fs::path& root, const Json& plan) {
         auto plugin=read_json(root/"plugin.json");
         Checkpoint cp(root,plugin);
-        select_layout(cp.shape,plugin,plan.at("options"));
+        const auto& options=plan.at("options");
+        require(cp.shape.full_reduction==options.contains("bf16_reduction") &&
+                (!cp.shape.full_reduction || options.at("bf16_reduction")=="full"),
+                "BF16 reduction policy differs from package");
+        select_layout(cp.shape,plugin,options);
         return std::make_unique<Decoder>(pool,cp,plan);
     }, &pool);
 } catch (const std::exception& e) {

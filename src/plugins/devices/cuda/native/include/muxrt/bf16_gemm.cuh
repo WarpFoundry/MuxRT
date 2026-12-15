@@ -23,6 +23,7 @@ class Bf16Gemm {
             const void*,void*,cudaDataType_t,int,cublasComputeType_t,cublasGemmAlgo_t);
         static_assert(std::is_same_v<Gemm,decltype(static_cast<Gemm>(&cublasGemmEx))>);
         Gemm gemm=find<Gemm>("cublasGemmEx");
+        decltype(&cublasSetMathMode) mode=find<decltype(mode)>("cublasSetMathMode");
         ~Library() { if (module) dlclose(module); }
     };
     static const Library& api() {
@@ -44,9 +45,14 @@ public:
         const auto& l=api();
         return l.create && l.destroy && l.stream && l.workspace && l.gemm;
     }
-    void prepare(void* workspace) {
+    static bool supports_full_reduction() { return available() && api().mode; }
+    void prepare(void* workspace,bool full_reduction=false) {
+        if (full_reduction && !supports_full_reduction())
+            throw std::runtime_error("full BF16 reduction requires cublasSetMathMode");
         if (!available() || !workspace || handle) throw std::runtime_error("invalid BF16 GEMM setup");
         check(api().create(&handle));
+        if (full_reduction)
+            check(api().mode(handle,CUBLAS_MATH_DISALLOW_REDUCED_PRECISION_REDUCTION));
         check(api().stream(handle,cudaStreamPerThread));
         check(api().workspace(handle,workspace,workspace_bytes));
     }

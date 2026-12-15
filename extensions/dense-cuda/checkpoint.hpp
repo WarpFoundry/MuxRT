@@ -88,6 +88,7 @@ struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
     bool qk_norm, tied, fp4, w8, compressed;
+    bool full_reduction=false;
     enum class Tiles { none, qkv, both };
     Tiles tiles=Tiles::none;
     size_t tile_bytes() const {
@@ -182,6 +183,14 @@ struct Shape {
           fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
           w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
+        if (plugin.contains("bf16_reduction")) {
+            require(plugin.at("bf16_reduction")=="full","expected bf16_reduction full");
+            require(!fp4 && full_window(),"full reduction requires full-window BF16 weights");
+#ifdef MUXRT_DENSE_CUBLAS
+            require(muxrt::cuda::Bf16Gemm::supports_full_reduction(),"missing cublasSetMathMode");
+            full_reduction=true;
+#endif
+        }
         if (!fp4 && full_window() && plugin.contains("bf16_pair_layers") && plugin.at("bf16_pair_layers")!="off")
             pair_layers=dimension(plugin.at("bf16_pair_layers"),layers);
         if (fp4) {
@@ -403,6 +412,7 @@ public:
             {"resident_mib", {{"$device",mib},{"cpu:0",384}}},
             {"work_mib", {{"$device",16}}}, {"session_mib",Json::object()}
         }}};
+        if (shape.full_reduction) description["target"]["worker_options"]["bf16_reduction"]="full";
         if (shape.full_window()) description["target"]["open_batch"]={"generate"};
         return description;
     }

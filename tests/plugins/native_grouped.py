@@ -11,7 +11,18 @@ def verify_resume(root):
     """Overwrite the next layer input while one session is suspended."""
     entry = root/"muxrt_model.json"
     plan = json.loads(entry.read_text())["targets"]["cuda"]
+    policy = json.loads((root/"plugin.json").read_text()).get("bf16_reduction")
+    assert plan.get("worker_options", {}).get("bf16_reduction") == policy
     plan["options"] = dict(entry=str(entry))
+    # A stale resolution must fail before allocating the model pool.
+    wrong = dict(plan["options"])
+    if policy is None:
+        wrong["bf16_reduction"] = "full"
+    else:
+        plan["options"]["bf16_reduction"] = policy
+    load = dict(op="load", plan=dict(plan, options=wrong))
+    reply = subprocess.check_output([root/"worker"], input=json.dumps(load)+"\n", text=True)
+    assert json.loads(reply)["error"] == "BF16 reduction policy differs from package"
     peak = sum(plan[k]["$device"] for k in ("resident_mib", "work_mib"))
     gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"],
                                   text=True).splitlines()[0]

@@ -223,7 +223,7 @@ class Plan {
 #endif
 public:
     template<class Layers>
-    void prepare(const Layers& layers,muxrt::ProgramMemory& pool) {
+    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction) {
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -238,7 +238,7 @@ public:
             require(b.q.bf16+4096*2560==b.k.bf16 && b.k.bf16+1024*2560==b.v.bf16 &&
                     b.gate.bf16+9728*2560==b.up.bf16,"expected adjacent QKV and gate/up weights");
         }
-        gemm.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace"));
+        gemm.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace"),full_reduction);
     }
 
     template<class Layer>

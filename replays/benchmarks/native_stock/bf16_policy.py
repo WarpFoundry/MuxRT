@@ -15,8 +15,7 @@ def build(binary, folder):
     for path in ("src/platform", "src/plugins/llm"):
         (folder/path).symlink_to(ROOT/path, target_is_directory=True)
     header = folder/include/"muxrt/bf16_gemm.cuh"
-    src = replace(header.read_text(), "        ~Library()", """        decltype(&cublasSetMathMode) mode=find<decltype(mode)>("cublasSetMathMode");
-        ~Library()""")
+    src = header.read_text()
     src = replace(src, "    cublasHandle_t handle=nullptr;", """    cublasHandle_t handle=nullptr;
     unsigned mask=0;
     mutable bool full=false;""")

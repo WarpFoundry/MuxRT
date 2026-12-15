@@ -26,13 +26,21 @@ REPORT = """
 """
 
 
-def instrument(folder, source):
+def intervention(site):
+    if site == "both":
+        return COMPARE
+    # Only these projections carry these global scales in this checkpoint.
+    scale = {"gate": 224, "down": 64}[site]
+    return replace(COMPARE, "pair=ref;", f"if(global=={scale}.f) pair=ref;")
+
+
+def instrument(folder, source, site="both"):
     plugin = folder/"extensions/dense-cuda"
     inc = "src/plugins/devices/cuda/native/include"
     shutil.copytree(ROOT/inc, plugin/"include")
     header = plugin/"include/muxrt/nvfp4.cuh"
     text = replace(header.read_text(), "// The producer", "__device__ unsigned changed[3];\n// The producer")
-    header.write_text(replace(text, PAIR, PAIR+COMPARE))
+    header.write_text(replace(text, PAIR, PAIR+intervention(site)))
     script = plugin/"build.sh"
     script.write_text(replace(script.read_text(), "-I"+inc, "-Iextensions/dense-cuda/include"))
     source = replace(source, "return muxrt::serve_model(", "int status=muxrt::serve_model(")
@@ -43,6 +51,7 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--site", choices=("both", "gate", "down"), default="both")
     args = parser.parse_args()
     args.folder.mkdir()
-    build(args.folder, args.binary, name="worker.cu", transform=lambda src: instrument(args.folder, src))
+    build(args.folder, args.binary, name="worker.cu", transform=lambda src: instrument(args.folder, src, args.site))

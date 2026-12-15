@@ -71,3 +71,56 @@ python3 "$T/check_direct_pack.py" "$FP"
 ```
 
 The last command audits archived results and exits nonzero on retention failure.
+
+## Isolating the two projections
+
+Two additional private builds each apply the direct result to just
+one global scale. The checker reads the safetensors header and the
+actual FP32 tensors, compares all 252 values to the archived table
+and requires that only the expected projections carry 224 or 64.
+Both workers still count all potential differences on their own
+trajectory before deciding which result to store. Only the enabled
+site changes. Prefill and decode share the same decision.
+
+Each panel has 64 requests. The first difference from the release is
+classified as first token, later through the first stop, or after a
+shared stop. A difference only after a shared stop cannot change the
+grade. The harness generates all 64 tokens regardless of stops.
+
+| Panel | Direct sites | Correct | First | Later | After stop only | Identical |
+|---|---|---:|---:|---:|---:|---:|
+| Original | Gate/up | 29 | 24 | 9 | 31 | 0 |
+| Original | Down | 28 | 3 | 1 | 50 | 10 |
+| Original | Both | 29 | 20 | 13 | 30 | 1 |
+| Independent | Gate/up | 38 | 16 | 9 | 39 | 0 |
+| Independent | Down | 38 | 4 | 1 | 49 | 10 |
+| Independent | Both | 37 | 16 | 10 | 37 | 1 |
+
+Either single change recovered add/6, while applying both reverted
+that gain. Gate/up alone lost original lookup 20, add/4 and independent
+lookups 9, 16, 20 and 23. Down alone lost sort/2 and independent lookup
+20. All four arms missed original inventory 5, 25 and 35 and independent
+lookups 2 and 27. This rules out these four fixed rounding policies
+as a solution to the retention failures. The results do not establish
+a general ranking of the layers across checkpoints.
+
+For reproduction, use the same environment as above and a new scratch
+folder. Only the experimental workers receive the site selection.
+The checker prints a four-bit grade per changed item in release,
+gate/up, down, both order. It keeps repeated requests separate before
+displaying the distinct IDs. It exits nonzero if either candidate
+misses a release success or a success of any vLLM control.
+
+```sh
+d=$(mktemp -d)
+for site in gate down; do
+    python3 "$T/direct_pack.py" "$BIN" "$d/$site" --site "$site"
+    mkdir "$d/$site/holdout"
+    for arm in quality holdout; do
+        out="$d/$site"
+        if [ "$arm" = holdout ]; then out="$out/holdout"; fi
+        MUXRT_PACK_COUNTS="$out/counts.json" python3 "$T/prefill_slice.py" "$FP" "$d/$site/bin/muxrt" "$out/nvfp4-quality-final.json" --staggered --mixed --slice-ms 0 "--$arm"
+    done
+done
+python3 "$T/check_pack_sites.py" "$FP"
+```

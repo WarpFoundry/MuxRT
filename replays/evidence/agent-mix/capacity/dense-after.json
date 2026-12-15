@@ -1,0 +1,419 @@
+{
+  "Qwen3-4B": {
+    "worker_sha256": "96851313818fdcec25443747f9f3fdb53d7a8dcedecad6b1415fb751af694da6",
+    "activation": {
+      "backed_bytes": 8891924480,
+      "backend": "cuda-private-async",
+      "driver_mib": 8610,
+      "high_water_bytes": 8740756488,
+      "peak_mib": 8800,
+      "pool_limit_bytes": 8891924480,
+      "used_bytes": 8740756488
+    },
+    "runs": [
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill"
+        ],
+        "outputs": [
+          [
+            252
+          ],
+          [
+            241
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            220,
+            199,
+            200,
+            202
+          ],
+          [
+            106,
+            135,
+            237,
+            138
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "width": 1,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            220,
+            199,
+            200,
+            202
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            220,
+            199,
+            200,
+            202
+          ],
+          [
+            106,
+            135,
+            237,
+            138
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      }
+    ]
+  },
+  "SmolLM2-135M-Instruct": {
+    "worker_sha256": "96851313818fdcec25443747f9f3fdb53d7a8dcedecad6b1415fb751af694da6",
+    "activation": {
+      "backed_bytes": 503316480,
+      "backend": "cuda-private-async",
+      "driver_mib": 610,
+      "high_water_bytes": 378547336,
+      "peak_mib": 826,
+      "pool_limit_bytes": 503316480,
+      "used_bytes": 378547336
+    },
+    "runs": [
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill"
+        ],
+        "outputs": [
+          [
+            127
+          ],
+          [
+            138
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 503316480,
+          "backend": "cuda-private-async",
+          "driver_mib": 610,
+          "high_water_bytes": 378547336,
+          "peak_mib": 826,
+          "pool_limit_bytes": 503316480,
+          "used_bytes": 378547336
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            124,
+            125,
+            126,
+            127
+          ],
+          [
+            183,
+            246,
+            137,
+            183
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 503316480,
+          "backend": "cuda-private-async",
+          "driver_mib": 612,
+          "high_water_bytes": 378547336,
+          "peak_mib": 826,
+          "pool_limit_bytes": 503316480,
+          "used_bytes": 378547336
+        }
+      },
+      {
+        "width": 1,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            124,
+            125,
+            126,
+            127
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 503316480,
+          "backend": "cuda-private-async",
+          "driver_mib": 612,
+          "high_water_bytes": 378547336,
+          "peak_mib": 826,
+          "pool_limit_bytes": 503316480,
+          "used_bytes": 378547336
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            124,
+            125,
+            126,
+            127
+          ],
+          [
+            183,
+            246,
+            137,
+            183
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 503316480,
+          "backend": "cuda-private-async",
+          "driver_mib": 612,
+          "high_water_bytes": 378547336,
+          "peak_mib": 826,
+          "pool_limit_bytes": 503316480,
+          "used_bytes": 378547336
+        }
+      }
+    ]
+  },
+  "Qwen3-0.6B": {
+    "worker_sha256": "96851313818fdcec25443747f9f3fdb53d7a8dcedecad6b1415fb751af694da6",
+    "activation": {
+      "backed_bytes": 1845493760,
+      "backend": "cuda-private-async",
+      "driver_mib": 1890,
+      "high_water_bytes": 1698127880,
+      "peak_mib": 2084,
+      "pool_limit_bytes": 1845493760,
+      "used_bytes": 1698127880
+    },
+    "runs": [
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill"
+        ],
+        "outputs": [
+          [
+            241
+          ],
+          [
+            255
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 1845493760,
+          "backend": "cuda-private-async",
+          "driver_mib": 1890,
+          "high_water_bytes": 1698127880,
+          "peak_mib": 2084,
+          "pool_limit_bytes": 1845493760,
+          "used_bytes": 1698127880
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            151645,
+            151645,
+            151645,
+            151645
+          ],
+          [
+            226,
+            151645,
+            151645,
+            151645
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 1845493760,
+          "backend": "cuda-private-async",
+          "driver_mib": 1892,
+          "high_water_bytes": 1698127880,
+          "peak_mib": 2084,
+          "pool_limit_bytes": 1845493760,
+          "used_bytes": 1698127880
+        }
+      },
+      {
+        "width": 1,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            151645,
+            151645,
+            151645,
+            151645
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 1845493760,
+          "backend": "cuda-private-async",
+          "driver_mib": 1892,
+          "high_water_bytes": 1698127880,
+          "peak_mib": 2084,
+          "pool_limit_bytes": 1845493760,
+          "used_bytes": 1698127880
+        }
+      },
+      {
+        "width": 2,
+        "phases": [
+          "prefill",
+          "prefill",
+          "prefill",
+          "prefill",
+          "decode",
+          "decode",
+          "decode"
+        ],
+        "outputs": [
+          [
+            151645,
+            151645,
+            151645,
+            151645
+          ],
+          [
+            226,
+            151645,
+            151645,
+            151645
+          ]
+        ],
+        "receipt": {
+          "backed_bytes": 1845493760,
+          "backend": "cuda-private-async",
+          "driver_mib": 1892,
+          "high_water_bytes": 1698127880,
+          "peak_mib": 2084,
+          "pool_limit_bytes": 1845493760,
+          "used_bytes": 1698127880
+        }
+      }
+    ]
+  }
+}

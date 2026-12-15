@@ -1,0 +1,46 @@
+{
+  "overlap": {
+    "256": {
+      "count": 48,
+      "split": 0,
+      "speech_between": 0,
+      "speech_median_ms": 110.53212395403534,
+      "speech_max_ms": 145.89498914778233,
+      "mean_first_ms": 94.06544397158238
+    },
+    "64": {
+      "count": 48,
+      "split": 45,
+      "speech_between": 45,
+      "speech_median_ms": 50.77973952051252,
+      "speech_max_ms": 56.87769806012511,
+      "mean_first_ms": 134.14933330689868
+    },
+    "128": {
+      "count": 48,
+      "split": 36,
+      "speech_between": 36,
+      "speech_median_ms": 79.3880691146478,
+      "speech_max_ms": 86.79947304539382,
+      "mean_first_ms": 136.42964399089882
+    }
+  },
+  "stress": {
+    "256": {
+      "speech_p99_ms": 85.2738079149276,
+      "speech_max_ms": 103.58166093938053,
+      "chat_tokens_s": [
+        43.47721524933786,
+        43.65356655912748
+      ]
+    },
+    "64": {
+      "speech_p99_ms": 52.8337711468339,
+      "speech_max_ms": 57.67950704321265,
+      "chat_tokens_s": [
+        42.78466330797443,
+        42.942431831013586
+      ]
+    }
+  }
+}

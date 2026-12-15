@@ -13,6 +13,7 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("model_root", type=Path)
     parser.add_argument("runs", type=Path, nargs="+")
+    parser.add_argument("--prefill-chunk", type=int)
     args = parser.parse_args()
     models, jobs, expected = [], [], {}
     with TemporaryDirectory() as tmp:
@@ -35,6 +36,9 @@ def main():
                 expected[key] = row["tokens"]
                 jobs.append(dict(id=key, model=model, task="generate", trace=True,
                                  input=dict(input_ids=prompts[row["id"]], max_new_tokens=64)))
+        if args.prefill_chunk is not None:
+            for job in jobs:
+                job["input"]["prefill_chunk"] = args.prefill_chunk
         if len(models) < 2 or len(expected) != 16*len(models):
             raise ValueError("need distinct models and the full panel")
         deploy = root / "deploy.json"
@@ -57,6 +61,11 @@ def main():
             width = max(step["batch_width"] for step in reply["trace"])
             widths[name] = max(widths.get(name, 0), width)
             responses[key] = dict(tokens=target, width=width)
+            if args.prefill_chunk is not None:
+                chunks = [s["work"]["count"] for s in reply["trace"] if s["phase"] == "prefill"]
+                if not chunks or min(chunks) < 1 or max(chunks) > args.prefill_chunk:
+                    raise ValueError("invalid prefill work")
+                responses[key]["chunks"] = chunks
         if expected:
             raise ValueError("missing replies")
         print(json.dumps(dict(requests=len(jobs), tokens=64*len(jobs), seconds=elapsed,

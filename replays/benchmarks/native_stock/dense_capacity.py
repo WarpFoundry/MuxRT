@@ -3,10 +3,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
-import sys
+import argparse
+from math import ceil
 
 
-def measure(plan, root):
+def measure(plan, root, cap=None):
     worker = root/"worker"
     domain, = plan["compute"]
     peak = plan["resident_mib"][domain] + plan["work_mib"][domain]
@@ -35,15 +36,24 @@ def measure(plan, root):
             ids = [str(i) for i in range(size)]
             for i in ids:
                 tokens = [100 + (j + int(i)*11) % 997 for j in range(context-generate+1)]
-                ask("open", request=dict(id=i, task="generate",
-                                         input=dict(input_ids=tokens, max_new_tokens=generate)))
+                payload = dict(input_ids=tokens, max_new_tokens=generate)
+                if cap is not None:
+                    payload["prefill_chunk"] = cap
+                ask("open", request=dict(id=i, task="generate", input=payload))
             phases = []
-            for turn in range(4+generate-1):
+            prefill = []
+            for offset in range(0, len(tokens), 256):
+                window = min(256, len(tokens)-offset)
+                parts = ceil(window/(cap or 256))
+                base, extra = divmod(window, parts)
+                prefill.extend([base+1]*extra + [base]*(parts-extra))
+            cached = 0
+            for turn, count in enumerate(prefill + [1]*(generate-1)):
                 rows = ask("tick_batch", ids=ids) if size > 1 else [dict(ok=ask("tick", id=ids[0]))]
-                expected = "prefill" if turn < 4 else "decode"
+                expected = "prefill" if turn < len(prefill) else "decode"
                 if len(rows) != size or any(row["ok"]["phase"] != expected for row in rows):
                     raise ValueError("unexpected prefill or decode")
-                cached = min(256*(turn+1), context-generate+1) + max(0, turn-3)
+                cached += count
                 if any(r["ok"]["telemetry"]["cached_tokens"] != cached for r in rows):
                     raise ValueError("incomplete KV coverage")
                 phases.append(expected)
@@ -59,17 +69,22 @@ def measure(plan, root):
     return dict(worker_sha256=sha256(worker.read_bytes()).hexdigest(), activation=activation, runs=runs)
 
 
-def main(binary, directory):
+def main(binary, directory, cap=None):
     catalog = json.loads(subprocess.check_output([binary, "resolve", directory/"deploy.json"]))
     report = {}
     for plan in catalog["plans"]:
         if "generate" in plan.get("step_batch", {}):
             name = plan["model"]
-            report[name] = measure(plan, directory/name/"package")
+            report[name] = measure(plan, directory/name/"package", cap)
     if not report:
         raise ValueError("no dense models")
     print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
-    main(*(Path(arg).resolve() for arg in sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--prefill-chunk", type=int)
+    args = parser.parse_args()
+    main(args.binary.resolve(), args.directory.resolve(), args.prefill_chunk)

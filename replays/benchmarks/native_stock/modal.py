@@ -38,6 +38,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("archive", "omni", "ddpm", "wav"):
         p.add_argument(name, type=Path)
+    p.add_argument("--prefill-chunk", type=int)
     args = p.parse_args()
     binary = args.archive/"bin/muxrt"
     os.environ.pop("MUXRT_MODEL_PLUGINS", None)
@@ -74,6 +75,8 @@ def main():
         jobs.append(dict(id=key, model=args.omni.name, task="generate", trace=True,
                          input=dict(input_ids=ids, max_new_tokens=32, attachments=media,
                                     stop_ids=[tokenizer.token_to_id(s) for s in desc["stops"]])))
+        if args.prefill_chunk is not None:
+            jobs[-1]["input"]["prefill_chunk"] = args.prefill_chunk
         expected[key] = phrase
 
     result = dict(versions=versions, pcm_sha256=digest, outputs={})

@@ -61,10 +61,14 @@ def run(args):
     prompts = fixture(args.engine)
     if len(prompts) != 16 or any(period <= 0 for period in args.period):
         raise ValueError("invalid panel")
+    if args.prefill_chunk is not None and args.engine == "external":
+        raise ValueError("prefill_chunk is a native generation option")
     pcm = base64.b64encode(audio(args.wav)).decode()
     tok = Tokenizer.from_file(str(args.models/MODELS["speech"]/"tokenizer.json"))
     monitor = Monitor()
     report = dict(engine=args.engine, versions={}, wav=JFK, panels=[])
+    if args.prefill_chunk is not None:
+        report["prefill_chunk"] = args.prefill_chunk
     spec = json.loads(args.catalog.read_text())
     report["files"] = {p["model"]: {k: v["sha256"] for k, v in p["release"].items()}
                        for p in spec["plans"] if p["model"] in (MODELS["chat"], MODELS["speech"])}
@@ -83,6 +87,8 @@ def run(args):
         def request(role, i):
             task, payload = ("generate", dict(input_ids=prompts[i][1], max_new_tokens=64)) if role == "chat" else (
                 "transcribe", dict(pcm_base64=pcm))
+            if role == "chat" and args.prefill_chunk is not None:
+                payload["prefill_chunk"] = args.prefill_chunk
             return json.dumps(dict(id=f"{role}-{i}", model=MODELS[role], task=task, input=payload,
                                    priority=4 if role == "speech" else 0)).encode()+b"\n"
 
@@ -177,4 +183,5 @@ if __name__ == "__main__":
     for name in ("binary", "catalog", "models", "wav", "vllm", "whisper", "converted", "out"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--period", nargs="+", type=int, default=[3000, 300])
+    parser.add_argument("--prefill-chunk", type=int)
     run(parser.parse_args())

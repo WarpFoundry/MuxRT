@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Session prefill limit
+
+The [rc13 replay](../replays/evidence/agent-mix/prefill/README.md)
+observed speech dispatch between prompt turns in 45 of 45 split cases
+at a 64-token cap. Periodic speech P99 fell from 85.27 to 52.83 ms,
+with 1.6% lower chat throughput. Under controlled overlap mean time to
+the first token rose from 94.1 to 134.1 ms. The cap remains optional.
+All three text models matched the isolated panel, including batch width
+two. The Omni joint prompt matched its reference after three prompt turns.
+
 ## Qwen3-4B generation with concurrent Whisper-tiny requests
 
 In [three resident trial pairs](../replays/evidence/agent-mix/dual/README.md)

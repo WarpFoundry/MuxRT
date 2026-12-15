@@ -1,4 +1,5 @@
 #include "encoders.cuh"
+#include "../cuda-common/media.hpp"
 
 namespace omni {
 using Position=muxrt::cuda::Position;
@@ -62,12 +63,16 @@ class Model final : public muxrt::Model {
                 auto& media=input.at("attachments");
                 require(media.is_object(),"expected attachments object");
                 for (const auto& [key,value]:media.items()) {
-                    require((key=="rgb" || key=="pcm") && value.is_array() && value.size()<=128000,
-                            "expected rgb or pcm bytes");
+                    require(key=="rgb" || key=="pcm","expected rgb or pcm bytes");
                     auto& dest=key=="rgb"?rgb:pcm;
-                    for (const auto& byte:value) {
-                        require(byte.is_number_unsigned() && byte<=255,"invalid attachment byte");
-                        dest.push_back(byte.get<unsigned>());
+                    if(value.is_string()) {
+                        dest=muxrt_media::decode(value.get_ref<const string&>(),128000);
+                    } else {
+                        require(value.is_array() && value.size()<=128000,"invalid attachment");
+                        for(const auto& byte:value) {
+                            require(byte.is_number_unsigned() && byte<=255,"invalid attachment byte");
+                            dest.push_back(byte.get<unsigned>());
+                        }
                     }
                     require(key=="rgb" ? dest.size()==112*112*3 : !dest.empty() && dest.size()%1280==0,
                             "expected 112x112 RGB8 or 40ms units of mono 16kHz PCM16LE");
@@ -149,6 +154,8 @@ int main(int argc,char** argv) try {
         return 0;
     }
     dense::require(argc==1,"invalid arguments");
+    std::ios::sync_with_stdio(false);
+    std::cin.tie(nullptr);
     muxrt::CudaFixedPool pool;
     return muxrt::serve_model([&](const std::filesystem::path& root,const muxrt::Json& plan) {
         return std::make_unique<omni::Model>(pool,omni::Weights(root),plan);

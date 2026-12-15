@@ -28,6 +28,8 @@ struct Profile {
     #[serde(default)]
     attachments: BTreeMap<String, String>,
     #[serde(default)]
+    base64_attachments: bool,
+    #[serde(default)]
     decoders: BTreeMap<String, media::Decoder>,
     #[serde(default)]
     model_type: String,
@@ -281,7 +283,11 @@ fn infer(
         .collect::<String>();
     let mut extras = json!({});
     for (name, (_, data)) in media {
-        extras[name] = json!(data);
+        extras[name] = if profile.base64_attachments {
+            json!(base64::encode(data))
+        } else {
+            json!(data)
+        };
     }
     let tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
         .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;

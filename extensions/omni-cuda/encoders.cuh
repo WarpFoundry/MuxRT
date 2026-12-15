@@ -1,4 +1,5 @@
 #pragma once
+#include "../cuda-common/spectrogram.cuh"
 #include "operators.cuh"
 #include "features.hpp"
 
@@ -13,6 +14,8 @@ struct Encoders {
     Matrix biases[36][3];
     float *x=nullptr,*h=nullptr,*q=nullptr,*k=nullptr,*v=nullptr,*wide=nullptr,*other=nullptr;
     Weight* scratch=nullptr;
+    muxrt_audio::Spectrogram<128,400> spectrum;
+    float* features=nullptr;
 
     Encoders(const Weights& cp, ProgramMemory* pool) {
         std::vector<char> staging(8<<20);
@@ -68,6 +71,8 @@ struct Encoders {
         fc("audio_tower.proj",1280,2048);
         if (!pool) return;
         auto buf=[&](size_t n) { return static_cast<float*>(pool->take(n*4,"encoder")); };
+        spectrum.load([&](size_t n,const char* label){return pool->take(n,label);},mel_filters());
+        features=buf(400*128);
         x=buf(200*1280); h=buf(200*1280);
         q=buf(100*1280); k=buf(100*1280); v=buf(100*1280);
         wide=buf(100*5120); other=buf(100*5120);
@@ -122,12 +127,11 @@ struct Encoders {
     }
 
     void audio(const std::vector<uint8_t>& pcm,float* output) {
-        auto values=mel(pcm);
-        int frames=values.size()/128;
+        int frames=pcm.size()/320;
+        spectrum.run(pcm,features,frames,true);
         for (int start=0;start<frames;start+=200) {
             int len=std::min(200,frames-start), n=len/2;
-            check(cudaMemcpy(h,values.data()+128*start,len*128*4,cudaMemcpyHostToDevice));
-            unroll_audio<<<len,256>>>(h,wide,128,len,1);
+            unroll_audio<<<len,256>>>(features+128*start,wide,128,len,1);
             project("audio_tower.conv1",wide,x,len,false,true);
             unroll_audio<<<n,256>>>(x,wide,1280,len,2);
             project("audio_tower.conv2",wide,x,n,false,true);

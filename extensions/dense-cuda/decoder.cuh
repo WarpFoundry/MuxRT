@@ -31,7 +31,8 @@ class Decoder : public llm::Generation {
 public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
-        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, Shape::chunk, batch}),
+        : Generation({cp.shape.vocab, Shape::context, Shape::sessions, Shape::page, Shape::chunk, batch,
+                      2 * scalar_limit + 1}),
           s(cp.shape), correct_prefill(correct) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.chunk, "unsupported deployment profile");

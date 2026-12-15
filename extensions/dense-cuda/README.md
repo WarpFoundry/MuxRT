@@ -119,6 +119,26 @@ extensions/dense-cuda/tests/check.sh "$APP" ~/models/SmolLM2-135M-Instruct plain
 See the [hardware replay](../../replays/evidence/native-checkpoint/README.md)
 for the original inputs, measured discrepancies and the two-session check.
 
+## Sharing the GPU during prompt processing
+
+Set `input.prefill_chunk` on a generation request to give other models
+more frequent scheduling opportunities. The dense worker accepts integers
+from 33 to 256. Omitting the field keeps the 256-token turn limit.
+The value applies to this session only. It leaves decode, total context,
+reserved memory and the batch token ceiling unchanged.
+
+```json
+{"input_ids":[9707,11,1879,358,646,1520],"max_new_tokens":8,"prefill_chunk":64}
+```
+
+Each original 256-token window is divided into the fewest turns that
+respect the cap, with lengths differing by at most one. A 156-token
+prompt with cap 64 uses three 52-token turns. A 58-token prompt still
+uses one turn. The minimum cap keeps subdivided windows above the scalar
+projection threshold of 16. The scheduler may run a waiting speech job
+after each turn. Extra turns can increase first-token latency and reduce
+throughput. This option does not guarantee a time limit.
+
 ## CUDA upload test
 
 From the repository root, with the CUDA toolkit and nlohmann/json available,

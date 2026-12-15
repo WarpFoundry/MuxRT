@@ -8,10 +8,11 @@
 namespace muxrt::llm {
 struct Limits {
     uint32_t vocab, context, sessions, page_tokens, chunk, batch_tokens;
+    uint32_t min_prefill_chunk = 1;
 
     uint32_t pages() const {
         if (!context || !sessions || !page_tokens || !chunk || chunk > batch_tokens ||
-            !vocab || vocab > INT32_MAX)
+            !min_prefill_chunk || min_prefill_chunk > chunk || !vocab || vocab > INT32_MAX)
             throw std::invalid_argument("invalid generation limits");
         const uint64_t total = uint64_t(sessions) * (1 + (context - 1) / page_tokens);
         if (total > UINT32_MAX) throw std::length_error("too many cache pages");
@@ -37,7 +38,7 @@ class Generation : public Model, public StepBatch {
         Generation& owner_;
         Sampler sampler_;
         std::vector<int32_t> prompt_, output_, stops_;
-        uint32_t limit_;
+        uint32_t limit_, chunk_;
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         PageTable table;
@@ -50,6 +51,14 @@ class Generation : public Model, public StepBatch {
                 limit.get<uint64_t>() > owner.limits_.context - ids.size() + 1)
                 throw std::invalid_argument("generation exceeds context or has empty input");
             limit_ = limit.get<uint32_t>();
+            chunk_ = owner.limits_.chunk;
+            if (input.contains("prefill_chunk")) {
+                const auto& cap = input.at("prefill_chunk");
+                if (!cap.is_number_integer() || cap.get<uint64_t>() < owner.limits_.min_prefill_chunk ||
+                    cap.get<uint64_t>() > chunk_)
+                    throw std::invalid_argument("prefill_chunk outside model limits");
+                chunk_ = cap.get<uint32_t>();
+            }
             auto read = [&](const Json& values, std::vector<int32_t>& tokens) {
                 if (!values.is_array()) throw std::invalid_argument("expected token array");
                 for (const auto& id : values) {
@@ -65,7 +74,14 @@ class Generation : public Model, public StepBatch {
         ~Sequence() override { --owner_.active_; }
         bool prefill() const { return table.length() < prompt_.size(); }
         uint32_t work() const {
-            return prefill() ? std::min<uint32_t>(owner_.limits_.chunk, prompt_.size() - table.length()) : 1;
+            if (!prefill()) return 1;
+            // Split each original window evenly. This keeps its boundaries
+            // and avoids a tiny final turn just above a multiple of the cap.
+            const auto window = owner_.limits_.chunk;
+            const auto left = std::min<uint32_t>(window - table.length() % window,
+                                                  prompt_.size() - table.length());
+            const auto turns = 1 + (left - 1) / chunk_;
+            return 1 + (left - 1) / turns;
         }
         bool greedy() const { return sampler_.greedy(); }
         Row row(PageView cache) const {

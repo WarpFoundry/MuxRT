@@ -37,6 +37,36 @@ int main() {
     Json prompt = {{"input_ids",{1,2,3,4,5}}, {"max_new_tokens",4}};
     rejected([&] { model.open("generate", {{"input_ids",{-1}}, {"max_new_tokens",1}}); });
     rejected([&] { model.open("generate", {{"input_ids",{1,2}}, {"max_new_tokens",8}}); });
+    for (auto cap : Json::array({0, -1, 4, 2.5, false, nullptr, "2", 4294967297ULL})) {
+        auto bad = prompt;
+        bad["prefill_chunk"] = cap;
+        rejected([&] { model.open("generate", bad); });
+    }
+    {
+        auto split = prompt;
+        split["prefill_chunk"] = 2;
+        auto left = model.open("generate", split);
+        auto right = model.open("generate", split);
+        auto pair = model.step_batch({left.get(), right.get()});
+        for (auto& result : pair) {
+            auto& row = std::get<Json>(result);
+            assert(row["work"]["count"] == 2 && !row.contains("tokens"));
+            assert(row["telemetry"]["next_batch_work"]["units"] == 1);
+        }
+        model.fail = true;
+        rejected([&] { model.step_batch({left.get(), right.get()}); });
+        assert(model.free_pages() == 6);
+        model.fail = false;
+        auto retry = left->step();
+        assert(retry["work"]["count"] == 1 && retry["telemetry"]["cached_tokens"] == 3);
+        assert(retry["telemetry"]["next_batch_work"]["units"] == 2);
+        auto final = left->step();
+        assert(final["batch_key"] == "decode" && final["tokens"] == 1);
+        left->step();
+        left->step();
+        assert(left->step()["output"]["token_ids"] == Json::array({6,7,0,1}));
+    }
+    assert(model.free_pages() == 8);
     auto a = model.open("generate", prompt);
     auto b = model.open("generate", prompt);
     rejected([&] { model.open("generate", prompt); });

@@ -98,16 +98,27 @@ def run_pair_series(baseline, results, command, metadata):
     print(stats)
 
 
-def native_session(binary, model, root):
+def native_session(binary, model, root, cache=None):
     os.environ.pop("MUXRT_MODEL_PLUGINS", None)
     deploy = root/"installed"
     subprocess.run([binary, "import", model, deploy], check=True)
     raw = subprocess.check_output([binary, "resolve", deploy/"deploy.json"])
     plan, = json.loads(raw)["plans"]
-    catalog = root/"catalog.json"
-    catalog.write_bytes(raw)
-    return subprocess.Popen(["target/release/examples/stream_input", catalog, plan["id"], "--reuse"],
+    if cache is None:
+        catalog = root/"catalog.json"
+        catalog.write_bytes(raw)
+    else:
+        # The SDK takes its local object cache relative to the catalog.
+        # Use the same warm cache as the CLI, and a private catalog file.
+        cache.mkdir(parents=True, exist_ok=True)
+        catalog = cache/(root.name+"-catalog.json")
+        with catalog.open("xb") as f:
+            f.write(raw)
+    worker = subprocess.Popen(["target/release/examples/stream_input", catalog, plan["id"], "--reuse"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    if cache is not None:
+        worker.private_catalog = catalog
+    return worker
 
 
 def request(worker, model, task, data):

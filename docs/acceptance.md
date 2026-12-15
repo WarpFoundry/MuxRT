@@ -17,6 +17,9 @@ found 130 magnitude and scale combinations where reciprocal rounding
 changed a code. Direct division lost five previously correct items.
 Changing just layer 8 or just layer 24 recovered add/6 but lost other
 answers. Five of six misses persisted across all four rounding policies.
+The [projection order replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/stage/serial/auto/native-probe/libraries/order/README.md)
+recovered two of the six items by reversing both projections. All three
+variants lost release answers and remain experimental.
 
 ## Timed CUDA prefill during decode
 

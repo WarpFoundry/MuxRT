@@ -59,7 +59,18 @@ def divergence(ids, baseline, stops):
     return None
 
 
-def inspect(model, held):
+def site_runs(path, panel):
+    for key, worker in (("release", WORKERS["release"]), *SITES.items(), ("both", WORKER)):
+        folder = (DATA/"release" if key == "release" else ROOT if key == "both" else ROOT/key)/path
+        if key != "release":
+            counts = json.loads((folder/"counts.json").read_text())
+            if len(counts) != 3 or min(counts[:2]) <= 0 or counts[2] != 0:
+                raise ValueError("unexpected site differences")
+            print("potential changes at down, gate and other sites", counts)
+        yield key, worker, folder
+
+
+def inspect(model, held, runs=site_runs):
     tok = Tokenizer.from_file(str(model/"tokenizer.json"))
     stops = {tok.token_to_id(token) for token in ("<|im_end|>", "<|endoftext|>")}
     if len(stops) != 2 or None in stops:
@@ -78,23 +89,17 @@ def inspect(model, held):
     required = set().union(*(passed(ref) for _, _, ref in controls(panel, held)))
     grades = []
     previous = read(RESULT/path, "nvfp4-quality-final")
-    for key, worker in (("release", WORKERS["release"]), *SITES.items(), ("both", WORKER)):
-        folder = (DATA/"release" if key == "release" else ROOT if key == "both" else ROOT/key)/path
+    for key, worker, folder in runs(path, panel):
         run = read(folder, "nvfp4-quality-final")
         if (run["version"] != "MuxRT math-preview"
                 or any(run[k] != v for k, v in previous.items() if k not in ("trials", "worker", "version"))):
             raise ValueError("different deployment")
         _, pairs = audit("nvfp4", "quality-final", panel, candidate=folder,
                          worker=worker, resident=GRANTS["nvfp4"])
-        if key == "release":
+        if not grades:
             baseline = [[r["tokens"] for r in trial] for trial in previous["trials"]]
             if pairs != baseline:
-                raise ValueError("release tokens changed")
-        else:
-            counts = json.loads((folder/"counts.json").read_text())
-            if len(counts) != 3 or min(counts[:2]) <= 0 or counts[2] != 0:
-                raise ValueError("unexpected site differences")
-            print("potential changes at down, gate and other sites", counts)
+                raise ValueError("control tokens changed")
         solved = passed(pairs)
         grades.append(solved)
         changed = Counter()
@@ -109,7 +114,7 @@ def inspect(model, held):
     print("missed by every arm", names(required-set(patterns)))
     for pattern in sorted(set(patterns.values())-{"1111"}):
         print(pattern, names(k for k, v in patterns.items() if v == pattern))
-    return [(required | grades[0])-arm for arm in grades[1:3]]
+    return [(required | grades[0])-arm for arm in grades[1:]]
 
 
 if __name__ == "__main__":

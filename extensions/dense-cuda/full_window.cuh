@@ -39,7 +39,7 @@ __device__ inline void pack_norm(B* storage,const B (&rounded)[Width],unsigned c
 // Reduce eight adjacent elements per lane. Explicitly round the squares
 // before addition for the input norm following an MLP residual.
 
-template<bool Add=false,bool Pack=false>
+template<bool Add=false,bool Pack=false,bool Post=false>
 __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr,float global=0.f) {
     unsigned lane=threadIdx.x;
     unsigned d=lane*8;
@@ -55,7 +55,10 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
             uint4 word=*reinterpret_cast<const uint4*>(add+offset);
             memcpy(residual,&word,16);
             #pragma unroll
-            for(int i=0;i<8;++i) v[i]+=float(residual[i]);
+            for(int i=0;i<8;++i) {
+                if constexpr(Post) v[i]=bf(v[i]);
+                v[i]+=float(residual[i]);
+            }
             memcpy(&lo,v,16);
             memcpy(&hi,v+4,16);
             auto dest=reinterpret_cast<float4*>(x+offset);
@@ -66,8 +69,16 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     float a[8];
     #pragma unroll
     for (int i=0;i<8;++i) a[i]=__fmul_rn(v[i],v[i]);
+    // The post-attention residual crosses a BF16 boundary before
+    // addition. Fuse its first pair of squares in the full BF16 plan.
+    static_assert(!Post || (Add && !Pack));
     #pragma unroll
-    for(int step : {2,4,1}) {
+    for(int i=0;i<8;++i) if(!(i&2)) {
+        if constexpr(Post) a[i]=__fmaf_rn(v[i],v[i],a[i+2]);
+        else a[i]+=a[i+2];
+    }
+    #pragma unroll
+    for(int step : {4,1}) {
         #pragma unroll
         for (int i=0;i<8;++i) if(!(i&step)) a[i]+=a[i+step];
     }
@@ -218,7 +229,7 @@ class Plan {
     enum class Tail : unsigned char { unknown, full, compact };
     Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
     const float2* rotary=nullptr;
-    unsigned cached_rows=16;
+    bool full_bf16=false;
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
@@ -232,7 +243,7 @@ public:
         rotary=table;
         // cuBLAS can reduce partial sums in BF16 at widths 17-20.
         // The widened cached kernel always combines them in FP32.
-        if (full_reduction) cached_rows=32;
+        full_bf16=full_reduction && layers.front().q.bf16;
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -398,12 +409,13 @@ public:
         } else
 #endif
         {
-            post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
+            if (full_bf16) grouped_rms<true,false,true><<<n,512>>>(compact ? q : x,b.post,norm,eps,out);
+            else post_rms<true><<<n,256>>>(compact ? q : x,b.post,norm,eps,out);
             if (decode && b.pair_gate) {
                 auto gate_product=n==1 ? muxrt::cuda::bf16_pair::vector_product<h,2*inner>
                                        : muxrt::cuda::bf16_pair::product<h,2*inner>;
                 gate_product<<<2*inner/64,128>>>(b.pair_gate,b.gate.bf16,norm,out);
-            } else if (b.pair_gate && !compact && n<=cached_rows) {
+            } else if (b.pair_gate && !compact && n<=(full_bf16 ? 32u : 16u)) {
                 // Larger cuBLAS shapes can change reduction order. Keep
                 // terminal probes and their compact replays on the same GEMM.
                 auto short_gate=n<=8 ? muxrt::cuda::bf16_pair::span_product<h,2*inner,1>

@@ -20,14 +20,10 @@ def variant(src, post, following, contract):
     group, stripe = src[start:middle], src[middle:end]
     if post == 16:
         kernel = replace(group, "void grouped_rms(", "void grouped_post(")
-        kernel = replace(kernel, "v[i]+=float(residual[i])", "v[i]=bf(v[i])+float(residual[i])")
-        if contract:
-            # Compute each pair of squares with only one intermediate
-            # rounding, preserving the subsequent 4 and 1 lane distances.
-            kernel = replace(kernel, "for(int step : {2,4,1})", """for(int i=0;i<8;++i)
-        if (!(i&2)) a[i]=__fmaf_rn(v[i],v[i],a[i+2]);
-    #pragma unroll
-    for(int step : {4,1})""")
+        # The deployed Post specialization only accepts unpacked BF16.
+        # The isolated NVFP4 probe also packs and can disable contraction.
+        kernel = replace(kernel, "if constexpr(Post) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
+        kernel = replace(kernel, "if constexpr(Post) a[i]=", f"if constexpr({str(contract).lower()}) a[i]=")
         src = replace(src, "post_rms<true><<<n,256>>>", "grouped_post<true><<<n,512>>>")
         src = replace(src, "__global__ void combine", kernel+"__global__ void combine")
     if following == 8:

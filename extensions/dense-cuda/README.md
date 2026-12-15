@@ -24,8 +24,17 @@ rejects unsupported values, missing math-mode support and incompatible
 weights (including NVFP4). Use a separate plugin directory for NVFP4.
 The worker checks the resolved option against the packaged descriptor
 and sets the handle once before graph capture. This leaves the BF16
-outputs, KV storage, workspace size and cache layout selection unchanged.
-It does not guarantee identical tokens for arbitrary batch shapes.
+output type, KV storage, workspace size and cache layout unchanged.
+
+The full BF16 plan also uses a 512-thread post-attention RMSNorm.
+Each lane reads eight contiguous elements. It rounds the incoming
+residual to BF16 before adding the attention projection in FP32. The
+first reduction combines two squares with a fused multiply-add, followed
+by sums at distances four and one. This order applies to both prefill
+and decode. The normalization after the MLP keeps its existing order
+with separately rounded squares. The default and NVFP4 plans retain
+the 256-thread post-attention path. Reduction order can change token
+selection even when the model, data types and decoding policy agree.
 
 The full-window plan builds a 512 KiB rotary table from the model's
 theta when loading the worker. Prefill and decode index it by absolute

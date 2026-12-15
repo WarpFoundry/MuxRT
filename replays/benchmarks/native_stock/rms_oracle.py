@@ -54,7 +54,7 @@ def stable_trial(src):
         def launch(match):
             flags = ","+match[1] if match[1] else ""
             return f"stable_rms<{post}{flags}><<<n,320>>>"
-        body, count = re.subn(kernel + r"(?:<([a-z,]+)>)?<<<n," + str(width) + ">>>", launch, body)
+        body, count = re.subn(kernel + r"(?!<true,false,true>)(?:<([a-z,]+)>)?<<<n," + str(width) + ">>>", launch, body)
         if count != 4:
             raise ValueError(f"unexpected {kernel} calls")
     return header+'#include "rms_refine.cuh"\n#include "rms_stable.cuh"\n'+marker+body

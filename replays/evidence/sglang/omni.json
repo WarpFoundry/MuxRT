@@ -61,6 +61,7 @@
   "sglang_omni": "0.2.0",
   "status": "unavailable",
   "task": "omni",
+  "text_variant": null,
   "torch": "2.14.0",
   "transformers": "5.19.0"
 }

@@ -9,7 +9,10 @@ import sys
 
 
 def omni(_, config):
-    from sglang_omni.models.registry import PIPELINE_CONFIG_REGISTRY as registry
+    from importlib import import_module
+    from sglang_omni.models.registry import (
+        PIPELINE_CONFIG_REGISTRY as registry, resolve_variant,
+    )
 
     names = sorted(registry.get_supported_archs())
     if "Qwen3OmniMoeForConditionalGeneration" not in names:
@@ -21,7 +24,9 @@ def omni(_, config):
         if architecture in names:
             raise
         cls = None
-    return dict(architecture=architecture, registered=names,
+    variants = getattr(import_module(cls.__module__), "Variants", {}) if cls else {}
+    text = resolve_variant(variants["text"]) if "text" in variants else None
+    return dict(architecture=architecture, registered=names, text_variant=qualified(text),
                 sglang_omni=version("sglang-omni"), native=qualified(cls))
 
 

@@ -7,6 +7,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- Native CUDA workers can locate cuBLAS 13 under a toolkit or a user
+  installation without LD_LIBRARY_PATH. Check available GEMM support
+  with `plugins/qk-norm/worker --check-libraries`.
 - A native CUDA probe for the Linux archive. The installed CLI and CUDA
   workers read GPU identity, readiness and memory from the driver NVML
   library. Cached chat no longer needs nvidia-smi or shell utilities.

@@ -67,6 +67,22 @@ still fail. Reopen the deployment to sample available memory again.
 Earlier imports keep their bundled workers. Import again into a fresh
 directory to use the new layouts. NVFP4 uses separate fused kernels.
 
+Check which optional math libraries the installed worker can load.
+
+```sh
+plugins/qk-norm/worker --check-libraries
+```
+
+The three flags report symbol availability for BF16 GEMM, full BF16
+reductions and NVFP4 GEMM. This check does not initialize a GPU.
+The system loader takes priority. If it cannot load the library, MuxRT
+tries the `lib64` and `lib` subdirectories of absolute `MUXRT_CUBLAS_ROOT`
+and `CUDA_HOME` prefixes, then the user directory below, then
+`/usr/local/cuda`. For a private installation, copy the matching
+`libcublas.so.13` and `libcublasLt.so.13` from a trusted local CUDA 13
+installation into `${XDG_DATA_HOME:-$HOME/.local/share}/muxrt/optional/cublas-13/lib/`.
+Use the same environment for import and execution. Reimport after changing it.
+
 The BF16 Qwen3-4B worker can use a system installation of cuBLAS 13
 when the package was built with cuBLAS headers. Keep the library
 available during import and execution. Without it, new imports use
@@ -76,8 +92,7 @@ An experimental Qwen3-4B NVFP4 profile accepts prepacked compressed-tensors
 weights with 16-value scale groups, local activation quantization, matching
 global scales for fused projections and a BF16 output head. KV stays BF16.
 Use a CUDA 13 build with cuBLASLt headers on a compatible GPU (tested on
-an RTX 5060 Ti). Keep `libcublasLt.so.13` on the library path during import
-and execution. Missing support fails explicitly. You can also supply a local
+an RTX 5060 Ti). Make `libcublasLt.so.13` available during import and execution. Missing support fails explicitly. You can also supply a local
 checkpoint directory to the same chat command. The engine does not quantize
 BF16 checkpoints.
 

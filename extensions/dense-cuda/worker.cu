@@ -72,6 +72,18 @@ int main(int argc, char** argv) try {
         std::cout<<capabilities<<'\n';
         return 0;
     }
+    if (argc == 2 && std::string(argv[1]) == "--check-libraries") {
+        Json libraries={{"bf16_gemm",false},{"bf16_full_reduction",false},{"nvfp4_gemm",false}};
+#ifdef MUXRT_DENSE_CUBLAS
+        libraries["bf16_gemm"]=muxrt::cuda::Bf16Gemm::available();
+        libraries["bf16_full_reduction"]=muxrt::cuda::Bf16Gemm::supports_full_reduction();
+#endif
+#ifdef MUXRT_DENSE_NVFP4
+        libraries["nvfp4_gemm"]=muxrt::cuda::nvfp4::Gemm::available();
+#endif
+        std::cout<<libraries<<'\n';
+        return 0;
+    }
     if (argc == 4 && std::string(argv[1]) == "--inspect") {
         std::cout << inspect(argv[2],read_json(argv[3])) << '\n';
         return 0;

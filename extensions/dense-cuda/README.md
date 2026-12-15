@@ -143,11 +143,16 @@ scratch. Other projections and mixed prefill can still depend on shape.
 Build with CUDA and cuBLAS headers. The script looks in
 `$CUDA_HOME/include` by default. Set `MUXRT_CUBLAS_ROOT` to an SDK
 prefix with `include/cublas_v2.h` for separate header installations.
-The worker uses the system dynamic loader for `libcublas.so.13` and
-its dependencies at inspection and execution. No build-machine
-library directory is embedded in the executable. The release archive
-does not redistribute these libraries. Use the same library environment
-when importing and running a deployment. Reimport after changing it.
+At inspection and execution the CUDA adapter tries the system loader
+first for each cuBLAS 13 library. A missing library triggers an absolute
+prefix lookup under `MUXRT_CUBLAS_ROOT`, `CUDA_HOME`, the user data
+directory and `/usr/local/cuda`, in that order. A library that loads
+but lacks required symbols remains unavailable. The worker never adds
+the checkpoint or current directory to the search. The release archive
+does not embed build paths or redistribute these libraries. Run
+`plugins/qk-norm/worker --check-libraries` to see the resolved support.
+See the [offline installation guide](../../docs/first-chat.md) for paths
+and the distinction between build and runtime capabilities.
 
 Without the headers at build time or the runtime library at inspection
 time, the worker selects the existing 256-token plan with FP32 KV.

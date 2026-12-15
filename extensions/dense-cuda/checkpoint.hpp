@@ -212,7 +212,7 @@ struct Shape {
                 require(eligible,"full reduction requires full-window BF16 weights");
 #ifdef MUXRT_DENSE_CUBLAS
             full_reduction=eligible && muxrt::cuda::Bf16Gemm::supports_full_reduction();
-            if (policy=="full") require(full_reduction,"missing cublasSetMathMode");
+            if (policy=="full") require(full_reduction,"missing cublasSetMathMode in libcublas.so.13");
 #endif
         }
         if (!fp4 && full_window() && plugin.contains("bf16_pair_layers") && plugin.at("bf16_pair_layers")!="off")
@@ -221,7 +221,7 @@ struct Shape {
 #ifdef MUXRT_DENSE_NVFP4
             require(plugin.at("model_type")=="qwen3" && qk_norm && hidden==2560 && inner==9728 &&
                     layers==36 && heads==32 && kv==8 && dim==128, "unsupported NVFP4 shape");
-            require(muxrt::cuda::nvfp4::Gemm::available(),"NVFP4 requires libcublasLt.so.13");
+            require(muxrt::cuda::nvfp4::Gemm::available(),"NVFP4 requires libcublasLt.so.13. Install cuBLAS 13 or set MUXRT_CUBLAS_ROOT to its absolute prefix");
 #else
             throw std::runtime_error("NVFP4 requires a CUDA 13 worker with cuBLASLt");
 #endif

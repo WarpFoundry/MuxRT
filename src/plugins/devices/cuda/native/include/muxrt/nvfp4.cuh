@@ -1,6 +1,6 @@
 #pragma once
 #include <cublasLt.h>
-#include <dlfcn.h>
+#include "cublas_loader.hpp"
 #include <map>
 #include <cstring>
 #include <type_traits>
@@ -91,7 +91,7 @@ struct Weight {
 // the layer, while the algorithm and matrix layouts depend only on shape.
 class Gemm {
     struct Library {
-        void* module=dlopen("libcublasLt.so.13",RTLD_NOW|RTLD_LOCAL);
+        void* module=open_blas("libcublasLt.so.13");
         template<class T> T find(const char* name) const {
             return module ? reinterpret_cast<T>(dlsym(module,name)) : nullptr;
         }

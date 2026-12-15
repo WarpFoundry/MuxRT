@@ -44,6 +44,9 @@ jobs:
       - name: System headers for native plugin tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nlohmann-json3-dev
 
+      - name: Check CUDA runtime library selection without a GPU
+        run: sh src/plugins/devices/cuda/native/tests/cublas_loader.sh
+
       - name: Optional Python dependencies
         # torch, onnx and a CUDA GPU are not installed; tests needing them report a skip.
         run: python -m pip install -r requirements/service.txt

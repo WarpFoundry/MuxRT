@@ -1,7 +1,7 @@
 #pragma once
 #include <cublas_v2.h>
 #include <cuda_bf16.h>
-#include <dlfcn.h>
+#include "cublas_loader.hpp"
 #include <stdexcept>
 #include <type_traits>
 
@@ -10,7 +10,7 @@ namespace muxrt::cuda {
 // checks symbols only and never creates a CUDA context or a handle.
 class Bf16Gemm {
     struct Library {
-        void* module=dlopen("libcublas.so.13",RTLD_NOW|RTLD_LOCAL);
+        void* module=open_blas("libcublas.so.13");
         template<class T> T find(const char* name) const {
             return module ? reinterpret_cast<T>(dlsym(module,name)) : nullptr;
         }

@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## Extended Qwen3 context
+
+[Serial 4096-token comparisons](../replays/evidence/agent-mix/extended/README.md)
+cover eight prompt lengths for 4B BF16 and NVFP4. Run
+`python extensions/dense-cuda/tests/context.py ROOT MODEL` to check
+distinct paired requests at capacity, overflow rejection and page
+reuse on 0.6B BF16, 4B BF16 and 4B NVFP4. The default stays at 1024.
+
 ## Frozen BF16 and NVFP4 comparison
 
 [Disjoint validation inputs](../replays/evidence/agent-mix/small-window/blind/README.md)

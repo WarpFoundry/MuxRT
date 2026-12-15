@@ -7,11 +7,13 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns, sleep
 
-from staggered_panel import reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
+from staggered_panel import extended_panel, reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
 
 
-def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None,
+def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None, extended=False,
         solo=False, serial=False, peers=False):
+    if extended and not serial:
+        raise ValueError("extended context requires serial timing")
     if (quality_seed is not None or validation) and not quality:
         raise ValueError("seeded panels require quality mode")
     if peers:
@@ -26,7 +28,9 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
-    if peers:
+    if extended:
+        panel = extended_panel(model)
+    elif peers:
         from staggered_panel import paired_lengths
         panel = paired_lengths(tokenizer)
     else:
@@ -116,10 +120,11 @@ if __name__ == "__main__":
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     parser.add_argument("--quality-seed", type=int, help="seed for short tasks, seed+1 for long tasks")
+    parser.add_argument("--extended", action="store_true", help="4096-token serial lookup panel")
     args = parser.parse_args()
     if args.holdout or args.validation or args.quality_seed is not None:
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          solo=args.solo, serial=args.serial, peers=args.peers, mixed=args.mixed,
+                                          solo=args.solo, serial=args.serial, extended=args.extended, peers=args.peers, mixed=args.mixed,
                                           quality=args.quality, holdout=args.holdout, validation=args.validation, quality_seed=args.quality_seed))+"\n")

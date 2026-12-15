@@ -27,7 +27,7 @@ def check_configuration(mode, panel, native, stock):
         raise ValueError("different vLLM setup")
 
 
-def measure(panel, run, native):
+def measure(panel, run, native, *, event_times=events):
     rows = []
     for i, (case, trial) in enumerate(zip(panel, run["trials"], strict=True), 1):
         (ids, count), = case
@@ -35,7 +35,7 @@ def measure(panel, run, native):
         if native:
             if any(step[2] != 1 for step in row["trace"]):
                 raise ValueError("unexpected batch")
-            times = events(row, len(ids), count)
+            times = event_times(row, len(ids), count)
         else:
             times = row["times"]
         ttft = times[0]-row["accepted"]

@@ -92,3 +92,33 @@ def paired_lengths(tokenizer):
         raise ValueError("expected the mirrored 16-prompt serial fixture")
     rows = sorted((r for r, in serial[:half]), key=lambda r: len(r[0]))
     return [[a, b] for a, b in zip(rows, reversed(rows), strict=True)]
+
+
+def extended_rows(model):
+    """One lookup at each length with a 64-token generation budget."""
+    from tokenizers import Tokenizer
+    import warehouse
+    template = json.loads(warehouse.PROFILE.read_text())
+    tok = Tokenizer.from_file(str(model/"tokenizer.json"))
+    tok.no_truncation()
+    tok.no_padding()
+    rng = random.Random(4096)
+    rows = []
+    for length in (1025, 1536, 2047, 2049, 2560, 3072, 3584, 4032):
+        counts = rng.sample(range(1000), (length-40)//10)
+        index = rng.randrange(len(counts))
+        records = "".join(f"仓库{j:03}有{v:03}箱。\n" for j, v in enumerate(counts))
+        text = f"以下是仓库库存记录。\n{records}仓库{index:03}有多少箱？只输出数字。 /no_think"
+        ids = tok.encode(template["prefix"]+text+template["suffix"], add_special_tokens=False).ids
+        pad = tok.encode("。", add_special_tokens=False).ids
+        if len(ids) > length or len(pad) != 1:
+            raise ValueError("unexpected lookup tokenization")
+        offset = ids.index(tok.encode("仓库").ids[0])
+        ids[offset:offset] = pad*(length-len(ids))
+        rows.append(dict(tokens=ids, answer=f"{counts[index]:03}"))
+    return rows
+
+
+def extended_panel(model):
+    rows = extended_rows(model)
+    return [[(r["tokens"], 64)] for r in rows+rows[::-1]]

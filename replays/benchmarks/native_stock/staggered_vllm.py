@@ -6,12 +6,14 @@ from pathlib import Path
 from time import perf_counter_ns
 from types import SimpleNamespace
 
-from staggered_panel import identity, paired_lengths, schedule, schedule_digest, serial_panel
+from staggered_panel import extended_panel, identity, paired_lengths, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, validation=False, quality_seed=None, dispatch=False, full=False,
+async def run(model, cap, quality, *, holdout=False, validation=False, quality_seed=None, extended=False, dispatch=False, full=False,
               serial=False, peers=False, scores=False, cache_dump=None):
+    if extended and not serial:
+        raise ValueError("extended context requires serial timing")
     if (quality_seed is not None or validation) and not quality:
         raise ValueError("seeded panels require quality mode")
     import vllm
@@ -21,13 +23,16 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
 
     result = identity(model)
     config = json.loads((model/"config.json").read_text())
-    # Two 1024-token sequences, BF16 keys and values, no prefix sharing.
-    kv_bytes = 2*1024*2*2*config["num_hidden_layers"]*config["num_key_value_heads"]*config["head_dim"]
+    # Two sequences, BF16 keys and values, no prefix sharing.
+    context = 4096 if extended else 1024
+    kv_bytes = 2*context*2*2*config["num_hidden_layers"]*config["num_key_value_heads"]*config["head_dim"]
     if scores and not serial:
         raise ValueError("score capture requires --serial")
     if serial and (cap or quality or holdout or dispatch):
         raise ValueError("serial timing requires the unmodified length panel")
-    if peers:
+    if extended and not peers:
+        panel = extended_panel(model)
+    elif peers:
         if serial or cap or quality or holdout or dispatch:
             raise ValueError("paired lengths require the default scheduler and fixed generation lengths")
         panel = paired_lengths(result["files"]["tokenizer.json"])
@@ -45,7 +50,7 @@ async def run(model, cap, quality, *, holdout=False, validation=False, quality_s
     if cap:
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
-        model=str(model), dtype="bfloat16", max_model_len=1024, max_num_seqs=2,
+        model=str(model), dtype="bfloat16", max_model_len=context, max_num_seqs=2,
         kv_cache_memory_bytes=kv_bytes, enable_prefix_caching=False,
         skip_tokenizer_init=True, **options))
 
@@ -135,10 +140,11 @@ if __name__ == "__main__":
     group.add_argument("--dispatch", action="store_true", help="audit token assignments and solo first tokens")
     parser.add_argument("--validation", action="store_true", help="run the fixed 20261216 quality panel")
     parser.add_argument("--quality-seed", type=int, help="seed for short tasks, seed+1 for long tasks")
+    parser.add_argument("--extended", action="store_true", help="4096-token serial lookup panel")
     args = parser.parse_args()
     if args.holdout or args.validation or args.quality_seed is not None:
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout, validation=args.validation, quality_seed=args.quality_seed,
-                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores,
+                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, extended=args.extended, scores=args.scores,
                              peers=args.peers, cache_dump=args.cache_dump))
     args.output.write_text(json.dumps(result)+"\n")

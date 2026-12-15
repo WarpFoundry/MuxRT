@@ -68,3 +68,21 @@ echo '{"models":[{"device":"gpu","path":"Qwen3-0.6B/package"}]}' > "$SMALL/deplo
 python3 "$T/dense_capacity.py" "$ARCHIVE/bin/muxrt" "$SMALL" > small.json
 jq -s add dense.json small.json > combined.json
 ```
+
+## Packaged regression
+
+Linux archive `muxrt-0.2.0-rc4-linux-x86_64.tar.gz` SHA-256
+`63f260334d8b7df270c5605a18bfef497e4609d978048906930b91b4c25c57e8`
+was rebuilt from the same plugin sources. The archive and development
+worker binaries have different hashes. The following results are from
+the archive, independently of the development build above.
+
+- [Text](rc4-text.json.gz) matched all 3,072 tokens for 48 requests
+  across both Qwen3 sizes and SmolLM2. All three reached batch width two.
+- [File and stream inputs](rc4-files.json.gz) passed image, audio, joint
+  and repeated ASR checks, including silence.
+- [Two panels](rc4-mixed.json.gz) combined Whisper and Qwen3-0.6B with
+  SD 1.5 or Qwen2.5-Omni-3B.
+- [Modal checks](rc4-modal.json.gz) include DDPM at 1, 8 and 50 steps
+  plus red, blue, audio and joint Omni inputs.
+- [SD 1.5](rc4-final-sd.json.gz) matched the existing three-image quality report.

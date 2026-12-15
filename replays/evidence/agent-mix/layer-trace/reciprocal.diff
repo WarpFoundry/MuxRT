@@ -1,0 +1,5 @@
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -249 +249 @@
+-        sincosf(pos[blockIdx.x].index * powf(theta, -float(d)/half_dim), &s, &c);
++        sincosf(pos[blockIdx.x].index * (1.f/powf(theta, float(d)/half_dim)), &s, &c);

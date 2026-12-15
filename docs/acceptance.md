@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## BF16 rotary frequency comparison
+
+The [reciprocal RoPE experiment](../replays/evidence/agent-mix/layer-trace/README.md)
+matched or exceeded all six scores against vLLM with FP32 matrix
+reductions. Against default vLLM it scored 134 vs 136 and 162 vs 163
+on two formats of the same 384 new questions. Prompt and decode
+rates improved on this sample. BF16 acceptance remains open.
+
 ## BF16 accumulation order
 
 The [column-order experiment](../replays/evidence/agent-mix/column-order/README.md)

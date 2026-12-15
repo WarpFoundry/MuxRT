@@ -44,3 +44,9 @@ for arm in observe-a joint-a joint-b observe-b; do
     python3 "$T/channel_bench.py" "${cmd[@]}" "$BF16" "$PANELS/panel.json" "$dest/$arm.json" --paired --repeats 1
 done
 sha256sum -c "$dest/worker.sha256"
+python3 "$T/sequence_panel.py" "$BF16" extensions/dense-cuda/qk-norm/plugin.json > "$dest/sequence.json"
+for arm in joint observe; do
+    select_engine "$arm"
+    python3 "$T/channel_bench.py" "${cmd[@]}" "$BF16" "$dest/sequence.json" "$dest/$arm-sequence.json" \
+        --sequence --repeats 0
+done

@@ -93,8 +93,12 @@ def run(args, temp):
         def evaluate(items):
             predictions = []
             for item in items:
-                tokens, elapsed = call(item["tokens"], 1)
-                predictions.append(dict(id=item["id"], token=tokens[0], seconds=elapsed))
+                length = 64 if args.sequence else 1
+                if len(item["tokens"])+length > 1024:
+                    raise ValueError("quality prompt exceeds context")
+                tokens, elapsed = call(item["tokens"], length)
+                prediction = {"tokens": tokens} if args.sequence else {"token": tokens[0]}
+                predictions.append(dict(id=item["id"], **prediction, seconds=elapsed))
             return predictions
 
         if not args.paired:
@@ -116,6 +120,8 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     parser.add_argument("--extra-panel", type=Path, action="append", default=[],
                        help="evaluate an additional panel on the same worker, repeatable")
+    modes.add_argument("--sequence", action="store_true",
+                       help="record 64 generated tokens per question for sequence scoring")
     modes.add_argument("--split", action="store_true")
     modes.add_argument("--paired", action="store_true",
                        help="time paired one- and 64-token requests in alternating order, skip quality")

@@ -54,3 +54,20 @@ z=replays/evidence/agent-mix/joint-client
 bash "$z/replay.sh"
 python3 replays/benchmarks/native_stock/check_joint.py "$z"
 ```
+
+## Multi-token answers
+
+A separate seeded smoke test uses 32 generated questions. Each engine
+runs for 64 tokens regardless of EOS. The scorer decodes up to the
+first configured stop, strips surrounding whitespace and accepts a
+space after commas. All 32 answer strings agreed before comma
+normalization. Both engines scored 8/8 on digit copying, 8/8 on
+counting, 7/8 on sorting and 5/8 on addition. This checks short exact
+answers and leaves open-ended generation quality unmeasured.
+The vLLM worker reports its one-token sampling template at startup.
+The sequence harness requests and validates 64 tokens on every row.
+
+```sh
+python3 replays/benchmarks/native_stock/check_sequence.py \
+    replays/evidence/agent-mix/joint-client "$BF16" extensions/dense-cuda/qk-norm/plugin.json
+```

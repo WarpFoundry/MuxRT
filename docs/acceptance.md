@@ -8,7 +8,8 @@ The new CUDA span entry also passed reversed-page, unaligned and
 partial-page tests. The [client comparison](../replays/evidence/agent-mix/joint-client/README.md)
 matched all 768 additional first tokens and measured 4.85% more prompt
 and 3.57% more decode tokens/s. Five of 16 longer generations differed.
-Release integration remains open.
+A separate short-answer check matched all 32 answers, with 28 correct
+for each engine. Release integration remains open.
 
 ## BF16 rotary frequency comparison
 

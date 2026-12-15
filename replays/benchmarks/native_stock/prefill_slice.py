@@ -5,20 +5,22 @@ import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
-from time import sleep
+from time import perf_counter_ns, sleep
 
-from staggered_panel import reduction_receipt, identity, inputs, schedule, schedule_digest
+from staggered_panel import reduction_receipt, identity, inputs, schedule, schedule_digest, serial_panel
 
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False,
-        solo=False):
+        solo=False, serial=False):
+    if serial and (solo or staggered or mixed or quality or holdout or chunk or slice_ms):
+        raise ValueError("serial timing requires --slice-ms 0 and the unmodified length panel")
     if solo and (mixed or quality or staggered or holdout):
         raise ValueError("solo requires a standalone timing run")
     if quality and not staggered:
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
-    panel = schedule(model, quality, holdout=holdout)
+    panel = serial_panel(tokenizer) if serial else schedule(model, quality, holdout=holdout)
     if solo:
         panel = [[b] for _, b in panel]
     with TemporaryDirectory() as tmp:
@@ -36,7 +38,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                       layout=plan["options"]["muxrt_resident_layout"], resident=plan["resident_mib"][device],
                       slice_ms=catalog.get("step_slice_ms"), prompts=prompts, trials=[])
         result.update(reduction_receipt(target, plan))
-        if staggered or solo:
+        if staggered or solo or serial:
             if quality:
                 del result["prompts"]
             result.update(identity(model), chunk=chunk, mixed=mixed, schedule=schedule_digest(panel),
@@ -60,15 +62,18 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                 return dict(id=int(row["id"]), accepted=row["request_accepted_us"],
                             tokens=row["ok"]["token_ids"], trace=trace)
 
-            if not (staggered or solo):
+            if not (staggered or solo or serial):
                 send(0, prompts[1], 4)
                 read()
-            warm = staggered or solo
+            warm = staggered or solo or serial
             cases = [panel[0]]+panel if warm else panel
             for i, case in enumerate(cases, -1 if warm else 0):
-                if solo:
+                if solo or serial:
+                    origin = perf_counter_ns()
                     send(i+1, *case[0])
                     row = read()
+                    if serial:
+                        row["wall_us"] = (perf_counter_ns()-origin)//1000
                     if i >= 0:
                         result["trials"].append([row])
                     continue
@@ -93,6 +98,7 @@ if __name__ == "__main__":
                         help="warm the full pair and record GPU and checkpoint hashes")
     parser.add_argument("--slice-ms", type=int, default=16, help="zero disables the deployment slice")
     parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
     parser.add_argument("--solo", action="store_true", help="only run the long prompt, with warmup")
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--quality", action="store_true")
@@ -102,5 +108,5 @@ if __name__ == "__main__":
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          solo=args.solo, mixed=args.mixed,
+                                          solo=args.solo, serial=args.serial, mixed=args.mixed,
                                           quality=args.quality, holdout=args.holdout))+"\n")

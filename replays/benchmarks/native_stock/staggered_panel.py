@@ -47,6 +47,11 @@ def schedule(model, quality, *, holdout=False):
     return [[(prompts[0], 48), (prompts[1], 8)]]*5
 
 
+def serial_panel(tokenizer):
+    rows = prepare(tokenizer)["rows"]
+    return [[(r["tokens"], 64)] for r in rows+rows[::-1]]
+
+
 def schedule_digest(panel):
     return sha256(json.dumps(panel, separators=(",", ":")).encode()).hexdigest()
 

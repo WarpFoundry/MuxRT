@@ -6,18 +6,20 @@ from pathlib import Path
 from time import perf_counter_ns
 from types import SimpleNamespace
 
-from staggered_panel import identity, schedule, schedule_digest
+from staggered_panel import identity, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False):
+async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False, serial=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
     from vllm.v1.engine.async_llm import AsyncLLM
 
     result = identity(model)
-    panel = schedule(model, quality, holdout=holdout)
+    if serial and (cap or quality or holdout or dispatch):
+        raise ValueError("serial timing requires the unmodified length panel")
+    panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "full" if full else "observe")
     if dispatch:
@@ -55,6 +57,14 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False)
         settings["reduction"], = await engine.collective_rpc("reduction_profile")
         result.update(version=vllm.__version__, runtime=settings, cap=cfg.max_num_batched_tokens,
                       chunked=cfg.enable_chunked_prefill, trials=[])
+        if serial:
+            for i, (case,) in enumerate([panel[0]]+panel, -1):
+                origin = perf_counter_ns()
+                row = await generate(i+1, *case, origin)
+                row["wall_us"] = (perf_counter_ns()-origin)//1000
+                if i >= 0:
+                    result["trials"].append([row])
+            return result
         for i, (a,b) in enumerate([panel[0]]+panel, -1):
             origin = perf_counter_ns()
             first = asyncio.create_task(generate(2*i+1, *a, origin))
@@ -83,6 +93,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
+    parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--full-reduction", action="store_true", help="disable reduced BF16 matmul reductions")
@@ -91,5 +102,5 @@ if __name__ == "__main__":
     if args.holdout:
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
-                             dispatch=args.dispatch, full=args.full_reduction))
+                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial))
     args.output.write_text(json.dumps(result)+"\n")

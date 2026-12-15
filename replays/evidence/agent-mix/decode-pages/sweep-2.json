@@ -1,0 +1,1 @@
+{"gpu": "NVIDIA GeForce RTX 5060 Ti", "torch": "2.14.0+cu130", "vllm": "0.35.0", "lengths": 1024, "elements": 8388608, "mismatches": 0, "cache_mismatches": 0, "failed_cache_lengths": [], "failed_lengths": []}

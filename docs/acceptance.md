@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Decode graph and KV cache verification
+
+The [two-worker comparison](../replays/evidence/agent-mix/decode-pages/README.md)
+checks the fused residual and split attention changes independently on
+paired prompts. All timed continuations matched vLLM. A separate sweep
+checked all BF16 cache bits and rounded attention output at 1–1024 tokens
+with one and two sequences. The largest observed paired decode gain over
+the archived control was 4.57% for mixed-length NVFP4. Both BF16 margins
+remain below 0.5%.
+
 ## Single and paired Qwen3-4B inference
 
 The [rc37 comparison](../replays/evidence/agent-mix/long-prefill/README.md)

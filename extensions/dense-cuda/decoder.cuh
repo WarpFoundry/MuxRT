@@ -147,8 +147,10 @@ public:
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
         scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
-        scores = buffer(s.vocab);
-        winner = static_cast<Choice*>(pool.take(sizeof(Choice), "greedy token"));
+        require(!s.full_window() || size_t(batch)*s.inner>=s.sessions*s.vocab,
+                "insufficient vocabulary workspace");
+        scores = s.full_window() ? gate : buffer(s.vocab);
+        winner = static_cast<Choice*>(pool.take(s.sessions*sizeof(Choice), "greedy tokens"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
         positions = static_cast<muxrt::cuda::Position*>(pool.take(batch*sizeof(muxrt::cuda::Position), "positions"));
         pages = static_cast<uint32_t*>(pool.take(s.sessions*s.context/s.page*sizeof(uint32_t), "pages"));
@@ -262,6 +264,23 @@ public:
         check(cudaGetLastError());
     }
 
+    // Readout runs after the final block. Its gate scratch is large enough
+    // for two score rows in the full-window profile. Capture both logits
+    // and picks so changing sampling policies never changes graph identity.
+    void window_readout(unsigned width, unsigned first_end, unsigned end) {
+        short_rms<10,false,true><<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps);
+        if (width==2) {
+            short_rms<10,false,true><<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps);
+            readout::logits<true,2><<<(s.vocab+3)/4,dim3(32,4)>>>(
+                head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        } else {
+            readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
+                head,readout_masks,normalized,scores,s.hidden,s.vocab);
+        }
+        check(cudaMemsetAsync(winner,0,width*sizeof(Choice)));
+        argmax<<<dim3(128,width),256>>>(scores,s.vocab,winner);
+    }
+
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double budget) override {
         // Preserve the projection arithmetic of each isolated request at
         // the scalar/tensor boundary. Sessions still commit as one batch.
@@ -302,10 +321,12 @@ public:
                 condition(x,positions,n);
             };
             // A two-token prompt has a causal dependency absent in two independent decode rows.
-            if (n <= Shape::sessions && (!s.full_window() || n==rows.size())) {
+            const bool replay=n<=Shape::sessions && (!s.full_window() || n==rows.size());
+            if (replay) {
                 graph[n-1].run([&] {
                     initialize();
                     for (const auto& b : layers) block(b,n,rows.size()==2 ? 1 : 0);
+                    if (s.full_window()) window_readout(n,1,n);
                 });
             } else {
                 unsigned layer = 0;
@@ -338,43 +359,43 @@ public:
                     return logits;
                 }
             }
-            // Both rows use the same vocabulary. Reuse the idle MLP buffer
-            // for their scores and stream each packed head weight once.
-            const bool paired = s.full_window() && rows.size()==2 &&
-                rows[0].need_logits && rows[1].need_logits && size_t(batch)*s.inner>=2*s.vocab;
-            if (paired) {
-                short_rms<10,false,true><<<1,256>>>(x+(rows[0].cache.pending-1)*s.hidden,
-                                                    final_norm,normalized,s.eps);
-                short_rms<10,false,true><<<1,256>>>(x+(n-1)*s.hidden,final_norm,normalized+s.hidden,s.eps);
-                readout::logits<true,2><<<(s.vocab+3)/4,dim3(32,4)>>>(
-                    head,readout_masks,normalized,gate,s.hidden,s.vocab);
+            if (s.full_window()) {
+                const bool pick=std::any_of(rows.begin(),rows.end(),[](const auto& r){ return r.greedy_token; });
+                if (!replay && std::any_of(rows.begin(),rows.end(),[](const auto& r){ return r.need_logits; }))
+                    window_readout(rows.size(),rows.front().cache.pending,n);
+                Choice picks[Shape::sessions];
+                if (pick) check(cudaMemcpy(picks,winner,rows.size()*sizeof(Choice),cudaMemcpyDeviceToHost));
+                for (size_t i=0;i<rows.size();++i) {
+                    if (!rows[i].need_logits) continue;
+                    if (rows[i].greedy_token) {
+                        *rows[i].greedy_token=int(~unsigned(picks[i]));
+                    } else {
+                        logits[i].resize(s.vocab);
+                        check(cudaMemcpy(logits[i].data(),scores+i*s.vocab,s.vocab*sizeof(float),cudaMemcpyDeviceToHost));
+                    }
+                }
+                check(cudaDeviceSynchronize());
+                return logits;
             }
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;
                 if (!rows[i].need_logits) continue;
-                auto* output = paired ? gate+i*s.vocab : scores;
-                if (!paired && s.full_window()) {
-                    short_rms<10,false,true><<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized,s.eps);
-                    readout::logits<true><<<(s.vocab+3)/4,dim3(32,4)>>>(
+                normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
+                if (readout_masks)
+                    readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
                         head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                } else if (!paired) {
-                    normalize(x+(end-1)*s.hidden,final_norm,normalized,s.hidden,1,s.eps);
-                    if (readout_masks)
-                        readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
-                            head,readout_masks,normalized,scores,s.hidden,s.vocab);
-                    else linear(head,normalized,scores,s.hidden,s.vocab,1);
-                }
+                else linear(head,normalized,scores,s.hidden,s.vocab,1);
                 if (rows[i].greedy_token) {
                     Choice pick;
                     check(cudaMemsetAsync(winner, 0, sizeof(Choice)));
-                    argmax<<<128,256>>>(output,s.vocab,winner);
+                    argmax<<<128,256>>>(scores,s.vocab,winner);
                     check(cudaMemcpy(&pick, winner, sizeof(pick), cudaMemcpyDeviceToHost));
                     *rows[i].greedy_token = int(~unsigned(pick));
                     continue;
                 }
                 logits[i].resize(s.vocab);
-                check(cudaMemcpy(logits[i].data(), output, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
+                check(cudaMemcpy(logits[i].data(), scores, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
             }
             check(cudaDeviceSynchronize());
             if (tune) tuning.finish();

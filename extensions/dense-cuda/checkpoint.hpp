@@ -131,8 +131,10 @@ struct Shape {
 #endif
         if (full_window()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
 #endif
-        return gemm + (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
-            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t) + readout_bytes();
+        // Full-window readout reuses the gate buffer after the last MLP.
+        const size_t scores = full_window() ? 0 : vocab;
+        return gemm + (activations + scores) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
+            + (3 * batch + pages) * sizeof(uint32_t) + sessions*sizeof(uint64_t) + readout_bytes();
     }
 
     Shape(const Json& config, const Json& plugin)

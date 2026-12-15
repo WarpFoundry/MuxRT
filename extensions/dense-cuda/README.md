@@ -259,8 +259,14 @@ activation quantization and asymmetric zero points are unsupported.
   layer launches on the per-thread default stream. Tokens, positions and
   page IDs are refreshed on every invocation. Graphs are destroyed with
   their instance before the fixed pool is released.
-* A greedy request transfers one 64-bit winner with ties resolved by lowest
-  token ID. Nonzero temperature retains the full logits and seeded sampler.
+* Full-window decode captures final normalization, vocabulary projection
+  and per-row argmax in the same graph as the layers. The last MLP releases
+  its gate scratch for use by the vocabulary scores. A graph replay always
+  produces scores and winners, so it can safely serve a different mix of
+  greedy and sampled requests each time.
+* Full-window greedy rows share one device-to-host copy of their 64-bit winners with
+  ties resolved by lowest token ID. Rows with nonzero temperature transfer
+  their full logits to the seeded sampler.
 
 ## Verification
 

@@ -6,6 +6,8 @@ using Choice = unsigned long long;
 
 // Monotone float key followed by inverse vocabulary ID for first-index ties.
 __global__ void argmax(const float* scores, unsigned size, Choice* winner) {
+    scores+=size_t(blockIdx.y)*size;
+    winner+=blockIdx.y;
     Choice best = 0;
     for (unsigned i=blockIdx.x*blockDim.x+threadIdx.x; i<size; i+=gridDim.x*blockDim.x) {
         const float score = scores[i];

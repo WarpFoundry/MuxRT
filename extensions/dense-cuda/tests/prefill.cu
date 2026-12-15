@@ -250,8 +250,8 @@ int main() {
         check(cudaFree(codes)); check(cudaFree(scales));
     }
     constexpr unsigned size = 151936;
-    auto scores = managed<float>(size);
-    auto pick = managed<Choice>(1);
+    auto scores = managed<float>(2*size);
+    auto pick = managed<Choice>(2);
     for (float best : {-23.f, 0.f, 42.f, INFINITY}) {
         std::fill(scores,scores+size,-INFINITY);
         scores[size-1] = best;
@@ -260,6 +260,13 @@ int main() {
         argmax<<<128,256>>>(scores,size,pick);
         check(cudaDeviceSynchronize());
         if (~unsigned(*pick) != 32767) throw std::runtime_error("incorrect greedy token");
+        std::fill(scores+size,scores+2*size,-INFINITY);
+        scores[size+32768]=scores[2*size-1]=best;
+        pick[0]=pick[1]=0;
+        argmax<<<dim3(128,2),256>>>(scores,size,pick);
+        check(cudaDeviceSynchronize());
+        if (~unsigned(pick[0])!=32767 || ~unsigned(pick[1])!=32768)
+            throw std::runtime_error("cross-row greedy selection");
     }
     check(cudaFree(scores)); check(cudaFree(pick));
     printf("tensor projection max absolute error %.9g, greedy ties passed\n",error);

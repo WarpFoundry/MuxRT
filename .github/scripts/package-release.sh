@@ -19,6 +19,7 @@ else
     .github/scripts/build-native-plugins.sh "$stage/plugins"
 fi
 cp extensions/dense-cuda/default.json "$stage/plugins/"
+cp -R extensions/dense-cuda/recipes "$stage/plugins/"
 cp LICENSE CHANGELOG.md SECURITY.md "$stage/"
 .github/scripts/notices.sh > "$stage/THIRD-PARTY-NOTICES.txt"
 cp docs/first-chat.md "$stage/README.md"

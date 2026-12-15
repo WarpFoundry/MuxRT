@@ -1,0 +1,10 @@
+{
+  "sources": {
+    "default": "https://huggingface.co/llmat/Qwen3-4B-NVFP4/resolve/cb5ea585852382b572e1dc0e457329289aba261f/"
+  },
+  "files": {
+    "config.json": "1753ca9e2058d16c18e6338f45bae8a9d79cbfee387065a8e437f9caf839bb60",
+    "model.safetensors": "8aac862b512d19e6ad2f57ecb6b96a5f094908cc88d58506bab1ba764ed214bf",
+    "tokenizer.json": "c0acdaba32b920d640afb36af4396c91974e074735636e4016d17a8ed9c03730"
+  }
+}

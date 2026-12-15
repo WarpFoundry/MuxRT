@@ -17,7 +17,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or installed @recipe such as @default, PROMPT is text or - for one request per line)\nmuxrt image MODEL PROMPT OUTPUT.png [STEPS] [SEED]\nmuxrt transcribe MODEL AUDIO_FILE_OR_-\nmuxrt import MODEL NEW_DIRECTORY";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -73,8 +73,24 @@ fn filename(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn default_checkpoint(plugins: &Path, root: &Path, dest: &Path) -> Result<()> {
-    let recipe: Recipe = read(&plugins.join("default.json"))?;
+fn recipe_path(plugins: &Path, name: &str) -> Result<PathBuf> {
+    ensure!(
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')),
+        "invalid checkpoint recipe @{name}"
+    );
+    Ok(if name == "default" {
+        plugins.join("default.json")
+    } else {
+        plugins.join("recipes").join(format!("{name}.json"))
+    })
+}
+
+fn prepare_checkpoint(path: &Path, root: &Path, dest: &Path) -> Result<()> {
+    let recipe: Recipe =
+        read(path).with_context(|| format!("cannot read installed recipe {}", path.display()))?;
     let source = env::var("MUXRT_MODEL_SOURCE").unwrap_or_else(|_| "default".into());
     let base = recipe
         .sources
@@ -374,9 +390,11 @@ pub fn dispatch() -> Result<bool> {
         &root
     };
     let stage = tempfile::tempdir_in(parent)?;
-    let checkpoint = if args[2] == "@default" {
-        let dir = stage.path().join("default");
-        default_checkpoint(&plugins, &root, &dir)?;
+    let checkpoint = if let Some(name) = args[2].strip_prefix('@') {
+        let path = recipe_path(&plugins, name)?;
+        let dir = stage.path().join("checkpoints").join(name);
+        fs::create_dir(stage.path().join("checkpoints"))?;
+        prepare_checkpoint(&path, &root, &dir)?;
         dir
     } else {
         Path::new(&args[2])
@@ -440,6 +458,20 @@ mod tests {
         let worker = plugin.join("worker");
         fs::write(&worker, "#!/bin/sh\ntest \"$1\" = --inspect || exit 2\necho '{\"files\":[\"config.json\"],\"target\":{\"context\":512}}'\n")?;
         fs::set_permissions(worker, fs::Permissions::from_mode(0o755))?;
+        Ok(())
+    }
+
+    #[test]
+    fn recipes_are_installed_names() -> Result<()> {
+        let root = Path::new("plugins");
+        assert_eq!(recipe_path(root, "default")?, root.join("default.json"));
+        assert_eq!(
+            recipe_path(root, "demo-1_b")?,
+            root.join("recipes/demo-1_b.json")
+        );
+        for name in ["", ".", "../default", "/abs", "a/b", "x.json"] {
+            assert!(recipe_path(root, name).is_err());
+        }
         Ok(())
     }
 

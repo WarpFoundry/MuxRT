@@ -31,6 +31,21 @@ from your private cache and retry.
 
 ## Optional Qwen3-4B acceleration
 
+Start with the original BF16 weights. On Blackwell with NVFP4 support
+you can then try the independently quantized checkpoint.
+
+```sh
+bin/muxrt chat @qwen3-4b-bf16 'What is 2 + 3?' 16
+bin/muxrt chat @qwen3-4b-nvfp4 'What is 2 + 3?' 16
+```
+
+The installed recipes pin [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B/tree/1cfa9a7208912126459214e8b04321603b3df60c)
+and [llmat/Qwen3-4B-NVFP4](https://huggingface.co/llmat/Qwen3-4B-NVFP4/tree/cb5ea585852382b572e1dc0e457329289aba261f)
+by revision and file digest. Downloads are about 8 GB and 3.6 GB respectively.
+Unset `MUXRT_MODEL_SOURCE` for these Hugging Face recipes.
+You can also use either name with `muxrt import`. For a local path starting
+with an @ sign, prefix the path with `./`.
+
 The BF16 Qwen3-4B worker can use a system installation of cuBLAS 13
 when the package was built with cuBLAS headers. Keep the library
 available during import and execution. Without it, new imports use
@@ -41,7 +56,7 @@ weights with 16-value scale groups, local activation quantization, matching
 global scales for fused projections and a BF16 output head. KV stays BF16.
 Use a CUDA 13 build with cuBLASLt headers on a compatible GPU (tested on
 an RTX 5060 Ti). Keep `libcublasLt.so.13` on the library path during import
-and execution. Missing support fails explicitly. Supply the complete local
+and execution. Missing support fails explicitly. You can also supply a local
 checkpoint directory to the same chat command. The engine does not quantize
 BF16 checkpoints.
 

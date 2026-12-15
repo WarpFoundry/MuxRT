@@ -13,7 +13,7 @@ template<class T> T* managed(size_t n) {
 template<bool Post,bool Add>
 void verify(unsigned n) {
     constexpr unsigned h=2560;
-    unsigned count=n*h, bytes=count/2+128*h/16;
+    unsigned count=n*h, bytes=count/2+((n+127)/128)*128*h/16;
     auto x=managed<float>(count),ref=managed<float>(count);
     auto w=managed<B>(h),add=managed<B>(count),norm=managed<B>(count);
     auto a=managed<unsigned char>(bytes),b=managed<unsigned char>(bytes);
@@ -76,13 +76,13 @@ int main() {
     verify_attention<8>(1);
     verify_attention<4>(2);
     puts("NVFP4 attention packing matched 72 separate kernel cases");
-    for(unsigned n : {1,2}) {
+    for(unsigned n : {1,2,3,17,127,128,129,320,960}) {
         verify<true,false>(n);
         verify<true,true>(n);
         verify<false,false>(n);
         verify<false,true>(n);
     }
-    puts("NVFP4 normalized packing matched 32 separate kernel cases");
+    puts("NVFP4 normalized packing matched 144 separate kernel cases");
 }
 #else
 int main() {

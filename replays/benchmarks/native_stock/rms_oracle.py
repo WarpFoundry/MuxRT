@@ -75,6 +75,15 @@ def post_only(src):
     return src[:start] + '#include "rms_refine.cuh"\n' + post + src[end:]
 
 
+def separate_prefill(src):
+    # The RMS probes observe intermediate BF16 values before FP4 packing.
+    old = "const bool fused=decode && b.q.fp4.codes;"
+    src = src.replace("const bool fused=b.q.fp4.codes;", old)
+    if src.count(old) != 1:
+        raise ValueError("check NVFP4 prefill probe routing")
+    return src
+
+
 def build(tmp, binary, transform=instrument):
     plugin = tmp/"extensions/dense-cuda"
     shutil.copytree(ROOT/"extensions/dense-cuda", plugin)
@@ -82,7 +91,7 @@ def build(tmp, binary, transform=instrument):
     shutil.copy(Path(__file__).with_name("rms_refine.cuh"), plugin)
     shutil.copy(Path(__file__).with_name("rms_stable.cuh"), plugin)
     header = plugin/"full_window.cuh"
-    header.write_text(transform(header.read_text()))
+    header.write_text(transform(separate_prefill(header.read_text())))
     (tmp/"src").symlink_to(ROOT/"src", target_is_directory=True)
     (tmp/"bin").mkdir()
     worker = tmp/"bin/muxrt"

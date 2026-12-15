@@ -57,14 +57,15 @@ the compatible image. This allows the CUDA FP4 conversion intrinsics to
 use native instructions. NVFP4 still requires the matching cuBLASLt
 runtime and an already quantized checkpoint.
 
-On the NVFP4 decode path, RMS normalization writes E2M1 activation
+During NVFP4 prefill and decode, RMS normalization writes E2M1 activation
 codes and E4M3 scales straight into the projection scratch buffer.
 The first layer prepares its own QKV input. Later layers consume the
 previous layer's output with the next QKV scale. Post-attention RMS
 also packs the gate/up input. Both use the same BF16 rounding and
-scale conversion as separate packing. Ordinary span prefill keeps
-separate packing so a suspended prompt can rebuild its normalized
-input from the saved residual after other jobs use the scratch space.
+scale conversion as separate packing. A resumed prompt rebuilds packed
+input from its saved residual. The final compact span uses the gathered
+tail residuals. Span projections use cuBLASLt even when compacted to
+one or two rows. Only decode uses the specialized QKV and gate tiles.
 
 Decode also packs the output projection input while merging attention
 partitions. Each lane accumulates four adjacent channels in the same

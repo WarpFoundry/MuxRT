@@ -5,14 +5,14 @@ import shutil
 import subprocess
 
 from rms_trees import replace, variant
-from rms_oracle import ROOT
+from rms_oracle import ROOT, separate_prefill
 
 
 def build(folder, binary, cap):
     plugin = folder/"extensions/dense-cuda"
     shutil.copytree(ROOT/"extensions/dense-cuda", plugin)
     header = plugin/"full_window.cuh"
-    header.write_text(variant(header.read_text(), 16, 16 if cap == 320 else 8, True))
+    header.write_text(variant(separate_prefill(header.read_text()), 16, 16 if cap == 320 else 8, True))
     for directory in ("src/platform", "src/plugins/devices"):
         link = folder/directory
         link.parent.mkdir(parents=True, exist_ok=True)

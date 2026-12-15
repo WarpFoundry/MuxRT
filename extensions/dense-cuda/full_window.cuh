@@ -293,10 +293,10 @@ public:
         const bool decode=n==width;
         const bool span=!decode;
 #ifdef MUXRT_DENSE_NVFP4
-        const bool fused=decode && b.q.fp4.codes;
+        const bool fused=b.q.fp4.codes;
         auto packed_input=[&](const auto& w,unsigned rows) {
 #ifdef MUXRT_DENSE_FP4_TILES
-            if (w.tiles) {
+            if (decode && w.tiles) { // Only decode tiles support one or two independent rows.
                 namespace tile=muxrt::cuda::nvfp4::decode;
                 auto launch=n==1 ? tile::product<h,1> : tile::product<h,2>;
                 auto codes=reinterpret_cast<const unsigned*>(scratch);
@@ -372,13 +372,13 @@ public:
             n=tail_rows;
         }
 #ifdef MUXRT_DENSE_NVFP4
-        if (fused) fp4.packed_product(b.o.fp4,out,h,qd,n,reinterpret_cast<unsigned char*>(attention));
+        if (decode && fused) fp4.packed_product(b.o.fp4,out,h,qd,n,reinterpret_cast<unsigned char*>(attention));
         else
 #endif
             project(b.o,reinterpret_cast<B*>(attention),h,qd,probe);
 #ifdef MUXRT_DENSE_NVFP4
         if (fused) {
-            post_rms<true,true><<<n,256>>>(x,b.post,scratch,eps,out,b.gate.fp4.global);
+            post_rms<true,true><<<n,256>>>(compact ? q : x,b.post,scratch,eps,out,b.gate.fp4.global);
             packed_input(b.gate,2*inner);
         } else
 #endif

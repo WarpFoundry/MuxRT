@@ -38,8 +38,7 @@ def prepare(binary, models, directory):
     return deploy
 
 
-def isolated_tokens(raw, keys):
-    report = json.loads(raw)
+def isolated_tokens(report, keys):
     if report["model"] != MODELS["chat"] or [r["id"] for r in report["rows"]] != keys:
         raise ValueError("invalid isolated generation reference")
     outputs = [r["tokens"] for r in report["rows"]]
@@ -59,7 +58,7 @@ def fixtures(models, wav, ref, isolated=None):
              r["tokens"][:count]) for r in run["rows"] if r["repeat"] == -1
         ]
         if role == "chat" and isolated is not None:
-            tokens = isolated_tokens(isolated, [r["id"] for r in run["rows"] if r["repeat"] == -1])
+            tokens = isolated_tokens(json.loads(isolated), [r["id"] for r in run["rows"] if r["repeat"] == -1])
             cases[role] = [(task, payload, output) for (task, payload, _), output
                            in zip(cases[role], tokens, strict=True)]
     sd = EVIDENCE/"sd15"

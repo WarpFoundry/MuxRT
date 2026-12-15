@@ -60,10 +60,22 @@ def launch(stack, args):
 def run(args):
     prompts = fixture(args.engine)
     isolated = args.isolated.read_bytes() if args.isolated is not None else None
-    if isolated is not None:
+    checkpoint = None
+    if args.channel is not None:
+        if isolated is not None or args.engine == "independent":
+            raise ValueError("expected one channel reference for native or external")
+        isolated = args.channel.read_bytes()
+        checkpoint = json.loads(isolated)
+        expected = "vllm" if args.engine == "external" else "native"
+        if checkpoint["engine"] != expected or checkpoint["model"] != MODELS["chat"]:
+            raise ValueError("wrong channel engine")
+        ref = dict(model=checkpoint["model"], rows=checkpoint["samples"][0])
+    elif isolated is not None:
         if args.engine != "native":
             raise ValueError("expected native engine for isolated generation reference")
-        tokens = isolated_tokens(isolated, [p[0] for p in prompts])
+        ref = json.loads(isolated)
+    if isolated is not None:
+        tokens = isolated_tokens(ref, [p[0] for p in prompts])
         prompts = [(p[0], p[1], output) for p, output in zip(prompts, tokens, strict=True)]
     if args.window_ms <= 225 or len(prompts) != 16 or any(period <= 0 for period in args.period):
         raise ValueError("invalid panel")
@@ -83,6 +95,14 @@ def run(args):
     spec = json.loads(args.catalog.read_text())
     report["files"] = {p["model"]: {k: v["sha256"] for k, v in p["release"].items()}
                        for p in spec["plans"] if p["model"] in (MODELS["chat"], MODELS["speech"])}
+    if checkpoint is not None:
+        from hashlib import file_digest
+        for name, digest in report["files"][MODELS["chat"]].items():
+            if name.endswith(".safetensors") or name == "config.json":
+                source = args.models/MODELS["chat"]/name
+                with source.open("rb") as f:
+                    if checkpoint["files"][name] != digest or file_digest(f, "sha256").hexdigest() != digest:
+                        raise ValueError("channel model files differ")
     if args.engine == "external":
         digest = sha256((args.converted/"model.bin").read_bytes()).hexdigest()
         if digest != json.loads((EVIDENCE/"whisper-tiny/reference.json").read_text())["fp16"]:
@@ -196,5 +216,6 @@ if __name__ == "__main__":
     parser.add_argument("--period", nargs="+", type=int, default=[3000, 300])
     parser.add_argument("--prefill-chunk", type=int)
     parser.add_argument("--isolated", type=Path)
+    parser.add_argument("--channel", type=Path)
     parser.add_argument("--window-ms", type=int, default=18000)
     run(parser.parse_args())

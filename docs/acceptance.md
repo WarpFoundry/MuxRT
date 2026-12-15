@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Asynchronous channel W8 prefill
+
+The [rc17 replay](../replays/evidence/agent-mix/channel-prefill/README.md)
+reproduced all 384 prefixed answers and all three 1,024-token panels.
+One-token requests fell from 166.52 to 96.71 ms. Single-model throughput
+reached 89.0% of vLLM. Against concurrent vLLM and faster-whisper,
+speech P99 fell 63.8% while chat throughput fell 11.6% and peak GPU
+memory rose 5.5%. The 95% single-model goal and the mixed throughput
+and memory goals remain open.
+
 ## Shared packed Qwen3-4B W8 checkpoint
 
 The [rc16 single-GPU replay](../replays/evidence/agent-mix/channel/README.md)

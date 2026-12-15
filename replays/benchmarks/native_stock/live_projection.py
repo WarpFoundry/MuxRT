@@ -43,7 +43,20 @@ namespace dense::window {""")
         (folder/"src").unlink()
 
 
-def run(binary, model, folder, down_library=None):
+def direct_bf16(value):
+    """Round finite FP64 projections to BF16 without a false FP32 tie."""
+    import torch
+    if value.dtype != torch.float64:
+        raise ValueError("expected FP64 projection")
+    narrowed = value.float()
+    midpoint = (narrowed.view(torch.int32) & 0xffff) == 0x8000
+    residual = value-narrowed.double()
+    toward = torch.copysign(torch.full_like(narrowed, torch.inf), residual.float())
+    adjusted = torch.where(midpoint & (residual != 0), torch.nextafter(narrowed, toward), narrowed)
+    return adjusted.bfloat16()
+
+
+def run(binary, model, folder, down_library=None, *, legacy_rounding=False):
     import torch
     import vllm
     from flashinfer import autotune_v2
@@ -57,6 +70,8 @@ def run(binary, model, folder, down_library=None):
     stops = [tok.token_to_id(t) for t in ("<|im_end|>", "<|endoftext|>")]
     result = dict(identity(model), worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                   vllm=vllm.__version__, trials=[])
+    if not legacy_rounding:
+        result["reference_rounding"] = "fp64-to-bf16"
     checkpoint, = model.glob("*.safetensors")
     matrices = []
     with safe_open(checkpoint, framework="pt", device=0) as weights:
@@ -126,7 +141,8 @@ def run(binary, model, folder, down_library=None):
         if len(idx):
             left = decode(codes, scales, idx//n)
             right = decode(w, ws, idx%n)
-            oracle = ((left*right).sum((1, 2))*alpha.double()).bfloat16().view(torch.int16)
+            value = (left*right).sum((1, 2))*alpha.double()
+            oracle = (value.float().bfloat16() if legacy_rounding else direct_bf16(value)).view(torch.int16)
             edits = [[i, a & 65535, b & 65535, c & 65535] for i, a, b, c in zip(
                 idx.tolist(), native[idx].tolist(), expected[idx].tolist(), oracle.tolist(), strict=True)]
         if patch:
@@ -182,9 +198,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--model", type=Path)
     parser.add_argument("--down-library", type=Path)
+    parser.add_argument("--legacy-rounding", action="store_true",
+                        help="reproduce archived FP64 through FP32 to BF16 diagnostic values")
     args = parser.parse_args()
     if args.model:
         with TemporaryDirectory() as tmp:
-            args.output.write_text(json.dumps(run(args.binary, args.model, Path(tmp), args.down_library))+"\n")
+            result = run(args.binary, args.model, Path(tmp), args.down_library, legacy_rounding=args.legacy_rounding)
+            args.output.write_text(json.dumps(result)+"\n")
     else:
         build(args.binary, args.output.resolve())

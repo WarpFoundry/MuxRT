@@ -13,7 +13,7 @@ compute. It cannot establish how well a cold model replaces a resident.
 | Execute a turn | The host forwards a remaining [step budget](../src/platform/crates/contracts/src/execution.rs). The [model session](../src/platform/native/include/muxrt/model_worker.hpp) owns progress and returns completed work. | Check phase order and output. Cooperative yielding can overrun by a block plus completion overhead. |
 | Resume or retire | [Reclaim](../src/platform/crates/dispatch/src/queue/reclaim.rs) tracks revocation acknowledgements. [Parking](../src/platform/crates/dispatch/src/queue/parking.rs) requires explicit checkpoint support. | A paused SD session keeps latent state and activations. Its safe execution boundary alone grants no right to evict that memory. |
 
-## Work remaining
+## Progress and remaining checks
 
 1. [Measured fixed grants](../replays/evidence/agent-mix/capacity/README.md)
    cover both maximum text contexts and both graph widths. The
@@ -22,10 +22,12 @@ compute. It cannot establish how well a cold model replaces a resident.
    SD simulates activation lifetimes and Whisper shares a counting pass
    with its allocation path. Repeat on other CUDA devices before drawing
    conclusions about the context allowance.
-2. Exercise an oversubscribed deployment. First retire an idle worker and
-   measure cold reload. Charge backing until the release acknowledgement.
-   Only consider active eviction for workers that can export and restore.
-   Compare resumed outputs and account for both host and device peaks.
+2. The [idle retirement replay](../replays/evidence/agent-mix/residency/README.md)
+   changes a five-model working set to admit a sixth model, then restores
+   the original set. The dispatcher protects unbacked fixed grants until
+   the unload receipt and checks a fresh sample before the next retirement.
+   Measure in-flight host and device peaks separately. Active eviction
+   would require explicit export and restore support.
 3. Compare completed work per second at increasing offered load. A fixed
    arrival schedule caps observed throughput. Count overdue background work
    as well as foreground latency. Trace whether coarser turns provide more

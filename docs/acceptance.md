@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Single-GPU idle retirement
+
+The [rc9 rotation](../replays/evidence/agent-mix/residency/README.md)
+prewarmed five models, admitted Omni by retiring two idle text workers
+and restored the original working set. All six output pairs matched.
+The first Omni request took 5.50 seconds and the second took 0.36 seconds.
+The [deployment switch](deployment.md) defaults to retaining fixed workers.
+Only idle instances were unloaded. Active sessions retained their grants.
+
 ## Native CUDA memory planning
 
 [Capacity replay and seven-model checks](../replays/evidence/agent-mix/capacity/README.md)

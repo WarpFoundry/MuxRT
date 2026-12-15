@@ -1,0 +1,409 @@
+{
+  "initial": {
+    "Qwen2.5-Omni-3B": "unloaded",
+    "Qwen3-0.6B": "ready",
+    "Qwen3-4B": "ready",
+    "SmolLM2-135M-Instruct": "ready",
+    "stable-diffusion-v1-5": "ready",
+    "whisper-tiny": "ready"
+  },
+  "grants_mib": {
+    "Qwen3-4B": 8800,
+    "SmolLM2-135M-Instruct": 826,
+    "stable-diffusion-v1-5": 2980,
+    "whisper-tiny": 592,
+    "Qwen3-0.6B": 2084,
+    "Qwen2.5-Omni-3B": 10012
+  },
+  "retired": [
+    "Qwen3-0.6B",
+    "Qwen3-4B"
+  ],
+  "rows": [
+    {
+      "model": "Qwen3-4B",
+      "seconds": 1.4102526700589806,
+      "output": [
+        785,
+        4396,
+        4226,
+        374,
+        3070,
+        32,
+        13,
+        8542,
+        429,
+        279,
+        4573,
+        33353,
+        1246,
+        264,
+        1697,
+        594,
+        7709,
+        374,
+        25536,
+        13,
+        56177,
+        334,
+        16141,
+        2918,
+        66963,
+        34020,
+        9917,
+        748,
+        3412,
+        15860,
+        330,
+        79,
+        39412,
+        453,
+        266,
+        4075,
+        1,
+        879,
+        1033,
+        16188,
+        311,
+        46557,
+        23551,
+        20459,
+        429,
+        279,
+        4573,
+        646,
+        10173,
+        1246,
+        264,
+        1697,
+        594,
+        7709,
+        374,
+        25536,
+        13,
+        576,
+        3920,
+        8542,
+        429,
+        5570,
+        3545,
+        5786
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14280.0
+    },
+    {
+      "model": "SmolLM2-135M-Instruct",
+      "seconds": 0.023501952877268195,
+      "output": [
+        198,
+        504,
+        4386,
+        314,
+        253,
+        2426,
+        288,
+        260
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14282.0
+    },
+    {
+      "model": "stable-diffusion-v1-5",
+      "seconds": 3.053339801961556,
+      "output": "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14284.0
+    },
+    {
+      "model": "whisper-tiny",
+      "seconds": 0.018704324029386044,
+      "output": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14284.0
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "seconds": 0.04786301380954683,
+      "output": [
+        334,
+        16141,
+        25,
+        362,
+        13,
+        8542,
+        429,
+        279
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14286.0
+    },
+    {
+      "model": "Qwen2.5-Omni-3B",
+      "seconds": 5.5037540309131145,
+      "output": "The image is red and I hear a male speaking in English with a neutral mood.",
+      "state": {
+        "Qwen2.5-Omni-3B": "ready",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "unloaded",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 13578.0
+    },
+    {
+      "model": "Qwen2.5-Omni-3B",
+      "seconds": 0.3565658489242196,
+      "output": "The image is red and I hear a male speaking in English with a neutral mood.",
+      "state": {
+        "Qwen2.5-Omni-3B": "ready",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "unloaded",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 13578.0
+    },
+    {
+      "model": "SmolLM2-135M-Instruct",
+      "seconds": 0.020819571102038026,
+      "output": [
+        198,
+        504,
+        4386,
+        314,
+        253,
+        2426,
+        288,
+        260
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "ready",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "unloaded",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 13578.0
+    },
+    {
+      "model": "stable-diffusion-v1-5",
+      "seconds": 3.037042535841465,
+      "output": "192fb5d01ea04d59baad5b3c741c0acb829e501acbe6a94106b8fea41907798c",
+      "state": {
+        "Qwen2.5-Omni-3B": "ready",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "unloaded",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 13578.0
+    },
+    {
+      "model": "whisper-tiny",
+      "seconds": 0.01779336715117097,
+      "output": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "state": {
+        "Qwen2.5-Omni-3B": "ready",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "unloaded",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 13578.0
+    },
+    {
+      "model": "Qwen3-4B",
+      "seconds": 7.611897754017264,
+      "output": [
+        785,
+        4396,
+        4226,
+        374,
+        3070,
+        32,
+        13,
+        8542,
+        429,
+        279,
+        4573,
+        33353,
+        1246,
+        264,
+        1697,
+        594,
+        7709,
+        374,
+        25536,
+        13,
+        56177,
+        334,
+        16141,
+        2918,
+        66963,
+        34020,
+        9917,
+        748,
+        3412,
+        15860,
+        330,
+        79,
+        39412,
+        453,
+        266,
+        4075,
+        1,
+        879,
+        1033,
+        16188,
+        311,
+        46557,
+        23551,
+        20459,
+        429,
+        279,
+        4573,
+        646,
+        10173,
+        1246,
+        264,
+        1697,
+        594,
+        7709,
+        374,
+        25536,
+        13,
+        576,
+        3920,
+        8542,
+        429,
+        5570,
+        3545,
+        5786
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "unloaded",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 12394.0
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "seconds": 0.8492753130849451,
+      "output": [
+        334,
+        16141,
+        25,
+        362,
+        13,
+        8542,
+        429,
+        279
+      ],
+      "state": {
+        "Qwen2.5-Omni-3B": "unloaded",
+        "Qwen3-0.6B": "ready",
+        "Qwen3-4B": "ready",
+        "SmolLM2-135M-Instruct": "ready",
+        "stable-diffusion-v1-5": "ready",
+        "whisper-tiny": "ready"
+      },
+      "sampled_mib": 14286.0
+    }
+  ],
+  "workers": {
+    "Qwen3-4B": "588e825bd922d6ffb61e59d24e4d64674b0047f6cd2add22af65426a184b16a4",
+    "SmolLM2-135M-Instruct": "588e825bd922d6ffb61e59d24e4d64674b0047f6cd2add22af65426a184b16a4",
+    "stable-diffusion-v1-5": "a08c192792ce8790e43604ffbd9718c052cefbd76fe710ce9f2101c08ed90af1",
+    "whisper-tiny": "669a5049fe8b9639bc563fda388492c771ff18d861fc1478ceb25862723cce37",
+    "Qwen3-0.6B": "588e825bd922d6ffb61e59d24e4d64674b0047f6cd2add22af65426a184b16a4",
+    "Qwen2.5-Omni-3B": "23bb64758a386e937c7c23e578262f0cdc8ba2ac2c642952eecc5d300b496452"
+  },
+  "activations": [
+    {
+      "model": "Qwen3-4B",
+      "driver_mib": 8610,
+      "unbacked_mib": 190
+    },
+    {
+      "model": "SmolLM2-135M-Instruct",
+      "driver_mib": 610,
+      "unbacked_mib": 216
+    },
+    {
+      "model": "stable-diffusion-v1-5",
+      "driver_mib": 2784,
+      "unbacked_mib": 196
+    },
+    {
+      "model": "whisper-tiny",
+      "driver_mib": 384,
+      "unbacked_mib": 208
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "driver_mib": 1890,
+      "unbacked_mib": 194
+    },
+    {
+      "model": "Qwen2.5-Omni-3B",
+      "driver_mib": 9794,
+      "unbacked_mib": 218
+    },
+    {
+      "model": "Qwen3-4B",
+      "driver_mib": 8610,
+      "unbacked_mib": 190
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "driver_mib": 1890,
+      "unbacked_mib": 194
+    }
+  ],
+  "binary_sha256": "5a2f25dacc70ca20d54dc4716f0a51975353695bd2d8cb7c0219ff180ebafb38"
+}

@@ -2,6 +2,9 @@
 
 ## Current native release qualification
 
+[Registry probes](../replays/evidence/sglang/README.md) could not resolve the
+current Omni and SD 1.5 checkpoints on their designated native backends.
+
 Pending the [required comparisons](native-comparison.md) against
 SGLang-Omni and SGLang Diffusion. Only Whisper currently clears the
 10% speed threshold against its designated baseline.

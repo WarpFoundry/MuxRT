@@ -160,3 +160,27 @@ duplicate keys, escaped values, malformed input and Base64 padding.
 g++ -std=c++17 -Isrc/platform/native/include "$tests/command_json.cpp" -o /tmp/check-command
 /tmp/check-command
 ```
+
+The [rc3 file checks](files-rc3.json) were byte-identical to the rc2
+report. The [rc3 shared sessions](mixed-rc3.json) verified all six replies
+and reproduced the original first SD fixture. The full three-image SD
+scores and timings above come from the SD milestone. Only the first
+image was replayed in the rc3 mixed panel.
+
+### Arithmetic without answer prefixes
+
+The final Qwen3 test uses the original five questions and exact answers
+from the first series. The benchmark enables Qwen's thinking mode for
+the arithmetic subset, with the same mode in both engines. It scores the
+final answer after the closing tag and fails a missing closing tag. No
+expression or answer prefix is supplied. This setting was chosen after
+the earlier format failures and frozen in da8bd082 before the new pairs.
+The separate quality calls permit up to 896 tokens and have explicit stop
+IDs. Arithmetic can use over 100 generated tokens for a one-digit result.
+The 256 + 128 timed request is unchanged. This mode selection belongs to
+the evaluation harness. The default CLI still uses direct answers.
+
+```sh
+python3 "$tests/qwen_bench.py" "$binary" ~/models/Qwen3-0.6B /tmp/qwen-math --reason-math
+python3 "$tests/omni_bench.py" "$binary" ~/models/Qwen2.5-Omni-3B "$wav" /tmp/omni-rc3
+```

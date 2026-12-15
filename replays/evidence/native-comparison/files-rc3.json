@@ -1,0 +1,29 @@
+{
+  "png": "The dominant color in the image is red.",
+  "wav": "The transcription of the recording is: 'And so my fellow Americans, ask.'",
+  "joint": "The image is blue and I hear a male speaking in English with a neutral mood.",
+  "asr": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+  "inputs": {
+    "red.png": "8ae6e869bd0857e9e9eafe84526aa8c9f49e8df75607a33eeaa6b9c192805f32",
+    "blue.jpg": "5daf25aefd877946233bfe722910bdcd468ffb740cbb60b0fd04cd33c4d0a81b",
+    "clip.wav": "f670520c560d2c5a62a76fd38e1e33f03b2525c16c02f0001278137037f26030"
+  },
+  "framed": [
+    {
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "truncated": false
+    },
+    {
+      "text": "And so my fellow Americans ask",
+      "truncated": false
+    },
+    {
+      "text": "",
+      "truncated": false
+    },
+    {
+      "text": "And so my fellow Americans ask not what your country can do for you ask what you can do for your country.",
+      "truncated": false
+    }
+  ]
+}

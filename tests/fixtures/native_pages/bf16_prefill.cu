@@ -45,9 +45,14 @@ void verify(unsigned start,unsigned n) {
     if (bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
         throw std::runtime_error("invalid head ratio accepted");
     check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H,K));
+    // Force the alternate grid even for the small offset fixtures.
+    check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
+    check(cudaDeviceSynchronize());
+    if (std::memcmp(out,reference,n*H*D*sizeof(float)))
+        throw std::runtime_error("attention grid order changed output");
     if constexpr (Rounded) {
         static_assert(Correct);
-        check(bf16_paged_prefill<D,true,true>(pos,ids,q,k,v,reference,n,H,K));
+        check(bf16_paged_prefill<D,true,true>(pos,ids,q,k,v,reference,n,H,K,nullptr,1));
         check(cudaDeviceSynchronize());
         if (std::memcmp(out,reference,n*H*D*sizeof(float)))
             throw std::runtime_error("skipping the zero query correction changed output");

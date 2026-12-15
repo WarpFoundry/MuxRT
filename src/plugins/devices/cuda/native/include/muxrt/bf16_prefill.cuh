@@ -38,15 +38,19 @@ __device__ inline R read(const B* src) {
 
 // Each warp covers 16 consecutive queries from the same sequence.
 // All warps in a block share one KV page across adjacent query heads.
-template<int D,int Group,bool Correct,bool RoundedQuery>
+template<int D,int Group,bool Correct,bool RoundedQuery,bool LongestFirst>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const float* query, const B* keys, const B* values,
                         float* output, unsigned count, unsigned heads) {
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
-    const unsigned h=blockIdx.y*Group+threadIdx.x/32;
-    const unsigned row=blockIdx.x*16;
-    const size_t stride=size_t(gridDim.y)*Group*D;
-    const unsigned kh=blockIdx.y/(gridDim.y/heads);
+    // Adjacent blocks cover all head groups of the longest causal
+    // rows first when the grid extends beyond the first wave of SMs.
+    const unsigned group=LongestFirst ? blockIdx.x : blockIdx.y;
+    const unsigned groups=LongestFirst ? gridDim.x : gridDim.y;
+    const unsigned h=group*Group+threadIdx.x/32;
+    const unsigned row=(LongestFirst ? gridDim.y-1-blockIdx.y : blockIdx.x)*16;
+    const size_t stride=size_t(groups)*Group*D;
+    const unsigned kh=group/(groups/heads);
     const auto start=pos[row];
     const unsigned valid=min(count-row,16u);
     const unsigned end=start.index+valid;
@@ -140,18 +144,26 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
 // [pages, 16, kv_heads, Dim]. Packed sequences use paged_attention.
 // RoundedQuery requires finite BF16 values widened to FP32. It skips
 // only the redundant query correction, retaining probability correction.
+// Pass the device SM count captured during setup to enable grid
+// reordering. Callers without a profile retain the original mapping.
 template<int Dim,bool Correct=false,bool RoundedQuery=false>
 cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
                                const float* query, const __nv_bfloat16* keys,
                                const __nv_bfloat16* values, float* output,
                                uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
-                               cudaStream_t stream=nullptr) {
+                               cudaStream_t stream=nullptr, unsigned sms=0) {
     static_assert(Dim==64 || Dim==128);
     if (!positions || !pages || !query || !keys || !values || !output ||
         !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4)
         return cudaErrorInvalidValue;
-    bf16_detail::forward<Dim,4,Correct,RoundedQuery><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
-        positions,pages,query,keys,values,output,tokens,kv_heads);
+    const unsigned tiles=1+(tokens-1)/16, groups=q_heads/4;
+    // CUDA grid y is limited to 65535. Keep long grids on x.
+    if (sms && tiles<=65535 && size_t(tiles)*groups>sms)
+        bf16_detail::forward<Dim,4,Correct,RoundedQuery,true><<<dim3(groups,tiles),128,0,stream>>>(
+            positions,pages,query,keys,values,output,tokens,kv_heads);
+    else
+        bf16_detail::forward<Dim,4,Correct,RoundedQuery,false><<<dim3(tiles,groups),128,0,stream>>>(
+            positions,pages,query,keys,values,output,tokens,kv_heads);
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda

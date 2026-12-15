@@ -1,5 +1,9 @@
 # 需求、实现与提交对照
 
+## Native stock checkpoints
+
+The standalone archive ran three unmodified BF16 checkpoints through two removable profiles. The shared service reproduced 1,024 serial output tokens in batches. Seven of 16 continuations also matched the historical backend exactly. [Independent CPU checks and comparison](../replays/evidence/native-checkpoint/README.md)
+
 ## Lightweight runtime qualification
 
 The standalone SDK, isolated CUDA deployment, plugin trimming, operator replacement and worker ownership checks passed. The native generation example matched dense decoding. Four concurrent model outputs and 160 denoiser responses matched serial execution. [Test coverage, scope and reproduction](../replays/evidence/native-minimal/refactor.md)

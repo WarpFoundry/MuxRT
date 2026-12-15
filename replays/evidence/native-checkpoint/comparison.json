@@ -1,0 +1,66 @@
+[
+  {
+    "id": "CMRC2018/TRAIN_1604_QUERY_0",
+    "first_difference": 12
+  },
+  {
+    "id": "CMRC2018/TRAIN_1695_QUERY_3",
+    "first_difference": 37
+  },
+  {
+    "id": "CMRC2018/TRAIN_2100_QUERY_1",
+    "first_difference": 59
+  },
+  {
+    "id": "CMRC2018/TRAIN_332_QUERY_3",
+    "first_difference": null
+  },
+  {
+    "id": "CrossWOZ/10917",
+    "first_difference": 58
+  },
+  {
+    "id": "CrossWOZ/12056",
+    "first_difference": 18
+  },
+  {
+    "id": "CrossWOZ/12429",
+    "first_difference": 55
+  },
+  {
+    "id": "CrossWOZ/7588",
+    "first_difference": null
+  },
+  {
+    "id": "MBPP/144",
+    "first_difference": 55
+  },
+  {
+    "id": "MBPP/521",
+    "first_difference": 44
+  },
+  {
+    "id": "MBPP/681",
+    "first_difference": null
+  },
+  {
+    "id": "MBPP/71",
+    "first_difference": null
+  },
+  {
+    "id": "MMLU-Pro/2147",
+    "first_difference": null
+  },
+  {
+    "id": "MMLU-Pro/2258",
+    "first_difference": null
+  },
+  {
+    "id": "MMLU-Pro/7045",
+    "first_difference": 15
+  },
+  {
+    "id": "MMLU-Pro/9188",
+    "first_difference": null
+  }
+]

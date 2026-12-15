@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [shared rotary table replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/rope/README.md)
+reduced isolated BF16 and NVFP4 resident grants by 15 and 16 MiB
+respectively. All 256 quality streams matched the prior worker.
+Alternating both models on one device preserved paired decode outputs.
+The NVFP4 item retention gate remains open.
+
 The [early NVFP4 correction replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/fixed/flow/recheck/README.md)
 compared two down projections on the same packed data. At all 74,824
 disagreements on the unchanged trajectory, a compensated FP32 sum

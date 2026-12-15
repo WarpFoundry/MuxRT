@@ -45,7 +45,7 @@ def mixed_times(row, prompt, cap, incoming, *, fill=False):
 
 
 def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None,
-          request_cap=0, fill=False, full_reduction=False):
+          request_cap=0, fill=False, full_reduction=False, resident=None):
     replacement = name.endswith(("final", "vllm-256"))
     folder = candidate if candidate and replacement else ROOT.parent/"staggered"
     if controls and "vllm" in name:
@@ -80,7 +80,8 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, con
         expected_worker = WORKER if mixed else WORKERS["final"]
         if name.endswith("final"):
             expected_worker = worker
-        if (any(run[k] != old[k] for k in ("layout", "resident", "device", "tokenizer"))
+        if (any(run[k] != old[k] for k in ("layout", "device", "tokenizer"))
+                or run["resident"] != (old["resident"] if resident is None else resident)
                 or run["worker"] != expected_worker
                 or run["slice_ms"] != (16 if name == "native-16" else None)
                 or run.get("mixed", False) != mixed or run["chunk"] != chunk):

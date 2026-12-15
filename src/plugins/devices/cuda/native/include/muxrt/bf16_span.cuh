@@ -7,11 +7,17 @@ namespace muxrt::cuda::bf16_detail {
 template<int Group, class Output>
 __global__ void span128(const Position* pos, const uint32_t* ids,
                         const float* query, const B* keys, const B* values,
-                        Output* output, unsigned count, unsigned heads) {
+                        Output* output, unsigned count, unsigned heads, unsigned boundary) {
     constexpr int D=128;
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
     const unsigned h=blockIdx.y*Group+threadIdx.x/32;
-    const unsigned row=blockIdx.x*16;
+    // Keep independent causal spans in one launch. Schedule longer
+    // prefixes first and never let a 16-row tile cross a session edge.
+    const unsigned first_tiles=(boundary/16+(boundary%16!=0));
+    const bool second=blockIdx.x>=first_tiles;
+    const unsigned row=(second ? boundary : 0)+
+        ((second ? gridDim.x : first_tiles)-1-blockIdx.x)*16;
+    if (!second) count=boundary;
     const size_t stride=size_t(gridDim.y)*Group*D;
     const unsigned kh=blockIdx.y/(gridDim.y/heads);
     const auto start=pos[row];
@@ -102,7 +108,8 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
 } // namespace muxrt::cuda::bf16_detail
 
 namespace muxrt::cuda {
-// Single contiguous turn with 128-wide heads and 16-token pages.
+// One or two contiguous turns with 128-wide heads and 16-token pages.
+// A nonzero boundary gives the first row of the second turn.
 // K/V already contain the turn. Queries are FP32. Outputs may round directly to BF16.
 // Dot products consume BF16 queries and BF16 unnormalized probabilities.
 // The 128-key reduction order differs from the page-at-a-time kernel.
@@ -111,12 +118,13 @@ inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* 
                                      const float* query, const __nv_bfloat16* keys,
                                      const __nv_bfloat16* values, Output* output,
                                      uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
-                                     cudaStream_t stream=nullptr) {
+                                     cudaStream_t stream=nullptr, uint32_t boundary=0) {
     if (!positions || !pages || !query || !keys || !values || !output ||
-        !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4 ||
+        !tokens || boundary>=tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4 ||
         q_heads/4>65535) return cudaErrorInvalidValue;
-    bf16_detail::span128<4><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
-        positions,pages,query,keys,values,output,tokens,kv_heads);
+    const unsigned tiles=(boundary/16+(boundary%16!=0))+1+(tokens-boundary-1)/16;
+    bf16_detail::span128<4><<<dim3(tiles,q_heads/4),128,0,stream>>>(
+        positions,pages,query,keys,values,output,tokens,kv_heads,boundary);
     return cudaGetLastError();
 }
 } // namespace muxrt::cuda

@@ -197,21 +197,22 @@ __global__ void activate(const B* in,B* out,unsigned width) {
 }
 
 
-// After the last KV update only the final state of each prompt is read.
-__global__ void select_ends(const B* attention,const float* x,B* selected,float* residual,
-                            unsigned boundary,unsigned n) {
-    const unsigned i=blockIdx.x*256+threadIdx.x;
-    const unsigned row=blockIdx.y;
-    const unsigned src=(row ? n : boundary)-1;
-    selected[row*4096+i]=attention[src*4096+i];
-    if (i<2560) residual[row*2560+i]=x[src*2560+i];
-}
-
-__global__ void finish_ends(const B* add,const float* residual,float* x,unsigned boundary,unsigned n) {
-    const unsigned i=blockIdx.x*256+threadIdx.x;
-    const unsigned row=blockIdx.y;
-    const unsigned dst=(row ? n : boundary)-1;
-    x[dst*2560+i]=residual[row*2560+i]+float(add[row*2560+i]);
+template<unsigned Inner>
+__global__ void packed_activate(const uint4* input,uint4* output) {
+    static_assert(Inner%512==0);
+    constexpr unsigned width=Inner/8;
+    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
+    unsigned src=(i/width)*width+i;
+    uint4 a=input[src],b=input[src+width];
+    B gate[8],up[8];
+    memcpy(gate,&a,16);memcpy(up,&b,16);
+    #pragma unroll
+    for(int j=0;j<8;++j) {
+        float v=float(gate[j]);
+        gate[j]=B(__fdividef(v,1.f+expf(-v))*float(up[j]));
+    }
+    memcpy(&a,gate,16);
+    output[i]=a;
 }
 
 class Plan {
@@ -240,7 +241,7 @@ public:
     }
 
     template<class Layer>
-    void run(const Layer& b, bool first, bool last, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
+    void run(const Layer& b, bool first, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
              float* gate, float* up, B* scratch) {
@@ -285,34 +286,24 @@ public:
             static_assert(elements>=2*muxrt::cuda::split_elements(8));
             check(muxrt::cuda::bf16_split_decode(positions,pages,q,k,v,static_cast<B*>(b.keys),
                   static_cast<B*>(b.values),reinterpret_cast<B*>(attention),8,Shape::context,reinterpret_cast<float*>(scratch),elements,nullptr,n));
+        } else if (span) {
+            check(muxrt::cuda::bf16_span_prefill(positions,pages,q,static_cast<B*>(b.keys),
+                  static_cast<B*>(b.values),reinterpret_cast<B*>(attention),n,32,8,nullptr,boundary));
         } else {
             // Projections use all rows. Attention sees only contiguous rows
             // of one session and indexes its own page table.
             auto attend=[&](unsigned start,unsigned count) {
-                if (span) {
-                    check(muxrt::cuda::bf16_span_prefill(positions+start,pages,q+start*qd,
-                          static_cast<B*>(b.keys),static_cast<B*>(b.values),
-                          reinterpret_cast<B*>(attention)+start*qd,count,32,8));
-                    return;
-                }
                 check(muxrt::cuda::bf16_turn(positions+start,pages,q+start*qd,k+start*kd,v+start*kd,
                       static_cast<B*>(b.keys),static_cast<B*>(b.values),attention+start*qd,count,32,8,true));
             };
             if (boundary) attend(0,boundary);
             attend(boundary,n-boundary);
         }
-        const unsigned total=n;
-        const bool ends=last && boundary && span && b.o.bf16;
-        if (ends) {
-            // K and Q scratch are idle after attention. Keep both reductions
-            // on the tensor-core path, including when the prompts differ in length.
-            auto selected=reinterpret_cast<B*>(k);
-            select_ends<<<dim3(qd/256,2),256>>>(reinterpret_cast<B*>(attention),x,selected,q,boundary,n);
-            n=2;
-            project(b.o,selected,h,qd);
-        } else if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd);
+        // Keep projection dimensions unchanged through the final MLP.
+        // Shrinking to two outputs can change the GEMM reduction order.
+        if (span || decode) project(b.o,reinterpret_cast<B*>(attention),h,qd);
         else project(b.o,attention,h,qd);
-        post_rms<true><<<n,256>>>(ends ? q : x,b.post,norm,eps,out);
+        post_rms<true><<<n,256>>>(x,b.post,norm,eps,out);
         project(b.gate,norm,2*inner,h);
 #ifdef MUXRT_DENSE_NVFP4
         if (b.down.fp4.codes) {
@@ -322,11 +313,12 @@ public:
 #endif
         {
             auto middle=reinterpret_cast<B*>(gate);
-            activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
+            if (span) packed_activate<inner><<<n*(inner/512),64>>>(
+                reinterpret_cast<const uint4*>(out),reinterpret_cast<uint4*>(middle));
+            else activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
             project(b.down,middle,h,inner);
         }
-        if (ends) finish_ends<<<dim3(h/256,2),256>>>(out,q,x,boundary,total);
-        else combine<<<n*h/256,256>>>(out,x,n*h);
+        combine<<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }
 };

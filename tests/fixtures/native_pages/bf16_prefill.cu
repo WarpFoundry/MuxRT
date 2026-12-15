@@ -117,8 +117,9 @@ void verify(unsigned start,unsigned n) {
 }
 // Compare one combined grid with isolated launches on disjoint, reversed
 // page tables. Include partial tiles at the row and causal boundaries.
+template<unsigned H=8>
 void verify_pair(unsigned boundary, unsigned second) {
-    constexpr unsigned H=8,K=2,D=128,stride=H*D,pages=128;
+    constexpr unsigned K=H/4,D=128,stride=H*D,pages=128;
     unsigned n=boundary+second;
     auto pos=alloc<Position>(n);
     auto ids=alloc<uint32_t>(pages);
@@ -168,6 +169,12 @@ int main() {
     verify_pair(128,192);
     verify_pair(207,64);
     verify_pair(960,960);
+    // Eight head groups. Compare 47 and 48 tiles, including both orders
+    // of unequal spans with independent, non-aligned starting positions.
+    verify_pair<32>(31,720);
+    verify_pair<32>(31,721);
+    verify_pair<32>(721,31);
+    verify_pair<32>(384,384);
     for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
         verify<128,false,true,false,true>(start,1);
     // Cross each 16-key dispatch boundary within a later 128-key span.

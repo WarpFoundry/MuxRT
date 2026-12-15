@@ -26,7 +26,7 @@ template<class T> T* buffer(size_t n) {
     return data;
 }
 
-int main() {
+int main(int argc,char** argv) {
     constexpr unsigned stride=32*128, kv=8*128, tokens=2048;
     auto pos=buffer<Position>(tokens);
     auto ids=buffer<unsigned>(128);
@@ -55,7 +55,7 @@ int main() {
         launch(true);
         check(cudaDeviceSynchronize());
         if(std::memcmp(old,candidate,(a+b)*stride*sizeof(B)))
-            throw std::runtime_error("trimmed attention changed a BF16 result");
+            throw std::runtime_error("span attention changed a BF16 result");
         if(!timed) return;
         // Warm both kernels after host verification migrates managed pages.
         for(int repeat=0;repeat<256;++repeat) { launch(false); launch(true); }
@@ -76,6 +76,20 @@ int main() {
     };
     for(unsigned i=0;i<1024;++i) verify(1,0,i,false);
     for(unsigned i=0;i<128;++i) verify(33,48,i,false);
+    // Cross both scheduling cutoffs with uneven turns and shuffled KV
+    // pages. Keep the old timing grid for the trimmed-span replay.
+    if (argc==2 && !strcmp(argv[1],"--schedule")) {
+        for(unsigned n=224;n<=257;++n) verify(n,0,3,false);
+        for(unsigned n=721;n<=769;++n) {
+            verify(31,n-31,5,false);
+            verify(n-31,31,5,false);
+        }
+        for(unsigned n:{240,241,256,511,512,513,768,960}) verify(n,0,0,true);
+        verify(16,960,0,true);
+        verify(960,16,0,true);
+        verify(375,384,0,true);
+        verify(384,384,256,true);
+    }
     verify(156,157,0,true);
     verify(65,81,0,true);
     verify(207,192,0,true);

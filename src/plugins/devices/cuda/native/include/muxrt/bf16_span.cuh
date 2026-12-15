@@ -11,16 +11,26 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
                         Output* output, unsigned count, unsigned heads, unsigned boundary) {
     constexpr int D=128;
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
-    const unsigned h=blockIdx.y*Group+threadIdx.x/32;
-    // Keep independent causal spans in one launch. Schedule longer
-    // prefixes first and never let a 16-row tile cross a session edge.
+    // Interleave the eight head groups on long turns to give all SMs
+    // expensive prefixes first. Short runs retain head-local KV reuse.
+    const bool interleave=gridDim.y==8 && gridDim.x>=(boundary ? 48 : 16);
+    const unsigned linear=blockIdx.y*gridDim.x+blockIdx.x;
+    const unsigned group=interleave ? linear%8 : blockIdx.y;
+    const unsigned h=group*Group+threadIdx.x/32;
     const unsigned first_tiles=(boundary/16+(boundary%16!=0));
-    const bool second=blockIdx.x>=first_tiles;
-    const unsigned row=(second ? boundary : 0)+
-        ((second ? gridDim.x : first_tiles)-1-blockIdx.x)*16;
+    const unsigned other=gridDim.x-first_tiles;
+    // Issue the excess tiles of the longer turn first, then alternate
+    // equal-depth tiles. Never let a tile straddle a session boundary.
+    const unsigned paired=min(first_tiles,other);
+    const unsigned left=gridDim.x-linear/8-1;
+    const bool both=left<2*paired;
+    const bool second=interleave ? (both ? (left&1) : other>first_tiles) : blockIdx.x>=first_tiles;
+    const unsigned index=interleave ? (both ? left/2 : left-paired)
+                                     : (second ? gridDim.x : first_tiles)-1-blockIdx.x;
+    const unsigned row=(second ? boundary : 0)+index*16;
     if (!second) count=boundary;
     const size_t stride=size_t(gridDim.y)*Group*D;
-    const unsigned kh=blockIdx.y/(gridDim.y/heads);
+    const unsigned kh=group/(gridDim.y/heads);
     const auto start=pos[row];
     const unsigned valid=min(count-row,16u);
     const unsigned end=start.index+valid;

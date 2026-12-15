@@ -21,6 +21,31 @@ For hardware-specific cloud packages and the optional Transformers fallback, see
 
 Model directories below refer to prepared packages. For raw reference checkpoints, register the external adapter as described in [External model packages](model-packages.md#external-model-packages).
 
+## 在接收请求前准备模型文件
+
+```sh
+muxrt prepare deploy.json
+muxrt run deploy.json
+```
+
+`prepare` 默认依次安装所有计划的文件，包括未设置 `prewarm` 的计划。
+若只准备部分计划，可用 `muxrt resolve deploy.json` 查看 `plans[].id`，
+再执行 `muxrt prepare deploy.json "$PLAN_ID"`。可给出多个 ID。重复 ID 只处理一次。
+未知 ID 会在传输前报错。命令接受部署文件或已解析的 catalog。SDK 入口为
+`prepare_catalog_releases(&catalog, root, &ids)`，其中 root 是配置文件所在目录。
+
+安装器复用服务的制品目录。新对象按 SHA-256 校验，每个版本独立发布。
+某项失败时命令退出，已安装的版本可以在重试时复用。远端对象可能需要下载。
+本地包也需要足够磁盘空间保存独立副本。准备和启动时应使用相同的
+`MUXRT_CACHE` 设置。命令返回各计划的 `plan`、`before` 和 `after` 字段。
+`installed` 表示已发布到缓存，命中缓存时不会重新校验所有对象。
+`unmanaged` 表示该计划没有托管文件。
+
+准备阶段不启动推理实例，也不申请模型显存。解析部署时仍可能探测设备并读取源文件。
+如需在本机固定解析结果，可把 `muxrt resolve deploy.json` 的输出保存为同目录下的
+新文件，再将该文件传给 `prepare` 和 `run`。变更模型、设备或配置后应重新解析。
+需要启动时驻留的计划仍需设置 `prewarm`。未执行准备命令时，服务照常按需安装。
+
 ## 按模型选择设备和固定额度
 
 固定额度按**模型实例、物理内存域**分别计算，单位为 MiB。启动时一次扣除，空闲时继续保留，卸载完成或实例退出后释放。同一用户的共享服务与独立 SDK 共用这份预约记录。重启使用新的计划时重新核算。

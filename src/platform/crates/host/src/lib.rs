@@ -15,7 +15,8 @@ pub mod probe;
 pub mod profile;
 mod recovery;
 pub use install::{
-    pin_local_release, prepare_data, prepare_release, prepare_worker, ReleaseProbe, ReleaseProbes,
+    pin_local_release, prepare_catalog_releases, prepare_data, prepare_release, prepare_worker,
+    Preparation, ReleaseProbe, ReleaseProbes,
 };
 pub mod journal;
 pub mod worker;

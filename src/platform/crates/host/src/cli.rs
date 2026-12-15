@@ -11,7 +11,7 @@ use std::{
 /// Run the CLI as `name`. Device providers must already be installed.
 pub fn run(name: &str) -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    let usage = format!("{name} resolve DEPLOYMENT | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
+    let usage = format!("{name} resolve DEPLOYMENT | {name} prepare DEPLOYMENT [PLAN ...] | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
             let version = option_env!("MUXRT_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
@@ -55,6 +55,14 @@ pub fn run(name: &str) -> Result<()> {
         return Ok(());
     }
     ensure!(args.len() >= 3, "{usage}");
+    if args[1] == "prepare" {
+        let path = Path::new(&args[2]).canonicalize()?;
+        let catalog = crate::load_catalog(&path)?;
+        let root = path.parent().context("catalog parent")?;
+        let receipt = crate::prepare_catalog_releases(&catalog, root, &args[3..])?;
+        println!("{}", serde_json::to_string_pretty(&receipt)?);
+        return Ok(());
+    }
     if args[1] == "resolve" {
         println!(
             "{}",

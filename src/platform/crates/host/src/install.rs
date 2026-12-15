@@ -213,6 +213,49 @@ pub fn pin_local_release(plan: &mut Plan, root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Stage selected plans in catalog order. An empty selector means all plans.
+/// Validate selectors before any transfer. The release cache owns publication
+/// and retains successful installations if a later transfer fails.
+pub fn prepare_catalog_releases(
+    catalog: &contracts::Catalog,
+    root: &Path,
+    ids: &[String],
+) -> Result<Vec<Preparation>> {
+    use std::collections::BTreeSet;
+    ensure!(catalog.version == contracts::ABI, "incompatible catalog");
+    let mut known = BTreeSet::new();
+    for plan in &catalog.plans {
+        ensure!(known.insert(&plan.id), "duplicate plan {}", plan.id);
+    }
+    let selected: BTreeSet<_> = ids.iter().collect();
+    for id in &selected {
+        ensure!(known.contains(id), "unknown plan {id}");
+    }
+    let mut reports = Vec::new();
+    for plan in &catalog.plans {
+        if !selected.is_empty() && !selected.contains(&plan.id) {
+            continue;
+        }
+        let probe = ReleaseProbe::new(plan, root)?;
+        let before = probe.sample();
+        prepare_release(plan, root).with_context(|| format!("preparing plan {}", plan.id))?;
+        reports.push(Preparation {
+            plan: plan.id.clone(),
+            before,
+            after: probe.sample(),
+        });
+    }
+    Ok(reports)
+}
+
+/// Filesystem observations only. No device reservation or worker startup.
+#[derive(Debug, serde::Serialize)]
+pub struct Preparation {
+    pub plan: String,
+    pub before: contracts::ReleaseAvailability,
+    pub after: contracts::ReleaseAvailability,
+}
+
 /// Install and verify the files of a plan without starting its worker.
 pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
     if plan.release.is_empty() {
@@ -309,6 +352,45 @@ pub(super) fn materialize_with_source(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn preparation_selects_plans_and_retries_failed_publication() -> Result<()> {
+        use contracts::ReleaseAvailability::*;
+        let root = tempfile::tempdir()?;
+        let path = root.path();
+        let plan = |id: &str| {
+            json!({
+                "id":id, "model":"m", "tasks":[], "plugin":"w", "compute":["cpu:0"],
+                "resident_mib":{}, "session_mib":{}, "work_mib":{},
+                "release":{"input":{"source":id,"sha256":format!("{:x}",Sha256::digest(id.as_bytes()))}}
+            })
+        };
+        let mut catalog: contracts::Catalog = serde_json::from_value(json!({
+            "version":contracts::ABI,"devices":{},"plugins":{"w":{"program":"never-run"}},
+            "plans":[plan("one"),plan("two"),plan("external")]
+        }))?;
+        catalog.plans[2].release.clear();
+        fs::write(path.join("one"), "one")?;
+        fs::write(path.join("two"), "invalid")?;
+        let first = ReleaseProbe::new(&catalog.plans[0], path)?;
+        let second = ReleaseProbe::new(&catalog.plans[1], path)?;
+        assert!(
+            prepare_catalog_releases(&catalog, path, &["one".into(), "missing".into()]).is_err()
+        );
+        assert_eq!(first.sample(), Local);
+        let selected = prepare_catalog_releases(&catalog, path, &["one".into(), "one".into()])?;
+        assert_eq!(selected.len(), 1);
+        assert_eq!((selected[0].before, selected[0].after), (Local, Installed));
+        fs::remove_file(path.join("one"))?;
+        assert!(prepare_catalog_releases(&catalog, path, &[]).is_err());
+        assert_eq!((first.sample(), second.sample()), (Installed, Local));
+        fs::write(path.join("two"), "two")?;
+        let all = prepare_catalog_releases(&catalog, path, &[])?;
+        assert_eq!(all[0].before, Installed);
+        assert_eq!(all[1].after, Installed);
+        assert_eq!(all[2].after, Unmanaged);
+        Ok(())
+    }
+
     #[test]
     fn transient_directories_share_one_installation() -> Result<()> {
         let root = tempfile::tempdir()?;

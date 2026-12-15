@@ -108,3 +108,37 @@ reference widths. The sweep command exits nonzero on differences and
 prints the receipt before exiting. The checker reads gzip receipts in
 this directory and its siblings `split4` and `split8`. The latter also
 contains the previous worker's peer experiment.
+
+## First-token score gaps
+
+The private probe ran each NVFP4 prompt alone with one output token.
+All 128 first tokens matched the selected worker's staggered results.
+After the live greedy pick the probe repeats the vocabulary projection
+on the same normalized input, retaining its FP32 sum. It checks that
+round-to-nearest-even BF16 conversion of every sum gives the live score.
+Neither panel had a rounded first-place tie or a winner changed by the
+final conversion. The archive retains winners and the first-token scores
+of all six vLLM controls. Original inventory questions occur twice.
+
+For items missed against at least one control, the table shows where
+that successful control's first token ranked on the MuxRT prompt and
+how far its unrounded score fell below the MuxRT maximum.
+
+| Panel | Item | Rank | Logit gap |
+|---|---|---:|---:|
+| Original | add/6 | 2 | 2.31 |
+| Original | 5 | 3 | 11.89 |
+| Original | 25 | 5 | 7.21 |
+| Original | 35 | 3 | 8.41 |
+| Independent | lookup/2 | 5 | 14.81 |
+| Independent | lookup/27 | 8 | 19.92 |
+
+This isolates the last BF16 conversion on standalone prompts. It does
+not verify the preceding normalization, dot product or hidden states.
+The probe is excluded from timing and production builds.
+
+```bash
+python3 "$T/readout_margin.py" "$BIN" "$TMP/probe"
+python3 "$T/readout_margin.py" "$TMP/probe/bin/muxrt" margins.json --model "$FP"
+python3 "$T/check_readout_margin.py" "$FP"
+```

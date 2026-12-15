@@ -1,0 +1,16 @@
+{
+  "chunk": 256,
+  "context": 1024,
+  "max_sessions": 2,
+  "resident_mib": {
+    "$device": 8785,
+    "cpu:0": 384
+  },
+  "session_mib": {},
+  "step_batch": {
+    "generate": 2
+  },
+  "work_mib": {
+    "$device": 16
+  }
+}

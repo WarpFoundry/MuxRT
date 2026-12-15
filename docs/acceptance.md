@@ -9,7 +9,9 @@ partial-page tests. The [client comparison](../replays/evidence/agent-mix/joint-
 matched all 768 additional first tokens and measured 4.85% more prompt
 and 3.57% more decode tokens/s. Five of 16 longer generations differed.
 A separate short-answer check matched all 32 answers, with 28 correct
-for each engine. Release integration remains open.
+for each engine. The [integrated CUDA worker](../replays/evidence/agent-mix/full-window/README.md)
+reproduced these outputs. Local rc30 packaging and chat passed with
+the optional cuBLAS 13 plan and the original fallback.
 
 ## BF16 rotary frequency comparison
 

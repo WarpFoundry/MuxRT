@@ -51,7 +51,7 @@ def build(folder, binary):
         (folder/"src").unlink()
 
 
-def run(binary, model, folder):
+def replay(binary, model, folder, collect, *, length=64):
     from tokenizers import Tokenizer
     tok = Tokenizer.from_file(str(model/"tokenizer.json"))
     stops = [tok.token_to_id(t) for t in ("<|im_end|>", "<|endoftext|>")]
@@ -70,13 +70,22 @@ def run(binary, model, folder):
             key += 1
             limit.write_text(str(count))
             request = dict(id=str(key), model=model.name, task="generate",
-                           input=dict(input_ids=ids, max_new_tokens=64, stop_ids=stops))
+                           input=dict(input_ids=ids, max_new_tokens=length, stop_ids=stops))
             print(json.dumps(request), file=proc.stdin, flush=True)
             answer = json.loads(proc.stdout.readline())
             if answer["id"] != str(key) or "ok" not in answer:
                 raise ValueError(answer)
             return answer["ok"]["token_ids"]
 
+        collect(result, generate, log)
+        proc.stdin.close()
+        if proc.wait(timeout=30):
+            raise RuntimeError("worker failed")
+    return result
+
+
+def run(binary, model, folder):
+    def collect(result, generate, log):
         for holdout in (False, True):
             panel = schedule(model, True, holdout=holdout)
             rows = []
@@ -97,10 +106,7 @@ def run(binary, model, folder):
                     rows.append(dict(base=base, end=end, sites=sites, steps=steps))
                 print(holdout, i, key, flush=True)
             result["holdout" if holdout else "original"] = dict(panel=schedule_digest(panel), rows=rows)
-        proc.stdin.close()
-        if proc.wait(timeout=30):
-            raise RuntimeError("worker failed")
-    return result
+    return replay(binary, model, folder, collect)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ def verify(library, batch):
     out = torch.empty((batch, 32, 128))
     cumulative = torch.arange(batch+1, dtype=torch.int32)
     errors = torch.zeros(1024, dtype=torch.int64)
+    cache_errors = torch.zeros_like(errors)
     for n in range(1, 1025):
         q = torch.randn((batch, 32, 128), dtype=torch.bfloat16)
         k, v = [torch.randn((64*batch, 16, 8, 128), dtype=torch.bfloat16) for _ in range(2)]
@@ -31,14 +32,20 @@ def verify(library, batch):
         page = ids[torch.arange(batch), (used-1)//16]
         row = (used-1)%16
         key, value = k[page, row].float(), v[page, row].float()
+        # Preserve the complete shuffled pools, including unused pages.
+        expected_k, expected_v = k.clone(), v.clone()
         k[page, row] = v[page, row] = float("nan")
         args = (pos, ids, q.float(), key, value, k, v, parts, out)
         status = decode(*(x.data_ptr() for x in args), stream, batch)
         if status:
             raise ValueError(f"CUDA error {status} at length {n}")
+        cache_errors[n-1] = ((k.view(torch.int16) != expected_k.view(torch.int16)).sum()
+                            + (v.view(torch.int16) != expected_v.view(torch.int16)).sum())
         errors[n-1] = (out.bfloat16() != ref).sum()
     return dict(gpu=torch.cuda.get_device_name(), torch=str(torch.__version__), vllm=vllm.__version__,
                 lengths=len(errors), elements=out.numel()*len(errors), mismatches=int(errors.sum()),
+                cache_mismatches=int(cache_errors.sum()),
+                failed_cache_lengths=(cache_errors.nonzero().flatten()+1).tolist(),
                 failed_lengths=(errors.nonzero().flatten()+1).tolist())
 
 
@@ -49,5 +56,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     result = verify(args.library, args.batch)
     print(json.dumps(result))
-    if result["mismatches"]:
+    if result["mismatches"] or result["cache_mismatches"]:
         raise SystemExit(1)

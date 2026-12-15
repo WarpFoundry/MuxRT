@@ -99,21 +99,45 @@ fn snapshot(folder: &Path, name: &str, source: Vec<u8>, spec: Manifest) -> Resul
         if !plain || !seen.insert(role) {
             bail!("invalid package file {role:?}");
         }
-        let file = folder.join(path);
-        let sha256 = if role == name {
-            digest(&source)
-        } else {
-            file_sha256(&file)?
-        };
-        objects.insert(
-            role.to_owned(),
-            Artifact {
-                source: file.to_string_lossy().into_owned(),
-                sha256,
-                size: fs::metadata(&file)?.len(),
-                executable: false,
+    }
+    let describe = |role: &str| -> Result<Artifact> {
+        let file = folder.join(role);
+        Ok(Artifact {
+            source: file.to_string_lossy().into_owned(),
+            sha256: if role == name {
+                digest(&source)
+            } else {
+                file_sha256(&file)?
             },
-        );
+            size: fs::metadata(&file)?.len(),
+            executable: false,
+        })
+    };
+    // Bound both open files and SHA buffers. Keep revision order independent
+    // of thread completion, and never skip verification on a cache hit.
+    let roles: Vec<_> = seen.into_iter().collect();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    for chunk in roles.chunks(workers) {
+        std::thread::scope(|scope| -> Result<()> {
+            let mut jobs = Vec::new();
+            for &role in chunk {
+                if role != name && fs::metadata(folder.join(role))?.len() >= 16 << 20 {
+                    jobs.push((
+                        role,
+                        std::thread::Builder::new().spawn_scoped(scope, move || describe(role))?,
+                    ));
+                } else {
+                    objects.insert(role.to_owned(), describe(role)?);
+                }
+            }
+            for (role, job) in jobs {
+                let result = job
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("hashing {role} panicked"))??;
+                objects.insert(role.to_owned(), result);
+            }
+            Ok(())
+        })?;
     }
     let revision = revision(&objects)?;
     Ok(Entry {
@@ -154,6 +178,32 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn parallel_shards_keep_role_identity_and_detect_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = serde_json::json!({"abi":1,"model":"m","tasks":["a"],
+            "files":["z","a"],"targets":{"linux-host":{}}});
+        fs::write(dir.path().join("muxrt_model.json"), spec.to_string()).unwrap();
+        for role in ["a", "z"] {
+            let file = fs::File::create(dir.path().join(role)).unwrap();
+            file.set_len(16 << 20).unwrap();
+        }
+        let first = read(dir.path()).unwrap();
+        assert_eq!(first.objects["a"].sha256, first.objects["z"].sha256);
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .open(dir.path().join("z"))
+            .unwrap();
+        std::os::unix::fs::FileExt::write_all_at(&file, b"changed", 1024).unwrap();
+        let second = read(dir.path()).unwrap();
+        assert_ne!(first.revision, second.revision);
+        assert_eq!(first.objects["a"].sha256, second.objects["a"].sha256);
+        assert_eq!(
+            second.objects["z"].sha256,
+            file_sha256(&dir.path().join("z")).unwrap()
+        );
     }
 
     #[test]

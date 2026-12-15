@@ -10,6 +10,14 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [320-token projection replay](../replays/evidence/agent-mix/staggered/rms-trees/shape/gemm/ablation/README.md)
+held the experimental MuxRT worker fixed. Reproducing vLLM's actual
+chunk boundaries left 18/128 first-token differences. In private copies
+of the FlashInfer cache, changing only the MLP down projection reduced
+that count to one. Changing the attention output projection as well
+removed the last difference. All original controls remain in the
+accuracy gate. Production code and performance results are unchanged.
+
 The [NVFP4 prefill ablation](../replays/evidence/agent-mix/staggered/rms-trees/README.md)
 reproduced all 128 first tokens and item grades of the fresh vLLM 128
 control using 16/8-warp RMSNorm and the observed multiply-add order.

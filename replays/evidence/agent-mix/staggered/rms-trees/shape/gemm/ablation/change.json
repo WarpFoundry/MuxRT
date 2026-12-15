@@ -1,0 +1,8 @@
+{
+  "entry": "77284303880afdd287f5b667.json",
+  "before": "755222eddaf3ab9b924d44d284e1eed886a562f598c9cec7a30e70d2bb3d0abe",
+  "after": "310ec7026c0296b892438278f0a017be3099fdcc7d81815d103858c0918cf9c7",
+  "key": "('fp4_gemm', 'CutlassFp4GemmRunner', ((256, 4864), (4864, 2560), (-1, 608), (608, 2560), (), (0,), (-1, 2560), (0,), (0,), (-1,)), ())",
+  "original": 19,
+  "alternative": 12
+}

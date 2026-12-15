@@ -11,7 +11,11 @@ from staggered_panel import reduction_receipt, identity, inputs, schedule, sched
 
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False,
-        solo=False, serial=False):
+        solo=False, serial=False, peers=False):
+    if peers:
+        if serial or solo or quality or holdout or chunk or slice_ms:
+            raise ValueError("paired length replay requires --slice-ms 0 and default budgets")
+        staggered = True
     if serial and (solo or staggered or mixed or quality or holdout or chunk or slice_ms):
         raise ValueError("serial timing requires --slice-ms 0 and the unmodified length panel")
     if solo and (mixed or quality or staggered or holdout):
@@ -20,7 +24,11 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
         raise ValueError("quality requires --staggered")
     tokenizer = sha256((model/"tokenizer.json").read_bytes()).hexdigest()
     prompts = inputs(tokenizer)
-    panel = serial_panel(tokenizer) if serial else schedule(model, quality, holdout=holdout)
+    if peers:
+        from staggered_panel import paired_lengths
+        panel = paired_lengths(tokenizer)
+    else:
+        panel = serial_panel(tokenizer) if serial else schedule(model, quality, holdout=holdout)
     if solo:
         panel = [[b] for _, b in panel]
     with TemporaryDirectory() as tmp:
@@ -79,7 +87,7 @@ def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, qu
                     continue
                 a, b = case
                 send(2*i+1, *a)
-                sleep(0.110)
+                sleep(0.250 if peers else 0.110)
                 send(2*i+2, *b)
                 pair = sorted([read(), read()], key=lambda r: r["id"])
                 if i >= 0:
@@ -99,6 +107,7 @@ if __name__ == "__main__":
     parser.add_argument("--slice-ms", type=int, default=16, help="zero disables the deployment slice")
     parser.add_argument("--chunk", type=int, default=0)
     parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
+    parser.add_argument("--peers", action="store_true", help="rotate the serial prompts through both arrival roles")
     parser.add_argument("--solo", action="store_true", help="only run the long prompt, with warmup")
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--quality", action="store_true")
@@ -108,5 +117,5 @@ if __name__ == "__main__":
         args.quality = args.staggered = True
     args.output.write_text(json.dumps(run(args.model, args.binary, slice_ms=args.slice_ms,
                                           chunk=args.chunk, staggered=args.staggered,
-                                          solo=args.solo, serial=args.serial, mixed=args.mixed,
+                                          solo=args.solo, serial=args.serial, peers=args.peers, mixed=args.mixed,
                                           quality=args.quality, holdout=args.holdout))+"\n")

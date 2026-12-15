@@ -79,3 +79,13 @@ def reduction_receipt(target, plan):
     if plan["options"].get("bf16_reduction") != policy:
         raise ValueError("plan and plugin reduction policies differ")
     return dict(bf16_reduction=policy, plugin=sha256(descriptor).hexdigest())
+
+
+def paired_lengths(tokenizer):
+    """Pair opposite lengths and use each prompt once in each arrival role."""
+    serial = serial_panel(tokenizer)
+    half = len(serial)//2
+    if len(serial) != 32 or serial[half:] != serial[:half][::-1]:
+        raise ValueError("expected the mirrored 16-prompt serial fixture")
+    rows = sorted((r for r, in serial[:half]), key=lambda r: len(r[0]))
+    return [[a, b] for a, b in zip(rows, reversed(rows), strict=True)]

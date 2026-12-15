@@ -1,0 +1,44 @@
+--- a/extensions/dense-cuda/checkpoint.hpp
++++ b/extensions/dense-cuda/checkpoint.hpp
+@@ -62,0 +63,4 @@
++    // The vocabulary readout can describe up to 32 groups per row.
++    size_t readout_bytes() const {
++        return w8 && hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
++    }
+@@ -71 +75 @@
+-            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t);
++            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t) + readout_bytes();
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -5,0 +6 @@
++#include "readout.cuh"
+@@ -45,0 +47 @@
++    unsigned* readout_masks=nullptr;
+@@ -68 +70 @@
+-        auto load = [&](const std::string& name) -> Matrix {
++        auto load = [&](const std::string& name) -> Weight* {
+@@ -92,2 +94,4 @@
+-        embedding = load("model.embed_tokens");
+-        head = s.tied ? embedding : load("lm_head");
++        auto* table = load("model.embed_tokens");
++        auto* vocabulary = s.tied ? table : load("lm_head");
++        embedding = table;
++        head = vocabulary;
+@@ -104,0 +109,6 @@
++        if (s.readout_bytes()) {
++            readout_masks=static_cast<unsigned*>(pool.take(s.readout_bytes(),"vocabulary masks"));
++            readout::encode<<<(s.vocab+3)/4,dim3(32,4)>>>(vocabulary,readout_masks,s.hidden,s.vocab);
++            check(cudaGetLastError());
++            check(cudaStreamSynchronize(cudaStreamPerThread));
++        }
+@@ -222 +232,3 @@
+-                embed<<<n,256>>>(embedding,tokens,x,s.hidden);
++                if (readout_masks && s.tied)
++                    readout::lookup<<<n,256>>>(embedding,readout_masks,tokens,x,s.hidden);
++                else embed<<<n,256>>>(embedding,tokens,x,s.hidden);
+@@ -264 +276,4 @@
+-                linear(head, normalized, scores, s.hidden, s.vocab, 1);
++                if (readout_masks)
++                    readout::logits<<<(s.vocab+3)/4,dim3(32,4)>>>(
++                        head,readout_masks,normalized,scores,s.hidden,s.vocab);
++                else linear(head,normalized,scores,s.hidden,s.vocab,1);

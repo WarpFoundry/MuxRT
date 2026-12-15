@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## Lossless vocabulary readout
+
+The [rc22 replay](../replays/evidence/agent-mix/decode/README.md)
+on RTX 5060 Ti measured 2,463 prompt and 88.84 decode tokens/s against
+4,090 and 84.98 for vLLM. The experimental BF16 KV worker measured
+4,457 and 88.84. Matched client timing also favored that experiment
+by 7.17% on prompt throughput and 3.88% on estimated decode. The two
+accuracy floors remain 136 and 168 out of 384. rc22 scored 135 and 168.
+The experiment scored 135 and 167. Neither passes the combined gate.
+
 ## Fused gate and last-layer trimming
 
 The [rc21 replay](../replays/evidence/agent-mix/fused-input/README.md)

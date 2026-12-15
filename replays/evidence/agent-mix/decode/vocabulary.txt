@@ -1,0 +1,1 @@
+rows 151936 groups 1519360 raw 29398 original_us 1827.009 compact_us 1400.350

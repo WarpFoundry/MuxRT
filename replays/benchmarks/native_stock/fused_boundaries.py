@@ -43,11 +43,11 @@ def run(binary, model, width):
         return dict(worker=worker, results=results)
 
 
-def check(data, workers):
+def check(data, control, candidate):
     keys = {job["id"] for job in jobs()}
-    for name, arm in (("control","rc20"), ("single","rc21"), ("queued","rc21")):
+    for name, worker in (("control",control), ("single",candidate), ("queued",candidate)):
         rows = data[name]["results"]
-        if set(rows) != keys or data[name]["worker"] != workers[arm]:
+        if set(rows) != keys or data[name]["worker"] != worker:
             raise ValueError("unexpected worker or row set")
         for key, row in rows.items():
             if (len(row["tokens"]) != 8 or row["tokens"] != data["control"]["results"][key]["tokens"]
@@ -68,4 +68,4 @@ if __name__ == "__main__":
     data = dict(control=run(args.control,args.model,1), single=run(args.candidate,args.model,1),
                 queued=run(args.candidate,args.model,2))
     print(json.dumps(data))
-    check(data, dict(rc20=data["control"]["worker"],rc21=data["single"]["worker"]))
+    check(data, data["control"]["worker"], data["single"]["worker"])

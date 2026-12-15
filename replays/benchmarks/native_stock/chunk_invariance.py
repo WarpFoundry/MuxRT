@@ -50,16 +50,16 @@ def validate(model, run):
     return answers, changed
 
 
-def run(binary, model, folder):
+def run(binary, model, folder, *, selection=None, env=None):
     target = folder/"model"
     subprocess.run([binary, "import", model, target], check=True, stdout=subprocess.DEVNULL)
     tok = Tokenizer.from_file(str(model/"tokenizer.json"))
     stops = [tok.token_to_id(t) for t in ("<|im_end|>", "<|endoftext|>")]
     result = dict(identity(model), worker=sha256((target/"package/worker").read_bytes()).hexdigest(),
                   trials=[])
-    with subprocess.Popen([binary, "run", target/"deploy.json"], text=True,
+    with subprocess.Popen([binary, "run", target/"deploy.json"], text=True, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        for task in tasks(model):
+        for task in (tasks(model) if selection is None else selection):
             ids = task["tokens"]
             for limit in (0, 128, 320, 320, 128, 0):
                 key = str(len(result["trials"]))

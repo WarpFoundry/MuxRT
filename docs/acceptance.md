@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [BF16 projection replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/bfproj/README.md)
+kept a 4 MiB workspace and required FP32 reductions in both engines.
+The private MuxRT build kept 48 inventory responses stable across
+budgets. MuxRT and vLLM had the same 64 item grades and matching
+timing tokens. The original lookup error remained.
+
 The [prefill budget comparison](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/README.md)
 kept all 48 NVFP4 inventory responses stable in the deployed build.
 A private FP32 reduction option changed 29 across budgets and lost

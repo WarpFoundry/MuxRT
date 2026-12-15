@@ -10,7 +10,7 @@ from staggered_panel import identity, schedule, schedule_digest
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, dispatch=False):
+async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -19,7 +19,7 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False):
     result = identity(model)
     panel = schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
-    options = engine_options(16, "observe")
+    options = engine_options(16, "full" if full else "observe")
     if dispatch:
         options["worker_cls"] = "reduction_worker.Dispatch"
         result.update(steps=[], solo=[])
@@ -84,8 +84,12 @@ if __name__ == "__main__":
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
-    parser.add_argument("--dispatch", action="store_true", help="audit token assignments and solo first tokens")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--full-reduction", action="store_true", help="disable reduced BF16 matmul reductions")
+    group.add_argument("--dispatch", action="store_true", help="audit token assignments and solo first tokens")
     args = parser.parse_args()
     if args.holdout:
         args.quality = True
-    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout, dispatch=args.dispatch)))+"\n")
+    result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
+                             dispatch=args.dispatch, full=args.full_reduction))
+    args.output.write_text(json.dumps(result)+"\n")

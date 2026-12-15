@@ -45,7 +45,7 @@ def mixed_times(row, prompt, cap, incoming, *, fill=False):
 
 
 def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None,
-          request_cap=0, fill=False):
+          request_cap=0, fill=False, full_reduction=False):
     replacement = name.endswith(("final", "vllm-256"))
     folder = candidate if candidate and replacement else ROOT.parent/"staggered"
     if controls and "vllm" in name:
@@ -63,12 +63,17 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, con
     stock = "vllm" in name
     mixed = name.endswith("final") or name == "timing-128"
     chunk = 128 if name == "timing-128" else request_cap if mixed else 0
+    if full_reduction and (not stock or mode != "bf16" or not controls):
+        raise ValueError("full reduction requires an explicit BF16 control")
     if stock:
         suffix = name.split("vllm")[-1]
         cap = {"-0": 2048, "": 128, "-128": 128, "-256": 256, "-320": 320}[suffix]
+        expected = dict(ref["runtime"], max_tokens=panel[0][0][1])
+        if full_reduction:
+            expected["reduction"] = dict(expected["reduction"], bf16_reduced=False)
         if (run["version"] != ref["version"] or not run["chunked"]
                 or run["cap"] != cap
-                or run["runtime"] != dict(ref["runtime"], max_tokens=panel[0][0][1])):
+                or run["runtime"] != expected):
             raise ValueError("different vLLM settings")
     else:
         old = read(ROOT, mode+"-final")

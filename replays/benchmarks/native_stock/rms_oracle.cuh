@@ -57,8 +57,12 @@ inline void observe(const char* site,bool striped,float* x,Matrix w,const B* act
     if (striped) post_rms<<<n,256>>>(x,w,trial,eps);
     else grouped_rms<<<n,512>>>(x,w,trial,eps);
     compare<<<n*10,256>>>(trial,actual,codes,codes,errors+6);
+#ifdef MUXRT_AUDIT_STABLE
+    stable_rms<false><<<n,320>>>(x,w,trial,eps);
+#else
     if (striped) refined_post_rms<<<n,256>>>(x,w,trial,eps);
     else refined_grouped_rms<<<n,512>>>(x,w,trial,eps);
+#endif
     pack(trial,codes);
     compare<<<n*10,256>>>(trial,expected,codes,control,errors+3);
     unsigned result[9];

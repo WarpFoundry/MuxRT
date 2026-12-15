@@ -15,7 +15,7 @@ from staggered_panel import identity
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def instrument(src):
+def instrument(src, *, stable=False):
     kernels = src[src.index("// Reduce eight"):src.index("__global__ void combine")]
     refined = '#include "rms_refine.cuh"\n'
     refined += kernels.replace("post_rms", "refined_post_rms").replace(
@@ -26,6 +26,8 @@ def instrument(src):
     refined = refined.replace("float scale=refined_rms", "auto scale=refined_rms")
     if refined.count("refined_rms(total,eps)") != 2 or refined.count("weighted(") != 2:
         raise ValueError("unexpected scale calculation")
+    if stable:
+        refined = '#define MUXRT_AUDIT_STABLE\n#include "rms_refine.cuh"\n#include "rms_stable.cuh"\n'
     hooks = {
         "class Plan {": refined + '\n#include "rms_oracle.cuh"\nclass Plan {',
         "            project(b.q,norm,qd+2*kd,h);": """            if (!decode && b.q.fp4.codes)
@@ -40,6 +42,22 @@ def instrument(src):
             raise ValueError("worker changed, check audit hooks")
         src = src.replace(key, replacement)
     return src
+
+
+def stable_trial(src):
+    import re
+    # The private worker is limited to the NVFP4 replay. Keep both
+    # residual boundaries and the existing pack specialization.
+    marker = "class Plan {"
+    header, body = src.split(marker)
+    for kernel, post, width in (("grouped_rms", "false", 512), ("post_rms", "true", 256)):
+        def launch(match):
+            flags = ","+match[1] if match[1] else ""
+            return f"stable_rms<{post}{flags}><<<n,320>>>"
+        body, count = re.subn(kernel + r"(?:<([a-z,]+)>)?<<<n," + str(width) + ">>>", launch, body)
+        if count != 4:
+            raise ValueError(f"unexpected {kernel} calls")
+    return header+'#include "rms_refine.cuh"\n#include "rms_stable.cuh"\n'+marker+body
 
 
 def post_only(src):
@@ -62,6 +80,7 @@ def build(tmp, binary, transform=instrument):
     shutil.copytree(ROOT/"extensions/dense-cuda", plugin)
     shutil.copy(Path(__file__).with_suffix(".cuh"), plugin)
     shutil.copy(Path(__file__).with_name("rms_refine.cuh"), plugin)
+    shutil.copy(Path(__file__).with_name("rms_stable.cuh"), plugin)
     header = plugin/"full_window.cuh"
     header.write_text(transform(header.read_text()))
     (tmp/"src").symlink_to(ROOT/"src", target_is_directory=True)
@@ -119,14 +138,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("model", "binary", "output"):
         parser.add_argument(key, type=Path)
-    parser.add_argument("--post-only", action="store_true",
+    parser.add_argument("--stable", action="store_true", help="audit compensated FP32 summation")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--stable-worker", action="store_true", help="build a private stabilized worker")
+    modes.add_argument("--post-only", action="store_true",
                         help="write a private experimental NVFP4 worker directory instead of an audit file")
     args = parser.parse_args()
-    if args.post_only:
+    if args.stable and (args.stable_worker or args.post_only):
+        parser.error("choose an audit or a trial worker")
+    if args.post_only or args.stable_worker:
         args.output.mkdir()
-        print(build(args.output.resolve(), args.binary, post_only))
+        print(build(args.output.resolve(), args.binary, stable_trial if args.stable_worker else post_only))
         raise SystemExit(0)
     with TemporaryDirectory() as folder:
         tmp = Path(folder)
-        report = run(tmp, build(tmp, args.binary), args.model)
+        report = run(tmp, build(tmp, args.binary, lambda src: instrument(src, stable=args.stable)), args.model)
     args.output.write_text(json.dumps(report)+"\n")

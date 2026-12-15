@@ -31,6 +31,12 @@ the same trial dropped from 14 to 9 correct lookups relative to
 production while gaining one short answer. The earlier lookup gain
 did not generalize.
 
+A [compensated FP32 reduction](../replays/evidence/agent-mix/staggered/rms-oracle/stable/README.md)
+matched the FP64 reference after BF16 rounding and NVFP4 packing on
+1,368,907 observed prefill rows. This alternative earned 25/32 short
+and 16/32 lookup on the independent panel. It lost two lookup items
+against production, so it remains experimental.
+
 The [earlier two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
 uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX
 5060 Ti. Each engine uses identical files within precision. Opt-in

@@ -17,9 +17,9 @@ BASE = "7a219ccb6977d1fb239f899ed090acf352dbf84299002b1f43db02373b7d7357"
 TRIAL = "46d1e1718009b21a25a6107b257d406992905cc89076a55b34a82b22705d648b"
 
 
-def errors(model):
-    data = read(FOLDER, "oracle")
-    if data["worker"] != PROBE:
+def errors(model, folder=FOLDER, probe=PROBE):
+    data = read(folder, "oracle")
+    if data["worker"] != probe:
         raise ValueError("unexpected probe")
     expected = {}
     for group, name in (("lookup", "stock-native"), ("length", "native-single")):
@@ -60,10 +60,16 @@ def check(model):
             raise ValueError(f"timing output drift in {name}")
         result[name] = stats
 
+    result.update(quality(model, FOLDER/"quality", TRIAL))
+    return result
+
+
+def quality(model, source, worker):
+    result = {}
     panel = schedule(model, True)
     tokenizer = Tokenizer.from_file(str(model/"tokenizer.json"))
     tasks = (sequence_panel.prepare(model, warehouse.PROFILE)["rows"], warehouse.prepare(model)["rows"]*2)
-    _, pairs = audit("nvfp4", "quality-final", panel, candidate=FOLDER/"quality", worker=TRIAL)
+    _, pairs = audit("nvfp4", "quality-final", panel, candidate=source, worker=worker)
     candidate, _ = score(tokenizer, *tasks, pairs)
     result["trial_scores"] = list(map(sum, candidate))
     for arm, folder in (("original", None), ("fresh", FOLDER.parent/"nvfp4-reductions")):

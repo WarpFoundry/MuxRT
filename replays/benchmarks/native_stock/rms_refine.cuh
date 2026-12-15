@@ -1,12 +1,12 @@
 // Probe-only FP32 correction. Track the division and reciprocal root
 // residuals separately, then apply a relative correction at the output.
-__device__ inline float2 refined_rms(float total,float eps) {
+__device__ inline float2 refined_rms(float total,float eps,float low=0.f) {
     const float mean=__fmaf_rn(total,1.f/2560.f,eps);
     const float r=rsqrtf(mean);
     const float product=__fmul_rn(mean,r);
     const float remainder=__fmaf_rn(-mean,r,product);
     const float error=__fmaf_rn(remainder,r,__fmaf_rn(-product,r,1.f));
-    const float bias=__fmaf_rn(-2560.f,eps,__fmaf_rn(mean,2560.f,-total))*(1.f/2560.f);
+    const float bias=(__fmaf_rn(-2560.f,eps,__fmaf_rn(mean,2560.f,-total))-low)*(1.f/2560.f);
     return make_float2(r,0.5f*__fmaf_rn(bias,r*r,error));
 }
 

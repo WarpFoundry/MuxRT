@@ -138,8 +138,13 @@ fn select(plugins: &Path, config: &Value) -> Result<(PathBuf, Profile)> {
 }
 
 fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
-    let config: Value =
-        read(&checkpoint.join("config.json")).context("expected checkpoint config.json")?;
+    let metadata = if checkpoint.join("config.json").try_exists()? {
+        "config.json"
+    } else {
+        "model_index.json"
+    };
+    let config: Value = read(&checkpoint.join(metadata))
+        .context("expected checkpoint config.json or model_index.json")?;
     let (folder, profile) = select(plugins, &config)?;
     let worker = folder.join("worker");
     let result = Command::new(&worker)
@@ -158,15 +163,29 @@ fn package(plugins: &Path, checkpoint: &Path, out: &Path) -> Result<Profile> {
         mut target,
     } = serde_json::from_slice(&result.stdout)?;
     ensure!(
-        target.is_object() && files.iter().any(|f| f == "config.json"),
+        target.is_object() && files.iter().any(|f| f == metadata),
         "invalid plugin description"
     );
     let release = out.join("package");
     fs::create_dir(&release)?;
     for file in &files {
-        filename(file)?;
-        ensure!(checkpoint.join(file).is_file(), "missing {file}");
-        symlink(checkpoint.join(file).canonicalize()?, release.join(file))?;
+        // Only create directories in this fresh staging area. Never follow an
+        // earlier file link as a parent, or shadow host-owned package files.
+        for part in file.split('/') {
+            filename(part)?;
+        }
+        ensure!(
+            !matches!(
+                file.split('/').next(),
+                Some("plugin.json" | "worker" | "muxrt_model.json")
+            ),
+            "reserved package path {file}"
+        );
+        let source = checkpoint.join(file).canonicalize()?;
+        ensure!(source.is_file(), "missing {file}");
+        let dest = release.join(file);
+        fs::create_dir_all(dest.parent().context("invalid package path")?)?;
+        symlink(source, dest)?;
     }
     for name in ["plugin.json", "worker"] {
         fs::copy(folder.join(name), release.join(name))?;
@@ -451,6 +470,48 @@ mod tests {
         package(root.path(), &cp, out.path())?;
         let manifest: Value = read(&out.path().join("package/muxrt_model.json"))?;
         assert_eq!(manifest["tasks"], json!(["render"]));
+        Ok(())
+    }
+
+    #[test]
+    fn pipeline_keeps_distinct_subfolder_weights() -> Result<()> {
+        let plugins = tempfile::tempdir()?;
+        let cp = tempfile::tempdir()?;
+        install(plugins.path(), "pipeline", 1)?;
+        let worker = plugins.path().join("pipeline/worker");
+        fs::write(
+            cp.path().join("model_index.json"),
+            r#"{"architectures":["Example"],"model_type":"demo"}"#,
+        )?;
+        for part in ["encoder", "decoder"] {
+            fs::create_dir(cp.path().join(part))?;
+            fs::write(cp.path().join(part).join("weights"), part)?;
+        }
+        for role in [
+            "../escape",
+            "/etc/passwd",
+            "encoder//weights",
+            "worker",
+            "plugin.json",
+            "muxrt_model.json",
+            "decoder/weights",
+        ] {
+            let out = tempfile::tempdir()?;
+            let desc = json!({"target":{},"files":["model_index.json","encoder/weights",role]});
+            fs::write(&worker, format!("#!/bin/sh\necho '{desc}'\n"))?;
+            let result = package(plugins.path(), cp.path(), out.path());
+            if role == "decoder/weights" {
+                result?;
+                for part in ["encoder", "decoder"] {
+                    assert_eq!(
+                        fs::read_to_string(out.path().join("package").join(part).join("weights"))?,
+                        part
+                    );
+                }
+            } else {
+                assert!(result.is_err(), "{role}");
+            }
+        }
         Ok(())
     }
 

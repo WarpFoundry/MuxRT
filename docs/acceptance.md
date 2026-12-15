@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Per-instance W8 prefill tuning
+
+The [rc20 replay](../replays/evidence/agent-mix/occupancy/README.md)
+measured 2,382 prompt and 85.53 decode tokens/s on the RTX 5060 Ti.
+First-token time fell from 62.36 ms on rc19 to 60.06 ms. Both releases
+returned identical predictions for the two 384-question panels. The
+plain panel still trails vLLM by one. The same precision and event
+boundary differences apply. The observed speedup covers this GPU only.
+
 ## Grouped KV reads and W8 prefetch
 
 The [rc19 replay](../replays/evidence/agent-mix/grouped-prefill/README.md)

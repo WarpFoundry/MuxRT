@@ -26,6 +26,41 @@ def compare_wall(run, reference):
                 estimated_decode_tokens_s=len(sample)*63/(full-first), wall_tokens_s=len(sample)*64/full)
 
 
+def selections(folder, prompts):
+    import gzip
+    lines = gzip.decompress((folder/"launches.txt.gz").read_bytes()).splitlines()
+    launches = sorted(tuple(map(int, line.split())) for line in lines)
+    if len(launches) != len(prompts)*36*4:
+        raise ValueError("missing W8 projections")
+    cache = {}
+    end = 0
+    for i, (_, ids, _) in enumerate(prompts):
+        bucket = (len(ids)+31)//32
+        rows = []
+        for layer in range(36):
+            counts = []
+            for site, width in enumerate((96, 40, 304, 40)):
+                start, stop, x, y, threads = launches[(i*36+layer)*4+site]
+                if (start < end or stop <= start or (x, y) != (bucket, width)
+                        or threads not in (64, 128)):
+                    raise ValueError("unexpected kernel order or shape")
+                end = stop
+                counts.append(threads//32)
+            rows.append(counts)
+        if bucket not in cache:
+            if rows[:6] != [[4]*4, [2]*4]*3 or rows[6:] != [[4]*4]*30:
+                raise ValueError("unexpected tuning sequence")
+            cache[bucket] = None
+        else:
+            if cache[bucket] is None:
+                cache[bucket] = rows[0]
+            if rows != [cache[bucket]]*36:
+                raise ValueError("inconsistent cached selection")
+    if None in cache.values():
+        raise ValueError("missing cached-bucket replay")
+    return cache
+
+
 def check(folder, candidate="rc18"):
     prior = folder.parent/"channel"
     scores = baseline(prior)
@@ -35,7 +70,11 @@ def check(folder, candidate="rc18"):
     tiles = folder if candidate == "rc18" else folder.parent/"tiles"
     worker = json.loads(load(tiles, "rc18"))["worker"]
     workers = dict(rc17=old["worker"], rc18=worker)
-    if candidate == "rc19":
+    folders = {"rc17": tiles, "rc18": tiles, "vllm": tiles, "rc19": folder.parent/"grouped-prefill",
+               candidate: folder}
+    if candidate == "rc20":
+        workers["rc19"] = json.loads(load(folders["rc19"], "rc19"))["worker"]
+    if candidate != "rc18":
         workers[candidate] = json.loads(load(folder, candidate))["worker"]
         if len(set(workers.values())) != len(workers):
             raise ValueError("expected distinct workers")
@@ -43,7 +82,7 @@ def check(folder, candidate="rc18"):
         raise ValueError("unexpected worker or prompt count")
 
     def read(name, arm):
-        data = json.loads(load(folder if arm == candidate else tiles, name))
+        data = json.loads(load(folders[arm], name))
         engine = "vllm" if arm == "vllm" else "native"
         version = "0.35.0" if engine == "vllm" else "MuxRT 0.2.0-"+arm
         if (data["files"] != files or data["version"] != version or data["engine"] != engine
@@ -71,12 +110,19 @@ def check(folder, candidate="rc18"):
     for arm in (*workers, "vllm"):
         runs = []
         ref = json.loads(load(prior, "vllm" if arm == "vllm" else "native"))
-        for suffix in (("",) if arm in ("rc17", "rc19") else ("", "-b")):
+        for suffix in (("",) if arm not in ("rc18", "vllm") else ("", "-b")):
             trials = read(arm+suffix, arm)["trials"]
             if len(trials) != (2 if arm == "rc17" else 3):
                 raise ValueError("incomplete trials")
             runs.extend(measure(rows, ref["samples"][0]) for rows in trials)
         summary[arm] = dict(trials=runs, median={k:median(r[k] for r in runs) for k in runs[0]})
+
+    if candidate == "rc20":
+        trace = read("profiled", candidate)
+        first, second = trace["trials"]
+        for trial in (first, second):
+            measure(trial, json.loads(load(prior, "native"))["samples"][0])
+        summary["warp_counts"] = selections(folder, [prompts[0], *prompts, *prompts])
 
     # FP32 vs BF16 KV and internal trace vs engine step events in this archive.
     gates = dict(matched_precision=False, matched_event_boundaries=False)
@@ -86,11 +132,12 @@ def check(folder, candidate="rc18"):
     for style, name, prior_name in (("plain", "plain", "native"), ("prefix", "quality", "native-prefix")):
         ref = json.loads(load(prior, prior_name))
         run = read(name, candidate)
-        if candidate == "rc19":
+        if candidate != "rc18":
             wall = compare_wall(run, ref["samples"][0])
             if wall["changed_sequences"]:
                 raise ValueError("release continuation changed")
             summary[style+"_wall"] = wall
+        if candidate == "rc19":
             # The experimental binary uses the rc18 CLI with a custom worker.
             trial = json.loads(load(folder, "experimental-"+name))
             if (trial["files"] != files or trial["engine"] != "native" or trial["panel"] != ref["panel"]
@@ -115,7 +162,7 @@ def check(folder, candidate="rc18"):
         summary[style+"_correct"] = counts
         suffix = "-prefix" if style == "prefix" else ""
         external = json.loads(load(prior, "vllm"+suffix))
-        if candidate == "rc19" and style == "prefix":
+        if candidate != "rc18" and style == "prefix":
             summary["vllm_prefix_wall"] = compare_wall(external, external["samples"][0])
         wins = losses = invalid_losses = 0
         for item, a, b in zip(labels["rows"], run["quality"], external["quality"], strict=True):
@@ -135,6 +182,6 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--candidate", choices=("rc18", "rc19"), default="rc18")
+    parser.add_argument("--candidate", choices=("rc18", "rc19", "rc20"), default="rc18")
     args = parser.parse_args()
     print(json.dumps(check(args.folder, args.candidate), indent=2))

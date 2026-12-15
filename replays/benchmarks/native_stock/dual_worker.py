@@ -6,9 +6,9 @@ from pathlib import Path
 import sys
 
 
-def chat(model):
+def chat(model, dtype="bfloat16"):
     import vllm
-    llm = vllm.LLM(model=str(model), dtype="bfloat16", max_model_len=1024,
+    llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=288 * 2**20, skip_tokenizer_init=True)
     params = {n: vllm.SamplingParams(temperature=0, max_tokens=n, ignore_eos=True, detokenize=False)
@@ -19,7 +19,10 @@ def chat(model):
                              params[data.get("max_new_tokens", 64)], use_tqdm=False)
         return dict(token_ids=list(reply[0].outputs[0].token_ids))
 
-    return infer, dict(vllm=vllm.__version__, kv_mib=288)
+    versions = dict(vllm=vllm.__version__, kv_mib=288)
+    if dtype != "bfloat16":
+        versions["dtype"] = dtype
+    return infer, versions
 
 
 def speech(model):
@@ -44,7 +47,7 @@ if __name__ == "__main__":
     # Keep engine logs and subprocess banners out of the response stream.
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
-    generate, versions = {"chat": chat, "speech": speech}[sys.argv[1]](Path(sys.argv[2]))
+    generate, versions = {"chat": chat, "speech": speech}[sys.argv[1]](Path(sys.argv[2]), *sys.argv[3:])
     for line in sys.stdin:
         job = json.loads(line)
         result = generate(job["input"])

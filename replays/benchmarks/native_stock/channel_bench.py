@@ -22,7 +22,7 @@ def run(args, temp):
     if panel["tokenizer"] != files["tokenizer.json"]:
         raise ValueError("tokenizer mismatch")
     if args.engine == "vllm":
-        command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model]
+        command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model, args.vllm_dtype]
     else:
         deploy = temp/"installed"
         subprocess.run([args.executable, "import", model, deploy], check=True, stdout=subprocess.DEVNULL)
@@ -98,5 +98,10 @@ if __name__ == "__main__":
     modes.add_argument("--split", action="store_true")
     modes.add_argument("--paired", action="store_true",
                        help="time paired one- and 64-token requests in alternating order, skip quality")
+    parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
+    args = parser.parse_args()
+    if args.vllm_dtype and args.engine != "vllm":
+        parser.error("--vllm-dtype requires the vllm engine")
+    args.vllm_dtype = args.vllm_dtype or "bfloat16"
     with TemporaryDirectory() as d:
-        run(parser.parse_args(), Path(d))
+        run(args, Path(d))

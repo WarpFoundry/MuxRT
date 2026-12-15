@@ -10,12 +10,12 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 
-def external(model):
+def external(model, dtype):
     pipe = os.fdopen(os.dup(1), "w")
     os.dup2(2, 1)
     import vllm
     from vllm.sampling_params import RequestOutputKind
-    llm = vllm.LLM(model=str(model), dtype="bfloat16", max_model_len=1024,
+    llm = vllm.LLM(model=str(model), dtype=dtype, max_model_len=1024,
                    max_num_seqs=2, enable_prefix_caching=False,
                    kv_cache_memory_bytes=288 * 2**20, skip_tokenizer_init=True)
     params = vllm.SamplingParams(temperature=0, max_tokens=64, ignore_eos=True,
@@ -49,7 +49,8 @@ def run(args, temp):
                 files[path.name] = file_digest(stream, "sha256").hexdigest()
     result = dict(engine=args.engine, files=files, trials=[])
     if args.engine == "vllm":
-        command = [args.executable, __file__, "external", args.model]
+        result["dtype"] = args.vllm_dtype
+        command = [args.executable, __file__, "external", args.model, args.vllm_dtype]
     else:
         deploy = temp/"installed"
         subprocess.run([args.executable, "import", args.model, deploy], check=True, stdout=subprocess.DEVNULL)
@@ -100,12 +101,17 @@ def run(args, temp):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["external"]:
-        external(Path(sys.argv[2]))
+        external(Path(sys.argv[2]), sys.argv[3])
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("engine", choices=["native", "vllm"])
         for key in ("executable", "model", "out"):
             parser.add_argument(key, type=Path)
         parser.add_argument("--repeats", type=int, default=3)
+        parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
+        args = parser.parse_args()
+        if args.vllm_dtype and args.engine != "vllm":
+            parser.error("--vllm-dtype requires the vllm engine")
+        args.vllm_dtype = args.vllm_dtype or "bfloat16"
         with TemporaryDirectory() as d:
-            run(parser.parse_args(), Path(d))
+            run(args, Path(d))

@@ -3,29 +3,51 @@ import json
 from math import isfinite
 from pathlib import Path
 from statistics import median
-import sys
 
 from check_channel import check as baseline
 from check_channel_prefill import load
 from dual import fixture
 
 
-def check(folder):
+def compare_wall(run, reference):
+    sample, = run["samples"]
+    changed = []
+    first = full = 0
+    for a, b, c in zip(sample, reference, run["first"], strict=True):
+        if (a["id"] != b["id"] or c["id"] != a["id"] or len(a["tokens"]) != 64
+                or c["token"] != a["tokens"][0] or not 0 < c["seconds"] < a["seconds"]
+                or not isfinite(a["seconds"])):
+            raise ValueError("inconsistent one-token or full generation")
+        if a["tokens"] != b["tokens"]:
+            changed.append(a["id"])
+        first += c["seconds"]
+        full += a["seconds"]
+    return dict(changed_sequences=changed, first_ms=first*1000/len(sample),
+                estimated_decode_tokens_s=len(sample)*63/(full-first), wall_tokens_s=len(sample)*64/full)
+
+
+def check(folder, candidate="rc18"):
     prior = folder.parent/"channel"
     scores = baseline(prior)
     old = json.loads(load(folder.parent/"channel-prefill", "async"))
     files = json.loads(load(prior, "native"))["files"]
     prompts = fixture("native")
-    worker = json.loads(load(folder, "rc18"))["worker"]
+    tiles = folder if candidate == "rc18" else folder.parent/"tiles"
+    worker = json.loads(load(tiles, "rc18"))["worker"]
+    workers = dict(rc17=old["worker"], rc18=worker)
+    if candidate == "rc19":
+        workers[candidate] = json.loads(load(folder, candidate))["worker"]
+        if len(set(workers.values())) != len(workers):
+            raise ValueError("expected distinct workers")
     if worker == old["worker"] or len(prompts) != 16:
         raise ValueError("unexpected worker or prompt count")
 
     def read(name, arm):
-        data = json.loads(load(folder, name))
+        data = json.loads(load(folder if arm == candidate else tiles, name))
         engine = "vllm" if arm == "vllm" else "native"
         version = "0.35.0" if engine == "vllm" else "MuxRT 0.2.0-"+arm
         if (data["files"] != files or data["version"] != version or data["engine"] != engine
-                or data.get("worker") != dict(rc17=old["worker"], rc18=worker).get(arm)):
+                or data.get("worker") != workers.get(arm)):
             raise ValueError("different deployment")
         return data
 
@@ -46,10 +68,10 @@ def check(folder):
                     decode_tokens_s=1008e6/decode, wall_tokens_s=1024e6/wall)
 
     summary = {}
-    for arm in ("rc17", "rc18", "vllm"):
+    for arm in (*workers, "vllm"):
         runs = []
         ref = json.loads(load(prior, "vllm" if arm == "vllm" else "native"))
-        for suffix in (("",) if arm == "rc17" else ("", "-b")):
+        for suffix in (("",) if arm in ("rc17", "rc19") else ("", "-b")):
             trials = read(arm+suffix, arm)["trials"]
             if len(trials) != (2 if arm == "rc17" else 3):
                 raise ValueError("incomplete trials")
@@ -59,11 +81,33 @@ def check(folder):
     # FP32 vs BF16 KV and internal trace vs engine step events in this archive.
     gates = dict(matched_precision=False, matched_event_boundaries=False)
     for metric in ("prompt_tokens_s", "decode_tokens_s"):
-        gates[metric] = summary["rc18"]["median"][metric] > summary["vllm"]["median"][metric]
+        gates[metric] = summary[candidate]["median"][metric] > summary["vllm"]["median"][metric]
     labels = json.loads(load(prior, "labels"))
     for style, name, prior_name in (("plain", "plain", "native"), ("prefix", "quality", "native-prefix")):
         ref = json.loads(load(prior, prior_name))
-        run = read(name, "rc18")
+        run = read(name, candidate)
+        if candidate == "rc19":
+            wall = compare_wall(run, ref["samples"][0])
+            if wall["changed_sequences"]:
+                raise ValueError("release continuation changed")
+            summary[style+"_wall"] = wall
+            # The experimental binary uses the rc18 CLI with a custom worker.
+            trial = json.loads(load(folder, "experimental-"+name))
+            if (trial["files"] != files or trial["engine"] != "native" or trial["panel"] != ref["panel"]
+                    or trial["worker"] in workers.values() or trial["version"] != "MuxRT 0.2.0-rc18"
+                    or trial["worker"] != json.loads(load(folder, "experimental-plain"))["worker"]):
+                raise ValueError("unexpected experimental deployment")
+            stats = compare_wall(trial, ref["samples"][0])
+            changed = []
+            correct = 0
+            for question, a, b in zip(labels["rows"], trial["quality"], ref["quality"], strict=True):
+                if a["id"] != question["id"]:
+                    raise ValueError("changed experiment question")
+                if a["token"] != b["token"]:
+                    changed.append(a["id"])
+                correct += a["token"] == labels["letters"][question["answer"]]
+            stats.update(correct=correct, changed_answers=changed)
+            summary[style+"_experimental"] = stats
         if (run["panel"] != ref["panel"] or any((a["id"], a["token"]) != (b["id"], b["token"])
                 for a, b in zip(run["quality"], ref["quality"], strict=True))):
             raise ValueError("quality panel or prediction changed")
@@ -71,6 +115,8 @@ def check(folder):
         summary[style+"_correct"] = counts
         suffix = "-prefix" if style == "prefix" else ""
         external = json.loads(load(prior, "vllm"+suffix))
+        if candidate == "rc19" and style == "prefix":
+            summary["vllm_prefix_wall"] = compare_wall(external, external["samples"][0])
         wins = losses = invalid_losses = 0
         for item, a, b in zip(labels["rows"], run["quality"], external["quality"], strict=True):
             answer = labels["letters"][item["answer"]]
@@ -86,4 +132,9 @@ def check(folder):
 
 
 if __name__ == "__main__":
-    print(json.dumps(check(Path(sys.argv[1])), indent=2))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--candidate", choices=("rc18", "rc19"), default="rc18")
+    args = parser.parse_args()
+    print(json.dumps(check(args.folder, args.candidate), indent=2))

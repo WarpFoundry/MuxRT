@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Grouped KV reads and W8 prefetch
+
+The [rc19 replay](../replays/evidence/agent-mix/grouped-prefill/README.md)
+on RTX 5060 Ti improved Qwen3-4B W8 prompt throughput by 8.2% over rc18
+to 2,294 tokens/s. Decode measured 85.72 tokens/s. The same vLLM baseline
+reached 4,145 and 84.99 respectively. Precision and timing differences
+remain. The two 384-question panels reproduced prior MuxRT answers,
+including the one-question plain deficit. The joint target remains open.
+
 ## Separate prefill and decode measurements
 
 The [rc18 replay](../replays/evidence/agent-mix/tiles/README.md) on an

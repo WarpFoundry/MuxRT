@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## Selective BF16 projections in compressed W8 checkpoints
+
+The [rc23 CUDA plugin and replay](../replays/evidence/agent-mix/bfprobe/README.md)
+verified mixed projection storage against CPU FP64. Restoring the first
+and last attention blocks on Qwen3-4B increased tensor bytes by about
+50 MiB. The separate FP16 experiment measured 4,365 prompt and 87.24
+decode tokens/s against 4,238 and 84.30 for vLLM on the same mixed
+files. The phase boundaries and internal arithmetic differ. Both engines
+scored 149 on the second plain panel versus 155 on original BF16.
+rc23 also scored 149 and took 58.62 ms on the one-token client run.
+The accuracy and release performance targets remain open.
+
 ## FP16 prefill and KV on a shared W8 artifact
 
 The [Qwen3-4B experiment](../replays/evidence/agent-mix/half/README.md)

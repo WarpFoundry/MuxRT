@@ -21,6 +21,13 @@ def run(args, temp):
                 files[path.name] = file_digest(f, "sha256").hexdigest()
     if panel["tokenizer"] != files["tokenizer.json"]:
         raise ValueError("tokenizer mismatch")
+    extra = []
+    for path in args.extra_panel:
+        data = path.read_bytes()
+        questions = json.loads(data)
+        if questions["tokenizer"] != panel["tokenizer"] or questions["data"] != panel["data"]:
+            raise ValueError("inconsistent tokenizer or dataset")
+        extra.append((sha256(data).hexdigest(), questions["rows"]))
     if args.engine == "vllm":
         command = [args.executable, Path(__file__).with_name("dual_worker.py"), "chat", model, args.vllm_dtype]
     else:
@@ -79,9 +86,17 @@ def run(args, temp):
             result["samples"].append(rows)
             if args.paired:
                 result["paired_first"].append(first)
-        for item in (() if args.paired else panel["rows"]):
-            tokens, elapsed = call(item["tokens"], 1)
-            result["quality"].append(dict(id=item["id"], token=tokens[0], seconds=elapsed))
+        def evaluate(items):
+            predictions = []
+            for item in items:
+                tokens, elapsed = call(item["tokens"], 1)
+                predictions.append(dict(id=item["id"], token=tokens[0], seconds=elapsed))
+            return predictions
+
+        if not args.paired:
+            result["quality"] = evaluate(panel["rows"])
+        if extra:
+            result["extra"] = [dict(panel=digest, quality=evaluate(items)) for digest,items in extra]
         proc.stdin.close()
         if proc.wait(timeout=120):
             raise RuntimeError("worker failed")
@@ -95,11 +110,15 @@ if __name__ == "__main__":
         parser.add_argument(key, type=Path)
     parser.add_argument("--repeats", type=int, default=3)
     modes = parser.add_mutually_exclusive_group()
+    parser.add_argument("--extra-panel", type=Path, action="append", default=[],
+                       help="evaluate an additional panel on the same worker, repeatable")
     modes.add_argument("--split", action="store_true")
     modes.add_argument("--paired", action="store_true",
                        help="time paired one- and 64-token requests in alternating order, skip quality")
     parser.add_argument("--vllm-dtype", choices=["bfloat16","float16"])
     args = parser.parse_args()
+    if args.paired and args.extra_panel:
+        parser.error("--extra-panel cannot be used with --paired")
     if args.vllm_dtype and args.engine != "vllm":
         parser.error("--vllm-dtype requires the vllm engine")
     args.vllm_dtype = args.vllm_dtype or "bfloat16"

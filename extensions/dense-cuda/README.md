@@ -5,6 +5,24 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Full-window Qwen3-0.6B BF16
+
+The tied 28-layer shape with 1024 hidden channels, a 3072-channel MLP
+and 16 query heads over eight KV heads now uses a 224 MiB BF16 page
+pool across two sessions when cuBLAS is available. Each KV head stages
+pages for two warps. Single-token turns split attention across the
+context. Prefill can use the entire 1024-token context.
+
+On SM120 the model advertises an optional `row-cache-28` layout.
+The device kernels retain original BF16 matrices for GEMM and cache
+256 values per tile for vector products. When exponents fit, each value
+can be reconstructed from 12 bits. Other tiles read the last pair per
+lane from the original weights. This preserves all BF16 weight bits.
+The 16-lane and 32-lane reductions can differ numerically from GEMM.
+See the [local comparison](../../replays/evidence/agent-mix/small-window/README.md)
+for memory, speed and answer changes. Reimport local weights to update
+the checkpoint's plan and worker.
+
 ## Full-window Qwen3-4B BF16
 
 The native dense worker can process the entire 1024-token window in
@@ -23,7 +41,7 @@ Inspection resolves the policy before the model is loaded.
 | Descriptor | Resolved behavior |
 | --- | --- |
 | `auto` | Use full reductions for eligible full-window BF16 projections when cuBLAS exports `cublasSetMathMode`. Otherwise retain the original plan. |
-| `full` | Require that BF16 plan and math-mode support. Reject NVFP4, smaller models and incompatible libraries. |
+| `full` | Require that BF16 plan and math-mode support. Reject NVFP4, unsupported BF16 shapes and incompatible libraries. |
 | Key omitted | Preserve the vendor default for existing descriptors. |
 
 The resolved plan carries `bf16_reduction=full` only when enabled.
@@ -39,7 +57,7 @@ local checkpoint paths.
 python3 extensions/dense-cuda/tests/reduction_policy.py "$root/plugins/qk-norm" "$BF" "$FP" "$SMALL"
 ```
 
-On SM120 with full BF16 reductions and a gate/up cache for every
+On SM120 with full BF16 reductions and a Qwen3-4B gate/up cache for every
 layer, two independent one-token rows share weight reads. Each row
 keeps its own FP32 accumulator. QKV, attention output and cached
 gate/up keep the single-row 16-lane order. Down uses a 32-lane tree

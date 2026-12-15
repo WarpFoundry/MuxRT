@@ -34,7 +34,7 @@ struct Block {
     Matrix q_norm, k_norm;
     LinearWeight gate, up, down;
     void *keys, *values; // Cache element type is fixed by the loaded plan.
-    unsigned* pair_gate=nullptr;
+    unsigned *pair_gate=nullptr, *pair_q=nullptr, *pair_o=nullptr, *pair_down=nullptr;
 };
 
 class Decoder : public llm::Generation {
@@ -161,7 +161,7 @@ public:
         }
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
-        if (s.full_window()) full.prepare(layers,pool,s.full_reduction,s.theta,s.pair_layers==s.layers);
+        if (s.full_window()) full.prepare(s,layers,pool,s.full_reduction,s.theta,s.pair_layers==s.layers);
         if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
             check(cudaGetDevice(&device));
@@ -189,12 +189,24 @@ public:
 #endif
         if (s.pair_layers) {
             auto* base=static_cast<unsigned*>(pool.take(s.pair_bytes(),"BF16 paired gate cache"));
-            const unsigned tiles=2*s.inner*s.hidden/256;
+            auto cache=[&](unsigned*& dst, Matrix source, unsigned rows, unsigned cols) {
+                unsigned tiles=rows*cols/256;
+                dst=base;
+                base+=size_t(tiles)*97;
+                auto encode=s.hidden!=1024 ? muxrt::cuda::bf16_pair::encode
+                            : cols==s.inner ? muxrt::cuda::bf16_rows::encode<32>
+                                            : muxrt::cuda::bf16_rows::encode<16>;
+                encode<<<tiles/4,128>>>(source,dst,tiles,cols);
+                check(cudaGetLastError());
+            };
             for (unsigned i=0;i<s.pair_layers;++i) {
                 auto& b=layers[i];
-                b.pair_gate=base+size_t(i)*tiles*97;
-                muxrt::cuda::bf16_pair::encode<<<tiles/4,128>>>(b.gate.bf16,b.pair_gate,tiles,s.hidden);
-                check(cudaGetLastError());
+                cache(b.pair_gate,b.gate.bf16,2*s.inner,s.hidden);
+                if (s.hidden==1024) {
+                    cache(b.pair_q,b.q.bf16,s.q_size()+2*s.kv_size(),s.hidden);
+                    cache(b.pair_o,b.o.bf16,s.hidden,s.q_size());
+                    cache(b.pair_down,b.down.bf16,s.hidden,s.inner);
+                }
             }
         }
 #endif
@@ -276,6 +288,9 @@ public:
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
+            if (s.hidden==1024)
+                return full.small(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
+                                  positions,pages,x,normalized,q,k,v,attention,up,need_logits);
             return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,up,need_logits);
         }
@@ -357,9 +372,10 @@ public:
     // for two score rows in the full-window profile. Capture both logits
     // and picks so changing sampling policies never changes graph identity.
     void window_readout(unsigned width, unsigned first_end, unsigned end, bool pick=true) {
-        short_rms<10,false,true><<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps);
+        auto final=s.hidden==1024 ? short_rms<4,false,true,float> : short_rms<10,false,true,float>;
+        final<<<1,256>>>(x+(first_end-1)*s.hidden,final_norm,normalized,s.eps,1);
         if (width==2) {
-            short_rms<10,false,true><<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps);
+            final<<<1,256>>>(x+(end-1)*s.hidden,final_norm,normalized+s.hidden,s.eps,1);
             readout::logits<true,2><<<(s.vocab+3)/4,dim3(32,4)>>>(
                 head,readout_masks,normalized,scores,s.hidden,s.vocab);
         } else {

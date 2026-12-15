@@ -24,6 +24,7 @@ static std::vector<Layout> layouts(const Shape& shape,const Json& plugin) {
 #endif
     }
     if (plugin.contains("bf16_pair_layers")) return {};
+    if (shape.layers==28) return {{"row-cache-28",28,Tiles::none}};
     return {{"gate-cache-18",18,Tiles::none},{"gate-cache-36",36,Tiles::none}};
 }
 

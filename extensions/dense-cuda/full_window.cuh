@@ -2,6 +2,7 @@
 #include <muxrt/bf16_gemm.cuh>
 #include <muxrt/bf16_vector.cuh>
 #include <muxrt/bf16_dual.cuh>
+#include <muxrt/bf16_rows.cuh>
 #include <muxrt/bf16_span.cuh>
 #include <muxrt/bf16_split.cuh>
 #include "ops.cuh"
@@ -40,13 +41,13 @@ __device__ inline void pack_norm(B* storage,const B (&rounded)[Width],unsigned c
 // Reduce eight adjacent elements per lane. Explicitly round the squares
 // before addition for the input norm following an MLP residual.
 
-template<bool Add=false,bool Pack=false,bool Post=false>
+template<bool Add=false,bool Pack=false,bool Post=false,unsigned Hidden=2560>
 __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=nullptr,float global=0.f) {
     unsigned lane=threadIdx.x;
     unsigned d=lane*8;
-    unsigned offset=blockIdx.x*2560+d;
+    unsigned offset=blockIdx.x*Hidden+d;
     float v[8]={};
-    if (d<2560) {
+    if (d<Hidden) {
         const auto src=reinterpret_cast<const float4*>(x+offset);
         float4 lo=src[0], hi=src[1];
         memcpy(v,&lo,16);
@@ -89,11 +90,11 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     __shared__ float sums[16];
     if (lane%32==0) sums[lane/32]=total;
     __syncthreads();
-    total=sums[lane%16];
+    total=sums[lane%(Hidden==1024 ? 4 : 16)];
     #pragma unroll
-    for(int step=8;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
-    float scale=rsqrtf(__fdividef(total,2560.f)+eps);
-    if (d<2560) {
+    for(int step=Hidden==1024 ? 2 : 8;step;step/=2) total+=__shfl_xor_sync(0xffffffff,total,step);
+    float scale=rsqrtf(__fdividef(total,float(Hidden))+eps);
+    if (d<Hidden) {
         B weights[8], values[8];
         uint4 packed=*reinterpret_cast<const uint4*>(weight+d);
         memcpy(weights,&packed,16);
@@ -237,7 +238,7 @@ class Plan {
 #endif
 public:
     template<class Layers>
-    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
+    void prepare(const Shape& shape,const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta,bool cached_all) {
         auto table=static_cast<float2*>(pool.take(Shape::rotary_bytes,"rotary coefficients"));
         coefficients<<<Shape::context,64>>>(theta,table);
         check(cudaGetLastError());
@@ -257,10 +258,66 @@ public:
 #endif
         // Each pair shares one GEMM without copying or repacking the weights.
         for (const auto& b:layers) {
-            require(b.q.bf16+4096*2560==b.k.bf16 && b.k.bf16+1024*2560==b.v.bf16 &&
-                    b.gate.bf16+9728*2560==b.up.bf16,"expected adjacent QKV and gate/up weights");
+            require(b.q.bf16+shape.q_size()*shape.hidden==b.k.bf16 && b.k.bf16+shape.kv_size()*shape.hidden==b.v.bf16 &&
+                    b.gate.bf16+shape.inner*shape.hidden==b.up.bf16,"expected adjacent QKV and gate/up weights");
         }
         gemm.prepare(pool.take(muxrt::cuda::Bf16Gemm::workspace_bytes,"BF16 GEMM workspace"),full_reduction);
+    }
+
+    // BF16 Qwen3-0.6B. Two query heads share each KV head.
+    template<class Layer>
+    void small(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n,
+               float eps, const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
+               float* stage, float* q, float* k, float* v, float* attention, float* up, bool need_logits) {
+        constexpr unsigned h=1024, qd=2048, inner=3072;
+        auto norm=reinterpret_cast<B*>(stage);
+        auto out=reinterpret_cast<B*>(up);
+        auto context=reinterpret_cast<B*>(attention);
+        auto keys=static_cast<B*>(b.keys), values=static_cast<B*>(b.values);
+        auto product=[&](const auto& w,const B* input,unsigned rows,unsigned columns) {
+            if (n==1 && columns==h)
+                muxrt::cuda::bf16_vector_product<h><<<rows/2,32>>>(w.bf16,input,out);
+            else if (n==1 && columns==qd)
+                muxrt::cuda::bf16_vector_product<qd><<<rows/2,32>>>(w.bf16,input,out);
+            else gemm.product(w.bf16,input,out,rows,columns,n);
+        };
+        if (first || initialize)
+            grouped_rms<false,false,false,h><<<n,128>>>(x,b.input,norm,eps);
+        namespace tiles=muxrt::cuda::bf16_rows;
+        if (n==1 && b.pair_q)
+            tiles::product<h,4096><<<4096/8,128>>>(b.pair_q,b.q.bf16,norm,out);
+        else product(b.q,norm,4096,h);
+        if (n==(boundary ? 2 : 1)) {
+            rotate_decode<16><<<dim3(n,6),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,
+                positions,eps,rotary);
+            check(muxrt::cuda::bf16_split_decode<2>(positions,pages,q,k,v,keys,values,
+                context,8,Shape::context,stage,Shape::context*Shape::sessions*qd/2,nullptr,n));
+        } else {
+            append_rotary<16><<<dim3(n,6),dim3(32,4)>>>(out,norm,b.q_norm,b.k_norm,
+                positions,eps,rotary,pages,keys,values);
+            if (!next && !need_logits) {
+                check(cudaGetLastError());
+                return;
+            }
+            check(muxrt::cuda::bf16_span_prefill(positions,pages,norm,keys,values,
+                                                 context,n,16,8,nullptr,boundary));
+        }
+        if (n==1 && b.pair_o)
+            tiles::product<qd,h><<<h/8,128>>>(b.pair_o,b.o.bf16,context,out);
+        else product(b.o,context,h,qd);
+        grouped_rms<true,false,true,h><<<n,128>>>(x,b.post,norm,eps,out);
+        if (n==1 && b.pair_gate)
+            tiles::product<h,2*inner><<<2*inner/8,128>>>(
+                b.pair_gate,b.gate.bf16,norm,out);
+        else product(b.gate,norm,2*inner,h);
+        packed_activate<inner><<<n*(inner/512),64>>>(reinterpret_cast<const uint4*>(out),
+                                                      reinterpret_cast<uint4*>(norm));
+        if (n==1 && b.pair_down)
+            tiles::product<inner,h,32><<<h/4,128>>>(b.pair_down,b.down.bf16,norm,out);
+        else product(b.down,norm,h,inner);
+        if (next) grouped_rms<true,false,false,h><<<n,128>>>(x,next,norm,eps,out);
+        else combine<<<n*h/256,256>>>(out,x,n*h);
+        check(cudaGetLastError());
     }
 
     template<class Layer>

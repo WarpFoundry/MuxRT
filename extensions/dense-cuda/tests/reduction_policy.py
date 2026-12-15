@@ -35,11 +35,18 @@ def verify(plugin, bf16, fp4, small, folder):
     assert full == inspect(bf16, "full")
     del full["worker_options"]["bf16_reduction"]
     assert full == inspect(bf16, None)
-    for model in (fp4, small):
-        target = inspect(model, "auto")
-        assert "bf16_reduction" not in target.get("worker_options", {})
-        assert target == inspect(model, None)
-        inspect(model, "full", "full reduction requires full-window BF16 weights")
+    compact = inspect(small, "auto")
+    assert compact["worker_options"]["bf16_reduction"] == "full"
+    assert compact == inspect(small, "full")
+    assert compact["chunk"] == 1024
+    row, = compact["worker_options"]["muxrt_resident_layouts"]
+    assert row["id"] == "row-cache-28" and row["requires"] == ["sm_120"] and row["extra_mib"] > 0
+    del compact["worker_options"]["bf16_reduction"]
+    assert compact == inspect(small, None)
+    target = inspect(fp4, "auto")
+    assert "bf16_reduction" not in target.get("worker_options", {})
+    assert target == inspect(fp4, None)
+    inspect(fp4, "full", "full reduction requires full-window BF16 weights")
     inspect(bf16, "unknown", "expected bf16_reduction")
     # Inspection needs symbol availability only. Abort if it calls any stub.
     symbols = ("cublasCreate_v2", "cublasDestroy_v2", "cublasSetStream_v2",
@@ -48,6 +55,8 @@ def verify(plugin, bf16, fp4, small, folder):
     subprocess.run(["cc", "-shared", "-fPIC", "-x", "c", "-", "-o", folder/"libcublas.so.13"],
                    input=source, text=True, check=True)
     env = dict(os.environ, LD_LIBRARY_PATH=str(folder)+":"+os.environ.get("LD_LIBRARY_PATH", ""))
+    assert inspect(small, "auto", env=env) == compact
+    inspect(small, "full", "missing cublasSetMathMode", env)
     assert inspect(bf16, "auto", env=env) == full
     inspect(bf16, "full", "missing cublasSetMathMode", env)
 

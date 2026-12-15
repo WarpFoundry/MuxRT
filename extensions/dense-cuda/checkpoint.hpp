@@ -103,7 +103,9 @@ struct Shape {
     unsigned pair_layers=0;
     size_t pair_bytes() const {
 #ifdef MUXRT_DENSE_CUBLAS
-        return pair_layers*muxrt::cuda::bf16_pair::bytes(2*inner,hidden);
+        unsigned rows=2*inner;
+        if (hidden==1024) rows+=2*q_size()+2*kv_size()+inner;
+        return pair_layers*muxrt::cuda::bf16_pair::bytes(rows,hidden);
 #else
         return 0;
 #endif
@@ -128,8 +130,10 @@ struct Shape {
     bool full_window() const {
 #ifdef MUXRT_DENSE_CUBLAS
         if (fp4) return true;
-        return !w8 && qk_norm && tied && hidden==2560 && inner==9728 &&
-               layers==36 && heads==32 && kv==8 && dim==128 && muxrt::cuda::Bf16Gemm::available();
+        const bool supported=(hidden==2560 && inner==9728 && layers==36 && heads==32) ||
+                             (hidden==1024 && inner==3072 && layers==28 && heads==16);
+        return !w8 && qk_norm && tied && supported && kv==8 && dim==128 &&
+               muxrt::cuda::Bf16Gemm::available();
 #else
         return false;
 #endif

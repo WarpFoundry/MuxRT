@@ -17,13 +17,14 @@ __global__ void coefficients(float theta,float2* table) {
 
 // Four contiguous 32-channel stripes per warp. The two rows of
 // rotary coefficients also cover the two halves of each KV vector.
+template<unsigned Heads=32>
 __global__ void rotate_decode(const B* in, float* q, float* k, float* v, Matrix q_norm, Matrix k_norm,
                        const muxrt::cuda::Position* pos, float eps, const float2* table) {
     const unsigned d=threadIdx.x, head=blockIdx.y*4+threadIdx.y, row=blockIdx.x;
-    const bool query=head<32;
-    const unsigned offset=row*(query ? 4096 : 1024)+(head%32)*128;
+    const bool query=head<Heads;
+    const unsigned offset=row*(query ? Heads*128 : 1024)+(head%Heads)*128;
     Matrix weight=query ? q_norm : k_norm;
-    const auto src=in+row*6144+head*128+d;
+    const auto src=in+row*(Heads+16)*128+head*128+d;
     float data[4], squares[4];
     #pragma unroll
     for(int i=0;i<4;++i) {
@@ -61,12 +62,13 @@ __global__ void rotate_decode(const B* in, float* q, float* k, float* v, Matrix 
 
 // Two adjacent channels and their rotary partners per lane. Preserve
 // the previous sum tree by folding distance 1 locally and 32 across lanes.
+template<unsigned Heads=32>
 __global__ void append_rotary(const B* in,B* q,Matrix q_norm,Matrix k_norm,
                               const muxrt::cuda::Position* pos,float eps,const float2* table,
                               const uint32_t* pages,B* keys,B* values) {
     const unsigned lane=threadIdx.x,head=blockIdx.y*4+threadIdx.y,row=blockIdx.x;
-    const bool query=head<32;
-    auto src=reinterpret_cast<const __nv_bfloat162*>(in)+row*3072+head*64+lane;
+    const bool query=head<Heads;
+    auto src=reinterpret_cast<const __nv_bfloat162*>(in)+row*(Heads+16)*64+head*64+lane;
     auto weight=reinterpret_cast<const __nv_bfloat162*>(query ? q_norm : k_norm)+lane;
     float2 data[2];
     float sums[2];
@@ -98,10 +100,10 @@ __global__ void append_rotary(const B* in,B* q,Matrix q_norm,Matrix k_norm,
     auto hi=__floats2bfloat162_rn(__fmaf_rn(coeff.x,b.x,__fmul_rn(coeff.y,a.x)),
                                   __fmaf_rn(coeff.z,b.y,__fmul_rn(coeff.w,a.y)));
     auto dst=reinterpret_cast<__nv_bfloat162*>(q);
-    size_t offset=row*2048+head*64+lane;
+    size_t offset=row*Heads*64+head*64+lane;
     if (!query) {
         const auto p=pos[row];
-        offset=((size_t(pages[p.table+p.index/16])*16+p.index%16)*8+head-32)*64+lane;
+        offset=((size_t(pages[p.table+p.index/16])*16+p.index%16)*8+head-Heads)*64+lane;
         dst=reinterpret_cast<__nv_bfloat162*>(keys);
         auto v=reinterpret_cast<__nv_bfloat162*>(values)+offset;
         v[0]=src[512];

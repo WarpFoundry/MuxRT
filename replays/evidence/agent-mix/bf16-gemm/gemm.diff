@@ -1,0 +1,54 @@
+--- a/extensions/dense-cuda/build.sh
++++ b/extensions/dense-cuda/build.sh
+@@ -9 +9 @@
+-  -Isrc/plugins/devices/cuda/native/include "$src/worker.cu" -o "$out/dense-worker"
++  -Isrc/plugins/devices/cuda/native/include "$src/worker.cu" -I"$BLAS/include" -L"$BLAS/lib" -Xlinker -rpath -Xlinker "$BLAS/lib" -l:libcublas.so.13 -o "$out/dense-worker"
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -11,0 +12 @@
++#include <cublas_v2.h>
+@@ -31,0 +33,5 @@
++__global__ void combine(const B* y,float* residual,bool carry,unsigned count) {
++    unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
++    if (i<count) residual[i]=(carry?residual[i]:bf(residual[i]))+__bfloat162float(y[i]);
++}
++
+@@ -32,0 +39,9 @@
++    cublasHandle_t handle;
++    void gemm(const B* w,const B* a,float* residual,unsigned m,unsigned k,unsigned n,bool carry) {
++        auto out=reinterpret_cast<B*>(up);
++        const float one=1,zero=0;
++        require(cublasGemmEx(handle,CUBLAS_OP_T,CUBLAS_OP_N,m,n,k,&one,w,CUDA_R_16BF,k,
++            a,CUDA_R_16BF,k,&zero,out,CUDA_R_16BF,m,CUBLAS_COMPUTE_32F,CUBLAS_GEMM_DEFAULT_TENSOR_OP)
++            ==CUBLAS_STATUS_SUCCESS,"gemm");
++        combine<<<(m*n+255)/256,256>>>(out,residual,carry,m*n);
++    }
+@@ -68,0 +84,3 @@
++        require(!s.w8 && s.hidden==2560 && s.inner==9728 && s.layers==36,"only Qwen3-4B BF16");
++        require(cublasCreate(&handle)==CUBLAS_STATUS_SUCCESS,"handle");
++        require(cublasSetStream(handle,cudaStreamPerThread)==CUBLAS_STATUS_SUCCESS,"stream");
+@@ -130,0 +149 @@
++    ~Decoder() override { cublasDestroy(handle); }
+@@ -163,3 +181,0 @@
+-        // The last layer has already appended every KV row. Only the
+-        // final hidden row feeds the readout for a single sequence.
+-        // Keep one complete tensor tile to preserve the projection order.
+@@ -167,7 +183,4 @@
+-        const float* attended=attention;
+-        if (contiguous && &b==&layers.back() && n>32) {
+-            hidden+=(n-32)*h;
+-            attended+=(n-32)*qd;
+-            n=32;
+-        }
+-        project(Site::Output,{b.o.to(hidden,h),{},{}}, attended, qd, true);
++        if (n>scalar_limit) {
++            split<false,false><<<n*qd/256,256>>>(attention,scratch,n*qd,n*qd);
++            gemm(b.o.bf16,scratch,hidden,h,qd,n,false);
++        } else project(Site::Output,{b.o.to(hidden,h),{},{}}, attention, qd, true);
+@@ -197,2 +210,4 @@
+-            auto launch=correct_prefill ? bf16_mlp<true> : bf16_mlp<false>;
+-            launch(pair,output,normalized,scratch,middle,h,s.inner,n);
++            unsigned tiles=(n+31)/32,padded=tiles*32*h;
++            split<false,false><<<padded/256,256>>>(normalized,scratch,n*h,padded);
++            prefill<false,true><<<dim3(tiles,s.inner/32),128>>>(pair,scratch,h,n,false,middle);
++            gemm(b.down.bf16,middle,hidden,h,s.inner,n,true);

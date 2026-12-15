@@ -6,7 +6,8 @@ The [reciprocal RoPE experiment](../replays/evidence/agent-mix/layer-trace/READM
 matched or exceeded all six scores against vLLM with FP32 matrix
 reductions. Against default vLLM it scored 134 vs 136 and 162 vs 163
 on two formats of the same 384 new questions. Prompt and decode
-rates improved on this sample. BF16 acceptance remains open.
+rates improved on this sample. A [cuBLAS trial](../replays/evidence/agent-mix/bf16-gemm/README.md)
+regressed on four panels. BF16 acceptance remains open.
 
 ## BF16 accumulation order
 

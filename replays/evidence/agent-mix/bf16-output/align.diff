@@ -1,0 +1,9 @@
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -249,0 +250 @@
++        c=bf(c); s=bf(s);
+--- a/extensions/dense-cuda/readout.cuh
++++ b/extensions/dense-cuda/readout.cuh
+@@ -85 +85 @@
+-    if (!lane) y[row]=sum;
++    if (!lane) y[row]=bf(sum);

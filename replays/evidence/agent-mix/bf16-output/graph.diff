@@ -1,0 +1,40 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -185,0 +186 @@
++            output.carry=true;
+@@ -192,0 +194 @@
++            output.carry=true;
+@@ -200 +202 @@
+-        project(Site::Down,{b.down.to(hidden,h),{},{}}, gate, s.inner, true);
++        project(Site::Down,{b.down.to(hidden,h),{},{},true}, gate, s.inner, true);
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -86 +86 @@
+-            dest = residual ? bf(sum) + bf(dest) : bf(sum);
++            dest = residual ? bf(sum) + (group.carry ? dest : bf(dest)) : bf(sum);
+@@ -244 +244 @@
+-    data[d] = bf(value);
++    data[d] = value;
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -23,0 +24 @@
++    bool carry=false;
+@@ -160 +161 @@
+-            out=residual ? bf(out)+v : v;
++            out=residual ? (group.carry ? out : bf(out))+v : v;
+--- a/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
+@@ -55 +55 @@
+-    A q[D/16], qlow[D/16];
++    A q[D/16];
+@@ -62 +61,0 @@
+-        qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
+@@ -86 +84,0 @@
+-            dot(scores[j],qlow[i],key);
+@@ -90 +88 @@
+-        A weights, low;
++        A weights;
+@@ -106 +103,0 @@
+-                low.x[j*2+r]=pair(a-float(B(a)),b-float(B(b)));
+@@ -124 +120,0 @@
+-            dot(acc[j],low,value);

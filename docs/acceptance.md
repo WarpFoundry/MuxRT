@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Rounded BF16 attention queries
+
+The [precision replay](../replays/evidence/agent-mix/bf16-output/README.md)
+measured 1.265× median kernel speedup at 11 lengths when skipping
+the zero query correction for BF16-rounded inputs. The default dense
+worker still uses FP32 KV. An independent single-term experiment
+reached 4225.80 prompt and 50.32 decode tok/s on Qwen3-4B, but scored
+179 against 181 on one panel. It remains outside the release.
+
 ## Corrected BF16 prefill tile selection
 
 The [rc29 tile measurements](../replays/evidence/agent-mix/bf16-depth/README.md)

@@ -1,0 +1,16 @@
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -86 +86 @@
+-            dest = residual ? bf(sum) + bf(dest) : bf(sum);
++            dest = residual ? bf(bf(sum) + dest) : bf(sum);
+@@ -259 +259 @@
+-    if (i < n) gate[i] = bf((gate[i] / (1 + expf(-gate[i]))) * up[i]);
++    if (i < n) gate[i] = bf(bf(gate[i] / (1 + expf(-gate[i]))) * up[i]);
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -148 +148 @@
+-            const float v=t<count ? (a/(1+expf(-a)))*b : 0.f;
++            const float v=t<count ? bf(a/(1+expf(-a)))*b : 0.f;
+@@ -160 +160 @@
+-            out=residual ? bf(out)+v : v;
++            out=residual ? bf(out+v) : v;

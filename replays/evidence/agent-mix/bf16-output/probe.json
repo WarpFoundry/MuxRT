@@ -1,0 +1,50 @@
+{
+  "vllm": "0.35.0",
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "norm128": {
+    "elements": 32768,
+    "final": 0,
+    "intermediate": 8516
+  },
+  "add128": {
+    "elements": 32768,
+    "final": 6892,
+    "intermediate": 11242,
+    "rounded_sum": 0,
+    "rounded_both": 8507,
+    "rounded_input": 8647,
+    "rounded_residual": 1401
+  },
+  "skip128": {
+    "elements": 32768,
+    "rounded": 0
+  },
+  "norm2560": {
+    "elements": 655360,
+    "final": 1,
+    "intermediate": 169089
+  },
+  "add2560": {
+    "elements": 655360,
+    "final": 131879,
+    "intermediate": 223436,
+    "rounded_sum": 1,
+    "rounded_both": 169350,
+    "rounded_input": 169470,
+    "rounded_residual": 6694
+  },
+  "skip2560": {
+    "elements": 655360,
+    "rounded": 0
+  },
+  "silu": {
+    "elements": 2490368,
+    "final": 685189,
+    "intermediate": 0
+  },
+  "rotary": {
+    "elements": 16384,
+    "final": 0,
+    "intermediate": 5330
+  }
+}

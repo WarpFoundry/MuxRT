@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Four-model CUDA scheduling
+
+The [paired replay](../replays/evidence/agent-mix/README.md) validates
+825 timed requests across five configurations. Relative to four independent
+MuxRT controllers, grouping SD blocks reduced speech P99 by 43.2% while
+maximum chat latency increased 8.9%. Both runs peaked at 14,506 MiB.
+See the [execution audit](native-execution-boundaries.md) for grant ownership
+and the remaining residency and saturation tests.
+
 ## Current native release qualification
 
 [Registry probes](../replays/evidence/sglang/README.md) could not resolve the

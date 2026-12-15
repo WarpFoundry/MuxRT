@@ -1,0 +1,46 @@
+{
+  "quality": {
+    "audio": "The transcription of the recording is: 'And so my fellow Americans, ask.'",
+    "blue": "The dominant color in the image is blue.",
+    "joint": "The image is red and I hear a male speaking in English with a neutral mood.",
+    "red": "The dominant color in the image is red."
+  },
+  "result": {
+    "ids": [
+      785,
+      2168,
+      374,
+      2518,
+      323,
+      358,
+      6723,
+      264,
+      8593,
+      12094,
+      304,
+      6364,
+      448,
+      264,
+      20628,
+      19671,
+      13,
+      151645,
+      198,
+      151643,
+      33975,
+      25,
+      9645,
+      264,
+      11652,
+      911,
+      279,
+      2168,
+      13,
+      151645,
+      198,
+      151644
+    ],
+    "input_tokens": 150,
+    "text": "The image is red and I hear a male speaking in English with a neutral mood.\nHuman: Write a sentence about the image.\n"
+  }
+}

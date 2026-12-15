@@ -1,0 +1,21 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -190,0 +191,6 @@
++        } else if (!s.w8 && n>scalar_limit && packed(s.inner) && packed(h)) {
++            Projections output{b.down.to(hidden,h),{},{}};
++            Projections pair{b.gate.to(nullptr,s.inner),b.up.to(nullptr,s.inner),{}};
++            auto* middle=reinterpret_cast<Weight*>(gate);
++            auto launch=correct_prefill ? bf16_mlp<true> : bf16_mlp<false>;
++            launch(pair,output,normalized,scratch,middle,h,s.inner,n);
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -158,0 +159,9 @@
++template<bool Correct>
++inline void bf16_mlp(Projections pair, Projections output, const float* x,
++                     B* scratch, B* middle, unsigned h, unsigned inner, unsigned n) {
++    const unsigned tiles=(n+31)/32, padded=tiles*32*h;
++    split<true,Correct><<<padded/256,256>>>(x,scratch,n*h,padded);
++    prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
++    prefill<Correct><<<dim3(tiles,h/64),128>>>(output,middle,inner,n,true);
++}
++

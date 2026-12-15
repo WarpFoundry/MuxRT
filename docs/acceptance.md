@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## BF16 gate fusion and lossless vocabulary reads
+
+On the [original Qwen3-4B checkpoint](../replays/evidence/agent-mix/bf16-gate/README.md),
+rc25 improved prompt throughput by 2.52% and decode by 2.27% over rc24
+on RTX 5060 Ti. All 16 continuations and 1,536 first-token predictions
+matched prior corrected BF16 results. Decode led vLLM 0.35.0 by 4.04%.
+Prefill and two accuracy panels fell short. A separate single-term
+worker led on internal phase rates but lost the client first-token
+comparison and two quality panels. Neither worker passes the combined
+speed and accuracy check.
+
 ## BF16 register tiles and external sensitivity calibration
 
 The [rc24 comparison](../replays/evidence/agent-mix/bf16-tile/README.md)

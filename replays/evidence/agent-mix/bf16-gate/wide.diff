@@ -1,0 +1,74 @@
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -149 +149,3 @@
+-            prefill<false><<<dim3(grid.y,grid.x),128>>>(group,scratch,in,count,residual);
++            if (group.third.channels && grid.y>=4 && grid.y%2==0)
++                prefill<false,false,64><<<dim3(grid.y/2,grid.x),128>>>(group,scratch,in,count,residual);
++            else prefill<false><<<dim3(grid.y,grid.x),128>>>(group,scratch,in,count,residual);
+@@ -164 +166,3 @@
+-    prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
++    if (!Correct && tiles>=4 && tiles%2==0)
++        prefill<false,true,64><<<dim3(tiles/2,inner/32),128>>>(pair,scratch,h,n,false,middle);
++    else prefill<Correct,true><<<dim3(tiles,inner/32),128>>>(pair,scratch,h,n,false,middle);
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -78 +78 @@
+-template<bool Correct, bool Gated=false>
++template<bool Correct, bool Gated=false, unsigned Height=32>
+@@ -81 +81 @@
+-    const unsigned row=blockIdx.x*32, padded=gridDim.x*32*in;
++    const unsigned row=blockIdx.x*Height, padded=gridDim.x*Height*in;
+@@ -85,2 +85,2 @@
+-    const unsigned m=warp/2*16, n=warp%2*32;
+-    tile::CRegs acc[4]={};
++    const unsigned m=warp/2*(Height/2), n=warp%2*32;
++    tile::CRegs acc[Height/32][4]={};
+@@ -88 +88 @@
+-        B high[32][32], low[Correct ? 32 : 1][32], weight[64][32];
++        B high[Height][32], low[Correct ? Height : 1][32], weight[64][32];
+@@ -97,3 +97,6 @@
+-            const auto* src=x+(row+r)*in+k+off;
+-            __pipeline_memcpy_async(&next.high[r][d],src,16);
+-            if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d],src+padded,16);
++            #pragma unroll
++            for (unsigned i=r;i<Height;i+=32) {
++                const auto* src=x+(row+i)*in+k+off;
++                __pipeline_memcpy_async(&next.high[i][d],src,16);
++                if constexpr (Correct) __pipeline_memcpy_async(&next.low[i][d],src+padded,16);
++            }
+@@ -129,2 +131,0 @@
+-            const unsigned r=m+lane%16, c=(d+lane/16*8)^((r%4)*8);
+-            auto a=tile::load_a(&stage.high[r][c]);
+@@ -132,3 +133,3 @@
+-            for (unsigned j=0;j<4;++j) tile::mma(acc[j],a,b[j]);
+-            if constexpr (Correct) {
+-                auto low=tile::load_a(&stage.low[r][c]);
++            for (unsigned i=0;i<Height/32;++i) {
++                const unsigned r=m+i*16+lane%16, c=(d+lane/16*8)^((r%4)*8);
++                auto a=tile::load_a(&stage.high[r][c]);
+@@ -136 +137,6 @@
+-                for (unsigned j=0;j<4;++j) tile::mma(acc[j],low,b[j]);
++                for (unsigned j=0;j<4;++j) tile::mma(acc[i][j],a,b[j]);
++                if constexpr (Correct) {
++                    auto low=tile::load_a(&stage.low[r][c]);
++                    #pragma unroll
++                    for (unsigned j=0;j<4;++j) tile::mma(acc[i][j],low,b[j]);
++                }
+@@ -141 +147,2 @@
+-    if constexpr (Gated) {
++    #pragma unroll
++    for (unsigned i=0;i<Height/32;++i) if constexpr (Gated) {
+@@ -145,2 +152,2 @@
+-            const unsigned t=row+m+lane/4+z/2*8, c=col+n/2+j*8+lane%4*2+z%2;
+-            const float a=acc[j].v[z], b=acc[j+2].v[z];
++            const unsigned t=row+m+i*16+lane/4+z/2*8, c=col+n/2+j*8+lane%4*2+z%2;
++            const float a=acc[i][j].v[z], b=acc[i][j+2].v[z];
+@@ -152 +159 @@
+-                middle[gridDim.x*32*inner+dest]=__float2bfloat16(v-__bfloat162float(high));
++                middle[gridDim.x*Height*inner+dest]=__float2bfloat16(v-__bfloat162float(high));
+@@ -155 +162 @@
+-        const unsigned t=row+m+lane/4+z/2*8, c=col+n+j*8+lane%4*2+z%2;
++        const unsigned t=row+m+i*16+lane/4+z/2*8, c=col+n+j*8+lane%4*2+z%2;
+@@ -158 +165 @@
+-            const float v=acc[j].v[z];
++            const float v=acc[i][j].v[z];

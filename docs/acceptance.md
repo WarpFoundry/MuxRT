@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## NVFP4 decode normalization
+
+The [NVFP4 replay](../replays/evidence/agent-mix/nvfp4-decode-rms/README.md)
+checks fused RMS and activation packing at both widths. All timed outputs
+and both quality panels match the archived vLLM controls. Decode medians
+improved by 5.19% for singles, 5.47% for paired chat and 4.93% for mixed
+lengths against those controls. The device reservation remains 4,462 MiB.
+
 ## SM120 cache shared across decode widths
 
 The [0, 18 and 36 layer runs](../replays/evidence/agent-mix/bf16-cache-widths/README.md)

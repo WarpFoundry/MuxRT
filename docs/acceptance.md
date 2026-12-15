@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Native release comparison on RTX 5060 Ti 16 GB
+
+The installed seven-checkpoint distribution passed the four workload
+checks with arithmetic reasoning enabled for the two Qwen3 calculations.
+Default direct replies failed both number-only instructions. Omni and
+Whisper cleared the 10% resident latency threshold. Qwen3 and SD 1.5
+trailed their baselines. Two three-model service panels passed on one GPU.
+[Results, earlier failures, commands and raw pairs](../replays/evidence/native-comparison/README.md)
+
 ## Native 512 × 512 text-to-image
 
 The installed SD 1.5 worker passed the three image comparisons and the

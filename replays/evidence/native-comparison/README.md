@@ -1,4 +1,40 @@
-# Installed Qwen and Thinker comparisons
+# Native CUDA qualification on RTX 5060 Ti
+
+Each cell lists MuxRT first, then its comparator. Cold time runs through
+the first result. The last column uses the ratio of resident medians.
+Links in the model column open individual pair records. Qwen3, Omni and
+Whisper use the installed rc3 archive. SD timing uses the SD milestone.
+All four have five alternating process pairs.
+
+| Model | Comparator | Cold s | Resident ms | Units/s | Peak MiB | Latency reduction |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Qwen3-0.6B](qwen-math) | vLLM | 1.576 / 7.833 | 520.25 / 460.55 | 246.04 / 277.93 tokens | 2468 / 12510 | -12.96% |
+| [Omni-3B](omni-rc3) | Transformers | 8.699 / 5.293 | 575.87 / 766.21 | 55.57 / 41.76 tokens | 9796 / 9714 | 24.84% |
+| [SD 1.5](../sd15/pairs) | Diffusers | 5.388 / 4.189 | 3022.18 / 1287.86 | 0.331 / 0.776 images | 4162 / 3532 | -134.67% |
+| [Whisper-tiny](whisper-rc3) | faster-whisper | 0.393 / 0.546 | 14.32 / 17.60 | 768.31 / 625.16 audio seconds | 576 / 300 | 18.63% |
+
+The two latency wins are Omni and Whisper. Neither reduced peak memory.
+Qwen3 used less memory and started faster but took longer per request.
+SD 1.5 took 2.35 times as long as Diffusers. See the [image comparisons](../sd15/README.md)
+and [speech setup](../whisper-tiny/README.md). The timed tasks use
+128 Qwen3 tokens, 32 Omni tokens, one 20-step 512 × 512 image and an
+11-second speech clip. Results cover these workloads only.
+
+Both engines returned the five exact Qwen3 answers with arithmetic
+reasoning enabled for the two calculations. In direct mode both scored
+3/5 on the same questions and 2/5 on separate facts. Omni passed all
+four media checks and Whisper had zero word errors. All three SD images
+passed PSNR and SSIM thresholds. The source protocol predates timing.
+The arithmetic mode was added after observing direct-answer failures.
+
+Recompute scores and medians from the committed data without CUDA.
+
+```sh
+python3 replays/benchmarks/native_stock/check_pairs.py
+```
+
+## Method and history
+
 
 Use the [frozen protocol](../../../docs/native-comparison.md). Measurements
 use the RTX 5060 Ti 16 GB, driver 595.112.07 and warm local files. Each
@@ -184,3 +220,10 @@ the evaluation harness. The default CLI still uses direct answers.
 python3 "$tests/qwen_bench.py" "$binary" ~/models/Qwen3-0.6B /tmp/qwen-math --reason-math
 python3 "$tests/omni_bench.py" "$binary" ~/models/Qwen2.5-Omni-3B "$wav" /tmp/omni-rc3
 ```
+
+In [the rc3 Omni run](omni-rc3), Transformers process medians ranged
+from 671.66 to 884.37 ms. No pairs were excluded. Native varied from
+574.10 to 576.38 ms. The larger advantage here compared with rc1 came
+mostly from the slower comparator. At the earlier 664.60 ms baseline
+the rc3 median would still be about 13% lower. The comparison does not
+establish a further native speedup of that magnitude over rc1.

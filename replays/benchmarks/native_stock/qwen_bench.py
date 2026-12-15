@@ -15,6 +15,13 @@ QUESTIONS = (
     ("What is 9 - 4? Reply with the number only.", "5"),
     ("Which planet is known as the Red Planet? Reply with the name only.", "mars"),
 )
+FACTS = (
+    ("What is the capital of Italy? Answer with only the city name.", "rome"),
+    ("What is the capital of Germany? Answer with only the city name.", "berlin"),
+    ("Which planet is the largest in our solar system? Answer with only its name.", "jupiter"),
+    ("What is the chemical symbol for gold? Answer with only the symbol.", "au"),
+    ("What is the chemical symbol for oxygen? Answer with only the symbol.", "o"),
+)
 PREFIX = "Count how many times the following word appears in the list:"
 SUFFIX = "\nExplain how you counted and how you would verify the result step by step."
 
@@ -37,7 +44,7 @@ def setup(binary, model):
     return tokenizer, encode, render, stops, text
 
 
-def run(engine, binary, model, dest):
+def run(engine, binary, model, dest, questions):
     tok, encode, render, stops, text = setup(binary, model)
     with TemporaryDirectory() as d:
         worker = None
@@ -69,7 +76,7 @@ def run(engine, binary, model, dest):
             if len(ids)!=128:
                 raise ValueError("expected 128 generated tokens")
             quality = []
-            for question, expected in QUESTIONS:
+            for question, expected in questions:
                 expression = re.fullmatch(r"What is ([0-9 +\-]+)\? Reply with the number only.", question)
                 prefill = expression[1] + " =" if expression else ""
                 _, answer = generate(render(question) + prefill, True)
@@ -89,8 +96,13 @@ def run(engine, binary, model, dest):
 
 if __name__ == "__main__":
     binary, model, out = map(Path,sys.argv[1:4])
-    if len(sys.argv)==6:
-        run(sys.argv[4], binary, model, Path(sys.argv[5]))
+    args = sys.argv[4:]
+    facts = args[:1] == ["--facts"]
+    if facts:
+        args = args[1:]
+    if args:
+        engine, dest = args
+        run(engine, binary, model, Path(dest), FACTS if facts else QUESTIONS)
     else:
         from importlib.metadata import version
         import hashlib
@@ -102,7 +114,7 @@ if __name__ == "__main__":
                     raise ValueError(f"model file differs: {name}")
         text = setup(binary, model)[-1]
         run_pair_series("vllm", out, lambda e,path:[sys.executable,*sys.argv,e,path],
-                        dict(model=model.name, precision="BF16", vllm=version("vllm"), torch=version("torch"),
+                        dict(model=model.name, quality_panel="facts" if facts else "original", precision="BF16", vllm=version("vllm"), torch=version("torch"),
                              revision=recipe["sources"]["default"], prompt=text, tokens=256,
                              prompt_sha256=sha256(text.encode()).hexdigest(),
                              binary_sha256=sha256(binary.read_bytes()).hexdigest(),

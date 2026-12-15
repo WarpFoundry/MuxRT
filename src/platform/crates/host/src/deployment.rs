@@ -12,6 +12,7 @@ pub(crate) use devices::{
 };
 mod index;
 mod local;
+mod residency;
 mod selection;
 mod worker_launch;
 
@@ -254,9 +255,11 @@ pub fn load_catalog(path: &Path) -> Result<Catalog> {
         .to_owned();
     if let Some(packages) = native_packages(&input, &root)? {
         let (inventory, extension) = devices::discover()?;
-        return Ok(serde_json::from_value(resolve(
+        let mut catalog = serde_json::from_value(resolve(
             input, inventory, &root, &extension, &packages,
-        )?)?);
+        )?)?;
+        residency::resolve(&mut catalog)?;
+        return Ok(catalog);
     }
     let tool = bridge::tool("catalog.py")?;
     let mut command = if env::var_os("MUXRT_CATALOG_TOOL").is_some() {

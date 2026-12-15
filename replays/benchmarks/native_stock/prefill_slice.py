@@ -12,6 +12,8 @@ from staggered_panel import reduction_receipt, identity, inputs, schedule, sched
 
 def run(model, binary, *, slice_ms=16, chunk=0, staggered=False, mixed=False, quality=False, holdout=False, validation=False, quality_seed=None,
         solo=False, serial=False, peers=False):
+    if (quality_seed is not None or validation) and not quality:
+        raise ValueError("seeded panels require quality mode")
     if peers:
         if serial or solo or quality or holdout or chunk or slice_ms:
             raise ValueError("paired length replay requires --slice-ms 0 and default budgets")

@@ -12,6 +12,8 @@ from vllm_runtime import engine_options, runtime_settings
 
 async def run(model, cap, quality, *, holdout=False, validation=False, quality_seed=None, dispatch=False, full=False,
               serial=False, peers=False, scores=False, cache_dump=None):
+    if (quality_seed is not None or validation) and not quality:
+        raise ValueError("seeded panels require quality mode")
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind

@@ -1,5 +1,11 @@
 # 需求、实现与提交对照
 
+## Frozen BF16 and NVFP4 comparison
+
+[Disjoint validation inputs](../replays/evidence/agent-mix/small-window/blind/README.md)
+cover both phases and per-item retention against matched vLLM runs.
+The 4B NVFP4 checkpoint scored 40/64 against 59/64 for BF16 on both engines.
+
 ## Qwen3-0.6B BF16
 
 The [paired row cache results](../replays/evidence/agent-mix/small-window/validation/README.md)

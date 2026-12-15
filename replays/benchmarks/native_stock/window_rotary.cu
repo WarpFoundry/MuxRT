@@ -39,7 +39,7 @@ int main() {
     for(unsigned i=0;i<count;++i) pos[i]={i<1024?0u:64u,i%1024};
     std::iota(pages,pages+128,0);
     std::shuffle(pages,pages+128,rng);
-    dense::window::coefficients<<<count,64>>>(pos,1e6f,table);
+    baseline::coefficients<<<count,64>>>(pos,1e6f,table);
     auto launch=[&](bool opt,unsigned n) {
         auto out=opt ? y : x;
         auto k=out+count*4096,v=k+count*1024;

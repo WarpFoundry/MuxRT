@@ -27,6 +27,14 @@ and sets the handle once before graph capture. This leaves the BF16
 outputs, KV storage, workspace size and cache layout selection unchanged.
 It does not guarantee identical tokens for arbitrary batch shapes.
 
+The full-window plan builds a 512 KiB rotary table from the model's
+theta when loading the worker. Prefill and decode index it by absolute
+token position, including after a pause and across unrelated sessions.
+Each of the 1,024 positions stores 64 cosine and sine pairs rounded to
+BF16 and represented as floats. Only decode stages K and V before
+attention, so each staging buffer holds two rows. Span prefill writes
+directly into paged storage. The fallback path retains full staging.
+
 The full-window path stores rotary queries in BF16 during span prefill.
 The rotary kernel processes two adjacent channels and their partners
 64 channels away in each lane. This keeps paired BF16 loads and stores

@@ -217,13 +217,18 @@ class Plan {
     // shape on its first long prefill and retain the decision locally.
     enum class Tail : unsigned char { unknown, full, compact };
     Tail reductions[Shape::sessions][Shape::context*Shape::sessions+1]={};
+    const float2* rotary=nullptr;
     muxrt::cuda::Bf16Gemm gemm;
 #ifdef MUXRT_DENSE_NVFP4
     muxrt::cuda::nvfp4::Gemm fp4;
 #endif
 public:
     template<class Layers>
-    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction) {
+    void prepare(const Layers& layers,muxrt::ProgramMemory& pool,bool full_reduction,float theta) {
+        auto table=static_cast<float2*>(pool.take(Shape::rotary_bytes,"rotary coefficients"));
+        coefficients<<<Shape::context,64>>>(theta,table);
+        check(cudaGetLastError());
+        rotary=table;
 #ifdef MUXRT_DENSE_NVFP4
         if (layers.front().q.fp4.codes) {
             int device,major;
@@ -242,7 +247,7 @@ public:
     }
 
     template<class Layer>
-    void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps, float theta,
+    void run(const Layer& b, bool first, Matrix next, bool initialize, unsigned boundary, unsigned n, float eps,
              const muxrt::cuda::Position* positions, const uint32_t* pages, float* x,
              float* normalized, float* q, float* k, float* v, float* attention,
              float* gate, float* up, B* scratch, bool need_logits) {
@@ -317,13 +322,11 @@ public:
             else if (initialize) grouped_rms<<<n,512>>>(x,b.input,norm,eps);
             project(b.q,norm,qd+2*kd,h);
         }
-        if (span && initialize)
-            coefficients<<<n,64>>>(positions,theta,reinterpret_cast<float2*>(v));
         if (span)
             append_rotary<<<dim3(n,10),dim3(32,4)>>>(out,reinterpret_cast<B*>(q),b.q_norm,b.k_norm,
-                positions,eps,reinterpret_cast<const float2*>(v),pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
+                positions,eps,rotary,pages,static_cast<B*>(b.keys),static_cast<B*>(b.values));
         else
-            rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,theta);
+            rotate_decode<<<dim3(n,10),dim3(32,4)>>>(out,q,k,v,b.q_norm,b.k_norm,positions,eps,rotary);
         // A nonterminal prompt chunk only commits KV. In the last
         // layer the span kernel above has finished producing both caches.
         // Decode instead appends its KV inside split_decode below.

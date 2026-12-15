@@ -7,19 +7,18 @@ using B=__nv_bfloat16;
 using Matrix=const B*;
 __device__ inline float bf(float x) { return float(B(x)); }
 
-// Prefill appends values directly into paged storage, leaving the V
-// staging area available for a per-turn table shared by all layers.
-__global__ void coefficients(const muxrt::cuda::Position* pos,float theta,float2* table) {
+// The model owns one immutable table indexed by absolute token position.
+__global__ void coefficients(float theta,float2* table) {
     unsigned d=threadIdx.x;
     float s,c;
-    sincosf(pos[blockIdx.x].index*(1.f/powf(theta,float(d)/64)),&s,&c);
+    sincosf(blockIdx.x*(1.f/powf(theta,float(d)/64)),&s,&c);
     table[blockIdx.x*64+d]=make_float2(bf(c),bf(s));
 }
 
 // Four contiguous 32-channel stripes per warp. The two rows of
 // rotary coefficients also cover the two halves of each KV vector.
 __global__ void rotate_decode(const B* in, float* q, float* k, float* v, Matrix q_norm, Matrix k_norm,
-                       const muxrt::cuda::Position* pos, float eps, float theta) {
+                       const muxrt::cuda::Position* pos, float eps, const float2* table) {
     const unsigned d=threadIdx.x, head=blockIdx.y*4+threadIdx.y, row=blockIdx.x;
     const bool query=head<32;
     const unsigned offset=row*(query ? 4096 : 1024)+(head%32)*128;
@@ -44,9 +43,8 @@ __global__ void rotate_decode(const B* in, float* q, float* k, float* v, Matrix 
     #pragma unroll
     for(int i=0;i<2;++i) {
         unsigned j=d+i*32;
-        float s,c;
-        sincosf(position.index*(1.f/powf(theta,float(j)/64)),&s,&c);
-        c=bf(c); s=bf(s);
+        const auto coeff=table[position.index*64+j];
+        const float c=coeff.x,s=coeff.y;
         const float a=data[i],b=data[i+2];
         float lo=__fmaf_rn(c,a,-__fmul_rn(s,b)),hi=__fmaf_rn(c,b,__fmul_rn(s,a));
         if (query) {
@@ -93,7 +91,7 @@ __global__ void append_rotary(const B* in,B* q,Matrix q_norm,Matrix k_norm,
         data[i].x=data[i].x*scale*w.x;
         data[i].y=data[i].y*scale*w.y;
     }
-    auto coeff=reinterpret_cast<const float4*>(table)[row*32+lane];
+    auto coeff=reinterpret_cast<const float4*>(table)[pos[row].index*32+lane];
     auto a=data[0],b=data[1];
     auto lo=__floats2bfloat162_rn(__fmaf_rn(coeff.x,a.x,-__fmul_rn(coeff.y,b.x)),
                                   __fmaf_rn(coeff.z,a.y,-__fmul_rn(coeff.w,b.y)));

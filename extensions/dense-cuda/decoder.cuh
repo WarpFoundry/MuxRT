@@ -162,7 +162,7 @@ public:
         }
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
-        if (s.full_window()) full.prepare(layers,pool,s.full_reduction);
+        if (s.full_window()) full.prepare(layers,pool,s.full_reduction,s.theta);
         if (s.pair_layers || s.tile_bytes()) {
             int device,major,minor;
             check(cudaGetDevice(&device));
@@ -208,8 +208,8 @@ public:
         x = buffer(batch*s.hidden);
         normalized = buffer(batch*s.hidden);
         q = buffer(batch*s.q_size());
-        k = buffer(batch*s.kv_size());
-        v = buffer(batch*s.kv_size());
+        k = buffer(s.kv_staging_rows()*s.kv_size());
+        v = buffer(s.kv_staging_rows()*s.kv_size());
         attention = buffer(batch*s.q_size());
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
@@ -266,7 +266,7 @@ public:
 #ifdef MUXRT_DENSE_CUBLAS
         if (s.full_window()) {
             const Matrix next = &b==&layers.back() ? nullptr : (&b+1)->input;
-            return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,s.theta,
+            return full.run(b,&b==layers.data(),next,initialize,boundary,n,s.eps,
                             positions,pages,x,normalized,q,k,v,attention,gate,up,scratch,need_logits);
         }
 #endif

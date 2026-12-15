@@ -1,0 +1,17 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -6,0 +7 @@
++#include <muxrt/bf16_prefill.cuh>
+@@ -132 +133 @@
+-    void block(const Block& b, unsigned n) {
++    void block(const Block& b, unsigned n, bool contiguous=false) {
+@@ -146 +147,5 @@
+-        check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
++        if (contiguous && n>=16 && s.dim==128 && s.page==16 && (s.heads/s.kv)%4==0) {
++            muxrt::cuda::detail::append<128><<<dim3(n,s.kv),32>>>(positions,pages,16,k,v,b.keys,b.values);
++            check(muxrt::cuda::bf16_paged_prefill<128>(
++                positions,pages,q,b.keys,b.values,attention,n,s.heads,s.kv));
++        } else check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
+@@ -209 +214 @@
+-                    block(layers[layer++],n);
++                    block(layers[layer++],n,rows.size()==1);

@@ -1,0 +1,29 @@
+--- a/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
+@@ -55 +55 @@
+-    A q[D/16];
++    A q[D/16], qlow[D/16];
+@@ -60 +60,3 @@
+-        q[i].x[j]=pair(query[offset],query[offset+1]);
++        const float a=query[offset], b=query[offset+1];
++        q[i].x[j]=pair(a,b);
++        qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
+@@ -81 +83,5 @@
+-            dot(scores[j],q[i],read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]));
++        {
++            auto key=read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]);
++            dot(scores[j],q[i],key);
++            dot(scores[j],qlow[i],key);
++        }
+@@ -84 +90 @@
+-        A weights;
++        A weights, low;
+@@ -99,0 +106 @@
++                low.x[j*2+r]=pair(a-float(B(a)),b-float(B(b)));
+@@ -114 +121,5 @@
+-            dot(acc[j],weights,read<true>(&v[lane%16][j*8]));
++        {
++            auto value=read<true>(&v[lane%16][j*8]);
++            dot(acc[j],weights,value);
++            dot(acc[j],low,value);
++        }

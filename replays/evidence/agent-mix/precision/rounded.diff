@@ -1,0 +1,35 @@
+--- a/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
+@@ -96 +96 @@
+-    output[base+warp*32]=total/sum;
++    output[base+warp*32]=float(__float2bfloat16(total/sum));
+@@ -184 +184 @@
+-        output[base + 32*i] = total / sum;
++        output[base + 32*i] = float(__float2bfloat16(total / sum));
+--- a/extensions/dense-cuda/channel_prefill.cuh
++++ b/extensions/dense-cuda/channel_prefill.cuh
+@@ -122 +122 @@
+-            y=residual ? y+v : v;
++            v=float(__float2bfloat16(v)); y=residual ? float(__float2bfloat16(y+v)) : v;
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -86 +86 @@
+-            dest = residual ? sum + dest : sum;
++            sum=float(__float2bfloat16(sum)); dest = residual ? float(__float2bfloat16(sum + dest)) : sum;
+@@ -176 +176 @@
+-        y[d] = x[d] * scale * __bfloat162float(weight[d]);
++        y[d] = float(__float2bfloat16(x[d] * scale * __bfloat162float(weight[d])));
+@@ -203 +203 @@
+-        y[i*256+threadIdx.x] = values[i]*scale*__bfloat162float(factors[i]);
++        y[i*256+threadIdx.x] = float(__float2bfloat16(values[i]*scale*__bfloat162float(factors[i])));
+@@ -235 +235 @@
+-    data[d] = value;
++    data[d] = float(__float2bfloat16(value));
+@@ -242,2 +242,2 @@
+-        x[d] = c*a - s*b;
+-        x[d+half_dim] = s*a + c*b;
++        x[d] = float(__float2bfloat16(c*a - s*b));
++        x[d+half_dim] = float(__float2bfloat16(s*a + c*b));
+@@ -249 +249 @@
+-    if (i < n) gate[i] = (gate[i] / (1 + expf(-gate[i]))) * up[i];
++    if (i < n) gate[i] = float(__float2bfloat16((gate[i] / (1 + expf(-gate[i]))) * up[i]));

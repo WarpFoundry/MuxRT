@@ -1,5 +1,17 @@
 # 需求、实现与提交对照
 
+## BF16 paged prefill experiments
+
+The [precision replay](../replays/evidence/agent-mix/precision/README.md)
+separates KV storage from W8 projection arithmetic and attention.
+The CUDA plugin's optional 16-query attention tile uses BF16 Tensor
+Cores with FP32 softmax and accumulation. Correcting query and probability
+rounding reduced maximum absolute error from 0.001405 to 0.00000223
+on the shared FP32-query fixtures. The corrected experimental worker
+measured 34.42 and 34.94 ms to first token versus 33.79 ms on vLLM.
+It scored 135 and 167 against accuracy floors of 136 and 168.
+The rc20 execution path remains unchanged.
+
 ## Per-instance W8 prefill tuning
 
 The [rc20 replay](../replays/evidence/agent-mix/occupancy/README.md)

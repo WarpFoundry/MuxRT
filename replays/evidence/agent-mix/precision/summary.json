@@ -1,0 +1,229 @@
+{
+  "rc20": {
+    "plain": {
+      "changed_sequences": [],
+      "first_ms": 60.671644867397845,
+      "estimated_decode_tokens_s": 85.71871489951124,
+      "wall_tokens_s": 80.4390295299865,
+      "correct": 135,
+      "invalid": 123,
+      "changed": 0,
+      "prompt_tokens_s": 2357.9795852357915,
+      "resident_mib": 5124.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [],
+      "first_ms": 60.87852155906148,
+      "estimated_decode_tokens_s": 86.0180562102853,
+      "wall_tokens_s": 80.67739885949183,
+      "correct": 168,
+      "invalid": 0,
+      "changed": 0,
+      "prompt_tokens_s": 2349.9667261335753,
+      "resident_mib": 5124.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "kv": {
+    "plain": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "MBPP/144"
+      ],
+      "first_ms": 60.42308306496125,
+      "estimated_decode_tokens_s": 85.45191273145167,
+      "wall_tokens_s": 80.23269091390141,
+      "correct": 135,
+      "invalid": 122,
+      "changed": 3,
+      "prompt_tokens_s": 2367.679581099703,
+      "resident_mib": 4836.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "MBPP/144"
+      ],
+      "first_ms": 60.89011825679336,
+      "estimated_decode_tokens_s": 85.09877392279424,
+      "wall_tokens_s": 79.87955089654398,
+      "correct": 167,
+      "invalid": 0,
+      "changed": 1,
+      "prompt_tokens_s": 2349.5191682279064,
+      "resident_mib": 4836.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "projection": {
+    "plain": {
+      "changed_sequences": [
+        "CMRC2018/TRAIN_1695_QUERY_3"
+      ],
+      "first_ms": 37.71599776518997,
+      "estimated_decode_tokens_s": 85.7642019713546,
+      "wall_tokens_s": 82.87061586382275,
+      "correct": 135,
+      "invalid": 124,
+      "changed": 1,
+      "prompt_tokens_s": 3793.151672419488,
+      "resident_mib": 5124.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "CMRC2018/TRAIN_1695_QUERY_3"
+      ],
+      "first_ms": 38.319076906191185,
+      "estimated_decode_tokens_s": 85.89606140799758,
+      "wall_tokens_s": 82.92694283635065,
+      "correct": 168,
+      "invalid": 0,
+      "changed": 0,
+      "prompt_tokens_s": 3733.453714196479,
+      "resident_mib": 5124.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "both": {
+    "plain": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "MBPP/144",
+        "CMRC2018/TRAIN_1695_QUERY_3"
+      ],
+      "first_ms": 37.953316714265384,
+      "estimated_decode_tokens_s": 85.24707303390018,
+      "wall_tokens_s": 82.37003052008806,
+      "correct": 135,
+      "invalid": 123,
+      "changed": 3,
+      "prompt_tokens_s": 3769.4334088653595,
+      "resident_mib": 4836.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "MBPP/144",
+        "CMRC2018/TRAIN_1695_QUERY_3"
+      ],
+      "first_ms": 37.92216042347718,
+      "estimated_decode_tokens_s": 85.41599323988656,
+      "wall_tokens_s": 82.52857750635033,
+      "correct": 168,
+      "invalid": 0,
+      "changed": 2,
+      "prompt_tokens_s": 3772.530320066671,
+      "resident_mib": 4836.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "rounded": {
+    "plain": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "CMRC2018/TRAIN_332_QUERY_3",
+        "CMRC2018/TRAIN_2100_QUERY_1",
+        "CrossWOZ/12429",
+        "CrossWOZ/12056"
+      ],
+      "first_ms": 38.05759748502169,
+      "estimated_decode_tokens_s": 85.15242933834553,
+      "wall_tokens_s": 82.27201304169371,
+      "correct": 133,
+      "invalid": 122,
+      "changed": 9,
+      "prompt_tokens_s": 3759.1048687796188,
+      "resident_mib": 4836.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "MMLU-Pro/2258",
+        "CMRC2018/TRAIN_332_QUERY_3",
+        "CMRC2018/TRAIN_2100_QUERY_1",
+        "CrossWOZ/12429",
+        "CrossWOZ/12056"
+      ],
+      "first_ms": 37.920592760201544,
+      "estimated_decode_tokens_s": 85.15525493311883,
+      "wall_tokens_s": 82.28910267274631,
+      "correct": 168,
+      "invalid": 0,
+      "changed": 4,
+      "prompt_tokens_s": 3772.6862790538203,
+      "resident_mib": 4836.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "tile": {
+    "plain": {
+      "changed_sequences": [
+        "MMLU-Pro/2258"
+      ],
+      "first_ms": 34.545230912044644,
+      "estimated_decode_tokens_s": 85.17791626839089,
+      "wall_tokens_s": 82.66880089288723,
+      "correct": 134,
+      "invalid": 123,
+      "changed": 3,
+      "prompt_tokens_s": 4141.309703913989,
+      "resident_mib": 4836.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "MMLU-Pro/2258"
+      ],
+      "first_ms": 34.38941318017896,
+      "estimated_decode_tokens_s": 85.12485182220341,
+      "wall_tokens_s": 82.63621858481862,
+      "correct": 167,
+      "invalid": 0,
+      "changed": 3,
+      "prompt_tokens_s": 4160.073893975515,
+      "resident_mib": 4836.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  },
+  "corrected": {
+    "plain": {
+      "changed_sequences": [
+        "MMLU-Pro/2258"
+      ],
+      "first_ms": 34.415024594636634,
+      "estimated_decode_tokens_s": 85.47372462570935,
+      "wall_tokens_s": 82.9570408873902,
+      "correct": 135,
+      "invalid": 123,
+      "changed": 6,
+      "prompt_tokens_s": 4156.977996822219,
+      "resident_mib": 4836.0,
+      "quality_floor": 136
+    },
+    "prefix": {
+      "changed_sequences": [
+        "MMLU-Pro/2258"
+      ],
+      "first_ms": 34.93546707613859,
+      "estimated_decode_tokens_s": 85.296018412975,
+      "wall_tokens_s": 82.7365424732977,
+      "correct": 167,
+      "invalid": 0,
+      "changed": 2,
+      "prompt_tokens_s": 4095.0504451023544,
+      "resident_mib": 4836.0,
+      "quality_floor": 168
+    },
+    "accuracy_pass": false
+  }
+}

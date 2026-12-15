@@ -38,7 +38,7 @@ __device__ inline R read(const B* src) {
 
 // Each warp covers 16 consecutive queries from the same sequence.
 // All warps in a block share one KV page across adjacent query heads.
-template<int D,int Group>
+template<int D,int Group,bool Correct>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const float* query, const B* keys, const B* values,
                         float* output, unsigned count, unsigned heads) {
@@ -52,12 +52,16 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     const unsigned end=start.index+valid;
     // An m16n8 fragment assigns two adjacent columns to each lane,
     // with rows separated by eight. Duplicate a valid query for padding.
-    A q[D/16];
+    // Correct mode represents each FP32 query and each unnormalized
+    // probability as BF16 high and low terms. The KV pool stays BF16.
+    A q[D/16], qlow[D/16];
     F acc[D/8]={};
     for(int i=0;i<D/16;++i) for(int j=0;j<4;++j) {
         const unsigned t=g+j%2*8;
         const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
-        q[i].x[j]=pair(query[offset],query[offset+1]);
+        const float a=query[offset], b=query[offset+1];
+        q[i].x[j]=pair(a,b);
+        if constexpr (Correct) qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
     }
     // Pad the shared stride by one 16-byte vector for ldmatrix.
     __shared__ B k[16][D+8], v[16][D+8];
@@ -77,11 +81,14 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
         __syncthreads();
         F scores[2]={};
         #pragma unroll
-        for(int i=0;i<D/16;++i) for(int j=0;j<2;++j)
-            dot(scores[j],q[i],read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]));
+        for(int i=0;i<D/16;++i) for(int j=0;j<2;++j) {
+            auto key=read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]);
+            dot(scores[j],q[i],key);
+            if constexpr (Correct) dot(scores[j],qlow[i],key);
+        }
         // The four lanes holding a row reduce across both 8-key halves.
         // Rescale previous contributions when a new page raises the peak.
-        A weights;
+        A weights, low;
         #pragma unroll
         for(int r=0;r<2;++r) {
             float top=peak[r];
@@ -97,6 +104,7 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
             for(int j=0;j<2;++j) {
                 float a=expf(scores[j].x[2*r]-top), b=expf(scores[j].x[2*r+1]-top);
                 weights.x[j*2+r]=pair(a,b);
+                if constexpr (Correct) low.x[j*2+r]=pair(a-float(B(a)),b-float(B(b)));
                 add+=a+b;
             }
             for(int step=2;step;step/=2) add+=__shfl_xor_sync(0xffffffff,add,step);
@@ -110,8 +118,11 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
         // Round probabilities only for the BF16 value product. Maintain
         // the running denominator and output accumulators in FP32.
         #pragma unroll
-        for(int j=0;j<D/8;++j)
-            dot(acc[j],weights,read<true>(&v[lane%16][j*8]));
+        for(int j=0;j<D/8;++j) {
+            auto value=read<true>(&v[lane%16][j*8]);
+            dot(acc[j],weights,value);
+            if constexpr (Correct) dot(acc[j],low,value);
+        }
         __syncthreads();
     }
     for(int i=0;i<D/8;++i) for(int b=0;b<4;++b) {
@@ -119,12 +130,13 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
         if(t<valid) output[(row+t)*stride+h*D+i*8+c+b%2]=acc[i].x[b]/sum[b/2];
     }
 }
-}
+} // namespace bf16_detail
+
 // Single contiguous turn, 16-token pages. The caller has appended K/V
 // and supplies one page table with successive absolute positions.
 // Query and output are FP32 [tokens, q_heads, Dim]. Pools are BF16
 // [pages, 16, kv_heads, Dim]. Packed sequences use paged_attention.
-template<int Dim>
+template<int Dim,bool Correct=false>
 cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
                                const float* query, const __nv_bfloat16* keys,
                                const __nv_bfloat16* values, float* output,
@@ -134,7 +146,7 @@ cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
     if (!positions || !pages || !query || !keys || !values || !output ||
         !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4)
         return cudaErrorInvalidValue;
-    bf16_detail::forward<Dim,4><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
+    bf16_detail::forward<Dim,4,Correct><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
         positions,pages,query,keys,values,output,tokens,kv_heads);
     return cudaGetLastError();
 }

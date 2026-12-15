@@ -15,7 +15,7 @@ T* alloc(size_t n) {
     return p;
 }
 
-template<int D>
+template<int D, bool Correct=false>
 void verify(unsigned start,unsigned n) {
     constexpr unsigned H=8,K=2;
     unsigned pages=(start+n+15)/16;
@@ -30,7 +30,7 @@ void verify(unsigned start,unsigned n) {
     auto v=alloc<B>(pages*16*K*D);
     for(unsigned i=0;i<n;++i) pos[i]={1,start+i};
     for(unsigned i=0;i<pages;++i) ids[1+i]=pages-1-i;
-    for(unsigned i=0;i<n*H*D;++i) q[i]=float(B(sinf(i*0.0243f)));
+    for(unsigned i=0;i<n*H*D;++i) q[i]=sinf(i*0.0243f);
     for(unsigned i=0;i<pages*16*K*D;++i) {
         // The reversed page table maps the final partial page to page zero.
         const bool unused=(n+start)%16 && i/(K*D)<16 && i/(K*D)>=(n+start)%16;
@@ -39,14 +39,15 @@ void verify(unsigned start,unsigned n) {
         keys[i]=float(k[i]);
         values[i]=float(v[i]);
     }
-    if (bf16_paged_prefill<D>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
+    if (bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
         throw std::runtime_error("invalid head ratio accepted");
-    check(bf16_paged_prefill<D>(pos,ids,q,k,v,out,n,H,K));
-    // Compare to the original CUDA reduction on the very same rounded inputs.
+    check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H,K));
+    // Compare to the original CUDA reduction using FP32 queries and the same KV values.
     detail::attend<D><<<dim3(n,H),dim3(32,16)>>>(pos,ids,16,q,keys,values,K,reference);
     check(cudaGetLastError());
     check(cudaDeviceSynchronize());
     // Recompute every causal row from the stored values in FP64.
+    constexpr double tolerance=Correct ? 3e-5 : 0.004;
     double maximum=0;
     for(unsigned i=0;i<n;++i) for(unsigned h=0;h<H;++h) {
         auto base=(i*H+h)*D;
@@ -62,11 +63,11 @@ void verify(unsigned start,unsigned n) {
         for(int j=0;j<D;++j) {
             auto err=fabs(sum[j]/total-out[base+j]);
             if (!(fabs(sum[j]/total-reference[base+j])<2e-5) ||
-                !(fabs(reference[base+j]-out[base+j])<0.004) || !(err<0.004)) throw std::runtime_error("inaccurate attention");
+                !(fabs(reference[base+j]-out[base+j])<tolerance) || !(err<tolerance)) throw std::runtime_error("inaccurate attention");
             maximum=std::max(maximum,err);
         }
     }
-    printf("D=%d start=%u rows=%u max=%.8f\n",D,start,n,maximum);
+    printf("D=%d start=%u rows=%u corrected=%d max=%.8f\n",D,start,n,Correct,maximum);
     for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)out,(void*)reference,(void*)keys,(void*)values,(void*)k,(void*)v}) check(cudaFree(p));
 }
 int main() {
@@ -76,4 +77,8 @@ int main() {
     verify<128>(0,65);
     verify<128>(17,128);
     verify<128>(901,29);
+    verify<64,true>(7,33);
+    verify<128,true>(0,65);
+    verify<128,true>(17,128);
+    verify<128,true>(901,29);
 }

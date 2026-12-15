@@ -62,7 +62,7 @@ fn default_checkpoint(plugins: &Path, root: &Path, dest: &Path) -> Result<()> {
     for (name, hash) in recipe.files {
         filename(&name)?;
         let url = format!("{base}{name}");
-        eprintln!("Checking {url}");
+        eprintln!("Checking {name}");
         let object = muxrt::prepare_data(root, &url, &hash).with_context(|| {
             format!("could not fetch {name}. Supply a local checkpoint directory for offline use")
         })?;
@@ -189,7 +189,10 @@ fn infer(
                 .with_context(|| format!("incompatible tokenizer, missing {s}"))
         })
         .collect::<Result<Vec<_>>>()?;
-    let catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
+    let mut catalog = muxrt::load_catalog(&out.join("deploy.json"))?;
+    for plan in &mut catalog.plans {
+        muxrt::pin_local_release(plan, root)?;
+    }
     let [plan] = catalog.plans.as_slice() else {
         bail!("expected a single eligible GPU plan")
     };

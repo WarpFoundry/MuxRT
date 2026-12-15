@@ -198,6 +198,21 @@ fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
     Ok((cache, release))
 }
 
+/// Keep a transient local package usable after its staging directory goes
+/// away. Stable object paths also make repeated imports share one installation.
+pub fn pin_local_release(plan: &mut Plan, root: &Path) -> Result<()> {
+    let objects = crate::settings::cache_dir(root).join("objects");
+    fs::create_dir_all(&objects)?;
+    let mut release = plan.release.clone();
+    for item in release.values_mut() {
+        ensure!(!remote(&item.source), "expected a local artifact");
+        let file = fetch(root, &objects, item)?.canonicalize()?;
+        item.source = file.to_str().context("invalid object path")?.to_owned();
+    }
+    plan.release = release;
+    Ok(())
+}
+
 /// Install and verify the files of a plan without starting its worker.
 pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
     if plan.release.is_empty() {
@@ -294,6 +309,29 @@ pub(super) fn materialize_with_source(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn transient_directories_share_one_installation() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut installed = Vec::new();
+        for _ in 0..2 {
+            let stage = tempfile::tempdir_in(root.path())?;
+            let input = stage.path().join("input");
+            fs::write(&input, b"weights")?;
+            let mut plan: Plan = serde_json::from_value(json!({
+                "id":"p", "model":"m", "tasks":[], "plugin":"w", "compute":["cpu:0"],
+                "resident_mib":{}, "session_mib":{}, "work_mib":{},
+                "release":{"input":{"source":input,"sha256":format!("{:x}",Sha256::digest(b"weights"))}}
+            }))?;
+            pin_local_release(&mut plan, root.path())?;
+            drop(stage);
+            prepare_release(&plan, root.path())?;
+            let (_, path) = release_paths(&plan, root.path())?;
+            assert_eq!(fs::read(path.join("input"))?, b"weights");
+            installed.push(path);
+        }
+        assert_eq!(installed[0], installed[1]);
+        Ok(())
+    }
 
     #[test]
     fn workers_never_see_the_program_source() {

@@ -38,7 +38,7 @@ __device__ inline R read(const B* src) {
 
 // Each warp covers 16 consecutive queries from the same sequence.
 // All warps in a block share one KV page across adjacent query heads.
-template<int D,int Group,bool Correct>
+template<int D,int Group,bool Correct,bool RoundedQuery>
 __global__ void forward(const Position* pos, const uint32_t* ids,
                         const float* query, const B* keys, const B* values,
                         float* output, unsigned count, unsigned heads) {
@@ -54,6 +54,8 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
     // with rows separated by eight. Duplicate a valid query for padding.
     // Correct mode represents each FP32 query and each unnormalized
     // probability as BF16 high and low terms. The KV pool stays BF16.
+    // After BF16 rotary output the query low term is identically zero.
+    constexpr bool correct_query=Correct && !RoundedQuery;
     A q[D/16], qlow[D/16];
     F acc[D/8]={};
     for(int i=0;i<D/16;++i) for(int j=0;j<4;++j) {
@@ -61,7 +63,7 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
         const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
         const float a=query[offset], b=query[offset+1];
         q[i].x[j]=pair(a,b);
-        if constexpr (Correct) qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
+        if constexpr (correct_query) qlow[i].x[j]=pair(a-float(B(a)),b-float(B(b)));
     }
     // Pad the shared stride by one 16-byte vector for ldmatrix.
     __shared__ B k[16][D+8], v[16][D+8];
@@ -84,7 +86,7 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
         for(int i=0;i<D/16;++i) for(int j=0;j<2;++j) {
             auto key=read<false>(&k[j*8+lane%8][i*16+(lane/8%2)*8]);
             dot(scores[j],q[i],key);
-            if constexpr (Correct) dot(scores[j],qlow[i],key);
+            if constexpr (correct_query) dot(scores[j],qlow[i],key);
         }
         // The four lanes holding a row reduce across both 8-key halves.
         // Rescale previous contributions when a new page raises the peak.
@@ -136,7 +138,9 @@ __global__ void forward(const Position* pos, const uint32_t* ids,
 // and supplies one page table with successive absolute positions.
 // Query and output are FP32 [tokens, q_heads, Dim]. Pools are BF16
 // [pages, 16, kv_heads, Dim]. Packed sequences use paged_attention.
-template<int Dim,bool Correct=false>
+// RoundedQuery requires finite BF16 values widened to FP32. It skips
+// only the redundant query correction, retaining probability correction.
+template<int Dim,bool Correct=false,bool RoundedQuery=false>
 cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
                                const float* query, const __nv_bfloat16* keys,
                                const __nv_bfloat16* values, float* output,
@@ -146,7 +150,7 @@ cudaError_t bf16_paged_prefill(const Position* positions, const uint32_t* pages,
     if (!positions || !pages || !query || !keys || !values || !output ||
         !tokens || !q_heads || !kv_heads || q_heads%kv_heads || (q_heads/kv_heads)%4)
         return cudaErrorInvalidValue;
-    bf16_detail::forward<Dim,4,Correct><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
+    bf16_detail::forward<Dim,4,Correct,RoundedQuery><<<dim3(1+(tokens-1)/16,q_heads/4),128,0,stream>>>(
         positions,pages,query,keys,values,output,tokens,kv_heads);
     return cudaGetLastError();
 }

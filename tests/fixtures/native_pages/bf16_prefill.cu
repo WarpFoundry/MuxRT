@@ -1,5 +1,6 @@
 #include <muxrt/bf16_prefill.cuh>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 #include <algorithm>
@@ -15,7 +16,7 @@ T* alloc(size_t n) {
     return p;
 }
 
-template<int D, bool Correct=false>
+template<int D, bool Correct=false, bool Rounded=false>
 void verify(unsigned start,unsigned n) {
     constexpr unsigned H=8,K=2;
     unsigned pages=(start+n+15)/16;
@@ -31,6 +32,8 @@ void verify(unsigned start,unsigned n) {
     for(unsigned i=0;i<n;++i) pos[i]={1,start+i};
     for(unsigned i=0;i<pages;++i) ids[1+i]=pages-1-i;
     for(unsigned i=0;i<n*H*D;++i) q[i]=sinf(i*0.0243f);
+    if constexpr (Rounded)
+        for(unsigned i=0;i<n*H*D;++i) q[i]=float(B(q[i]));
     for(unsigned i=0;i<pages*16*K*D;++i) {
         // The reversed page table maps the final partial page to page zero.
         const bool unused=(n+start)%16 && i/(K*D)<16 && i/(K*D)>=(n+start)%16;
@@ -42,6 +45,13 @@ void verify(unsigned start,unsigned n) {
     if (bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H-1,K)!=cudaErrorInvalidValue)
         throw std::runtime_error("invalid head ratio accepted");
     check(bf16_paged_prefill<D,Correct>(pos,ids,q,k,v,out,n,H,K));
+    if constexpr (Rounded) {
+        static_assert(Correct);
+        check(bf16_paged_prefill<D,true,true>(pos,ids,q,k,v,reference,n,H,K));
+        check(cudaDeviceSynchronize());
+        if (std::memcmp(out,reference,n*H*D*sizeof(float)))
+            throw std::runtime_error("skipping the zero query correction changed output");
+    }
     // Compare to the original CUDA reduction using FP32 queries and the same KV values.
     detail::attend<D><<<dim3(n,H),dim3(32,16)>>>(pos,ids,16,q,keys,values,K,reference);
     check(cudaGetLastError());
@@ -67,7 +77,7 @@ void verify(unsigned start,unsigned n) {
             maximum=std::max(maximum,err);
         }
     }
-    printf("D=%d start=%u rows=%u corrected=%d max=%.8f\n",D,start,n,Correct,maximum);
+    printf("D=%d start=%u rows=%u corrected=%d rounded=%d max=%.8f\n",D,start,n,Correct,Rounded,maximum);
     for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)out,(void*)reference,(void*)keys,(void*)values,(void*)k,(void*)v}) check(cudaFree(p));
 }
 int main() {
@@ -81,4 +91,8 @@ int main() {
     verify<128,true>(0,65);
     verify<128,true>(17,128);
     verify<128,true>(901,29);
+    verify<64,true,true>(7,33);
+    verify<128,true,true>(0,65);
+    verify<128,true,true>(17,128);
+    verify<128,true,true>(901,29);
 }

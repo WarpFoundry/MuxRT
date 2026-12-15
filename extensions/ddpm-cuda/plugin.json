@@ -1,0 +1,5 @@
+{
+  "abi": 1,
+  "matches": {"_class_name": "UNet2DModel", "sample_size": 32, "block_out_channels": [128,256,256,256]},
+  "tasks": ["diffuse"]
+}

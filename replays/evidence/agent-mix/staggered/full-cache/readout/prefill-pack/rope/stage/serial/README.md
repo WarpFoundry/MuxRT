@@ -157,3 +157,59 @@ VLLM_CACHE_ROOT="$work/cache" "$VLLM_PY" "$T/staggered_vllm.py" "$BF" "$d/stock.
 python3 "$T/check_serial_scores.py"
 python3 -m unittest test_serial test_serial_scores
 ```
+
+## Shared-prefix BF16 cache and attention boundaries
+
+The cache readers compare newly written rows by absolute sequence position,
+independent of physical page IDs. Both probes reproduced the reference
+streams in both orders. Stop after predicting the first different token.
+The two orders had identical hidden-state and cache digests within each
+engine. Layer numbers below start at one.
+
+| First different K or V for this row | Prompt rows | Decode rows |
+|---|---:|---:|
+| Layer 1 | 0 | 0 |
+| Layer 2 | 136 | 14 |
+| Layer 3 | 12,966 | 1,506 |
+| Later | 60 | 118 |
+| All layers equal | 2 | 4 |
+
+At the four splits, in order of increasing prompt length, the two final
+normalized hidden vectors differed in 2,128, 2,174, 2,163 and 2,234 of
+2,560 elements. This compares the inputs to the vocabulary projection.
+It does not assume the last residual is the source of the difference.
+
+For the 30 prefills longer than four tokens, capture the first three
+FlashAttention 2 calls in vLLM 0.35.0 after engine warmup. The one-token
+case uses graph replay and is excluded from this attention comparison.
+Check each K and V against the separate cache capture. With vLLM Q/K/V
+and contiguous logical pages, the native span kernel reproduced all
+three layers of BF16 attention outputs bit for bit. On the same prompts,
+post-rotary Q from native execution matched layer 1, then differed in
+109,474 and 15,650,794 elements on layers 2 and 3. At prompt position
+three in each split case the second layer differed in 824 Q elements,
+173 K elements and 287 V elements. These are upstream differences that
+a comparison of attention kernels in isolation would miss.
+
+These probes are for serial BF16 Qwen3-4B on this particular backend.
+They copy device data to disk and cannot measure throughput. Use a fresh
+absolute directory with at least 6 GiB for raw arrays. Set INC to
+src/plugins/devices/cuda/native/include.
+
+```sh
+d=$(mktemp -d)
+python3 "$T/serial_cache.py" "$CURRENT" "$d/native"
+python3 "$T/serial_queries.py" "$CURRENT" "$d/queries"
+for probe in native queries; do
+  cp "$(dirname "$CURRENT")/../plugins/qk-norm/plugin.json" "$d/$probe/plugins/qk-norm/"
+done
+MUXRT_CACHE_FILE="$d/native.bin" python3 "$T/prefill_slice.py" "$BF" "$d/native/bin/muxrt" "$d/native.json" --serial --slice-ms 0
+MUXRT_QUERY_FILE="$d/q.bin" python3 "$T/prefill_slice.py" "$BF" "$d/queries/bin/muxrt" "$d/q.json" --serial --slice-ms 0
+export VLLM_CACHE_ROOT="$work/cache"
+MUXRT_CACHE_FILE="$d/stock.bin" "$VLLM_PY" "$T/staggered_vllm.py" "$BF" "$d/stock.json" --serial --full-reduction --scores --cache-dump
+MUXRT_CACHE_FILE="$d/attention.bin" "$VLLM_PY" "$T/staggered_vllm.py" "$BF" "$d/attention.json" --serial --full-reduction --scores --attention-dump
+nvcc -std=c++17 -O3 -arch=sm_120f -shared -Xcompiler -fPIC -I"$INC" "$T/serial_attention.cu" -o "$d/span.so"
+python3 "$T/check_serial_cache.py" --capture "$d"
+"$VLLM_PY" "$T/check_serial_attention.py" --capture "$d" "$d/span.so"
+python3 -m unittest test_serial test_serial_scores test_serial_cache
+```

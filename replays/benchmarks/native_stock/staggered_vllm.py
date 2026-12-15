@@ -10,7 +10,8 @@ from staggered_panel import identity, schedule, schedule_digest, serial_panel
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False, serial=False, scores=False):
+async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
+              serial=False, scores=False, cache_dump=None):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -24,6 +25,10 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
     panel = serial_panel(result["files"]["tokenizer.json"]) if serial else schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "full" if full else "observe")
+    if cache_dump:
+        if not (scores and full):
+            raise ValueError("cache dump requires full reductions and scores")
+        options["worker_cls"] = "reduction_worker."+cache_dump
     if dispatch:
         options["worker_cls"] = "reduction_worker.Dispatch"
         result.update(steps=[], solo=[])
@@ -66,6 +71,8 @@ async def run(model, cap, quality, *, holdout=False, dispatch=False, full=False,
         settings["reduction"], = await engine.collective_rpc("reduction_profile")
         result.update(version=vllm.__version__, runtime=settings, cap=cfg.max_num_batched_tokens,
                       chunked=cfg.enable_chunked_prefill, trials=[])
+        if cache_dump:
+            await engine.collective_rpc("start_capture")
         if serial:
             for i, (case,) in enumerate([panel[0]]+panel, -1):
                 origin = perf_counter_ns()
@@ -103,6 +110,10 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
+    probes = parser.add_mutually_exclusive_group()
+    probes.add_argument("--cache-dump", action="store_const", const="Cache", help="append KV to MUXRT_CACHE_FILE")
+    probes.add_argument("--attention-dump", dest="cache_dump", action="store_const", const="Attention",
+                        help="append attention inputs and outputs to MUXRT_CACHE_FILE")
     parser.add_argument("--scores", action="store_true", help="record top five log probabilities without timing")
     parser.add_argument("--serial", action="store_true", help="one request at a time, forward and reverse")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
@@ -113,5 +124,6 @@ if __name__ == "__main__":
     if args.holdout:
         args.quality = True
     result = asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout,
-                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores))
+                             dispatch=args.dispatch, full=args.full_reduction, serial=args.serial, scores=args.scores,
+                             cache_dump=args.cache_dump))
     args.output.write_text(json.dumps(result)+"\n")

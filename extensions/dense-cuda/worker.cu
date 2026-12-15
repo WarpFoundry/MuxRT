@@ -37,6 +37,10 @@ public:
                 check(cudaMemcpy(dst+start, staging.data(), n, cudaMemcpyHostToDevice));
                 start += n;
             }
+            if (tensor.shape.size() == 2 && packed(tensor.shape[1].get<unsigned>())) {
+                pack<<<tensor.bytes/512,256>>>(reinterpret_cast<Weight*>(dst));
+                check(cudaGetLastError());
+            }
             return reinterpret_cast<Matrix>(dst);
         };
         auto buffer = [&](size_t n) {

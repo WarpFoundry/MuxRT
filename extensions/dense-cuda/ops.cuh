@@ -16,35 +16,91 @@ __device__ float sum_warp(float x) {
     return x;
 }
 
-__global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden) {
-    size_t row = blockIdx.x;
-    for (unsigned i = threadIdx.x; i < hidden; i += blockDim.x)
-        x[row*hidden+i] = __bfloat162float(table[size_t(tokens[row])*hidden+i]);
+// Transpose each 8 x 32 tile in place at load time. The k-th weight
+// consumed by lane l is still column 32*k+l, preserving the FP32 reduction.
+__host__ __device__ constexpr bool packed(unsigned columns) { return columns % 256 == 0; }
+
+__global__ void pack(Weight* data) {
+    __shared__ Weight tile[256];
+    const unsigned i = threadIdx.x;
+    data += size_t(blockIdx.x)*256;
+    tile[i] = data[i];
+    __syncthreads();
+    data[i] = tile[(i%8)*32 + i/8];
 }
 
-// Each warp loads a row once for up to four input tokens.
-__global__ void project(Matrix w, const float* x, float* y, unsigned in, unsigned out,
-                        unsigned count, bool residual) {
-    unsigned row = blockIdx.x * 4 + threadIdx.y;
-    if (row >= out) return;
-    float sums[4] = {};
-    for (unsigned i = threadIdx.x; i < in; i += 32) {
-        float a = __bfloat162float(w[size_t(row)*in+i]);
-        for (unsigned t = 0; t < 4 && blockIdx.y*4+t < count; ++t)
-            sums[t] += a * x[(blockIdx.y*4+t)*in+i];
+__global__ void embed(Matrix table, const int* tokens, float* x, unsigned hidden) {
+    const size_t row = blockIdx.x;
+    table += size_t(tokens[row])*hidden;
+    for (unsigned i = threadIdx.x; i < hidden; i += blockDim.x) {
+        const unsigned dest = packed(hidden) ? i/256*256 + i%8*32 + i%256/8 : i;
+        x[row*hidden+dest] = __bfloat162float(table[i]);
     }
-    for (unsigned t = 0; t < 4 && blockIdx.y*4+t < count; ++t) {
-        float sum = sum_warp(sums[t]);
+}
+
+// A warp loads one output row for all input tokens in this tile.
+template<unsigned Width, bool Packed>
+__global__ void project(Matrix __restrict__ w, const float* __restrict__ x, float* y,
+                        unsigned in, unsigned out, bool residual) {
+    const unsigned row = blockIdx.x*4 + threadIdx.y;
+    if (row >= out) return;
+    float sums[Width] = {};
+    w += size_t(row)*in;
+    if constexpr (Packed) {
+        const auto* words = reinterpret_cast<const uint4*>(w);
+        #pragma unroll 2
+        for (unsigned i = 0; i < in; i += 256) {
+            const uint4 word = words[i/8 + threadIdx.x];
+            Weight weights[8];
+            memcpy(weights, &word, sizeof(word));
+            #pragma unroll
+            for (unsigned k = 0; k < 8; ++k) {
+                const float a = __bfloat162float(weights[k]);
+                #pragma unroll
+                for (unsigned t = 0; t < Width; ++t)
+                    sums[t] += a * x[t*in+i+k*32+threadIdx.x];
+            }
+        }
+    } else {
+        #pragma unroll 8
+        for (unsigned i = threadIdx.x; i < in; i += 32) {
+            const float a = __bfloat162float(w[i]);
+            #pragma unroll
+            for (unsigned t = 0; t < Width; ++t) sums[t] += a * x[t*in+i];
+        }
+    }
+    #pragma unroll
+    for (unsigned t = 0; t < Width; ++t) {
+        const float sum = sum_warp(sums[t]);
         if (!threadIdx.x) {
-            auto& dest = y[(blockIdx.y*4+t)*out+row];
+            auto& dest = y[t*out+row];
             dest = residual ? sum + dest : sum;
         }
     }
 }
 
+template<bool Packed>
+inline void tiles(Matrix w, const float* x, float* y, unsigned in, unsigned out,
+                  unsigned count, bool residual) {
+    const unsigned blocks = (out+3)/4;
+    while (count) {
+        const unsigned width = count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
+        switch (width) {
+        case 8: project<8,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
+        case 4: project<4,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
+        case 2: project<2,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
+        case 1: project<1,Packed><<<blocks,dim3(32,4)>>>(w,x,y,in,out,residual); break;
+        }
+        count -= width;
+        x += width*in;
+        y += width*out;
+    }
+}
+
 inline void linear(Matrix w, const float* x, float* y, unsigned in, unsigned out,
                    unsigned count, bool residual = false) {
-    project<<<dim3((out+3)/4, (count+3)/4), dim3(32,4)>>>(w,x,y,in,out,count,residual);
+    if (packed(in)) tiles<true>(w,x,y,in,out,count,residual);
+    else tiles<false>(w,x,y,in,out,count,residual);
 }
 
 __global__ void rms(const float* x, Matrix weight, float* y, unsigned n, float eps) {

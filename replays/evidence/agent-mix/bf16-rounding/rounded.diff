@@ -1,0 +1,39 @@
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -86 +86 @@
+-            dest = residual ? sum + dest : sum;
++            dest = residual ? bf(sum) + bf(dest) : bf(sum);
+@@ -212 +212 @@
+-        y[i*256+threadIdx.x] = values[i]*scale*__bfloat162float(factors[i]);
++        y[i*256+threadIdx.x] = bf(values[i]*scale*__bfloat162float(factors[i]));
+@@ -244 +244 @@
+-    data[d] = value;
++    data[d] = bf(value);
+@@ -251,2 +251,2 @@
+-        x[d] = c*a - s*b;
+-        x[d+half_dim] = s*a + c*b;
++        x[d] = bf(c*a - s*b);
++        x[d+half_dim] = bf(s*a + c*b);
+@@ -258 +258 @@
+-    if (i < n) gate[i] = (gate[i] / (1 + expf(-gate[i]))) * up[i];
++    if (i < n) gate[i] = bf((gate[i] / (1 + expf(-gate[i]))) * up[i]);
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -10,0 +11 @@
++__device__ inline float bf(float x) { return __bfloat162float(__float2bfloat16(x)); }
+@@ -146 +147 @@
+-            const float a=acc[j].v[z], b=acc[j+2].v[z];
++            const float a=bf(acc[j].v[z]), b=bf(acc[j+2].v[z]);
+@@ -158,2 +159,2 @@
+-            const float v=acc[j].v[z];
+-            out=residual ? out+v : v;
++            const float v=bf(acc[j].v[z]);
++            out=residual ? bf(out)+v : v;
+--- a/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
+@@ -96 +96 @@
+-    output[base+warp*32]=total/sum;
++    output[base+warp*32]=float(__float2bfloat16(total/sum));
+@@ -184 +184 @@
+-        output[base + 32*i] = total / sum;
++        output[base + 32*i] = float(__float2bfloat16(total/sum));

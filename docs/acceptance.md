@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## Packed RMS normalization for CUDA prefill
+
+The [rc26 measurements](../replays/evidence/agent-mix/bf16-rounding/README.md)
+cover widths 1024, 2048 and 2560. All 66 kernel comparisons were faster
+and matched bitwise on RTX 5060 Ti. Qwen3-4B prompt throughput improved
+0.72% over rc25 with all 16 continuations and 1,536 first-token predictions
+unchanged. Decode moved by −0.04%. Separate rounding changes regressed
+three development panels and remain outside the release.
+
 ## BF16 gate fusion and lossless vocabulary reads
 
 On the [original Qwen3-4B checkpoint](../replays/evidence/agent-mix/bf16-gate/README.md),

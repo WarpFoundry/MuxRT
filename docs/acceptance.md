@@ -1,5 +1,13 @@
 # 需求、实现与提交对照
 
+## SM120 causal span attention
+
+The [span replay](../replays/evidence/agent-mix/span-tiles/README.md)
+matched 1,162 BF16 kernel cases. Warm whole-engine first-token latency
+fell by 0.30% for pairs and 0.18% for long singles. Both BF16 and NVFP4
+exceeded their paired vLLM controls in prefill and decode and matched
+all quality outputs within precision. NVFP4 scored lower than BF16.
+
 ## SM120 NVFP4 projection tiles
 
 The [tile replay](../replays/evidence/agent-mix/nvfp4-tiles/README.md)

@@ -16,7 +16,7 @@ WORKER = "5f353a662dcb321a60aa8a0a20d43370277ad2e06ef5fbcb01cda1bbf41378c5"
 VERSION = "MuxRT 0.2.0-rc39"
 
 
-def replay(root, tokenizer):
+def replay(root, tokenizer, base=BASE, candidate=WORKER):
     runs = json.loads((root/"tails.json").read_text())
     shapes = [list(map(len, pair)) for pair in prompts(tokenizer)]
     paired = read(ANCHORS.parent/"bf16-pair-cache", "bf16-vllm-group")
@@ -24,7 +24,7 @@ def replay(root, tokenizer):
     first = [[r["tokens"][0] for r in pair["rows"]] for pair in paired["trials"][0]]
     first.extend([r["tokens"][0]] for r in single["trials"][0] if r["inputs"] >= 511)
     times = {2: [[], []], 1: [[], []]}
-    for run, worker in zip(runs, (BASE, WORKER, WORKER, BASE), strict=True):
+    for run, worker in zip(runs, (base, candidate, candidate, base), strict=True):
         if run["layout"] != "gate-cache-36" or run["worker"] != worker or len(run["trials"]) != 7:
             raise ValueError("unexpected build, layout or trial count")
         for index, trial in enumerate(run["trials"]):
@@ -34,7 +34,7 @@ def replay(root, tokenizer):
                 raise ValueError("incomplete sample")
             if index:
                 for width, arms in times.items():
-                    arms[worker == WORKER].append(sum(t for shape, _, t in trial if len(shape) == width))
+                    arms[worker == candidate].append(sum(t for shape, _, t in trial if len(shape) == width))
     return {width: list(map(median, arms)) for width, arms in times.items()}
 
 

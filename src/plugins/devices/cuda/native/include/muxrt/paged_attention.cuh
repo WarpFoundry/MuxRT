@@ -34,14 +34,14 @@ __global__ void append(const Position* positions, const uint32_t* pages, uint32_
 template<int Dim>
 inline constexpr unsigned attention_rows = Dim <= 512 ? 16 : Dim <= 1024 ? 8 : 1;
 
-// Load a tile of independent KV rows concurrently. Only the first warp
-// folds them into the running softmax, in the original chronological order.
+// Each warp accumulates a strided subset of the prefix. Rescale all
+// partial softmaxes to one maximum before merging their weighted sums.
 template<int Dim>
 __global__ void attend(const Position* positions, const uint32_t* pages, uint32_t width,
                        const float* query, const float* keys, const float* values,
                        uint32_t heads, float* output) {
     constexpr unsigned tile = attention_rows<Dim>;
-    __shared__ float scores[tile], data[tile][Dim];
+    __shared__ float peaks[tile], sums[tile], data[tile][Dim];
     const auto pos = positions[blockIdx.x];
     const auto lane = threadIdx.x;
     const auto warp = threadIdx.y;
@@ -50,34 +50,40 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
     float q[Dim / 32], acc[Dim / 32] = {};
     for (int i = 0; i < Dim / 32; ++i) q[i] = query[base + 32 * i];
     float peak = -CUDART_INF_F, sum = 0;
-    for (size_t start = 0; start <= pos.index; start += tile) {
-        const auto t = start + warp;
-        if (t <= pos.index) {
-            const auto at = (slot(pages + pos.table, width, t) * heads + head) * Dim + lane;
-            float score = 0;
-            for (int i = 0; i < Dim / 32; ++i) {
-                score += q[i] * keys[at + 32 * i];
-                data[warp][lane + 32*i] = values[at + 32*i];
-            }
-            for (int step = 16; step; step /= 2) score += __shfl_xor_sync(0xffffffff, score, step);
-            if (!lane) scores[warp] = score * rsqrtf(float(Dim));
-        }
-        __syncthreads();
-        if (!warp) {
-            for (unsigned j = 0; j < tile && start+j <= pos.index; ++j) {
-                const float score = scores[j];
-                const float top = fmaxf(score, peak);
-                const float scale = expf(peak - top), weight = expf(score - top);
-                for (int i = 0; i < Dim / 32; ++i)
-                    acc[i] = acc[i] * scale + weight * data[j][lane + 32*i];
-                sum = sum * scale + weight;
-                peak = top;
-            }
-        }
-        __syncthreads();
+    #pragma unroll 4
+    for (size_t t = warp; t <= pos.index; t += tile) {
+        const auto at = (slot(pages + pos.table, width, t) * heads + head) * Dim + lane;
+        float score = 0;
+        for (int i = 0; i < Dim / 32; ++i) score += q[i] * keys[at + 32 * i];
+        for (int step = 16; step; step /= 2) score += __shfl_xor_sync(0xffffffff, score, step);
+        score *= rsqrtf(float(Dim));
+        const float top = fmaxf(score, peak);
+        const float scale = expf(peak - top), weight = expf(score - top);
+        for (int i = 0; i < Dim / 32; ++i)
+            acc[i] = acc[i] * scale + weight * values[at + 32*i];
+        sum = sum * scale + weight;
+        peak = top;
     }
-    if (!warp)
-        for (int i = 0; i < Dim / 32; ++i) output[base + 32 * i] = acc[i] / sum;
+    if (!lane) {
+        peaks[warp] = peak;
+        sums[warp] = sum;
+    }
+    for (int i = 0; i < Dim / 32; ++i) data[warp][lane + 32*i] = acc[i];
+    __syncthreads();
+    if (warp) return;
+    float top = lane < tile ? peaks[lane] : -CUDART_INF_F;
+    for (int step = 16; step; step /= 2)
+        top = fmaxf(top, __shfl_xor_sync(0xffffffff, top, step));
+    float scale = lane < tile ? expf(peaks[lane] - top) : 0.f;
+    sum = lane < tile ? scale * sums[lane] : 0.f;
+    for (int step = 16; step; step /= 2) sum += __shfl_xor_sync(0xffffffff, sum, step);
+    for (int i = 0; i < Dim / 32; ++i) {
+        float total = 0;
+        #pragma unroll
+        for (int j = 0; j < tile; ++j)
+            total += data[j][lane + 32*i] * __shfl_sync(0xffffffff, scale, j);
+        output[base + 32*i] = total / sum;
+    }
 }
 } // namespace detail
 

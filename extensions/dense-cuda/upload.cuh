@@ -67,6 +67,38 @@ public:
                               reinterpret_cast<char*>(dst)+i/row*pitch,reorder,kind,row,pitch});
     }
 
+#ifdef MUXRT_DENSE_NVFP4
+    // Each projection starts on a complete 128-row tile. Concatenating
+    // tiles in Q,K,V or gate,up order preserves the device scale layout.
+    muxrt::cuda::nvfp4::Weight fp4(const Checkpoint& cp,muxrt::ProgramMemory& pool,
+                                  std::initializer_list<std::string> names) {
+        size_t bytes=0;
+        for (auto& name:names) bytes+=cp.get(name).bytes;
+        auto codes=static_cast<unsigned char*>(pool.take(bytes,"NVFP4 codes"));
+        auto scales=static_cast<unsigned char*>(pool.take(bytes/8,"NVFP4 scales"));
+        auto [x,w]=cp.globals.at(*names.begin());
+        muxrt::cuda::nvfp4::Weight result{codes,scales,x,(1.f/x)*(1.f/w)};
+        for (auto& name:names) {
+            auto& t=cp.get(name);
+            add(t,codes,false);
+            auto& scale=cp.row_scale(name);
+            unsigned groups=scale.shape.at(1);
+            std::vector<unsigned char> raw(scale.bytes),tiles(scale.bytes);
+            std::ifstream input(scale.file,std::ios::binary);
+            input.seekg(scale.offset);
+            require(bool(input.read(reinterpret_cast<char*>(raw.data()),scale.bytes)),"short NVFP4 scales");
+            for (unsigned i=0;i<scale.bytes;++i) {
+                if (raw[i]>=127) throw std::runtime_error("invalid NVFP4 group scale");
+                tiles[muxrt::cuda::nvfp4::scale_slot(i/groups,i%groups,groups)]=raw[i];
+            }
+            check(cudaMemcpy(scales,tiles.data(),scale.bytes,cudaMemcpyHostToDevice));
+            codes+=t.bytes;
+            scales+=scale.bytes;
+        }
+        return result;
+    }
+#endif
+
     void add_scale(const Tensor& t, float* dst) {
         const bool expand = t.dtype=="BF16";
         require((expand || t.dtype=="F32") && t.bytes%(expand ? 2 : 4)==0 &&

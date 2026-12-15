@@ -1,0 +1,166 @@
+#pragma once
+#include <cublasLt.h>
+#include <dlfcn.h>
+#include <map>
+#include <tuple>
+#include <stdexcept>
+#include <cuda_bf16.h>
+#include <cuda_fp4.h>
+#include <cuda_fp8.h>
+
+namespace muxrt::cuda::nvfp4 {
+// 128 rows by four scale bytes per tile. Each row covers 64 channels.
+__host__ __device__ inline unsigned scale_slot(unsigned row,unsigned group,unsigned groups) {
+    return ((row/128)*(groups/4)+group/4)*512+(row%32)*16+((row/32)%4)*4+group%4;
+}
+
+// The two approximate reciprocals fix the rounding at E2M1 midpoints.
+__device__ inline float reciprocal(float x) {
+    float y;
+    asm("rcp.approx.ftz.f32 %0,%1;":"=f"(y):"f"(x));
+    return y;
+}
+
+template<class T>
+__global__ void pack(const T* in,unsigned char* codes,unsigned char* scales,
+                     unsigned rows,unsigned groups,float global) {
+    unsigned idx=blockIdx.x*blockDim.x+threadIdx.x;
+    if(idx>=rows*groups) return;
+    float values[16],peak=0.f;
+    #pragma unroll
+    for(unsigned j=0;j<16;++j) {
+        values[j]=float(__nv_bfloat16(in[idx*16+j]));
+        peak=fmaxf(peak,fabsf(values[j]));
+    }
+    __nv_fp8_e4m3 scale((peak/6.f)*global);
+    scales[scale_slot(idx/groups,idx%groups,groups)]=scale.__x;
+    float factor=peak==0 || !scale.__x ? 0.f : reciprocal(float(scale)*reciprocal(global));
+    unsigned long long result=0;
+    #pragma unroll
+    for(unsigned j=0;j<8;++j) {
+        auto pair=make_float2(values[2*j]*factor,values[2*j+1]*factor);
+        auto byte=__nv_cvt_float2_to_fp4x2(pair,__NV_E2M1,cudaRoundNearest);
+        result|=static_cast<unsigned long long>(byte)<<(8*j);
+    }
+    reinterpret_cast<unsigned long long*>(codes)[idx]=result;
+}
+
+struct Weight {
+    unsigned char *codes=nullptr, *scales=nullptr;
+    float global=0, alpha=0;
+};
+
+// One handle and fixed workspace per worker. Scale addresses change with
+// the layer, while the algorithm and matrix layouts depend only on shape.
+class Gemm {
+    struct Library {
+        void* module=dlopen("libcublasLt.so.13",RTLD_NOW|RTLD_LOCAL);
+        template<class T> T find(const char* name) const {
+            return module ? reinterpret_cast<T>(dlsym(module,name)) : nullptr;
+        }
+        decltype(&cublasLtCreate) Create=find<decltype(Create)>("cublasLtCreate");
+        decltype(&cublasLtDestroy) Destroy=find<decltype(Destroy)>("cublasLtDestroy");
+        decltype(&cublasLtMatmulDescCreate) MatmulDescCreate=find<decltype(MatmulDescCreate)>("cublasLtMatmulDescCreate");
+        decltype(&cublasLtMatmulDescDestroy) MatmulDescDestroy=find<decltype(MatmulDescDestroy)>("cublasLtMatmulDescDestroy");
+        decltype(&cublasLtMatmulDescSetAttribute) MatmulDescSetAttribute=find<decltype(MatmulDescSetAttribute)>("cublasLtMatmulDescSetAttribute");
+        decltype(&cublasLtMatrixLayoutCreate) MatrixLayoutCreate=find<decltype(MatrixLayoutCreate)>("cublasLtMatrixLayoutCreate");
+        decltype(&cublasLtMatrixLayoutDestroy) MatrixLayoutDestroy=find<decltype(MatrixLayoutDestroy)>("cublasLtMatrixLayoutDestroy");
+        decltype(&cublasLtMatmulPreferenceCreate) MatmulPreferenceCreate=find<decltype(MatmulPreferenceCreate)>("cublasLtMatmulPreferenceCreate");
+        decltype(&cublasLtMatmulPreferenceDestroy) MatmulPreferenceDestroy=find<decltype(MatmulPreferenceDestroy)>("cublasLtMatmulPreferenceDestroy");
+        decltype(&cublasLtMatmulPreferenceSetAttribute) MatmulPreferenceSetAttribute=find<decltype(MatmulPreferenceSetAttribute)>("cublasLtMatmulPreferenceSetAttribute");
+        decltype(&cublasLtMatmulAlgoGetHeuristic) MatmulAlgoGetHeuristic=find<decltype(MatmulAlgoGetHeuristic)>("cublasLtMatmulAlgoGetHeuristic");
+        decltype(&cublasLtMatmul) Matmul=find<decltype(Matmul)>("cublasLtMatmul");
+        ~Library() { if(module) dlclose(module); }
+    };
+    static const Library& api() {
+        static const Library lib;
+        return lib;
+    }
+    static void check(cublasStatus_t status) {
+        if(status!=CUBLAS_STATUS_SUCCESS)
+            throw std::runtime_error("NVFP4 cuBLASLt status "+std::to_string(int(status)));
+    }
+    struct Plan {
+        cublasLtMatmulDesc_t desc=nullptr;
+        cublasLtMatrixLayout_t a=nullptr,b=nullptr,c=nullptr;
+        cublasLtMatmulHeuristicResult_t result{};
+        ~Plan() {
+            for(auto layout:{a,b,c}) if(layout) api().MatrixLayoutDestroy(layout);
+            if(desc) api().MatmulDescDestroy(desc);
+        }
+        template<class T>
+        void set(cublasLtMatmulDescAttributes_t key,T value) {
+            check(api().MatmulDescSetAttribute(desc,key,&value,sizeof(value)));
+        }
+    };
+    std::map<std::tuple<unsigned,unsigned,unsigned>,Plan> plans;
+    cublasLtHandle_t handle=nullptr;
+    cublasLtMatmulPreference_t pref=nullptr;
+    void* workspace=nullptr;
+public:
+    static constexpr size_t workspace_bytes=4u<<20;
+    Gemm()=default;
+    Gemm(const Gemm&)=delete;
+    Gemm& operator=(const Gemm&)=delete;
+    ~Gemm() {
+        plans.clear();
+        if(pref) api().MatmulPreferenceDestroy(pref);
+        if(handle) api().Destroy(handle);
+    }
+    static bool available() {
+        auto& l=api();
+        return l.Create &&
+               l.Destroy &&
+               l.MatmulDescCreate &&
+               l.MatmulDescDestroy &&
+               l.MatmulDescSetAttribute &&
+               l.MatrixLayoutCreate &&
+               l.MatrixLayoutDestroy &&
+               l.MatmulPreferenceCreate &&
+               l.MatmulPreferenceDestroy &&
+               l.MatmulPreferenceSetAttribute &&
+               l.MatmulAlgoGetHeuristic &&
+               l.Matmul;
+    }
+    void prepare(void* memory) {
+        if(!available() || !memory || handle) throw std::runtime_error("invalid NVFP4 setup");
+        workspace=memory;
+        check(api().Create(&handle));
+        check(api().MatmulPreferenceCreate(&pref));
+        size_t bytes=workspace_bytes;
+        // Split-K changes BF16 rounding before the next activation quantizer.
+        uint32_t reductions=CUBLASLT_REDUCTION_SCHEME_NONE;
+        check(api().MatmulPreferenceSetAttribute(pref,CUBLASLT_MATMUL_PREF_REDUCTION_SCHEME_MASK,
+                                                &reductions,sizeof(reductions)));
+        check(api().MatmulPreferenceSetAttribute(pref,CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES,
+                                                &bytes,sizeof(bytes)));
+    }
+    template<class T>
+    void product(const Weight& w,const T* in,__nv_bfloat16* out,unsigned n,unsigned k,unsigned m,
+                 unsigned char* scratch) {
+        auto xs=scratch+size_t(m)*k/2;
+        pack<<<(m*k/16+127)/128,128>>>(in,scratch,xs,m,k/16,w.global);
+        auto [it,created]=plans.try_emplace(std::make_tuple(m,n,k));
+        Plan& p=it->second;
+        if(created) {
+            check(api().MatmulDescCreate(&p.desc,CUBLAS_COMPUTE_32F,CUDA_R_32F));
+            p.set(CUBLASLT_MATMUL_DESC_TRANSA,CUBLAS_OP_T);
+            p.set(CUBLASLT_MATMUL_DESC_A_SCALE_MODE,CUBLASLT_MATMUL_MATRIX_SCALE_VEC16_UE4M3);
+            p.set(CUBLASLT_MATMUL_DESC_B_SCALE_MODE,CUBLASLT_MATMUL_MATRIX_SCALE_VEC16_UE4M3);
+            check(api().MatrixLayoutCreate(&p.a,CUDA_R_4F_E2M1,k,n,k));
+            check(api().MatrixLayoutCreate(&p.b,CUDA_R_4F_E2M1,k,m,k));
+            check(api().MatrixLayoutCreate(&p.c,CUDA_R_16BF,n,m,n));
+        }
+        p.set(CUBLASLT_MATMUL_DESC_A_SCALE_POINTER,w.scales);
+        p.set(CUBLASLT_MATMUL_DESC_B_SCALE_POINTER,xs);
+        if(created) {
+            int count=0;
+            check(api().MatmulAlgoGetHeuristic(handle,p.desc,p.a,p.b,p.c,p.c,pref,1,&p.result,&count));
+            if(!count) throw std::runtime_error("no native NVFP4 GEMM algorithm");
+        }
+        float zero=0;
+        check(api().Matmul(handle,p.desc,&w.alpha,w.codes,p.a,scratch,p.b,&zero,out,p.c,out,p.c,
+                           &p.result.algo,workspace,workspace_bytes,cudaStreamPerThread));
+    }
+};
+} // namespace muxrt::cuda::nvfp4

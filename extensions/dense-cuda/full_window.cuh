@@ -146,9 +146,21 @@ __global__ void activate_scalar(float* gate,const float* up) {
 
 class Plan {
     muxrt::cuda::Bf16Gemm gemm;
+#ifdef MUXRT_DENSE_NVFP4
+    muxrt::cuda::nvfp4::Gemm fp4;
+#endif
 public:
     template<class Layers>
     void prepare(const Layers& layers,muxrt::ProgramMemory& pool) {
+#ifdef MUXRT_DENSE_NVFP4
+        if (layers.front().q.fp4.codes) {
+            int device,major;
+            check(cudaGetDevice(&device));
+            check(cudaDeviceGetAttribute(&major,cudaDevAttrComputeCapabilityMajor,device));
+            require(major>=10,"native NVFP4 requires Blackwell or later");
+            return fp4.prepare(pool.take(fp4.workspace_bytes,"NVFP4 GEMM workspace"));
+        }
+#endif
         // Each pair shares one GEMM without copying or repacking the weights.
         for (const auto& b:layers) {
             require(b.q.bf16+4096*2560==b.k.bf16 && b.k.bf16+1024*2560==b.v.bf16 &&
@@ -165,14 +177,23 @@ public:
         constexpr unsigned h=2560, qd=4096, kd=1024, inner=9728;
         // The up buffer holds two BF16 matrices or a single FP32 decode tile.
         auto out=reinterpret_cast<B*>(up);
-        auto convert=[&](const float* input,unsigned columns) {
-            split<false,false><<<n*columns/256,256>>>(input,scratch,n*columns,n*columns);
+        auto project=[&](const auto& weight,const auto* input,unsigned rows,unsigned columns) {
+#ifdef MUXRT_DENSE_NVFP4
+            if (weight.fp4.codes)
+                return fp4.product(weight.fp4,input,out,rows,columns,n,reinterpret_cast<unsigned char*>(scratch));
+#endif
+            if constexpr (std::is_same_v<decltype(input),const B*>) {
+                gemm.product(weight.bf16,input,out,rows,columns,n);
+                return;
+            } else {
+                split<false,false><<<n*columns/256,256>>>(input,scratch,n*columns,n*columns);
+                gemm.product(weight.bf16,scratch,out,rows,columns,n);
+            }
         };
-        if (n>scalar_limit) {
+        if (n>scalar_limit || !b.q.bf16) {
             if (first) post_rms<<<n,256>>>(x,b.input,normalized,eps);
             else grouped_rms<<<n,512>>>(x,b.input,normalized,eps);
-            convert(normalized,h);
-            gemm.product(b.q.bf16,scratch,out,qd+2*kd,h,n);
+            project(b.q,normalized,qd+2*kd,h);
             scatter_qkv<<<dim3(n,(qd+2*kd)/256),256>>>(out,q,k,v,qd,kd);
         } else {
             short_rms<10,false,true><<<n,256>>>(x,b.input,normalized,eps);
@@ -181,16 +202,14 @@ public:
         rotate<<<dim3(n,40),128>>>(q,k,b.q_norm,b.k_norm,positions,32,eps,theta);
         check(muxrt::cuda::bf16_turn(positions,pages,q,k,v,static_cast<B*>(b.keys),
               static_cast<B*>(b.values),attention,n,32,8,contiguous));
-        if (n>scalar_limit) {
-            convert(attention,qd);
-            gemm.product(b.o.bf16,scratch,out,h,qd,n);
+        if (n>scalar_limit || !b.q.bf16) {
+            project(b.o,attention,h,qd);
             combine<<<n*h/256,256>>>(out,x,false,n*h);
             post_rms<<<n,256>>>(x,b.post,normalized,eps);
-            convert(normalized,h);
-            gemm.product(b.gate.bf16,scratch,out,2*inner,h,n);
+            project(b.gate,normalized,2*inner,h);
             auto middle=reinterpret_cast<B*>(gate);
             activate<<<dim3(n,inner/256),256>>>(out,middle,inner);
-            gemm.product(b.down.bf16,middle,out,h,inner,n);
+            project(b.down,middle,h,inner);
             combine<<<n*h/256,256>>>(out,x,true,n*h);
         } else {
             tiles<true,false,true>({b.o.to(x,h),{},{}},attention,qd,n,true);

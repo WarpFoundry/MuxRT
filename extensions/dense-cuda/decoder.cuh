@@ -18,6 +18,9 @@ struct LinearWeight {
     Matrix bf16;
     const signed char* codes = nullptr;
     const float* scales = nullptr;
+#ifdef MUXRT_DENSE_NVFP4
+    muxrt::cuda::nvfp4::Weight fp4{};
+#endif
     Projection to(float* output, unsigned channels) const {
         return {bf16,output,channels,codes,scales};
     }
@@ -83,6 +86,7 @@ public:
         };
         auto projection = [&](const std::string& name) -> LinearWeight {
             if constexpr (std::is_same_v<Weights,Checkpoint>) {
+                if (s.fp4) return {};
                 if (s.quantized(name)) {
                     const auto& tensor = cp.get(name);
                     const auto& scale = cp.row_scale(name);
@@ -112,6 +116,17 @@ public:
                 s.qk_norm ? load(a+"q_norm") : nullptr, s.qk_norm ? load(a+"k_norm") : nullptr,
                 projection(p+"mlp.gate_proj"), projection(p+"mlp.up_proj"), projection(p+"mlp.down_proj"),
                 pool.take(s.cache_bytes(),"keys"), pool.take(s.cache_bytes(),"values")});
+#ifdef MUXRT_DENSE_NVFP4
+            if constexpr (std::is_same_v<Weights,Checkpoint>) {
+                if (s.fp4) {
+                    auto& b=layers.back();
+                    b.q.fp4=uploads.fp4(cp,pool,{a+"q_proj",a+"k_proj",a+"v_proj"});
+                    b.o.fp4=uploads.fp4(cp,pool,{a+"o_proj"});
+                    b.gate.fp4=uploads.fp4(cp,pool,{p+"mlp.gate_proj",p+"mlp.up_proj"});
+                    b.down.fp4=uploads.fp4(cp,pool,{p+"mlp.down_proj"});
+                }
+            }
+#endif
         }
         uploads.finish();
 #ifdef MUXRT_DENSE_CUBLAS
@@ -143,7 +158,7 @@ public:
         Json info = Json::object();
         info["layers"] = s.layers;
         info["page_tokens"] = Shape::page;
-        info["weights"] = s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
+        info["weights"] = s.fp4 ? "nvfp4-pack-quantized" : s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
         if (s.full_window()) {
             info["kv_dtype"]="BF16";

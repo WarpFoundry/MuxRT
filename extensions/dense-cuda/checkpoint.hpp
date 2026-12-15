@@ -10,6 +10,10 @@
 #include <cmath>
 #ifdef MUXRT_DENSE_CUBLAS
 #include <muxrt/bf16_gemm.cuh>
+#if CUBLAS_VER_MAJOR >= 13 && CUDART_VERSION >= 13000
+#define MUXRT_DENSE_NVFP4
+#include <muxrt/nvfp4.cuh>
+#endif
 #endif
 
 namespace dense {
@@ -55,10 +59,30 @@ inline bool channel_pack(Json q) {
                                      {"symmetric",true},{"dynamic",false}}}};
 }
 
+inline bool nvfp4_pack(const Json& q) {
+    constexpr auto format="nvfp4-pack-quantized";
+    if (!q.is_object() || q.value("format","")!=format) return false;
+    auto groups=q.at("config_groups");
+    if (!groups.is_object() || groups.size()!=1) return false;
+    auto& group=groups.begin().value();
+    auto valid=[](const Json& t,Json dynamic) {
+        return t.at("num_bits")==4 && t.at("type")=="float" && t.at("dynamic")==dynamic &&
+               t.at("group_size")==16 && t.at("strategy")=="tensor_group" && t.at("symmetric")==true &&
+               (!t.contains("actorder") || t.at("actorder").is_null()) &&
+               (!t.contains("block_structure") || t.at("block_structure").is_null());
+    };
+    return q.at("quant_method")=="compressed-tensors" && q.at("quantization_status")=="compressed" &&
+           q.at("ignore")==Json::array({"lm_head"}) && q.at("kv_cache_scheme").is_null() &&
+           q.at("sparsity_config").empty() && q.at("transform_config").empty() &&
+           group.at("targets")==Json::array({"Linear"}) && group.at("format")==format &&
+           group.at("output_activations").is_null() && valid(group.at("weights"),false) &&
+           valid(group.at("input_activations"),"local");
+}
+
 struct Shape {
     unsigned hidden, inner, layers, vocab, heads, kv, dim;
     float eps, theta;
-    bool qk_norm, tied, w8, compressed;
+    bool qk_norm, tied, fp4, w8, compressed;
     // Only the loader needs the names. Kernels dispatch on the loaded weights.
     std::set<std::string> bf16_projections;
     bool quantized(const std::string& name) const {
@@ -78,6 +102,7 @@ struct Shape {
     // projection weights. Other packages retain the packed FP32-KV plan.
     bool full_window() const {
 #ifdef MUXRT_DENSE_CUBLAS
+        if (fp4) return true;
         return !w8 && qk_norm && tied && hidden==2560 && inner==9728 &&
                layers==36 && heads==32 && kv==8 && dim==128 && muxrt::cuda::Bf16Gemm::available();
 #else
@@ -100,6 +125,10 @@ struct Shape {
         // Each token has a token ID and a pair of page-table coordinates.
         size_t gemm=0;
 #ifdef MUXRT_DENSE_CUBLAS
+#ifdef MUXRT_DENSE_NVFP4
+        if (fp4) gemm=muxrt::cuda::nvfp4::Gemm::workspace_bytes;
+        else
+#endif
         if (full_window()) gemm=muxrt::cuda::Bf16Gemm::workspace_bytes;
 #endif
         return gemm + (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
@@ -116,8 +145,18 @@ struct Shape {
           dim(config.contains("head_dim") ? dimension(config.at("head_dim"), 128) : hidden / heads),
           eps(config.at("rms_norm_eps")), theta(config.at("rope_theta")),
           qk_norm(plugin.at("qk_norm")), tied(config.at("tie_word_embeddings")),
-          w8(config.contains("quantization_config")),
+          fp4(config.contains("quantization_config") && nvfp4_pack(config.at("quantization_config"))),
+          w8(!fp4 && config.contains("quantization_config")),
           compressed(w8 && channel_pack(config.at("quantization_config"))) {
+        if (fp4) {
+#ifdef MUXRT_DENSE_NVFP4
+            require(plugin.at("model_type")=="qwen3" && qk_norm && hidden==2560 && inner==9728 &&
+                    layers==36 && heads==32 && kv==8 && dim==128, "unsupported NVFP4 shape");
+            require(muxrt::cuda::nvfp4::Gemm::available(),"NVFP4 requires libcublasLt.so.13");
+#else
+            throw std::runtime_error("NVFP4 requires a CUDA 13 worker with cuBLASLt");
+#endif
+        }
         require(!w8 || (plugin.at("model_type") == "qwen3" &&
                 (compressed || config.at("quantization_config") == Json{{"quant_method","dense-w8-row-v1"}})),
                 "unsupported dense quantization layout");
@@ -180,12 +219,13 @@ class Checkpoint {
             const auto& range = entry.at("data_offsets");
             const auto& dims = entry.at("shape");
             const std::string dtype = entry.at("dtype");
-            require((dtype == "BF16" || (shape.w8 && (shape.compressed
+            require((dtype == "BF16" || (shape.fp4 && (dtype=="U8" || dtype=="F8_E4M3" || dtype=="F32")) ||
+                     (shape.w8 && (shape.compressed
                         ? (dtype == "I32" || dtype == "I64") : (dtype == "I8" || dtype == "F32")))) &&
                     range.is_array() && range.size() == 2 &&
                     range[0].is_number_unsigned() && range[1].is_number_unsigned() &&
                     dims.is_array() && (dims.size() == 1 || dims.size() == 2), "invalid dense tensor " + key);
-            size_t start = range[0], end = range[1], size = dtype == "I8" ? 1 : dtype == "BF16" ? 2 : dtype == "I64" ? 8 : 4;
+            size_t start = range[0], end = range[1], size = (dtype == "I8" || dtype=="U8" || dtype=="F8_E4M3") ? 1 : dtype == "BF16" ? 2 : dtype == "I64" ? 8 : 4;
             for (const auto& d : dims) size *= dimension(d, 524288);
             require(end <= bytes - header - 8 && end > start && end - start == size &&
                     spans.emplace(start, end).second, "invalid tensor range " + key);
@@ -201,6 +241,8 @@ class Checkpoint {
         weight_bytes += cursor;
     }
 public:
+    using Globals=std::pair<float,float>;
+    std::map<std::string,Globals> globals;
     Shape shape;
     std::set<std::string> files{"config.json"};
     size_t weight_bytes = 0;
@@ -232,6 +274,27 @@ public:
         get("model.norm", {s.hidden});
         if (!s.tied || tensors.count("lm_head.weight")) get("lm_head", {s.vocab, s.hidden});
         auto projection = [&](const std::string& name, Json dims) {
+            if (s.fp4) {
+                const unsigned rows=dims.at(0),cols=dims.at(1);
+                const auto& t=get(name);
+                const auto& scale=row_scale(name);
+                require(t.dtype=="U8" && t.shape==Json::array({rows,cols/2}) &&
+                        scale.dtype=="F8_E4M3" && scale.shape==Json::array({rows,cols/16}),
+                        "invalid NVFP4 projection "+name);
+                auto scalar=[&](const char* suffix) {
+                    const auto& v=tensors.at(name+suffix);
+                    std::ifstream input(v.file,std::ios::binary);
+                    float value;
+                    input.seekg(v.offset);
+                    require(v.dtype=="F32" && v.shape==Json::array({1}) &&
+                            input.read(reinterpret_cast<char*>(&value),sizeof(value)) &&
+                            value>0 && std::isfinite(value),"invalid NVFP4 global scale "+name);
+                    return value;
+                };
+                globals.emplace(name,Globals{scalar(".input_global_scale"),scalar(".weight_global_scale")});
+                weight_bytes-=2*sizeof(float);
+                return;
+            }
             if (!s.quantized(name)) { get(name,dims); return; }
             const auto& scale = row_scale(name);
             if (s.compressed) {
@@ -269,9 +332,16 @@ public:
             projection(p+"mlp.up_proj", {s.inner,s.hidden});
             projection(p+"mlp.gate_proj", {s.inner,s.hidden});
             projection(p+"mlp.down_proj", {s.hidden,s.inner});
+            if (s.fp4) {
+                auto a=p+"self_attn.",m=p+"mlp.";
+                require(globals.at(a+"q_proj")==globals.at(a+"k_proj") &&
+                        globals.at(a+"q_proj")==globals.at(a+"v_proj") &&
+                        globals.at(m+"gate_proj")==globals.at(m+"up_proj"),
+                        "inconsistent NVFP4 fused scales");
+            }
         }
         require(tensors.size() == 2 + tensors.count("lm_head.weight") + s.layers * (9 + 2*s.qk_norm)
-                + (7*s.layers - s.bf16_projections.size()) * (s.w8 + s.compressed),
+                + (7*s.layers - s.bf16_projections.size()) * (s.w8 + s.compressed + 3*s.fp4),
                 "unsupported extra tensors");
     }
     const Tensor& row_scale(const std::string& name) const {
@@ -279,7 +349,7 @@ public:
     }
     const Tensor& get(const std::string& name, Json expected = nullptr) const {
         auto it = tensors.find(name + ".weight");
-        if (it == tensors.end() && shape.compressed && expected.is_null())
+        if (it == tensors.end() && (shape.compressed || shape.fp4) && expected.is_null())
             it = tensors.find(name + ".weight_packed");
         require(it != tensors.end() && (expected.is_null() || (it->second.dtype == "BF16" && it->second.shape == expected)),
                 "missing or incompatible tensor " + name);

@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## Native 512 × 512 text-to-image
+
+The installed SD 1.5 worker passed the three image comparisons and the
+per-step scheduler trace check. Resident latency was 3.022 seconds against
+1.288 seconds for Diffusers. This workload fails the speed gate.
+[Measurements and reproduction](../replays/evidence/sd15/README.md)
+
 ## Native multimodal and image diffusion plugins
 
 The extracted archive ran Qwen2.5-Omni-3B Thinker and Google DDPM CIFAR-10

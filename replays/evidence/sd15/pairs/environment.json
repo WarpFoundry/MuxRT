@@ -1,0 +1,14 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Ti, 595.112.07",
+  "poll_interval_s": 0.02,
+  "prompt": "A red bicycle on a cobblestone street, morning light",
+  "initial_sha256": "22526b265c11f8596fefa7cd3aaab8bd51beb837ee3450bde6008ec372dcc122",
+  "steps": 20,
+  "guidance": 7.5,
+  "precision": "FP16",
+  "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+  "diffusers": "0.43.0",
+  "torch": "2.15.0+cu132",
+  "binary_sha256": "8c392377189e939968032c4dcb208595e815d9c1d53af5553f0ecf82945f0e3a",
+  "plugin_sha256": "49278d59453974046f9140bbfa18b1c0a5d3b9543e2b5af26fe95bc22567c86f"
+}

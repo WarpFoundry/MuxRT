@@ -1,0 +1,50 @@
+{
+  "338091cf926140902768489626aa68972fadf515157ad807903ed1384e4993f1": {
+    "arithmetic": [
+      "mul.f32x2",
+      "mul.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2"
+    ],
+    "name": "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_0",
+    "ptx_sha256": "a48e66147eaebba62f4e913c3547349e835b7e812a57f82cd82b6d5e37c10631",
+    "warps": 16
+  },
+  "7c31f809ae0188737fff741adbde62922e3a92aaf8981f38abbcc74c2feff16c": {
+    "arithmetic": [
+      "mul.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2",
+      "mul.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2"
+    ],
+    "name": "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_0",
+    "ptx_sha256": "975c8b895f342f7cba07454e626d8713349ae2f8e56b4277294e1c0ea05f70df",
+    "warps": 8
+  },
+  "ab3068d47bc6391bbce94423056729aa00dad463e281a3b61c0d824dd1c62cf1": {
+    "arithmetic": [
+      "mul.f32x2",
+      "mul.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2",
+      "fma.rn.f32x2"
+    ],
+    "name": "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_1",
+    "ptx_sha256": "149964098ff54ac7e380c02e60e3289d1b0c59dd5092d8c4d0102f854d50ca5c",
+    "warps": 8
+  },
+  "fac021d27b595d35ceb542f259d2abb6e6df3b13d446f85c7eb8a6801ca97ad7": {
+    "arithmetic": [
+      "mul.f32x2",
+      "mul.f32x2",
+      "mul.f32x2",
+      "mul.f32x2"
+    ],
+    "name": "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_1",
+    "ptx_sha256": "9bc26fd19f81e18e7d025949d7b3398af2aa85aacd19cac6b443b6c8bf916baa",
+    "warps": 16
+  }
+}

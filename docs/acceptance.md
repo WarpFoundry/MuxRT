@@ -10,6 +10,13 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [NVFP4 prefill ablation](../replays/evidence/agent-mix/staggered/rms-trees/README.md)
+reproduced all 128 first tokens and item grades of the fresh vLLM 128
+control using 16/8-warp RMSNorm and the observed multiply-add order.
+Compared with production, original inventory accuracy rose from 4/32
+to 10/32 while independent inventory accuracy fell from 14/32 to 10/32.
+The alternative remains experimental.
+
 The [peer lifetime replay](../replays/evidence/agent-mix/staggered/full-cache/readout/stable/README.md)
 keeps prefill identical and changes when a second request ends. The
 NVFP4 plugin now uses eight attention partitions in both decode graphs.

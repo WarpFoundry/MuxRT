@@ -59,3 +59,62 @@ variant directory, with the independent replay in its holdout subfolder.
 The production receipts are reused from the previous replay. The checker
 also verifies the compilation profiles and all six control receipts
 for each panel.
+
+## Arithmetic inside each lane
+
+We inspected the fresh 128 compilation directory recorded in the
+[vLLM reduction replay](../nvfp4-reductions/README.md). The archived
+`arithmetic.json` identifies PTX by SHA-256 and records the packed
+FP32 multiply and fused multiply-add instructions before the first
+warp shuffle. Metadata hashes link the four kernels to the fresh
+control profiles. Warp counts alone do not specify contraction order.
+
+For the post-attention 16-warp alternative we fuse the first square
+into the second square at distance two, retaining the additions at
+distances four and one. For the following eight-warp alternative we
+round the first stripe's square and fuse the second stripe's square
+into it. The other two combinations of site and width retain production
+arithmetic. The `fma-*` directories use these changes in prefill only.
+
+In the original panel, changing both sites on 16/8 reduced first-token
+differences against fresh 128 from 4/64 to 0/64. Its scores became
+24 and 10. All item grades matched fresh 128, although eight incorrect
+answers had different text. The alternative still missed sort/2 against
+other controls. For 16/16 the original panel had 14 first-token
+differences and four grade differences versus both 320 controls despite
+identical aggregate scores. Matching reduction widths and these local
+arithmetic instructions does not establish kernel equivalence.
+
+On the independent panel the 16/8 first-token gap also fell from 4/64
+to 0/64. All grades again matched fresh 128, with five differences in
+incorrect answer text. This gives 128/128 matching first tokens and
+grades across both panels against this configuration. The independent
+scores of 24 and 10 still fall short of the deployed inventory score
+of 14. The 16/16 alternative retained four independent first-token
+differences and four grade differences against the 320 controls.
+No selection between these kernels uses the evaluation answers in
+the inference path.
+
+## Chunk limits and arithmetic reproduction
+
+We repeated both the production 8/16 and the initial 16/8 worker with
+`--chunk 128` in addition to the default mixed cap of 320. All 256
+first-token comparisons matched across the two panels and two workers.
+The checker verifies actual chunk lengths and that incoming prefill
+shared a dispatch with the ongoing decode. It makes no claim about
+other chunk schedules.
+
+Append `--contract` to each private build command for the multiply-add
+experiments. Run the same quality and holdout commands on each new
+binary. To reproduce the instruction inventory, point the command below
+at the fresh 128 AOT cache's `inductor_cache/triton/0` directory. The
+profile script reads metadata and PTX without executing cached code.
+
+```bash
+python3 "$T/rms_tree_profile.py" "$TRITON_DIR" > arithmetic.json
+python3 "$T/check_rms_trees.py" "$FP" --require-parity fma-16-8
+```
+
+The strict command exits nonzero if any control solved a prompt instance
+missed by the specified worker. The ordinary audit reports the misses
+for every candidate.

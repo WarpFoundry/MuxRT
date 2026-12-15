@@ -9,7 +9,7 @@ work=$(mktemp -d dist/build.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 stage=$work/$name
 mkdir -p "$stage/bin"
-cargo build --release --locked -p muxrt --features native-chat --bin muxrt
+MUXRT_RELEASE_VERSION="$version" cargo build --release --locked -p muxrt --features native-chat --bin muxrt
 install -m 755 "${CARGO_TARGET_DIR:-target}/release/muxrt" "$stage/bin/muxrt"
 strip --strip-debug "$stage/bin/muxrt"
 if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then

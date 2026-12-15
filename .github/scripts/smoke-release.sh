@@ -11,6 +11,7 @@ tar -xzf "dist/$name.tar.gz" -C "$work"
     unset MUXRT_MODEL_PLUGINS
     export XDG_CACHE_HOME="$work/cache"
     if find "$name" \( -name '*.py' -o -name '*.pyc' -o -name '*.safetensors' \) | grep .; then exit 1; fi
+    test "$("$name/bin/muxrt" --version)" = "MuxRT $1"
     "$name/bin/muxrt" chat --help | grep -F 'muxrt chat MODEL'
     for file in "$name"/bin/muxrt "$name"/plugins/*/worker; do
         deps=$(ldd "$file")

@@ -14,7 +14,8 @@ pub fn run(name: &str) -> Result<()> {
     let usage = format!("{name} resolve DEPLOYMENT | {name} run CATALOG | {name} serve CATALOG SOCKET | {name} start SOCKET PLAN | {name} stop SOCKET PLAN");
     match args.get(1).map(String::as_str) {
         Some("--version" | "-V") => {
-            println!("MuxRT {}", env!("CARGO_PKG_VERSION"));
+            let version = option_env!("MUXRT_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+            println!("MuxRT {version}");
             return Ok(());
         }
         Some("--help" | "-h") => {

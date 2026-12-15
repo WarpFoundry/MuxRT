@@ -77,3 +77,26 @@ optimization. Both builds reproduced all eight unpatched responses.
 The last command checks archived receipts. Append `--require-parity`
 to reject the private candidate on any cross-budget, timing stream
 or quality regression.
+
+## BF16 workspace control
+
+A separate private worker passed zero bytes to cuBLAS instead of the
+usual 4 MiB. The buffer was still reserved. No memory savings are
+claimed. This one change removed the lookup/10 disagreement. It
+returned 681 for every limit and preserved all other answers. The
+64 original staggered quality grades remained identical, with 28/32
+short and 26/32 inventory successes. The staggered timing responses
+matched default vLLM, while incoming throughput measured 5,228.96
+instead of 5,314.23 tokens/s and ongoing generation measured 47.97
+instead of 48.09 tokens/s in separate runs. The change does not
+identify the particular internal cuBLAS algorithm. It has not been
+enabled in production.
+
+```sh
+python3 "$T/down_reduction.py" "$BIN" "$work/zero" --zero-workspace
+zero="$work/zero/bin/muxrt"
+python3 "$T/chunk_invariance.py" "$zero" "$BF" "$work/zero.json" --require-invariance
+python3 "$T/prefill_slice.py" "$BF" "$zero" "$work/bf16-timing.json" --staggered --mixed --slice-ms 0
+python3 "$T/prefill_slice.py" "$BF" "$zero" "$work/bf16-quality.json" --staggered --mixed --slice-ms 0 --quality
+python3 "$T/check_bf16_workspace.py" "$BF"
+```

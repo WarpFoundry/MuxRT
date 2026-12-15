@@ -2,6 +2,7 @@
 #include <muxrt/generation.hpp>
 #include <muxrt/cuda_fixed_pool.hpp>
 #include "ops.cuh"
+#include "greedy.cuh"
 
 namespace dense {
 using namespace muxrt;
@@ -16,6 +17,7 @@ class Decoder final : public llm::Generation {
     std::vector<Block> layers;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
     int* tokens;
+    Choice* winner;
     cuda::Position* positions;
     uint32_t* pages;
     static constexpr unsigned batch = Shape::chunk * Shape::sessions;
@@ -67,6 +69,7 @@ public:
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
         scores = buffer(s.vocab);
+        winner = static_cast<Choice*>(pool.take(sizeof(Choice), "greedy token"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));
         positions = static_cast<cuda::Position*>(pool.take(batch*sizeof(cuda::Position), "positions"));
         pages = static_cast<uint32_t*>(pool.take(s.sessions*s.context/s.page*sizeof(uint32_t), "pages"));
@@ -128,6 +131,14 @@ public:
                 if (!rows[i].need_logits) continue;
                 rms<<<1,256>>>(x+(end-1)*s.hidden, final_norm, normalized, s.hidden, s.eps);
                 linear(head, normalized, scores, s.hidden, s.vocab, 1);
+                if (rows[i].greedy_token) {
+                    Choice pick;
+                    check(cudaMemsetAsync(winner, 0, sizeof(Choice)));
+                    argmax<<<128,256>>>(scores,s.vocab,winner);
+                    check(cudaMemcpy(&pick, winner, sizeof(pick), cudaMemcpyDeviceToHost));
+                    *rows[i].greedy_token = int(~unsigned(pick));
+                    continue;
+                }
                 logits[i].resize(s.vocab);
                 check(cudaMemcpy(logits[i].data(), scores, s.vocab*sizeof(float), cudaMemcpyDeviceToHost));
             }

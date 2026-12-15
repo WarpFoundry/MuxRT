@@ -1,0 +1,949 @@
+{
+  "Qwen3-4B": {
+    "workers": {
+      "old": "588e825bd922d6ffb61e59d24e4d64674b0047f6cd2add22af65426a184b16a4",
+      "new": "8a3d2ef689b51a780d32764a445af1818dc682df8dae668f71baaf0756712c93"
+    },
+    "files": {
+      "config.json": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+      "model-00001-of-00003.safetensors": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223",
+      "model-00002-of-00003.safetensors": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5",
+      "model-00003-of-00003.safetensors": "e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1",
+      "model.safetensors.index.json": "6dc0981b8829fead746441f68f38f24c5ca4a3a66351f652c26c6df0efc43ab2",
+      "muxrt_model.json": "c409ca0a3ac8ced9786b5d2d153a0d17c36afea2129a50324356d0bd439fa6d3",
+      "plugin.json": "7011cc9c0009255f9f64d3c46227548ce235117e0ea934d2b49e0c6eb00e82d3",
+      "worker": "588e825bd922d6ffb61e59d24e4d64674b0047f6cd2add22af65426a184b16a4"
+    },
+    "rows": [
+      {
+        "pair": 0,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.2538129820022732,
+          "load": 5.192010502098128,
+          "fixed_ready": 0.019607105990871787,
+          "open": 0.00010899500921368599,
+          "tick": 0.24527326319366693,
+          "unload": 0.0006119590252637863
+        },
+        "read_bytes": 8044990464,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14722759719006717,
+          "load": 1.3405017021577805,
+          "fixed_ready": 0.019177505047991872,
+          "open": 0.00022085686214268208,
+          "tick": 0.2453989426139742,
+          "unload": 0.00023951102048158646
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.14901511021889746,
+          "load": 1.8417179330717772,
+          "fixed_ready": 0.018562295008450747,
+          "open": 0.00010000588372349739,
+          "tick": 0.24484427948482335,
+          "unload": 0.00045615900307893753
+        },
+        "read_bytes": 8044986368,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14468443696387112,
+          "load": 0.8320749360136688,
+          "fixed_ready": 0.02604491589590907,
+          "open": 0.00019320915453135967,
+          "tick": 0.2451829279307276,
+          "unload": 0.00041497405618429184
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.1458028149791062,
+          "load": 1.8331116940826178,
+          "fixed_ready": 0.02360663702711463,
+          "open": 0.0002775311004370451,
+          "tick": 0.24508689460344613,
+          "unload": 0.0002864070702344179
+        },
+        "read_bytes": 8044986368,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.15178773598745465,
+          "load": 0.8145079300738871,
+          "fixed_ready": 0.019277365179732442,
+          "open": 0.00031158607453107834,
+          "tick": 0.24502148269675672,
+          "unload": 0.0003675858024507761
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.14972648094408214,
+          "load": 4.260765763930976,
+          "fixed_ready": 0.018337609944865108,
+          "open": 0.0002859069500118494,
+          "tick": 0.24487269599922,
+          "unload": 0.0004113251343369484
+        },
+        "read_bytes": 8044986368,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14276112709194422,
+          "load": 1.3183345450088382,
+          "fixed_ready": 0.018416678998619318,
+          "open": 0.0003365629818290472,
+          "tick": 0.24529313063248992,
+          "unload": 0.00025879195891320705
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.14675764506682754,
+          "load": 4.580582290887833,
+          "fixed_ready": 0.024507662979885936,
+          "open": 0.00019015814177691936,
+          "tick": 0.2452624950092286,
+          "unload": 0.00032909796573221684
+        },
+        "read_bytes": 8044986368,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.15464097284711897,
+          "load": 1.343421540921554,
+          "fixed_ready": 0.023373887175694108,
+          "open": 0.00023784907534718513,
+          "tick": 0.24531972454860806,
+          "unload": 0.00046524498611688614
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8610,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.17015407094731927,
+          "load": 1.890401568962261,
+          "fixed_ready": 0.01819751993753016,
+          "open": 0.000368945999071002,
+          "tick": 0.24502748157829046,
+          "unload": 0.0003304951824247837
+        },
+        "read_bytes": 8044986368,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14973459905013442,
+          "load": 0.8179111699573696,
+          "fixed_ready": 0.024542867904528975,
+          "open": 0.00010888604447245598,
+          "tick": 0.2447255349252373,
+          "unload": 0.00046065798960626125
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          4396,
+          4226,
+          374,
+          3070,
+          32,
+          13,
+          8542
+        ],
+        "receipt": {
+          "backed_bytes": 8891924480,
+          "backend": "cuda-private-async",
+          "driver_mib": 8612,
+          "high_water_bytes": 8740756488,
+          "peak_mib": 8800,
+          "pool_limit_bytes": 8891924480,
+          "used_bytes": 8740756488
+        }
+      }
+    ]
+  },
+  "Qwen2.5-Omni-3B": {
+    "workers": {
+      "old": "23bb64758a386e937c7c23e578262f0cdc8ba2ac2c642952eecc5d300b496452",
+      "new": "accb2a09c97c3f398fd571bd18a11fb298dfa865eac6787310e4e1b62df5badb"
+    },
+    "files": {
+      "config.json": "20790f362c37a1718a3e764f597ae33dfc20177399762018dffaabf8321d4dd1",
+      "model-00001-of-00003.safetensors": "349972cebff443030e9e96e1e930d7230979c6961cf046fa29fc580e4bcf49a6",
+      "model-00002-of-00003.safetensors": "b29a76dfefb3aa33a5bd0faa19c681d039a44de57223653ea0e933df728c6d8c",
+      "model.safetensors.index.json": "5b7629198e2ef80e37612a491d9bfd71639d2f212632d36d8ab086922e74e129",
+      "muxrt_model.json": "cc58f3558a2527285a798d07d5ae8d559a83b5e737a647a10ec0c006e90fe5d5",
+      "plugin.json": "98e56d8876b8cf88082acd2b4adbf2edb3e8bde9c6204acb83f478dda12f629f",
+      "worker": "23bb64758a386e937c7c23e578262f0cdc8ba2ac2c642952eecc5d300b496452"
+    },
+    "rows": [
+      {
+        "pair": 0,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.24486020603217185,
+          "load": 6.629177449969575,
+          "fixed_ready": 0.01878987392410636,
+          "open": 0.0011623380705714226,
+          "tick": 0.3516237789299339,
+          "unload": 0.0005713880527764559
+        },
+        "read_bytes": 9408176128,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14731545583344996,
+          "load": 1.7435408090241253,
+          "fixed_ready": 0.021208500023931265,
+          "open": 0.0010978002101182938,
+          "tick": 0.3522428539581597,
+          "unload": 0.0005976189859211445
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.16038224706426263,
+          "load": 2.4349021119996905,
+          "fixed_ready": 0.01742655993439257,
+          "open": 0.0017185939941555262,
+          "tick": 0.3509115371853113,
+          "unload": 0.0006700849626213312
+        },
+        "read_bytes": 9407172608,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 0,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14264568989165127,
+          "load": 0.9721274801995605,
+          "fixed_ready": 0.018588460981845856,
+          "open": 0.0012942608445882797,
+          "tick": 0.35214980226010084,
+          "unload": 0.0005153908859938383
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.14757520612329245,
+          "load": 2.3370180090423673,
+          "fixed_ready": 0.01724494807422161,
+          "open": 0.001239284174516797,
+          "tick": 0.3510290728881955,
+          "unload": 0.0004983779508620501
+        },
+        "read_bytes": 9407172608,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.1435898318886757,
+          "load": 0.9571384498849511,
+          "fixed_ready": 0.01923379278741777,
+          "open": 0.0018862320575863123,
+          "tick": 0.3518616082146764,
+          "unload": 0.0006288839504122734
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.15466562611982226,
+          "load": 5.820592927979305,
+          "fixed_ready": 0.023508589016273618,
+          "open": 0.0015830721240490675,
+          "tick": 0.35116569814272225,
+          "unload": 0.0005720469634979963
+        },
+        "read_bytes": 9407172608,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 1,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.15762818604707718,
+          "load": 1.5951525699347258,
+          "fixed_ready": 0.026606553932651877,
+          "open": 0.001586860977113247,
+          "tick": 0.35119771328754723,
+          "unload": 0.0006534408312290907
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "old",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.15471510612405837,
+          "load": 5.6800045049749315,
+          "fixed_ready": 0.018025070894509554,
+          "open": 0.0013321689330041409,
+          "tick": 0.3512434884905815,
+          "unload": 0.0004609690513461828
+        },
+        "read_bytes": 9407172608,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "old",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.14464606600813568,
+          "load": 1.6109036221168935,
+          "fixed_ready": 0.023132109083235264,
+          "open": 0.0017943689599633217,
+          "tick": 0.3516444384586066,
+          "unload": 0.0005305989179760218
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9794,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "new",
+        "state": "discard",
+        "seconds": {
+          "prepare_fixed_pool": 0.15851268102414906,
+          "load": 2.5668940760660917,
+          "fixed_ready": 0.021120637888088822,
+          "open": 0.0013849390670657158,
+          "tick": 0.3524211491458118,
+          "unload": 0.000515469117090106
+        },
+        "read_bytes": 9407172608,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      },
+      {
+        "pair": 2,
+        "arm": "new",
+        "state": "prefetch",
+        "seconds": {
+          "prepare_fixed_pool": 0.1447834970895201,
+          "load": 0.9780268520116806,
+          "fixed_ready": 0.018200998893007636,
+          "open": 0.00126247713342309,
+          "tick": 0.352280929684639,
+          "unload": 0.0005223781336098909
+        },
+        "read_bytes": 0,
+        "tokens": [
+          785,
+          2168,
+          374,
+          2518,
+          323,
+          358,
+          6723,
+          264,
+          8593,
+          12094,
+          304,
+          6364,
+          448,
+          264,
+          20628,
+          19671,
+          13,
+          151645
+        ],
+        "receipt": {
+          "backed_bytes": 10133438464,
+          "backend": "cuda-private-async",
+          "driver_mib": 9796,
+          "high_water_bytes": 9668335820,
+          "peak_mib": 10012,
+          "pool_limit_bytes": 10133438464,
+          "used_bytes": 9668335820
+        }
+      }
+    ]
+  }
+}

@@ -4,6 +4,7 @@
 #include <muxrt/model_worker.hpp>
 #include <muxrt/page_table.hpp>
 #include <muxrt/sampling.hpp>
+#include <optional>
 
 namespace muxrt::llm {
 struct Limits {
@@ -20,6 +21,14 @@ struct Limits {
     }
 };
 
+// A prefill can return control without publishing partial KV or tokens.
+// The model owns its payload. Never retain borrowed page views in it.
+struct PrefillState {
+    explicit PrefillState(uint32_t completed) : layers(completed) {}
+    virtual ~PrefillState() = default;
+    const uint32_t layers;
+};
+
 struct Row {
     const int32_t* tokens; // exactly cache.pending input tokens
     PageView cache;
@@ -27,6 +36,9 @@ struct Row {
     // Optional device argmax. Write a token and return empty logits, or
     // leave this untouched and return the full vocabulary as usual.
     int32_t* greedy_token = nullptr;
+    const PrefillState* resume = nullptr;
+    // Prefill only. Set to a fresh payload and return empty logits to pause.
+    std::unique_ptr<PrefillState>* pause = nullptr;
 };
 
 class Generation : public Model, public StepBatch {
@@ -42,6 +54,9 @@ class Generation : public Model, public StepBatch {
     public:
         bool belongs_to(const Generation& owner) const { return &owner == &owner_; }
         PageTable table;
+        // Destruction rolls the pending write back before releasing the table.
+        std::optional<PageTable::Append> held;
+        std::unique_ptr<PrefillState> state;
         Sequence(Generation& owner, const Json& input)
             : owner_(owner), sampler_(SamplingParams::from(input)), table(owner.pool_) {
             const auto& ids = input.at("input_ids");
@@ -88,6 +103,14 @@ class Generation : public Model, public StepBatch {
             return {prefill() ? prompt_.data() + cache.committed : &output_.back(),
                     cache, cache.committed + cache.pending >= prompt_.size()};
         }
+        Json suspend(PageTable::Append& write, std::unique_ptr<PrefillState> next) {
+            const auto advanced = next->layers - (state ? state->layers : 0);
+            if (!held) held.emplace(std::move(write));
+            state = std::move(next);
+            return {{"phase", "prefill_layers"}, {"next_phase", "prefill"},
+                    {"work", {{"unit","layers"}, {"count",advanced}}},
+                    {"telemetry", {{"cached_tokens", table.length()}, {"completed_layers",state->layers}}}};
+        }
         Json finish(const Row& input, const std::vector<float>& logits) {
             const auto& cache = input.cache;
             Json reply = {{"phase", cache.committed < prompt_.size() ? "prefill" : "decode"},
@@ -131,7 +154,8 @@ public:
     }
     BatchRows step_batch_with_budget(const std::vector<Session*>& states, double ms) override {
         if (states.empty()) throw std::invalid_argument("empty generation batch");
-        std::vector<PageTable::Append> writes;
+        std::vector<std::optional<PageTable::Append>> writes(states.size());
+        std::vector<std::unique_ptr<PrefillState>> paused(states.size());
         std::vector<Row> rows;
         auto remaining = limits_.batch_tokens;
         for (auto* state : states) {
@@ -141,8 +165,13 @@ public:
             const auto n = seq.work();
             if (n > remaining) throw std::length_error("token budget exceeded");
             remaining -= n;
-            writes.push_back(seq.table.append(n));
-            rows.push_back(seq.row(writes.back().view()));
+            const auto i = rows.size();
+            if (seq.held && std::find(states.begin(), states.begin()+i, state) != states.begin()+i)
+                throw std::invalid_argument("duplicate suspended session");
+            if (!seq.held) writes[i].emplace(seq.table.append(n));
+            rows.push_back(seq.row(seq.held ? seq.held->view() : writes[i]->view()));
+            rows.back().resume = seq.state.get();
+            if (seq.prefill()) rows.back().pause = &paused[i];
         }
         std::vector<int32_t> picks(rows.size(), -1);
         for (size_t i = 0; i < rows.size(); ++i)
@@ -150,14 +179,28 @@ public:
                 rows[i].greedy_token = &picks[i];
         auto logits = forward(rows, ms);
         if (logits.size() != rows.size()) throw std::runtime_error("missing forward rows");
-        for (size_t i = 0; i < rows.size(); ++i)
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (paused[i]) {
+                if (!logits[i].empty() || paused[i]->layers <= (rows[i].resume ? rows[i].resume->layers : 0))
+                    throw std::runtime_error("invalid prefill continuation");
+                continue;
+            }
             if (rows[i].need_logits && logits[i].size() != limits_.vocab &&
                 !(rows[i].greedy_token && logits[i].empty() && uint32_t(picks[i]) < limits_.vocab))
                 throw std::runtime_error("incorrect logits width");
+        }
         BatchRows results;
         for (size_t i = 0; i < rows.size(); ++i) {
-            writes[i].commit(rows[i].cache.pending);
-            results.emplace_back(static_cast<Sequence&>(*states[i]).finish(rows[i], logits[i]));
+            auto& seq = static_cast<Sequence&>(*states[i]);
+            auto& write = seq.held ? *seq.held : *writes[i];
+            if (paused[i]) {
+                results.emplace_back(seq.suspend(write, std::move(paused[i])));
+                continue;
+            }
+            write.commit(rows[i].cache.pending);
+            seq.held.reset();
+            seq.state.reset();
+            results.emplace_back(seq.finish(rows[i], logits[i]));
         }
         return results;
     }

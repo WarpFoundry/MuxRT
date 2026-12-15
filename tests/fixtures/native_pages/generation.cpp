@@ -6,6 +6,7 @@ struct Counter : llm::Generation {
     Counter() : Generation({8, 8, 2, 2, 3, 4}) {}
     using Generation::free_pages;
     bool fail = false;
+    unsigned pause_at = 0, expected_resume = 0;
     int device_pick = -1;
     double budget = 0;
     std::vector<std::vector<float>> forward(const std::vector<llm::Row>& rows, double ms) override {
@@ -14,6 +15,13 @@ struct Counter : llm::Generation {
         std::vector<std::vector<float>> result;
         for (auto& row : rows) {
             assert(row.cache.count == (row.cache.committed + row.cache.pending + 1) / 2);
+            assert((row.resume ? row.resume->layers : 0) == expected_resume);
+            if (pause_at) {
+                assert(row.pause);
+                *row.pause = std::make_unique<llm::PrefillState>(pause_at);
+                result.emplace_back();
+                continue;
+            }
             if (device_pick >= 0 && row.greedy_token) {
                 *row.greedy_token = device_pick;
                 result.emplace_back();
@@ -65,6 +73,38 @@ int main() {
         left->step();
         left->step();
         assert(left->step()["output"]["token_ids"] == Json::array({6,7,0,1}));
+    }
+    assert(model.free_pages() == 8);
+    {
+        // Pending pages stay owned across a handoff. A cancelled sibling
+        // releases its pages without advancing this session or sampling.
+        Json short_input = {{"input_ids",{1,2}}, {"max_new_tokens",1}};
+        auto left = model.open("generate", short_input);
+        auto right = model.open("generate", short_input);
+        model.pause_at = 4;
+        for (const auto& item : model.step_batch({left.get(), right.get()})) {
+            const auto& reply = std::get<Json>(item);
+            assert(reply["phase"] == "prefill_layers" && reply["next_phase"] == "prefill");
+            assert(reply["telemetry"]["cached_tokens"] == 0 && !reply.contains("tokens"));
+        }
+        assert(model.free_pages() == 6);
+        right.reset();
+        assert(model.free_pages() == 7);
+        model.expected_resume = 4;
+        rejected([&] { model.step_batch({left.get(), left.get()}); });
+        rejected([&] { left->step(); }); // no new layers
+        model.fail = true;
+        rejected([&] { left->step(); });
+        model.fail = false;
+        model.pause_at = 12;
+        auto next = left->step();
+        assert(next["work"]["count"] == 8 && next["telemetry"]["completed_layers"] == 12);
+        assert(model.free_pages() == 7);
+        model.expected_resume = 12;
+        model.pause_at = 0;
+        auto done = left->step();
+        assert(done["telemetry"]["cached_tokens"] == 2 && done["output"]["token_ids"] == Json::array({3}));
+        model.expected_resume = 0;
     }
     assert(model.free_pages() == 8);
     auto a = model.open("generate", prompt);

@@ -139,6 +139,26 @@ projection threshold of 16. The scheduler may run a waiting speech job
 after each turn. Extra turns can increase first-token latency and reduce
 throughput. This option does not guarantee a time limit.
 
+## Priority handoff
+
+Set `MUXRT_COOPERATIVE_YIELD=1` on the shared service to enable the
+[interactive scheduler hint](../../docs/interfaces.md#cooperative-response-to-a-competing-arrival).
+It works with the default prompt window or a smaller per-request cap.
+The decoder checks the hint after groups of four completed layers on
+prefill projections above the scalar threshold. Decode and small scalar
+turns finish normally. Polling adds stream synchronizations even if no
+request arrives. This feature is off by default.
+
+On a hint, each generation session keeps its pending KV append and a
+private host copy of its FP32 hidden rows. For Qwen3-4B this needs up to
+2.5 MiB per 256-token session per saved activation. Repeated suspension
+can temporarily retain the previous and replacement copies together.
+The GPU scratch area remains available to another request. Resumption
+rebuilds page coordinates and restores the activation before the next
+layer. Neither KV length nor sampling advances until the full window
+finishes. Cancellation releases the pending pages and the saved rows.
+This mechanism stays inside a live instance and cannot evict the worker.
+
 ## CUDA upload test
 
 From the repository root, with the CUDA toolkit and nlohmann/json available,

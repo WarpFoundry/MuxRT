@@ -5,6 +5,7 @@
 #include "upload.cuh"
 #include "greedy.cuh"
 #include "decode_graph.cuh"
+#include <cstdlib>
 
 namespace dense {
 using namespace muxrt;
@@ -16,6 +17,16 @@ struct Block {
 class Decoder : public llm::Generation {
     Shape s;
     bool correct_prefill;
+    std::ifstream yield_hint;
+    struct Saved : llm::PrefillState {
+        std::vector<float> hidden;
+        Saved(unsigned layer, size_t elements) : PrefillState(layer), hidden(elements) {}
+    };
+    bool requested() {
+        yield_hint.clear();
+        yield_hint.seekg(0);
+        return yield_hint.get() == 1;
+    }
     Matrix embedding, final_norm, head;
     std::vector<Block> layers;
     float *x, *normalized, *q, *k, *v, *attention, *gate, *up, *scores;
@@ -36,6 +47,8 @@ public:
           s(cp.shape), correct_prefill(correct) {
         require(plan.at("context") == s.context && plan.at("max_sessions") <= s.sessions &&
                 plan.at("chunk") == s.chunk, "unsupported deployment profile");
+        if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
+            yield_hint.open(page, std::ios::binary);
         Uploads uploads;
         auto load = [&](const std::string& name) -> Matrix {
             const auto& tensor = cp.get(name);
@@ -108,7 +121,8 @@ public:
         // the scalar/tensor boundary. Sessions still commit as one batch.
         if (rows.size() == 2) {
             unsigned a = rows[0].cache.pending, b = rows[1].cache.pending;
-            if (a+b > scalar_limit && std::min(a,b) <= scalar_limit) {
+            if (rows[0].resume || rows[1].resume ||
+                (a+b > scalar_limit && std::min(a,b) <= scalar_limit)) {
                 auto result = forward({rows[0]}, budget);
                 result.push_back(std::move(forward({rows[1]}, budget).front()));
                 return result;
@@ -133,13 +147,44 @@ public:
         check(cudaMemcpy(pages, ids.data(), ids.size()*sizeof(uint32_t), cudaMemcpyHostToDevice));
         std::vector<std::vector<float>> logits(rows.size());
         try {
-            auto launch = [&] {
+            auto initialize = [&] {
                 embed<<<n,256>>>(embedding,tokens,x,s.hidden);
                 condition(x,positions,n);
-                for (const auto& b : layers) block(b,n);
             };
-            if (n <= Shape::sessions) graph[n-1].run(launch);
-            else launch();
+            if (n <= Shape::sessions) {
+                graph[n-1].run([&] {
+                    initialize();
+                    for (const auto& b : layers) block(b,n);
+                });
+            } else {
+                unsigned layer = 0;
+                if (rows.front().resume) {
+                    const auto& saved = dynamic_cast<const Saved&>(*rows.front().resume);
+                    layer = saved.layers;
+                    require(layer < layers.size() && saved.hidden.size() == size_t(n)*s.hidden,
+                            "invalid prefill state");
+                    check(cudaMemcpy(x,saved.hidden.data(),saved.hidden.size()*sizeof(float),cudaMemcpyHostToDevice));
+                } else initialize();
+                const bool cooperative = yield_hint.is_open() && n > scalar_limit &&
+                    std::all_of(rows.begin(),rows.end(),[](const auto& r) { return r.pause != nullptr; });
+                while (layer < layers.size()) {
+                    block(layers[layer++],n);
+                    if (!cooperative || layer % 4 || layer == layers.size()) continue;
+                    // Poll at completed layer groups, not while queueing the full
+                    // prompt. Scratch is shared and can be reused by the next job.
+                    check(cudaStreamSynchronize(cudaStreamPerThread));
+                    if (!requested()) continue;
+                    size_t offset = 0;
+                    for (const auto& row : rows) {
+                        auto saved = std::make_unique<Saved>(layer, size_t(row.cache.pending)*s.hidden);
+                        check(cudaMemcpy(saved->hidden.data(),x+offset,saved->hidden.size()*sizeof(float),
+                                         cudaMemcpyDeviceToHost));
+                        offset += saved->hidden.size();
+                        *row.pause = std::move(saved);
+                    }
+                    return logits;
+                }
+            }
             size_t end = 0;
             for (size_t i = 0; i < rows.size(); ++i) {
                 end += rows[i].cache.pending;

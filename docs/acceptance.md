@@ -1,5 +1,16 @@
 # 需求、实现与提交对照
 
+## Long attention grids and packed rotary prefill
+
+The [SM120 replay](../replays/evidence/agent-mix/long-grid/README.md)
+compares Qwen3-4B within each precision at 1–960 input tokens. Median
+prefill and decode throughput exceeded archived vLLM controls for each
+of the 64 measured requests or pairs. The warm BF16 first-token sums
+improved by 0.15% on chat pairs and 0.33% on long singles against the
+previous worker. In fresh Chinese inventory tests both engines scored
+13/16 with BF16 and 2/16 with NVFP4. The quantized checkpoint failed
+the BF16 quality target on this diagnostic despite same-precision parity.
+
 ## Short BF16 causal prefill on SM120
 
 The [short-input replay](../replays/evidence/agent-mix/bf16-short/README.md)

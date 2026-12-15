@@ -12,24 +12,29 @@ BASE = "ed0d8c296fb62adc9235dec87a417d5adbe4cf4ba2b59ec8eea92f0e045ec53b"
 WORKER = "38d794b41089e7315dfef3c705b7979171ab2ed22f8353cf0c5f5c35743c6df1"
 
 
-def check(bf16, nvfp4, panel):
+def compare_workers(bf16, nvfp4, panel, root, base, worker, version):
     chat = ANCHORS.parent/"recipe-pairs"
     result = {}
     for mode, model, layout, budget in (("bf16", bf16, "gate-cache-36", 11293),
                                         ("nvfp4", nvfp4, "fp4-qkv-gate", 5728)):
         for name in ("group", "choices", "sequence"):
-            run = read(ROOT, f"{mode}-native-{name}")
+            run = read(root, f"{mode}-native-{name}")
             if run["resident_layout"] != layout or run["device_resident_mib"] != budget:
                 raise ValueError("changed projection layout")
         rates = recipes(chat, mode, model, panel, flashinfer=True,
-                        candidate=(ROOT, "MuxRT 0.2.0-rc40", WORKER))
+                        candidate=(root, version, worker))
         if rates["choices"]["changed"] or rates["sequence"]["changed"]:
             raise ValueError("quality drift")
         if mode == "bf16":
-            result["warm_us"] = replay(ROOT, run["files"]["tokenizer.json"], BASE, WORKER)
+            result["warm_us"] = replay(root, run["files"]["tokenizer.json"], base, worker)
             latest = compare("group", chat/"flashinfer", rates["native"])
             rates.update(vllm=latest["vllm"], change_pct=latest["gain_pct"])
         result[mode] = rates
+    return result
+
+
+def check(bf16, nvfp4, panel):
+    result = compare_workers(bf16, nvfp4, panel, ROOT, BASE, WORKER, "MuxRT 0.2.0-rc40")
     times = []
     for line in (ROOT/"timing.txt").read_text().splitlines():
         a, b, offset, old, new = line.split()

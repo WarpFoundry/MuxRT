@@ -14,14 +14,22 @@ public:
     explicit Pipeline(const fs::path& root)
         :tokenize(root),schedule(root),encoder(root),net(arena,root),vae(arena,root) {
         // Walk all shapes without CUDA before a device grant is requested.
-        net.step({{},4096,4},{{},154,768},schedule,0,20,7.5f);
-        vae.decode({{},4096,4});
+        Tensor context{arena.take(clip::elements),154,768};
+        Tensor latent{arena.take(16384),4096,4};
+        net.step(latent,context,schedule,0,20,7.5f);
+        // The whole decoder holds the scaled input longer than the sliced path.
+        vae.decode(scale(latent));
+        VAE::State state;
+        while(!vae.advance(state,state.block==0 ? scale(latent) : Tensor{})) {}
+    }
+    size_t bytes() const {
+        return encoder.bytes()+net.parameter_bytes()+vae.parameter_bytes()+arena.bytes();
     }
     template<class Allocate> void load(Allocate alloc) {
         encoder.load(alloc);
         net.load(alloc);
         vae.load(alloc);
-        arena.init(alloc(Arena::bytes,"workspace"));
+        arena.init(alloc(arena.bytes(),"workspace"));
     }
     Tensor condition(const string& text,const string& negative) {
         auto ids=tokenize(negative),positive=tokenize(text);
@@ -51,7 +59,7 @@ public:
     }
     Tensor scale(Tensor latent) {
         Tensor scaled{arena.take(16384),4096,4};
-        ops::scale_latent<<<64,256>>>(latent.ptr(),scaled.ptr());
+        if(arena) ops::scale_latent<<<64,256>>>(latent.ptr(),scaled.ptr());
         return scaled;
     }
     bool decode_block(VAE::State& state,Tensor latent) {

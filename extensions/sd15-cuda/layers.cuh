@@ -7,7 +7,11 @@ namespace sd15 {
 // including UNet skip connections. Recycle on the same ordered CUDA stream.
 class Arena {
     half* base=nullptr;
-    std::map<size_t,size_t> free;
+    // Shape inspection runs the same first-fit allocator with null device
+    // addresses. Shared ownership still releases each range at its last use.
+    static constexpr size_t ceiling=1536ULL<<19; // half elements
+    size_t high=0;
+    std::map<size_t,size_t> free{{0,ceiling}};
     void release(size_t at,size_t n) {
         auto it=free.lower_bound(at);
         if(it!=free.end() && at+n==it->first) {
@@ -24,18 +28,25 @@ class Arena {
         free.emplace(at,n);
     }
 public:
-    static constexpr size_t bytes=1536ULL<<20;
-    void init(void* ptr) {base=static_cast<half*>(ptr);free.emplace(0,bytes/2);}
+    size_t bytes() const {
+        constexpr size_t granule=32ULL<<20;
+        return std::min(ceiling*sizeof(half),((high*sizeof(half)+granule-1)/granule+1)*granule);
+    }
+    void init(void* ptr) {
+        require(!base && high && free.size()==1 && free.at(0)==ceiling,"live inspection slices");
+        base=static_cast<half*>(ptr);
+        free.at(0)=bytes()/sizeof(half);
+    }
     explicit operator bool() const {return base!=nullptr;}
     std::shared_ptr<half> take(size_t count) {
-        if(!base) return {};
         size_t n=(count+127)/128*128;
         for(auto it=free.begin();it!=free.end();++it) {
             size_t at=it->first,size=it->second;
             if(size<n) continue;
             free.erase(it);
             if(size>n) free.emplace(at+n,size-n);
-            return {base+at,[this,at,n](half*) {release(at,n);}};
+            high=std::max(high,at+n);
+            return {base ? base+at : nullptr,[this,at,n](half*) {release(at,n);}};
         }
         throw std::runtime_error("SD 1.5 workspace exhausted");
     }
@@ -70,21 +81,23 @@ protected:
         auto w=weights(name+".weight",{out,x.c,k,k});
         auto b=weights(name+".bias",{out});
         auto y=make(x.rows/(stride*stride),out);
-        if(!arena) return y;
         if(!side) {
-            multiply(x.ptr(),w,y.ptr(),b,y.rows,out,x.c);
+            if(arena) multiply(x.ptr(),w,y.ptr(),b,y.rows,out,x.c);
             return y;
         }
         int in=x.c*9;
         auto& packed=kernels[name];
         if(!packed) {
             auto tmp=arena.take(in*out);
-            ops::reorder<<<ops::blocks(in*out),256>>>(w,tmp.get(),x.c,in*out);
-            packed=const_cast<half*>(w);
-            check(cudaMemcpyAsync(packed,tmp.get(),in*out*sizeof(half),cudaMemcpyDeviceToDevice));
+            if(arena) {
+                ops::reorder<<<ops::blocks(in*out),256>>>(w,tmp.get(),x.c,in*out);
+                packed=const_cast<half*>(w);
+                check(cudaMemcpyAsync(packed,tmp.get(),in*out*sizeof(half),cudaMemcpyDeviceToDevice));
+            }
         }
         int chunk=std::min(y.rows,std::max(1,(32<<20)/in));
         auto col=arena.take(chunk*in);
+        if(!arena) return y;
         for(int i=0;i<y.rows;i+=chunk) {
             int n=std::min(chunk,y.rows-i);
             if(x.c==4) ops::patches<4><<<ops::blocks(n*in/4),256>>>(x.ptr(),col.get(),x.c,side,stride,i,n*in/4);
@@ -128,11 +141,11 @@ protected:
         auto v=linear(name+".to_v",context,x.c,heads==1);
         int m=x.rows/batch,n=context.rows/batch,d=x.c/heads,pad=(n+7)/8*8;
         auto y=make(x.rows,x.c);
-        if(arena) {
+        {
             auto vt=make(batch*x.c,pad);
-            ops::transpose<<<ops::blocks(vt.size()),256>>>(v.ptr(),vt.ptr(),n,pad,x.c,vt.size());
+            if(arena) ops::transpose<<<ops::blocks(vt.size()),256>>>(v.ptr(),vt.ptr(),n,pad,x.c,vt.size());
             auto score=make(heads*m,pad);
-            for(int b=0;b<batch;b++) {
+            if(arena) for(int b=0;b<batch;b++) {
                 ops::product<<<dim3((n+63)/64,(m+63)/64,heads),128>>>(
                     q.ptr()+b*m*x.c,k.ptr()+b*n*x.c,score.ptr(),nullptr,
                     m,n,d,x.c,x.c,pad,d,d,m*pad,1.f/std::sqrt(float(d)));
@@ -146,6 +159,7 @@ protected:
     }
 public:
     Layers(Arena& a,const fs::path& path):weights(path),arena(a){}
+    size_t parameter_bytes() const {return weights.packed_bytes();}
     template<class Allocate> void load(Allocate alloc) {weights.load(alloc);}
 };
 }

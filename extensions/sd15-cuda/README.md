@@ -2,8 +2,12 @@
 
 The removable text-to-image worker serves a single active session. It yields
 after conditioning, after each UNet update and after VAE decoding. The worker
-owns FP16 parameters and a 1536 MiB reusable activation arena inside its
-fixed CUDA grant. See [CLI usage](../../docs/first-chat.md).
+owns FP16 parameters and a reusable activation arena inside its fixed CUDA
+grant. During inspection a shape-only pass uses the same first-fit allocator
+and reference lifetimes as execution, including attention scores, convolution
+scratch, skip tensors and both decoder paths. The highest address touched
+determines the arena size, rounded up to 32 MiB with one extra granule
+within a 1536 MiB ceiling. See [CLI usage](../../docs/first-chat.md).
 
 Use the original Diffusers directory layout from
 `stable-diffusion-v1-5/stable-diffusion-v1-5` at

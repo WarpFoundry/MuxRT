@@ -105,6 +105,7 @@ public:
     explicit Encoder(const fs::path& root):weights(root/"text_encoder/model.fp16.safetensors") {
         run(nullptr);
     }
+    size_t bytes() const {return weights.packed_bytes()+rows*sizeof(int)+6*padded*sizeof(half);}
     template<class Allocate> void load(Allocate alloc) {
         weights.load(alloc);
         ids=static_cast<int*>(alloc(rows*sizeof(int),"tokens"));

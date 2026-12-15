@@ -128,7 +128,8 @@ int main(int argc,char** argv) try {
             "tokenizer/vocab.json","text_encoder/config.json","text_encoder/model.fp16.safetensors",
             "unet/config.json","unet/diffusion_pytorch_model.fp16.safetensors",
             "vae/config.json","vae/diffusion_pytorch_model.fp16.safetensors"};
-        Json target={{"max_sessions",1},{"resident_mib",{{"$device",4352},{"cpu:0",512}}},
+        auto mib=muxrt::CudaFixedPool::resident_mib(inspected.bytes());
+        Json target={{"max_sessions",1},{"resident_mib",{{"$device",mib},{"cpu:0",512}}},
                      {"work_mib",{{"$device",16}}},{"session_mib",Json::object()}};
         std::cout<<Json{{"files",files},{"target",target}}<<'\n';
         return 0;

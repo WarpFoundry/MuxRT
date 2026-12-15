@@ -29,8 +29,6 @@ public:
         string data(n,0);
         require(bool(in.read(data.data(),n)),"truncated header");
         header=Json::parse(data);
-    }
-    template<class Allocate> void load(Allocate alloc) {
         // Safetensors offsets can be unaligned (e.g. after CLIP position
         // IDs). Repack on upload for the 32-byte WMMA pointer contract.
         for (const auto& item:header.items()) {
@@ -44,6 +42,9 @@ public:
             packed+=(end-start+31)/32*32;
             require(packed<=bytes+4194304,"oversized parameter layout");
         }
+    }
+    size_t packed_bytes() const {return packed;}
+    template<class Allocate> void load(Allocate alloc) {
         base=static_cast<half*>(alloc(packed,"parameters"));
         std::ifstream file(path,std::ios::binary);
         std::vector<char> buf(8<<20);

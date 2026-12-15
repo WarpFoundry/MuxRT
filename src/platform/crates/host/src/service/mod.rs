@@ -345,7 +345,7 @@ fn drive(prepared: startup::PreparedService, rx: Receiver<Event>, tx: Sender<Eve
                 )
             });
             if let Some(hint) = &mut actor.yield_hint {
-                hint.begin(&a);
+                hint.begin(&a, &core.catalog.plans[a.plan()].open_batch);
             }
             actor
                 .commands

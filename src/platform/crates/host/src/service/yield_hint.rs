@@ -1,7 +1,7 @@
 //! One local hint shared by the dispatcher and a single worker lifetime.
 use contracts::Plugin;
 use dispatch::queue::Action;
-use std::{io, os::unix::fs::FileExt, time::Instant};
+use std::{collections::BTreeSet, io, os::unix::fs::FileExt, time::Instant};
 use tempfile::NamedTempFile;
 
 enum Turn {
@@ -38,10 +38,22 @@ impl YieldHint {
         }))
     }
 
-    pub(super) fn begin(&mut self, action: &Action) {
+    pub(super) fn begin(&mut self, action: &Action, open_batch: &BTreeSet<String>) {
         self.published = None;
         self.set(false);
         self.turn = match action {
+            // Like Peer::open_sessions, distinguish open + tick_batch from
+            // a terminal batch forward. Only the former owns resumable rows.
+            Action::Batch {
+                jobs,
+                resume: false,
+                ..
+            } if jobs
+                .first()
+                .is_some_and(|job| open_batch.contains(&job.task)) =>
+            {
+                Turn::Open
+            }
             Action::Step { start: Some(_), .. } | Action::RenewAndStep { start: Some(_), .. } => {
                 Turn::Open
             }
@@ -107,11 +119,14 @@ mod tests {
         hint.set(true);
         assert_eq!(hint.take_publication(), Some(first));
         assert_eq!(hint.take_publication(), None);
-        hint.begin(&Action::Input {
-            plan: 0,
-            id: "stream".into(),
-            chunk: serde_json::from_value(serde_json::json!({"sequence":0,"data":1})).unwrap(),
-        });
+        hint.begin(
+            &Action::Input {
+                plan: 0,
+                id: "stream".into(),
+                chunk: serde_json::from_value(serde_json::json!({"sequence":0,"data":1})).unwrap(),
+            },
+            &BTreeSet::new(),
+        );
         assert!(hint.can_handoff());
         assert_eq!(hint.take_publication(), None);
         hint.set(true);
@@ -119,7 +134,7 @@ mod tests {
     }
 
     #[test]
-    fn only_resumed_batches_can_give_back_an_unfinished_turn() {
+    fn only_initial_session_batches_and_resumed_batches_can_yield() {
         let mut hint = YieldHint {
             file: NamedTempFile::new().unwrap(),
             requested: false,
@@ -127,15 +142,26 @@ mod tests {
             terminal_opens: false,
             turn: Turn::Terminal,
         };
+        let job: contracts::Request = serde_json::from_value(serde_json::json!({
+            "id":"one","model":"worker","task":"generate","input":{}
+        }))
+        .unwrap();
+        let tasks = BTreeSet::from(["generate".to_owned()]);
         for resume in [false, true] {
-            hint.begin(&Action::Batch {
+            let batch = Action::Batch {
                 plan: 0,
-                jobs: Vec::new(),
+                jobs: vec![job.clone().into()],
                 resident_grant: Default::default(),
                 resume,
                 cold: false,
-            });
+            };
+            hint.begin(&batch, &BTreeSet::new());
             assert_eq!(hint.can_handoff(), resume);
+            hint.begin(&batch, &tasks);
+            assert!(hint.can_handoff());
+            assert!(hint.loaded(true));
+            assert_eq!(hint.can_handoff(), resume);
+            hint.loaded(false);
         }
     }
 }

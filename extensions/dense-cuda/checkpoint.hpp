@@ -69,7 +69,7 @@ struct Shape {
     static constexpr size_t batch = size_t(chunk) * sessions;
     // The vocabulary readout can describe up to 32 groups per row.
     size_t readout_bytes() const {
-        return w8 && hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
+        return hidden%256==0 && hidden<=8192 ? size_t(vocab)*sizeof(unsigned) : 0;
     }
     size_t scratch_elements() const { return 2 * batch * std::max({hidden, q_size(), inner}); }
 

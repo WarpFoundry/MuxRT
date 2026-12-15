@@ -1,5 +1,10 @@
 # Live NVFP4 projection replay
 
+The historical diagnostic below used a PyTorch FP64 conversion through
+FP32 before BF16. The [direct rounding replay](../sum/fixed/flow/recheck/README.md)
+examines the resulting midpoint differences. Use the legacy flag below
+to reproduce the historical reference column.
+
 Of the 32 independent inventory requests, all four first-token
 disagreements between the [deployed worker](../README.md) and fresh
 default vLLM had 751 input tokens. We tested all eight requests of
@@ -64,8 +69,8 @@ checks the archived receipts on CPU with tokenizers installed.
 T=replays/benchmarks/native_stock
 work=$(mktemp -d)
 python3 "$T/live_projection.py" "$BIN" "$work/probe"
-"$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/panel.json" --model "$FP"
+"$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/panel.json" --model "$FP" --legacy-rounding
 python3 "$T/live_tactic.py" "$HOME/.cache/flashinfer/autotune/v2/f83631c85a9f5786" "$work/dp" > "$work/change.json"
-FLASHINFER_AUTOTUNE_CACHE_DIR="$work/dp" "$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/static.json" --model "$FP"
+FLASHINFER_AUTOTUNE_CACHE_DIR="$work/dp" "$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/static.json" --model "$FP" --legacy-rounding
 python3 "$T/check_live_projection.py" "$FP"
 ```

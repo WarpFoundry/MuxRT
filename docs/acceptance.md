@@ -10,6 +10,14 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [early NVFP4 correction replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/fixed/flow/recheck/README.md)
+compared two down projections on the same packed data. At all 74,824
+disagreements on the unchanged trajectory, a compensated FP32 sum
+matched the integer reference. Writing corrections back lost four
+previously correct independent responses. The trial stays outside
+production. Direct FP64 to BF16 rounding also corrected 12 historical
+reference values without changing the generated tokens.
+
 The [BF16 projection replay](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/bfproj/README.md)
 kept a 4 MiB workspace and required FP32 reductions in both engines.
 The private MuxRT build kept 48 inventory responses stable across

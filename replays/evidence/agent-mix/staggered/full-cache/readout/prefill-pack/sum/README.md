@@ -1,5 +1,10 @@
 # Down projection reduction and prefill budget stability
 
+The historical diagnostic below used a PyTorch FP64 conversion through
+FP32 before BF16. The [direct rounding replay](fixed/flow/recheck/README.md)
+examines the resulting midpoint differences. Use the legacy flag below
+to reproduce the historical reference column.
+
 The private build permits cuBLASLt compute-type reductions for the
 NVFP4 down projection only when there are more than two rows. The
 heuristic still selects the implementation. This is permission to
@@ -68,7 +73,7 @@ done
 python3 "$T/live_projection.py" "$BIN" "$work/probe"
 I="$work/trial/src/plugins/devices/cuda/native/include"
 nvcc -std=c++17 -O3 -arch=sm_120f --default-stream per-thread -I"$I" -I"$MUXRT_CUBLAS_ROOT/include" --shared -Xcompiler -fPIC "$T/down_reduction.cu" -ldl -o "$work/down.so"
-"$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/observer.json" --model "$FP" --down-library "$work/down.so"
+"$VLLM_PY" "$T/live_projection.py" "$work/probe/bin/muxrt" "$work/observer.json" --model "$FP" --legacy-rounding --down-library "$work/down.so"
 python3 "$T/check_down_reduction.py" "$FP" --bf16 "$BF"
 ```
 

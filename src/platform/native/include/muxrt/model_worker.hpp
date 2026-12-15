@@ -1,6 +1,7 @@
 // Linux C++17 model-side driver for the ABI 1 cooperative worker protocol.
 #pragma once
 #include <nlohmann/json.hpp>
+#include "command_json.hpp"
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -155,7 +156,7 @@ int serve_model(Factory load_model, FixedDeviceMemory* memory = nullptr) {
         std::string reply;
         bool stop = false;
         try {
-            auto msg = Json::parse(line);
+            auto msg = detail::parse_command(line);
             const auto op = msg.at("op").get<std::string>();
             Json result;
             if (op == "hello") {

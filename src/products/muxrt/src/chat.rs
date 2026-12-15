@@ -14,7 +14,7 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
-const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS]  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt import MODEL NEW_DIRECTORY";
+const USAGE: &str = "muxrt chat MODEL PROMPT [MAX_TOKENS] [--attach NAME FILE]...  (MODEL is a checkpoint directory or @default, PROMPT is text or - for one request per line)\nmuxrt import MODEL NEW_DIRECTORY";
 #[derive(Deserialize)]
 struct Profile {
     abi: u32,
@@ -22,6 +22,8 @@ struct Profile {
     matches: BTreeMap<String, Value>,
     #[serde(default = "text_tasks")]
     tasks: Vec<String>,
+    #[serde(default)]
+    attachments: BTreeMap<String, String>,
     #[serde(default)]
     model_type: String,
     #[serde(default)]
@@ -196,6 +198,7 @@ fn infer(
     profile: Profile,
     prompt: &str,
     limit: u32,
+    attachments: &[String],
 ) -> Result<()> {
     ensure!(
         profile.tasks.iter().any(|t| t == "generate"),
@@ -207,6 +210,36 @@ fn infer(
             && env::var_os("MUXRT_CATALOG_ADAPTERS").is_none(),
         "unset catalog adapter overrides for native chat"
     );
+    let mut media = BTreeMap::new();
+    let mut bytes = 0;
+    for args in attachments.chunks(3) {
+        ensure!(args.len() == 3 && args[0] == "--attach", "{USAGE}");
+        let name = &args[1];
+        let marker = profile
+            .attachments
+            .get(name)
+            .context("attachment unsupported by plugin")?;
+        ensure!(
+            !media.contains_key(name) && !name.is_empty(),
+            "duplicate or empty attachment"
+        );
+        use std::io::Read;
+        let mut data = Vec::new();
+        fs::File::open(&args[2])?
+            .take(1_048_577)
+            .read_to_end(&mut data)?;
+        bytes += data.len();
+        ensure!(bytes <= 1_048_576, "attachments exceed 1 MiB");
+        media.insert(name.clone(), (marker, data));
+    }
+    let markers = media
+        .values()
+        .map(|(marker, _)| marker.as_str())
+        .collect::<String>();
+    let mut extras = json!({});
+    for (name, (_, data)) in media {
+        extras[name] = json!(data);
+    }
     let tokenizer = Tokenizer::from_file(checkpoint.join("tokenizer.json"))
         .map_err(|e| anyhow::anyhow!("invalid tokenizer: {e}"))?;
     let stops = profile
@@ -227,12 +260,13 @@ fn infer(
     };
     let mut executor = muxrt::Executor::load(&catalog, &plan.id, root)?;
     let mut generate = |line: &str| -> Result<()> {
-        let text = format!("{}{line}{}", profile.prefix, profile.suffix);
+        let text = format!("{}{markers}{line}{}", profile.prefix, profile.suffix);
         let input = tokenizer
             .encode(text, false)
             .map_err(|e| anyhow::anyhow!("{e}"))?;
-        let request = json!({"id":"chat","task":"generate","model":plan.model,
+        let mut request = json!({"id":"chat","task":"generate","model":plan.model,
             "input":{"input_ids":input.get_ids(),"stop_ids":stops,"max_new_tokens":limit}});
+        request["input"]["attachments"] = extras.clone();
         let mut step = executor.start(serde_json::from_value(request)?)?;
         while step.output.is_none() {
             step = executor.step("chat")?;
@@ -259,7 +293,7 @@ pub fn dispatch() -> Result<bool> {
     let args: Vec<_> = env::args().collect();
     let import = match args.get(1).map(String::as_str) {
         Some("import") if args.len() == 4 => true,
-        Some("chat") if (4..=5).contains(&args.len()) => false,
+        Some("chat") if args.len() >= 4 => false,
         Some("chat" | "import") if args.len() == 3 && args[2] == "--help" => {
             println!("{USAGE}");
             return Ok(true);
@@ -310,10 +344,24 @@ pub fn dispatch() -> Result<bool> {
     } else {
         let limit = args
             .get(4)
+            .filter(|v| *v != "--attach")
             .map(|v| v.parse::<u32>())
             .transpose()?
             .unwrap_or(64);
-        infer(&root, &checkpoint, stage.path(), profile, &args[3], limit)?;
+        let offset = if args.get(4).is_some_and(|s| s != "--attach") {
+            5
+        } else {
+            4
+        };
+        infer(
+            &root,
+            &checkpoint,
+            stage.path(),
+            profile,
+            &args[3],
+            limit,
+            &args[offset..],
+        )?;
     }
     Ok(true)
 }

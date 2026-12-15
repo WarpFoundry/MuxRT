@@ -10,6 +10,12 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
+The [prefill budget comparison](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/sum/README.md)
+kept all 48 NVFP4 inventory responses stable in the deployed build.
+A private FP32 reduction option changed 29 across budgets and lost
+previously correct items. The deployed BF16 build changed one incorrect
+answer across budgets without affecting the exact-match score.
+
 The [aligned BF16 span writes](../replays/evidence/agent-mix/staggered/full-cache/readout/prefill-pack/span/README.md)
 reduced CUDA time by 3.19% to 24.15% across 22 attention shapes.
 Single-request TTFT improved by less than a millisecond in BF16 and

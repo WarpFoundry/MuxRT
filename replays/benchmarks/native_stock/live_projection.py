@@ -1,6 +1,7 @@
 """Compare live CUDA projections and replay sparse differences in a private worker."""
 from argparse import ArgumentParser
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
+import ctypes
 from hashlib import sha256
 import json
 import os
@@ -42,7 +43,7 @@ namespace dense::window {""")
         (folder/"src").unlink()
 
 
-def run(binary, model, folder):
+def run(binary, model, folder, down_library=None):
     import torch
     import vllm
     from flashinfer import autotune_v2
@@ -89,6 +90,12 @@ def run(binary, model, folder):
         vals = table[torch.stack((raw & 15, raw >> 4), dim=2)].reshape(len(rows), groups, 16)
         return vals*local[:, :, None]
 
+    if down_library:
+        result["library"] = sha256(down_library.read_bytes()).hexdigest()
+        down = ctypes.CDLL(str(down_library.resolve())).down
+        down.argtypes = [ctypes.c_void_p]*5+[ctypes.c_uint, ctypes.c_float]
+        workspace = torch.empty(4 << 20, dtype=torch.uint8, device="cuda")
+
     def compare(peer, stream, matrix, rows, patch):
         w, ws, alpha = matrix
         m, n, k = struct.unpack("=III", stream.read(12))
@@ -99,11 +106,20 @@ def run(binary, model, folder):
         buf = bytearray(offset+m*n*2)
         if stream.readinto(buf) != len(buf):
             raise ValueError("missing projection")
+        if down_library and k != 9728:
+            peer.sendall(struct.pack("=I", 0))
+            return []
         data = torch.frombuffer(buf, dtype=torch.uint8).cuda()
         codes = data[:end].reshape(m, -1)
         scales = data[end:offset].view(torch.float8_e4m3fn).reshape(-1, k//16)
         native = data[offset:].view(torch.int16)
-        ref = flashinfer_scaled_fp4_mm(codes, w, scales, ws, alpha, torch.bfloat16, backend="cutlass")
+        if down_library:
+            ref = torch.empty((m, n), device="cuda", dtype=torch.bfloat16)
+            torch.cuda.synchronize()
+            if down(*(t.data_ptr() for t in (w, ws, data, ref, workspace)), m, alpha.item()):
+                raise RuntimeError("private down projection failed")
+        else:
+            ref = flashinfer_scaled_fp4_mm(codes, w, scales, ws, alpha, torch.bfloat16, backend="cutlass")
         expected = ref.view(torch.int16).flatten()
         idx = (native != expected).nonzero().flatten()
         edits = []
@@ -122,7 +138,8 @@ def run(binary, model, folder):
     address = str(folder/"observer")
     env = dict(os.environ, MUXRT_LIVE_PROJECTION=address)
     tasks = [task for task in quality_rows(model, holdout=True)[1] if len(task["tokens"]) == 751]
-    cases = [(task, patch) for task in tasks for patch in ((), (1,), (3,), (1, 3))]
+    arms = ((), (3,)) if down_library else ((), (1,), (3,), (1, 3))
+    cases = [(task, patch) for task in tasks for patch in arms]
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
         server.bind(address)
         server.listen(1)
@@ -141,13 +158,13 @@ def run(binary, model, folder):
                     stream = stack.enter_context(peer.makefile("rb"))
                 report = ReplayCoverage(max_records=len(matrices))
                 edits = []
-                with autotune_v2(mode="replay", replay_report=report):
+                with nullcontext() if down_library else autotune_v2(mode="replay", replay_report=report):
                     for i, matrix in enumerate(matrices):
                         rows = 1 if i >= 141 else len(ids)
                         edits.append(compare(peer, stream, matrix, rows, i % 4 in patch))
                 answer = json.loads(proc.stdout.readline())["ok"]["token_ids"]
                 print(index, answer, sum(map(len, edits)), report.hits, flush=True)
-                if (report.hits != len(matrices) or report.misses or report.skipped
+                if not down_library and (report.hits != len(matrices) or report.misses or report.skipped
                         or any(s["runner"] != "CutlassFp4GemmRunner" for s in report.records)):
                     raise ValueError("unexpected projection selection")
                 result["trials"].append(dict(item=task["id"], prompt=sha256(json.dumps(ids).encode()).hexdigest(),
@@ -164,9 +181,10 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--model", type=Path)
+    parser.add_argument("--down-library", type=Path)
     args = parser.parse_args()
     if args.model:
         with TemporaryDirectory() as tmp:
-            args.output.write_text(json.dumps(run(args.binary, args.model, Path(tmp)))+"\n")
+            args.output.write_text(json.dumps(run(args.binary, args.model, Path(tmp), args.down_library))+"\n")
     else:
         build(args.binary, args.output.resolve())

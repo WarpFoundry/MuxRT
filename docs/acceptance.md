@@ -1,5 +1,14 @@
 # 需求、实现与提交对照
 
+## CUDA weight loading and service re-entry
+
+The [rc10 replay](../replays/evidence/agent-mix/loading/README.md)
+matched reference tokens on 24 worker loads. Median disk load time fell
+by 59.8% for Qwen3-4B and 58.2% for Omni against rc9. The first Omni
+request took 41.31 s with an empty artifact store and 4.21 s with the
+store populated. Both runs reproduced all twelve outputs and residency
+states. External engine comparisons remain open.
+
 ## Single-GPU idle retirement
 
 The [rc9 rotation](../replays/evidence/agent-mix/residency/README.md)

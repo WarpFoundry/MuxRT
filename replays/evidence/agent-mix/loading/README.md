@@ -34,3 +34,30 @@ T=replays/benchmarks/native_stock
 python3 "$T/load_bench.py" "$OLD" "$NEW" "$DEPLOY" "$MODELS" "$JFK" paired.json
 python3 "$T/check_loading.py" paired.json
 ```
+
+## Service rotation on the packaged build
+
+The Linux rc10 archive has SHA-256
+`0412bc4137a638fd9a0d255815b450740b7f22072abdc83f0195ca163099de79`.
+Run the [six-model script](../residency/README.md#reproduction) twice
+with a new deployment and a dedicated MUXRT_CACHE, retaining both between
+passes. Both traces matched rc9 on all twelve outputs and post-response
+residency states. Prewarming five workers precedes the timed requests.
+
+| Request seconds | [rc9 populated](../residency/rotation.json) | [rc10 empty](empty.json) | [rc10 populated](populated.json) |
+|---|---:|---:|---:|
+| First Omni | 5.504 | 41.312 | 4.214 |
+| Resident Omni | 0.357 | 0.355 | 0.356 |
+| Returning Qwen3-4B | 7.612 | 4.779 | 4.972 |
+| Returning Qwen3-0.6B | 0.849 | 1.514 | 0.640 |
+
+Each column represents one service run. Empty and populated describe the
+artifact store at startup. OS file cache state was uncontrolled. On the
+empty pass the first Omni request also installed verified local files.
+The store grew to about 21 GiB across six models. The trace measures
+end-to-end request time without isolating installation cost.
+
+The [shared text run](text.json.gz) matched 3,072 tokens across 48 requests.
+The [capacity run](capacity.json.gz) reproduced the [original outputs](../capacity/dense-before.json)
+after KV page reuse. [Omni and DDPM](modal.json.gz) reproduced the
+[rc9 outputs](../residency/modal.json).

@@ -14,9 +14,9 @@ install -m 755 "${CARGO_TARGET_DIR:-target}/release/muxrt" "$stage/bin/muxrt"
 strip --strip-debug "$stage/bin/muxrt"
 if [ "${MUXRT_BUILD_CONTAINER:-}" ]; then
     docker run --rm -v "$PWD:/src:ro" -v "$PWD/$stage:/stage" -w /src \
-        "$MUXRT_BUILD_CONTAINER" bash -ec 'mkdir -p /stage/plugins && chown --reference=/stage /stage/plugins && apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && extensions/dense-cuda/build.sh /stage/plugins && chown -R --reference=/stage /stage/plugins'
+        "$MUXRT_BUILD_CONTAINER" bash -ec 'mkdir -p /stage/plugins && chown --reference=/stage /stage/plugins && apt-get update && apt-get install -y --no-install-recommends nlohmann-json3-dev g++ && .github/scripts/build-native-plugins.sh /stage/plugins && chown -R --reference=/stage /stage/plugins'
 else
-    extensions/dense-cuda/build.sh "$stage/plugins"
+    .github/scripts/build-native-plugins.sh "$stage/plugins"
 fi
 cp extensions/dense-cuda/default.json "$stage/plugins/"
 cp LICENSE CHANGELOG.md SECURITY.md "$stage/"

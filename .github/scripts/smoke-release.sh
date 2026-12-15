@@ -16,11 +16,15 @@ tar -xzf "dist/$name.tar.gz" -C "$work"
         deps=$(ldd "$file")
         if echo "$deps" | grep -Ei 'not found|libpython|libtorch|libcudart|libcublas'; then exit 1; fi
     done
+    for profile in qk-norm plain omni ddpm; do
+        test -x "$name/plugins/$profile/worker"
+        test -s "$name/plugins/$profile/plugin.json"
+    done
     mkdir checkpoint
     for p in "$name"/plugins/*/plugin.json; do
-        jq '{architectures:[.architecture],model_type,hidden_size:0}' "$p" >checkpoint/config.json
+        jq '.matches // {architectures:[.architecture],model_type,hidden_size:0}' "$p" >checkpoint/config.json
         if "$name/bin/muxrt" import checkpoint prepared 2>log; then exit 1; fi
-        grep -F 'invalid model dimension' log
+        grep -F 'model plugin rejected checkpoint' log
         test ! -e prepared
     done
     mv "$name/plugins/plain" removed

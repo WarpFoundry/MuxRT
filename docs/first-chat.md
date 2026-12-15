@@ -44,11 +44,50 @@ optional final argument limits new tokens (default 64). Generation is greedy.
 Allow up to 1,024 positions for the formatted prompt and decoding. Long inputs
 are rejected. The command prints the decoded result after generation.
 
-The bundled profiles have been tested on Qwen3-0.6B, Qwen3-4B (allow 10 GiB)
+The dense text profiles have been tested on Qwen3-0.6B, Qwen3-4B (allow 10 GiB)
 and SmolLM2-135M-Instruct. They require dense BF16 weights, standard RoPE,
 SiLU, head size 64 or 128 and compatible chat markers. Hybrid Qwen3.5,
-multimodal, quantized and MoE checkpoints require other plugins.
+quantized and MoE checkpoints require other plugins.
 Check the tokenizer and chat format before using a related model.
+
+## Ask about an image or audio
+
+The removable Omni profile supports the BF16 Qwen2.5-Omni-3B Thinker.
+Use the original checkpoint directory, including its tokenizer and shard
+index. Allow 10 GiB of GPU memory. One request per instance can include
+one image, one recording or both. Replies are text. Video and speech
+synthesis are outside this profile.
+
+The worker accepts packed RGB8 at 112 × 112 and mono signed PCM16LE at
+16 kHz, from 40 ms to four seconds in multiples of 40 ms. To convert
+ordinary media with optional FFmpeg, run these commands from the archive.
+The audio command pads a short recording with silence and trims a longer
+one to four seconds.
+
+```sh
+ffmpeg -i photo.jpg -vf scale=112:112 -frames:v 1 -pix_fmt rgb24 -f rawvideo photo.rgb
+ffmpeg -i voice.wav -af apad -t 4 -ac 1 -ar 16000 -f s16le voice.pcm
+bin/muxrt chat ~/models/Qwen2.5-Omni-3B 'Describe the image and recording.' 64 --attach rgb photo.rgb --attach pcm voice.pcm
+```
+
+Omit either attachment to run just the other modality. Use matching
+prompts. New imports use the installed plugin. Previously prepared packages
+retain their original worker.
+
+## Generate an unconditional 32 × 32 image
+
+The DDPM plugin runs Google's original ddpm-cifar10-32 UNet with deterministic
+DDIM updates. It supports 1–50 steps. Each step yields to the scheduler.
+This checkpoint takes noise or a seed, without a text prompt. Place
+`config.json`, `scheduler_config.json` and `diffusion_pytorch_model.safetensors`
+in a folder named `ddpm-cifar10-32`. The last command uses optional jq to
+convert the interleaved RGB byte array to a plain PPM file.
+
+```sh
+bin/muxrt import ~/models/ddpm-cifar10-32 image-model
+echo '{"id":"sample","model":"ddpm-cifar10-32","task":"diffuse","input":{"steps":50,"seed":42}}' | bin/muxrt run image-model/deploy.json > image.json
+jq -er '"P3", "32 32", "255", (.ok.rgb[]|tostring)' image.json > image.ppm
+```
 
 ## Use the scheduler
 

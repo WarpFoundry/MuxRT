@@ -7,6 +7,9 @@ manifest formats, the Rust SDK and the HTTP routes; the release notes say what m
 ## Unreleased
 
 ### Added
+- Optional native Qwen2.5-Omni-3B Thinker and DDPM CIFAR-10 plugins in
+  the CUDA archive. The CLI accepts plugin-defined byte attachments.
+  Local import supports non-text task names and exact metadata fields.
 - Native chat and checkpoint import with removable CUDA plugins, a verified
   default download, and an independent FP64 CPU check. Linux archives now
   contain the native distribution. Python adapters stay in the source tree.

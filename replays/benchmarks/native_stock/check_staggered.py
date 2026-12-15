@@ -19,28 +19,34 @@ def mixed_times(row, prompt, cap, incoming):
     times = []
     previous = row["accepted"]
     cached = 0
+    turns = (prompt + cap - 1) // cap
+    base, extra = divmod(prompt, turns)
     for i, (phase, emitted, width, start, end, _, total) in enumerate(row["trace"]):
         if not previous <= start < end or width not in (1, 2):
             raise ValueError("invalid timeline")
         previous = end
         if incoming and not i:
-            if (phase, emitted, total) != ("reserve_pages", 0, 0):
+            if (phase, emitted, width, total) != ("reserve_pages", 0, 1, 0):
                 raise ValueError("invalid reservation")
             continue
         if times:
             if (phase, emitted, total) != ("decode", 1, cached+1):
                 raise ValueError("invalid decode")
-        elif (phase != "prefill" or not cached < total <= min(prompt, cached+cap)
-              or emitted != int(total == prompt) or (incoming and width != 2)):
-            raise ValueError("invalid mixed prefill")
+        else:
+            turn = i - int(incoming)
+            if (phase != "prefill" or turn >= turns or total != cached + base + int(turn < extra)
+                    or emitted != int(total == prompt) or (incoming and width != 2)):
+                raise ValueError("invalid mixed prefill")
         cached = total
         if emitted:
             times.append(end)
     return times
 
 
-def audit(mode, name, panel):
-    run = read(ROOT.parent/"staggered", mode+"-"+name)
+def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128):
+    replacement = name.endswith(("final", "vllm-256"))
+    folder = candidate if candidate and replacement else ROOT.parent/"staggered"
+    run = read(folder, mode+"-"+name)
     ref = read(ROOT.parent/"long-grid", mode+"-stock-vllm")
     quality = name.startswith("quality")
     if any(ref[k] != run[k] for k in ("files", "gpu")):
@@ -54,15 +60,19 @@ def audit(mode, name, panel):
     mixed = name.endswith("final") or name == "timing-128"
     chunk = 128 if name == "timing-128" else 0
     if stock:
-        cap = 2048 if name.endswith("-0") else 320 if name.endswith("-320") else 128
+        suffix = name.split("vllm")[-1]
+        cap = {"-0": 2048, "": 128, "-128": 128, "-256": 256, "-320": 320}[suffix]
         if (run["version"] != ref["version"] or not run["chunked"]
                 or run["cap"] != cap
                 or run["runtime"] != dict(ref["runtime"], max_tokens=panel[0][0][1])):
             raise ValueError("different vLLM settings")
     else:
         old = read(ROOT, mode+"-final")
+        expected_worker = WORKER if mixed else WORKERS["final"]
+        if name.endswith("final"):
+            expected_worker = worker
         if (any(run[k] != old[k] for k in ("layout", "resident", "device", "tokenizer"))
-                or run["worker"] != (WORKER if mixed else WORKERS["final"])
+                or run["worker"] != expected_worker
                 or run["slice_ms"] != (16 if name == "native-16" else None)
                 or run.get("mixed", False) != mixed or run["chunk"] != chunk):
             raise ValueError("different native settings")
@@ -76,24 +86,30 @@ def audit(mode, name, panel):
             if stock:
                 times = row["times"]
             elif mixed:
-                times = mixed_times(row, len(ids), 128 if mode == "bf16" or chunk else 320, j)
+                times = mixed_times(row, len(ids), bf16_cap if mode == "bf16" else chunk or 320, j)
             else:
                 times = events(row, len(ids), length)
             if (row["id"] != 2*i+j+1 or len(row["tokens"]) != length or len(times) != length
                     or times[0] <= row["accepted"] or any(x >= y for x, y in zip(times, times[1:]))):
                 raise ValueError("invalid token stream")
             stamps.append(times)
+        if mixed:
+            active = {t[3] for t in a["trace"] if t[0] == "decode" and t[2] == 2}
+            if any(t[3] not in active for t in b["trace"] if t[0] == "prefill"):
+                raise ValueError("prefill did not share a dispatch with decode")
         x, y = stamps
         if not x[0] < b["accepted"] < x[-1]:
             raise ValueError("no overlap")
-        results.append([(y[0]-b["accepted"])/1000, max(q-p for p,q in zip(x, x[1:]))/1000,
+        incoming = y[0]-b["accepted"]
+        results.append([incoming/1000, len(expected[1][0])*1e6/incoming,
+                        max(q-p for p,q in zip(x, x[1:]))/1000,
                         (len(x)-1)*1e6/(x[-1]-x[0]), (max(x[-1],y[-1])-a["accepted"])/1000])
-    keys = ("incoming_ttft_ms", "max_gap_ms", "ongoing_tokens_per_s", "total_ms")
+    keys = ("incoming_ttft_ms", "incoming_tokens_per_s", "max_gap_ms", "ongoing_tokens_per_s", "total_ms")
     metrics = {k: round(median(c), 2) for k, c in zip(keys, zip(*results), strict=True)}
     return metrics, [[r["tokens"] for r in t] for t in run["trials"]]
 
 
-def check(mode, model):
+def check(mode, model, **options):
     ref = read(ROOT.parent/"long-grid", mode+"-stock-vllm")
     if sha256((model/"tokenizer.json").read_bytes()).hexdigest() != ref["files"]["tokenizer.json"]:
         raise ValueError("wrong tokenizer")
@@ -102,8 +118,10 @@ def check(mode, model):
     names = ["vllm-0", "vllm-128", "native-0", "native-16", "timing-final"]
     if mode == "nvfp4":
         names.extend(["timing-128", "vllm-320"])
+    if mode == "bf16" and options.get("bf16_cap") == 256:
+        names.append("vllm-256")
     for name in names:
-        summary[name], outputs = audit(mode, name, panel)
+        summary[name], outputs = audit(mode, name, panel, **options)
         if name == "vllm-0":
             reference = outputs[0]
         drift = []
@@ -123,8 +141,10 @@ def check(mode, model):
     losses = {}
     if mode == "nvfp4":
         controls.append("quality-vllm-320")
+    if "vllm-256" in names:
+        controls.append("quality-vllm-256")
     for name in controls:
-        _, pairs = audit(mode, name, panel)
+        _, pairs = audit(mode, name, panel, **options)
         correct = [[], []]
         answers = [[], []]
         for pair, tasks in zip(pairs, zip(short, lookup, strict=True), strict=True):
@@ -163,10 +183,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for mode in ("bf16", "nvfp4"):
         parser.add_argument(mode, type=Path)
+    parser.add_argument("--candidate", type=Path, help="directory of replacement *-final.json.gz receipts")
+    parser.add_argument("--worker", help="expected SHA256 of the replacement worker")
+    parser.add_argument("--bf16-cap", type=int, choices=(128, 256), default=128)
     parser.add_argument("--require-parity", action="store_true",
                         help="fail if any vLLM control passed an item missed by MuxRT")
     args = parser.parse_args()
-    report = {mode: check(mode, getattr(args, mode)) for mode in ("bf16", "nvfp4")}
+    if bool(args.candidate) != bool(args.worker) or (not args.candidate and args.bf16_cap != 128):
+        parser.error("a replacement needs both --candidate and --worker")
+    report = {mode: check(mode, getattr(args, mode), candidate=args.candidate,
+                          worker=args.worker or WORKER, bf16_cap=args.bf16_cap)
+              for mode in ("bf16", "nvfp4")}
     print(json.dumps(report, indent=2))
     if args.require_parity and any(r["items_lost_by_native"] for r in report.values()):
         raise SystemExit("Accuracy gate failed. See items_lost_by_native.")

@@ -10,7 +10,15 @@ token. All generated IDs matched. Default deployments omit this slice.
 
 ## Mixed prefill and decode on a single GPU
 
-The [two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
+The [full-cache replay](../replays/evidence/agent-mix/staggered/full-cache/README.md)
+uses the 36-layer BF16 gate cache with 256-token mixed prefill turns.
+Against default vLLM, incoming TTFT fell from 204.61 to 181.75 ms and
+ongoing decode increased from 42.17 to 48.00 tokens/s on the staggered
+pair. Against the prior MuxRT 128-token cap, the longest decode gap
+grew from 26.20 to 45.49 ms. Use the smaller request cap when shorter
+interruptions take priority. Strict NVFP4 accuracy remains open.
+
+The [earlier two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
 uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX
 5060 Ti. Each engine uses identical files within precision. Opt-in
 mixing reduced the median longest decode gap from 171.38 to 26.20 ms

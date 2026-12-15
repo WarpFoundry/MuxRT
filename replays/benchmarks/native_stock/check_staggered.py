@@ -43,9 +43,11 @@ def mixed_times(row, prompt, cap, incoming):
     return times
 
 
-def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128):
+def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None):
     replacement = name.endswith(("final", "vllm-256"))
     folder = candidate if candidate and replacement else ROOT.parent/"staggered"
+    if controls and "vllm" in name:
+        folder = controls
     run = read(folder, mode+"-"+name)
     ref = read(ROOT.parent/"long-grid", mode+"-stock-vllm")
     quality = name.startswith("quality")
@@ -109,6 +111,20 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128):
     return metrics, [[r["tokens"] for r in t] for t in run["trials"]]
 
 
+def score(tokenizer, short, lookup, pairs):
+    correct = [[], []]
+    answers = [[], []]
+    for pair, tasks in zip(pairs, zip(short, lookup, strict=True), strict=True):
+        for j, (tokens, task) in enumerate(zip(pair, tasks, strict=True)):
+            text = tokenizer.decode(tokens, skip_special_tokens=False)
+            answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
+            if not j:
+                answer = answer.replace(", ", ",")
+            answers[j].append(answer)
+            correct[j].append(answer == task["answer"])
+    return correct, answers
+
+
 def check(mode, model, **options):
     ref = read(ROOT.parent/"long-grid", mode+"-stock-vllm")
     if sha256((model/"tokenizer.json").read_bytes()).hexdigest() != ref["files"]["tokenizer.json"]:
@@ -143,18 +159,15 @@ def check(mode, model, **options):
         controls.append("quality-vllm-320")
     if "vllm-256" in names:
         controls.append("quality-vllm-256")
-    for name in controls:
-        _, pairs = audit(mode, name, panel, **options)
-        correct = [[], []]
-        answers = [[], []]
-        for pair, tasks in zip(pairs, zip(short, lookup, strict=True), strict=True):
-            for j, (tokens, task) in enumerate(zip(pair, tasks, strict=True)):
-                text = tokenizer.decode(tokens, skip_special_tokens=False)
-                answer = text.split("<|im_end|>")[0].split("<|endoftext|>")[0].strip()
-                if not j:
-                    answer = answer.replace(", ", ",")
-                answers[j].append(answer)
-                correct[j].append(answer == task["answer"])
+    cases = [(name, None) for name in controls]
+    if mode == "nvfp4":
+        fresh = ROOT.parent/"staggered"/"nvfp4-reductions"
+        cases.extend((name, fresh) for name in controls if "vllm" in name)
+    for name, folder in cases:
+        _, pairs = audit(mode, name, panel, controls=folder, **options)
+        if folder:
+            name += "-fresh"
+        correct, answers = score(tokenizer, short, lookup, pairs)
         summary[name] = dict(short=sum(correct[0]), lookup=sum(correct[1]))
         if name == "quality-final":
             candidate, native, texts = correct, pairs, answers

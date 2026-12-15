@@ -17,6 +17,9 @@ ongoing decode increased from 42.17 to 48.00 tokens/s on the staggered
 pair. Against the prior MuxRT 128-token cap, the longest decode gap
 grew from 26.20 to 45.49 ms. Use the smaller request cap when shorter
 interruptions take priority. Strict NVFP4 accuracy remains open.
+The [compilation cache replay](../replays/evidence/agent-mix/staggered/nvfp4-reductions/README.md)
+found 23 changed first tokens across 64 vLLM outputs after recompiling
+with the same 128-token budget. The accuracy gate includes both builds.
 
 The [earlier two-request comparison](../replays/evidence/agent-mix/staggered/README.md)
 uses Qwen3-4B BF16 followed by its external NVFP4 artifact on an RTX

@@ -1,0 +1,47 @@
+{
+  "artifact_sha256": "89980b3d58f4d33951e82e2b84605b6271fdc09e862c47c0e1765102f3402f13",
+  "cache_key": "5bdc99b12d337dae512cf7277fd19ca73078b122c6a9094d5a51308c3de2ed95",
+  "reductions": {
+    "triton_red_fused__to_copy_embedding_rms_norm_scaled_fp4_quant_0": {
+      "hash": "1b4ea4bc564b200a37f6abb736d60a49910660896a0362e517d847b9c40f6c21",
+      "num_warps": 8,
+      "target": {
+        "arch": 120,
+        "backend": "cuda",
+        "warp_size": 32
+      },
+      "warp_size": 32
+    },
+    "triton_red_fused_fused_add_rms_norm_1": {
+      "hash": "81c49ef3dac83e81fa0aa351b05c875c0be6e0d26a40b3ffd1fbb3ce0db6e610",
+      "num_warps": 16,
+      "target": {
+        "arch": 120,
+        "backend": "cuda",
+        "warp_size": 32
+      },
+      "warp_size": 32
+    },
+    "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_0": {
+      "hash": "7c31f809ae0188737fff741adbde62922e3a92aaf8981f38abbcc74c2feff16c",
+      "num_warps": 8,
+      "target": {
+        "arch": 120,
+        "backend": "cuda",
+        "warp_size": 32
+      },
+      "warp_size": 32
+    },
+    "triton_red_fused_fused_add_rms_norm_scaled_fp4_quant_1": {
+      "hash": "fac021d27b595d35ceb542f259d2abb6e6df3b13d446f85c7eb8a6801ca97ad7",
+      "num_warps": 16,
+      "target": {
+        "arch": 120,
+        "backend": "cuda",
+        "warp_size": 32
+      },
+      "warp_size": 32
+    }
+  },
+  "run_sha256": "54fd7a914969224cab96ca5151f69a6dcf3532f2ae054090b7c8c0a54b1446f9"
+}

@@ -20,10 +20,10 @@ def build(folder, binary):
     header = plugin/"full_window.cuh"
     src = header.read_text()
     alt = variant(src, 16, 8, True)
-    mark = "__global__ void combine"
+    mark = "template<bool Round=false>"
     kernels = alt[src.index(mark):alt.index(mark)]
     src = replace(src, mark, kernels+'#include "rms_causal.cuh"\n'+mark)
-    src = replace(src, "const Layer& b, bool first", "const Layer& b, unsigned layer, bool first")
+    src = replace(src, "void run(const Layer& b, bool first", "void run(const Layer& b, unsigned layer, bool first")
     src = replace(src, "const bool fused=b.q.fp4.codes;", """const bool fused=b.q.fp4.codes;
         static unsigned limit=0;
         if (span && first) {

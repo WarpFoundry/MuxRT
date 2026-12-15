@@ -15,12 +15,12 @@ def instrument(folder, isolate):
     for name in ("rms_causal.cuh", "down_flow.cuh"):
         shutil.copy(Path(__file__).with_name(name), plugin)
     header = plugin/"full_window.cuh"
-    src = replace(header.read_text(), "__global__ void combine", """#ifdef MUXRT_DENSE_NVFP4
+    src = replace(header.read_text(), "template<bool Round=false>", """#ifdef MUXRT_DENSE_NVFP4
 #include "rms_causal.cuh"
 #include "down_flow.cuh"
 #endif
-__global__ void combine""")
-    src = replace(src, "const Layer& b, bool first", "const Layer& b, unsigned layer, bool first")
+template<bool Round=false>""")
+    src = replace(src, "void run(const Layer& b, bool first", "void run(const Layer& b, unsigned layer, bool first")
     src = replace(src, "const bool fused=b.q.fp4.codes;", """const bool fused=b.q.fp4.codes;
         static unsigned limit=0;
         if (span && first) {

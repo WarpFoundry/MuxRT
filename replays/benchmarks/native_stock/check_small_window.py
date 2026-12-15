@@ -13,8 +13,8 @@ DATA = Path(__file__).resolve().parents[2]/"evidence/agent-mix/small-window"
 CURRENT = "df1e050acb3aa3b30354c7bd7243cb6d91a4a5d5674578be7507d33829555372"
 
 
-def load(name, panel, checkpoint):
-    run = read(DATA, name)
+def load(name, panel, checkpoint, *, folder=DATA, worker=CURRENT):
+    run = read(folder, name)
     if any(run[k] != v for k, v in checkpoint.items()) or run["schedule"] != schedule_digest(panel):
         raise ValueError("different GPU, checkpoint or inputs")
     if name.startswith("vllm"):
@@ -28,7 +28,7 @@ def load(name, panel, checkpoint):
             raise ValueError("unexpected vLLM settings")
     else:
         profile = (WORKER, None, 2069, None) if name.startswith("previous") else (
-            CURRENT, "row-cache-28", 2507, "full")
+            worker, "row-cache-28", 2507, "full")
         if (tuple(run[k] for k in ("worker", "layout", "resident", "bf16_reduction")) != profile
                 or run["chunk"] or run["mixed"] or run["slice_ms"] is not None
                 or run["version"] != "MuxRT math-preview"):

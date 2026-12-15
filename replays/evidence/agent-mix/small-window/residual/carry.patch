@@ -1,0 +1,13 @@
+diff --git a/extensions/dense-cuda/full_window.cuh b/extensions/dense-cuda/full_window.cuh
+index b8aa157a..66567800 100644
+--- a/extensions/dense-cuda/full_window.cuh
++++ b/extensions/dense-cuda/full_window.cuh
+@@ -305,7 +305,7 @@ public:
+         if (n==1 && b.pair_o)
+             tiles::product<qd,h><<<h/8,128>>>(b.pair_o,b.o.bf16,context,out);
+         else product(b.o,context,h,qd);
+-        grouped_rms<true,false,true,h><<<n,128>>>(x,b.post,norm,eps,out);
++        grouped_rms<true,false,false,h><<<n,128>>>(x,b.post,norm,eps,out);
+         if (n==1 && b.pair_gate)
+             tiles::product<h,2*inner><<<2*inner/8,128>>>(
+                 b.pair_gate,b.gate.bf16,norm,out);

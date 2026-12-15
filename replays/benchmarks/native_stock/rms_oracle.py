@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def instrument(src, *, stable=False):
-    kernels = src[src.index("// Reduce eight"):src.index("__global__ void combine")]
+    kernels = src[src.index("// Reduce eight"):src.index("template<bool Round=false>")]
     refined = '#include "rms_refine.cuh"\n'
     refined += kernels.replace("post_rms", "refined_post_rms").replace(
         "grouped_rms", "refined_grouped_rms").replace(
@@ -64,7 +64,7 @@ def post_only(src):
     # Test in a private worker. Only the Add specialization of post_rms
     # consumes the correction. The embedding uses the original calculation.
     start = src.index("// The embedding and post-attention")
-    end = src.index("__global__ void combine")
+    end = src.index("template<bool Round=false>")
     post = src[start:end]
     old = "float scale=rsqrtf(__fdividef(total,2560.f)+eps);"
     value = "B(vals[j][i]*scale*float(w[i]))"

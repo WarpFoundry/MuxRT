@@ -20,16 +20,16 @@ def variant(src, post, following, contract, *, packed=False):
     if packed:
         start = src.index("template<bool Add", start)
     middle = src.index("// The embedding and post-attention")
-    end = src.index("__global__ void combine")
+    end = src.index("template<bool Round=false>")
     group, stripe = src[start:middle], src[middle:end]
     if post == 16:
         kernel = replace(group, "void grouped_rms(", "void grouped_post(")
         # The deployed Post specialization only accepts unpacked BF16.
         # The isolated NVFP4 probe also packs and can disable contraction.
-        kernel = replace(kernel, "if constexpr(Post) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
+        kernel = replace(kernel, "if constexpr(Post || Hidden==1024) v[i]=bf(v[i]);", "v[i]=bf(v[i]);")
         kernel = replace(kernel, "if constexpr(Post) a[i]=", f"if constexpr({str(contract).lower()}) a[i]=")
         src = replace(src, f"post_rms{add}<<<n,256>>>", f"grouped_post{add}<<<n,512>>>")
-        src = replace(src, "__global__ void combine", kernel+"__global__ void combine")
+        src = replace(src, "template<bool Round=false>", kernel+"template<bool Round=false>")
     if following == 8:
         kernel = replace(stripe, "void post_rms(", "void striped_following(")
         kernel = replace(kernel, "bf(vals[j][i])+float(inc[i])", "vals[j][i]+float(inc[i])")
@@ -38,7 +38,7 @@ def variant(src, post, following, contract, *, packed=False):
                              "__fmaf_rn(second,second,__fmul_rn(first,first))")
         src = replace(src, f"grouped_rms{add}<<<n,512>>>", f"striped_following{add}<<<n,256>>>")
         src = replace(src, f"grouped_rms{resume}<<<n,512>>>", f"post_rms{resume}<<<n,256>>>")
-        src = replace(src, "__global__ void combine", kernel+"__global__ void combine")
+        src = replace(src, "template<bool Round=false>", kernel+"template<bool Round=false>")
     return src
 
 

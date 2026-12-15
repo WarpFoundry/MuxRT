@@ -58,7 +58,9 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
             memcpy(residual,&word,16);
             #pragma unroll
             for(int i=0;i<8;++i) {
-                if constexpr(Post) v[i]=bf(v[i]);
+                // The 1024-wide plan normalizes the FP32 sum and rounds
+                // the saved residual just before its next addition.
+                if constexpr(Post || Hidden==1024) v[i]=bf(v[i]);
                 v[i]+=float(residual[i]);
             }
             memcpy(&lo,v,16);
@@ -71,8 +73,7 @@ __global__ void grouped_rms(float* x,Matrix weight,B* y,float eps,const B* add=n
     float a[8];
     #pragma unroll
     for (int i=0;i<8;++i) a[i]=__fmul_rn(v[i],v[i]);
-    // The post-attention residual crosses a BF16 boundary before
-    // addition. Fuse its first pair of squares in the full BF16 plan.
+    // The 4B full BF16 post-attention norm fuses its first pair of squares.
     static_assert(!Post || (Add && !Pack));
     #pragma unroll
     for(int i=0;i<8;++i) if(!(i&2)) {
@@ -172,9 +173,10 @@ __global__ void post_rms(float* x,Matrix weight,B* y,float eps,const B* add=null
         *reinterpret_cast<uint2*>(y+t)=word;
     }
 }
+template<bool Round=false>
 __global__ void combine(const B* y,float* residual,unsigned count) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
-    if (i<count) residual[i]+=__bfloat162float(y[i]);
+    if (i<count) residual[i]=(Round ? bf(residual[i]) : residual[i])+__bfloat162float(y[i]);
 }
 
 __global__ void activate(const B* in,B* out,unsigned width) {
@@ -305,7 +307,7 @@ public:
         if (n==1 && b.pair_o)
             tiles::product<qd,h><<<h/8,128>>>(b.pair_o,b.o.bf16,context,out);
         else product(b.o,context,h,qd);
-        grouped_rms<true,false,true,h><<<n,128>>>(x,b.post,norm,eps,out);
+        grouped_rms<true,false,false,h><<<n,128>>>(x,b.post,norm,eps,out);
         if (n==1 && b.pair_gate)
             tiles::product<h,2*inner><<<2*inner/8,128>>>(
                 b.pair_gate,b.gate.bf16,norm,out);
@@ -316,7 +318,7 @@ public:
             tiles::product<inner,h,32><<<h/4,128>>>(b.pair_down,b.down.bf16,norm,out);
         else product(b.down,norm,h,inner);
         if (next) grouped_rms<true,false,false,h><<<n,128>>>(x,next,norm,eps,out);
-        else combine<<<n*h/256,256>>>(out,x,n*h);
+        else combine<true><<<n*h/256,256>>>(out,x,n*h);
         check(cudaGetLastError());
     }
 

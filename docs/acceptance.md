@@ -2,7 +2,12 @@
 
 ## Qwen3-0.6B BF16
 
-The [SM120 row cache replay](../replays/evidence/agent-mix/small-window/README.md)
+The [residual rounding replay](../replays/evidence/agent-mix/small-window/residual/README.md)
+recovered lookup/8 and retained all correct answers from both earlier
+workers and vLLM. Both 0.6B serial runs exceeded vLLM prefill and decode
+rates. Both 4B mixed replays preserved the earlier generation streams.
+
+The initial [SM120 row cache replay](../replays/evidence/agent-mix/small-window/README.md)
 exceeded vLLM prompt and decode rates in two serial runs. Both scored
 panels retained every correct vLLM response. The historical FP32 KV
 worker retained one additional holdout answer. Both 4B mixed panels

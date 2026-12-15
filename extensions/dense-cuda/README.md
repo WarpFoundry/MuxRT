@@ -48,21 +48,39 @@ loading weights through an 8 MiB staging buffer. Activations and the paged KV
 cache are FP32. `model.embed_tokens` supplies the readout when embeddings are tied.
 
 The native generation runner owns two sessions, 1,024 positions per session,
-16-token pages and eight-token prefill chunks. The attention kernel receives
+16-token pages and up to 256 prompt tokens per session per step. The attention kernel receives
 a packed page-ID view. Decode batches can contain two requests. The shared
 scheduler owns admission and can reduce concurrency. The CUDA worker reserves
 weight bytes, both cache planes for every layer and 768 MiB of headroom. The
 CPU reservation describes the worker, excluding the client and disk cache.
-Aligned BF16 matrices are rearranged in GPU memory during load. Each warp
-reads eight weights per lane at once and reuses the row for up to eight
-input tokens. Other widths retain the scalar path. Disk weights are unchanged.
-See the [session and resident benchmarks](../../replays/evidence/native-stock/README.md).
+
+### Execution paths
+
+* On load the worker rearranges 256-column aligned BF16 matrices in GPU
+  memory. The original checkpoint on disk stays intact. A warp reuses its
+  weight row across up to eight tokens for small projections.
+* Above 16 tokens, compatible input and output widths use Tensor Cores.
+  The worker stages FP32 activations as a BF16 value plus a BF16 correction
+  and accumulates both products in FP32. A shared input feeds the grouped
+  Q/K/V or gate/up projections. Unaligned shapes use the warp implementation.
+  A mixed batch crossing the arithmetic threshold uses separate forwards
+  so another prompt cannot change a row's arithmetic path.
+* The worker combines optional head normalization with rotation. Warps
+  process disjoint subsets of the KV prefix, rescale the partial softmaxes
+  to one maximum and merge their sums. Different summation orders can
+  change numerical results. Verify new checkpoints independently.
+* The decoder owns a CUDA graph per one- or two-token width. It captures
+  layer launches on the per-thread default stream. Tokens, positions and
+  page IDs are refreshed on every invocation. Graphs are destroyed with
+  their instance before the fixed pool is released.
+* A greedy request transfers one 64-bit winner with ties resolved by lowest
+  token ID. Nonzero temperature retains the full logits and seeded sampler.
 
 ## Verification
 
 Build the archive using the [quick start](../../README.md#quick-start). Extract
 it and set APP to its root. The optional numerical test also needs g++, OpenMP,
-nlohmann JSON headers and jq. It checks eight greedy tokens for a fixed input
+nlohmann JSON headers and jq. It checks eight greedy tokens each for six- and eighteen-token prompts
 using serial dense FP64 attention and an independent CPU forward. It shares
 the checked tensor reader with the worker.
 

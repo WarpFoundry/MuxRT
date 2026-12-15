@@ -2,7 +2,9 @@
 use anyhow::{ensure, Context, Result};
 use contracts::{Object, Plan, Plugin};
 mod availability;
+mod reference;
 pub use availability::{ReleaseProbe, ReleaseProbes};
+use reference::References;
 use rustix::fs::{flock, FlockOperation};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -16,7 +18,7 @@ use std::{
 };
 use tempfile::Builder;
 
-fn copy_digest(mut source: impl Read, stage: &mut fs::File) -> io::Result<String> {
+fn copy_digest(mut source: impl Read, stage: &mut impl Write) -> io::Result<String> {
     let mut digest = Sha256::new();
     let mut buf = [0u8; 65536];
     loop {
@@ -189,24 +191,44 @@ fn options(v: &mut Value, dir: &Path) -> Result<()> {
     };
     Ok(())
 }
-fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf)> {
+fn release_paths(plan: &Plan, root: &Path) -> Result<(PathBuf, PathBuf, References)> {
+    layout(plan, root, reference::enabled()?)
+}
+
+fn layout(plan: &Plan, root: &Path, enabled: bool) -> Result<(PathBuf, PathBuf, References)> {
     let cache = crate::settings::cache_dir(root);
-    let release = cache.join(format!(
-        "{:x}",
-        Sha256::digest(serde_json::to_vec(&plan.release)?)
-    ));
-    Ok((cache, release))
+    let refs = References::capture(plan, root, enabled)?;
+    let key = if refs.empty() {
+        format!("{:x}", Sha256::digest(serde_json::to_vec(&plan.release)?))
+    } else {
+        format!(
+            "ref-v1-{:x}",
+            Sha256::digest(serde_json::to_vec(&(&plan.release, &refs))?)
+        )
+    };
+    let release = cache.join(key);
+    Ok((cache, release, refs))
+}
+
+pub(super) fn activation_check(plan: &Plan, root: &Path) -> Result<impl FnOnce() -> Result<()>> {
+    let refs = References::capture(plan, root, reference::enabled()?)?;
+    Ok(move || refs.check())
 }
 
 /// Keep a transient local package usable after its staging directory goes
 /// away. Stable object paths also make repeated imports share one installation.
+/// Reference mode requires large symlink targets to outlive the package.
 pub fn pin_local_release(plan: &mut Plan, root: &Path) -> Result<()> {
     let objects = crate::settings::cache_dir(root).join("objects");
     fs::create_dir_all(&objects)?;
+    let refs = References::capture(plan, root, reference::enabled()?)?;
     let mut release = plan.release.clone();
-    for item in release.values_mut() {
+    for (role, item) in &mut release {
         ensure!(!remote(&item.source), "expected a local artifact");
-        let file = fetch(root, &objects, item)?.canonicalize()?;
+        let file = match refs.source(role) {
+            Some(path) if path.is_symlink() => path.canonicalize()?,
+            _ => fetch(root, &objects, item)?.canonicalize()?,
+        };
         item.source = file.to_str().context("invalid object path")?.to_owned();
     }
     plan.release = release;
@@ -261,32 +283,47 @@ pub fn prepare_release(plan: &Plan, root: &Path) -> Result<()> {
     if plan.release.is_empty() {
         return Ok(());
     }
-    let (cache, release) = release_paths(plan, root)?;
+    install_release(plan, root, reference::enabled()?)
+}
+
+fn install_release(plan: &Plan, root: &Path, enabled: bool) -> Result<()> {
+    let (cache, release, refs) = layout(plan, root, enabled)?;
     if !release.is_dir() {
         let objects = cache.join("objects");
         fs::create_dir_all(&objects)?;
-        let mut installed = Vec::with_capacity(plan.release.len());
+        let stage = tempfile::tempdir_in(&cache)?;
         for (path, obj) in &plan.release {
             ensure!(
                 !path.as_os_str().is_empty()
-                    && path.components().all(|c| matches!(c, Component::Normal(_))),
+                    && path.components().all(|c| matches!(c, Component::Normal(_)))
+                    && !path
+                        .ancestors()
+                        .skip(1)
+                        .any(|parent| plan.release.contains_key(parent)),
                 "invalid artifact path"
             );
-            installed.push((path, fetch(root, &objects, obj)?));
-        }
-        let stage = tempfile::tempdir_in(&cache)?;
-        for (path, object) in installed {
             let dest = stage.path().join(path);
             fs::create_dir_all(dest.parent().context("missing parent")?)?;
-            fs::hard_link(object, dest)?;
+            if let Some(source) = refs.source(path) {
+                let digest = copy_digest(fs::File::open(source)?, &mut io::sink())?;
+                ensure!(
+                    digest == obj.sha256,
+                    "artifact digest mismatch: {}",
+                    path.display()
+                );
+                std::os::unix::fs::symlink(source, dest)?;
+            } else {
+                fs::hard_link(fetch(root, &objects, obj)?, dest)?;
+            }
         }
+        refs.check()?;
         if let Err(e) = fs::rename(stage.path(), &release) {
             if !release.is_dir() {
                 return Err(e.into());
             }
         }
     }
-    Ok(())
+    refs.check()
 }
 /// Install a release and resolve the command and options used by a package profiler.
 pub fn prepare_worker(plugin: &Plugin, plan: &Plan, root: &Path) -> Result<(Plugin, Plan)> {
@@ -328,7 +365,7 @@ pub(super) fn materialize_with_source(
     if plan.release.is_empty() {
         return Ok((plugin, plan, source));
     }
-    let (_, release) = release_paths(&plan, root)?;
+    let (_, release, _) = release_paths(&plan, root)?;
     let release = release.canonicalize()?;
     plugin.program = PathBuf::from(resolve(&plugin.program.to_string_lossy(), &release)?);
     for arg in plugin
@@ -407,7 +444,7 @@ mod tests {
             pin_local_release(&mut plan, root.path())?;
             drop(stage);
             prepare_release(&plan, root.path())?;
-            let (_, path) = release_paths(&plan, root.path())?;
+            let (_, path, _) = release_paths(&plan, root.path())?;
             assert_eq!(fs::read(path.join("input"))?, b"weights");
             installed.push(path);
         }
@@ -427,7 +464,7 @@ mod tests {
                 "program_source": {"format": "f", "graph": "@release/native.bin"}},
         }))
         .unwrap();
-        let (_, release) = release_paths(&plan, root.path()).unwrap();
+        let (_, release, _) = release_paths(&plan, root.path()).unwrap();
         fs::create_dir_all(&release).unwrap();
         let release = release.canonicalize().unwrap();
         let graph = release.join("native.bin").to_string_lossy().into_owned();

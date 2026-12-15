@@ -36,7 +36,19 @@ tar -xzf "dist/$name.tar.gz" -C "$work"
     "$name/bin/muxrt" prepare catalog.json p | jq -e '.[0].before=="local" and .[0].after=="installed"'
     rm input.bin
     "$name/bin/muxrt" prepare catalog.json | jq -e '.[0].before=="installed" and .[0].after=="installed"'
-    unset MUXRT_CACHE
+    # Large local data may be referenced. An old catalog must reject a
+    # same-size overwrite even when the previous view still exists.
+    truncate -s 16777216 input.bin
+    digest=$(sha256sum input.bin | cut -d' ' -f1)
+    jq --arg sha "$digest" '.plans[0].release["input.bin"].sha256=$sha' catalog.json >large.json
+    export MUXRT_LOCAL_STORAGE=reference
+    "$name/bin/muxrt" prepare large.json | jq -e '.[0].after=="installed"'
+    test -L "$MUXRT_CACHE"/ref-*/input.bin
+    test ! -e "$MUXRT_CACHE/objects/$digest-r"
+    printf x | dd of=input.bin conv=notrunc status=none
+    if "$name/bin/muxrt" prepare large.json 2>log; then exit 1; fi
+    grep -F 'artifact digest mismatch' log
+    unset MUXRT_LOCAL_STORAGE MUXRT_CACHE
     mkdir checkpoint
     for p in "$name"/plugins/*/plugin.json; do
         jq '.matches // {architectures:[.architecture],model_type,hidden_size:0}' "$p" >checkpoint/config.json

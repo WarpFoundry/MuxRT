@@ -1,5 +1,5 @@
 //! Observe the availability of installed releases and their source objects.
-use super::{object_key, release_paths, remote};
+use super::{object_key, release_paths, remote, References};
 use anyhow::Result;
 use contracts::{Catalog, Plan, ReleaseAvailability};
 use std::{
@@ -10,16 +10,23 @@ use std::{
 /// Read-only description of cache paths. Sampling opens no model or network connection.
 pub struct ReleaseProbe {
     directory: PathBuf,
+    references: References,
     files: Vec<(Option<PathBuf>, Option<PathBuf>)>,
 }
 
 impl ReleaseProbe {
     pub fn new(plan: &Plan, root: &Path) -> Result<Self> {
-        let (cache, directory) = release_paths(plan, root)?;
-        Ok(Self::from_paths(plan, &cache, root, directory))
+        let (cache, directory, references) = release_paths(plan, root)?;
+        Ok(Self::from_paths(plan, &cache, root, directory, references))
     }
 
-    fn from_paths(plan: &Plan, cache: &Path, root: &Path, directory: PathBuf) -> Self {
+    fn from_paths(
+        plan: &Plan,
+        cache: &Path,
+        root: &Path,
+        directory: PathBuf,
+        references: References,
+    ) -> Self {
         let objects = cache.join("objects");
         let files = plan
             .release
@@ -31,13 +38,20 @@ impl ReleaseProbe {
                 )
             })
             .collect();
-        Self { directory, files }
+        Self {
+            directory,
+            files,
+            references,
+        }
     }
 
     pub fn sample(&self) -> ReleaseAvailability {
         use ReleaseAvailability::*;
         if self.files.is_empty() {
             return Unmanaged;
+        }
+        if self.references.check().is_err() {
+            return Unavailable;
         }
         if self.directory.is_dir() {
             return Installed;
@@ -72,13 +86,19 @@ impl ReleaseProbes {
         let mut probes = Vec::new();
         let mut by_release = HashMap::new();
         for plan in &catalog.plans {
-            let (cache, directory) = release_paths(plan, root)?;
+            let (cache, directory, references) = release_paths(plan, root)?;
             let index = match by_release.entry(directory) {
                 Entry::Occupied(entry) => *entry.get(),
                 Entry::Vacant(entry) => {
                     let index = probes.len();
                     probes.push((
-                        ReleaseProbe::from_paths(plan, &cache, root, entry.key().clone()),
+                        ReleaseProbe::from_paths(
+                            plan,
+                            &cache,
+                            root,
+                            entry.key().clone(),
+                            references,
+                        ),
                         None,
                     ));
                     entry.insert(index);

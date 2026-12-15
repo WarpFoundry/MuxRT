@@ -31,6 +31,7 @@ struct Block {
 class Decoder : public llm::Generation {
     Shape s;
     bool correct_prefill;
+    muxrt::cuda::AttentionPlan attention_plan;
     PrefillTuning<Shape::batch> tuning;
     std::ifstream yield_hint;
     struct Saved : llm::PrefillState {
@@ -65,6 +66,8 @@ public:
                 plan.at("chunk") == s.chunk, "unsupported deployment profile");
         if (const char* page = std::getenv("MUXRT_WORKER_YIELD_PAGE"))
             yield_hint.open(page, std::ios::binary);
+        check(s.dim==64 ? attention_plan.prepare<64>(s.heads,s.kv,s.page)
+                        : attention_plan.prepare<128>(s.heads,s.kv,s.page));
         Uploads uploads;
         auto load = [&](const std::string& name) -> Weight* {
             const auto& tensor = cp.get(name);
@@ -133,6 +136,14 @@ public:
         info["page_tokens"] = Shape::page;
         info["weights"] = s.compressed ? "compressed-tensors-w8-channel" : s.w8 ? "dense-w8-row-v1" : "BF16";
         if (!s.bf16_projections.empty()) info["bf16_projections"] = s.bf16_projections;
+        const auto& policy=attention_plan;
+        if (policy.group>1) {
+            info["attention_plan"]={{"heads_per_block",policy.group},{"unroll",policy.unroll},
+                {"min_tokens",policy.min_tokens},{"sms",policy.profile.sms},
+                {"blocks_per_sm",policy.profile.blocks_per_sm},
+                {"registers_per_thread",policy.profile.registers_per_thread},
+                {"shared_bytes",policy.profile.shared_bytes}};
+        }
         return info;
     }
 
@@ -168,9 +179,9 @@ public:
         };
         project(Site::Qkv,{b.q.to(q,qd),b.k.to(k,kd),b.v.to(v,kd)},x,h,false,b.input);
         heads(unsigned(&b-layers.data()),q,k,v,b.q_norm,b.k_norm,positions,n);
-        auto attend = s.dim == 64 ? muxrt::cuda::paged_attention<64> : muxrt::cuda::paged_attention<128>;
+        auto attend = s.dim == 64 ? muxrt::cuda::planned_attention<64> : muxrt::cuda::planned_attention<128>;
         check(attend(positions, pages, s.page, q, k, v, b.keys, b.values, attention,
-                     n, s.heads, s.kv, nullptr));
+                     n, s.heads, s.kv, nullptr, attention_plan));
         // KV is complete. In the final layer only the last hidden row
         // feeds a single sequence's readout. Keep one full tensor tile
         // so trimming cannot move a projection to scalar arithmetic.

@@ -1,6 +1,7 @@
 #include <muxrt/paged_attention.cuh>
 #include <cassert>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <stdexcept>
 
@@ -40,6 +41,37 @@ void verify() {
     check(launch(0,48,H));
     check(launch(48,13,H));
     check(cudaDeviceSynchronize());
+    // Replay the same interleaved turns with the worker's hardware plan.
+    muxrt::cuda::AttentionPlan plan;
+    check(plan.prepare<D>(H,K,W));
+    const unsigned expected=W!=16 ? 1 : H==16 || H==8 ? 4 : H/K;
+    assert(plan.group==expected);
+    if (expected>1) {
+        assert(plan.profile.sms>0 && plan.profile.blocks_per_sm>0 && plan.min_tokens>=4);
+        assert(plan.unroll==2 || plan.unroll==4);
+    }
+    auto actual=managed<float>(N*H*D);
+    auto replay = [&](int begin,int count) {
+        check(muxrt::cuda::planned_attention<D>(pos+begin,ids,W,q+begin*H*D,k+begin*K*D,v+begin*K*D,
+                kp,vp,actual+begin*H*D,count,H,K,nullptr,plan));
+    };
+    for (unsigned variant : {0u,2u,4u}) {
+        if (variant) {
+            plan.unroll=variant;
+            plan.min_tokens=4;
+        }
+        check(cudaMemset(kp,0xff,8*W*K*D*sizeof(float)));
+        check(cudaMemset(vp,0xff,8*W*K*D*sizeof(float)));
+        check(cudaMemset(actual,0xff,N*H*D*sizeof(float)));
+        replay(0,48);
+        replay(48,12);
+        replay(60,1);
+        check(cudaDeviceSynchronize());
+        assert(!std::memcmp(out,actual,N*H*D*sizeof(float)));
+    }
+    check(plan.prepare<D>(H,K,12));
+    assert(plan.group==1 && !plan.profile.blocks_per_sm);
+    check(cudaFree(actual));
     // Reset both pools and replay every token individually. This exercises
     // two independent page tables, including boundaries and odd tails.
     auto single = managed<float>(N*H*D);
@@ -82,9 +114,18 @@ void verify() {
 }
 
 int main() {
+    using muxrt::cuda::AttentionPlan;
+    assert(AttentionPlan::grouping(16,0)==1);
+    assert(AttentionPlan::grouping(3,2)==1);
+    assert(AttentionPlan::grouping(10,2)==1);
+    assert(AttentionPlan::grouping(16,8)==2);
+    assert(AttentionPlan::grouping(9,3)==3);
+    assert(AttentionPlan::grouping(32,8)==4);
     verify<64,12>();
     verify<64,16>();
     verify<64,16,8>();
+    verify<64,16,6>();
+    verify<128,16>();
     verify<128,16,16>();
     verify<128,16,6>();
     verify<128,16,8>();

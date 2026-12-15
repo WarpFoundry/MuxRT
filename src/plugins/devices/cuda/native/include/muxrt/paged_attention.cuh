@@ -2,8 +2,10 @@
 // All launch arguments are device views owned by the calling instance.
 #pragma once
 #include <cuda_runtime.h>
+#include <muxrt/launch_profile.hpp>
 #include <math_constants.h>
 #include <cstdint>
+#include <initializer_list>
 
 namespace muxrt::cuda {
 struct Position {
@@ -36,7 +38,7 @@ inline constexpr unsigned attention_rows = Dim <= 512 ? 16 : Dim <= 1024 ? 8 : 1
 
 // Reuse one key and value across adjacent query heads of the same KV
 // group. Keep the same 16 prefix partitions and FP32 reduction order.
-template<int Dim,int Group>
+template<int Dim,int Group,int Unroll=4>
 __global__ void grouped(const Position* positions, const uint32_t* pages,
                         const float* query, const float* keys, const float* values,
                         uint32_t heads, float* output) {
@@ -51,7 +53,7 @@ __global__ void grouped(const Position* positions, const uint32_t* pages,
         peaks[h]=-CUDART_INF_F;
         for(int i=0;i<cols;++i) q[h][i]=query[base+h*Dim+32*i];
     }
-    #pragma unroll 4
+    #pragma unroll Unroll
     for(size_t t=warp;t<=pos.index;t+=tile) {
         const auto at=(slot(pages+pos.table,16,t)*heads+head)*Dim+lane;
         float k[cols],v[cols];
@@ -185,16 +187,67 @@ __global__ void attend(const Position* positions, const uint32_t* pages, uint32_
 }
 } // namespace detail
 
+// The decoder owns this plan for its device and model. Every candidate
+// uses the same 16-way FP32 reduction. Only KV reuse and unrolling vary.
+struct AttentionPlan {
+    unsigned group=1, unroll=0, min_tokens=0, dim=0;
+    LaunchProfile profile{};
+
+    static unsigned grouping(unsigned q, unsigned kv) {
+        if (!q || !kv || q%kv) return 1;
+        const unsigned ratio=q/kv;
+        for (unsigned g:{4u,3u,2u}) if (ratio%g==0) return g;
+        return 1;
+    }
+
+private:
+    template<int Dim,int Group>
+    cudaError_t select(unsigned q) {
+        LaunchProfile full, compact;
+        auto rc=full.inspect(detail::grouped<Dim,Group,4>,512);
+        if (rc!=cudaSuccess) return rc;
+        rc=compact.inspect(detail::grouped<Dim,Group,2>,512);
+        if (rc!=cudaSuccess) return rc;
+        if (!full.blocks_per_sm && !compact.blocks_per_sm) return cudaSuccess;
+        // Prefer the longer unroll when it costs no resident blocks.
+        unroll=compact.blocks_per_sm>full.blocks_per_sm ? 2 : 4;
+        profile=unroll==2 ? compact : full;
+        group=Group;
+        dim=Dim;
+        // Wait for enough work to supply one block per SM. Retain the
+        // original crossover for four-head groups on larger devices.
+        const unsigned per_token=q/Group;
+        min_tokens=(profile.sms+per_token-1)/per_token;
+        if (min_tokens<4) min_tokens=4;
+        if (Group==4 && min_tokens>16) min_tokens=16;
+        return cudaSuccess;
+    }
+
+public:
+    template<int Dim>
+    cudaError_t prepare(unsigned q, unsigned kv, unsigned width) {
+        static_assert(Dim==64 || Dim==128);
+        *this={};
+        if (width!=16) return cudaSuccess;
+        switch (grouping(q,kv)) {
+        case 4: return select<Dim,4>(q);
+        case 3: return select<Dim,3>(q);
+        case 2: return select<Dim,2>(q);
+        default: return cudaSuccess;
+        }
+    }
+};
+
 // Q and output are [tokens, q_heads, Dim]. K and V are [tokens, kv_heads, Dim].
 // Pools are [pages, width, kv_heads, Dim]. The caller supplies unique new slots,
 // valid page IDs for every visible prefix and a position below UINT32_MAX.
 // Synchronize the stream before committing, discarding or reusing the rows.
 template<int Dim>
-cudaError_t paged_attention(const Position* positions, const uint32_t* pages, uint32_t width,
+cudaError_t planned_attention(const Position* positions, const uint32_t* pages, uint32_t width,
                             const float* query, const float* keys, const float* values,
                             float* k_pool, float* v_pool, float* output,
                             uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
-                            cudaStream_t stream = nullptr) {
+                            cudaStream_t stream, const AttentionPlan& plan) {
     static_assert(Dim > 0 && Dim % 32 == 0);
     if (!tokens || !width || !q_heads || !kv_heads || q_heads % kv_heads ||
         !positions || !pages || !query || !keys || !values || !k_pool || !v_pool || !output)
@@ -211,14 +264,33 @@ cudaError_t paged_attention(const Position* positions, const uint32_t* pages, ui
     const auto status = cudaGetLastError();
     if (status != cudaSuccess) return status;
     if constexpr (Dim==64 || Dim==128) {
-        if (tokens>=16 && width==16 && (q_heads/kv_heads)%4==0) {
-            detail::grouped<Dim,4><<<dim3(tokens,q_heads/4),dim3(32,16),0,stream>>>(
-                positions,pages,query,k_pool,v_pool,kv_heads,output);
-            return cudaGetLastError();
+        if (width==16 && plan.dim==Dim && tokens>=plan.min_tokens &&
+            plan.group>1 && (q_heads/kv_heads)%plan.group==0) {
+            auto launch=[&](auto kernel) {
+                kernel<<<dim3(tokens,q_heads/plan.group),dim3(32,16),0,stream>>>(
+                    positions,pages,query,k_pool,v_pool,kv_heads,output);
+                return cudaGetLastError();
+            };
+            switch (plan.group) {
+            case 4: return launch(plan.unroll==2 ? detail::grouped<Dim,4,2> : detail::grouped<Dim,4>);
+            case 3: return launch(plan.unroll==2 ? detail::grouped<Dim,3,2> : detail::grouped<Dim,3>);
+            case 2: return launch(plan.unroll==2 ? detail::grouped<Dim,2,2> : detail::grouped<Dim,2>);
+            }
         }
     }
     detail::attend<Dim><<<dim3(tokens, q_heads), dim3(32, detail::attention_rows<Dim>), 0, stream>>>(
         positions, pages, width, query, k_pool, v_pool, kv_heads, output);
     return cudaGetLastError();
+}
+
+// Preserve the standalone entry point and its original static policy.
+template<int Dim>
+cudaError_t paged_attention(const Position* positions, const uint32_t* pages, uint32_t width,
+                            const float* query, const float* keys, const float* values,
+                            float* k_pool, float* v_pool, float* output,
+                            uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
+                            cudaStream_t stream = nullptr) {
+    return planned_attention<Dim>(positions,pages,width,query,keys,values,k_pool,v_pool,output,
+                                  tokens,q_heads,kv_heads,stream,AttentionPlan{4,4,16,Dim});
 }
 } // namespace muxrt::cuda

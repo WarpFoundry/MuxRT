@@ -41,6 +41,14 @@ class CudaFixedPool final : public FixedDeviceMemory, public ProgramMemory {
     }
 
 public:
+    // Inspectors count live allocations before a CUDA context exists. The
+    // actual grant is checked against measured context usage in prepare().
+    static uint64_t resident_mib(uint64_t bytes) {
+        constexpr uint64_t MiB = 1u << 20;
+        constexpr uint64_t context = 192, outside = 192, rounding = 32, alignment = 32;
+        return bytes / MiB + (bytes % MiB != 0) + context + outside + rounding + alignment;
+    }
+
     ~CudaFixedPool() override {
         for (auto* p : taken) cudaFreeAsync(p, 0);
         if (pool) {

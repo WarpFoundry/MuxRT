@@ -67,7 +67,10 @@ The native generation runner owns two sessions, 1,024 positions per session,
 16-token pages and up to 256 prompt tokens per session per step. The attention kernel receives
 a packed page-ID view. Decode batches can contain two requests. The shared
 scheduler owns admission and can reduce concurrency. The CUDA worker reserves
-weight bytes, both cache planes for every layer and 768 MiB of headroom. The
+the weights it loads, both cache planes for every layer, full-width prefill
+buffers, projection scratch, sampling and page metadata. A tied output head
+uses the embedding allocation even when serialized twice. The CUDA adapter
+adds allowances for context, driver, pool rounding and alignment. The
 CPU reservation describes the worker, excluding the client and disk cache.
 
 ### Execution paths

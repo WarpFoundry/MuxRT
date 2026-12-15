@@ -2,6 +2,7 @@
 // every required shape before any device launch, even for cached packages.
 #pragma once
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -34,6 +35,18 @@ struct Shape {
     unsigned q_size() const { return heads * dim; }
     unsigned kv_size() const { return kv * dim; }
     size_t cache_elements() const { return size_t(context) * sessions * kv_size(); }
+
+    static constexpr size_t batch = size_t(chunk) * sessions;
+    size_t scratch_elements() const { return 2 * batch * std::max({hidden, q_size(), inner}); }
+
+    // The decoder allocates every turn buffer at load, including both prefill rows.
+    size_t workspace_bytes() const {
+        const auto activations = 2 * batch * (hidden + q_size() + kv_size() + inner);
+        const auto pages = sessions * context / page;
+        // Each token has a token ID and a pair of page-table coordinates.
+        return (activations + vocab) * sizeof(float) + scratch_elements() * sizeof(uint16_t)
+            + (3 * batch + pages) * sizeof(uint32_t) + sizeof(uint64_t);
+    }
 
     Shape(const Json& config, const Json& plugin)
         : hidden(dimension(config.at("hidden_size"))),
@@ -155,9 +168,12 @@ public:
                 "missing or incompatible tensor " + name);
         return it->second;
     }
-    Json describe() const {
+    template<class Capacity> Json describe(Capacity capacity) const {
         const auto kv = shape.cache_elements() * 2 * sizeof(float) * shape.layers;
-        const auto mib = ((weight_bytes + kv + 1048575) >> 20) + 768;
+        // Some tied checkpoints also serialize the output head. Decoder
+        // aliases the embedding in that case and never allocates the copy.
+        const auto duplicate = shape.tied && tensors.count("lm_head.weight") ? get("lm_head").bytes : 0;
+        const auto mib = capacity(weight_bytes - duplicate + kv + shape.workspace_bytes());
         return {{"files", files}, {"target", {
             {"max_sessions", Shape::sessions}, {"context", Shape::context}, {"chunk", Shape::chunk},
             {"step_batch", {{"generate", Shape::sessions}}},

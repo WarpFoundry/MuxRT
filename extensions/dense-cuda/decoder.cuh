@@ -25,7 +25,9 @@ class Decoder : public llm::Generation {
     DecodeGraph graph[Shape::sessions];
     muxrt::cuda::Position* positions;
     uint32_t* pages;
-    static constexpr unsigned batch = Shape::chunk * Shape::sessions;
+    static constexpr unsigned batch = Shape::batch;
+    static_assert(sizeof(Weight) == 2 && sizeof(Choice) == 8 && sizeof(int) == 4 &&
+                  sizeof(muxrt::cuda::Position) == 8, "update Shape::workspace_bytes");
 public:
     template<class Weights>
     Decoder(ProgramMemory& pool, const Weights& cp, const Json& plan, bool correct=true)
@@ -74,8 +76,7 @@ public:
         attention = buffer(batch*s.q_size());
         gate = buffer(batch*s.inner);
         up = buffer(batch*s.inner);
-        scratch = static_cast<Weight*>(pool.take(batch*std::max({s.hidden,s.q_size(),s.inner})*
-                                                  2*sizeof(Weight), "projection scratch"));
+        scratch = static_cast<Weight*>(pool.take(s.scratch_elements()*sizeof(Weight), "projection scratch"));
         scores = buffer(s.vocab);
         winner = static_cast<Choice*>(pool.take(sizeof(Choice), "greedy token"));
         tokens = static_cast<int*>(pool.take(batch*sizeof(int), "tokens"));

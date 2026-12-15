@@ -1,12 +1,13 @@
 #pragma once
 #include "bf16_prefill.cuh"
+#include <type_traits>
 
 namespace muxrt::cuda::bf16_detail {
 // Normalize eight logical KV pages together. Stage keys and values
 // successively in the same shared tile, preserving arbitrary page IDs.
-template<int Group, class Output>
+template<int Group, class Output, class Query>
 __global__ void span128(const Position* pos, const uint32_t* ids,
-                        const float* query, const B* keys, const B* values,
+                        const Query* query, const B* keys, const B* values,
                         Output* output, unsigned count, unsigned heads, unsigned boundary) {
     constexpr int D=128;
     const unsigned lane=threadIdx.x%32, g=lane/4, c=lane%4*2;
@@ -29,19 +30,35 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
     for(int i=0;i<8;++i) for(int j=0;j<4;++j) {
         const unsigned t=g+j%2*8;
         const auto offset=(row+min(t,valid-1))*stride+h*D+i*16+j/2*8+c;
-        q[i].x[j]=pair(query[offset],query[offset+1]);
+        if constexpr (std::is_same_v<Query,B>)
+            memcpy(&q[i].x[j],query+offset,sizeof(unsigned));
+        else q[i].x[j]=pair(query[offset],query[offset+1]);
     }
-    __shared__ B tile[128][D+8];
+    __shared__ B tile[128][D];
+    // XOR the 16-byte vector index with the low three row bits. This
+    // spreads ldmatrix accesses across banks without padding each row.
+    auto cell=[&](unsigned r,unsigned d){return &tile[r][d^((r%8)*8)];};
     float peak[2]={-CUDART_INF_F,-CUDART_INF_F}, sum[2]={};
     for(unsigned remaining=(end-1)/128+1;remaining;--remaining) {
         const unsigned base=(remaining-1)*128;
+        const unsigned table=start.table+base/16;
+        // A half-warp loads eight channels per lane. Cover each page in
+        // two passes and reuse the same page IDs for keys and values.
+        const unsigned within=threadIdx.x/16;
+        const unsigned column=threadIdx.x%16*8;
+        const unsigned last_page=(end-1-base)/16;
+        unsigned pages[8];
+        #pragma unroll
+        for(unsigned p=0;p<8;++p) pages[p]=ids[table+min(p,last_page)];
         auto stage=[&](const B* pool) {
             #pragma unroll
-            for(unsigned i=threadIdx.x;i<128*D/8;i+=Group*32) {
-                const unsigned r=i/16, d=i%16*8, t=base+r;
-                const size_t page=ids[start.table+min(t,end-1)/16];
-                const size_t offset=((page*16+t%16)*heads+kh)*D+d;
-                __pipeline_memcpy_async(&tile[r][d],pool+offset,16,t>=end ? 16u : 0u);
+            for(unsigned p=0;p<8;++p) {
+                size_t offset=((size_t(pages[p])*16+within)*heads+kh)*D+column;
+                #pragma unroll
+                for(unsigned t=0;t<16;t+=8) {
+                    const unsigned r=p*16+within+t;
+                    __pipeline_memcpy_async(cell(r,column),pool+offset+t*heads*D,16,base+r>=end?16u:0u);
+                }
             }
             __pipeline_commit();
         };
@@ -51,7 +68,7 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
         F scores[16]={};
         #pragma unroll
         for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
-            auto key=read<false>(&tile[j*8+lane%8][i*16+(lane/8%2)*8]);
+            auto key=read<false>(cell(j*8+lane%8,i*16+(lane/8%2)*8));
             dot(scores[j],q[i],key);
         }
         __syncthreads();
@@ -93,7 +110,7 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
         __syncthreads();
         #pragma unroll
         for(int i=0;i<8;++i) for(int j=0;j<16;++j) {
-            auto value=read<true>(&tile[i*16+lane%16][j*8]);
+            auto value=read<true>(cell(i*16+lane%16,j*8));
             dot(acc[j],weights[i],value);
         }
         __syncthreads();
@@ -110,12 +127,12 @@ __global__ void span128(const Position* pos, const uint32_t* ids,
 namespace muxrt::cuda {
 // One or two contiguous turns with 128-wide heads and 16-token pages.
 // A nonzero boundary gives the first row of the second turn.
-// K/V already contain the turn. Queries are FP32. Outputs may round directly to BF16.
+// K/V already contain the turn. Queries may be BF16 or FP32. Outputs may round directly to BF16.
 // Dot products consume BF16 queries and BF16 unnormalized probabilities.
 // The 128-key reduction order differs from the page-at-a-time kernel.
-template<class Output=float>
+template<class Output=float, class Query=float>
 inline cudaError_t bf16_span_prefill(const Position* positions, const uint32_t* pages,
-                                     const float* query, const __nv_bfloat16* keys,
+                                     const Query* query, const __nv_bfloat16* keys,
                                      const __nv_bfloat16* values, Output* output,
                                      uint32_t tokens, uint32_t q_heads, uint32_t kv_heads,
                                      cudaStream_t stream=nullptr, uint32_t boundary=0) {

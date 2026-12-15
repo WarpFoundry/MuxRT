@@ -118,19 +118,23 @@ void verify(unsigned start,unsigned n) {
 // Compare one combined grid with isolated launches on disjoint, reversed
 // page tables. Include partial tiles at the row and causal boundaries.
 void verify_pair(unsigned boundary, unsigned second) {
-    constexpr unsigned H=8,K=2,D=128,stride=H*D,pages=32;
+    constexpr unsigned H=8,K=2,D=128,stride=H*D,pages=128;
     unsigned n=boundary+second;
     auto pos=alloc<Position>(n);
     auto ids=alloc<uint32_t>(pages);
     auto q=alloc<float>(n*stride);
     auto k=alloc<B>(pages*16*K*D);
     auto v=alloc<B>(pages*16*K*D);
+    auto packed=alloc<B>(n*stride);
     auto expected=alloc<B>(n*stride);
     auto actual=alloc<B>(n*stride);
     for(unsigned i=0;i<pages;++i) ids[i]=pages-i-1;
     for(unsigned i=0;i<n;++i)
         pos[i]=i<boundary ? Position{0,17+i} : Position{pages/2,31+i-boundary};
-    for(unsigned i=0;i<n*stride;++i) q[i]=sinf(0.014f*i);
+    for(unsigned i=0;i<n*stride;++i) {
+        q[i]=sinf(0.014f*i);
+        packed[i]=B(q[i]);
+    }
     for(unsigned i=0;i<pages*16*K*D;++i) {
         k[i]=B(cosf(i*0.0103f));
         v[i]=B(sinf(i*0.0391f));
@@ -144,7 +148,17 @@ void verify_pair(unsigned boundary, unsigned second) {
     check(cudaDeviceSynchronize());
     if(std::memcmp(expected,actual,n*stride*sizeof(B)))
         throw std::runtime_error("combined grid changed causal attention");
-    for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)k,(void*)v,(void*)expected,(void*)actual})
+    check(bf16_span_prefill(pos,ids,packed,k,v,actual,n,H,K,nullptr,boundary));
+    check(cudaDeviceSynchronize());
+    if(std::memcmp(expected,actual,n*stride*sizeof(B)))
+        throw std::runtime_error("packed queries changed attention");
+    for (unsigned last : {boundary-1,n-1}) {
+        check(bf16_span_prefill(pos+last,ids,packed+last*stride,k,v,actual,1,H,K));
+        check(cudaDeviceSynchronize());
+        if(std::memcmp(expected+last*stride,actual,stride*sizeof(B)))
+            throw std::runtime_error("terminal query changed attention");
+    }
+    for(void* p:{(void*)pos,(void*)ids,(void*)q,(void*)packed,(void*)k,(void*)v,(void*)expected,(void*)actual})
         check(cudaFree(p));
 }
 
@@ -153,6 +167,7 @@ int main() {
     verify_pair(124,119);
     verify_pair(128,192);
     verify_pair(207,64);
+    verify_pair(960,960);
     for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
         verify<128,false,true,false,true>(start,1);
     verify<128,false,false,true>(0,1);

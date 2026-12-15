@@ -5,25 +5,25 @@
 #include <type_traits>
 
 namespace muxrt::cuda::bf16_detail {
-// Each CTA handles one partition of a KV head. Four warps reuse its
+// Each CTA handles one partition of a KV head. Two or four warps reuse its
 // staged pages. Only the final segment writes the current cache entry.
-template<unsigned Parts>
+template<unsigned Parts,unsigned Group=4>
 __global__ void partial(const Position* pos,const uint32_t* ids,const float* query,
                         B* keys,B* values,const float* k,const float* v,float* parts) {
     constexpr unsigned D=128;
     const unsigned row=blockIdx.z;
     pos+=row;
-    query+=row*gridDim.y*4*D;
+    query+=row*gridDim.y*Group*D;
     k+=row*gridDim.y*D;
     v+=row*gridDim.y*D;
-    parts+=row*gridDim.y*4*8*132;
+    parts+=row*gridDim.y*Group*8*132;
     const unsigned end=pos->index+1;
     const unsigned tiles=(end+127)/128;
     const unsigned width=(tiles+Parts-1)/Parts;
     const unsigned first=blockIdx.x*width;
     if(first>=tiles) return;
     unsigned lane=threadIdx.x%32,c=lane%4*2;
-    unsigned h=blockIdx.y*4+threadIdx.x/32;
+    unsigned h=blockIdx.y*Group+threadIdx.x/32;
     // XOR eight-channel groups within each row to keep aligned 16-byte copies without padding.
     __shared__ B tile[128][D];
     auto cell=[&](unsigned r,unsigned d){return &tile[r][d^((r%8)*8)];};
@@ -43,7 +43,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         for(unsigned i=0;i<8;++i) page_ids[i]=ids[pos->table+min(base+i*16,end-1)/16];
         auto stage=[&](B* pool,const float* current) {
             #pragma unroll
-            for(unsigned i=threadIdx.x;i<128*D/8;i+=128) {
+            for(unsigned i=threadIdx.x;i<128*D/8;i+=Group*32) {
                 unsigned r=i/16,d=i%16*8,t=base+r;
                 size_t page=page_ids[r/16];
                 size_t offset=((page*16+t%16)*gridDim.y+blockIdx.y)*D+d;
@@ -52,11 +52,14 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
             }
             __pipeline_commit();
             if(end-1-base<128) {
-                unsigned t=end-1,d=threadIdx.x;
+                unsigned t=end-1;
                 size_t page=ids[pos->table+t/16];
-                B x=B(current[blockIdx.y*D+d]);
-                pool[((page*16+t%16)*gridDim.y+blockIdx.y)*D+d]=x;
-                *cell(t-base,d)=x;
+                #pragma unroll
+                for(unsigned d=threadIdx.x;d<D;d+=Group*32) {
+                    B x=B(current[blockIdx.y*D+d]);
+                    pool[((page*16+t%16)*gridDim.y+blockIdx.y)*D+d]=x;
+                    *cell(t-base,d)=x;
+                }
             }
         };
         stage(keys,k);
@@ -105,7 +108,7 @@ __global__ void partial(const Position* pos,const uint32_t* ids,const float* que
         if constexpr (Parts==4) __syncthreads();
     }
     for(int step=2;step;step/=2) sum+=__shfl_xor_sync(0xffffffff,sum,step);
-    parts+=(blockIdx.x*gridDim.y*4+h)*132;
+    parts+=(blockIdx.x*gridDim.y*Group+h)*132;
     if(lane==0) parts[128]=peak*rsqrtf(float(D))+__logf(sum);
     if(lane<4) {
         #pragma unroll
@@ -168,14 +171,18 @@ __global__ void merge(const Position* pos,const float* parts,Output* out,Store s
 
 namespace muxrt::cuda {
 // One token per independent sequence with disjoint writable pages.
-// Four query heads per KV head, 128 channels and 16-token
+// Two or four query heads per KV head, 128 channels and 16-token
 // pages. Position indices must be within the provisioned context.
-inline constexpr size_t split_elements(unsigned kv) { return size_t(kv)*4*8*132; }
+template<unsigned Group=4>
+inline constexpr size_t split_elements(unsigned kv) {
+    static_assert(Group==2 || Group==4);
+    return size_t(kv)*Group*8*132;
+}
 
 // The same eight scratch slots per head support both policies.
 enum class DecodeSplit { by_width, fixed_eight };
 
-template<class Output=float,class Store=bf16_detail::ScalarStore>
+template<unsigned Group=4,class Output=float,class Store=bf16_detail::ScalarStore>
 inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,const float* query,
                                      const float* k,const float* v,__nv_bfloat16* keys,
                                      __nv_bfloat16* values,Output* out,unsigned kv,unsigned context,
@@ -184,15 +191,15 @@ inline cudaError_t bf16_split_decode(const Position* pos,const uint32_t* pages,c
                                      DecodeSplit policy=DecodeSplit::by_width) {
     if (!pos || !pages || !query || !k || !v || !keys || !values || !out || !parts ||
         !kv || kv>65535 || !context || context>1024 || !sequences || sequences>2 ||
-        elements<sequences*split_elements(kv))
+        elements<sequences*split_elements<Group>(kv))
         return cudaErrorInvalidValue;
     auto launch=[&](auto count) {
         constexpr unsigned parts_count=decltype(count)::value;
-        bf16_detail::partial<parts_count><<<dim3(std::min(parts_count,(context+127)/128),kv,sequences),128,0,stream>>>(
+        bf16_detail::partial<parts_count,Group><<<dim3(std::min(parts_count,(context+127)/128),kv,sequences),Group*32,0,stream>>>(
             pos,pages,query,keys,values,k,v,parts);
         auto status=cudaGetLastError();
         if(status!=cudaSuccess) return status;
-        bf16_detail::merge<parts_count><<<dim3(kv*4,sequences),128/Store::width,0,stream>>>(pos,parts,out,store);
+        bf16_detail::merge<parts_count><<<dim3(kv*Group,sequences),128/Store::width,0,stream>>>(pos,parts,out,store);
         return cudaGetLastError();
     };
     if (sequences==1 || policy==DecodeSplit::fixed_eight)

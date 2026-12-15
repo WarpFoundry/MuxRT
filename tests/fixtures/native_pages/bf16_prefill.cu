@@ -44,15 +44,15 @@ void verify(unsigned start,unsigned n) {
         values[i]=float(v[i]);
     }
     if constexpr (Split) {
-        static_assert(D==128 && !Correct && Rounded && H==4*K);
+        static_assert(D==128 && !Correct && Rounded && H==Group*K);
         if (n!=1) throw std::runtime_error("split fixture needs one token");
-        constexpr size_t elements=split_elements(K);
+        constexpr size_t elements=split_elements<Group>(K);
         auto parts=alloc<float>(elements);
         std::fill(parts,parts+elements,NAN);
         auto last=(ids[1+start/16]*16+start%16)*K*D;
         for (unsigned i=0;i<K*D;++i) k[last+i]=v[last+i]=B(NAN);
         auto launch=[&](unsigned context,size_t capacity) {
-            return bf16_split_decode(pos,ids,q,keys+last,values+last,k,v,out,K,context,parts,capacity);
+            return bf16_split_decode<Group>(pos,ids,q,keys+last,values+last,k,v,out,K,context,parts,capacity);
         };
         if (launch(1025,elements)!=cudaErrorInvalidValue ||
             launch(1024,elements-1)!=cudaErrorInvalidValue)
@@ -172,9 +172,10 @@ void verify_pair(unsigned boundary, unsigned second) {
 }
 
 // Peer completion must not change the attention reduction on a live row.
+template<unsigned Group>
 void verify_decode_width() {
-    constexpr unsigned K=2,H=4*K,D=128,T=1024;
-    constexpr size_t capacity=2*split_elements(K);
+    constexpr unsigned K=2,H=Group*K,D=128,T=1024;
+    constexpr size_t capacity=2*split_elements<Group>(K);
     auto pos=alloc<Position>(2);
     auto ids=alloc<uint32_t>(2*T/16);
     auto q=alloc<float>(2*H*D);
@@ -198,10 +199,10 @@ void verify_decode_width() {
     for(unsigned start:{0,127,128,511,512,639,640,767,768,895,896,1023}) {
         pos[0]={0,start};
         pos[1]={T/16,T-1-start};
-        check(bf16_split_decode(pos,ids,q,key,value,k,v,out,K,T,parts,capacity,nullptr,2,
+        check(bf16_split_decode<Group>(pos,ids,q,key,value,k,v,out,K,T,parts,capacity,nullptr,2,
                                 bf16_detail::ScalarStore{},DecodeSplit::fixed_eight));
         for(unsigned r=0;r<2;++r)
-            check(bf16_split_decode(pos+r,ids,q+r*H*D,key+r*K*D,value+r*K*D,
+            check(bf16_split_decode<Group>(pos+r,ids,q+r*H*D,key+r*K*D,value+r*K*D,
                                     k,v,single+r*H*D,K,T,parts,capacity));
         check(cudaDeviceSynchronize());
         if(std::memcmp(out,single,2*H*D*sizeof(float)))
@@ -215,7 +216,8 @@ void verify_decode_width() {
 }
 
 int main() {
-    verify_decode_width();
+    verify_decode_width<4>();
+    verify_decode_width<2>();
     verify_pair<16,2>(1,17);
     verify_pair<16,2>(31,721);
     verify_pair<16,2>(721,31);
@@ -233,7 +235,10 @@ int main() {
     verify_pair<32>(721,31);
     verify_pair<32>(384,384);
     for (unsigned start:{0,15,16,64,127,128,157,256,511,512,901,1023})
+    {
         verify<128,false,true,false,true>(start,1);
+        verify<128,false,true,false,true,2>(start,1);
+    }
     // Cross each 16-key dispatch boundary within a later 128-key span.
     // The preceding cached prefix is deliberately not page aligned.
     for(unsigned end=144;end<=256;end+=16)

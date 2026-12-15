@@ -14,7 +14,24 @@ T* managed(size_t n) {
     return ptr;
 }
 
+__global__ void pairs(Weight* output) {
+    unsigned i = blockIdx.x*blockDim.x + threadIdx.x;
+    const unsigned result = expand_pair(__byte_perm(i,0x43,0x4140));
+    memcpy(output+2*i,&result,sizeof(result));
+}
+
 int main() {
+    auto expanded = managed<Weight>(65536*2);
+    pairs<<<256,256>>>(expanded);
+    check(cudaDeviceSynchronize());
+    for (unsigned i=0; i<65536; ++i) {
+        for (unsigned lane=0; lane<2; ++lane) {
+            int byte = (i>>(8*lane))&255;
+            if (__bfloat162float(expanded[2*i+lane]) != float(byte<128 ? byte : byte-256))
+                throw std::runtime_error("incorrect signed byte expansion");
+        }
+    }
+    check(cudaFree(expanded));
     constexpr unsigned out=128, count=257;
     double error = 0;
     for (unsigned in : {576u,1024u}) {

@@ -46,6 +46,22 @@ __global__ void split(const float* x, B* dest, unsigned size, unsigned padded) {
     if constexpr (Correct) dest[padded+j] = __float2bfloat16(v-__bfloat162float(high));
 }
 
+// Given 0x43XX43YY, clear each sign bit of the INT8 codes XX and YY
+// to obtain two BF16 values in [128,255].
+// The mantissa contributes [0,127]. Subtract 128 for positive
+// codes or 256 for negative ones, recovering both signed bytes exactly.
+__device__ inline unsigned expand_pair(unsigned bytes) {
+    const auto values = bytes & 0xff7fff7fu;
+    const auto bias = bytes & 0xff80ff80u;
+    __nv_bfloat162 a,b;
+    memcpy(&a,&values,4);
+    memcpy(&b,&bias,4);
+    auto difference = __hsub2(a,b);
+    unsigned out;
+    memcpy(&out,&difference,4);
+    return out;
+}
+
 template<bool Correct, bool W8=false>
 __global__ void prefill(Projections group, const B* x,
                         unsigned in, unsigned count, bool residual) {
@@ -63,13 +79,14 @@ __global__ void prefill(Projections group, const B* x,
     wmma::fragment<wmma::accumulator,16,16,16,float> acc[2][2];
     for (auto& pair : acc)
         for (auto& item : pair) wmma::fill_fragment(item, 0.f);
-    // Double buffer 32 input columns. All copies are aligned 16-byte
+    // Double buffer 32 columns. Each copy uses aligned 8-byte or 16-byte
     // transactions. Commit an empty last group to drain the previous tile.
     constexpr unsigned pitch = 40;
     struct alignas(32) Stage {
         B high[64][pitch], low[Correct ? 64 : 2][pitch], weight[64][pitch];
     };
     __shared__ Stage stages[2];
+    __shared__ __align__(16) signed char codes[2][W8 ? 64 : 1][pitch];
     auto submit = [&](unsigned k) {
         if (k < in) {
             Stage& next = stages[k/32%2];
@@ -80,11 +97,7 @@ __global__ void prefill(Projections group, const B* x,
                 if constexpr (Correct) __pipeline_memcpy_async(&next.low[r][d], a+padded, 16);
                 const auto offset = size_t(col+r)*in+k+d;
                 if constexpr (W8) {
-                    signed char codes[8];
-                    memcpy(codes,projection.codes+offset,8);
-                    #pragma unroll
-                    for (unsigned i=0; i<8; ++i)
-                        next.weight[r][d+i] = __int2bfloat16_rn(int(codes[i]));
+                    __pipeline_memcpy_async(&codes[k/32%2][r][d],projection.codes+offset,8);
                 } else __pipeline_memcpy_async(&next.weight[r][d], w+offset, 16);
             }
         }
@@ -95,7 +108,23 @@ __global__ void prefill(Projections group, const B* x,
         submit(k+32);
         __pipeline_wait_prior(1);
         __syncthreads();
-        const Stage& current = stages[k/32%2];
+        Stage& current = stages[k/32%2];
+        if constexpr (W8) {
+            // Expand only the ready stage. The next tile can still be
+            // in flight while these values feed the current MMA.
+            const unsigned c = (threadIdx.x%4)*8;
+            #pragma unroll
+            for (unsigned r=threadIdx.x/4; r<64; r+=32) {
+                const uint2 word = *reinterpret_cast<const uint2*>(&codes[k/32%2][r][c]);
+                const auto vector = make_uint4(
+                    expand_pair(__byte_perm(word.x,0x43,0x4140)),
+                    expand_pair(__byte_perm(word.x,0x43,0x4342)),
+                    expand_pair(__byte_perm(word.y,0x43,0x4140)),
+                    expand_pair(__byte_perm(word.y,0x43,0x4342)));
+                *reinterpret_cast<uint4*>(&current.weight[r][c]) = vector;
+            }
+            __syncthreads();
+        }
         #pragma unroll
         for (int d=0; d<32; d+=16) {
             wmma::fragment<wmma::matrix_b,16,16,16,B,wmma::col_major> b[2];

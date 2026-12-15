@@ -99,7 +99,11 @@ prepare and run commands apply unchanged.
 
 The worker keeps codes and scales in the fixed GPU pool. Decode reads
 eight signed bytes per lane for 256-column aligned inputs. Prefill
-converts each staged tile to BF16 in shared memory. Both paths apply the
+asynchronously copies signed codes and activation tiles into two alternating
+shared-memory buffers. Once a tile is ready, each lane converts eight
+codes to BF16 in pairs while the next transfer can proceed. This uses
+5 KiB of shared memory per W8 thread block for both code buffers combined.
+It adds no persistent device allocation. Both paths apply the
 scale to the FP32 dot product before residual addition. The model package
 owner supplies the checkpoint and validates its quality. This layout is
 specific to the Qwen3 profile.

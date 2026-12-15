@@ -1,7 +1,9 @@
 // Compare tiled GEMV against the original accumulation order, including
 // unaligned widths, partial blocks, embedding lookup and residuals.
 #include <stdexcept>
+#include <algorithm>
 #include "../ops.cuh"
+#include <muxrt/bf16_vector.cuh>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -16,7 +18,37 @@ T* managed(size_t n) {
     return ptr;
 }
 
+template<unsigned K,class T>
+void vector_case() {
+    constexpr unsigned rows=64;
+    auto w=managed<B>(rows*K);
+    auto x=managed<T>(K);
+    auto y=managed<B>(rows);
+    for(unsigned i=0;i<K;++i) x[i]=float(std::cos(i*0.13));
+    for(unsigned i=0;i<K*rows;++i) w[i]=float(std::sin(i*0.03));
+    // Cancellation reveals changes in lane assignment and reduction order.
+    x[0]=x[16]=x[32]=x[8]=1.f;
+    std::fill(w,w+2*K,B(0.f));
+    w[0]=w[K]=0x1p32f;
+    w[16]=w[K+32]=-0x1p32f;
+    w[8]=w[K+16]=1.f;
+    muxrt::cuda::bf16_vector_product<K><<<rows/2,32>>>(w,x,y);
+    check(cudaDeviceSynchronize());
+    for(unsigned r=0;r<rows;++r) {
+        float lane[16]={};
+        for(unsigned i=0;i<K;++i)
+            lane[i%16]=std::fma(float(w[r*K+i]),float(B(x[i])),lane[i%16]);
+        for(unsigned step=8;step;step/=2)
+            for(unsigned i=0;i<step;++i) lane[i]+=lane[i+step];
+        if(float(y[r])!=float(B(lane[0])))
+            throw std::runtime_error("BF16 vector reduction changed");
+    }
+    check(cudaFree(w)); check(cudaFree(x)); check(cudaFree(y));
+}
+
 int main() {
+    vector_case<2560,B>();
+    vector_case<4096,float>();
     constexpr unsigned out = 19, count = 16;
     for (unsigned in : {576u, 1024u, 2560u}) {
         auto w = managed<Weight>(in*out);
@@ -100,5 +132,5 @@ int main() {
         check(cudaFree(weights)); check(cudaFree(x)); check(cudaFree(temp));
         check(cudaFree(expected)); check(cudaFree(actual));
     }
-    puts("96 projection, four RMS and 64 packed RMS cases passed");
+    puts("Two decode vector, 96 projection, four RMS and 64 packed RMS cases passed");
 }

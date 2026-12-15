@@ -1,5 +1,15 @@
 # 需求、实现与提交对照
 
+## SM120 cache shared across decode widths
+
+The [0, 18 and 36 layer runs](../replays/evidence/agent-mix/bf16-cache-widths/README.md)
+use one worker with device reservations of 8,701, 9,997 and 11,293 MiB.
+The complete cache improved single-request prefill and decode by 4.80%
+and 11.25% against a fresh vLLM control. Paired chat improved by 1.51%
+and 9.75% against the preceding control. Timed continuations matched at
+all three budgets. Grouped admission, cancellation and resume passed
+at all three settings. No new task accuracy score is claimed here.
+
 ## Optional SM120 BF16 paired projection cache
 
 The [paired BF16 comparison](../replays/evidence/agent-mix/bf16-pair-cache/README.md)

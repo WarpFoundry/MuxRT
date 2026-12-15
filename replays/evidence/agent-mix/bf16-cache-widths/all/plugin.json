@@ -1,0 +1,10 @@
+{
+  "bf16_pair_layers": 36,
+  "abi": 1,
+  "architecture": "Qwen3ForCausalLM",
+  "model_type": "qwen3",
+  "qk_norm": true,
+  "prefix": "<|im_start|>user\n",
+  "suffix": "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "stops": ["<|im_end|>", "<|endoftext|>"]
+}

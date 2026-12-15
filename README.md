@@ -47,6 +47,11 @@ on all three checkpoints. vLLM had higher resident throughput on each.
 See the [per-model measurements](replays/evidence/native-multi/README.md)
 and [two-model walkthrough](docs/first-chat.md#run-two-checkpoints-on-one-gpu).
 
+The same archive includes native plugins for
+[Qwen2.5-Omni-3B image and audio questions](docs/first-chat.md#ask-about-an-image-or-audio)
+and [unconditional DDPM image generation](docs/first-chat.md#generate-an-unconditional-32--32-image).
+See the [shared-device checks and diffusion timings](replays/evidence/native-modal/README.md).
+
 ## Native execution
 
 The SDK can drive one compiled model without the shared scheduler. Build it with

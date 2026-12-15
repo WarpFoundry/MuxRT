@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## Native multimodal and image diffusion plugins
+
+The extracted archive ran Qwen2.5-Omni-3B Thinker and Google DDPM CIFAR-10
+together on one RTX 5060 Ti. The Thinker handled images, audio and both
+together. Image synthesis used 1, 8 and 50 scheduler steps with maximum
+RGB byte error of one against Diffusers. [Scope and timings](../replays/evidence/native-modal/README.md)
+
 ## Three native checkpoints on one NVIDIA GPU
 
 The on-demand workload completed 83.8%, 67.8% and 20.0% sooner than vLLM

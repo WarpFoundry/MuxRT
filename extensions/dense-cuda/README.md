@@ -5,6 +5,22 @@ directory or in `MUXRT_MODEL_PLUGINS`. The directory name is opaque. The
 distribution's optional `default.json` pins a set of file digests and named
 download roots for `@default`. Local checkpoint discovery does not read it.
 
+## Native profile ABI 1
+
+An installed profile may supply a nonempty `matches` object instead of the
+model type and architecture pair. Every listed top-level configuration
+field must match exactly. Ambiguous matches fail. A profile may supply
+`tasks` to replace the default `["generate"]` on import. Only generation
+profiles can use chat. Installing the [DDPM profile](../ddpm-cuda/plugin.json)
+adds the `diffuse` task without changing the host.
+
+Chat profiles may map attachment names to tokenizer markers in
+`attachments`. The CLI reads local files as byte arrays up to 1 MiB total,
+inserts their markers before user text in key order and sends the bytes
+under `input.attachments`. The worker validates and interprets them.
+See the [Omni profile](../omni-cuda/plugin.json). No checkpoint supplies
+file paths for attachments.
+
 ## Text adapter ABI 1
 
 1. The CLI reads the checkpoint's `config.json`. Exactly one installed

@@ -1,0 +1,49 @@
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -29 +29 @@
+-    Weight *keys, *values;
++    __half *keys, *values;
+@@ -106 +106 @@
+-                static_cast<Weight*>(pool.take(s.cache_elements()*2,"KV")), static_cast<Weight*>(pool.take(s.cache_elements()*2,"KV"))});
++                static_cast<__half*>(pool.take(s.cache_elements()*2,"KV")), static_cast<__half*>(pool.take(s.cache_elements()*2,"KV"))});
+--- a/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/paged_attention.cuh
+@@ -5 +5 @@
+-#include <cuda_bf16.h>
++#include <cuda_fp16.h>
+@@ -24 +24 @@
+-                       const float* keys, const float* values, __nv_bfloat16* k_pool, __nv_bfloat16* v_pool) {
++                       const float* keys, const float* values, __half* k_pool, __half* v_pool) {
+@@ -42 +42 @@
+-                        const float* query, const __nv_bfloat16* keys, const __nv_bfloat16* values,
++                        const float* query, const __half* keys, const __half* values,
+@@ -103 +103 @@
+-                       const float* query, __nv_bfloat16* keys, __nv_bfloat16* values,
++                       const float* query, __half* keys, __half* values,
+@@ -149,2 +149,2 @@
+-                    ks[j][i] = u==pos.index ? __float2bfloat16(last_k[src+32*i]) : keys[at+32*i];
+-                    vs[j][i] = u==pos.index ? __float2bfloat16(last_v[src+32*i]) : values[at+32*i];
++                    ks[j][i] = u==pos.index ? __float2half(last_k[src+32*i]) : keys[at+32*i];
++                    vs[j][i] = u==pos.index ? __float2half(last_v[src+32*i]) : values[at+32*i];
+@@ -196 +196 @@
+-                            __nv_bfloat16* k_pool, __nv_bfloat16* v_pool, float* output,
++                            __half* k_pool, __half* v_pool, float* output,
+--- a/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
++++ b/src/plugins/devices/cuda/native/include/muxrt/bf16_prefill.cuh
+@@ -4 +4 @@
+-#include <cuda_bf16.h>
++#include <cuda_fp16.h>
+@@ -8 +8 @@
+-using B = __nv_bfloat16;
++using B = __half;
+@@ -14 +14 @@
+-    auto v=__floats2bfloat162_rn(a,b);
++    auto v=__floats2half2_rn(a,b);
+@@ -20 +20 @@
+-    asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
++    asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 "
+@@ -140,2 +140,2 @@
+-                               const float* query, const __nv_bfloat16* keys,
+-                               const __nv_bfloat16* values, float* output,
++                               const float* query, const __half* keys,
++                               const __half* values, float* output,

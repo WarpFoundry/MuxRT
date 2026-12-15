@@ -1,0 +1,49 @@
+--- a/extensions/dense-cuda/channel_prefill.cuh
++++ b/extensions/dense-cuda/channel_prefill.cuh
+@@ -5,4 +5,2 @@
+-// Given 0x43XX43YY, clear each sign bit of the INT8 codes XX and YY
+-// to obtain two BF16 values in [128,255].
+-// The mantissa contributes [0,127]. Subtract 128 for positive
+-// codes or 256 for negative ones, recovering both signed bytes exactly.
++// Flip the sign bit to bias signed bytes by 128. FP16 spacing is one
++// in [1024,2048), so the integer values are recovered exactly.
+@@ -10,6 +8,4 @@
+-    const auto values = bytes & 0xff7fff7fu;
+-    const auto bias = bytes & 0xff80ff80u;
+-    __nv_bfloat162 a,b;
+-    memcpy(&a,&values,4);
+-    memcpy(&b,&bias,4);
+-    auto difference = __hsub2(a,b);
++    __half2 a;
++    unsigned bits=bytes^0x00800080u;
++    memcpy(&a,&bits,4);
++    auto difference=__hsub2(a,__float2half2_rn(1152.f));
+@@ -35 +31 @@
+-    asm("mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 "
++    asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 "
+@@ -102 +98 @@
+-                    b[j].v[z]=expand_pair(__byte_perm(v,0x43,0x4140));
++                    b[j].v[z]=expand_pair(__byte_perm(v,0x64,0x4140));
+@@ -127 +123 @@
+-            B high=__float2bfloat16(val);
++            B high=__ushort_as_bfloat16(__half_as_ushort(__float2half(val)));
+--- a/extensions/dense-cuda/prefill.cuh
++++ b/extensions/dense-cuda/prefill.cuh
+@@ -38 +38 @@
+-template<bool Packed,bool Correct>
++template<bool Packed,bool Correct,bool Half=false>
+@@ -44 +44 @@
+-    B high = __float2bfloat16(v);
++    B high = !Half ? __float2bfloat16(v) : __ushort_as_bfloat16(__half_as_ushort(__float2half(v)));
+--- a/extensions/dense-cuda/ops.cuh
++++ b/extensions/dense-cuda/ops.cuh
+@@ -137,2 +137,2 @@
+-            if (packed(in)) split<true,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+-            else split<false,false><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            if (packed(in)) split<true,false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
++            else split<false,false,true><<<(padded+255)/256,256>>>(x,scratch,count*in,padded);
+--- a/extensions/dense-cuda/decoder.cuh
++++ b/extensions/dense-cuda/decoder.cuh
+@@ -177 +177 @@
+-            split<true,false><<<padded/256,256>>>(normalized,scratch,n*h,padded);
++            split<true,false,true><<<padded/256,256>>>(normalized,scratch,n*h,padded);

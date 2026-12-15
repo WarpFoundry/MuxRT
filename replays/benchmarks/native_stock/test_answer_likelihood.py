@@ -82,3 +82,26 @@ class Likelihood(unittest.TestCase):
         self.b["rows"][1][0] = 4
         self.assertEqual(compare(self.a["rows"], self.b["rows"]),
                          dict(changed=2, native_only=1, stock_only=1))
+
+    def test_trace_policy(self):
+        self.b["runtime"]["max_tokens"] = [3]
+        self.b["trace"] = True
+        validate("bf16", self.panel, self.a, self.b, replay=True)
+        with self.assertRaises(ValueError):
+            self.check()
+        self.b["runtime"]["max_tokens"] = [2]
+        with self.assertRaises(ValueError):
+            validate("bf16", self.panel, self.a, self.b, replay=True)
+
+    def test_graph_sequence(self):
+        from check_decode_likelihood import phases
+        self.assertEqual(phases(self.panel, [0, 1, 1]), ([0], [1, 2]))
+        for invalid in ([0, 1], [0, 0, 1], [1, 0, 1]):
+            with self.assertRaises(ValueError):
+                phases(self.panel, invalid)
+
+    def test_stop_at_first_noncanonical_pick(self):
+        from check_decode_likelihood import overlap
+        self.assertEqual(overlap([1, 2, 3], [1, 8, 9], [1, 8, 5]), (2, False))
+        self.assertEqual(overlap([1, 2, 3], [1, 8, 9], [1, 2, 5]), (2, True))
+        self.assertEqual(overlap([1, 2], [1, 2], [1, 2, 3]), (2, False))

@@ -82,7 +82,7 @@ def native(model, binary, panel, folder, cap):
     return result
 
 
-async def external(model, panel, full, cap):
+async def external(model, panel, full, cap, *, trace_runner=None):
     from types import SimpleNamespace
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
@@ -90,6 +90,8 @@ async def external(model, panel, full, cap):
     from vllm_runtime import engine_options, runtime_settings
 
     options = engine_options(16, "full" if full else "observe")
+    if trace_runner:
+        options.update(enable_trace_replay=True)
     if cap:
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
@@ -103,6 +105,9 @@ async def external(model, panel, full, cap):
         cfg = engine.vllm_config.scheduler_config
         result = dict(version=vllm.__version__, runtime=settings, cap=cfg.max_num_batched_tokens,
                       chunked=cfg.enable_chunked_prefill, rows=[])
+        if trace_runner:
+            await trace_runner(engine, panel, result)
+            return result
         for i, (ids, token) in enumerate(queries(panel)):
             sampling = vllm.SamplingParams(temperature=0, max_tokens=1, ignore_eos=True,
                                            detokenize=False, logprob_token_ids=[token])

@@ -13,7 +13,7 @@ FOLDER = ROOT/"likelihood"
 WORKER = "3844168c2c98659be8cff0f2f837a4eb4293e82f5bc52189b5a379c06cbde920"
 
 
-def validate(mode, panel, native, stock, cap=0, *, worker=WORKER):
+def validate(mode, panel, native, stock, cap=0, *, worker=WORKER, replay=False):
     before = read(ROOT, mode+"-native")
     control = read(ROOT, mode+"-vllm")
     for run in (native, stock):
@@ -35,8 +35,9 @@ def validate(mode, panel, native, stock, cap=0, *, worker=WORKER):
             size, extra = divmod(len(ids), count)
             if trace != list(accumulate(size+int(i < extra) for i in range(count))):
                 raise ValueError("unexpected native chunk trace")
-    if (any(stock[k] != control[k] for k in ("chunked", "version"))
-            or stock["runtime"] != dict(control["runtime"], max_tokens=1)):
+    lengths = [len(answer) for *_, answer in panel] if replay else 1
+    if (stock.get("trace", False) is not replay or any(stock[k] != control[k] for k in ("chunked", "version"))
+            or stock["runtime"] != dict(control["runtime"], max_tokens=lengths)):
         raise ValueError("different external scoring policy")
 
 

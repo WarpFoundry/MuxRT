@@ -15,7 +15,7 @@ import warehouse
 WORKER = "d603e35340f9a6001b04ae27891721cf063cb8e2dd29c32d94d641b5e1ff7e63"
 
 
-def mixed_times(row, prompt, cap, incoming):
+def mixed_times(row, prompt, cap, incoming, *, fill=False):
     times = []
     previous = row["accepted"]
     cached = 0
@@ -34,7 +34,8 @@ def mixed_times(row, prompt, cap, incoming):
                 raise ValueError("invalid decode")
         else:
             turn = i - int(incoming)
-            if (phase != "prefill" or turn >= turns or total != cached + base + int(turn < extra)
+            expected = min(prompt, cached+cap) if fill else cached + base + int(turn < extra)
+            if (phase != "prefill" or turn >= turns or total != expected
                     or emitted != int(total == prompt) or (incoming and width != 2)):
                 raise ValueError("invalid mixed prefill")
         cached = total
@@ -43,7 +44,8 @@ def mixed_times(row, prompt, cap, incoming):
     return times
 
 
-def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None, request_cap=0):
+def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, controls=None,
+          request_cap=0, fill=False):
     replacement = name.endswith(("final", "vllm-256"))
     folder = candidate if candidate and replacement else ROOT.parent/"staggered"
     if controls and "vllm" in name:
@@ -88,7 +90,8 @@ def audit(mode, name, panel, *, candidate=None, worker=WORKER, bf16_cap=128, con
             if stock:
                 times = row["times"]
             elif mixed:
-                times = mixed_times(row, len(ids), chunk or (bf16_cap if mode == "bf16" else 320), j)
+                cap = chunk or (bf16_cap if mode == "bf16" else 320)
+                times = mixed_times(row, len(ids), cap-int(fill), j, fill=fill)
             else:
                 times = events(row, len(ids), length)
             if (row["id"] != 2*i+j+1 or len(row["tokens"]) != length or len(times) != length

@@ -10,7 +10,7 @@ from staggered_panel import identity, schedule, schedule_digest
 from vllm_runtime import engine_options, runtime_settings
 
 
-async def run(model, cap, quality, *, holdout=False):
+async def run(model, cap, quality, *, holdout=False, dispatch=False):
     import vllm
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind
@@ -20,6 +20,9 @@ async def run(model, cap, quality, *, holdout=False):
     panel = schedule(model, quality, holdout=holdout)
     result["schedule"] = schedule_digest(panel)
     options = engine_options(16, "observe")
+    if dispatch:
+        options["worker_cls"] = "reduction_worker.Dispatch"
+        result.update(steps=[], solo=[])
     if cap:
         options.update(max_num_batched_tokens=cap, enable_chunked_prefill=True)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
@@ -58,8 +61,17 @@ async def run(model, cap, quality, *, holdout=False):
             await asyncio.sleep(0.110)
             second = generate(2*i+2, *b, origin)
             pair = await asyncio.gather(first, second)
+            if dispatch:
+                steps, = await engine.collective_rpc("take_dispatches")
+                if i >= 0:
+                    result["steps"].append(steps)
             if i >= 0:
                 result["trials"].append(pair)
+        if dispatch:
+            for i, (_, (ids, _)) in enumerate(panel):
+                row = await generate(1000+i, ids, 1, perf_counter_ns())
+                steps, = await engine.collective_rpc("take_dispatches")
+                result["solo"].append(dict(token=row["tokens"][0], steps=steps))
         return result
     finally:
         engine.shutdown()
@@ -72,7 +84,8 @@ if __name__ == "__main__":
     parser.add_argument("--cap", type=int, default=0)
     parser.add_argument("--quality", action="store_true")
     parser.add_argument("--holdout", action="store_true", help="run the independent quality panel")
+    parser.add_argument("--dispatch", action="store_true", help="audit token assignments and solo first tokens")
     args = parser.parse_args()
     if args.holdout:
         args.quality = True
-    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout)))+"\n")
+    args.output.write_text(json.dumps(asyncio.run(run(args.model, args.cap, args.quality, holdout=args.holdout, dispatch=args.dispatch)))+"\n")

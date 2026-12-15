@@ -86,3 +86,16 @@ the archive, independently of the development build above.
 - [Modal checks](rc4-modal.json.gz) include DDPM at 1, 8 and 50 steps
   plus red, blue, audio and joint Omni inputs.
 - [SD 1.5](rc4-final-sd.json.gz) matched the existing three-image quality report.
+
+The [rc4 control](rc4-control.json.gz) and [rc4 grouped run](rc4-mix.json.gz)
+have identical binary and worker hashes. Both peaked at 12,394 MiB. The
+same 165 requests completed in 31.09 and 30.35 seconds respectively.
+Speech P99 fell from 130.2 to 73.5 ms and the longest chat rose from
+3.94 to 4.30 seconds. A low-priority CPU build overlapped this pass.
+Treat timings as a regression check. Use the following command to check
+the two packaged reports.
+
+```bash
+D=replays/evidence/agent-mix/capacity
+python3 replays/benchmarks/native_stock/check_agent_mix.py "$D/rc4-control.json.gz" "$D/rc4-mix.json.gz"
+```

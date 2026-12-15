@@ -1,5 +1,12 @@
 # 需求、实现与提交对照
 
+## Native CUDA memory planning
+
+[Capacity replay and seven-model checks](../replays/evidence/agent-mix/capacity/README.md)
+show a sampled peak of 12,394 MiB after sizing the fixed grants. This saves
+2,112 MiB against the earlier 14,506 MiB. Both independent and shared
+controllers benefit. Maximum-context outputs matched for all three dense models.
+
 ## Four-model CUDA scheduling
 
 The [paired replay](../replays/evidence/agent-mix/README.md) validates

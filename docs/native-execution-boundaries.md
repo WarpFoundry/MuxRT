@@ -15,11 +15,13 @@ compute. It cannot establish how well a cold model replaces a resident.
 
 ## Work remaining
 
-1. Measure activation slack and execution high water separately. The
-   [dense plan](../extensions/dense-cuda/checkpoint.hpp) estimates weights,
-   KV and a constant 768 MiB. The [decoder](../extensions/dense-cuda/decoder.cuh)
-   allocates shape-dependent buffers. Include both sessions, maximum prefill,
-   graph creation and allocator rounding before reducing any grant.
+1. [Measured fixed grants](../replays/evidence/agent-mix/capacity/README.md)
+   cover both maximum text contexts and both graph widths. The
+   [dense plan](../extensions/dense-cuda/checkpoint.hpp) now counts the
+   [decoder](../extensions/dense-cuda/decoder.cuh) buffers by shape.
+   SD simulates activation lifetimes and Whisper shares a counting pass
+   with its allocation path. Repeat on other CUDA devices before drawing
+   conclusions about the context allowance.
 2. Exercise an oversubscribed deployment. First retire an idle worker and
    measure cold reload. Charge backing until the release acknowledgement.
    Only consider active eviction for workers that can export and restore.
